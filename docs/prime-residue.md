@@ -110,3 +110,22 @@ Load signed congruence after signed normalization. Load the arithmetic
 bridge after signed congruence, `math/vandermonde-sum.elf`,
 `math/binomial-pointed.elf`, `math/prime-frobenius.elf`, and
 `math/rat-laws-int.elf`.
+
+## Euler's half-power signs
+
+[The half-power proof](../math/prime-euler-sign.elf) computes
+`H = (P-1)/2` for every prime `P > 2`. For every positive
+canonical residue `A`, it returns a proof that `A^H` is congruent
+to one or negative one. The signs are mutually exclusive. The
+proof uses Fermat's theorem and factors the difference between
+a square and one. A query computes the negative sign of two
+modulo five.
+
+[The square case](../math/prime-euler-square.elf) proves that any
+base congruent to the square of a nonzero canonical residue has
+the positive sign. It uses the product law for natural powers.
+The converse, that every base with positive sign is a square,
+is a separate theorem.
+
+Load the half-power proof and then the square case after
+`math/fermat-little.elf`.
