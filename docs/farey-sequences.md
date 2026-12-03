@@ -302,3 +302,12 @@ accepted bounded pair at each index of the sum. The queries
 independently compute the four counts for the interval between
 `1/3` and `2/3` at bound 4. Load this module after
 `farey-rank-interval.elf`.
+
+[math/farey-denominator-bridge.elf](../math/farey-denominator-bridge.elf)
+proves that the arithmetic sum equals the cutoff-rank count
+for every positive bound and every pair of reduced cutoffs
+in the unit interval. `nat-sb-farey-denominator-formula`
+covers all four endpoint conventions. Its bijection preserves
+each numerator and denominator pair while translating between
+the interval index and the index in its denominator fiber.
+Load the bridge after `farey-denominator-sum.elf`.
