@@ -119,3 +119,12 @@ candidate inspections are each bounded by U(F,B) at fuel F. The checked
 recurrence is U(0,B) = 1 and U(F+1,B) = 1 + B(1 + 2U(F,B)). It uses at
 most two premises per candidate. At decision fuel, F is one plus the
 initial sequent's connective count.
+
+[Local candidate bounds](../logic/lambek-search-local-cap.elf) loads after
+the workload envelope. It counts the actual candidates produced by the
+ordered enumeration. For an antecedent of length N, the left-candidate
+allowance L starts at L(0) = 0 and satisfies
+L(N+1) = L(N) + (N+1) + (N+2). The first increment covers rules at the
+head of the current suffix. The second covers all split probes on that
+suffix. Right conclusions add at most N+1 candidates, so the full
+allowance is B(N) = N+1 + L(N).
