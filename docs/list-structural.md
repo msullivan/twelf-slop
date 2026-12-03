@@ -27,3 +27,6 @@ and lookup laws to certify the length and preserved entries of an edit.
 
 [Run-length encoding](list-run-length.md) groups consecutive equal
 elements and checks the canonical round trip with list decoding.
+
+[Intersperse and intercalate](list-intercalate.md) check separator
+placement, length, append laws, and indexed origins of output elements.
