@@ -180,7 +180,7 @@ build/sylow-subgroup-product.elf: templates/sylow-product-algebra.gelf \
 
 build/sylow-normalizer-product.elf: templates/sylow-normalizer-product.gelf
 
-build/sylow-count.elf: templates/sylow-count.gelf
+build/sylow-count.elf: templates/sylow-count.gelf templates/sylow-conjugate-subgroup.gelf
 
 build/necklace-binary-geometry.elf build/necklace-alphabet-geometry.elf: templates/cyclic-word-geometry.gelf
 
