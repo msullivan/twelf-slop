@@ -84,6 +84,7 @@ build/merge-sort.elf: templates/merge-sort.gelf templates/merge-sort-stability.g
 
 build/polynomials.elf build/polynomials-rational.elf: \
     templates/polynomial.gelf templates/polynomial-gcd.gelf templates/polynomial-symbolic.gelf templates/polynomial-evaluation.gelf \
+    templates/polynomial-evaluation-sound.gelf \
     templates/gaussian.gelf templates/gaussian-symbolic.gelf templates/gaussian-solve.gelf
 
 test-gelf: build/gelf
