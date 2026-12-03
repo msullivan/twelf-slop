@@ -1,0 +1,52 @@
+# Horn satisfiability
+
+`horn-cnf-solve` decides satisfiability for bounded CNFs whose
+clauses contain at most one positive literal occurrence. It accepts
+arbitrary literal ordering, repeated negative literals, empty
+clauses, and formulas with unused variables. A clause outside this
+fragment comes with a witness of two positive occurrences.
+
+The classifier interprets a clause as an implication. Its negative
+variables form a finite powerset antecedent. A positive literal
+supplies the head variable, and a clause with no positive literal
+has false head. Every true antecedent must therefore force its
+positive head or produce a conflict.
+
+Forward chaining starts at the empty set. Each pass through the
+theory either finds a rule that adds a previously unselected
+variable, finds a triggered false head, or certifies that every
+rule is satisfied. The trace proves that each addition is
+forced in every model of the theory. Its length is exactly the
+number of selected variables in its final state, and this count
+is at most the declared variable arity. The bound applies to
+both successful and conflicting runs.
+
+The successful answer includes a satisfying assignment for the
+original CNF. `horn-cnf-least-below` proves that its selected
+variables occur in every satisfying assignment.
+`horn-cnf-refutation-sound` uses the conflict trace to refute any
+proposed ordinary SAT model of the input CNF. `horn-cnf-class-conflict`
+proves that a reported non-Horn formula cannot have a complete Horn
+view. It is a syntax result and makes no claim about satisfiability.
+
+## Load order and checks
+
+After `math/finite-powerset-implication.elf`, load these signatures
+from `logic/` in order. The CNF bridge also needs `sat.elf` and
+`sat-verifier.elf`.
+
+1. `sat-horn.elf`
+2. `sat-horn-trace.elf`
+3. `sat-horn-solve.elf`
+4. `sat-horn-cnf-view.elf`
+5. `sat-horn-cnf-assignment.elf`
+6. `sat-horn-cnf-antecedent.elf`
+7. `sat-horn-cnf-model.elf`
+8. `sat-horn-cnf-solve.elf`
+9. `sat-horn-examples.elf`
+
+The examples check the exact two-addition least model for a fact
+and an implication with a repeated negative literal, the conflict
+obtained by adding a prohibition, an empty clause at arity zero,
+an empty theory at arity one, and detection of a clause with two
+positive literals.
