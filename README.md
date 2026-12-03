@@ -45,6 +45,8 @@ with additional internal type checks enabled.
 - [Certified strongly connected components](docs/graph-scc.md)
 - [Constructive finite combinatorics](docs/combinatorics.md)
 - [Bipartite matching and Hall’s condition](docs/matching.md)
+- [Bipartite matching via integral flow](docs/matching-flow.md)
+- [Finite-group Lagrange theorem and coset transversals](docs/finite-lagrange.md)
 - [Constructive max-flow and min-cut](docs/max-flow.md)
 - [Bottleneck flow augmentation](docs/edmonds-karp.md)
 - [Binomial coefficients and fixed-weight subsets](docs/binomial.md)
@@ -61,7 +63,7 @@ with additional internal type checks enabled.
 - [Verified SAT certificates](docs/sat.md)
 - [Packed SAT and its native certificate verifier](docs/sat-packed-verifier.md)
 - [Cook–Levin tableau construction](docs/cook-levin.md)
-- [Bounded Boolean computation tableaux](docs/cook-levin.md)
+- [Cook–Levin outputs and native SAT acceptance](docs/cook-levin-native-sat-interface.md)
 - [Proof-producing DPLL](docs/sat-dpll.md)
 - [DPLL refutations in factored resolution](docs/dpll-resolution.md)
 - [Shared resolution certificates](docs/resolution-dag.md)
@@ -107,11 +109,13 @@ with additional internal type checks enabled.
 - [Canonical shortlex tables for minimal DFAs](docs/automata-canonical.md)
 - [Verified DFA partition refinement](docs/automata-refinement.md)
 - [DFA pumping and nonregularity of balanced blocks](docs/automata-pumping.md)
+- [Exponential DFA state lower bound](docs/automata-exponential.md)
 - [Certified context-free parsing](docs/cfg.md)
 - [Certified bottom-up CYK charts](docs/cfg-chart.md)
 - [Eliminating unit productions before CYK](docs/cfg-unit-normal.md)
 - [Binarizing long grammar productions](docs/cfg-binarize.md)
 - [Eliminating nullable productions](docs/cfg-nullable.md)
+- [CFG normalization with long nullable productions](docs/cfg-long-epsilon.md)
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
 - [Numeric universal evaluation and fixed-point proofs](docs/pr-universal.md)
@@ -121,6 +125,7 @@ with additional internal type checks enabled.
 - [Recognizers and primitive-recursive enumeration](docs/pr-enumeration.md)
 - [Decidability by complementary recognizers](docs/pr-decidable.md)
 - [Numeric halting completeness](docs/pr-halting-completeness.md)
+- [Constructive nonrecognizability of totality and its complement](docs/pr-totality.md)
 
 ## Formalization backlog
 
@@ -131,13 +136,13 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Turing complexity | Fixed-positive-arity polynomial simulation from literal binary input through final readout | Extend the raw-input result to certificate verifiers |
 | Finite combinatorics | Pigeonhole collisions, right inverses, and injectivity–surjectivity equivalence at equal sizes | Count permutations by a checked rank bijection |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
-| Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, and verified partition refinement | Prove an exponential DFA state lower bound |
+| Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, and an exponential DFA state lower bound | Construct a DFA from a finite right-congruence presentation |
 | Linear logic | MALL proof search modulo exchange with proof or refutation | A bound on the complete search, including its branch enumeration |
 | SAT | Proof-producing DPLL, shared resolution certificates, and 2-SAT via strongly connected components | Verify a numeric proof format with a checker that reconstructs local inference evidence |
-| Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, and the Edmonds–Karp solver count bound | Verify reduction of bipartite matching to unit-capacity flow |
+| Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, the Edmonds–Karp solver count bound, and matching via unit-capacity flow | Derive König duality |
 | Finite counting | Fixed-weight ranking, the binomial expansion, and Vandermonde’s identity | Verify multinomial counting by ranking words with prescribed letter counts |
-| Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, and quadratic extensions over prime fields | Verify isomorphisms between nonsquare presentations |
-| Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, and recognizer–enumerator equivalence | Use numeric halting completeness to classify the index set of total programs |
+| Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, quadratic extensions over prime fields, and isomorphisms between odd-prime nonsquare presentations | Formalize trace and norm properties of extensions |
+| Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, and recognizer–enumerator equivalence, and nonrecognizability of unary totality and its complement | Prove constructive Π₂ completeness of unary totality |
 | Complexity classes | Polynomially bounded native verification reduced to packed SAT with polynomial output size. Packed SAT has a clocked native two-tape verifier | Prove polynomial runtime for a concrete reduction machine and connect verifier acceptance conventions |
 | Context-free languages | Certified parsing and bottom-up CYK chart construction with a cubic bound on enumerated candidates | Compose long-production binarization with epsilon and unit elimination |
-| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, and principal monomorphic inference | Verify rank-one type inference and STLC weak normalization |
+| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with staged principal pairs | Connect successful rank-one inference to standard fixed-environment typing |

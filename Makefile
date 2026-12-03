@@ -2,7 +2,8 @@ MLTON ?= mlton
 SML ?= sml
 TWELF_SERVER ?= $(shell command -v twelf-server 2>/dev/null || printf "%s/.local/bin/twelf-server" "$$HOME")
 GELF_SIGNATURES := build/lists.elf build/collections.elf build/algebra.elf \
-    build/rational-field.elf build/polynomials.elf build/polynomials-rational.elf build/sorting.elf build/merge-sort.elf
+    build/rational-field.elf build/polynomials.elf build/polynomials-rational.elf build/sorting.elf build/merge-sort.elf \
+    build/finite-lagrange.elf
 
 .PHONY: all check test-gelf smlnj
 all: build/gelf
@@ -45,3 +46,5 @@ test-gelf: build/gelf
 
 check: test-gelf $(GELF_SIGNATURES)
 	sh scripts/check-twelf.sh "$(TWELF_SERVER)" sources.cfg
+
+build/finite-lagrange.elf: templates/finite-coset.gelf templates/finite-classes.gelf
