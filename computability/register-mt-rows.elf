@@ -1,0 +1,268 @@
+%% Assemble stack instructions as ordinary arity-three multitape rows
+%% Authors: Twelf development contributors
+
+
+rg-three = nat/s (nat/s (nat/s nat/z)).
+
+rg-tapes = [A : tm-tape] [B : tm-tape] [C : tm-tape]
+  mt-tapes/cons A (mt-tapes/cons B (mt-tapes/cons C mt-tapes/nil)).
+
+rg-symbols = [A : tm-symbol] [B : tm-symbol] [C : tm-symbol]
+  mt-symbols/cons A (mt-symbols/cons B (mt-symbols/cons C mt-symbols/nil)).
+
+rg-edits = [WA : tm-symbol] [DA : mt-motion] [WB : tm-symbol] [DB : mt-motion]
+             [WC : tm-symbol] [DC : mt-motion]
+  mt-edits/cons WA DA (mt-edits/cons WB DB (mt-edits/cons WC DC mt-edits/nil)).
+
+rg-left  = mt-motion/shift tm-dir/left.
+rg-right = mt-motion/shift tm-dir/right.
+rg-stay  = mt-motion/stay.
+
+rg-keep = [A : tm-symbol] [B : tm-symbol] [C : tm-symbol]
+  rg-edits A rg-stay B rg-stay C rg-stay.
+
+rg-sink = nat/z.
+rg-stop = nat/s nat/z.
+rg-first = nat/s rg-stop.
+
+rg-next-block = [Q : nat] nat/s (nat/s (nat/s Q)).
+
+
+%% A policy is assembler data specifying a single component of each leaf.
+
+rg-option : type.
+
+rg-option/deny : rg-option.
+rg-option/write : tm-symbol -> mt-motion -> rg-option.
+
+
+rg-policy : type.
+
+rg-policy/at : rg-option -> rg-option -> rg-option -> rg-policy.
+
+
+rg-case : rg-policy -> tm-symbol -> rg-option -> type.
+%mode rg-case +Policy +Symbol -Option.
+
+rg-case/blank : rg-case (rg-policy/at B Z O) tm-symbol/blank B.
+rg-case/zero  : rg-case (rg-policy/at B Z O) tm-symbol/zero Z.
+rg-case/one   : rg-case (rg-policy/at B Z O) tm-symbol/one O.
+
+%worlds () (rg-case _ _ _).
+%total {} (rg-case _ _ _).
+
+
+rg-preserve = [D : mt-motion]
+  rg-policy/at (rg-option/write tm-symbol/blank D)
+    (rg-option/write tm-symbol/zero D) (rg-option/write tm-symbol/one D).
+
+rg-write = [X : tm-symbol] [D : mt-motion]
+  rg-policy/at (rg-option/write X D) (rg-option/write X D) (rg-option/write X D).
+
+rg-hold = rg-preserve rg-stay.
+
+rg-remove-mark =
+  rg-policy/at rg-option/deny rg-option/deny (rg-option/write tm-symbol/blank rg-left).
+
+
+rg-remove : tm-symbol -> rg-policy -> type.
+%mode rg-remove +Symbol -Policy.
+
+rg-remove/blank : rg-remove tm-symbol/blank
+  (rg-policy/at (rg-option/write tm-symbol/blank rg-left) rg-option/deny rg-option/deny).
+
+rg-remove/zero : rg-remove tm-symbol/zero
+  (rg-policy/at rg-option/deny (rg-option/write tm-symbol/blank rg-left) rg-option/deny).
+
+rg-remove/one : rg-remove tm-symbol/one rg-remove-mark.
+
+%worlds () (rg-remove _ _).
+%total {} (rg-remove _ _).
+
+
+rg-edit-code : rl-edit -> rg-policy -> rg-policy -> rg-policy -> type.
+%mode rg-edit-code +Edit -First -Second -Third.
+
+rg-edit-code/keep : rg-edit-code rl-edit/keep rg-hold rg-hold rg-hold.
+
+rg-edit-code/push : rg-edit-code (rl-edit/push X)
+  (rg-preserve rg-right) (rg-write X rg-right) (rg-write tm-symbol/one rg-stay).
+
+rg-edit-code/pop : rg-edit-code (rl-edit/pop X) rg-remove-mark P rg-hold
+                   <- rg-remove X P.
+
+%worlds () (rg-edit-code _ _ _ _).
+%total {} (rg-edit-code _ _ _ _).
+
+
+rg-slide : rl-head -> rg-policy -> rg-policy -> rg-policy -> type.
+%mode rg-slide +Head -First -Second -Third.
+
+rg-slide/a : rg-slide rl-head/a (rg-preserve rg-left) rg-hold rg-hold.
+rg-slide/b : rg-slide rl-head/b rg-hold (rg-preserve rg-left) rg-hold.
+rg-slide/c : rg-slide rl-head/c rg-hold rg-hold (rg-preserve rg-left).
+
+%worlds () (rg-slide _ _ _ _).
+%total {} (rg-slide _ _ _ _).
+
+
+rg-command : type.
+
+rg-command/stop : rg-command.
+rg-command/sink : rg-command.
+rg-command/edit : rg-policy -> rg-policy -> rg-policy -> nat -> rg-command.
+rg-command/test : rl-head -> nat -> nat -> rg-command.
+
+
+rg-leaf-edits : rg-option -> rg-option -> rg-option -> mt-symbols rg-three -> nat
+                 -> mt-action rg-three -> type.
+%mode rg-leaf-edits +First +Second +Third +Symbols +Target -Action.
+
+rg-leaf-edits/deny-a : rg-leaf-edits rg-option/deny _ _ (rg-symbols A B C) _
+                       (mt-action/go rg-sink (rg-keep A B C)).
+
+rg-leaf-edits/deny-b : rg-leaf-edits (rg-option/write _ _) rg-option/deny _ (rg-symbols A B C) _
+                       (mt-action/go rg-sink (rg-keep A B C)).
+
+rg-leaf-edits/deny-c : rg-leaf-edits (rg-option/write _ _) (rg-option/write _ _) rg-option/deny
+                       (rg-symbols A B C) _ (mt-action/go rg-sink (rg-keep A B C)).
+
+rg-leaf-edits/allow : rg-leaf-edits (rg-option/write WA DA) (rg-option/write WB DB)
+                      (rg-option/write WC DC) _ Q (mt-action/go Q (rg-edits WA DA WB DB WC DC)).
+
+%worlds () (rg-leaf-edits _ _ _ _ _ _).
+%total {} (rg-leaf-edits _ _ _ _ _ _).
+
+
+rg-choose : rl-bit -> nat -> nat -> nat -> type.
+%mode rg-choose +Bit +No +Yes -Target.
+
+rg-choose/no  : rg-choose rl-bit/no N Y N.
+rg-choose/yes : rg-choose rl-bit/yes N Y Y.
+
+%worlds () (rg-choose _ _ _ _).
+%total {} (rg-choose _ _ _ _).
+
+
+rg-symbol-test : {X : tm-symbol} rl-tape-symbol-one X B -> type.
+%mode rg-symbol-test +Symbol -Test.
+
+-blank : rg-symbol-test tm-symbol/blank rl-tape-symbol-one/blank.
+-zero  : rg-symbol-test tm-symbol/zero rl-tape-symbol-one/zero.
+-one   : rg-symbol-test tm-symbol/one rl-tape-symbol-one/one.
+
+%worlds () (rg-symbol-test _ _).
+%total {} (rg-symbol-test _ _).
+
+
+rg-leaf : rg-command -> mt-symbols rg-three -> mt-action rg-three -> type.
+%mode rg-leaf +Command +Symbols -Action.
+
+rg-leaf/stop : rg-leaf rg-command/stop _ mt-action/stop.
+
+rg-leaf/sink : rg-leaf rg-command/sink (rg-symbols A B C) (mt-action/go rg-sink (rg-keep A B C)).
+
+rg-leaf/edit : rg-leaf (rg-command/edit A B C Q) (rg-symbols X Y Z) Out
+                <- rg-case A X A'
+                <- rg-case B Y B'
+                <- rg-case C Z C'
+                <- rg-leaf-edits A' B' C' (rg-symbols X Y Z) Q Out.
+
+rg-leaf/test-a : rg-leaf (rg-command/test rl-head/a N Y) (rg-symbols A B C)
+                  (mt-action/go Q (rg-edits A rg-right B rg-stay C rg-stay))
+                 <- rg-symbol-test A (Test : rl-tape-symbol-one A Bit)
+                 <- rg-choose Bit N Y Q.
+
+rg-leaf/test-b : rg-leaf (rg-command/test rl-head/b N Y) (rg-symbols A B C)
+                  (mt-action/go Q (rg-edits A rg-stay B rg-right C rg-stay))
+                 <- rg-symbol-test B (Test : rl-tape-symbol-one B Bit)
+                 <- rg-choose Bit N Y Q.
+
+rg-leaf/test-c : rg-leaf (rg-command/test rl-head/c N Y) (rg-symbols A B C)
+                  (mt-action/go Q (rg-edits A rg-stay B rg-stay C rg-right))
+                 <- rg-symbol-test C (Test : rl-tape-symbol-one C Bit)
+                 <- rg-choose Bit N Y Q.
+
+%worlds () (rg-leaf _ _ _).
+%total {} (rg-leaf _ _ _).
+
+
+rg-row-c : rg-command -> tm-symbol -> tm-symbol -> mt-row rg-three (nat/s nat/z) -> type.
+%mode rg-row-c +Command +A +B -Row.
+
+rg-row-c/at : rg-row-c K A B (mt-row/branch (mt-row/leaf X) (mt-row/leaf Y) (mt-row/leaf Z))
+               <- rg-leaf K (rg-symbols A B tm-symbol/blank) X
+               <- rg-leaf K (rg-symbols A B tm-symbol/zero) Y
+               <- rg-leaf K (rg-symbols A B tm-symbol/one) Z.
+
+%worlds () (rg-row-c _ _ _ _).
+%total {} (rg-row-c _ _ _ _).
+
+
+rg-row-b : rg-command -> tm-symbol -> mt-row rg-three (nat/s (nat/s nat/z)) -> type.
+%mode rg-row-b +Command +A -Row.
+
+rg-row-b/at : rg-row-b K A (mt-row/branch X Y Z)
+               <- rg-row-c K A tm-symbol/blank X
+               <- rg-row-c K A tm-symbol/zero Y
+               <- rg-row-c K A tm-symbol/one Z.
+
+%worlds () (rg-row-b _ _ _).
+%total {} (rg-row-b _ _ _).
+
+
+rg-row : rg-command -> mt-row rg-three rg-three -> type.
+%mode rg-row +Command -Row.
+
+rg-row/at : rg-row K (mt-row/branch X Y Z)
+             <- rg-row-b K tm-symbol/blank X
+             <- rg-row-b K tm-symbol/zero Y
+             <- rg-row-b K tm-symbol/one Z.
+
+%worlds () (rg-row _ _).
+%total {} (rg-row _ _).
+
+
+rg-pick-c : rg-row-c K A B R -> {C : tm-symbol} rg-leaf K (rg-symbols A B C) Action
+             -> mt-select R (mt-symbols/cons C mt-symbols/nil) Action -> type.
+%mode rg-pick-c +Row +C -Leaf -Select.
+
+-blank : rg-pick-c (rg-row-c/at _ _ D) tm-symbol/blank D (mt-select/blank mt-select/leaf).
+-zero  : rg-pick-c (rg-row-c/at _ D _) tm-symbol/zero D (mt-select/zero mt-select/leaf).
+-one   : rg-pick-c (rg-row-c/at D _ _) tm-symbol/one D (mt-select/one mt-select/leaf).
+
+%worlds () (rg-pick-c _ _ _ _).
+%total {} (rg-pick-c _ _ _ _).
+
+
+rg-pick-b : rg-row-b K A R -> {B : tm-symbol} {C : tm-symbol} rg-leaf K (rg-symbols A B C) Action
+             -> mt-select R (mt-symbols/cons B (mt-symbols/cons C mt-symbols/nil)) Action -> type.
+%mode rg-pick-b +Row +B +C -Leaf -Select.
+
+-blank : rg-pick-b (rg-row-b/at _ _ D) tm-symbol/blank C Leaf (mt-select/blank Select)
+          <- rg-pick-c D C Leaf Select.
+
+-zero : rg-pick-b (rg-row-b/at _ D _) tm-symbol/zero C Leaf (mt-select/zero Select)
+         <- rg-pick-c D C Leaf Select.
+
+-one : rg-pick-b (rg-row-b/at D _ _) tm-symbol/one C Leaf (mt-select/one Select)
+        <- rg-pick-c D C Leaf Select.
+
+%worlds () (rg-pick-b _ _ _ _ _).
+%total {} (rg-pick-b _ _ _ _ _).
+
+
+rg-pick : rg-row K R -> {S : mt-symbols rg-three} rg-leaf K S Action -> mt-select R S Action -> type.
+%mode rg-pick +Row +Symbols -Leaf -Select.
+
+-blank : rg-pick (rg-row/at _ _ D) (rg-symbols tm-symbol/blank B C) Leaf (mt-select/blank Select)
+          <- rg-pick-b D B C Leaf Select.
+
+-zero : rg-pick (rg-row/at _ D _) (rg-symbols tm-symbol/zero B C) Leaf (mt-select/zero Select)
+         <- rg-pick-b D B C Leaf Select.
+
+-one : rg-pick (rg-row/at D _ _) (rg-symbols tm-symbol/one B C) Leaf (mt-select/one Select)
+        <- rg-pick-b D B C Leaf Select.
+
+%worlds () (rg-pick _ _ _ _).
+%total {} (rg-pick _ _ _ _).
