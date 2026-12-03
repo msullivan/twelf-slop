@@ -1,0 +1,91 @@
+%% Fixed control-bit writes and copies at runtime row offsets
+%% Twelf development contributors
+
+ce-control-endpoints =
+  rl-code/seq ce-motion-offset-dest (rl-code/seq ce-motion-dest-source ce-motion-stride-source).
+
+
+%% Set the destination to the lower row offset and the source to the old row's base.
+ce-control-endpoints-run :
+   {O : tm-stack} {W : tm-stack} {G : tm-stack} {P : tm-stack} {N : tm-stack}
+   {H : tm-stack} {R : tm-stack} {C : tm-stack} {Z : tm-stack}
+   rl-reg Width JB J -> rl-reg Offset DB D
+ -> {SE : nat} {IBank : tm-stack} {SBank : tm-stack} nat-add Width Offset SE
+ -> rl-reg Offset tm-stack/nil IBank -> rl-reg SE tm-stack/nil SBank
+ -> rl-run ce-control-endpoints
+      (ce-controller-store O ce-blank-bank ce-blank-bank tm-stack/nil W G P N H J D R C Z)
+      (ce-controller-store O IBank SBank tm-stack/nil W G P N H J D R C Z) -> type.
+%mode ce-control-endpoints-run +O +W +G +P +N +H +R +C +Z +Width +Offset
+                               -Source -DestBank -SourceBank -SourceSum -DestReg -SourceReg -Run.
+
+- : ce-control-endpoints-run O W G P N H R C Z (Stride : rl-reg Width JB J) (Off : rl-reg Offset DB D)
+     SE IBank SBank Sum IReg SReg (rl-run/seq (rl-run/seq CopyS CopyDest) CopyOff)
+     <- uc-copy-costed
+          (ce-motion-offset-dest-layout : uc-layout uc-one uc-one uc-one
+            ([s] [d] [t] ce-controller-store O d ce-blank-bank t W G P N H J s R C Z)
+            ce-motion-offset-dest-edits)
+          ce-motion-offset-dest-test ce-motion-dest-scratch ce-blank-bank Off
+          IBank OffBits CopyOff _ _ _ _
+     <- ce-prelude-copy-reg OffBits IReg
+     <- uc-copy-costed
+          (ce-motion-dest-source-layout : uc-layout uc-one uc-one uc-one
+            ([s] [d] [t] ce-controller-store O s d t W G P N H J D R C Z)
+            ce-motion-dest-source-edits)
+          ce-motion-dest-source-test ce-motion-copy-scratch ce-blank-bank IReg
+          S0 DestBits CopyDest _ _ _ _
+     <- ce-prelude-copy-reg DestBits S0Reg
+     <- uc-copy-costed
+          (ce-motion-stride-source-layout : uc-layout uc-one uc-one uc-one
+            ([s] [d] [t] ce-controller-store O IBank d t W G P N H s D R C Z)
+            ce-motion-stride-source-edits)
+          ce-motion-stride-source-test ce-motion-source-scratch S0 Stride
+          SBank SBits CopyS _ _ _ _
+     <- uc-ones-counter SBits S0Reg SE Sum SReg.
+
+%worlds () (ce-control-endpoints-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-control-endpoints-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+ce-control-window : rl-code ce-fourteen -> rl-code ce-fourteen =
+   [Mask] rl-code/seq ce-control-endpoints
+      (rl-code/seq Mask (rl-code/seq ce-motion-clear-prefix ce-motion-clear-suffix)).
+
+
+%% Write the exact guarded control update using the fixed mask, live
+%% row offset, and live guard indices. Restore both transient counters.
+ce-control-window-run :
+   ce-local-mask-plan Mask Signs Code -> ce-controller-lift Code Wide
+ -> ce-guards-reverse Guard Signs GB G
+ -> {SView : tab-vars K M} {DView : tab-vars K M}
+    ce-vars-indexed SView SourceBase -> ce-vars-indexed DView Offset
+ -> nat-add Width Offset SourceBase
+ -> {P : tm-stack} {N : tm-stack} {R : tm-stack} {C : tm-stack} {Z : tm-stack}
+    rl-reg Width JB J -> rl-reg Offset DB D
+ -> {Raw : tm-stack} sv-native-word Tail Raw
+ -> {Local : sat-cnf M} tab-mask-compile Mask SView DView Local
+ -> {F : sat-cnf M} tab-guard-compile Guard Local F
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code F Tail Bits Cost
+ -> {Out : tm-stack} sv-native-word Bits Out
+ -> rl-run (ce-control-window Wide)
+      (ce-controller-store Raw ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank G P N tm-stack/nil J D R C Z)
+      (ce-controller-store Out ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank G P N tm-stack/nil J D R C Z) -> type.
+%mode ce-control-window-run +Plan +Lift +Guard +Source +Dest +SrcView +DstView +Base
+                            +Marker +Count +Time +Cells +Scratch +Stride +Offset +Raw +Native
+                            -Local -Compile -F -Guarded -Bits -Cost -Code -Stack -NativeOut -Run.
+
+- : ce-control-window-run Plan Lift (Guard : ce-guards-reverse GuardClause Signs GB Packed)
+     SView DView SI DI Base P N R C Z (Stride : rl-reg V JB J) (Offset : rl-reg Addr DB D)
+     Raw Native Local Compile F Guarded Bits Cost Code Out NativeOut
+     (rl-run/seq (rl-run/seq (rl-run/seq ClearSource ClearDest) Emit) Ends)
+     <- ce-control-endpoints-run Raw ce-blank-bank Packed P N tm-stack/nil R C Z Stride Offset
+          _ _ SBank Sum IReg SR Ends
+     <- nat-add-unique Sum Base Eq
+     <- ce-motion-counter-cast Eq SR SReg
+     <- ce-local-mask-run Plan Guard SView DView SI DI SReg IReg ce-blank-bank Native
+          Local Compile F Guarded Bits Cost Code Out NativeOut Open
+     <- ce-controller-lift-run Lift P N J D R C Z Open Emit
+     <- ce-motion-clear-prefix-run Out SBank ce-blank-bank Packed P N tm-stack/nil J D R C Z IReg ClearDest
+     <- ce-motion-clear-suffix-run Out ce-blank-bank ce-blank-bank Packed P N tm-stack/nil J D R C Z SReg ClearSource.
+
+%worlds () (ce-control-window-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-control-window-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
