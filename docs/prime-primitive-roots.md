@@ -391,3 +391,28 @@ the root ranks.
 The same file certifies the divisor-order partition of the roots
 of a positive exponent. Each root has a unique exact order dividing
 the exponent, and every unit of such a divisor order is a root.
+
+## Möbius inversion of the modular census
+
+`math/modular-mobius-linear.elf` proves the signed finite-sum
+identity behind inversion. A weighted sum of row evaluations
+equals evaluation against the weighted row aggregate. Computing
+the aggregate by columns gives the same vector, and a column
+aggregate with one entry equal to one and all others zero selects
+the corresponding exact count.
+
+`math/modular-mobius-inversion.elf` builds exact-order counts,
+root counts, and the divisor indicator matrix up to a supplied
+bound. Its conditional inversion theorem identifies the largest
+exact-order count from the weighted root counts, given numerical
+divisor-census equality and coefficient cancellation.
+
+`math/modular-mobius-coefficients.elf` builds the arithmetic
+Möbius weights and proves cancellation from certificates that
+identify each weighted column sum with the corresponding
+arithmetic divisor sum. Together with the numerical census
+equality, this recovers `E(n) = Σ_{q|n} μ(n/q) R(q)`, where
+`E` counts exact order and `R` counts roots.
+The checked example supplies both certificates for order two
+modulo four. The general theorem takes numerical census
+equality and coefficient reindexing as inputs.
