@@ -101,3 +101,23 @@ Load `automata-thompson.elf` after `regex.elf`, then load
 `automata-thompson-finite.elf` and `automata-thompson-edges.elf`.
 This direction produces epsilon automata. Determinization is a
 separate construction.
+
+## Decidable epsilon closure
+
+[Adjacency](../computability/automata-thompson-adjacency.elf) checks a
+source, label, and target by scanning the explicit edge list. The
+Boolean result is true exactly when the table contains a matching edge.
+
+[Epsilon reachability](../computability/automata-thompson-epsilon.elf)
+is decided by a Warshall recurrence over a list of permitted interior
+vertices. The base case tests a zero-edge path or an epsilon edge.
+At each pivot, a path either already uses only the old vertices
+internally or can reach the pivot and leave it through old vertices.
+Repeated visits to the pivot can be deleted because epsilon paths
+consume no symbols. Twelf checks both directions of the Boolean
+reachability test. The recurrence recomputes subproblems rather than
+caching them in a matrix.
+
+Load the adjacency signature after the edge enumeration and
+`regex-correct.elf`, then load the epsilon closure signature after
+adjacency, the vertex enumeration, and `math/nat.elf`.
