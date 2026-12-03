@@ -585,3 +585,31 @@ The proofs use the exact lookup laws and
 The examples build the maps on both sides and check the values at
 conflicting keys and a missing key. Load `build/bst-avl-algebra.elf`
 after `build/bst-avl-setops.elf`.
+
+## AVL join and split costs
+
+[Join accounting](../templates/bst-avl-join-cost.gelf) takes the
+checked builder execution and counts each descent along an inner
+spine. The terminal join at the pivot is an additional height
+comparison. Each recorded rotation counts once, so a double
+rotation counts twice. The descent count is at most the absolute
+difference of the input heights, and the rotation count is at most
+twice the descent count.
+
+[Split accounting](../templates/bst-avl-split-cost.gelf) counts one
+key comparison per visited input node and one height comparison per
+join descent or terminal join. It also counts each rotation in
+the rebuilding joins. Each join's descents are charged to the
+height increase of the partition it rebuilds. The charges telescope
+separately along the two result partitions. For input height `h`,
+the sum of join descents is at most `2h`. The combined key and
+height comparisons and the rotation count are each at most `4h`.
+With `n` input nodes each of these last two counts is at most
+`8 ceil(log2(n+1)) + 4`.
+
+The metric treats comparisons as abstract operations. Constructing
+Twelf proofs and computing arithmetic on Peano numbers have their own
+costs. The examples read the actual builder proofs and certify two
+rotations in both a join and a split. Load
+`build/bst-avl-spine-cost.elf` after
+`build/bst-avl-rotation-budget.elf` and `build/bst-avl-split.elf`.
