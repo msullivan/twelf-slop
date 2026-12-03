@@ -1,5 +1,10 @@
 # Binary necklaces
 
+For every positive length `n`, `necklace-burnside` proves that the
+number of rotation orbits is `(sum over 0 ≤ k < n of 2^gcd(n,k)) / n`.
+The theorem constructs a full partition of the indexed binary words
+and an exact multiplication witness for the division.
+
 The coloring type in `math/necklace-word.elf` indexes each binary word by
 its length. Position lookup is total at every in-bounds index and determines
 a unique bit.
@@ -46,9 +51,8 @@ include both existence and uniqueness on each side of the bijection.
 `math/necklace-fixed-rows.elf` computes the list of exact fixed-coloring
 counts at every canonical offset and sums it in the finite-incidence
 library's format. The sum is Burnside's numerator for cyclic binary
-necklaces. The checked three-position instance connects these generic
-row weights to the finite-action Burnside theorem and obtains the
-orbit count.
+necklaces. The three-position instance also connects these generic
+row weights to the original finite-action Burnside template.
 
 `math/necklace-orbits.elf` proves that canonical rotation reachability
 is reflexive, symmetric, and transitive at every positive length.
@@ -93,6 +97,17 @@ for every valid point at every positive length.
 `math/necklace-action-matrix.elf` uses explicit offset and point lists
 to count the stabilizer fiber in each fixed-incidence column.
 
+`math/necklace-orbit-classes.elf` proves that every reached point is
+in the corresponding orbit class and that stabilizer counts agree
+throughout a class. `math/necklace-orbit-partition.elf` cuts all
+point codes into disjoint full orbits, keeping the remaining list
+closed under rotations.
+`math/necklace-burnside.elf` counts the same fixed incidences by rows
+and by columns. Each orbit contributes one group order to the column
+total by orbit–stabilizer, while the row total is the sum of the
+gcd-based weights. The checked query at length two gives three orbits
+from the two fixed counts 2 and 4.
+
 ## Three-position cycle index
 
 `instances/necklace-polya.elf.in` instantiates the finite-action
@@ -111,5 +126,5 @@ The binary-word count for one label per cycle gives row weights
 `8, 2, 2`. The checked `neck-c3-polya` query matches these weights
 against the actual fixed-coloring counts. It obtains total weight
 12 and four orbits by Burnside. The cycle-index certificate applies
-to length three. The rotation, rank/unrank, and unit fixed-coloring
-theorems above hold uniformly in the indicated lengths.
+to length three. The general Burnside theorem gives the orbit count for every positive
+length via the fixed-count formula above.
