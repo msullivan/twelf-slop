@@ -57,6 +57,15 @@ simulator's and reader's ticks. `pt-encode-readout-episode` witnesses
 both native runs with the same shared tape and preserves the raw
 source decision.
 
+The table and execution lemmas in `computability/poly-time-sequence-table.elf`
+and `computability/poly-time-sequence-run.elf` bound the source states,
+redirect stops, and execute a two-tick handoff that preserves the exact
+tape. `computability/poly-time-linked.elf` uses that handoff to put the
+simulator and reader into a single native table. `pt-linked-run` runs that
+table from the encoded input, preserves the raw decision bit, and bounds
+the complete execution by the sum of the simulator and readout budgets
+plus one tick.
+
 ## From a raw-input single tape to many tapes
 
 `computability/poly-time-embedding.elf` uses the embedding described in
@@ -76,8 +85,8 @@ and `pt-encode-witness` map those witnesses at each word. The corresponding
 episode theorems retain the answer in the result type.
 
 Completing the raw-input multitape-to-single-tape direction requires
-executable initialization from the literal binary tape and one
-linked table whose time bound covers initialization, simulation and
-readout. The checked forward theorem covers simulation and readout
-as two native runs. The reverse embedding covers the ordinary
-binary input and decision conventions.
+executable initialization from the literal binary tape and a proof that
+the linked run accounts for its cost. The checked forward theorem
+combines simulation and readout in one native run beginning at the
+encoded input. The reverse embedding covers the ordinary binary input
+and decision conventions.

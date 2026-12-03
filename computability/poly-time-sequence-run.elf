@@ -1,0 +1,229 @@
+%% Sequencing native runs with a two-tick tape-preserving handoff
+%% Twelf development contributors
+
+pt-return-row : tm-table -> tm-table =
+    [Tail] tm-table/row (tm-action/move red-one tm-symbol/blank tm-dir/left)
+      (tm-action/move red-one tm-symbol/zero tm-dir/left)
+      (tm-action/move red-one tm-symbol/one tm-dir/left) Tail.
+
+pt-return-table : tm-table = pt-return-row tm-table/nil.
+
+pt-sequence : nat -> tm-table -> tm-table -> tm-table -> type.
+
+pt-sequence/at :
+    pt-targets-fit T K -> pt-stage-prefix K K T Prefix
+ -> tm-link pt-return-table Reader red-one Return
+ -> tm-link Prefix Return K Combined
+ -> pt-sequence K T Reader Combined.
+
+
+%% Build a single linked table for a source phase followed by a reader,
+%% retaining the supplied lower bound on the source-state ceiling.
+pt-sequence-build :
+    {T:tm-table} {Reader:tm-table} {Minimum:nat} {K:nat} {Combined:tm-table}
+    nat-le Minimum K -> pt-sequence K T Reader Combined -> type.
+%mode pt-sequence-build +First +Second +Min -Ceiling -Built -MinFits -Plan.
+
+-build : pt-sequence-build T Reader Minimum K Combined Fits
+          (pt-sequence/at Bound Plan
+            (tm-link/offset (tm-link-append/row tm-link-append/nil) InnerReloc)
+            (tm-link/offset Append Reloc))
+         <- pt-targets-ceiling T Minimum K Fits Bound
+         <- pt-stage-prefix-build K K T _ Plan
+         <- tm-link-relocate-build red-one Reader R1 InnerReloc
+         <- tm-link-relocate-build K (pt-return-row R1) R2 Reloc
+         <- pt-stage-append Plan R2 Combined Append.
+
+%worlds () (pt-sequence-build _ _ _ _ _ _ _).
+%total {} (pt-sequence-build _ _ _ _ _ _ _).
+
+
+%% Relocating a suffix run in a linked table preserves its exact tick count.
+pt-timed-right :
+    tm-link Left Right K Combined -> nat-add K Q Q'
+ -> tm-halt-time (Run:tm-halts Right (tm-config/at Q Tape) (tm-config/at P Output)) T
+ -> {P':nat} nat-add K P P'
+ -> {Lift:tm-halts Combined (tm-config/at Q' Tape) (tm-config/at P' Output)}
+    tm-halt-time Lift T -> type.
+%mode pt-timed-right +Link +Start +Run -Final -FinalOffset -Lifted -Time.
+
+-stop : pt-timed-right D Offset (tm-halt-time/stop:tm-halt-time (tm-halts/stop Tick) _)
+         _ Offset (tm-halts/stop New) tm-halt-time/stop
+        <- tm-link-tick-stop-right D Offset Tick New.
+
+-next : pt-timed-right D Offset (tm-halt-time/next Rest:tm-halt-time (tm-halts/next _ Tick) _)
+         Final End (tm-halts/next Lift Step) (tm-halt-time/next Time)
+        <- tm-link-tick-next-right D Offset Tick _ Next Step
+        <- pt-timed-right D Next Rest Final End Lift Time.
+
+%worlds () (pt-timed-right _ _ _ _ _ _ _).
+%total D (pt-timed-right _ _ D _ _ _ _).
+
+
+%% Redirecting a move leaves the original moving action available for lookup.
+pt-move-redirect :
+    pt-redirect Bridge X (tm-action/move P Y Dir) New -> tm-lookup T Q X New
+ -> tm-lookup T Q X (tm-action/move P Y Dir) -> type.
+%mode pt-move-redirect +Redirect +Lookup -Preserved.
+
+-move : pt-move-redirect pt-redirect/move D D.
+
+%worlds () (pt-move-redirect _ _ _).
+%total {} (pt-move-redirect _ _ _).
+
+
+%% Redirecting a stop selects the preserving right turn to the bridge.
+pt-stop-redirect :
+    pt-redirect Bridge X tm-action/stop New -> tm-lookup T Q X New
+ -> tm-lookup T Q X (tm-action/move Bridge X tm-dir/right) -> type.
+%mode pt-stop-redirect +Redirect +Lookup -Handoff.
+
+-stop : pt-stop-redirect pt-redirect/stop D D.
+
+%worlds () (pt-stop-redirect _ _ _).
+%total {} (pt-stop-redirect _ _ _).
+
+
+%% Every moving source tick is unchanged inside the patched prefix, and its
+%% destination stays in the source-state range.
+pt-sequence-move :
+    pt-sequence K T Reader Combined -> nat-lt Q K
+ -> tm-tick T (tm-config/at Q Tape) (tm-outcome/next (tm-config/at P Next))
+ -> tm-tick Combined (tm-config/at Q Tape) (tm-outcome/next (tm-config/at P Next))
+ -> nat-lt P K -> type.
+%mode pt-sequence-move +Link +StateFits +Source -Lifted -DestinationFits.
+
+-move : pt-sequence-move (pt-sequence/at Bound Plan _ Link) Fits
+         (tm-tick/at (tm-act/move Move) Old) (tm-tick/at (tm-act/move Move) New) DestFits
+        <- pt-lookup-dest Bound Old DestFits
+        <- pt-stage-lookup Plan Fits Old _ Redirect Look
+        <- pt-move-redirect Redirect Look Patched
+        <- tm-link-lookup-left Link Fits Patched New.
+
+%worlds () (pt-sequence-move _ _ _ _ _).
+%total {} (pt-sequence-move _ _ _ _ _).
+
+
+pt-right-cell : tm-tape -> type.
+
+pt-right-cell/at : pt-right-cell (tm-tape/at L X (tm-stack/cons Y R)).
+
+
+%% The return row moves left without modifying any symbol.
+pt-return-lookup :
+    {Tail:tm-table} {Y:tm-symbol}
+    tm-lookup (pt-return-row Tail) nat/z Y (tm-action/move red-one Y tm-dir/left) -> type.
+%mode pt-return-lookup +Suffix +Symbol -Lookup.
+
+-blank : pt-return-lookup Tail tm-symbol/blank tm-lookup/blank.
+
+-zero : pt-return-lookup Tail tm-symbol/zero tm-lookup/zero.
+
+-one : pt-return-lookup Tail tm-symbol/one tm-lookup/one.
+
+%worlds () (pt-return-lookup _ _ _).
+%total {} (pt-return-lookup _ _ _).
+
+
+%% Move right over a present neighbor using a preserving move action.
+pt-hop-right :
+    tm-lookup T Q X (tm-action/move P X tm-dir/right)
+ -> {Y:tm-symbol} {R:tm-stack} {L:tm-stack}
+    tm-tick T (tm-sweep-at Q L X (tm-stack/cons Y R))
+     (tm-outcome/next (tm-sweep-at P (tm-stack/cons X L) Y R)) -> type.
+%mode pt-hop-right +Lookup +Neighbor +Tail +Left -Tick.
+
+-right : pt-hop-right Look _ _ _ (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) Look).
+
+%worlds () (pt-hop-right _ _ _ _ _).
+%total {} (pt-hop-right _ _ _ _ _).
+
+
+%% Turn a source stop into the two moves of the handoff. An explicit
+%% right neighbor ensures that these moves restore the exact input tape.
+pt-sequence-handoff :
+    pt-sequence K T Reader Combined -> nat-lt Q K
+ -> tm-tick T (tm-config/at Q Tape) tm-outcome/stop -> pt-right-cell Tape
+ -> {Address:nat} nat-add K red-one Address
+ -> {Path:tm-sweep-path Combined (tm-config/at Q Tape) (tm-config/at Address Tape)}
+    mc-tm-path-time Path red-two -> type.
+%mode pt-sequence-handoff +Link +StateFits +Stop +RightCell -Address -Offset -Path -Time.
+
+-hop : pt-sequence-handoff
+        (pt-sequence/at _ Plan _ (Link:tm-link Prefix (pt-return-row Tail) K Combined)) Fits
+        (tm-tick/at tm-act/stop Old) (pt-right-cell/at:pt-right-cell (tm-tape/at L X (tm-stack/cons Y R)))
+        Address At (tm-sweep-path/step First (tm-sweep-path/step Second tm-sweep-path/refl))
+        (mc-tm-path-time/step (mc-tm-path-time/step mc-tm-path-time/refl))
+       <- pt-stage-lookup Plan Fits Old _ Redirect Redirected
+       <- pt-stop-redirect Redirect Redirected Patched
+       <- tm-link-lookup-left Link Fits Patched New
+       <- pt-hop-right New Y R L First
+       <- nat-add-right-zero K Bridge
+       <- pt-return-lookup Tail Y Look
+       <- tm-link-tick-next-right Link Bridge (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) Look)
+            Address At Second.
+
+%worlds () (pt-sequence-handoff _ _ _ _ _ _ _ _).
+%total {} (pt-sequence-handoff _ _ _ _ _ _ _ _).
+
+
+%% A reader run entered through the handoff retains its output and exact ticks.
+pt-sequence-reader :
+    pt-sequence K T Reader Combined -> nat-add K red-one Address
+ -> tm-halt-time (Run:tm-halts Reader (tm-config/at nat/z Tape) (tm-config/at Exit Output)) Time
+ -> {Exit':nat} {Lift:tm-halts Combined (tm-config/at Address Tape) (tm-config/at Exit' Output)}
+    tm-halt-time Lift Time -> type.
+%mode pt-sequence-reader +Link +ReaderAddress +Reader -Exit -Lifted -Time.
+
+-read : pt-sequence-reader (pt-sequence/at _ _ Inner Outer) At Time Exit' Lift Count
+         <- pt-timed-right Inner (nat-add/s nat-add/z) Time _ _ _ Mid
+         <- pt-timed-right Outer At Mid Exit' _ Lift Count.
+
+%worlds () (pt-sequence-reader _ _ _ _ _ _).
+%total {} (pt-sequence-reader _ _ _ _ _ _).
+
+
+%% Prepending the two handoff moves adds exactly two ticks to a halting run.
+pt-prepend-handoff :
+    mc-tm-path-time (Path:tm-sweep-path T C A) red-two
+ -> tm-halt-time (Tail:tm-halts T A H) P
+ -> {Run:tm-halts T C H} tm-halt-time Run (nat/s (nat/s P)) -> type.
+%mode pt-prepend-handoff +Handoff +Tail -Run -Time.
+
+-join : pt-prepend-handoff
+         (mc-tm-path-time/step (mc-tm-path-time/step mc-tm-path-time/refl) :
+           mc-tm-path-time (tm-sweep-path/step First
+             (tm-sweep-path/step Second tm-sweep-path/refl)) red-two)
+         (Count:tm-halt-time Tail _) (tm-halts/next (tm-halts/next Tail Second) First)
+         (tm-halt-time/next (tm-halt-time/next Count)).
+
+%worlds () (pt-prepend-handoff _ _ _ _).
+%total {} (pt-prepend-handoff _ _ _ _).
+
+
+%% Join a bounded source run and a reader run on the same handoff tape.
+%% The joined table uses exactly their summed ticks plus one handoff tick.
+pt-sequence-run :
+    pt-sequence K T Reader Combined -> nat-lt Q K
+ -> tm-halt-time
+      (Source:tm-halts T (tm-config/at Q Input) (tm-config/at M Middle)) N
+ -> pt-right-cell Middle
+ -> tm-halt-time
+      (Decode:tm-halts Reader (tm-config/at nat/z Middle) (tm-config/at Exit Output)) P
+ -> {Exit':nat} {Run:tm-halts Combined (tm-config/at Q Input) (tm-config/at Exit' Output)}
+    tm-halt-time Run Total -> nat-add N (nat/s P) Total -> type.
+%mode pt-sequence-run +Link +StartFits +Source +Neighbor +Reader -Exit -Run -Time -Sum.
+
+-stop : pt-sequence-run D Fits (tm-halt-time/stop:tm-halt-time (tm-halts/stop Tick) _)
+         Neighbor Read End Run Count (nat-add/s nat-add/z)
+        <- pt-sequence-handoff D Fits Tick Neighbor _ Address _ Handoff
+        <- pt-sequence-reader D Address Read End _ Tail
+        <- pt-prepend-handoff Handoff Tail Run Count.
+
+-next : pt-sequence-run D Fits (tm-halt-time/next Rest:tm-halt-time (tm-halts/next _ Tick) _)
+         Neighbor Read Exit (tm-halts/next Run New) (tm-halt-time/next Count) (nat-add/s Sum)
+        <- pt-sequence-move D Fits Tick New Dest
+        <- pt-sequence-run D Dest Rest Neighbor Read Exit Run Count Sum.
+
+%worlds () (pt-sequence-run _ _ _ _ _ _ _ _ _).
+%total D (pt-sequence-run _ _ D _ _ _ _ _ _).
