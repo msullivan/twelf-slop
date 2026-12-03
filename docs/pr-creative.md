@@ -325,3 +325,12 @@ the generated realizer. The reverse proof extracts an accepted
 finite realizer with a checked embedding into the queried
 program's graph. Positive upward closure for those embeddings
 turns that certificate into an actual original-property run.
+
+[Explicit recognition stability](../computability/pr-rice-shapiro-stability.elf)
+identifies the particular freeze code whose recognition cannot
+be refuted. A supplied stability operation that extracts
+acceptance from that certified double negation yields an actual
+accepted finite subgraph. With recognition preserved across
+the generated-realizer equality, this also gives an actual
+canonical recognition run. The stability operation is a
+hypothesis of the positive result.
