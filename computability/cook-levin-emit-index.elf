@@ -1,0 +1,152 @@
+%% Packed literal correctness for the native tableau writer
+%% Twelf development contributors
+
+ce-var-number : sat-var N -> nat -> type.
+
+ce-var-number/first : ce-var-number sat-var/first nat/z.
+
+ce-var-number/next : ce-var-number I K -> ce-var-number (sat-var/next I) (nat/s K).
+
+
+ce-lit-number : sat-literal N -> tm-symbol -> nat -> type.
+
+ce-lit-number/positive : ce-var-number I K -> ce-lit-number (sat-literal/positive I) tm-symbol/zero K.
+
+ce-lit-number/negative : ce-var-number I K -> ce-lit-number (sat-literal/negative I) tm-symbol/one K.
+
+
+%% Compute a bounded variable's zero-based number.
+ce-var-number-build : {I : sat-var N} {K : nat} ce-var-number I K -> type.
+%mode ce-var-number-build +Var -K -D.
+
+-first : ce-var-number-build sat-var/first nat/z ce-var-number/first.
+
+-next : ce-var-number-build (sat-var/next I) (nat/s K) (ce-var-number/next D)
+         <- ce-var-number-build I K D.
+
+%worlds () (ce-var-number-build _ _ _).
+%total I (ce-var-number-build I _ _).
+
+
+%% Compute the packed sign and zero-based number of a literal.
+ce-lit-number-build : {L : sat-literal N} {Sign : tm-symbol} {K : nat}
+                       ce-lit-number L Sign K -> type.
+%mode ce-lit-number-build +Literal -Sign -Index -D.
+
+-positive : ce-lit-number-build (sat-literal/positive I) tm-symbol/zero K (ce-lit-number/positive D)
+             <- ce-var-number-build I K D.
+
+-negative : ce-lit-number-build (sat-literal/negative I) tm-symbol/one K (ce-lit-number/negative D)
+             <- ce-var-number-build I K D.
+
+%worlds () (ce-lit-number-build _ _ _ _).
+%total {} (ce-lit-number-build _ _ _ _).
+
+
+ce-shift-lit : tab-shape K M N -> sat-literal M -> sat-literal N -> type.
+
+ce-shift-lit/zero : ce-shift-lit tab-shape/zero L L.
+
+ce-shift-lit/next : ce-shift-lit S L H -> sat-lift-lit H G
+                    -> ce-shift-lit (tab-shape/succ S) L G.
+
+
+%% Lifting a literal preserves its sign and increases its zero-based number by one.
+ce-lift-number : sat-lift-lit L H -> ce-lit-number L Sign I
+                  -> ce-lit-number H Sign (nat/s I) -> type.
+%mode ce-lift-number +Lift +Before -After.
+
+-positive : ce-lift-number sat-lift-lit/positive (ce-lit-number/positive I)
+             (ce-lit-number/positive (ce-var-number/next I)).
+
+-negative : ce-lift-number sat-lift-lit/negative (ce-lit-number/negative I)
+             (ce-lit-number/negative (ce-var-number/next I)).
+
+%worlds () (ce-lift-number _ _ _).
+%total {} (ce-lift-number _ _ _).
+
+
+%% A typed shift by K preserves the sign and adds K to the local variable number.
+ce-shift-number : ce-shift-lit (S : tab-shape K A B) L H -> ce-lit-number L Sign I
+                   -> {J : nat} nat-add K I J -> ce-lit-number H Sign J -> type.
+%mode ce-shift-number +Shift +Local -J -Sum -Global.
+
+-zero : ce-shift-number ce-shift-lit/zero (N : ce-lit-number L Sign I) I nat-add/z N.
+
+-next : ce-shift-number (ce-shift-lit/next S Lift) Before (nat/s J) (nat-add/s Add) After
+         <- ce-shift-number S Before J Add Mid
+         <- ce-lift-number Lift Mid After.
+
+%worlds () (ce-shift-number _ _ _ _ _).
+%total S (ce-shift-number S _ _ _ _).
+
+
+%% Equal numeric lengths preserve unary prefix encodings.
+ce-ones-cast : nat-eq A B -> rl-ones A Start End -> rl-ones B Start End -> type.
+%mode ce-ones-cast +Eq +D -Result.
+
+- : ce-ones-cast nat-eq/refl D D.
+
+%worlds () (ce-ones-cast _ _ _).
+%total {} (ce-ones-cast _ _ _).
+
+
+%% A unary stack prefix over a zero terminator is the packed code of
+%% the variable with that zero-based index.
+ce-var-packing : ce-var-number I K -> sv-native-word Tail Raw
+                  -> rl-ones K (tm-stack/cons tm-symbol/zero Raw) Stack
+                  -> {Output : tab-bits} tab-code-var I Tail Output (nat/s K)
+                  -> sv-native-word Output Stack -> type.
+%mode ce-var-packing +Number +Tail +Unary -Output -Coding -Native.
+
+-first : ce-var-packing ce-var-number/first (W : sv-native-word Tail Raw) rl-ones/z
+          (tab-bits/zero Tail) tab-code-var/first (sv-native-word/zero W).
+
+-next : ce-var-packing (ce-var-number/next I) W (rl-ones/s Prefix)
+         (tab-bits/one Rest) (tab-code-var/next D) (sv-native-word/one A)
+         <- ce-var-packing I W Prefix Rest D A.
+
+%worlds () (ce-var-packing _ _ _ _ _ _).
+%total D (ce-var-packing D _ _ _ _ _).
+
+
+%% Prepending the literal sign to the numeric encoding gives its exact packed representation.
+ce-lit-packing : ce-lit-number L Sign K -> sv-native-word Tail Raw
+                 -> rl-ones K (tm-stack/cons tm-symbol/zero Raw) Stack
+                 -> {Output : tab-bits} tab-code-lit L Tail Output (nat/s (nat/s K))
+                 -> sv-native-word Output (tm-stack/cons Sign Stack) -> type.
+%mode ce-lit-packing +Number +Tail +Unary -Output -Coding -Native.
+
+-positive : ce-lit-packing (ce-lit-number/positive I) W Prefix
+             (tab-bits/zero Body) (tab-code-lit/positive D) (sv-native-word/zero Native)
+             <- ce-var-packing I W Prefix Body D Native.
+
+-negative : ce-lit-packing (ce-lit-number/negative I) W Prefix
+             (tab-bits/one Body) (tab-code-lit/negative D) (sv-native-word/one Native)
+             <- ce-var-packing I W Prefix Body D Native.
+
+%worlds () (ce-lit-packing _ _ _ _ _ _).
+%total {} (ce-lit-packing _ _ _ _ _ _).
+
+
+%% The concrete four-stack run writes exactly the packed shifted literal,
+%% preserving the local index and offset banks and the empty scratch bank.
+ce-shifted-lit-run : ce-shift-lit (S : tab-shape K A B) L H -> ce-lit-number L Sign I
+                      -> rl-reg I IB Index -> rl-reg K KB Offset -> sv-native-word Tail Raw
+                      -> {J : nat} nat-add K I J -> {Bits : tab-bits}
+                      tab-code-lit H Tail Bits (nat/s (nat/s J)) -> {Stack : tm-stack}
+                      sv-native-word Bits Stack
+                      -> rl-run (ce-literal Sign) (ce-store Raw Index Offset tm-stack/nil)
+                           (ce-store Stack Index Offset tm-stack/nil) -> type.
+%mode ce-shifted-lit-run +Shift +Number +Index +Offset +Tail -J -Sum -Bits -Encoding -Stack -Native -Run.
+
+- : ce-shifted-lit-run Shift (Local : ce-lit-number L Sign I) Index Offset
+     (Tail : sv-native-word Bits0 Raw) J Sum Bits Encoding (tm-stack/cons Sign Body) Native Run
+     <- ce-literal-run Sign Raw Index Offset _ Actual Body Unary Run
+     <- ce-shift-number Shift Local J Sum Global
+     <- nat-add-unique Actual Sum Eq
+     <- ce-ones-cast Eq Unary Adjusted
+     <- ce-lit-packing Global Tail Adjusted Bits Encoding Native.
+
+%worlds () (ce-shifted-lit-run _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-shifted-lit-run _ _ _ _ _ _ _ _ _ _ _ _).
