@@ -129,3 +129,14 @@ give equal Möbius sums. `nat-mobius-list-reindex` uses
 membership certificates in both directions and deletes each
 matched entry before recursing. The query checks the two
 orders of the divisor list of 2.
+
+[math/coprime-divisors.elf](../math/coprime-divisors.elf)
+constructs the complete, duplicate-free divisor list of a
+positive coprime product and records a factor pair at each
+entry. In a product `a·b`, each divisor `d` has the form
+`x·y` with `x | a` and `y | b`. The construction uses
+`gcd(d,a)` for the left component and computes the right
+component by exact division. The pair is unique when
+`a` and `b` are coprime, and every pair of positive divisors
+of the respective factors occurs. The query checks the list
+for `2·3`.
