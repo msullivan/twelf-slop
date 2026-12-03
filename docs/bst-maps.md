@@ -87,3 +87,35 @@ instantiates inorder traversal and list append for the binding pair.
 Load it after `build/bst-maps.elf`. The checked example rotates a
 right spine to a tree rooted at its middle key and preserves the inorder
 list and a successful lookup.
+
+## AVL insertion
+
+[The AVL invariant](../templates/bst-avl.gelf) indexes each balanced
+tree by its ordinary structural height. At each node the two child
+heights agree or differ by one. `bst-avl-height` converts the invariant
+to the generic tree height judgment.
+
+`bst-avl-balance-left` and `bst-avl-balance-right` handle a two-level
+difference between two already balanced children. Each chooses one
+rotation or a double rotation through the heavier child's middle subtree.
+Both return a balanced result and an explicit sequence of the checked
+rotations. The sequence transports ordering, the exact inorder list,
+structural membership in both directions, and every lookup result of the
+intermediate tree.
+
+[AVL insertion](../templates/bst-avl-insert.gelf) uses the supplied total
+key comparison. It either replaces the root value or inserts into a
+child and rebuilds the parent. `bst-avl-insert-build` is total on balanced
+inputs. It returns a balanced result and a witness that the new height is
+equal to the old height or exactly one greater. Its
+[lookup laws](../templates/bst-avl-insert-laws.gelf) prove that insertion
+within the old key bounds preserves ordering, sets the written key to
+the supplied value, and preserves the whole lookup option at every
+certified distinct key.
+
+The natural-key bit-map example checks the two single and two double
+rotation cases by four insertion orders. Each yields the same balanced
+tree of height two. The example then replaces its middle binding without
+changing its height. Build `build/bst-avl.elf` from
+`instances/bst-avl.elf.in` and load it after `build/bst-rotation.elf`
+and the natural maximum arithmetic.
