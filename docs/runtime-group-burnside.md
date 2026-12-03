@@ -125,3 +125,37 @@ the size equations. These are one-entry branching counts.
 - [Coordinate matrix and span semantics](../math/runtime-group-burnside-tuple-span.elf)
 - [Ordered tuple decision](../math/runtime-group-burnside-tuple-decision.elf)
 - [Exact branching counts](../math/runtime-group-burnside-tuple-choices.elf)
+
+## Counting all ordered tuples
+
+`rbz-p-group-census-build` computes a census from rank zero through
+the Frattini rank (r), for any requested tuple length (s).
+`rbz-census-counts` exposes the numeric list in descending rank
+order. The entry for rank (r) is the exact number of generating
+ordered tuples.
+
+The numerical recurrence carries the current rank (q), current
+span size (w), and number of positions left to fill. It multiplies
+the continuation counts at ranks (q) and (q+1) by (w) and
+(|G|-w), respectively, then adds the two counts. A finite choice
+tree certifies the calculation. Each node partitions the ambient
+labels into the two disjoint branches, and each branch contains a
+continuation for every label in its list. A complete ordered tuple
+walks through this tree to a leaf at its exact rank.
+`rbz-generating-leaf` proves that the full-rank leaf contributes one
+exactly when the tuple generates. The exhaustive tree is a
+certificate of the recurrence.
+
+For minimum-length tuples, where (s=r), `rbz-minimal-generating-product`
+also verifies the product formula
+[
+prod_{i=0}^{r-1}igl(|G|-|Phi(G)|p^iigr).
+]
+Every position must increase rank in this case. The recurrence counts
+arbitrary lengths.
+
+- [Numerical recurrence](../math/runtime-group-burnside-census-count.elf)
+- [Finite choice tree](../math/runtime-group-burnside-census-tree.elf)
+- [Reading a tuple through its tree](../math/runtime-group-burnside-census-path.elf)
+- [Complete census and exact generation count](../math/runtime-group-burnside-census.elf)
+- [Minimum-length product formula](../math/runtime-group-burnside-census-product.elf)
