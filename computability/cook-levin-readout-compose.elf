@@ -1,0 +1,278 @@
+%% Compose a compiled stack generator with its native output decoder
+%% Twelf development contributors
+
+ro-source-config : tab-bits -> mt-conf ro-four -> type.
+
+ro-source-config/at :
+   ro-word W Stack -> rg-spine Stack Left Marker -> rl-tape-padding Pad
+   -> ro-source-config W
+       (ro-config Q (tm-tape/at Left Marker R)
+         (tm-tape/at L1 X1 R1) (tm-tape/at L2 X2 R2)
+         (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) X Pad)).
+
+
+ro-output-config : tab-bits -> mt-conf ro-four -> type.
+
+ro-output-config/at :
+   ro-word W (tm-stack/cons Head Tail)
+   -> ro-output-config W
+       (ro-config ro-three (tm-tape/at L tm-symbol/blank R) A B
+         (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) Head Tail)).
+
+
+%% A binary output stack and an empty fourth stack in the generator
+%% store give the readout input invariant. Any explicit right blank
+%% padding on the fourth tape is permitted.
+ro-from-stack-config :
+   ro-word W Stack
+   -> rg-config Map (rl-conf/at Label
+        (rl-store/cons Stack (rl-store/cons S1 (rl-store/cons S2 (rl-store/cons tm-stack/nil rl-store/nil))))) Native
+   -> ro-source-config W Native -> type.
+%mode ro-from-stack-config +Word +FinalStack -ReadoutInput.
+
+- : ro-from-stack-config Word
+     (rg-config/at (rg-encoded/cons
+       (rg-encoded/cons (rg-encoded/cons
+         (rg-encoded/cons rg-encoded/nil (rg-zip/at Pad rg-spine/nil))
+         (rg-zip/at _ _))
+         (rg-zip/at _ _))
+       (rg-zip/at SourcePad Spine)) Name)
+     (ro-source-config/at Word Spine Pad).
+
+%worlds () (ro-from-stack-config _ _ _).
+%total {} (ro-from-stack-config _ _ _).
+
+
+%% The final source configuration of a halting stack execution selects stop.
+ro-final-stack-lookup :
+   rl-halts T Begin (rl-conf/at Label Store) -> rl-lookup T Label rl-instruction/stop -> type.
+%mode ro-final-stack-lookup +Halts -StopLookup.
+
+-stop : ro-final-stack-lookup (rl-halts/stop D) D.
+
+-next : ro-final-stack-lookup (rl-halts/next Rest Tick) D
+         <- ro-final-stack-lookup Rest D.
+
+%worlds () (ro-final-stack-lookup _ _).
+%total D (ro-final-stack-lookup D _).
+
+
+ro-explicit-stop : mt-table ro-four -> mt-conf ro-four -> type.
+
+ro-explicit-stop/at : rg-row-at T Q rg-command/stop -> ro-explicit-stop T (mt-conf/at Q Tapes).
+
+%% The compiled native stack exit has an explicit stopping row.
+ro-final-stop-row :
+   rg-compile ro-four Source Map Target -> rl-halts Source Begin H
+   -> rg-config Map H End -> ro-explicit-stop Target End -> type.
+%mode ro-final-stop-row +Compiler +SourceHalt +FinalEncoding -StopRow.
+
+- : ro-final-stop-row Compiler SourceRun (rg-config/at Enc Name) (ro-explicit-stop/at Row)
+     <- ro-final-stack-lookup SourceRun Lookup
+     <- rg-compiled-lookup Compiler Lookup Name Block
+     <- rg-stop-row Block Row.
+
+%worlds () (ro-final-stop-row _ _ _ _).
+%total {} (ro-final-stop-row _ _ _ _).
+
+
+%% A compiled generator halt contributes its exact moving count and
+%% one entry tick to the linked program's prefix.
+ro-link-generator-path :
+   ro-link-body T U -> {D : mt-halts T (mt-conf/at Q In) (mt-conf/at Stop AtStop)}
+   mc-halt-moves D Moves -> rg-row-at T Stop rg-command/stop -> ro-blanks AtStop Ready
+   -> {Path : rg-path (ro-prefix-table U) (mt-conf/at (ro-relocate Q) In) (mt-conf/at nat/z Ready)}
+   rg-path-moves Path (nat/s Moves) -> type.
+%mode ro-link-generator-path +Body +GeneratorHalt +GeneratorMoves +StopRow +Blanked
+                              -Prefix -PrefixMoves.
+
+-stop : ro-link-generator-path Body (mt-halts/stop Tick) mc-halt-moves/stop Present Blank
+         (rg-path/next rg-path/nil ToDecoder) (rg-path-moves/next rg-path-moves/nil)
+         <- ro-link-stop Body Present Blank Tick ToDecoder.
+
+-next : ro-link-generator-path Body (mt-halts/next Rest Tick) (mc-halt-moves/next Cost) Present Blank
+         (rg-path/next Tail First) (rg-path-moves/next TailCost)
+         <- ro-link-tick Body Tick First
+         <- ro-link-generator-path Body Rest Cost Present Blank Tail TailCost.
+
+%worlds () (ro-link-generator-path _ _ _ _ _ _ _).
+%total D (ro-link-generator-path _ D _ _ _ _ _).
+
+
+
+
+%% Output phase after patching the generator stop.
+
+%% From the final generator layout, the decoder runs on the same tape
+%% stacks with blank scanned cells and emits the requested binary word.
+ro-run-from-config :
+   {Suffix : mt-table ro-four} {Q : nat} {Before : mt-tapes ro-four}
+   ro-source-config W (mt-conf/at Q Before)
+   -> {Ready : mt-tapes ro-four} ro-blanks Before Ready -> {Out : mt-conf ro-four} ro-output-config W Out
+   -> {Run : mt-halts (ro-prefix-table Suffix) (mt-conf/at nat/z Ready) Out}
+   {N : nat} {P : nat} tab-length W N -> nat-mul N rg-three-moves P
+   -> mc-halt-moves Run (nat/s (nat/s (nat/s P))) -> type.
+%mode ro-run-from-config +Suffix +GeneratorState +GeneratorTapes +InputInvariant
+                          -NewTapes -Blanked -Output -OutputInvariant
+                          -NativeHalt -Bits -TripleCount -Length -Product -MovingTicks.
+
+- : ro-run-from-config Suffix Q
+     (mt-tapes/cons (tm-tape/at SL Marker R) (mt-tapes/cons (tm-tape/at L1 X1 R1)
+       (mt-tapes/cons (tm-tape/at L2 X2 R2) (mt-tapes/cons
+         (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) X Pad) mt-tapes/nil))))
+     (ro-source-config/at (Word : ro-word W Stack) Spine Padding)
+     _
+     (ro-blanks/cons (ro-blanks/cons (ro-blanks/cons (ro-blanks/cons ro-blanks/nil))))
+     _ (ro-output-config/at Encoded) Run N P Length Product Count
+     <- ro-copy-halt Suffix W Stack SL tm-symbol/blank Marker R
+         (tm-tape/at L1 tm-symbol/blank R1) (tm-tape/at L2 tm-symbol/blank R2)
+         tm-symbol/blank Pad Word Spine Padding FinalL FinalR Head Tail Encoded Run N P Length Product Count.
+
+%worlds () (ro-run-from-config _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ro-run-from-config _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+ro-shift : mt-conf ro-four -> mt-conf ro-four -> type.
+
+ro-shift/at : ro-shift (mt-conf/at Q T) (mt-conf/at (ro-relocate Q) T).
+
+
+%% A measured prefix and halt have an arithmetic sum of their moving counts.
+ro-join-counts :
+   rg-path-moves P A -> mc-halt-moves D B -> {Total : nat} nat-add A B Total -> type.
+%mode ro-join-counts +Prefix +Suffix -Total -Sum.
+
+- : ro-join-counts (P : rg-path-moves Path A) (D : mc-halt-moves Run B) Total Add
+     <- nat-add-witness A B Total Add.
+
+%worlds () (ro-join-counts _ _ _ _).
+%total {} (ro-join-counts _ _ _ _).
+
+
+%% Running the linked generator and decoder leaves the output word,
+%% with exactly the generator moves, one bridge move, and 3*n+3
+%% decoder moves. The last stop is a separate tick.
+ro-link-halt :
+   {T : mt-table ro-four} {U : mt-table ro-four} {Start : mt-conf ro-four} {End : mt-conf ro-four}
+   ro-link-body T U -> {D : mt-halts T Start End} mc-halt-moves D GenMoves
+   -> ro-explicit-stop T End -> ro-source-config W End
+   -> {NativeStart : mt-conf ro-four} ro-shift Start NativeStart
+   -> {Out : mt-conf ro-four} ro-output-config W Out
+   -> {Run : mt-halts (ro-prefix-table U) NativeStart Out}
+   {N : nat} {P : nat} {Moves : nat} tab-length W N -> nat-mul N rg-three-moves P
+   -> nat-add (nat/s GenMoves) (nat/s (nat/s (nat/s P))) Moves -> mc-halt-moves Run Moves -> type.
+%mode ro-link-halt +Generator +LinkedBody +Start +Final +Relocation +SourceHalt +SourceMoves
+                    +StopRow +InputInvariant -NativeStart -Shift -Output -OutputInvariant -Halt -Length -TripleLength
+                    -MovingTicks -LengthProof -Multiplication -ExactSum -ExactMoves.
+
+- : ro-link-halt T U (mt-conf/at Q In) (mt-conf/at Stop AtStop) Body D GenCost
+     (ro-explicit-stop/at Row) Source (mt-conf/at (ro-relocate Q) In) ro-shift/at Out Output Run N P Moves Length Product Sum Count
+     <- ro-run-from-config U Stop AtStop Source Ready Blank
+         Out Output Readout N P Length Product DecoderCount
+     <- ro-link-generator-path Body D GenCost Row Blank Prefix PrefixCost
+     <- ro-join-counts PrefixCost DecoderCount Moves Sum
+     <- rg-continue-counted Prefix Readout PrefixCost DecoderCount Sum Run Count.
+
+%worlds () (ro-link-halt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ro-link-halt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+
+
+%% Closed structured generators followed by the concrete decoder.
+
+%% A source action has a unique weight.
+ro-action-cost-unique : rg-action-cost D A -> rg-action-cost D B -> nat-eq A B -> type.
+%mode ro-action-cost-unique +First +Second -Equal.
+
+-jump : ro-action-cost-unique rg-action-cost/jump rg-action-cost/jump nat-eq/refl.
+
+-edit : ro-action-cost-unique rg-action-cost/edit rg-action-cost/edit nat-eq/refl.
+
+-no : ro-action-cost-unique rg-action-cost/no rg-action-cost/no nat-eq/refl.
+
+-yes : ro-action-cost-unique rg-action-cost/yes rg-action-cost/yes nat-eq/refl.
+
+%worlds () (ro-action-cost-unique _ _ _).
+%total {} (ro-action-cost-unique _ _ _).
+
+
+%% Addition of equal costs gives equal totals.
+ro-cost-sum-unique : nat-eq A C -> nat-eq B D -> nat-add A B P -> nat-add C D Q
+                       -> nat-eq P Q -> type.
+%mode ro-cost-sum-unique +Left +Right +FirstSum +SecondSum -Equal.
+
+- : ro-cost-sum-unique nat-eq/refl nat-eq/refl P Q Eq
+     <- nat-add-unique P Q Eq.
+
+%worlds () (ro-cost-sum-unique _ _ _ _ _).
+%total {} (ro-cost-sum-unique _ _ _ _ _).
+
+
+%% The weighted multitape cost assigned to a stack-table run is unique.
+ro-stack-moves-unique : rg-stack-cost D S A -> rg-stack-cost D T B -> nat-eq A B -> type.
+%mode ro-stack-moves-unique +First +Second -Equal.
+
+-stop : ro-stack-moves-unique rg-stack-cost/stop rg-stack-cost/stop nat-eq/refl.
+
+-next : ro-stack-moves-unique (rg-stack-cost/next X P Add) (rg-stack-cost/next Y Q Sum) Eq
+         <- ro-action-cost-unique X Y Local
+         <- ro-stack-moves-unique P Q Tail
+         <- ro-cost-sum-unique Local Tail Add Sum Eq.
+
+%worlds () (ro-stack-moves-unique _ _ _).
+%total D (ro-stack-moves-unique D _ _).
+
+
+%% Equality of moving counts transports a halting-run count witness.
+ro-native-move-align : nat-eq A B -> mc-halt-moves D A -> mc-halt-moves D B -> type.
+%mode ro-native-move-align +Equal +Before -After.
+
+- : ro-native-move-align nat-eq/refl D D.
+
+%worlds () (ro-native-move-align _ _ _).
+%total {} (ro-native-move-align _ _ _).
+
+
+%% Execute a compiled structured generator and its linked readout.
+%% The result is a conventional binary output word on tape four. The
+%% exact number of moving ticks adds the structured weight, a root jump,
+%% a readout handoff, and the decoder's 3*n+3 moves.
+ro-structured-output :
+   {Program : rl-code ro-four} {Input : rl-store ro-four} {Table : rl-table ro-four}
+   {Native : mt-table ro-four} {Begin : mt-conf ro-four}
+   {Output : tm-stack} {S1 : tm-stack} {S2 : tm-stack}
+   rl-machine-build Program Table -> rg-compile ro-four Table Map Native
+   -> rg-config Map (rl-conf/at rl-label/root Input) Begin
+   -> {D : rl-run Program Input
+        (rl-store/cons Output (rl-store/cons S1 (rl-store/cons S2 (rl-store/cons tm-stack/nil rl-store/nil))))}
+   ro-word W Output -> {Body : mt-table ro-four} ro-link-body Native Body
+   -> {Start : mt-conf ro-four} ro-shift Begin Start
+   -> {End : mt-conf ro-four} ro-output-config W End
+   -> {Run : mt-halts (ro-prefix-table Body) Start End}
+   {Steps : nat} {Weight : nat} {N : nat} {P : nat} {Moves : nat}
+   rg-structured-cost D Steps Weight -> tab-length W N -> nat-mul N rg-three-moves P
+   -> nat-add (nat/s (nat/s Weight)) (nat/s (nat/s (nat/s P))) Moves
+   -> mc-halt-moves Run Moves -> type.
+%mode ro-structured-output +Code +Input +StackTable +Multitape +EncodedStart +OutputStack +Middle1 +Middle2
+                             +StackCompiler +TapeCompiler +StackEncoding +StructuredRun +Word
+                             -LinkedBody -Link -LinkedStart -Shift -End -WordOutput -Halt
+                             -CodeSteps -CodeWeight -Bits -TripleBits -Moves -StructuredCost
+                             -Length -Product -Total -ExactMoves.
+
+- : ro-structured-output Program Input Table Native Begin Output S1 S2 Build Compiler Encoding
+     D Word Body Link Start Shift End Written Run Steps Weight N P Moves Structured Length Product
+     Total Count
+     <- rg-structured-machine Build D StackHalt Steps Weight Structured TableCost
+     <- rg-forward-counted Compiler StackHalt Encoding GeneratorFinish FinalEncoding GeneratorRun
+         TotalSteps GenMoves GenCap Counted GenCost GenBound GenLE
+     <- ro-stack-moves-unique Counted TableCost Eq
+     <- ro-native-move-align Eq GenCost ExactGen
+     <- ro-final-stop-row Compiler StackHalt FinalEncoding Stop
+     <- ro-from-stack-config Word FinalEncoding Ready
+     <- ro-link-body-build Native Body Link
+     <- ro-link-halt Native Body Begin GeneratorFinish Link GeneratorRun ExactGen Stop
+         Ready Start Shift End Written Run N P Moves Length Product Total Count.
+
+%worlds () (ro-structured-output _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ro-structured-output _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

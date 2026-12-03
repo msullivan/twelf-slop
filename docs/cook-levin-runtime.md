@@ -6,20 +6,38 @@
 interleaved binary stack encoding on tape one, preserves tapes two
 and three, and writes an ordinary binary word onto tape four. The
 input stack's logical contents end in an explicit blank payload.
-Tape four starts with a blank left sentinel and an empty right
+Tape four starts with a blank left sentinel and a blank-only right
 stack. Its scanned symbol can initially be any ternary symbol.
 
 `ro-copy-rewind` constructs the copying and rewind path in exactly
 `3*n+2` moves, for a word of `n` binary bits. It finishes one cell
 before the output. `ro-copy-halt` moves to the first cell and stops,
 giving `3*n+3` moving ticks and one final stop. The output has an
-explicit terminal blank and no extra trailing cells. The verifier
-input convention uses an empty output left stack, while this
+explicit terminal blank with optional trailing blank padding. The
 readout retains the single blank anchor immediately to its left.
 
 Load [the readout controller](../computability/cook-levin-readout-table.elf)
 and [its timed correctness proof](../computability/cook-levin-readout.elf)
 after `register-mt-cost.elf` and `logic/sat-tableau-bit-bound.elf`.
-This proof covers the output phase from an already generated binary
-stack. The transition formula generator and the linker that joins
-output readout to the compiled generator are independent obligations.
+## Linked generator and decoder
+
+The readout remains executable when other rows follow its explicit stop.
+[The linker](../computability/cook-levin-readout-link.elf) places the
+decoder at addresses zero through three and shifts generator states
+accordingly. It changes an explicit generator stop to one decoder
+entry tick. At that entry it blanks the four scanned cells while
+preserving every head position and both side stacks.
+
+[The composition proof](../computability/cook-levin-readout-compose.elf)
+checks the complete linked runtime from a certified structured generator.
+A generator that finishes with a packed binary output stack on its
+first bank and an empty fourth bank yields a conventional binary output
+word on the fourth tape. The moving-tick count is the weighted
+structured cost plus the compiler root jump, one decoder entry tick
+and the decoder's 3*n+3 moves. The final stop costs one tick. These
+theorems use the encoded initial stack machine configuration.
+
+Load the linker and composition signatures in order after the readout
+and register structured cost files. These are concrete runtime
+components conditional on the structured generator's evaluation and
+output correctness.
