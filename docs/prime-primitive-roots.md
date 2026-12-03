@@ -302,3 +302,11 @@ twice an odd prime power. These are also exactly the moduli where
 admit the checked root constructor. The other cases carry strict
 Carmichael gap certificates. Examples classify six as cyclic and
 certify gaps at eight, twelve, and fifteen.
+
+## Sign and power coordinates at powers of two
+
+`math/two-power-unit-sign.elf` defines the coordinates of a unit
+modulo `2^(k+2)` as a sign and an exponent below `2^k`.
+The sign is detected modulo four because five is one modulo four,
+whereas the negative sign is three. After cancelling a common sign,
+the exact order of five makes the bounded exponent unique.
