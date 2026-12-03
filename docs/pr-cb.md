@@ -32,3 +32,10 @@ When the two injections also reduce two unary recognizable
 predicates to each other, the generated bijection preserves
 acceptance in both directions at each actual numerical image.
 [Recognition transport](../computability/pr-cb-recognizable.elf)
+
+The numeric padding operator returns a code strictly larger
+than its stored tag for every natural-number source input.
+For valid unary program codes, the same lower bound follows
+directly from the padded syntax certificate. Both proofs use
+the strict coordinate bounds for the numeric pair encoding.
+[Padding growth](../computability/pr-cb-padding-growth.elf)
