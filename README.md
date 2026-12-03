@@ -100,6 +100,7 @@ with additional internal type checks enabled.
 - [Cook–Levin on one ternary tape](docs/cook-levin-single-literal.md)
 - [Binary nondeterministic machines and literal branch certificates](docs/binary-nondeterministic-tm.md)
 - [Observable acceptance on an output tape](docs/binary-observable-acceptance.md)
+- [Bounded binary nondeterminism and the fixed single-tape SAT reduction](docs/binary-observable-single.md)
 - [Cook–Levin outputs and native SAT acceptance](docs/cook-levin-native-sat-interface.md)
 - [Concrete runtime components for the SAT compiler](docs/cook-levin-runtime.md)
 - [Runtime transition clause emitter](docs/cook-levin-runtime-emitter.md)
@@ -227,6 +228,6 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Finite counting | Fixed-weight and multinomial word ranking, binomial expansion, Vandermonde’s identity, canonical Stirling and Bell ranking, and the traditional Stirling recurrence | Verify additional incidence and enumeration identities |
 | Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, quadratic extensions over prime fields, and isomorphisms between odd-prime nonsquare presentations, additive trace and multiplicative norm, and Frobenius as conjugation | Verify trace and norm for more general finite extensions |
 | Computability theory | Numeric universality and specialization, Kleene recursion and normal form, Rice undecidability, effective inseparability, and constructive hierarchy results for unary-domain and graph index sets | Extend constructive effective isomorphism results |
-| Complexity classes | Cook–Levin on one ternary tape for exact or polynomially bounded certificates, with ordinary packed SAT output and a checked polynomial native clock | Connect raw bounded nondeterministic acceptance to the verifier interface |
+| Complexity classes | Cook–Levin on one ternary tape for exact or polynomially bounded certificates, and for bounded binary nondeterministic acceptance, with ordinary packed SAT output and a checked polynomial native clock | Verify the native P-to-NP inclusion |
 | Context-free languages | Certified CYK, CNF normalization, DFA intersection and inclusion, emptiness and finiteness, pumping, unary regularity, and word and finite-language ambiguity decisions | Extend the grammar pipeline to arbitrary finite terminal alphabets |
 | Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with principal fixed-environment typings after fresh extension, plus strong normalization, confluence, and decidable conversion for full STLC and annotated elaboration for System F and Fω, including scoped-code elaboration and conversion decisions for well-kinded open and closed Fω constructors | Extend the verified front ends |
