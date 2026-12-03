@@ -1,0 +1,108 @@
+%% Counted native sweeps used to compact a packed bit word
+%% Twelf development contributors
+
+cl-single-path-count : tm-sweep-path T Start End -> nat -> type.
+
+cl-single-path-count/empty : cl-single-path-count tm-sweep-path/refl nat/z.
+
+cl-single-path-count/step :
+   cl-single-path-count Tail N -> cl-single-path-count (tm-sweep-path/step Move Tail) (nat/s N).
+
+
+%% Appending two native paths adds their exact move counts.
+cl-single-path-join :
+   {First : tm-sweep-path T A B} cl-single-path-count First X
+   -> {Second : tm-sweep-path T B C} cl-single-path-count Second Y
+   -> {Both : tm-sweep-path T A C} {N : nat} nat-add X Y N -> cl-single-path-count Both N -> type.
+%mode cl-single-path-join +First +FirstCount +Second +SecondCount -Both -Moves -Sum -Count.
+
+-empty : cl-single-path-join tm-sweep-path/refl cl-single-path-count/empty Second
+          (Count : cl-single-path-count Second Y) Second Y nat-add/z Count.
+
+-next : cl-single-path-join (tm-sweep-path/step Move First) (cl-single-path-count/step X)
+         Second Y (tm-sweep-path/step Move Both) (nat/s N) (nat-add/s Sum) (cl-single-path-count/step Count)
+         <- cl-single-path-join First X Second Y Both N Sum Count.
+
+%worlds () (cl-single-path-join _ _ _ _ _ _ _ _).
+%total D (cl-single-path-join D _ _ _ _ _ _ _).
+
+
+%% Stopping after a path adds exactly the terminal stop tick.
+cl-single-path-stop :
+   {Path : tm-sweep-path T A B} cl-single-path-count Path N -> tm-tick T B tm-outcome/stop
+   -> {Run : tm-halts T A B} tm-halt-time Run (nat/s N) -> type.
+%mode cl-single-path-stop +Path +Count +Stop -Halt -Time.
+
+-empty : cl-single-path-stop tm-sweep-path/refl cl-single-path-count/empty Stop
+          (tm-halts/stop Stop) tm-halt-time/stop.
+
+-next : cl-single-path-stop (tm-sweep-path/step Move Path) (cl-single-path-count/step Count)
+         Stop (tm-halts/next Run Move) (tm-halt-time/next Time)
+         <- cl-single-path-stop Path Count Stop Run Time.
+
+%worlds () (cl-single-path-stop _ _ _ _ _).
+%total D (cl-single-path-stop D _ _ _ _).
+
+
+cl-single-tape-view : tm-dir -> tm-stack -> tm-symbol -> tm-stack -> tm-tape -> type.
+
+cl-single-tape-view/right :
+   cl-single-tape-view tm-dir/right L X R (tm-tape/at L X R).
+
+cl-single-tape-view/left :
+   cl-single-tape-view tm-dir/left R X L (tm-tape/at L X R).
+
+
+%% A tape viewed in either direction admits the same directional
+%% move operation on the stacks ahead of and behind the scanned cell.
+cl-single-move :
+   cl-single-tape-view Dir Back X Ahead Start -> tm-pop Ahead Y Rest
+   -> tm-lookup T Q X (tm-action/move Next Write Dir)
+   -> {End : tm-tape} cl-single-tape-view Dir (tm-stack/cons Write Back) Y Rest End
+   -> tm-tick T (tm-config/at Q Start) (tm-outcome/next (tm-config/at Next End)) -> type.
+%mode cl-single-move +View +NextCell +Action -Tape -NextView -Tick.
+
+-right : cl-single-move cl-single-tape-view/right Pop Lookup _ cl-single-tape-view/right
+          (tm-tick/at (tm-act/move (tm-shift/right Pop)) Lookup).
+
+-left : cl-single-move cl-single-tape-view/left Pop Lookup _ cl-single-tape-view/left
+         (tm-tick/at (tm-act/move (tm-shift/left Pop)) Lookup).
+
+%worlds () (cl-single-move _ _ _ _ _ _).
+%total {} (cl-single-move _ _ _ _ _ _).
+
+
+cl-single-span : tm-table -> nat -> tm-dir -> nat
+                  -> tm-stack -> tm-stack -> tm-stack -> tm-stack -> type.
+
+cl-single-span/empty : cl-single-span T Q Dir nat/z Rest Rest Back Back.
+
+cl-single-span/step :
+   tm-lookup T Q X (tm-action/move Q Write Dir)
+   -> cl-single-span T Q Dir N Ahead Rest (tm-stack/cons Write Back) Out
+   -> cl-single-span T Q Dir (nat/s N) (tm-stack/cons X Ahead) Rest Back Out.
+
+
+%% A loop span reads its prescribed finite prefix and writes the
+%% prescribed cells. This is an actual native path with one move per cell.
+cl-single-span-run :
+   cl-single-span T Q Dir N Full Rest Back Out
+   -> tm-pop Full X Ahead -> cl-single-tape-view Dir Back X Ahead Start
+   -> {Y : tm-symbol} {Tail : tm-stack} tm-pop Rest Y Tail
+   -> {End : tm-tape} cl-single-tape-view Dir Out Y Tail End
+   -> {Path : tm-sweep-path T (tm-config/at Q Start) (tm-config/at Q End)}
+   cl-single-path-count Path N -> type.
+%mode cl-single-span-run +Span +StartCell +StartView -EndCell -Tail -Pop -End -EndView -Path -Count.
+
+-empty : cl-single-span-run cl-single-span/empty (Pop : tm-pop Rest X Ahead)
+          (View : cl-single-tape-view Dir Back X Ahead Start)
+          X Ahead Pop Start View tm-sweep-path/refl cl-single-path-count/empty.
+
+-next : cl-single-span-run (cl-single-span/step Lookup Rest) tm-pop/cons View
+         Y Tail Popped End EndView (tm-sweep-path/step Move Path) (cl-single-path-count/step Count)
+         <- tm-sweep-pop _ _ _ Pop
+         <- cl-single-move View Pop Lookup _ Next Move
+         <- cl-single-span-run Rest Pop Next Y Tail Popped End EndView Path Count.
+
+%worlds () (cl-single-span-run _ _ _ _ _ _ _ _ _ _).
+%total D (cl-single-span-run D _ _ _ _ _ _ _ _ _).
