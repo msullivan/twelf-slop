@@ -124,3 +124,12 @@ sides. [Key restriction](../templates/association-restrict.gelf) filters
 bindings using a certified decidable predicate. An accepted key keeps
 its original lookup result, a rejected key is absent, and a unique-key
 input produces a unique-key output.
+
+[Extensional map comparison](../templates/association-equality.gelf)
+uses certified value equality as well as key equality. For unique-key
+maps it returns mutual inclusion certificates, which give equal
+lookup options at every query, or a concrete distinguishing key
+with two unequal options. The distinguishing key refutes any
+extensional equality certificate. The examples compare equal
+bindings inserted in different orders and exhibit both a conflicting
+value and a missing binding.
