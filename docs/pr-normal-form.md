@@ -1,0 +1,26 @@
+# Primitive-recursive arithmetic for normal form
+
+[The primitive-recursive fragment](../computability/pr-primitive.elf)
+certifies that a program's syntax contains no minimization. Every
+certified program evaluates on every argument tuple of its arity.
+The primitive-recursion case uses a separate induction on its counter.
+
+[Bounded minimum](../computability/pr-bounded-minimum.elf) scans all
+candidates strictly below its fuel. The scan returns one plus the
+first successful candidate when a zero occurs, and the accumulator
+starts at zero. The checked success theorem compares it with an
+unbounded search from zero when the given fuel exceeds the first
+successful candidate. The scan itself has a minimization-free
+certificate whenever its test does.
+
+[Primitive-recursive pair projections](../computability/pr-primitive-pair.elf)
+recover the components of the project's prime-power pair code. The
+input code bounds the exponent, so scanning below the code suffices
+to find the first odd iterated half. The safe versions return zero
+on the empty code and have a checked agreement theorem with the
+earlier numeric projections for all natural inputs.
+
+Load `computability/pr-primitive.elf`,
+`computability/pr-bounded-minimum.elf`, and
+`computability/pr-primitive-pair.elf` in that order. All theorems
+use the empty LF context.
