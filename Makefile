@@ -70,7 +70,7 @@ build/list-matrix-product-transpose.elf: templates/list-matrix-product-transpose
 build/list-matrix-block.elf: templates/list-matrix-block.gelf templates/list-matrix-product-joins.gelf
 build/list-matrix-kronecker.elf: templates/list-matrix-kronecker.gelf templates/list-matrix-kronecker-lookup.gelf templates/list-matrix-kronecker-transpose.gelf templates/list-matrix-kronecker-unique.gelf
 build/list-matrix-kronecker-mixed.elf: templates/list-matrix-kronecker-dot.gelf templates/list-matrix-kronecker-rows.gelf templates/list-matrix-kronecker-mixed.gelf templates/list-suffix-lookup.gelf templates/list-matrix-extensional.gelf templates/list-matrix-kronecker-mixed-equality.gelf
-build/list-matrix-power.elf: templates/list-matrix-power.gelf
+build/list-matrix-power.elf: templates/list-matrix-power.gelf templates/list-matrix-identity-lookup.gelf templates/list-matrix-power-walk.gelf
 
 build/list-dedup.elf: templates/list-dedup.gelf
 

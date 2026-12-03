@@ -207,3 +207,19 @@ powers at `p` and `q` equals the power at `r`.
 The Boolean example computes the first, second and third powers
 of a two-by-two matrix and compares the third with the product
 of the first and second.
+
+`templates/list-matrix-power-walk.gelf` gives a weighted walk
+interpretation for a square adjacency matrix. A walk sum at
+length zero is one for equal endpoints and zero otherwise.
+For a positive length, it uses the full adjacency row in
+vertex order. For each first step, it multiplies the edge
+weight by the remaining walk sum, with the edge on the left,
+and sums all the resulting terms. A zero-weight entry can
+represent an absent edge.
+
+The interpretation is checked in both directions. Each power
+cell produces the exact-length walk sum, and an independently
+derived walk sum gives a cell of the same value in any
+derivation of that power. Both endpoints must be in range.
+The Boolean two-cycle example checks that one step reaches the
+other vertex and two steps return to the starting vertex.
