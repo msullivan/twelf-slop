@@ -1,0 +1,34 @@
+# Single-tape machines with a two-symbol alphabet
+
+The deterministic machine in
+[the binary tape model](../computability/binary-single-tape.elf)
+has a two-way infinite tape over ({0,1}). The symbol (0) doubles
+as the blank. The finite transition table has two actions per state,
+and its only directions are left and right.
+
+The ternary compiler uses two-cell blocks. The source symbols blank, zero,
+and one use the codes (00,01,10), respectively. At each source entry
+the physical head is on the first bit of the current block. The physical
+left stack represents each block in reverse order. Entirely unvisited
+regions already consist of zeroes, so implicit binary cells represent
+implicit ternary blanks. See
+[the tape encoding](../computability/binary-single-tape-codec.elf).
+
+Each source table row compiles into ten binary states. A source move
+reads both bits, writes the second then the first bit, and advances or
+retreats to the next block. It takes exactly four binary moves. An explicit
+source stop takes two moves to read and return to the block boundary,
+followed by the stopping tick. A missing source row stops at the block
+boundary in one tick. Both cases preserve the encoded result tape.
+See [the compiler](../computability/binary-single-tape-compile.elf) and
+[the local step proof](../computability/binary-single-tape-step.elf).
+
+The checked whole-machine theorems apply to all block-aligned encodings
+of a ternary entry, with arbitrary finite zero padding at either end.
+`b2-halt-forward` converts a source halt to a binary halt, and
+`b2-halt-reflect-cost` reflects any binary halt from such an entry.
+Both expose the final aligned tape and an exact clock. For (s) counted
+source ticks, the binary cost is (4(s-1)+h), where (h=1) for a missing
+row and (h=3) for an explicit stop. Thus (4s) bounds the binary ticks.
+See [forward correctness](../computability/binary-single-tape-correct.elf)
+and [reflection](../computability/binary-single-tape-reflect.elf).

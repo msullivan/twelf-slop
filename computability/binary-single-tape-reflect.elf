@@ -1,0 +1,169 @@
+%% Reflection of binary halting on aligned inputs
+
+%% Remove the specified moving prefix of a deterministic halting run.
+b2-after-path :
+  b2-path T Start Mid K -> b2-halts T Start End -> b2-halts T Mid End -> type.
+%mode b2-after-path +Prefix +Run -Rest.
+
+-nil : b2-after-path b2-path/nil Run Run.
+-cons : b2-after-path (b2-path/cons Step Path) Run Tail
+        <- b2-halts-after-tick Step Run Rest
+        <- b2-after-path Path Rest Tail.
+
+%worlds () (b2-after-path _ _ _).
+%reduces Tail <= Run (b2-after-path _ Run Tail).
+%total Path (b2-after-path Path _ _).
+
+
+%% A nonempty moving prefix leaves a strictly smaller halting derivation.
+b2-after-positive-path :
+  b2-path T Start Mid (nat/s K) -> b2-halts T Start End -> b2-halts T Mid End -> type.
+%mode b2-after-positive-path +Prefix +Run -Rest.
+
+- : b2-after-positive-path (b2-path/cons Step Path) Run Tail
+    <- b2-halts-after-tick Step Run Rest
+    <- b2-after-path Path Rest Tail.
+
+%worlds () (b2-after-positive-path _ _ _).
+%reduces Tail < Run (b2-after-positive-path _ Run Tail).
+%total {} (b2-after-positive-path _ _ _).
+
+
+%% Read a source table action, retaining the lookup derivation.
+b2-source-lookup :
+  {T : tm-table} {Q : nat} {X : tm-symbol} {A : tm-action} tm-lookup T Q X A -> type.
+%mode b2-source-lookup +Table +State +Read -Action -Lookup.
+
+-nil : b2-source-lookup tm-table/nil Q X tm-action/stop tm-lookup/nil.
+-blank : b2-source-lookup (tm-table/row B Z O Tail) nat/z tm-symbol/blank B tm-lookup/blank.
+-zero : b2-source-lookup (tm-table/row B Z O Tail) nat/z tm-symbol/zero Z tm-lookup/zero.
+-one : b2-source-lookup (tm-table/row B Z O Tail) nat/z tm-symbol/one O tm-lookup/one.
+-next : b2-source-lookup (tm-table/row B Z O Tail) (nat/s Q) X A (tm-lookup/s Lookup)
+        <- b2-source-lookup Tail Q X A Lookup.
+
+%worlds () (b2-source-lookup _ _ _ _ _).
+%total T (b2-source-lookup T _ _ _ _).
+
+
+%% Read a source stack head and retain the actual or virtual pop witness.
+b2-source-pop : {Stack : tm-stack} {X : tm-symbol} {Tail : tm-stack} tm-pop Stack X Tail -> type.
+%mode b2-source-pop +Stack -Symbol -Tail -Pop.
+
+-nil : b2-source-pop tm-stack/nil tm-symbol/blank tm-stack/nil tm-pop/nil.
+-cons : b2-source-pop (tm-stack/cons X Tail) X Tail tm-pop/cons.
+
+%worlds () (b2-source-pop _ _ _ _).
+%total {} (b2-source-pop _ _ _ _).
+
+
+%% Compute a source action's outcome and retain the action derivation.
+b2-source-act :
+  {A : tm-action} {T : tm-tape} {O : tm-outcome} tm-act A T O -> type.
+%mode b2-source-act +Action +Tape -Outcome -Proof.
+
+-stop : b2-source-act tm-action/stop Tape tm-outcome/stop tm-act/stop.
+-left : b2-source-act (tm-action/move Q W tm-dir/left) (tm-tape/at L X R)
+          (tm-outcome/next (tm-config/at Q (tm-tape/at Tail Y (tm-stack/cons W R))))
+          (tm-act/move (tm-shift/left Pop))
+        <- b2-source-pop L Y Tail Pop.
+-right : b2-source-act (tm-action/move Q W tm-dir/right) (tm-tape/at L X R)
+           (tm-outcome/next (tm-config/at Q (tm-tape/at (tm-stack/cons W L) Y Tail)))
+           (tm-act/move (tm-shift/right Pop))
+         <- b2-source-pop R Y Tail Pop.
+
+%worlds () (b2-source-act _ _ _ _).
+%total {} (b2-source-act _ _ _ _).
+
+
+%% Compute and retain the deterministic ternary tick used by reflection.
+b2-source-tick :
+  {T : tm-table} {C : tm-config} {O : tm-outcome} tm-tick T C O -> type.
+%mode b2-source-tick +Table +Config -Outcome -Proof.
+
+- : b2-source-tick T (tm-config/at Q (tm-tape/at L X R)) O (tm-tick/at Act Lookup)
+    <- b2-source-lookup T Q X A Lookup
+    <- b2-source-act A (tm-tape/at L X R) O Act.
+
+%worlds () (b2-source-tick _ _ _ _).
+%total {} (b2-source-tick _ _ _ _).
+
+
+b2-reflect-job : nat -> tm-table -> tm-config -> b2-table -> b2-config -> type.
+b2-reflect-job/start : b2-config-code C Enc -> b2-reflect-job b2-n1 Source C Target Enc.
+b2-reflect-job/step :
+  tm-tick Source C O -> b2-simulation Target C Enc O -> b2-reflect-job b2-n0 Source C Target Enc.
+
+
+%% Reflection computes the source macro transition and removes its binary
+%% moving prefix before recurring on the smaller observed halt proof.
+b2-halt-reflect-at :
+  {Phase : nat} b2-compile Source Target -> {C : tm-config} {Start : b2-config}
+  {End : b2-config} {Run : b2-halts Target Start End} b2-reflect-job Phase Source C Target Start
+  -> {Final : tm-config} tm-halts Source C Final -> b2-final-code Final End -> type.
+%mode b2-halt-reflect-at +Phase +Compilation +SourceStart +BinaryStart +BinaryEnd +ObservedRun +Job
+  -SourceEnd -SourceRun -FinalEncoding.
+
+-start : b2-halt-reflect-at b2-n1 (Compile : b2-compile Source Target) C Start End Run (b2-reflect-job/start Code) Final SourceRun FinalCode
+         <- b2-source-tick Source C O Tick
+         <- b2-tick-forward Compile Tick Code Sim
+         <- b2-halt-reflect-at b2-n0 Compile C Start End Run (b2-reflect-job/step Tick Sim)
+              Final SourceRun FinalCode.
+-stop : b2-halt-reflect-at b2-n0 Compile C Start End Run
+          (b2-reflect-job/step Tick (b2-simulation/stop Expected Time Stop Code))
+          C (tm-halts/stop Tick) FinalCode
+        <- b2-halts-unique Expected Run Eq
+        <- b2-final-align Eq Code FinalCode.
+-next : b2-halt-reflect-at b2-n0 Compile C Start End Run
+          (b2-reflect-job/step (Tick : tm-tick Source C (tm-outcome/next Next))
+            (b2-simulation/next (Prefix : b2-path Target Start NextEnc b2-n4) Code))
+          Final (tm-halts/next SourceRun Tick) FinalCode
+        <- b2-after-positive-path Prefix Run Rest
+        <- b2-halt-reflect-at b2-n1 Compile Next NextEnc End Rest (b2-reflect-job/start Code)
+             Final SourceRun FinalCode.
+
+%worlds () (b2-halt-reflect-at _ _ _ _ _ _ _ _ _ _).
+%total {Run Phase} (b2-halt-reflect-at Phase _ _ _ _ Run _ _ _ _).
+
+
+%% Every binary halt from a compiled entry reflects a ternary halt and the exact final tape encoding.
+b2-halt-reflect :
+  b2-compile Source Target -> {C : tm-config} {Start : b2-config} {End : b2-config}
+  b2-config-code C Start -> b2-halts Target Start End
+  -> {Final : tm-config} tm-halts Source C Final -> b2-final-code Final End -> type.
+%mode b2-halt-reflect +Compilation +SourceStart +BinaryStart +BinaryEnd +StartEncoding +ObservedRun
+  -SourceEnd -SourceRun -FinalEncoding.
+
+- : b2-halt-reflect Compile C Start End Code Run Final SourceRun FinalCode
+    <- b2-halt-reflect-at b2-n1 Compile C Start End Run (b2-reflect-job/start Code) Final SourceRun FinalCode.
+
+%worlds () (b2-halt-reflect _ _ _ _ _ _ _ _ _).
+%total {} (b2-halt-reflect _ _ _ _ _ _ _ _ _).
+
+
+%% Equal binary tick counts transport the exact source overhead witness.
+b2-overhead-align : nat-eq A B -> b2-overhead S A -> b2-overhead S B -> type.
+%mode b2-overhead-align +Equality +Original -Aligned.
+
+- : b2-overhead-align nat-eq/refl Cost Cost.
+
+%worlds () (b2-overhead-align _ _ _).
+%total {} (b2-overhead-align _ _ _).
+
+
+%% The reflected source halt also accounts for the observed binary clock exactly.
+b2-halt-reflect-cost :
+  b2-compile Source Target -> {C : tm-config} {Start : b2-config} {End : b2-config}
+  b2-config-code C Start -> {Run : b2-halts Target Start End} b2-halt-time Run K
+  -> {Final : tm-config} {D : tm-halts Source C Final} b2-final-code Final End
+  -> {S : nat} tm-halt-time D S -> b2-overhead S K -> type.
+%mode b2-halt-reflect-cost +Compilation +SourceStart +BinaryStart +BinaryEnd +StartEncoding +ObservedRun +ObservedClock
+  -SourceEnd -SourceRun -FinalEncoding -SourceTicks -SourceClock -Overhead.
+
+- : b2-halt-reflect-cost Compile C Start End Code Run Observed Final D Exact S SourceClock Cost
+    <- b2-halt-reflect Compile C Start End Code Run Final D Exact
+    <- b2-halt-forward Compile D Code Other Expected FinalCode S SourceClock K Clock Derived
+    <- b2-halt-time-unique Clock Observed Eq
+    <- b2-overhead-align Eq Derived Cost.
+
+%worlds () (b2-halt-reflect-cost _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (b2-halt-reflect-cost _ _ _ _ _ _ _ _ _ _ _ _ _).

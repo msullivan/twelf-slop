@@ -1,0 +1,102 @@
+%% Forward and reflected halting for fixed-width binary compilation
+
+b2-overhead : nat -> nat -> type.
+b2-overhead/stop : b2-stop-time K -> b2-overhead b2-n1 K.
+b2-overhead/move : b2-overhead S K -> b2-overhead (nat/s S) (b2-plus4 K).
+
+
+%% The exact compiler cost is bounded by four times the source tick count.
+b2-overhead-bound :
+  b2-overhead S K -> {B : nat} nat-mul S b2-n4 B -> nat-le K B -> type.
+%mode b2-overhead-bound +Overhead -Bound -Product -Inequality.
+
+-missing : b2-overhead-bound (b2-overhead/stop b2-stop-time/missing) b2-n4
+             (nat-mul/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z)))) nat-mul/z)
+             (nat-le/s nat-le/z).
+-explicit : b2-overhead-bound (b2-overhead/stop b2-stop-time/explicit) b2-n4
+              (nat-mul/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z)))) nat-mul/z)
+              (nat-le/s (nat-le/s (nat-le/s nat-le/z))).
+-move : b2-overhead-bound (b2-overhead/move D) (b2-plus4 B)
+          (nat-mul/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z)))) Product)
+          (nat-le/s (nat-le/s (nat-le/s (nat-le/s Smaller))))
+        <- b2-overhead-bound D B Product Smaller.
+
+%worlds () (b2-overhead-bound _ _ _ _).
+%total D (b2-overhead-bound D _ _ _).
+
+
+%% Prefix a known run with moving ticks and add their exact cost.
+b2-prefix-halt :
+  b2-path T Start Mid A -> b2-halt-time (Tail : b2-halts T Mid End) B -> nat-add A B C
+  -> {Run : b2-halts T Start End} b2-halt-time Run C -> type.
+%mode b2-prefix-halt +Prefix +TailClock +CostSum -Run -Clock.
+
+-nil : b2-prefix-halt b2-path/nil Time nat-add/z _ Time.
+-cons : b2-prefix-halt (b2-path/cons Step Rest) Time (nat-add/s Add)
+          (b2-halts/next Run Step) (b2-halt-time/next Clock)
+        <- b2-prefix-halt Rest Time Add Run Clock.
+
+%worlds () (b2-prefix-halt _ _ _ _ _).
+%total D (b2-prefix-halt D _ _ _ _).
+
+
+%% Transport the final aligned tape representation across equality of physical configurations.
+b2-final-align : b2-config-eq X Y -> b2-final-code Source X -> b2-final-code Source Y -> type.
+%mode b2-final-align +Equal +Encoding -Aligned.
+
+- : b2-final-align b2-config-eq/refl D D.
+
+%worlds () (b2-final-align _ _ _).
+%total {} (b2-final-align _ _ _).
+
+
+%% A simulated source stop exposes the exact final binary clock and tape.
+b2-simulation-stopped :
+  b2-simulation Target Source Start tm-outcome/stop -> {End : b2-config}
+  {Run : b2-halts Target Start End} b2-final-code Source End
+  -> {K : nat} b2-halt-time Run K -> b2-stop-time K -> type.
+%mode b2-simulation-stopped +Simulation -Final -Run -Encoding -Ticks -Clock -StopCost.
+
+- : b2-simulation-stopped
+      (b2-simulation/stop (Run : b2-halts Target Start End) (Clock : b2-halt-time Run K) Cost Code)
+      End Run Code K Clock Cost.
+
+%worlds () (b2-simulation-stopped _ _ _ _ _ _ _).
+%total {} (b2-simulation-stopped _ _ _ _ _ _ _).
+
+
+%% A simulated source move exposes its four binary ticks and next entry encoding.
+b2-simulation-moved :
+  b2-simulation Target Source Start (tm-outcome/next Next) -> {End : b2-config}
+  b2-path Target Start End b2-n4 -> b2-config-code Next End -> type.
+%mode b2-simulation-moved +Simulation -Final -Prefix -Encoding.
+
+- : b2-simulation-moved (b2-simulation/next (Path : b2-path Target Start End b2-n4) Code)
+      End Path Code.
+
+%worlds () (b2-simulation-moved _ _ _ _).
+%total {} (b2-simulation-moved _ _ _ _).
+
+
+%% A ternary halt compiles to a binary halt with exactly four moves per source move,
+%% followed by the one- or three-tick halt handler.
+b2-halt-forward :
+  b2-compile Source Target -> {D : tm-halts Source C End} b2-config-code C Encoded
+  -> {BinaryEnd : b2-config} {Run : b2-halts Target Encoded BinaryEnd} b2-final-code End BinaryEnd
+  -> {S : nat} tm-halt-time D S -> {K : nat} b2-halt-time Run K -> b2-overhead S K -> type.
+%mode b2-halt-forward +Compilation +SourceRun +Encoding -BinaryEnd -PhysicalRun -FinalEncoding
+  -SourceTicks -SourceClock -BinaryTicks -BinaryClock -Overhead.
+
+-stop : b2-halt-forward Compile (tm-halts/stop Step) Code End Run Final
+          b2-n1 tm-halt-time/stop K Clock (b2-overhead/stop Stop)
+        <- b2-tick-forward Compile Step Code Sim
+        <- b2-simulation-stopped Sim End Run Final K Clock Stop.
+-next : b2-halt-forward Compile (tm-halts/next Tail Step) Code End Run Final
+          (nat/s S) (tm-halt-time/next SrcTime) (b2-plus4 K) BinaryClock (b2-overhead/move Cost)
+        <- b2-tick-forward Compile Step Code Sim
+        <- b2-simulation-moved Sim Mid Prefix NextCode
+        <- b2-halt-forward Compile Tail NextCode End Rest Final S SrcTime K TailClock Cost
+        <- b2-prefix-halt Prefix TailClock (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z)))) Run BinaryClock.
+
+%worlds () (b2-halt-forward _ _ _ _ _ _ _ _ _ _ _).
+%total D (b2-halt-forward _ D _ _ _ _ _ _ _ _ _).
