@@ -393,3 +393,12 @@ chosen time. A compiler for machines with separate accepting and
 rejecting exits would connect a more conventional verifier interface.
 The verified output-size theorem and structured compilation still
 leave the polynomial runtime of a concrete reduction machine open.
+
+## Packed SAT verification
+
+The [native packed SAT verifier](sat-packed-verifier.md) recognizes the same
+standalone format emitted by the reduction. For a word of length `n`,
+`sv-native-clocked-complete` and `sv-native-clocked-sound` characterize
+satisfiability by acceptance on a fixed two-tape machine within `4*n+2`
+ticks with at most `n` certificate bits. The formula and certificate
+start on separate raw tapes.

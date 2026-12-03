@@ -59,6 +59,8 @@ with additional internal type checks enabled.
 - [Linear logic and cut elimination](docs/linear-logic.md)
 - [Constructive MALL proof search](docs/linear-search.md)
 - [Verified SAT certificates](docs/sat.md)
+- [Packed SAT and its native certificate verifier](docs/sat-packed-verifier.md)
+- [Cook–Levin tableau construction](docs/cook-levin.md)
 - [Bounded Boolean computation tableaux](docs/cook-levin.md)
 - [Proof-producing DPLL](docs/sat-dpll.md)
 - [DPLL refutations in factored resolution](docs/dpll-resolution.md)
@@ -126,7 +128,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 
 | Area | Checked result | Next theorem |
 | --- | --- | --- |
-| Turing complexity | Fixed-arity quadratic native simulation and quadratic literal-input initialization | Link input, simulation, and readout into a single polynomial-time program |
+| Turing complexity | Fixed-positive-arity polynomial simulation from literal binary input through final readout | Extend the raw-input result to certificate verifiers |
 | Finite combinatorics | Pigeonhole collisions, right inverses, and injectivity–surjectivity equivalence at equal sizes | Count permutations by a checked rank bijection |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
 | Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, and verified partition refinement | Prove an exponential DFA state lower bound |
@@ -136,6 +138,6 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Finite counting | Fixed-weight ranking, the binomial expansion, and Vandermonde’s identity | Verify multinomial counting by ranking words with prescribed letter counts |
 | Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, and quadratic extensions over prime fields | Verify isomorphisms between nonsquare presentations |
 | Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, and recognizer–enumerator equivalence | Use numeric halting completeness to classify the index set of total programs |
-| Complexity classes | Polynomial bound composition and bounded native halting reduced to SAT | Bound the native reduction runtime and connect it to a machine definition of NP |
+| Complexity classes | Polynomially bounded native verification reduced to packed SAT with polynomial output size. Packed SAT has a clocked native two-tape verifier | Prove polynomial runtime for a concrete reduction machine and connect verifier acceptance conventions |
 | Context-free languages | Certified parsing and bottom-up CYK chart construction with a cubic bound on enumerated candidates | Compose long-production binarization with epsilon and unit elimination |
 | Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, and principal monomorphic inference | Verify rank-one type inference and STLC weak normalization |
