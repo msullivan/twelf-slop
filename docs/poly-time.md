@@ -77,6 +77,20 @@ for that bit's writer. It preserves the existing encoded prefix and
 accounts exactly for both cross-prefix sweeps, the trim and the
 handoffs.
 
+`computability/poly-time-initialize-block.elf` and
+`computability/poly-time-initialize-writers.elf` compile and execute the
+four guarded symbol writers with their continuation states. Each
+writer emits exactly one 14-cell native block and uses two further
+moves to hand control back at the same boundary.
+`computability/poly-time-initialize-context.elf` tracks the existing
+encoded blocks while the raw buffer changes.
+`pt-raw-step` extends the encoded prefix by one correct block.
+`pt-raw-loop`, in `computability/poly-time-initialize-loop.elf`, consumes
+the remaining raw bits, proves the final native payload codes the
+predicted marked word, and enters the supplied finalizer. The exact
+tick count is recorded by a recurrence over the remaining word length
+and current encoded width.
+
 ## Executable readout
 
 `computability/poly-time-readout.elf` supplies a ternary table that
@@ -130,9 +144,9 @@ theorem over word inputs. `pt-clocked-all-words` demonstrates that
 interface for the four-tick program accepting every binary word.
 
 Completing the raw-input multitape-to-single-tape direction requires
-an executable initializer assembling the emitter and sweep primitives
-from the literal binary tape, and a proof that the linked run accounts
-for its cost. The checked forward theorem
+a bootstrap from the literal binary tape, a finalizer that adds the
+root and guard and positions the initial head, and a proof that the
+linked run accounts for the initializer's cost. The checked forward theorem
 combines simulation and readout in one native run beginning at the
 encoded input. The reverse embedding covers the ordinary binary input
 and decision conventions.
