@@ -1,0 +1,262 @@
+%% Native binary selection of a finite menu at an arbitrary address
+%% Twelf development contributors
+
+%abbrev fnb-local-bounce =
+    [end:nat] [tail:tm-table]
+    pt-keep-bits-row end tm-dir/left (pt-keep-action end tm-dir/left tm-symbol/blank) tail.
+
+%abbrev fnb-local-zero =
+    [action:tm-action] [entry:nat] [tail:tm-table]
+    tm-table/row action action action (fnb-local-bounce (nat/s (nat/s entry)) tail).
+
+%abbrev fnb-local-one =
+    [entry:nat] [tail:tm-table]
+    pt-keep-bits-row (nat/s entry) tm-dir/right (pt-keep-action (nat/s entry) tm-dir/right tm-symbol/blank)
+      (fnb-local-bounce (nat/s (nat/s entry)) tail).
+
+fnb-local-code : fnb-menu N -> nat -> tm-table -> tm-table -> tm-table -> tm-table -> type.
+
+fnb-local-code/nil : fnb-local-code fnb-menu/nil Entry Left Right Left Right.
+
+fnb-local-code/cons :
+    fnb-local-code Rest (nat/s (nat/s Entry)) L R MoreL MoreR
+ -> fnb-local-code (fnb-menu/cons Action Rest) Entry L R
+      (fnb-local-zero Action Entry MoreL) (fnb-local-one Entry MoreR).
+
+
+%% Compile a menu into equally laid-out binary arms at the supplied
+%% base. Choosing zero uses the current action. Choosing one starts
+%% the two-move preserving skip to the following option.
+fnb-local-build :
+    {Menu:fnb-menu N} {Entry:nat} {L:tm-table} {R:tm-table} {Zero:tm-table} {One:tm-table}
+    fnb-local-code Menu Entry L R Zero One -> type.
+%mode fnb-local-build +Menu +Entry +ZeroSuffix +OneSuffix -ZeroArm -OneArm -Code.
+
+-nil : fnb-local-build fnb-menu/nil Entry L R L R fnb-local-code/nil.
+
+-cons : fnb-local-build (fnb-menu/cons A Rest) Entry L R
+          (fnb-local-zero A Entry NewL) (fnb-local-one Entry NewR) (fnb-local-code/cons Code)
+         <- fnb-local-build Rest (nat/s (nat/s Entry)) L R NewL NewR Code.
+
+%worlds () (fnb-local-build _ _ _ _ _ _ _).
+%total D (fnb-local-build D _ _ _ _ _ _).
+
+
+fnb-native-path : bn-machine -> tm-config -> tm-config -> nat -> type.
+
+fnb-native-path/done : fnb-native-path M C C nat/z.
+
+fnb-native-path/move :
+    bn-select M C Bit (tm-outcome/next D) -> fnb-native-path M D End Moves
+ -> fnb-native-path M C End (nat/s Moves).
+
+
+%% Prepend a two-move selector skip to an already counted native path.
+fnb-native-path-prepend-skip :
+    fnb-native-path M A B red-two -> fnb-native-path M B C N
+ -> fnb-native-path M A C (nat/s (nat/s N)) -> type.
+%mode fnb-native-path-prepend-skip +Skip +Tail -Path.
+
+-two : fnb-native-path-prepend-skip
+        (fnb-native-path/move First (fnb-native-path/move Second fnb-native-path/done))
+        Tail (fnb-native-path/move First (fnb-native-path/move Second Tail)).
+
+%worlds () (fnb-native-path-prepend-skip _ _ _).
+%total {} (fnb-native-path-prepend-skip _ _ _).
+
+
+%% At a local zero row, every scanned symbol has the selected action.
+fnb-local-action-lookup :
+    {Action:tm-action} {Entry:nat} {Tail:tm-table} {X:tm-symbol}
+    tm-lookup (fnb-local-zero Action Entry Tail) nat/z X Action -> type.
+%mode fnb-local-action-lookup +Action +Entry +Suffix +Scanned -Lookup.
+
+-blank : fnb-local-action-lookup Action Entry Tail tm-symbol/blank tm-lookup/blank.
+
+-zero : fnb-local-action-lookup Action Entry Tail tm-symbol/zero tm-lookup/zero.
+
+-one : fnb-local-action-lookup Action Entry Tail tm-symbol/one tm-lookup/one.
+
+%worlds () (fnb-local-action-lookup _ _ _ _ _).
+%total {} (fnb-local-action-lookup _ _ _ _ _).
+
+
+%% The local one row crosses the same symbol unchanged to the bounce.
+fnb-local-skip-lookup :
+    {Entry:nat} {Tail:tm-table} {X:tm-symbol}
+    tm-lookup (fnb-local-one Entry Tail) nat/z X (pt-keep-action (nat/s Entry) tm-dir/right X) -> type.
+%mode fnb-local-skip-lookup +Entry +Suffix +Scanned -Lookup.
+
+-blank : fnb-local-skip-lookup Entry Tail tm-symbol/blank tm-lookup/blank.
+
+-zero : fnb-local-skip-lookup Entry Tail tm-symbol/zero tm-lookup/zero.
+
+-one : fnb-local-skip-lookup Entry Tail tm-symbol/one tm-lookup/one.
+
+%worlds () (fnb-local-skip-lookup _ _ _ _).
+%total {} (fnb-local-skip-lookup _ _ _ _).
+
+
+%% The bounce row preserves any neighbor and moves left to the next
+%% selector at the original scanned cell.
+fnb-local-bounce-lookup :
+    {Exit:nat} {Tail:tm-table} {Y:tm-symbol}
+    tm-lookup (fnb-local-bounce Exit Tail) nat/z Y (pt-keep-action Exit tm-dir/left Y) -> type.
+%mode fnb-local-bounce-lookup +Exit +Suffix +Neighbor -Lookup.
+
+-blank : fnb-local-bounce-lookup Exit Tail tm-symbol/blank tm-lookup/blank.
+
+-zero : fnb-local-bounce-lookup Exit Tail tm-symbol/zero tm-lookup/zero.
+
+-one : fnb-local-bounce-lookup Exit Tail tm-symbol/one tm-lookup/one.
+
+%worlds () (fnb-local-bounce-lookup _ _ _ _).
+%total {} (fnb-local-bounce-lookup _ _ _ _).
+
+
+%% Execute a skip on the compiled binary arms. If the right
+%% neighbor was implicit, its materialized blank is the only change.
+fnb-local-skip :
+    tm-link-append P (fnb-local-zero A Entry L) Entry Zero
+ -> tm-link-append Q (fnb-local-one Entry R) Entry One
+ -> {Left:tm-stack} {X:tm-symbol} {Right:tm-stack}
+    {NewRight:tm-stack} cn-tape-pad (tm-tape/at Left X Right) (tm-tape/at Left X NewRight)
+ -> fnb-native-path (bn-machine/at Zero One)
+      (tm-sweep-at Entry Left X Right)
+      (tm-sweep-at (nat/s (nat/s Entry)) Left X NewRight) red-two -> type.
+%mode fnb-local-skip +ZeroCursor +OneCursor +Left +Symbol +Right -OtherRight -Padding -Path.
+
+-explicit : fnb-local-skip
+             (ZeroCursor:tm-link-append P (fnb-local-zero A Entry L) Entry Zero)
+             (OneCursor:tm-link-append Q (fnb-local-one Entry R) Entry One)
+             Left X (tm-stack/cons Y Tail) (tm-stack/cons Y Tail)
+             (cn-tape-pad/at LeftPad RightPad)
+             (fnb-native-path/move (bn-select/one (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) Skip))
+               (fnb-native-path/move (bn-select/zero (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) Back))
+                 fnb-native-path/done))
+            <- fnb-local-skip-lookup Entry R X AtZero
+            <- gat-cursor-look OneCursor AtZero Skip
+            <- gat-cursor-peel ZeroCursor _ Bounce
+            <- fnb-local-bounce-lookup (nat/s (nat/s Entry)) L Y AtBounce
+            <- gat-cursor-look Bounce AtBounce Back
+            <- cn-stack-pad-refl Left LeftPad
+            <- cn-stack-pad-refl (tm-stack/cons Y Tail) RightPad.
+
+-implicit : fnb-local-skip
+             (ZeroCursor:tm-link-append P (fnb-local-zero A Entry L) Entry Zero)
+             (OneCursor:tm-link-append Q (fnb-local-one Entry R) Entry One)
+             Left X tm-stack/nil (tm-stack/cons tm-symbol/blank tm-stack/nil)
+             (cn-tape-pad/at LeftPad (cn-stack-pad/blank cn-stack-pad/nil))
+             (fnb-native-path/move (bn-select/one (tm-tick/at (tm-act/move (tm-shift/right tm-pop/nil)) Skip))
+               (fnb-native-path/move (bn-select/zero (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) Back))
+                 fnb-native-path/done))
+            <- fnb-local-skip-lookup Entry R X AtZero
+            <- gat-cursor-look OneCursor AtZero Skip
+            <- gat-cursor-peel ZeroCursor _ Bounce
+            <- fnb-local-bounce-lookup (nat/s (nat/s Entry)) L tm-symbol/blank AtBounce
+            <- gat-cursor-look Bounce AtBounce Back
+            <- cn-stack-pad-refl Left LeftPad.
+
+%worlds () (fnb-local-skip _ _ _ _ _ _ _ _).
+%total {} (fnb-local-skip _ _ _ _ _ _ _ _).
+
+
+fnb-choice-skip-count : fnb-choice Menu A -> nat -> type.
+
+fnb-choice-skip-count/first : fnb-choice-skip-count fnb-choice/first nat/z.
+
+fnb-choice-skip-count/next :
+    fnb-choice-skip-count Choice Moves
+ -> fnb-choice-skip-count (fnb-choice/next Choice) (nat/s (nat/s Moves)).
+
+
+%% A physical selector uses two moves per skipped action. At its
+%% endpoint the chosen original action is available in the zero arm,
+%% and its tape agrees with the input up to exterior blanks.
+fnb-local-select :
+    fnb-local-code (Menu:fnb-menu N) Entry TailL TailR L R
+ -> tm-link-append PL L Entry FullL
+ -> tm-link-append PR R Entry FullR
+ -> {Choice:fnb-choice Menu A}
+    {Left:tm-stack} {X:tm-symbol} {Right:tm-stack}
+    {Q:nat} {L':tm-stack} {R':tm-stack} {Moves:nat}
+    cn-tape-pad (tm-tape/at Left X Right) (tm-tape/at L' X R')
+ -> fnb-choice-skip-count Choice Moves
+ -> fnb-native-path (bn-machine/at FullL FullR)
+      (tm-sweep-at Entry Left X Right) (tm-sweep-at Q L' X R') Moves
+ -> tm-lookup FullL Q X A -> type.
+%mode fnb-local-select +Code +Zero +One +Choice +Left +Scan +Right -Q -L -R -Moves -Pad -Count -Path -Lookup.
+
+-first : fnb-local-select (fnb-local-code/cons Rest)
+          (Zero:tm-link-append PL (fnb-local-zero A Entry Tail) Entry FullL)
+          One fnb-choice/first Left X Right Entry Left Right nat/z
+          Pad fnb-choice-skip-count/first fnb-native-path/done Lookup
+        <- pt-tape-padding-refl (tm-tape/at Left X Right) Pad
+        <- fnb-local-action-lookup A Entry Tail X Local
+        <- gat-cursor-look Zero Local Lookup.
+
+-next : fnb-local-select (fnb-local-code/cons Rest) Zero One
+         (fnb-choice/next Choice) Left X Right Q L R (nat/s (nat/s Moves))
+         Pad (fnb-choice-skip-count/next Count) Path Lookup
+       <- fnb-local-skip Zero One Left X Right Mid FirstPad Skip
+       <- gat-cursor-peel Zero _ ZeroBounce
+       <- gat-cursor-peel ZeroBounce _ ZeroRest
+       <- gat-cursor-peel One _ OneBounce
+       <- gat-cursor-peel OneBounce _ OneRest
+       <- fnb-local-select Rest ZeroRest OneRest Choice Left X Mid
+            Q L R Moves TailPad Count Tail Lookup
+       <- pt-tape-padding-compose FirstPad TailPad Pad
+       <- fnb-native-path-prepend-skip Skip Tail Path.
+
+%worlds () (fnb-local-select _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (fnb-local-select D _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+fnb-outcome-padding : tm-outcome -> tm-outcome -> type.
+
+fnb-outcome-padding/stop : fnb-outcome-padding tm-outcome/stop tm-outcome/stop.
+
+fnb-outcome-padding/next :
+    cn-config-pad C C'
+ -> fnb-outcome-padding (tm-outcome/next C) (tm-outcome/next C').
+
+
+%% Executing the selected action with the zero arm produces the same
+%% stop or a successor at the same address with only exterior blank padding.
+fnb-local-execute :
+    cn-tape-pad Tape (tm-tape/at L X R)
+ -> tm-act A Tape Outcome
+ -> tm-lookup Zero Q X A
+ -> {One:tm-table} {Actual:tm-outcome}
+    bn-select (bn-machine/at Zero One) (tm-sweep-at Q L X R) re-symbol/zero Actual
+ -> fnb-outcome-padding Outcome Actual -> type.
+%mode fnb-local-execute +Pad +Action +Lookup +One -Actual -Step -After.
+
+-stop : fnb-local-execute (cn-tape-pad/at _ _) tm-act/stop Lookup One
+         tm-outcome/stop (bn-select/zero (tm-tick/at tm-act/stop Lookup)) fnb-outcome-padding/stop.
+
+-move : fnb-local-execute (cn-tape-pad/at L R) (tm-act/move Shift) Lookup One
+         _ (bn-select/zero (tm-tick/at (tm-act/move Match) Lookup))
+         (fnb-outcome-padding/next (cn-config-pad/at After))
+       <- cn-shift-forward (cn-tape-pad/at L R) Shift _ Match After.
+
+%worlds () (fnb-local-execute _ _ _ _ _ _ _).
+%total {} (fnb-local-execute _ _ _ _ _ _ _).
+
+
+%% In a menu of width N, every selectable action takes at most 2N
+%% moving steps to reach its native zero-arm action.
+fnb-choice-skip-bound :
+    fnb-choice-skip-count (Choice:fnb-choice (Menu:fnb-menu N) A) Moves
+ -> nat-mul N red-two Cap -> nat-le Moves Cap -> type.
+%mode fnb-choice-skip-bound +Count +WidthProduct -Bound.
+
+-first : fnb-choice-skip-bound fnb-choice-skip-count/first Product nat-le/z.
+
+-next : fnb-choice-skip-bound (fnb-choice-skip-count/next Count)
+         (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product)
+         (nat-le/s (nat-le/s Bound))
+       <- fnb-choice-skip-bound Count Product Bound.
+
+%worlds () (fnb-choice-skip-bound _ _ _).
+%total D (fnb-choice-skip-bound D _ _).

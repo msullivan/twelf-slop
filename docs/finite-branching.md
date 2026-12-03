@@ -31,3 +31,15 @@ models agree on bounded literal acceptance with the same moving-time
 polynomial, and both directions preserve the exact endpoint and
 moving count.
 [finite-branch-tm-binary.elf](../computability/finite-branch-tm-binary.elf)
+
+A local menu can also be compiled to physical rows of the two binary
+arms at any supplied address. A zero selects the current action. A
+one and the following bounce take two native moves and resume at the
+next option, preserving the scanned cell and materializing an exterior
+blank only if needed. For each valid menu choice, the checked path
+reaches the matching zero-arm action in at most twice the menu width.
+Executing that action produces the original stop or the original
+successor up to exterior blank padding. This is a local compiler
+theorem. It supplies no global state layout or accepting-path
+reflection for compiled finite-menu tables.
+[finite-branch-tm-local-compilation.elf](../computability/finite-branch-tm-local-compilation.elf)
