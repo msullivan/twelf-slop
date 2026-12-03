@@ -124,8 +124,7 @@ modulo five.
 [The square case](../math/prime-euler-square.elf) proves that any
 base congruent to the square of a nonzero canonical residue has
 the positive sign. It uses the product law for natural powers.
-The converse, that every base with positive sign is a square,
-is a separate theorem.
+The converse is checked in the full criterion below.
 
 Load the half-power proof and then the square case after
 `math/fermat-little.elf`.
@@ -177,3 +176,31 @@ Load `math/prime-polynomial.elf` after `math/binomial-eval.elf`,
 `math/binomial-pointed.elf`, and `math/vandermonde-sum.elf`.
 Load `math/prime-polynomial-roots.elf` after that file and
 `math/wilson-interior.elf`.
+
+
+## Euler's criterion
+
+[Squaring on the lower half](../math/prime-euler-injective.elf)
+is injective on the positive residues one through `H=(P-1)/2`.
+For two such residues, equality of their squares makes the prime
+divide the product of their difference and sum. Their sum is
+positive and below the modulus, so their difference is divisible
+by the modulus and the two representatives are equal.
+[The enumeration](../math/prime-euler-enumerate.elf) therefore
+produces `H` distinct canonical squares.
+
+[The full criterion](../math/prime-euler-converse.elf) proves that
+a positive half-power sign gives a canonical square root in the
+lower half. Each enumerated square is a root of the degree-`H`
+polynomial `X^H+(P-1)`, as is any positive-sign residue. If such a
+residue were absent from the enumeration, it would give `H+1`
+distinct roots, contradicting the degree bound. Thus the
+classification computes a square root in the positive branch.
+In the negative branch, `fp-euler-minus-excludes-square` proves
+that any proposed positive canonical square root is impossible.
+The classification covers all positive canonical residues modulo
+every prime greater than two. A query classifies one and two
+modulo three and extracts the root of one.
+
+Load the injection, enumeration, and converse in that order after
+`math/prime-polynomial-roots.elf` and `math/prime-euler-square.elf`.
