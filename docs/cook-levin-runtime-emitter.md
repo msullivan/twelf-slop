@@ -21,6 +21,7 @@ last register empty.
 | `cook-levin-emit-local-mask.elf` | A fixed mixed mask compiles once and writes exactly its guarded constant and copy clauses for any runtime row and guard indices. |
 | `cook-levin-emit-guard-load.elf` | A runtime unary counter can be copied onto the packed guard bank and later removed without altering the other banks. |
 | `cook-levin-emit-copy-slice.elf` | A fixed window writer runs the exact guarded copy-prefix, local update, and copy-suffix programs with runtime widths and indices. |
+| `cook-levin-emit-head-loop.elf` | A fixed packet runs at decreasing head markers while both unary loop counters are drained. Packet formulas appear in ascending order. |
 
 The row loop takes code already compiled for a particular local CNF.
 The fixed-verifier reduction still needs a runtime driver that computes
