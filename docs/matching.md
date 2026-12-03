@@ -46,3 +46,25 @@ and right sides. Load `matching-enumerate.elf` and
 This is exhaustive search over (R^L) maps for (L) left and (R) right
 vertices. A polynomial-time augmenting-path implementation and the
 sufficiency direction of Hall's theorem are separate proof targets.
+
+## Maximum cardinality
+
+[The subset development](../math/matching-subsets.elf) enumerates every
+left mask and selects the induced rows while retaining all right
+vertices. A full matching of such a subgraph represents a partial
+matching of the original graph. [The maximum solver](../math/matching-maximum.elf)
+uses the complete decision procedure on each subset and keeps the
+largest feasible size. The empty subset gives an initial matching
+for every graph.
+
+The total theorem `bm-maximum-witness` extracts a matching of the
+computed size. The total theorem `bm-maximum-optimal` takes any
+matching on any induced left subset and proves that its cardinality
+is at most the computed maximum. Its proof locates the subset in the
+complete enumeration and uses a bound or rules out a certified rejection.
+A checked query computes the optimum of one when two vertices compete
+for the same neighbor.
+
+Load `matching-subsets.elf` and `matching-maximum.elf` after
+`matching-decide.elf`. The maximum proof also uses order lemmas
+from `gcd.elf`.
