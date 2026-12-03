@@ -40,3 +40,35 @@ two-state machine that accepts precisely when the number of ones is even
 on two sample words.
 
 Load `automata.elf` after `math/nat.elf` and `regex.elf`.
+
+## State elimination
+
+[The path decomposition](../computability/automata-paths.elf) defines
+paths with an explicit set of permitted interior states. When a state
+is added, the path either already uses only the old states internally
+or can be split into a prefix to the new state, a sequence of nonempty
+returns to it, and a suffix. Twelf checks both the decomposition and
+its inverse. Enumerating all table indices removes the interior
+restriction and recovers ordinary DFA paths.
+
+[The state-elimination compiler](../computability/automata-regex.elf)
+builds a regular expression for each restricted source and target
+pair. With no permitted interior states, it includes the empty word
+if the endpoints coincide and a symbol for each direct transition.
+Adding a state turns the three path segments into concatenation,
+with a star for the repeated returns, and unions that branch with
+the old expression. The compiler unions these expressions over
+all accepting targets.
+
+Twelf checks total compilation for every finite automaton.
+`dfa-to-regex-sound` and `dfa-to-regex-complete` prove both directions
+of the language equivalence. `dfa-regex-agree` proves that running
+the derivative matcher on the compiled expression gives the same
+Boolean as running the original DFA. Example queries exercise
+successful and unsuccessful matches after compiling the even-ones
+automaton. The output is direct regex syntax, so compilation can
+duplicate subexpressions.
+
+Load `automata-paths.elf` after `automata.elf`, then load
+`automata-regex.elf` after both the path and regex-correctness
+signatures.
