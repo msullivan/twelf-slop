@@ -51,3 +51,16 @@ has a positive result before it can accept a candidate with result zero.
   uniqueness of the result whenever evaluations terminate. Their mutual
   induction decreases on the first derivation. The mixed minimization
   cases contradict uniqueness for the candidate already tested.
+
+## Partial recursive functions compiled to lambda calculus
+
+[pr-to-lambda.elf](../computability/pr-to-lambda.elf) compiles zero,
+successor, projections and composition into pure untyped lambda terms.
+A compiled term takes a tuple encoded with Church pairs, and numbers
+are represented by Scott numerals. No target reduction rules are added.
+
+`pr-compile-sound` and `pr-compile-fns-sound` show that when a source
+function or tuple of functions has a terminating derivation, running
+its compiled counterpart on the encoded input returns the encoded
+source result. `pr-compile-index-sound` handles the pair traversals
+used by projections.
