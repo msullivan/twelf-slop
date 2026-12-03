@@ -169,6 +169,7 @@ with additional internal type checks enabled.
 - [CFG normalization with long nullable productions](docs/cfg-long-epsilon.md)
 - [CNF normalization for general finite binary CFGs](docs/cfg-general.md)
 - [Intersection of a CNF grammar and a DFA](docs/cfg-dfa-intersection.md)
+- [CNF emptiness and inclusion in a regular language](docs/cfg-emptiness.md)
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
 - [Numeric universal evaluation and fixed-point proofs](docs/pr-universal.md)
