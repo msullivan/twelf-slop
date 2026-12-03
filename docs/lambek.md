@@ -53,3 +53,44 @@ Load [`nat.elf`](../math/nat.elf) and then these signatures.
 4. [`lambek-cut.elf`](../logic/lambek-cut.elf)
 5. [`lambek-eliminate.elf`](../logic/lambek-eliminate.elf)
 6. [`lambek-order.elf`](../logic/lambek-order.elf)
+
+## Decidable ordered proof search
+
+`lb-decide` takes a finite closed sequent in the original tree syntax
+and returns a cut-free proof or a recursive refutation. `lb-decide-flat`
+takes the exact ordered list of antecedent formulas directly. The
+ordered list rules and the original cut-free tree rules prove the same
+sequents after flattening.
+
+Backward search enumerates every contiguous boundary for product right,
+every occurrence for product left, and every contiguous operand on the
+prescribed side of a residual. Empty operand segments are included. The
+fuel is one plus the total number of logical connectives in the antecedent
+and succedent. Each premise has strictly fewer connectives than its
+conclusion. The extra fuel unit lets the search check atomic identity
+when the connective count is zero.
+
+Each failed branch records a failed premise. A purported proof determines
+a branch in the exhaustive list, and the failed premise also appears
+among its immediate subproofs. Replaying this argument at decreasing fuel
+gives the refutation. `lb-refute-deriv` applies cut elimination first to
+refute a derivation with cut or general identity.
+
+The checked examples include empty antecedents, empty residual operands,
+product decomposition, and order-sensitive positive and negative cases
+for both residuals.
+
+### Search load order
+
+After the existing Lambek signatures and `math/euclid.elf`, load these
+files in order.
+
+1. [Ordered list splits and contiguous replacements](../logic/lambek-list-context.elf)
+2. [Equivalence of list and tree proofs](../logic/lambek-list-proof.elf)
+3. [Ordered split enumeration](../logic/lambek-search-splits.elf)
+4. [Exhaustive left rules](../logic/lambek-search-left.elf)
+5. [Exhaustive sequent choices](../logic/lambek-search-rules.elf)
+6. [Strict connective decrease](../logic/lambek-search-weight.elf)
+7. [Fuel-bounded search](../logic/lambek-search-engine.elf)
+8. [Decision and refutation](../logic/lambek-search-decision.elf)
+9. [Executable examples](../logic/lambek-search-examples.elf)
