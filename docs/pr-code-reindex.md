@@ -24,3 +24,10 @@ valid source, the exact values gathered in index order, and
 the source run at the observed output.
 [Arity classification](../computability/pr-code-reindex-arity.elf),
 [Execution correspondence](../computability/pr-code-reindex-universal.elf)
+
+Two consecutive selections fuse by selecting the first
+index list from the second index list. From any evaluation
+of the twice-reindexed program, Twelf constructs a fused
+index list, an actual numeric compilation of the original
+code with that list, and an evaluation at the same result.
+[Compiler fusion](../computability/pr-code-reindex-fusion.elf)
