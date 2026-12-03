@@ -113,10 +113,10 @@ The [earlier small compiler](pr-to-tm.md) also contains independently
 verified composition and unary addition examples.
 
 The [staged compiler](register-lowering.md) preserves and
-reflects halting and results through finite three-stack transition
-tables and [generic multitape machines at arity three](register-multitape.md).
-The stack backend emits rows of the same arity-indexed model used
-for arbitrary finite tape counts. The
+reflects halting and results through finite stack transition tables
+and generic multitape machines. The [stack-to-tape compiler](register-multitape.md)
+works at any arity, with one tape per stack. Register lowering
+instantiates it at three. The
 [composed staged compiler](../computability/register-mt-to-turing.elf)
 reaches the ternary single-tape model through that general compiler
 and checks halting and results in both directions.
