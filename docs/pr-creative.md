@@ -407,3 +407,10 @@ disagreement. A scalar with rejected witnesses yields a missing
 point against the zero graph. In reverse, a disagreement at any
 valid decoding of an actual image yields a scalar and a checked
 refutation of every proposed source witness. [Disagreement hardness](../computability/pr-extensional-disagreement-hardness.elf)
+
+The Sigma-2 certificate packages both existential numerals
+and the verified universal check. Its symmetric form uses the
+same fixed matrix with the two codes in either orientation.
+The hardness reverse check also produces a positive result of
+the original test for every supplied candidate at its
+recovered rejecting scalar.
