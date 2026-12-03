@@ -362,3 +362,10 @@ support. The backward proof uses the accepted finite realizer's
 graph inclusion. The checked statements are
 `pr-rs-canonical-forward-double-negation` and
 `pr-rs-canonical-double-negation`.
+
+[Functionality of finite graph lists](../computability/pr-finite-graph-functional.elf)
+is decidable. A negative result identifies two listed points
+with the same key and different values. Functionality guarantees
+both the static and numeric realizers realize exactly the
+listed pairs. A unary program containing the list supplies a
+functionality certificate by deterministic evaluation.
