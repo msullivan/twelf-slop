@@ -68,6 +68,7 @@ with additional internal type checks enabled.
 - [Direct compilation from Turing machines to lambda calculus](docs/tm-lambda-direct.md)
 - [The staged partial-recursive round trip](docs/pr-staged-to-lambda.md)
 - [Machine simulation costs](docs/complexity.md)
+- [Costed polynomial-time reductions](docs/reductions.md)
 - [Partial-recursive iteration and minimization](docs/lambda-pr-run.md)
 - [Compilation from partial recursion to register programs](docs/pr-register.md)
 - [Notes on the former direct unary-bank compiler](docs/register-direct.md)
