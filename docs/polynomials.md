@@ -287,3 +287,8 @@ for combining primary factors. The general theorem that a finite
 multiplicative subgroup has an element realizing its common least exponent
 still requires the arithmetic and subgroup construction of those
 divisors.
+
+`templates/field-least-exponent.gelf` computes the least positive common
+exponent from any certified positive common exponent. It records, for
+each smaller positive exponent, a listed element whose corresponding
+power is apart from one.
