@@ -106,3 +106,32 @@ and the Stern–Brocot enumeration. Queries check the direct step
 from `0/1, 1/4` to `1/3` and complete recurrence traces at bounds
 1 and 4. Load the two successor modules in the order linked above,
 after `farey-length.elf`.
+
+## Arithmetic execution and division count
+
+[math/farey-execution.elf](../math/farey-execution.elf) runs the successor
+recurrence directly. `nat-sb-execute` takes the predecessor of a
+positive bound `B` and returns the sequence and the number of division
+calls. It starts at `0/1, 1/B`, initializes a fuel budget of `B*B`,
+and stops at `1/1`. Each advance uses one Euclidean division and the
+arithmetic in the successor formula. The runtime query takes no
+Stern–Brocot tree, totient count, or proof witness as an input.
+
+[math/farey-execution-cost.elf](../math/farey-execution-cost.elf) proves
+that the budget suffices and that every successful execution agrees
+exactly with the certified Farey list. The proof transfers a certified
+recurrence trace to the arithmetic loop and bounds the required fuel
+using `phi(d) <= d <= B` for each denominator fiber. The proof uses
+the totient sum to certify the arithmetic fuel budget.
+
+`nat-sb-execute-division-log` extracts the Euclidean calls in order.
+It reads one call from each advance and none from the terminal step.
+If the list has `L` entries, `nat-sb-execute-length` and
+`nat-sb-execute-correct` prove that the count is `L-2`, equivalently
+`phi(1) + ... + phi(B) - 1`. The count measures invocations of the
+division relation. Individual divisions and the remaining arithmetic
+have their own Peano representation costs.
+
+Direct queries check zero calls for `F1` and five calls for `F4`,
+with both lists checked exactly. Load the two execution modules in
+the order linked above, after `farey-successor-sequence.elf`.
