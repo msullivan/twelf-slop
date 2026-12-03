@@ -121,3 +121,24 @@ caching them in a matrix.
 Load the adjacency signature after the edge enumeration and
 `regex-correct.elf`, then load the epsilon closure signature after
 adjacency, the vertex enumeration, and `math/nat.elf`.
+
+## Deterministic subset execution
+
+[The subset machine](../computability/automata-thompson-subset.elf)
+stores a bit per enumerated vertex. Its initial mask marks the entry
+and every vertex reachable from it by epsilon edges. Each symbol step
+first marks the vertices reachable by one matching edge and then
+recomputes epsilon closure. The proofs characterize every output
+mark by existence of a marked source with the corresponding route.
+
+[Subset correctness](../computability/automata-thompson-subset-correct.elf)
+relates the mask machine to listed Thompson paths for all words. To
+prove completeness, a mask is closed under epsilon reachability
+before every input symbol. In the other direction, each mark can be
+traced back through a symbol edge and epsilon path. Acceptance tests
+whether the exit is marked, so the total subset matcher accepts
+exactly the original expression. Queries exercise acceptance and
+rejection for `0*`.
+
+Load the subset signature after epsilon closure, then load subset
+correctness.
