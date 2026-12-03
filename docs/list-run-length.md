@@ -26,3 +26,9 @@ that splitting the first run into two singleton zero runs yields a
 noncanonical sequence that normalizes to the same three runs.
 The generated `build/list-run-length.elf` follows the structural list
 signatures and uses the bit equality instance from `build/list-laws.elf`.
+
+`templates/list-run-length-count.gelf` counts adjacent unequal pairs
+as changes. `rle-code-count-EL` proves that an empty list has zero runs
+and zero changes. For every nonempty list, its canonical encoding has
+one run plus its number of changes. The bit instance checks two
+changes and three runs in `[0,0,1,0]`.
