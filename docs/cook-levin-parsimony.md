@@ -228,3 +228,27 @@ path count. The two packed postprocessing certificates link that
 original word to the final monotone word. They certify independent
 model counts, positive clauses with three distinct variables, and
 the exact structural budgets of the signed and monotone stages.
+
+## Exact cover
+
+`logic/exact-cover-compile.elf` compiles a monotone exact-one
+formula to a finite set family represented by incidence rows. An
+element is one row. Its entries are the indices of the sets that
+contain it. For each variable the compiler emits four private
+elements \(a,b,c,d\) and four sets whose private parts are
+\(ab,cd,ac,bd\). The set with private part \(ab\) also contains
+each clause element in which the variable occurs. The checked local
+gadget has exactly two private covers, choosing \(ab,cd\) for true
+and \(ac,bd\) for false. The private parts distinguish the four
+sets even for a variable that occurs in no clause, and private parts
+of different variables use disjoint elements.
+
+The forward theorem builds a cover from a model, and the backward
+theorem recovers a model from any cover. The source and target
+uniqueness theorems in `logic/exact-cover-private.elf` rule out
+extra choices in either direction. For \(N\) variables and \(C\)
+clauses, `logic/exact-cover-size.elf` checks the exact counts
+\(4N\) sets and \(4N+C\) elements. The simplicity theorem in
+`logic/exact-cover-simple.elf` checks that private elements each
+belong to two different sets and distinct-variable clause elements
+each belong to three different sets.

@@ -1,0 +1,173 @@
+%% Private cycles and the paired model-to-cover assignment layout
+%% Twelf development contributors
+
+%abbrev ec-grow-four = sat3-grow/next (sat3-grow/next (sat3-grow/next (sat3-grow/next sat3-grow/zero))).
+%abbrev ec-prefix-four = sat3-prefix/next (sat3-prefix/next (sat3-prefix/next (sat3-prefix/next sat3-prefix/zero))).
+%abbrev ec-add-four = [N] nat/s (nat/s (nat/s (nat/s N))).
+%abbrev ec-edge = [X] [Y] sat3-two (sat-literal/positive X) (sat-literal/positive Y).
+%abbrev ec-privates = [Tail]
+    sat-cnf/cons (ec-edge em-first em-third)
+      (sat-cnf/cons (ec-edge em-first em-fourth)
+        (sat-cnf/cons (ec-edge em-second em-third)
+          (sat-cnf/cons (ec-edge em-second em-fourth) Tail))).
+%abbrev ec-selections = [T:sat-bit] [U:sat-bit] [F:sat-bit] [G:sat-bit] [Tail:sat-assignment N]
+    sat-assignment/cons T (sat-assignment/cons U (sat-assignment/cons F (sat-assignment/cons G Tail))).
+%abbrev ec-lookup-0 = sat-lit-eval/positive sat-lookup/first.
+%abbrev ec-lookup-1 = sat-lit-eval/positive (sat-lookup/next sat-lookup/first).
+%abbrev ec-lookup-2 = sat-lit-eval/positive (sat-lookup/next (sat-lookup/next sat-lookup/first)).
+%abbrev ec-lookup-3 = sat-lit-eval/positive (sat-lookup/next (sat-lookup/next (sat-lookup/next sat-lookup/first))).
+
+
+ec-layout : nat -> nat -> type.
+ec-layout/zero : ec-layout nat/z nat/z.
+ec-layout/next : ec-layout N M -> ec-layout (nat/s N) (ec-add-four M).
+
+ec-private : ec-layout N M -> sat-cnf M -> type.
+ec-private/zero : ec-private ec-layout/zero sat-cnf/nil.
+ec-private/next :
+    ec-private G F -> sat3-shift ec-grow-four F Rest
+ -> ec-private (ec-layout/next G) (ec-privates Rest).
+
+
+%% Allocate four labeled sets and four private elements per source variable.
+ec-private-build :
+    {N:nat} {M:nat} {G:ec-layout N M} {F:sat-cnf M} ec-private G F -> type.
+%mode ec-private-build +Variables -Sets -Layout -Universe -Compilation.
+
+-zero : ec-private-build nat/z nat/z ec-layout/zero sat-cnf/nil ec-private/zero.
+
+-next : ec-private-build (nat/s N) (ec-add-four M) (ec-layout/next G) (ec-privates Rest)
+         (ec-private/next Earlier Shift)
+       <- ec-private-build N M G F Earlier
+       <- sat3-shift-build ec-grow-four F Rest Shift.
+
+%worlds () (ec-private-build _ _ _ _ _).
+%total N (ec-private-build N _ _ _ _).
+
+
+ec-selection : ec-layout N M -> sat-assignment N -> sat-assignment M -> type.
+ec-selection/zero : ec-selection ec-layout/zero sat-assignment/nil sat-assignment/nil.
+ec-selection/next :
+    ec-match-choice T U F G -> ec-selection Layout A B
+ -> ec-selection (ec-layout/next Layout) (sat-assignment/cons T A) (ec-selections T U F G B).
+
+
+%% Each Boolean assignment computes its full exact-cover selection.
+ec-selection-build :
+    {Layout:ec-layout N M} {A:sat-assignment N} {B:sat-assignment M} ec-selection Layout A B -> type.
+%mode ec-selection-build +Layout +Model -Selection -Witness.
+
+-zero : ec-selection-build ec-layout/zero sat-assignment/nil sat-assignment/nil ec-selection/zero.
+
+-next : ec-selection-build (ec-layout/next Layout) (sat-assignment/cons T A) (ec-selections T U F G B)
+        (ec-selection/next Choice Rest)
+       <- ec-match-choice-build T U F G Choice
+       <- ec-selection-build Layout A B Rest.
+
+%worlds () (ec-selection-build _ _ _ _).
+%total D (ec-selection-build D _ _ _).
+
+
+%% The selection obtained from a model covers every private element once.
+ec-private-forward : ec-private G F -> ec-selection G A B -> ec-cover F B -> type.
+%mode ec-private-forward +Compilation +Selection -Cover.
+
+-zero : ec-private-forward ec-private/zero ec-selection/zero ec-cover/nil.
+
+-next : ec-private-forward (ec-private/next Private Shift) (ec-selection/next Choice Rest)
+        (ec-cover/cons (ec-row-cover/edge ec-lookup-0 ec-lookup-2 AC)
+          (ec-cover/cons (ec-row-cover/edge ec-lookup-0 ec-lookup-3 AD)
+            (ec-cover/cons (ec-row-cover/edge ec-lookup-1 ec-lookup-2 BC)
+              (ec-cover/cons (ec-row-cover/edge ec-lookup-1 ec-lookup-3 BD) Tail))))
+       <- ec-matching-forward Choice (ec-matching/at AC AD BC BD)
+       <- ec-private-forward Private Rest Cov
+       <- ec-shift-forward Shift ec-prefix-four Cov Tail.
+
+%worlds () (ec-private-forward _ _ _).
+%total D (ec-private-forward D _ _).
+
+
+ec-private-view : ec-layout N M -> sat-assignment M -> type.
+ec-private-view/at : {Source:sat-assignment N} ec-selection Layout Source B -> ec-private-view Layout B.
+
+
+%% Combine a local choice with a recovered tail of source bits.
+ec-extend-view :
+    ec-match-choice T U F G -> ec-private-view Layout B
+ -> ec-private-view (ec-layout/next Layout) (ec-selections T U F G B) -> type.
+%mode ec-extend-view +Choice +Tail -View.
+
+-at : ec-extend-view Choice (ec-private-view/at A Rest)
+      (ec-private-view/at (sat-assignment/cons _ A) (ec-selection/next Choice Rest)).
+
+%worlds () (ec-extend-view _ _ _).
+%total {} (ec-extend-view _ _ _).
+
+
+%% Every private cover decomposes into exactly one Boolean selection.
+ec-private-back :
+    ec-private G F -> {B:sat-assignment M} ec-cover F B -> ec-private-view (G:ec-layout N M) B -> type.
+%mode ec-private-back +Compilation +Selection +Cover -View.
+
+-zero : ec-private-back ec-private/zero sat-assignment/nil ec-cover/nil
+        (ec-private-view/at sat-assignment/nil ec-selection/zero).
+
+-next : ec-private-back (ec-private/next Private Shift)
+        (ec-selections T U F G B)
+        (ec-cover/cons (ec-row-cover/edge ec-lookup-0 ec-lookup-2 AC)
+          (ec-cover/cons (ec-row-cover/edge ec-lookup-0 ec-lookup-3 AD)
+            (ec-cover/cons (ec-row-cover/edge ec-lookup-1 ec-lookup-2 BC)
+              (ec-cover/cons (ec-row-cover/edge ec-lookup-1 ec-lookup-3 BD) Tail)))) View
+       <- ec-matching-back (ec-matching/at AC AD BC BD) Choice
+       <- ec-shift-back Shift ec-prefix-four Tail Earlier
+       <- ec-private-back Private B Earlier Base
+       <- ec-extend-view Choice Base View.
+
+%worlds () (ec-private-back _ _ _ _).
+%total D (ec-private-back D _ _ _).
+
+
+%% Four identical leading selections preserve equality of their tails.
+ec-selection-align :
+    {T:sat-bit} {U:sat-bit} {F:sat-bit} {G:sat-bit} sat-assignment-eq B B'
+ -> sat-assignment-eq (ec-selections T U F G B) (ec-selections T U F G B') -> type.
+%mode ec-selection-align +TrueFirst +TrueSecond +FalseFirst +FalseSecond +Tail -Equal.
+
+-at : ec-selection-align _ _ _ _ sat-assignment-eq/refl sat-assignment-eq/refl.
+
+%worlds () (ec-selection-align _ _ _ _ _ _).
+%total {} (ec-selection-align _ _ _ _ _ _).
+
+
+%% The exact cover encoded by a source assignment is unique.
+ec-selection-target-unique :
+    ec-selection Layout Source A -> ec-selection Layout Source B -> sat-assignment-eq A B -> type.
+%mode ec-selection-target-unique +First +Second -Equal.
+
+-zero : ec-selection-target-unique ec-selection/zero ec-selection/zero sat-assignment-eq/refl.
+
+-true : ec-selection-target-unique (ec-selection/next ec-match-choice/true A) (ec-selection/next ec-match-choice/true B) Equal
+       <- ec-selection-target-unique A B Tail
+       <- ec-selection-align sat-bit/true sat-bit/true sat-bit/false sat-bit/false Tail Equal.
+
+-false : ec-selection-target-unique (ec-selection/next ec-match-choice/false A) (ec-selection/next ec-match-choice/false B) Equal
+        <- ec-selection-target-unique A B Tail
+        <- ec-selection-align sat-bit/false sat-bit/false sat-bit/true sat-bit/true Tail Equal.
+
+%worlds () (ec-selection-target-unique _ _ _).
+%total D (ec-selection-target-unique D _ _).
+
+
+%% A selection uniquely fixes the source by its first slot in each group.
+ec-selection-source-unique :
+    ec-selection Layout A Target -> ec-selection Layout B Target -> sat-assignment-eq A B -> type.
+%mode ec-selection-source-unique +First +Second -Equal.
+
+-zero : ec-selection-source-unique ec-selection/zero ec-selection/zero sat-assignment-eq/refl.
+
+-next : ec-selection-source-unique (ec-selection/next (Choice:ec-match-choice T U F G) A) (ec-selection/next Choice' B) Equal
+       <- ec-selection-source-unique A B Tail
+       <- em-primary-align T Tail Equal.
+
+%worlds () (ec-selection-source-unique _ _ _).
+%total D (ec-selection-source-unique D _ _).
