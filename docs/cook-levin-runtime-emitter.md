@@ -1,0 +1,25 @@
+# Cook–Levin runtime clause emitter
+
+The stack programs in `computability/cook-levin-emit-*.elf` write the
+tableau CNF in the same packed bit grammar used by `tab-code`. They
+prepend bits to register zero, so clients emit later clauses first.
+At packet boundaries, this register contains a top-first bit word with
+one explicit terminal blank. Unary counter registers use a blank after
+the unary prefix. The seven-register guarded programs leave their
+last register empty.
+
+| Signature | Checked result |
+| --- | --- |
+| `cook-levin-emit-literal.elf`, `cook-levin-emit-index.elf` | The literal writer computes the sum of its unary index and offset, emits the signed index, and restores its counters. |
+| `cook-levin-emit-shift.elf`, `cook-levin-emit-block.elf` | The compiled local CNF emits exactly the clauses at a runtime tableau offset. |
+| `cook-levin-emit-weaken.elf`, `cook-levin-emit-offset.elf`, `cook-levin-emit-rows.elf` | A fixed loop for a supplied local CNF uses runtime row count and stride, producing the copies at offsets from zero to the last transition. |
+| `cook-levin-emit-packed.elf` | Clause segments compose exactly, and a unary runtime variable count supplies the packed formula header. |
+| `cook-levin-emit-copy.elf`, `cook-levin-emit-frame-copy.elf`, `cook-levin-emit-frame-mask.elf` | Runtime indices give exact unit and copy packets. Consecutive copy columns of runtime width give the copy-only mask formula. |
+| `cook-levin-emit-guard-reg.elf`, `cook-levin-emit-guard.elf`, `cook-levin-emit-guarded.elf` | The guard program reads the indices in a reverse-packed guard register, adds the guard to the clause body, and restores the register. The guard sign pattern determines the program. |
+| `cook-levin-emit-guarded-copy.elf`, `cook-levin-emit-guarded-frame.elf` | Runtime guarded units, equality packets, and consecutive copy slices emit the corresponding guarded formula. A blocked action emits its guard as a single clause. |
+| `cook-levin-emit-mask-slice.elf` | Separately compiled slices concatenate to the full update formula. Each in-bounds move has a six-column local mask between two copy-only slices. |
+
+The row loop takes code already compiled for a particular local CNF.
+The fixed-verifier reduction still needs a runtime driver that computes
+the slice boundaries and guard registers, traverses the head positions
+and control cases, and runs the transition writer for each row.
