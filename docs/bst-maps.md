@@ -544,3 +544,27 @@ lookup result, which may also be absent. The examples check
 conflicting values at two keys, a key exclusive to each input,
 and a key missing from both. Load `build/bst-avl-union.elf` after
 `build/bst-avl-split.elf` and `build/association-map-operations.elf`.
+
+## AVL intersection and difference
+
+[AVL set operations](../templates/bst-avl-setops.gelf) follow the
+left map's shape and split the right map at each left root.
+Intersection keeps the left binding exactly when the right map
+contains the key. Difference keeps it exactly when the right map
+omits the key. Both operations preserve AVL balance and strict
+order under the original outer bounds.
+
+When an operation discards the pivot, it uses [balanced
+concatenation](../templates/bst-avl-concat.gelf). With two nonempty
+partitions, concatenation extracts the upper tree's minimum and
+uses it as the pivot for height-directed join. Its inorder sequence
+is the concatenation of the two original sequences, and its
+[lookup theorem](../templates/bst-avl-concat-lookup.gelf) preserves
+each input binding of the separated trees.
+
+The [operation lookup law](../templates/bst-avl-setops-lookup.gelf)
+specifies the exact optional value, so discarded, missing, and
+conflicting keys are covered. The examples exercise retention and
+removal at the root, concatenation of two nonempty partitions, and
+empty-right cases. Load `build/bst-avl-setops.elf` after
+`build/bst-avl-union.elf`.
