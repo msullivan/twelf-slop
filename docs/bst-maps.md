@@ -716,3 +716,16 @@ out-of-order keys. The examples replace, insert, or delete a binding
 and check the final inorder values and counts. Load
 `build/bst-avl-splice.elf` after `build/bst-avl-ordinal-slice.elf`
 and `build/bst-avl-setops.elf`.
+
+## Cached sequence reversal
+
+[Cached reversal](../templates/bst-avl-cache-reverse.gelf) mirrors
+a validated AVL sequence. It swaps the children at every node and
+keeps their exact stored sizes and balanced heights. The result
+inorder list is the reverse of the input list. Reversing twice
+recovers the identical cached tree. This is an ordinal sequence
+operation and can reverse the key order of a map.
+
+The asymmetric example checks the reversed values, selection at
+index zero, and the cache round trip. Load `build/bst-avl-reverse.elf`
+after `build/bst-avl-ordinal-split.elf`.
