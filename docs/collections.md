@@ -60,3 +60,15 @@ inclusion proof or a key present only in the left operand. An inclusion
 proof transports membership and bounds the subset's cardinality by the
 containing set's cardinality. The checked negative example identifies
 key one in the left operand.
+
+Set difference and symmetric difference use the same pointwise
+membership theorem as union and intersection. A key survives
+difference when it is present only in the left operand. A key
+survives symmetric difference when it is present in exactly one
+operand. [The difference proofs](../math/finite-set-difference.elf)
+show that difference is extensionally empty exactly for inclusion,
+intersection is extensionally empty exactly for disjointness, and
+symmetric difference is extensionally empty exactly for equivalent
+operands. They also establish
+`|A ∖ B| + |A ∩ B| = |A|` and
+`|A △ B| + |A ∩ B| = |A ∪ B|`.
