@@ -148,8 +148,10 @@ halting execution, and `slt-peek-reflect` identifies the exact final
 configuration of any halting execution from a valid encoding. The
 query tests the second column.
 
-Load `register-lower-single-layout.elf`, `register-lower-single-travel.elf`,
-and `register-lower-single-peek.elf` after `register-lower-tape-common.elf`.
+With `turing-determinism.elf` and `turing-link.elf` available, load
+`register-lower-tape-common.elf`, `register-lower-single-layout.elf`,
+`register-lower-single-travel.elf`, and `register-lower-single-peek.elf`
+in that order.
 [The native insertion macros](../computability/register-lower-single-push.elf)
 push any of the three symbols onto any column. Their
 [finite tables](../computability/register-lower-single-push-code.elf)
@@ -160,6 +162,7 @@ preserves the other columns, and the
 account for both explicit and implicit blank rows. `slt-push-run`
 constructs a halting run, and `slt-push-reflect` identifies the exact
 final configuration of any halting run of the same insertion macro.
-Load the rewind, push-code, push-step, and push files after the peek
-file, with `turing-link.elf` available. Column deletion and compilation of
-complete tables into a single tape remain open.
+After the peek file, load `register-lower-single-rewind.elf`,
+`register-lower-single-push-code.elf`, `register-lower-single-push-step.elf`,
+and `register-lower-single-push.elf` in that order. Column deletion and
+compilation of complete tables into a single tape remain open.
