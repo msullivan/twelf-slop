@@ -14,3 +14,25 @@ rank. The second interval encodes a suffix after introducing one block.
 `st-rank-build` and `st-unrank` return evidence about the same rank judgment.
 [Representation and recurrence](../math/stirling-word.elf) ·
 [Ranking and unranking](../math/stirling-rank.elf)
+
+`st-rank-functional` proves that a word has one bounded rank for the
+given count derivation. `st-rank-injective` proves that a bounded rank
+denotes one word. Together with ranking and unranking, these statements
+give the exact cardinality of the restricted-growth encoding.
+[Rank uniqueness](../math/stirling-bijection.elf)
+
+`st-at-read` takes an original position and returns its unique block label,
+strictly below the final block count. `st-same-block` identifies positions
+with the same label and is reflexive, symmetric, and transitive. Every label
+below the final block count has an original position at which it is
+introduced. Every earlier element has a smaller label, so the introduction
+is the least element of its block and the labels follow the order of these
+least elements.
+[Membership](../math/stirling-blocks.elf) ·
+[Nonempty blocks and first occurrences](../math/stirling-origins.elf)
+
+Checked examples compute three partitions for three elements into two blocks
+and seven for four elements into two blocks. The first example checks that
+rank one represents the partition with original positions zero and two in
+the same block and position one in the other block.
+[Examples](../math/stirling-examples.elf)
