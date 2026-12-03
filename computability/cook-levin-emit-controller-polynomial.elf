@@ -1,0 +1,64 @@
+%% Polynomial envelopes for counted transition controllers
+%% Twelf development contributors
+
+%{ Each polynomial is fixed once its constituent cost polynomials
+   are fixed. The evaluation point is the raw input length, shared
+   by every derived geometry and controller budget. }%
+
+
+%abbrev ce-budget-plus = [Fixed : nat] [P : red-poly] red-poly/add (red-poly/const Fixed) P.
+
+ce-budget-loop : nat -> nat -> red-poly -> red-poly -> red-poly =
+    [Entry] [Exit] [Count] [Packet]
+    ce-budget-plus Exit (red-poly/mul Count (ce-budget-plus Entry Packet)).
+
+ce-budget-row-reduce : red-poly -> red-poly =
+    [Stride] ce-budget-plus (ce-row-plus-eight nat/z)
+      (red-poly/mul Stride (red-poly/const ce-row-fifteen)).
+
+ce-budget-transition : red-poly -> red-poly -> red-poly -> red-poly =
+    [Time] [Reduce] [Emit]
+    ce-budget-loop (ce-window-plus-seven nat/z) sv-two Time (red-poly/add Reduce Emit).
+
+%abbrev ce-budget-add-eight = nat-add/s ce-motion-add-seven.
+
+
+%% Evaluating the reducer envelope yields its exact tick cost at the
+%% same raw input length as the stride polynomial.
+ce-budget-row-reduce-value :
+    red-poly-eval Stride Raw J -> nat-mul J ce-row-fifteen Product
+ -> red-poly-eval (ce-budget-row-reduce Stride) Raw (ce-row-plus-eight Product) -> type.
+%mode ce-budget-row-reduce-value +Stride +Product -Value.
+
+-at : ce-budget-row-reduce-value Stride Product
+       (red-poly-eval/add ce-budget-add-eight
+         (red-poly-eval/mul Product red-poly-eval/const Stride) red-poly-eval/const).
+
+%worlds () (ce-budget-row-reduce-value _ _ _).
+%total {} (ce-budget-row-reduce-value _ _ _).
+
+
+%% For a schedule with priced reducer and row runs, evaluate a fixed
+%% transition envelope at the raw input length. It bounds the actual
+%% multitape ticks of the complete transition controller.
+ce-budget-transition-run :
+    red-poly-eval Time Raw T -> red-poly-eval Reduce Raw R -> red-poly-eval Emit Raw E
+ -> ce-runtime-row-priced (Plan : ce-runtime-row-plan P Q F Width T Offset DB RB S Out Bits Packed) R E
+ -> {Run : rl-run (ce-runtime-row-code P Q) S Out}
+    {Cap : nat} red-poly-eval (ce-budget-transition Time Reduce Emit) Raw Cap
+ -> ce-controller-cap Run Cap -> type.
+%mode ce-budget-transition-run +Time +Reduce +Emit +Schedule -Run -Bound -Value -Cost.
+
+-at : ce-budget-transition-run (Time : red-poly-eval TP Raw T)
+       (Reduce : red-poly-eval RP Raw R) (Emit : red-poly-eval EP Raw E)
+       Schedule Run (nat/s (nat/s Work))
+       (red-poly-eval/add rg-add-two
+         (red-poly-eval/mul Product (red-poly-eval/add ce-motion-add-seven
+           (red-poly-eval/add Parts Emit Reduce) red-poly-eval/const) Time)
+         red-poly-eval/const)
+       (ce-controller-cap/at Cost Bound)
+       <- nat-add-witness R E Sum Parts
+       <- ce-runtime-row-cost Sum Parts Schedule Run Work Product _ _ Cost Bound.
+
+%worlds () (ce-budget-transition-run _ _ _ _ _ _ _ _).
+%total {} (ce-budget-transition-run _ _ _ _ _ _ _ _).

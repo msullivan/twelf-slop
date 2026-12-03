@@ -134,3 +134,10 @@ starts and ends at the transition controller's baseline, except for
 the packed output lane. It emits `cl-accept-compile` at offset zero
 and preserves all four persistent stride, offset, time, and cell
 count banks as well as the nil reader scratch.
+
+Load `cook-levin-emit-accept-host-cost.elf` after the host adapter.
+`ce-accept-host-meter` proves that the two geometry copies, delimiter
+setup, reset, and sequencing add at most (30(N+1)) weighted ticks
+to the seven-bank polynomial bound. Ordered inert placement preserves
+both exact structured counts. A ceiling on the final row arity suffices
+for this entire host stage.

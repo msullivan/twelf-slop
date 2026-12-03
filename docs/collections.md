@@ -35,5 +35,8 @@ pointwise minimum, with checked greatest-lower-bound laws. Examples
 cover empty inputs, zero counts, positive removal, and unequal-length
 operands with a common key.
 
-Set and bag representations permit trailing default slots. Extensional
-equality and normalization are open.
+[Set normalization](../math/finite-set-normalize.elf) trims trailing
+absent slots, preserves membership, and gives the same compact
+representation for equivalent sets. Extensional comparison proves
+equivalence or exhibits a key with different membership decisions.
+The original representations still permit trailing default slots.

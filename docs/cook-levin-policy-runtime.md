@@ -98,3 +98,9 @@ copy has the original nil-left representation, including the
 terminal blank. Clearing the source may leave explicit blank right
 padding, which the output register encoding allows. The linked
 controller uses exactly `2n+7` ticks including its handoff and stop.
+
+`cg-front-run` takes the literal on the first tape, with all others
+physically blank. It links relocation, output-register boot, and the
+native geometry initializer. `cg-front-placed-run` embeds that same
+fixed controller in a larger host while preserving its count, output
+encodings, and all unselected tapes.

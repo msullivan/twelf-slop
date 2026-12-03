@@ -1,0 +1,332 @@
+%% Literal offsets and packed serialization independent of formula arity
+%% Twelf development contributors
+
+cl-ser-literal : nat -> sat-literal N -> sat-literal M -> type.
+
+cl-ser-literal/at :
+   ce-lit-number L Sign I -> nat-add Offset I J -> ce-lit-number K Sign J
+   -> cl-ser-literal Offset L K.
+
+cl-ser-clause : nat -> sat-clause N -> sat-clause M -> type.
+
+cl-ser-clause/nil : cl-ser-clause Offset sat-clause/nil sat-clause/nil.
+
+cl-ser-clause/cons :
+   cl-ser-literal Offset L K -> cl-ser-clause Offset C D
+   -> cl-ser-clause Offset (sat-clause/cons L C) (sat-clause/cons K D).
+
+cl-ser-map : nat -> sat-cnf N -> sat-cnf M -> type.
+
+cl-ser-map/nil : cl-ser-map Offset sat-cnf/nil sat-cnf/nil.
+
+cl-ser-map/cons :
+   cl-ser-clause Offset C D -> cl-ser-map Offset F G
+   -> cl-ser-map Offset (sat-cnf/cons C F) (sat-cnf/cons D G).
+
+
+%% Widening a variable's allowed range preserves its numerical index.
+cl-ser-wide-var :
+   tab-wide-var Shape I J -> ce-var-number I Value -> ce-var-number J Value -> type.
+%mode cl-ser-wide-var +Widen +Before -After.
+
+-first : cl-ser-wide-var tab-wide-var/first ce-var-number/first ce-var-number/first.
+
+-next : cl-ser-wide-var (tab-wide-var/next Wide) (ce-var-number/next Number) (ce-var-number/next Result)
+         <- cl-ser-wide-var Wide Number Result.
+
+%worlds () (cl-ser-wide-var _ _ _).
+%total D (cl-ser-wide-var D _ _).
+
+
+%% A widened literal has the same sign and numeric index.
+cl-ser-wide-lit : tab-wide-lit Shape L K -> cl-ser-literal nat/z L K -> type.
+%mode cl-ser-wide-lit +Widen -Numeric.
+
+-positive : cl-ser-wide-lit (tab-wide-lit/positive (Wide : tab-wide-var Shape I J))
+             (cl-ser-literal/at (ce-lit-number/positive Before) nat-add/z (ce-lit-number/positive After))
+             <- ce-var-number-build I Value Before
+             <- cl-ser-wide-var Wide Before After.
+
+-negative : cl-ser-wide-lit (tab-wide-lit/negative (Wide : tab-wide-var Shape I J))
+             (cl-ser-literal/at (ce-lit-number/negative Before) nat-add/z (ce-lit-number/negative After))
+             <- ce-var-number-build I Value Before
+             <- cl-ser-wide-var Wide Before After.
+
+%worlds () (cl-ser-wide-lit _ _).
+%total {} (cl-ser-wide-lit _ _).
+
+
+%% Widening a clause preserves all literal numbers.
+cl-ser-wide-clause : tab-wide-clause Shape C D -> cl-ser-clause nat/z C D -> type.
+%mode cl-ser-wide-clause +Widen -Numeric.
+
+-nil : cl-ser-wide-clause tab-wide-clause/nil cl-ser-clause/nil.
+
+-cons : cl-ser-wide-clause (tab-wide-clause/cons Tail Lit) (cl-ser-clause/cons Head Rest)
+         <- cl-ser-wide-lit Lit Head
+         <- cl-ser-wide-clause Tail Rest.
+
+%worlds () (cl-ser-wide-clause _ _).
+%total D (cl-ser-wide-clause D _).
+
+
+%% Widening a formula preserves the ordered literal numbers of every clause.
+cl-ser-wide : tab-wide Shape F G -> cl-ser-map nat/z F G -> type.
+%mode cl-ser-wide +Widen -Numeric.
+
+-nil : cl-ser-wide tab-wide/nil cl-ser-map/nil.
+
+-cons : cl-ser-wide (tab-wide/cons Tail Clause) (cl-ser-map/cons Head Rest)
+         <- cl-ser-wide-clause Clause Head
+         <- cl-ser-wide Tail Rest.
+
+%worlds () (cl-ser-wide _ _).
+%total D (cl-ser-wide D _).
+
+
+%% A typed clause shift increases each zero-based variable index by its offset.
+cl-ser-shift-clause :
+   ce-shift-clause (Shape : tab-shape Offset A B) C D -> cl-ser-clause Offset C D -> type.
+%mode cl-ser-shift-clause +Shift -Numeric.
+
+-nil : cl-ser-shift-clause ce-shift-clause/nil cl-ser-clause/nil.
+
+-cons : cl-ser-shift-clause (ce-shift-clause/cons (Offset : ce-shift-lit Shape L K) Tail)
+         (cl-ser-clause/cons (cl-ser-literal/at Before Add After) Rest)
+         <- ce-lit-number-build L Sign Index Before
+         <- ce-shift-number Offset Before Global Add After
+         <- cl-ser-shift-clause Tail Rest.
+
+%worlds () (cl-ser-shift-clause _ _).
+%total D (cl-ser-shift-clause D _).
+
+
+%% Every literal of the shifted CNF is increased by the same offset.
+cl-ser-shift-form :
+   ce-shift-form (Shape : tab-shape Offset A B) F G -> cl-ser-map Offset F G -> type.
+%mode cl-ser-shift-form +Shift -Numeric.
+
+-nil : cl-ser-shift-form ce-shift-form/nil cl-ser-map/nil.
+
+-cons : cl-ser-shift-form (ce-shift-form/cons Clause Tail) (cl-ser-map/cons Head Rest)
+         <- cl-ser-shift-clause Clause Head
+         <- cl-ser-shift-form Tail Rest.
+
+%worlds () (cl-ser-shift-form _ _).
+%total D (cl-ser-shift-form D _).
+
+
+%% A tableau shift gives the numerical relation for its whole formula.
+cl-ser-shift :
+   tab-shift (Shape : tab-shape Offset A B) F G -> cl-ser-map Offset F G -> type.
+%mode cl-ser-shift +Shift -Numeric.
+
+- : cl-ser-shift Shift Result
+     <- ce-shift-tab Shift Litwise
+     <- cl-ser-shift-form Litwise Result.
+
+%worlds () (cl-ser-shift _ _).
+%total {} (cl-ser-shift _ _).
+
+
+%% Splitting a mapped formula along a source append splits the
+%% mapped clauses in the same order.
+cl-ser-append-split :
+   sat-append A B Whole -> cl-ser-map Offset Whole Target
+   -> {Left : sat-cnf M} cl-ser-map Offset A Left
+   -> {Right : sat-cnf M} cl-ser-map Offset B Right -> sat-append Left Right Target -> type.
+%mode cl-ser-append-split +Append +Mapping -Left -LeftMap -Right -RightMap -TargetAppend.
+
+-nil : cl-ser-append-split sat-append/nil (Mapped : cl-ser-map Offset B Target)
+        sat-cnf/nil cl-ser-map/nil Target Mapped sat-append/nil.
+
+-cons : cl-ser-append-split (sat-append/cons Append)
+         (cl-ser-map/cons (Head : cl-ser-clause Offset C D) Rest)
+         (sat-cnf/cons D Left) (cl-ser-map/cons Head LeftMap)
+         Right RightMap (sat-append/cons Joined)
+         <- cl-ser-append-split Append Rest Left LeftMap Right RightMap Joined.
+
+%worlds () (cl-ser-append-split _ _ _ _ _ _ _).
+%total D (cl-ser-append-split D _ _ _ _ _ _).
+
+
+%% Equal sum results transport the addition witness.
+cl-ser-add-align : nat-eq A B -> nat-add X Y A -> nat-add X Y B -> type.
+%mode cl-ser-add-align +Equal +Before -After.
+
+- : cl-ser-add-align nat-eq/refl D D.
+
+%worlds () (cl-ser-add-align _ _ _).
+%total {} (cl-ser-add-align _ _ _).
+
+
+%% Two successive offsets give the same index as their sum.
+cl-ser-add-compose :
+   nat-add Outer Inner Total -> nat-add Inner X Mid -> nat-add Outer Mid' Out
+   -> nat-eq Mid Mid' -> nat-add Total X Out -> type.
+%mode cl-ser-add-compose +Offsets +Inner +Outer +Same -Combined.
+
+- : cl-ser-add-compose (Offsets : nat-add Outer Inner Total) (Prior : nat-add Inner X Mid)
+     Current nat-eq/refl Combined
+     <- nat-add-witness Total X _ Candidate
+     <- nat-add-assoc Offsets Candidate Alternative AlternateOuter
+     <- nat-add-unique Alternative Prior Eq
+     <- nat-add-respects-right Eq AlternateOuter Current Same
+     <- cl-ser-add-align Same Candidate Combined.
+
+%worlds () (cl-ser-add-compose _ _ _ _ _).
+%total {} (cl-ser-add-compose _ _ _ _ _).
+
+
+%% Composing literal renamings adds their offsets and preserves the sign.
+cl-ser-literal-compose :
+   nat-add Outer Inner Total -> cl-ser-literal Inner L H -> cl-ser-literal Outer H K
+   -> cl-ser-literal Total L K -> type.
+%mode cl-ser-literal-compose +Offsets +First +Second -Combined.
+
+-positive : cl-ser-literal-compose Add
+             (cl-ser-literal/at Before Inner (ce-lit-number/positive A))
+             (cl-ser-literal/at (ce-lit-number/positive B) Outer After)
+             (cl-ser-literal/at Before Sum After)
+             <- ce-var-number-unique A B Eq
+             <- cl-ser-add-compose Add Inner Outer Eq Sum.
+
+-negative : cl-ser-literal-compose Add
+             (cl-ser-literal/at Before Inner (ce-lit-number/negative A))
+             (cl-ser-literal/at (ce-lit-number/negative B) Outer After)
+             (cl-ser-literal/at Before Sum After)
+             <- ce-var-number-unique A B Eq
+             <- cl-ser-add-compose Add Inner Outer Eq Sum.
+
+%worlds () (cl-ser-literal-compose _ _ _ _).
+%total {} (cl-ser-literal-compose _ _ _ _).
+
+
+%% Composing the maps for a clause keeps clause order and adds offsets.
+cl-ser-clause-compose :
+   nat-add Outer Inner Total -> cl-ser-clause Inner C D -> cl-ser-clause Outer D E
+   -> cl-ser-clause Total C E -> type.
+%mode cl-ser-clause-compose +Offsets +First +Second -Combined.
+
+-nil : cl-ser-clause-compose Add cl-ser-clause/nil cl-ser-clause/nil cl-ser-clause/nil.
+
+-cons : cl-ser-clause-compose Add (cl-ser-clause/cons L C) (cl-ser-clause/cons H D)
+         (cl-ser-clause/cons Head Tail)
+         <- cl-ser-literal-compose Add L H Head
+         <- cl-ser-clause-compose Add C D Tail.
+
+%worlds () (cl-ser-clause-compose _ _ _ _).
+%total D (cl-ser-clause-compose _ D _ _).
+
+
+%% Composing two formula maps yields the numeric map at their summed offset.
+cl-ser-map-compose :
+   nat-add Outer Inner Total -> cl-ser-map Inner F G -> cl-ser-map Outer G H
+   -> cl-ser-map Total F H -> type.
+%mode cl-ser-map-compose +Offsets +First +Second -Combined.
+
+-nil : cl-ser-map-compose Add cl-ser-map/nil cl-ser-map/nil cl-ser-map/nil.
+
+-cons : cl-ser-map-compose Add (cl-ser-map/cons A F) (cl-ser-map/cons B G) (cl-ser-map/cons Head Tail)
+         <- cl-ser-clause-compose Add A B Head
+         <- cl-ser-map-compose Add F G Tail.
+
+%worlds () (cl-ser-map-compose _ _ _ _).
+%total D (cl-ser-map-compose _ D _ _).
+
+
+%% Variables with equal zero-based numbers have the same unary code.
+cl-ser-copy-var-code :
+   nat-eq A B -> ce-var-number I A -> ce-var-number J B
+   -> tab-code-var I S W Count -> tab-code-var J S W Count -> type.
+%mode cl-ser-copy-var-code +IndexEquality +Before +After +Code -SameCode.
+
+-first : cl-ser-copy-var-code nat-eq/refl ce-var-number/first ce-var-number/first
+          tab-code-var/first tab-code-var/first.
+
+-next : cl-ser-copy-var-code nat-eq/refl (ce-var-number/next A) (ce-var-number/next B)
+         (tab-code-var/next Old) (tab-code-var/next New)
+         <- cl-ser-copy-var-code nat-eq/refl A B Old New.
+
+%worlds () (cl-ser-copy-var-code _ _ _ _ _).
+%total D (cl-ser-copy-var-code _ D _ _ _).
+
+
+%% Two numeric images of the same literal at the same offset serialize
+%% to the same bits even when their ambient variable arities differ.
+cl-ser-copy-lit-code :
+   cl-ser-literal Offset L H -> cl-ser-literal Offset L K
+   -> tab-code-lit H S W Count -> tab-code-lit K S W Count -> type.
+%mode cl-ser-copy-lit-code +First +Second +Code -SameCode.
+
+-positive : cl-ser-copy-lit-code
+             (cl-ser-literal/at (ce-lit-number/positive I) Add (ce-lit-number/positive J))
+             (cl-ser-literal/at (ce-lit-number/positive L) Sum (ce-lit-number/positive K))
+             (tab-code-lit/positive D) (tab-code-lit/positive E)
+             <- ce-var-number-unique I L SourceEq
+             <- nat-add-respects-right SourceEq Add Sum Eq
+             <- cl-ser-copy-var-code Eq J K D E.
+
+-negative : cl-ser-copy-lit-code
+             (cl-ser-literal/at (ce-lit-number/negative I) Add (ce-lit-number/negative J))
+             (cl-ser-literal/at (ce-lit-number/negative L) Sum (ce-lit-number/negative K))
+             (tab-code-lit/negative D) (tab-code-lit/negative E)
+             <- ce-var-number-unique I L SourceEq
+             <- nat-add-respects-right SourceEq Add Sum Eq
+             <- cl-ser-copy-var-code Eq J K D E.
+
+%worlds () (cl-ser-copy-lit-code _ _ _ _).
+%total D (cl-ser-copy-lit-code D _ _ _).
+
+
+%% Two maps from a clause at the same offset give identical clause codes.
+cl-ser-copy-clause-code :
+   cl-ser-clause Offset C D -> cl-ser-clause Offset C E
+   -> tab-code-clause D S W Count -> tab-code-clause E S W Count -> type.
+%mode cl-ser-copy-clause-code +First +Second +Code -SameCode.
+
+-nil : cl-ser-copy-clause-code cl-ser-clause/nil cl-ser-clause/nil tab-code-clause/nil tab-code-clause/nil.
+
+-cons : cl-ser-copy-clause-code (cl-ser-clause/cons H C) (cl-ser-clause/cons K D)
+         (tab-code-clause/cons Add OldHead OldTail) (tab-code-clause/cons Add NewHead NewTail)
+         <- cl-ser-copy-lit-code H K OldHead NewHead
+         <- cl-ser-copy-clause-code C D OldTail NewTail.
+
+%worlds () (cl-ser-copy-clause-code _ _ _ _).
+%total D (cl-ser-copy-clause-code D _ _ _).
+
+
+%% Two mapped formulas at the same numerical offset give the same
+%% code for their clause blocks, including unchanged continuation bits.
+cl-ser-copy-block-code :
+   cl-ser-map Offset F G -> cl-ser-map Offset F H
+   -> ce-block-code G S W Count -> ce-block-code H S W Count -> type.
+%mode cl-ser-copy-block-code +First +Second +Code -SameCode.
+
+-nil : cl-ser-copy-block-code cl-ser-map/nil cl-ser-map/nil ce-block-code/nil ce-block-code/nil.
+
+-cons : cl-ser-copy-block-code (cl-ser-map/cons H G) (cl-ser-map/cons K F)
+         (ce-block-code/cons OldTail OldHead Add) (ce-block-code/cons NewTail NewHead Add)
+         <- cl-ser-copy-clause-code H K OldHead NewHead
+         <- cl-ser-copy-block-code G F OldTail NewTail.
+
+%worlds () (cl-ser-copy-block-code _ _ _ _).
+%total D (cl-ser-copy-block-code D _ _ _).
+
+
+%% Two mapped formulas at the same offset give identical complete CNF
+%% codes, including the final zero delimiter.
+cl-ser-copy-full-code :
+   cl-ser-map Offset F G -> cl-ser-map Offset F H
+   -> tab-code G S W Count -> tab-code H S W Count -> type.
+%mode cl-ser-copy-full-code +First +Second +Code -SameCode.
+
+-nil : cl-ser-copy-full-code cl-ser-map/nil cl-ser-map/nil tab-code/nil tab-code/nil.
+
+-cons : cl-ser-copy-full-code (cl-ser-map/cons H G) (cl-ser-map/cons K F)
+         (tab-code/cons Add OldHead OldTail) (tab-code/cons Add NewHead NewTail)
+         <- cl-ser-copy-clause-code H K OldHead NewHead
+         <- cl-ser-copy-full-code G F OldTail NewTail.
+
+%worlds () (cl-ser-copy-full-code _ _ _ _).
+%total D (cl-ser-copy-full-code D _ _ _).

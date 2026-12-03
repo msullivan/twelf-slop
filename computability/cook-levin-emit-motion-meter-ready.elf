@@ -1,0 +1,217 @@
+%% Affine runtime setup costs for a two-cell tape update
+%% Twelf development contributors
+
+
+%abbrev ce-motion-nine = ce-window-plus-nine nat/z.
+%abbrev ce-motion-seven = ce-window-plus-seven nat/z.
+%abbrev ce-motion-seed-factor = ce-window-plus-nine (ce-window-plus-six uc-ten).
+%abbrev ce-motion-ready-factor =
+    ce-window-plus-nine (ce-window-plus-nine (ce-window-plus-nine
+    (ce-window-plus-nine (ce-window-plus-nine (ce-window-plus-nine
+    (ce-window-plus-nine (ce-window-plus-nine (ce-window-plus-nine
+    (ce-window-plus-nine (ce-window-plus-nine (ce-window-plus-nine
+    (ce-window-plus-nine ((nat/s (nat/s nat/z))))))))))))))).
+
+%abbrev ce-motion-add-seven = nat-add/s (nat-add/s (nat-add/s (nat-add/s rg-add-three))).
+%abbrev ce-motion-add-nine = nat-add/s (nat-add/s ce-motion-add-seven).
+
+
+%% The static prefix adjustment is one instruction, hence its
+%% multitape cost fits 3(M+1) from any of the three cases.
+ce-motion-adjust-meter :
+    ce-motion-prefix-choice X Y Program -> {M : nat} {Run : rl-run Program Start End}
+    ce-open-meter M rg-three-moves Run -> type.
+%mode ce-motion-adjust-meter +Choice +Ceiling +Run -Meter.
+
+-same : ce-motion-adjust-meter ce-motion-prefix-choice/same M (rl-run/nop : rl-run rl-code/nop S S) Meter
+         <- ce-accept-meter-nop M S Nop
+         <- ce-open-meter-raise Nop rg-three-moves (nat-le/s nat-le/z) Meter.
+
+-next : ce-motion-adjust-meter ce-motion-prefix-choice/next M Run Meter
+         <- ce-open-meter-atom M Run Meter.
+
+-prev : ce-motion-adjust-meter ce-motion-prefix-choice/prev M Run Meter
+         <- ce-open-meter-atom M Run Meter.
+
+%worlds () (ce-motion-adjust-meter _ _ _ _).
+%total {} (ce-motion-adjust-meter _ _ _ _).
+
+
+%% Removing the fixed pair uses two edits and one sequencing
+%% jump. Its meter has factor seven at any ceiling.
+ce-motion-remove-pair-meter :
+    {M : nat} {Run : rl-run ce-motion-remove-pair S T} ce-open-meter M ce-motion-seven Run -> type.
+%mode ce-motion-remove-pair-meter +Ceiling +Run -Meter.
+
+-at : ce-motion-remove-pair-meter M (rl-run/seq Right Left) Meter
+       <- ce-open-meter-atom M Left A
+       <- ce-open-meter-atom M Right B
+       <- ce-open-meter-seq A B rg-add-three Meter.
+
+%worlds () (ce-motion-remove-pair-meter _ _ _).
+%total {} (ce-motion-remove-pair-meter _ _ _).
+
+
+%% If the full cell count is below M, the prefix and suffix
+%% counts of a two-cell update are also below M.
+ce-motion-side-bound :
+    nat-add Left (nat/s (nat/s Right)) Cells -> nat-le Cells M
+ -> nat-le Left M -> nat-le Right M -> type.
+%mode ce-motion-side-bound +Extent +FullBound -Left -Right.
+
+-at : ce-motion-side-bound (Extent : nat-add Left (nat/s (nat/s Right)) Cells) Bound L R
+       <- graph-le-add Extent L0
+       <- graph-le-trans L0 Bound L
+       <- nat-add-comm Extent Reversed
+       <- graph-le-add Reversed R0
+       <- graph-le-refl Right R1
+       <- graph-le-raise R1 R2
+       <- graph-le-raise R2 R3
+       <- graph-le-trans R3 R0 R4
+       <- graph-le-trans R4 Bound R.
+
+%worlds () (ce-motion-side-bound _ _ _ _).
+%total {} (ce-motion-side-bound _ _ _ _).
+
+
+%abbrev ce-motion-add-25 =
+    nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s
+    (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s
+    (nat-add/s (ce-motion-add-ten))))))))))))))).
+
+
+%% Copy the runtime head countdown to the prefix counter and make the
+%% boundary-specific adjustment. Copy the full cell count to the suffix
+%% computation bank. The original countdown and cell count are preserved.
+%% With both counts at most M, the meter has factor 25.
+ce-motion-count-seed-metered :
+   ce-motion-prefix-choice Remaining Prefix Adjust
+ -> {O : tm-stack} {W : tm-stack} {G : tm-stack} {P : tm-stack} {H : tm-stack}
+    {J : tm-stack} {D : tm-stack} {R : tm-stack} {Z : tm-stack}
+    rl-reg Remaining NB N -> rl-reg Cells CB C
+ -> {M : nat} nat-le Remaining M -> nat-le Cells M
+ -> {I : tm-stack} {S : tm-stack} rl-reg Prefix tm-stack/nil I -> rl-reg Cells tm-stack/nil S
+ -> {Run : rl-run (ce-motion-count-seed Adjust)
+      (ce-controller-store O ce-blank-bank ce-blank-bank tm-stack/nil W G P N H J D R C Z)
+      (ce-controller-store O I S tm-stack/nil W G P N H J D R C Z)}
+    ce-open-meter M ce-motion-seed-factor Run -> type.
+%mode ce-motion-count-seed-metered +Choice +O +W +G +P +H +J +D +R +Z +Count +Cells +Ceiling +CountBound +CellBound
+                               -PrefixBank -FullBank -Prefix -Full -Run -Meter.
+
+- : ce-motion-count-seed-metered Choice O W G P H J D R Z (Count : rl-reg Remaining NB N) (CellsReg : rl-reg Cells CB C) M CountBound CellBound
+     I S Prefix Full (rl-run/seq (rl-run/seq CopyC Adjusted) CopyN) Meter
+     <- uc-copy-costed (ce-motion-remaining-prefix-layout : uc-layout uc-one uc-one uc-one
+          ([s] [d] [t] ce-controller-store O d ce-blank-bank t W G P s H J D R C Z)
+          ce-motion-remaining-prefix-edits)
+          ce-motion-remaining-prefix-test ce-motion-dest-scratch ce-blank-bank Count
+          _ NBits CopyN _ _ NCost NFormula
+     <- ce-prelude-copy-reg NBits NReg
+     <- ce-motion-prefix-adjust Choice O ce-blank-bank tm-stack/nil W G P N H J D R C Z
+          NReg I Prefix Adjusted
+     <- uc-copy-costed (ce-motion-full-suffix-layout : uc-layout uc-one uc-one uc-one
+          ([s] [d] [t] ce-controller-store O I d t W G P N H J D R s Z)
+          ce-motion-full-suffix-edits)
+          ce-motion-full-suffix-test ce-motion-source-scratch ce-blank-bank CellsReg
+          S CBits CopyC _ _ CCost CFormula
+     <- ce-prelude-copy-reg CBits Full
+     <- ce-motion-copy-meter NFormula NCost M CountBound NCopy
+     <- ce-motion-copy-meter CFormula CCost M CellBound CCopy
+     <- ce-motion-adjust-meter Choice M Adjusted Shift
+     <- ce-open-meter-seq Shift CCopy rg-add-three Tail
+     <- ce-open-meter-seq NCopy Tail ce-motion-add-ten Meter.
+
+%worlds () (ce-motion-count-seed-metered _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-motion-count-seed-metered _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Consume the prefix count and subtract it from the copied full count,
+%% using the input sum to ensure that every pop exists. Each
+%% loop iteration uses nine multitape ticks and the exit uses two.
+ce-motion-remove-prefix-count :
+   {O : tm-stack} {W : tm-stack} {G : tm-stack} {P : tm-stack} {N : tm-stack}
+   {H : tm-stack} {J : tm-stack} {D : tm-stack} {R : tm-stack} {C : tm-stack} {Z : tm-stack}
+   rl-reg Left IB I -> rl-reg Cells SB S -> nat-add Left Remain Cells
+ -> {New : tm-stack} rl-reg Remain SB New
+ -> {Run : rl-run ce-motion-remove-prefix (ce-controller-store O I S tm-stack/nil W G P N H J D R C Z)
+      (ce-controller-store O (tm-stack/cons tm-symbol/blank IB) New tm-stack/nil W G P N H J D R C Z)}
+    {Ticks : nat} nat-mul Left ce-motion-nine Ticks
+ -> {Steps : nat} rg-structured-cost Run Steps (nat/s (nat/s Ticks)) -> type.
+%mode ce-motion-remove-prefix-count +O +W +G +P +N +H +J +D +R +C +Z +Left +Full +Sum -Suffix -Reg -Run -Budget -Product -Steps -Cost.
+
+-zero : ce-motion-remove-prefix-count O W G P N H J D R C Z rl-reg/z (R0 : rl-reg N0 SB Source)
+         nat-add/z Source R0 (rl-run/exit (ce-motion-prefix-test rl-one/blank)) nat/z nat-mul/z (nat/s nat/z) rg-structured-cost/exit.
+-next : ce-motion-remove-prefix-count O W G P N H J D R C Z (rl-reg/s Left) (rl-reg/s Full) (nat-add/s Sum)
+         Out Count (rl-run/again More
+           (rl-run/seq (ce-motion-suffix-atom rl-edit-run/pop) (ce-motion-prefix-atom rl-edit-run/pop))
+           (ce-motion-prefix-test rl-one/one))
+         _ (nat-mul/s ce-motion-add-nine Product) (ce-window-plus-four Steps)
+         (rg-structured-cost/again
+           (rg-structured-cost/seq rg-structured-cost/atom rg-structured-cost/atom rg-add-one rg-add-three)
+           Rest rg-add-three ce-motion-add-seven)
+         <- ce-motion-remove-prefix-count O W G P N H J D R C Z Left Full Sum Out Count More _ Product Steps Rest.
+
+%worlds () (ce-motion-remove-prefix-count _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (ce-motion-remove-prefix-count _ _ _ _ _ _ _ _ _ _ _ D _ _ _ _ _ _ _ _ _).
+
+
+%% Compute and pack both motion widths from the runtime head countdown
+%% and total cell count. The fixed adjustment chooses the window start;
+%% the two-cell update and available tape give the suffix width. The
+%% packet restores both transient endpoint counters to zero and fits
+%% 119(M+1) ticks under the given ceiling for the input counts.
+ce-motion-ready-width-metered :
+   ce-motion-prefix-choice Remaining Left Adjust -> nat-add Left (nat/s (nat/s After)) Cells
+ -> {O : tm-stack} {G : tm-stack} {P : tm-stack} {H : tm-stack} {J : tm-stack}
+    {D : tm-stack} {R : tm-stack} {Z : tm-stack}
+    rl-reg Remaining NB N -> rl-reg Cells CB C
+ -> {M : nat} nat-le Remaining M -> nat-le Cells M
+ -> {Prefix : nat} {Suffix : nat} {PrefixBank : tm-stack} {WidthBank : tm-stack}
+    nat-mul Left cl-three Prefix -> nat-mul After cl-three Suffix
+ -> rl-reg Prefix tm-stack/nil PrefixBank -> rl-reg Suffix PrefixBank WidthBank
+ -> {Run : rl-run (ce-motion-width-setup Adjust)
+      (ce-controller-store O ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank G P N H J D R C Z)
+      (ce-controller-store O ce-blank-bank ce-blank-bank tm-stack/nil WidthBank G P N H J D R C Z)}
+    ce-open-meter M ce-motion-ready-factor Run -> type.
+%mode ce-motion-ready-width-metered +Choice +Extent +O +G +P +H +J +D +R +Z +Count +Cells +Ceiling +CountBound +CellBound
+                                 -Prefix -Suffix -PrefixBank -WidthBank -PrefixMul -SuffixMul
+                                 -PrefixReg -WidthReg -Run -Meter.
+
+- : ce-motion-ready-width-metered Choice Extent O G P H J D R Z (Count : rl-reg Rem NB N) (Total : rl-reg Cells CB C) M CountBound CellBound
+     Prefix Suffix PB W LP RP PrefixReg WidthReg
+     (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq
+       (rl-run/seq Clear Last) (ce-width-edit-run rl-edit-run/push)) DropTwo) Subtract) First) Seed) Meter
+     <- ce-motion-side-bound Extent CellBound LeftBound RightBound
+     <- ce-motion-count-seed-metered Choice O ce-blank-bank G P H J D R Z
+          Count Total M CountBound CellBound I S IReg SReg Seed SeedCost
+     <- ce-motion-triple-metered
+          (ce-width-prefix-layout : uc-layout uc-one uc-one uc-one
+            ([s] [d] [t] ce-controller-store O s S t d G P N H J D R C Z) ce-width-prefix-edits)
+          ce-width-prefix-test ce-width-prefix-scratch ce-blank-bank IReg M LeftBound Prefix PB LP LeftBits First FirstCost
+     <- ce-prelude-copy-reg LeftBits PrefixReg
+     <- ce-motion-remove-prefix-count O PB G P N H J D R C Z IReg SReg Extent
+          _ Remaining Subtract _ SubProduct _ SubExact
+     <- ce-motion-affine-meter SubProduct rg-add-two (nat-le/s (nat-le/s nat-le/z))
+          M LeftBound SubExact SubCost
+     <- ce-motion-remove-pair-run O ce-blank-bank PB G P N H J D R C Z Remaining After AfterReg DropTwo
+     <- ce-motion-triple-metered
+          (ce-width-suffix-layout : uc-layout uc-one uc-one uc-one
+            ([s] [d] [t] ce-controller-store O ce-blank-bank s t d G P N H J D R C Z) ce-width-suffix-edits)
+          ce-width-suffix-test ce-width-suffix-scratch (tm-stack/cons tm-symbol/blank PB)
+          AfterReg M RightBound Suffix W RP RightBits Last LastCost
+     <- ce-state-guard-align RightBits WidthReg
+     <- ce-motion-clear-suffix-run O ce-blank-bank W G P N H J D R C Z AfterReg Clear
+     <- ce-motion-suffix-clear-meter AfterReg M RightBound Clear ClearCost
+     <- ce-motion-remove-pair-meter M DropTwo PairCost
+     <- ce-open-meter-atom M
+          (ce-width-edit-run rl-edit-run/push : rl-run ce-width-delimiter
+            (ce-controller-store O ce-blank-bank After tm-stack/nil PB G P N H J D R C Z) _)
+          DelimiterCost
+     <- ce-open-meter-seq LastCost ClearCost ce-motion-add-32 Tail
+     <- ce-open-meter-seq DelimiterCost Tail rg-add-three WithDelimiter
+     <- ce-open-meter-seq PairCost WithDelimiter ce-motion-add-seven WithPair
+     <- ce-open-meter-seq SubCost WithPair ce-motion-add-nine WithSub
+     <- ce-open-meter-seq FirstCost WithSub ce-motion-add-32 WithFirst
+     <- ce-open-meter-seq SeedCost WithFirst ce-motion-add-25 Meter.
+
+%worlds () (ce-motion-ready-width-metered _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-motion-ready-width-metered _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
