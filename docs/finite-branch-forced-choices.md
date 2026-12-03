@@ -52,3 +52,9 @@ translated actions. The native right arm supplies stops in the
 administrative blocks and the explicit guard at the accepting
 terminal.
 [Full masked layout](../computability/finite-branch-tm-masked-layout.elf)
+
+For every source row and scanned symbol, the placement theorem
+recovers both linked dispatcher cursors and the corresponding
+guarded translated menu from that fixed native table. Peeling
+paired regions preserves each source slot's physical address.
+[Dispatcher and menu placement](../computability/finite-branch-tm-masked-placement.elf)
