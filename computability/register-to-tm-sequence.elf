@@ -1,0 +1,282 @@
+%% Link straight-line register programs into one finite table
+%% misc-slop contributors
+
+%%%%% Table lengths and bounded paths
+
+rrtm-append-offset : tm-link-append L R K T -> prtm-size L E -> nat-eq K E -> type.
+%mode rrtm-append-offset +L +S -Eq.
+
+-nil : rrtm-append-offset tm-link-append/nil prtm-size/nil nat-eq/refl.
+
+-row : rrtm-append-offset (tm-link-append/row D) (prtm-size/row S) Eq
+        <- rrtm-append-offset D S Inner
+        <- nat-eq-succ Inner Eq.
+
+%worlds () (rrtm-append-offset _ _ _).
+%total D (rrtm-append-offset D _ _).
+
+
+rrtm-append-size : tm-link-append L R K T -> prtm-size R N
+                    -> nat-add K N P -> prtm-size T P -> type.
+%mode rrtm-append-size +Append +Size +Add -Length.
+
+-nil : rrtm-append-size tm-link-append/nil S nat-add/z S.
+
+-row : rrtm-append-size (tm-link-append/row D) S (nat-add/s A) (prtm-size/row S')
+        <- rrtm-append-size D S A S'.
+
+%worlds () (rrtm-append-size _ _ _ _).
+%total D (rrtm-append-size D _ _ _).
+
+
+rrtm-relocate-size : tm-link-relocate K R R' -> prtm-size R N
+                      -> prtm-size R' N -> type.
+%mode rrtm-relocate-size +Relocate +Length -Length'.
+
+-nil : rrtm-relocate-size tm-link-relocate/nil prtm-size/nil prtm-size/nil.
+
+-row : rrtm-relocate-size (tm-link-relocate/row _ _ _ D)
+        (prtm-size/row S) (prtm-size/row S')
+        <- rrtm-relocate-size D S S'.
+
+%worlds () (rrtm-relocate-size _ _ _).
+%total D (rrtm-relocate-size D _ _).
+
+
+rrtm-move-bound : prtm-size T B -> tm-lookup T Q S (tm-action/move P W D)
+                   -> nat-lt Q B -> type.
+%mode rrtm-move-bound +Size +Lookup -Bound.
+
+-blank : rrtm-move-bound (prtm-size/row Size) tm-lookup/blank nat-lt/z.
+
+-zero : rrtm-move-bound (prtm-size/row Size) tm-lookup/zero nat-lt/z.
+
+-one : rrtm-move-bound (prtm-size/row Size) tm-lookup/one nat-lt/z.
+
+-next : rrtm-move-bound (prtm-size/row Size) (tm-lookup/s Lookup) (nat-lt/s Bound)
+         <- rrtm-move-bound Size Lookup Bound.
+
+%worlds () (rrtm-move-bound _ _ _).
+%total D (rrtm-move-bound _ D _).
+
+
+rrtm-bounded-path : prtm-size T E -> tm-halts T C H
+                     -> {P : tm-link-path T C H} tm-link-confined E P -> type.
+%mode rrtm-bounded-path +Size +Run -Path -Bound.
+
+-stop : rrtm-bounded-path Size (tm-halts/stop Tick) tm-link-path/refl tm-link-confined/refl.
+
+-next : rrtm-bounded-path Size (tm-halts/next Run (tm-tick/at (tm-act/move Shift) Look))
+         (tm-link-path/next (tm-tick/at (tm-act/move Shift) Look) Path)
+         (tm-link-confined/next Bound Bounds)
+         <- rrtm-move-bound Size Look Bound
+         <- rrtm-bounded-path Size Run Path Bounds.
+
+%worlds () (rrtm-bounded-path _ _ _ _).
+%total Run (rrtm-bounded-path _ Run _ _).
+
+
+%%%%% Every valid bank has a neighboring right cell for the linker's bounce
+
+rrtm-present : tm-stack -> type.
+
+rrtm-present/cons : rrtm-present (tm-stack/cons S R).
+
+
+rrtm-word-present : prtm-word N Tail Word -> rrtm-present Word -> type.
+%mode rrtm-word-present +W -P.
+
+-z : rrtm-word-present prtm-word/z rrtm-present/cons.
+
+-s : rrtm-word-present (prtm-word/s W) rrtm-present/cons.
+
+%worlds () (rrtm-word-present _ _).
+%total {} (rrtm-word-present _ _).
+
+
+rrtm-bank-present : rrtm-bank A Word -> rrtm-present Word -> type.
+%mode rrtm-bank-present +B -P.
+
+-nil : rrtm-bank-present rrtm-bank/nil rrtm-present/cons.
+
+-cons : rrtm-bank-present (rrtm-bank/cons W B) P
+         <- rrtm-word-present W P.
+
+%worlds () (rrtm-bank-present _ _).
+%total {} (rrtm-bank-present _ _).
+
+
+rrtm-neighbor-present : rrtm-bank A (tm-stack/cons S R) -> rrtm-present R -> type.
+%mode rrtm-neighbor-present +B -P.
+
+-nil : rrtm-neighbor-present rrtm-bank/nil rrtm-present/cons.
+
+-z : rrtm-neighbor-present (rrtm-bank/cons prtm-word/z B) P
+      <- rrtm-bank-present B P.
+
+-s : rrtm-neighbor-present (rrtm-bank/cons (prtm-word/s W) B) P
+      <- rrtm-word-present W P.
+
+%worlds () (rrtm-neighbor-present _ _).
+%total {} (rrtm-neighbor-present _ _).
+
+
+%%%%% Code generation with a shared boundary-exit convention
+
+rrtm-linear : rr-code N M -> type.
+
+rrtm-linear/atom : rrtm-atomic P Q T -> rrtm-linear P.
+
+rrtm-linear/seq : rrtm-linear (rr-code/seq P R)
+                   <- rrtm-linear P
+                   <- rrtm-linear R.
+
+
+rrtm-program : rr-code N M -> nat -> tm-table -> type.
+
+rrtm-program/atom : rrtm-program P Q T
+                     <- rrtm-atomic P Q T.
+
+rrtm-program/seq : rrtm-program (rr-code/seq P R) Exit V
+                     <- rrtm-program P E T
+                     <- rrtm-program R F U
+                     <- tm-link-sequence T U nat/z E Entry V
+                     <- nat-add (nat/s (nat/s E)) F Exit.
+
+
+rrtm-align-link : nat-eq E' E -> tm-link-sequence T U Entry E' H V
+                   -> tm-link-sequence T U Entry E H V -> type.
+%mode rrtm-align-link +Eq +D -D'.
+
+-refl : rrtm-align-link nat-eq/refl D D.
+
+%worlds () (rrtm-align-link _ _ _).
+%total {} (rrtm-align-link _ _ _).
+
+
+rrtm-link-offset : tm-link-sequence T U Entry E' H V -> prtm-size T E
+                    -> tm-link-sequence T U Entry E H V -> type.
+%mode rrtm-link-offset +Link +Size -Link'.
+
+-link : rrtm-link-offset (tm-link-sequence/bridge D Disp Link) Size Result
+         <- rrtm-append-offset D Size Eq
+         <- rrtm-align-link Eq (tm-link-sequence/bridge D Disp Link) Result.
+
+%worlds () (rrtm-link-offset _ _ _).
+%total {} (rrtm-link-offset _ _ _).
+
+
+rrtm-link-size : tm-link-sequence T U Entry E H V -> prtm-size U F
+                  -> nat-add (nat/s (nat/s E)) F Exit -> prtm-size V Exit -> type.
+%mode rrtm-link-size +Link +Second +Add -Size.
+
+-link : rrtm-link-size (tm-link-sequence/bridge D Disp (tm-link/offset Append Relocate))
+         Size Add Result
+         <- rrtm-relocate-size Relocate Size S
+         <- rrtm-append-size Append S Add Result.
+
+%worlds () (rrtm-link-size _ _ _ _).
+%total {} (rrtm-link-size _ _ _ _).
+
+
+rrtm-atomic-size : rrtm-atomic P Q T -> prtm-size T Q -> type.
+%mode rrtm-atomic-size +Code -Size.
+
+-empty : rrtm-atomic-size rrtm-atomic/empty (prtm-size/row (prtm-size/row prtm-size/nil)).
+
+-clear : rrtm-atomic-size rrtm-atomic/clear
+          (prtm-size/row (prtm-size/row (prtm-size/row prtm-size/nil))).
+
+-drop : rrtm-atomic-size rrtm-atomic/drop (prtm-size/row prtm-size/nil).
+
+-inc : rrtm-atomic-size rrtm-atomic/inc
+        (prtm-size/row (prtm-size/row (prtm-size/row prtm-size/nil))).
+
+%worlds () (rrtm-atomic-size _ _).
+%total {} (rrtm-atomic-size _ _).
+
+
+rrtm-compile : rrtm-linear P -> {Q : nat} {T : tm-table}
+                 rrtm-program P Q T -> prtm-size T Q -> type.
+%mode rrtm-compile +Fragment -Exit -Table -Code -Size.
+
+-atom : rrtm-compile (rrtm-linear/atom D) Q T (rrtm-program/atom D) S
+         <- rrtm-atomic-size D S.
+
+-seq : rrtm-compile (rrtm-linear/seq Q P) Exit V (rrtm-program/seq Add Link R L) Size
+        <- rrtm-compile P E T L TS
+        <- rrtm-compile Q F U R US
+        <- tm-link-sequence-build T U nat/z _ _ V Link0
+        <- rrtm-link-offset Link0 TS Link
+        <- tm-link-add (nat/s (nat/s E)) F Exit Add
+        <- rrtm-link-size Link US Add Size.
+
+%worlds () (rrtm-compile _ _ _ _ _).
+%total F (rrtm-compile F _ _ _ _).
+
+
+rrtm-program-size : rrtm-program P Q T -> prtm-size T Q -> type.
+%mode rrtm-program-size +Code -Size.
+
+-atom : rrtm-program-size (rrtm-program/atom A) S
+         <- rrtm-atomic-size A S.
+
+-seq : rrtm-program-size (rrtm-program/seq Add Link R L) S
+        <- rrtm-program-size R US
+        <- rrtm-link-size Link US Add S.
+
+%worlds () (rrtm-program-size _ _).
+%total Code (rrtm-program-size Code _).
+
+
+rrtm-run-state : nat-eq Q Q' -> tm-halts T Init (tm-config/at Q Tape)
+                  -> tm-halts T Init (tm-config/at Q' Tape) -> type.
+%mode rrtm-run-state +Eq +Run -Run'.
+
+-refl : rrtm-run-state nat-eq/refl D D.
+
+%worlds () (rrtm-run-state _ _ _).
+%total {} (rrtm-run-state _ _ _).
+
+
+rrtm-sequence-run : tm-link-sequence T U nat/z E Entry V
+                     -> nat-add (nat/s (nat/s E)) F Exit
+                     -> rrtm-present R
+                     -> {Path : tm-link-path T Init (tm-config/at E (tm-tape/at L S R))}
+                        tm-link-confined E Path
+                     -> tm-halts U (tm-config/at nat/z (tm-tape/at L S R)) (tm-config/at F Tape)
+                     -> tm-halts V Init (tm-config/at Exit Tape) -> type.
+%mode rrtm-sequence-run +Link +Add +Neigh +Path +Bounds +Right -Run.
+
+-link : rrtm-sequence-run Link Add rrtm-present/cons Path Bounds Right Run
+         <- tm-link-sequence-run Link Path Bounds Right _ A Merged
+         <- nat-add-unique A Add Eq
+         <- rrtm-run-state Eq Merged Run.
+
+%worlds () (rrtm-sequence-run _ _ _ _ _ _ _).
+%total {} (rrtm-sequence-run _ _ _ _ _ _ _).
+
+
+rrtm-sequence-correct : rrtm-program P Exit T -> rr-run P A B
+                         -> rrtm-bank A (tm-stack/cons S R) -> {L : tm-stack}
+                         {L' : tm-stack} {S' : tm-symbol} {R' : tm-stack}
+                         tm-halts T (tm-config/at nat/z (tm-tape/at L S R))
+                                    (tm-config/at Exit (tm-tape/at L' S' R'))
+                         -> rrtm-bank B (tm-stack/cons S' R')
+                         -> type.
+%mode rrtm-sequence-correct +Code +Eval +In +L -L' -S' -R' -Run -Out.
+
+-atom : rrtm-sequence-correct (rrtm-program/atom Code) Eval In L L' S' R' Run Out
+         <- rrtm-atomic-correct Code Eval In L L' S' R' Run Out.
+
+-seq : rrtm-sequence-correct (rrtm-program/seq Add Link Q P) (rr-run/seq E2 E1)
+         In L L' S' R' Run Out
+        <- rrtm-sequence-correct P E1 In L M X Z First Middle
+        <- rrtm-sequence-correct Q E2 Middle M L' S' R' Second Out
+        <- rrtm-program-size P TS
+        <- rrtm-bounded-path TS First Path Bounds
+        <- rrtm-neighbor-present Middle Present
+        <- rrtm-sequence-run Link Add Present Path Bounds Second Run.
+
+%worlds () (rrtm-sequence-correct _ _ _ _ _ _ _ _ _).
+%total Code (rrtm-sequence-correct Code _ _ _ _ _ _ _ _).

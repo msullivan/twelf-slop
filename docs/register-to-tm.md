@@ -26,3 +26,17 @@ stronger frame invariant.
 
 Load this file after `pr-register.elf`,
 `pr-to-tm-compose.elf`, and `pr-to-tm-add.elf`, with their prerequisites.
+
+[register-to-tm-sequence.elf](../computability/register-to-tm-sequence.elf)
+compiles any straight-line program built from these atoms. It recursively
+[links](../computability/turing-link.elf) the subprogram tables, inserting
+a two-row bridge that transfers control without altering the intermediate
+bank. The guard invariant supplies the explicit right cell needed by the
+bridge. The compiled machine starts in state zero and exits at its first
+missing row, allowing programs to be linked again.
+
+Twelf checks total compilation and `rrtm-sequence-correct`, which constructs
+an actual halting run whose final bank matches any register evaluation of
+a supported program. Register copying, saved frames, local evaluation,
+and loops are outside this straight-line compiler. Load the sequence file
+after `register-to-tm.elf` and `turing-link.elf`.
