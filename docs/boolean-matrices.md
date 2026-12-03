@@ -52,3 +52,20 @@ at most the number of strict additions for all selected entries.
 Every finite path from the starting set ends in the fixed set.
 Load these signatures in the order listed after the Boolean
 matrix signatures above.
+
+`math/boolean-matrix-transitive.elf` computes positive transitive
+closure by growing each row of the input adjacency matrix.
+`bm-transitive-closure-complete` accepts paths of any finite
+positive length. `bm-transitive-closure-sound` extracts a positive
+path of length at most the dimension. The first edge uses a member
+of the seed row, so that row already has positive cardinality. The
+remaining path length is bounded by the dimension minus that
+cardinality. A diagonal entry is enabled exactly when a nonempty
+path returns to its start.
+
+`math/boolean-matrix-closure-examples.elf` checks the exact
+closures of the empty graph, a three-vertex chain, and a
+three-vertex directed cycle. It extracts a length-three path
+from the first diagonal of the cycle's closure. Load the
+transitive and example signatures in that order after
+`math/boolean-matrix-closure-path.elf`.
