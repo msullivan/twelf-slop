@@ -1,0 +1,164 @@
+%% Whole-word equivalence after Chomsky binarization
+%% Twelf development contributors
+
+
+cfg-long-machine : type.
+
+cfg-long-machine/define : cfg-long-grammar N N -> dfa-index N -> re-bool -> cfg-long-machine.
+
+
+cfg-long-language : cfg-long-machine -> re-word -> type.
+
+cfg-long-language/empty : cfg-long-language (cfg-long-machine/define G I re-bool/yes) re-word/nil.
+
+cfg-long-language/nonempty :
+    cfg-nonempty C Tail W -> cfg-long-derive G I W
+ -> cfg-long-language (cfg-long-machine/define G I E) (re-word/cons C Tail).
+
+
+cfg-bin-language-compiled : cfg-long-machine -> cfg-machine -> type.
+
+cfg-bin-language-compiled/at :
+    cfg-bin-compiled G Labels H -> cfg-bin-label-at Labels J (cfg-bin-label/base I)
+ -> cfg-bin-language-compiled (cfg-long-machine/define G I E) (cfg-machine/define H J E).
+
+
+%% A source machine compiles to CNF with a mapped start index and the same optional empty-word flag.
+
+cfg-bin-language-build :
+    {Source : cfg-long-machine} {Target : cfg-machine} cfg-bin-language-compiled Source Target -> type.
+%mode cfg-bin-language-build +Source -Target -Compilation.
+
+-build : cfg-bin-language-build (cfg-long-machine/define (G : cfg-long-grammar N N) I E)
+          (cfg-machine/define Out J E) (cfg-bin-language-compiled/at Compiled Pos)
+          <- cfg-binarize N G _ _ Out Compiled
+          <- cfg-bin-compiled-base Compiled I J Pos.
+
+%worlds () (cfg-bin-language-build _ _ _).
+%total {} (cfg-bin-language-build _ _ _).
+
+
+%% The compiled machine accepts each word accepted by its source.
+
+cfg-bin-language-preserve : cfg-bin-language-compiled Source Target -> cfg-long-language Source W
+                               -> cfg-language Target W -> type.
+%mode cfg-bin-language-preserve +Compilation +SourceMembership -TargetMembership.
+
+-empty : cfg-bin-language-preserve (cfg-bin-language-compiled/at _ _) cfg-long-language/empty cfg-language/empty.
+
+-nonempty : cfg-bin-language-preserve (cfg-bin-language-compiled/at C P) (cfg-long-language/nonempty E D)
+             (cfg-language/nonempty E R)
+             <- cfg-binarize-preserve C P D R.
+
+%worlds () (cfg-bin-language-preserve _ _ _).
+%total {} (cfg-bin-language-preserve _ _ _).
+
+
+%% The source machine accepts each word accepted by its compiled image.
+
+cfg-bin-language-reflect : cfg-bin-language-compiled Source Target -> cfg-language Target W
+                              -> cfg-long-language Source W -> type.
+%mode cfg-bin-language-reflect +Compilation +TargetMembership -SourceMembership.
+
+-empty : cfg-bin-language-reflect (cfg-bin-language-compiled/at _ _) cfg-language/empty cfg-long-language/empty.
+
+-nonempty : cfg-bin-language-reflect (cfg-bin-language-compiled/at C P) (cfg-language/nonempty E D)
+             (cfg-long-language/nonempty E R)
+             <- cfg-binarize-reflect C P D R.
+
+%worlds () (cfg-bin-language-reflect _ _ _).
+%total {} (cfg-bin-language-reflect _ _ _).
+
+
+cfg-long-language-result : cfg-long-machine -> re-word -> type.
+
+cfg-long-language-result/yes : cfg-long-language M W -> cfg-long-language-result M W.
+
+cfg-long-language-result/no :
+    cfg-bin-language-compiled Source Target -> cfg-language-reject Target W -> cfg-long-language-result Source W.
+
+
+%% A compiled parser result supplies a source parse or a certified rejection through compilation.
+
+cfg-bin-language-result-reflect :
+    cfg-bin-language-compiled Source Target -> cfg-language-result Target W -> cfg-long-language-result Source W -> type.
+%mode cfg-bin-language-result-reflect +Compilation +TargetResult -SourceResult.
+
+-yes : cfg-bin-language-result-reflect C (cfg-language-result/yes T) (cfg-long-language-result/yes S)
+        <- cfg-bin-language-reflect C T S.
+
+-no : cfg-bin-language-result-reflect C (cfg-language-result/no N) (cfg-long-language-result/no C N).
+
+%worlds () (cfg-bin-language-result-reflect _ _ _).
+%total {} (cfg-bin-language-result-reflect _ _ _).
+
+
+%% Compiling and running the verified CNF parser decides membership in the source grammar.
+
+cfg-long-parse : {M : cfg-long-machine} {W : re-word} cfg-long-language-result M W -> type.
+%mode cfg-long-parse +SourceMachine +Word -Result.
+
+-parse : cfg-long-parse M W Result
+          <- cfg-bin-language-build M Target Compiled
+          <- cfg-language-parse Target W Out
+          <- cfg-bin-language-result-reflect Compiled Out Result.
+
+%worlds () (cfg-long-parse _ _ _).
+%total {} (cfg-long-parse _ _ _).
+
+
+%% A rejection by the compiled parser rules out any source derivation of the same word.
+
+cfg-bin-language-conflict : cfg-bin-language-compiled Source Target -> cfg-language-reject Target W
+                               -> cfg-long-language Source W -> cfg-contradiction -> type.
+%mode cfg-bin-language-conflict +Compilation +TargetRejection +SourceMembership -Impossible.
+
+-conflict : cfg-bin-language-conflict C No Yes Absurd
+             <- cfg-bin-language-preserve C Yes D
+             <- cfg-language-conflict No D Absurd.
+
+%worlds () (cfg-bin-language-conflict _ _ _ _).
+%total {} (cfg-bin-language-conflict _ _ _ _).
+
+
+
+%% A -> BCBC, B -> 0, C -> 1.
+
+%abbrev cfg-bin-example-b = dfa-index/next dfa-index/first.
+%abbrev cfg-bin-example-c = dfa-index/next cfg-bin-example-b.
+
+%abbrev cfg-bin-example-sequence = cfg-long-rhs/more cfg-bin-example-b
+  (cfg-long-rhs/more cfg-bin-example-c (cfg-long-rhs/two cfg-bin-example-b cfg-bin-example-c)).
+
+%abbrev cfg-bin-example-grammar = cfg-long-grammar/cons
+  (cfg-long-row/cons (cfg-long-production/sequence cfg-bin-example-sequence) cfg-long-row/nil)
+  (cfg-long-grammar/cons
+    (cfg-long-row/cons (cfg-long-production/terminal re-symbol/zero) cfg-long-row/nil)
+    (cfg-long-grammar/cons
+      (cfg-long-row/cons (cfg-long-production/terminal re-symbol/one) cfg-long-row/nil)
+      cfg-long-grammar/nil)).
+
+cfg-bin-example-machine : cfg-long-machine =
+  cfg-long-machine/define cfg-bin-example-grammar dfa-index/first re-bool/no.
+
+%abbrev cfg-bin-example-three = nat/s (nat/s (nat/s nat/z)).
+%abbrev cfg-bin-example-six = nat/s (nat/s (nat/s cfg-bin-example-three)).
+
+%query 1 1 cfg-binarize cfg-bin-example-three cfg-bin-example-grammar cfg-bin-example-six
+  Labels Target Compilation.
+
+%query 1 1 cfg-long-parse cfg-bin-example-machine
+  (re-word/cons re-symbol/zero (re-word/cons re-symbol/one
+    (re-word/cons re-symbol/zero (re-word/cons re-symbol/one re-word/nil))))
+  (cfg-long-language-result/yes (cfg-long-language/nonempty Encoding
+    (cfg-long-derive/rule Lookup Rule (cfg-long-produce/sequence
+      (cfg-long-rhs-derive/more Split B (cfg-long-rhs-derive/more Split' C
+        (cfg-long-rhs-derive/two Split'' B' C'))))))).
+
+%query 1 1 cfg-long-parse cfg-bin-example-machine
+  (re-word/cons re-symbol/zero (re-word/cons re-symbol/one
+    (re-word/cons re-symbol/one (re-word/cons re-symbol/zero re-word/nil))))
+  (cfg-long-language-result/no Compilation Rejection).
+
+%query 1 1 cfg-long-parse cfg-bin-example-machine re-word/nil
+  (cfg-long-language-result/no Compilation cfg-language-reject/empty).
