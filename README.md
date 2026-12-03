@@ -71,6 +71,7 @@ with additional internal type checks enabled.
 - [STLC with mutable references](docs/stlc-ref.md)
 - [Typed call-by-value CPS translation](docs/stlc-cps.md)
 - [Finite-type substitutions and unification](docs/unification.md)
+- [Monomorphic constraint generation](docs/ml-inference.md)
 - [System F type synthesis and operational erasure](docs/typecheck.md)
 - [System Fω kinding, conversion, and term safety](docs/fomega.md)
 
@@ -99,6 +100,7 @@ with additional internal type checks enabled.
 - [Finite automata and regular-expression matching](docs/automata.md)
 - [DFA equivalence and shortest counterexamples](docs/automata-equivalence.md)
 - [Certified DFA minimization](docs/automata-min.md)
+- [Canonical shortlex tables for minimal DFAs](docs/automata-canonical.md)
 - [Certified context-free parsing](docs/cfg.md)
 - [Certified bottom-up CYK charts](docs/cfg-chart.md)
 - [Eliminating unit productions before CYK](docs/cfg-unit-normal.md)
@@ -107,6 +109,7 @@ with additional internal type checks enabled.
 - [Numeric universal evaluation and fixed-point proofs](docs/pr-universal.md)
 - [Numeric halting and Rice undecidability](docs/pr-universal-undecidability.md)
 - [Kleene normal form with one unbounded search](docs/pr-normal-form.md)
+- [Primitive-recursive enumeration stages](docs/pr-enumeration.md)
 
 ## Formalization backlog
 
@@ -117,7 +120,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Turing complexity | Exact tape routine costs and a fixed-arity quadratic upper bound for native simulation | Cost the input encoding and prove a machine-model invariance theorem for polynomial time |
 | Finite combinatorics | Pigeonhole collisions, right inverses, and injectivity–surjectivity equivalence at equal sizes | Count permutations by a checked rank bijection |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
-| Automata | DFA equivalence with shortest distinguishing words and a verified minimal-state compiler | Verify canonical naming and a practical partition-refinement implementation |
+| Automata | DFA equivalence with shortest distinguishing words, a minimal-state compiler, and canonical shortlex tables | Verify practical partition refinement |
 | Linear logic | MALL proof search modulo exchange with proof or refutation | A bound on the complete search, including its branch enumeration |
 | SAT | Proof-producing DPLL, shared resolution certificates, and 2-SAT via strongly connected components | Verify a numeric proof format with a checker that reconstructs local inference evidence |
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, and constructive Hall’s theorem | Verify a capacity-independent bound for shortest-path augmentation |
