@@ -108,6 +108,7 @@ with additional internal type checks enabled.
 - [Certified bottom-up CYK charts](docs/cfg-chart.md)
 - [Eliminating unit productions before CYK](docs/cfg-unit-normal.md)
 - [Binarizing long grammar productions](docs/cfg-binarize.md)
+- [Eliminating nullable productions](docs/cfg-nullable.md)
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
 - [Numeric universal evaluation and fixed-point proofs](docs/pr-universal.md)
@@ -133,7 +134,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, and the Edmonds–Karp solver count bound | Verify reduction of bipartite matching to unit-capacity flow |
 | Finite counting | Fixed-weight ranking, the binomial expansion, and Vandermonde’s identity | Verify multinomial counting by ranking words with prescribed letter counts |
 | Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, and quadratic extensions over prime fields | Verify isomorphisms between nonsquare presentations |
-| Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, and recognizer–enumerator equivalence | Prove completeness of numeric halting under primitive-recursive many-one reductions |
+| Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, and recognizer–enumerator equivalence | Use numeric halting completeness to classify the index set of total programs |
 | Complexity classes | Polynomial bound composition and bounded native halting reduced to SAT | Bound the native reduction runtime and connect it to a machine definition of NP |
-| Context-free languages | Certified parsing and bottom-up CYK chart construction with a cubic bound on enumerated candidates | Verify nullable-production elimination and compose the normalization passes |
+| Context-free languages | Certified parsing and bottom-up CYK chart construction with a cubic bound on enumerated candidates | Compose long-production binarization with epsilon and unit elimination |
 | Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, and principal monomorphic inference | Verify rank-one type inference and STLC weak normalization |
