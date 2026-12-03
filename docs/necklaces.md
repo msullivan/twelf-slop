@@ -64,6 +64,11 @@ as identity, and composes by modular addition.
 `math/necklace-range.elf` constructs the finite-incidence library's
 duplicate-free list of all natural codes below any given bound.
 
+`math/necklace-fixed-codes.elf` translates gcd-block ranks into the
+natural codes of exactly the fixed colorings. The translation is
+injective and functional. `math/necklace-fixed-images.elf` uses it to
+enumerate a duplicate-free list of all fixed codes.
+
 ## Three-position cycle index
 
 `instances/necklace-polya.elf.in` instantiates the finite-action
