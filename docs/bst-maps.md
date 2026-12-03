@@ -153,3 +153,30 @@ absent key retains the height.
 
 Build `build/bst-avl-delete.elf` from `instances/bst-avl-delete.elf.in`
 and load it after the ordinary deletion and AVL insertion signatures.
+
+## AVL lookup complexity
+
+[Comparison counts](../templates/bst-avl-cost.gelf) are indexed by the
+actual lookup derivation. Entering a node costs one key comparison and
+entering an empty child costs zero. `bst-lookup-compare-unique` proves
+the count is unique for the derivation. `bst-avl-lookup-counted`
+returns the exact count, the lookup evidence, and the bound by the
+certified height. This counts key comparisons as units, independently
+of the supplied comparator's internal cost.
+
+[The size lower bound](../templates/bst-avl-size-bound.gelf) shows that
+an AVL tree with height at least (d) has at least
+(2^{\lfloor d/2\rfloor}-1) nodes. The proof decreases the threshold by
+two and uses both child subtrees. `bst-avl-size-exponential` specializes
+this to the exact height and produces the existing checked floor-half
+and power-of-two witnesses.
+
+[The logarithmic bound](../templates/bst-avl-log-bound.gelf) uses the
+existing ceiling logarithm. For a tree with (n) nodes,
+`bst-avl-lookup-log` produces the exact comparison count together with
+the bound (2\lceil\log_2(n+1)\rceil+1). The instance checks root and
+child hits, a miss in a nonempty tree, and the empty-tree zero count.
+
+Build `build/bst-avl-complexity.elf` after the AVL template. Load it
+after natural-order arithmetic, floor halving and the merge-sort
+arithmetic that defines powers of two and ceiling logarithms.
