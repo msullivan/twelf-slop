@@ -461,3 +461,19 @@ embedding. It builds the censuses, incidence, and weights from
 the modulus and order alone. The examples give one unit of
 order two modulo four, one unit of order one modulo one, and
 zero units of order four modulo one.
+
+`math/modular-prime-power-sum.elf` proves that the Möbius sum
+for a positive prime power is the root count at that power minus
+the root count at the preceding power. It computes the two
+contributions from the checked weight support and divisor lookup.
+
+`math/modular-exact-prime-power.elf` gives an arithmetic path
+for this exact-order count. Given the consecutive exponents
+`p^k` and `p^(k−1)`, it evaluates the two gcd products on one
+unit layout and subtracts, with no root-ordinal scan in the
+counting routine. `nat-mep-fast-correct` proves agreement with
+the census for a supplied prime and consecutive-power witnesses.
+An existing layout can be passed directly, or the routine can
+compute the consecutive powers from the prime and exponent.
+Checked examples give one unit of order two modulo four and
+zero units of order four modulo four.
