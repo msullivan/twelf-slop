@@ -130,3 +130,17 @@ one. A retained prefix contributes the same count in both
 orderings. [The parity theorem](../math/vector-inversion-parity.elf)
 computes the unique parity and proves that either adjacent swap
 flips it.
+
+[Adjacent transpositions](../math/vector-inversion-permutations.elf)
+also construct the actual gather certificate and its self-inverse
+index permutation. The executable example takes the inversion
+count from two to three by swapping the last two positions of
+`[2,0,1]`.
+
+[Swap sequences](../math/vector-inversion-sequences.elf) compose
+these certificates into one permutation with a computed inverse.
+A sequence from the identity has the same length parity as the
+inversion count of its final index vector. Consequently any two
+supplied sequences from the identity to the same endpoint have
+the same parity. The example checks two and four swaps to the
+same three-cycle.
