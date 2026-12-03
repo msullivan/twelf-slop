@@ -1,0 +1,134 @@
+%% Enumerating the source incidences of an exact-cover instance
+%% Twelf development contributors
+
+x3-rows : type.
+x3-rows/nil : x3-rows.
+x3-rows/cons : nat -> x3-rows -> x3-rows.
+
+x3-columns : nat -> type.
+x3-columns/nil : x3-columns nat/z.
+x3-columns/cons : x3-rows -> x3-columns N -> x3-columns (nat/s N).
+
+x3-row-hit : sat-var N -> sat-clause N -> sat-bit -> type.
+x3-row-hit/nil : x3-row-hit I sat-clause/nil sat-bit/false.
+x3-row-hit/same :
+    x3-row-hit I (sat-clause/cons (sat-literal/positive I) Tail) sat-bit/true.
+x3-row-hit/skip :
+    sat-dag-var-neq I J -> x3-row-hit I Tail X
+ -> x3-row-hit I (sat-clause/cons (sat-literal/positive J) Tail) X.
+
+x3-positive-row : sat-clause N -> type.
+x3-positive-row/nil : x3-positive-row sat-clause/nil.
+x3-positive-row/cons :
+    x3-positive-row Tail -> x3-positive-row (sat-clause/cons (sat-literal/positive I) Tail).
+
+
+%% Inspect a known comparison to select the hit or scan the rest of the row.
+x3-row-hit-step :
+    sat-dag-var-comparison I J -> {Tail:sat-clause N} x3-positive-row Tail
+ -> {X:sat-bit} x3-row-hit I (sat-clause/cons (sat-literal/positive J) Tail) X -> type.
+%mode x3-row-hit-step +Comparison +Tail +Positive -Member -Witness.
+
+x3-row-hit-build :
+    {I:sat-var N} {Row:sat-clause N} x3-positive-row Row -> {X:sat-bit} x3-row-hit I Row X -> type.
+%mode x3-row-hit-build +Set +Row +Positive -Member -Witness.
+
+-nil : x3-row-hit-build _ sat-clause/nil x3-positive-row/nil sat-bit/false x3-row-hit/nil.
+
+-cons : x3-row-hit-build I (sat-clause/cons (sat-literal/positive J) Tail) (x3-positive-row/cons P) X Witness
+       <- sat-dag-var-compare I J Cmp
+       <- x3-row-hit-step Cmp Tail P X Witness.
+
+-same : x3-row-hit-step sat-dag-var-comparison/same _ _ sat-bit/true x3-row-hit/same.
+
+-different : x3-row-hit-step (sat-dag-var-comparison/different (D:sat-dag-var-neq I J)) Tail P X (x3-row-hit/skip D Witness)
+            <- x3-row-hit-build I Tail P X Witness.
+
+%% Decide incidence of a set in any positive row by scanning its entries.
+%worlds () (x3-row-hit-build _ _ _ _ _) (x3-row-hit-step _ _ _ _ _).
+%total (R S) (x3-row-hit-build _ R _ _ _) (x3-row-hit-step _ S _ _ _).
+
+
+%% Every exact-cover row uses only positive set positions.
+x3-row-positive : ec-row Row -> x3-positive-row Row -> type.
+%mode x3-row-positive +Row -Positive.
+
+-edge : x3-row-positive ec-row/edge (x3-positive-row/cons (x3-positive-row/cons x3-positive-row/nil)).
+
+-triangle : x3-row-positive ec-row/triangle
+            (x3-positive-row/cons (x3-positive-row/cons (x3-positive-row/cons x3-positive-row/nil))).
+
+%worlds () (x3-row-positive _ _).
+%total {} (x3-row-positive _ _).
+
+
+x3-collect : sat-var N -> nat -> sat-cnf N -> x3-rows -> type.
+x3-collect/nil : x3-collect I Start sat-cnf/nil x3-rows/nil.
+x3-collect/hit :
+    x3-row-hit I Row sat-bit/true -> x3-collect I (nat/s Start) F Tail
+ -> x3-collect I Start (sat-cnf/cons Row F) (x3-rows/cons Start Tail).
+x3-collect/miss :
+    x3-row-hit I Row sat-bit/false -> x3-collect I (nat/s Start) F Tail
+ -> x3-collect I Start (sat-cnf/cons Row F) Tail.
+
+
+%% A true incidence prepends this original element to the selected
+%% occurrence list, while a false one leaves the list intact.
+x3-collect-step :
+    x3-row-hit I Row Hit -> {Start:nat} x3-collect I (nat/s Start) F Tail
+ -> {Whole:x3-rows} x3-collect I Start (sat-cnf/cons Row F) Whole -> type.
+%mode x3-collect-step +Incidence +Element +Tail -Occurrences -Enumeration.
+
+-hit : x3-collect-step (Hit:x3-row-hit I Row sat-bit/true) Start Tail
+        (x3-rows/cons Start _) (x3-collect/hit Hit Tail).
+
+-miss : x3-collect-step (Miss:x3-row-hit I Row sat-bit/false) Start (Tail:x3-collect I (nat/s Start) F Rows)
+         Rows (x3-collect/miss Miss Tail).
+
+%worlds () (x3-collect-step _ _ _ _ _).
+%total {} (x3-collect-step _ _ _ _ _).
+
+
+%% Enumerate exactly the source universe elements incident on a chosen set.
+x3-collect-build :
+    {I:sat-var N} {Start:nat} {F:sat-cnf N} ec-family F
+ -> {Rows:x3-rows} x3-collect I Start F Rows -> type.
+%mode x3-collect-build +Set +FirstElement +Universe +Family -Rows -Enumeration.
+
+-nil : x3-collect-build _ _ sat-cnf/nil ec-family/nil x3-rows/nil x3-collect/nil.
+
+-cons : x3-collect-build I Start (sat-cnf/cons R F) (ec-family/cons Head Tail) Rows Witness
+       <- x3-row-positive Head Positive
+       <- x3-row-hit-build I R Positive _ Incidence
+       <- x3-collect-build I (nat/s Start) F Tail _ Rest
+       <- x3-collect-step Incidence Start Rest Rows Witness.
+
+%worlds () (x3-collect-build _ _ _ _ _ _).
+%total D (x3-collect-build _ _ _ D _ _).
+
+
+x3-transpose :
+    (sat-var K -> sat-var N) -> sat-cnf N -> x3-columns K -> type.
+x3-transpose/nil : x3-transpose Embed F x3-columns/nil.
+x3-transpose/cons :
+    {Embed:sat-var (nat/s K) -> sat-var N}
+    x3-collect (Embed sat-var/first) nat/z F Rows
+ -> x3-transpose ([i:sat-var K] Embed (sat-var/next i)) F Remaining
+ -> x3-transpose Embed F (x3-columns/cons Rows Remaining).
+
+
+%% Transpose a slice of source set positions to complete occurrence lists.
+x3-transpose-build :
+    {K:nat} {Embed:sat-var K -> sat-var N} {F:sat-cnf N} ec-family F
+ -> {Columns:x3-columns K} x3-transpose Embed F Columns -> type.
+%mode x3-transpose-build +Sets +Embedding +Universe +Family -Columns -Enumeration.
+
+-nil : x3-transpose-build nat/z _ _ _ x3-columns/nil x3-transpose/nil.
+
+-cons : x3-transpose-build (nat/s K) Embed F Family (x3-columns/cons Rows Columns)
+         (x3-transpose/cons Embed Column Remaining)
+       <- x3-collect-build (Embed sat-var/first) nat/z F Family Rows Column
+       <- x3-transpose-build K ([i:sat-var K] Embed (sat-var/next i)) F Family Columns Remaining.
+
+%worlds () (x3-transpose-build _ _ _ _ _ _).
+%total K (x3-transpose-build K _ _ _ _ _).

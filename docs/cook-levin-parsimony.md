@@ -272,3 +272,14 @@ and balancing triple. The inactive mode chooses every inactive edge.
 The checked components cover tripling and local regularization. A
 compiler that assembles them into one exact-3 incidence family remains
 to be formalized.
+
+`logic/exact-three-cover-columns.elf` verifies the transpose from
+source incidence rows to complete per-set occurrence lists.
+`logic/exact-three-cover-family.elf` uses those lists to assemble
+an actual finite family of triples and its universe. Each active
+triple names the copy of its original incident element using a
+global row index. All sets incident on the same source element
+therefore refer to the same three copied elements. Each cycle closes
+by connecting its final inactive edge to its first vertex. Empty
+source columns receive a separate six-vertex block and no real
+element incidences.
