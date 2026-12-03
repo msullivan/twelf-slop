@@ -171,3 +171,24 @@ and `pt-clock-sound` relate its bit outcomes to decision episodes. A
 fixed program can certify decision of every word by a total Twelf
 theorem over word inputs. `pt-clocked-all-words` demonstrates that
 interface for the four-tick program accepting every binary word.
+
+## Three-phase single-tape sequencing
+
+`pt-three-phase-build` links three fixed native tables into one. The first
+and third phases begin at their state zero and the middle phase can begin
+at any specified state. `pt-three-phase-run` joins counted runs that agree
+on the two handoff tapes, preserving the original input tape and final
+output tape. Each handoff tape has an explicitly represented cell to the
+right of its head. The linker uses this cell for a two-move handoff that
+restores the exact tape before entering the next phase.
+
+The linked run takes the sum of the three phase tick counts plus four.
+Each handoff replaces a stop tick with two moves, and the middle phase's
+entry wrapper contributes two more moves. `pt-three-phase-poly-bound`
+adds the three component cost polynomials and four to bound the linked
+execution. A checked example starts the middle phase at state two and
+joins three one-tick runs in seven ticks.
+[`poly-time-three-phase.elf`](../computability/poly-time-three-phase.elf)
+
+Load the linker after `poly-time-raw-entry.elf` and
+`poly-time-bound.elf`.
