@@ -317,3 +317,11 @@ exponent pairs into units is injective, so it is onto. Its certified
 inverse `nat-ts-unit-decompose` returns the unique coordinates of
 any bounded unit. The checked example decodes three as minus five
 and seven as minus one modulo eight.
+
+`math/two-power-unit-multiplication.elf` proves that coordinate
+multiplication multiplies the signs and adds the exponents modulo
+the order of five. This identifies the unit group modulo
+`2^(k+2)` with the direct product of a cyclic group of order two
+and a cyclic group of order `2^k`. The checked multiplication
+example squares five modulo eight and reduces the resulting exponent
+two to zero.
