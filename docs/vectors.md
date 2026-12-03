@@ -481,3 +481,9 @@ the first point, leaving an insertion position after that predecessor.
 The checked recurrence is `D(0) = 1`, `D(1) = 0`, and
 `D(n+2) = (n+1) (D(n+1) + D(n))`. The code ranks and unranks every
 ordinal below this count and proves uniqueness in both directions.
+
+`math/vector-derangement-deletions.elf` synchronizes deletion and
+insertion across the source and image rows of a permutation table.
+`math/vector-derangement-table.elf` proves that predecessor codes
+translate to and from exhaustive permutation tables whose corresponding
+source and image labels differ at every position.
