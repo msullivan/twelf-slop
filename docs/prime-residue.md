@@ -155,3 +155,25 @@ After `math/prime-euler-sign.elf`, load `math/wilson-pairing.elf`,
 `math/wilson-closure.elf`, `math/wilson-interior.elf`,
 `math/wilson-product.elf`, `math/wilson-range.elf`, and
 `math/wilson.elf` in that order.
+
+## Monic polynomial root bound
+
+[Monic polynomials](../math/prime-polynomial.elf) store their lower
+coefficients as naturals and use the implicit leading coefficient
+one. Horner evaluation gives a natural value, which represents
+evaluation in the prime field upon reduction. Synthetic division
+at a natural `R` constructs a monic quotient `Q` of one lower degree.
+The checked identity
+`P(X)+R Q(X) = X Q(X)+P(R)` holds before modular reduction.
+
+[The root bound](../math/prime-polynomial-roots.elf) proves that
+a monic degree-`D` polynomial with a list of `N` distinct canonical
+roots modulo a prime satisfies `N ≤ D`. After deflating at one root,
+Euclid's lemma shows that every other distinct root is a root of
+the quotient. The degree-zero case is the constant polynomial one.
+A query checks the two roots of `X²+2` modulo three.
+
+Load `math/prime-polynomial.elf` after `math/binomial-eval.elf`,
+`math/binomial-pointed.elf`, and `math/vandermonde-sum.elf`.
+Load `math/prime-polynomial-roots.elf` after that file and
+`math/wilson-interior.elf`.
