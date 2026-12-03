@@ -27,3 +27,18 @@ a maximal proper overgroup would contain it and the Frattini subgroup,
 contradicting the coset coverage. The converse coverage theorem is
 `rbb-coset-cover-of-full`. These generation statements apply to any
 finite runtime group. [Generation lifting](../math/runtime-group-frattini-lifting.elf)
+
+## Canonical representatives
+
+The quotient also has a finite canonical presentation. Coset equality
+is decided by computing the unique left multiplier between the two
+ambient elements and checking its subgroup membership. The complete
+finite partition supplies one representative per coset. Projection
+identifies exactly the equivalent ambient labels.
+
+The canonical product multiplies ambient representatives and projects
+the result. Its commutativity and the identity projection of all
+ambient (p)-th powers are checked in
+[runtime-group-frattini-representative-laws.elf](../math/runtime-group-frattini-representative-laws.elf).
+The transversal and projection are in
+[runtime-group-frattini-representatives.elf](../math/runtime-group-frattini-representatives.elf).
