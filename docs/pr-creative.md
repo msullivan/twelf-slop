@@ -279,3 +279,8 @@ Every evaluation gives a listed pair. If the list lies in the
 graph of a unary program, every listed pair is realized,
 including repeated pairs, and deterministic source evaluation
 resolves consistent duplicates.
+
+[Numeric indexing of finite graph encodings](../computability/pr-finite-graph-index.elf)
+checks counted dropping and key/value projection. A listed pair
+gives an in-range index, and every in-range index has a listed
+pair whose key and value are read by the numeric projections.
