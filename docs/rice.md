@@ -28,6 +28,26 @@ minimization in its code transformation. Load the numeric
 development after `computability/halting-code.elf` and the
 specialization signature.
 
+## Specialization on a finite prefix
+
+[The prefix development](../computability/pr-specialize-prefix.elf)
+iterates specialization for any number `M` of leading parameters and
+any remaining arity `N`. `ps-prefix-build` takes evidence that the
+source arity is `M + N`, a source program, and a tuple of `M` fixed
+values. It constructs a program of arity `N`.
+`ps-prefix-forward` and `ps-prefix-back` transfer evaluations in
+both directions and preserve their result.
+
+`ps-prefix-operator-build` constructs an object-language program of
+arity `M + 1` from the addition witness. Its inputs are the source
+program code followed by the `M` fixed values as separate arguments.
+`ps-prefix-number` proves that it computes the exact code for the
+specialized program. This is the finite-prefix s-m-n transformation.
+It builds its program by composition of the verified one-parameter
+operators, so its code contains no minimization. A query specializes
+both inputs of a projection and checks the resulting nullary value.
+Load this development after `computability/pr-specialize-code.elf`.
+
 ## Rice's theorem for unary programs
 
 [The strict gate](../computability/rice-gate.elf) transforms a unary
