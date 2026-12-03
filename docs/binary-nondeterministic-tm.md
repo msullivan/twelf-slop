@@ -46,3 +46,17 @@ constructs both witnesses from original acceptance within `B(n))
 moves. The reverse theorem recovers the original bound from the actual
 native moving count. This comparison ends at a two-tape verifier.
 [binary-nondeterministic-native-certificates.elf](../computability/binary-nondeterministic-native-certificates.elf)
+
+The single-tape simulation fixes one ternary table and entry for the
+deterministic verifier. Its split-launch encoder takes the two native
+tapes and produces their exact compiler representation. The forward
+theorem executes that representation with a polynomial bound that
+includes the final stopping tick. The reverse theorem recovers the exact
+literal branch word from a certified reflected accepting halt.
+[binary-nondeterministic-single-split.elf](../computability/binary-nondeterministic-single-split.elf)
+
+This interface retains the observation of the source halt. The generic
+multitape compiler's final tape encoding contains the source tapes and
+erases the source control state, so acceptance in this interface uses
+the reflected state. The split-launch encoder is a checked construction
+of an LF witness. It supplies the encoded input to the ternary simulator.
