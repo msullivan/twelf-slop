@@ -135,3 +135,38 @@ from `math/` in order:
 
 The final signature checks the exact vertex order of the
 three-vertex chain and of the isolated single vertex.
+
+## Longest paths in a directed acyclic graph
+
+`bm-dag-walk-bound` proves that every walk in a checked
+topological order has fewer edges than there are vertices. Each
+edge increases the endpoint position by at least one, and an
+exact order of (N) vertices has positions from zero through
+(N-1).
+
+Boolean adjacency power (L) describes exactly the walks of
+length (L), with the identity matrix as power zero. The
+longest-path algorithm computes one prefix of powers through
+exponent (N) and shares it across every source and target.
+Each query returns either a longest path or a proof that the
+target is unreachable. `bm-dag-longest-witness` extracts a walk
+at exactly the reported length. `bm-dag-longest-upper` bounds
+every finite walk between the same endpoints by that length,
+and `bm-dag-unreachable-refute` refutes any proposed walk to
+an unreachable target. Length zero is included.
+
+`bm-dag-longest-all` tabulates these certified answers for
+every pair of the original bounded vertex indices. The concrete
+example uses a three-vertex chain with its shortcut. The forward
+pair has longest length two despite the direct edge, the reverse
+pair is unreachable, and the diagonal has length zero.
+
+After the topological order signatures, load these files from
+`math/` in order:
+
+- `boolean-matrix-dag-bound.elf`
+- `boolean-matrix-power-walk.elf`
+- `boolean-matrix-dag-search.elf`
+- `boolean-matrix-dag-optimal.elf`
+- `boolean-matrix-dag-all.elf`
+- `boolean-matrix-dag-examples.elf`
