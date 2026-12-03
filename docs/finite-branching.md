@@ -157,3 +157,11 @@ terminal and dispatcher prefix to the exact native menu in each arm.
 The placement theorem recovers the corresponding dispatch and menu
 cursors for every present original lookup.
 [finite-branch-tm-uniform-layout.elf](../computability/finite-branch-tm-uniform-layout.elf)
+
+The terminal route is shared by present accepting actions and
+default acceptance. From its preserving right transfer, both arms
+must bounce back to the reserved accepting stop. The checked
+forward run and reflection from any native halt give exactly two
+moving ticks from the transfer entry. Both reserved terminal rows
+themselves stop without moving.
+[finite-branch-tm-uniform-terminal.elf](../computability/finite-branch-tm-uniform-terminal.elf)
