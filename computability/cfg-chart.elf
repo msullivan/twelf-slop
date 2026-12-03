@@ -1,0 +1,167 @@
+%% Building a complete bottom-up chart for context-free parsing
+%% Twelf development contributors
+
+
+cfg-chart-empty :
+    {G : cfg-grammar N N} {Spans : cfg-span-list Root} cfg-chart-layer G nat/z Spans -> type.
+%mode cfg-chart-empty +Grammar +Spans -Layer.
+
+-nil : cfg-chart-empty G cfg-span-list/nil cfg-chart-layer/nil.
+
+-cons : cfg-chart-empty G (cfg-span-list/cons W S Rest)
+         (cfg-chart-layer/cons (cfg-chart-entry/wait cfg-over/zero) Tail)
+         <- cfg-chart-empty G Rest Tail.
+
+%worlds () (cfg-chart-empty _ _ _).
+%total T (cfg-chart-empty _ T _).
+
+
+cfg-chart-refresh :
+    {G : cfg-grammar N N} {W : cfg-word} {F : nat}
+    cfg-spans-from (cfg-suffix/here : cfg-suffix Root Root) Spans
+ -> cfg-chart-layer G F Spans -> cfg-span W Root -> cfg-fit-status W (nat/s F)
+ -> cfg-chart-entry G W (nat/s F) -> type.
+%mode cfg-chart-refresh +Grammar +Word +Fuel +Enumeration +Layer +Span +FitStatus -Entry.
+
+-wait : cfg-chart-refresh G W F E Layer Span (cfg-fit-status/no D) (cfg-chart-entry/wait D).
+
+-fill : cfg-chart-refresh G W F E Layer Span (cfg-fit-status/yes D) (cfg-chart-entry/ready D V)
+         <- cfg-chart-fill G W F E Layer Span D G V.
+
+%worlds () (cfg-chart-refresh _ _ _ _ _ _ _ _).
+%total {} (cfg-chart-refresh _ _ _ _ _ _ _ _).
+
+
+cfg-chart-promote :
+    {G : cfg-grammar N N} {W : cfg-word} {F : nat}
+    cfg-spans-from (cfg-suffix/here : cfg-suffix Root Root) Spans
+ -> cfg-chart-layer G F Spans -> cfg-span W Root -> cfg-chart-entry G W F
+ -> cfg-chart-entry G W (nat/s F) -> type.
+%mode cfg-chart-promote +Grammar +Word +Fuel +Enumeration +Layer +Span +Entry -Promoted.
+
+-ready : cfg-chart-promote G W F E Layer Span (cfg-chart-entry/ready D V) (cfg-chart-entry/ready D' V)
+          <- cfg-fit-weaken D D'.
+
+-wait : cfg-chart-promote G W F E Layer Span (cfg-chart-entry/wait _) Next
+         <- cfg-fit-decide W (nat/s F) Status
+         <- cfg-chart-refresh G W F E Layer Span Status Next.
+
+%worlds () (cfg-chart-promote _ _ _ _ _ _ _ _).
+%total {} (cfg-chart-promote _ _ _ _ _ _ _ _).
+
+
+%% Every cell in the next layer sees the entire previous layer.
+
+cfg-chart-refine :
+    {G : cfg-grammar N N} {F : nat} cfg-spans-from (cfg-suffix/here : cfg-suffix Root Root) Spans
+ -> cfg-chart-layer G F Spans -> cfg-chart-layer G F (Pending : cfg-span-list Root) -> cfg-chart-layer G (nat/s F) Pending
+ -> type.
+%mode cfg-chart-refine +Grammar +Fuel +Enumeration +Previous +Pending -Next.
+
+-nil : cfg-chart-refine G F E Layer cfg-chart-layer/nil cfg-chart-layer/nil.
+
+-cons : cfg-chart-refine G F E Layer
+         (cfg-chart-layer/cons H T : cfg-chart-layer G F (cfg-span-list/cons W Span Rest))
+         (cfg-chart-layer/cons H' T')
+         <- cfg-chart-promote G W F E Layer Span H H'
+         <- cfg-chart-refine G F E Layer T T'.
+
+%worlds () (cfg-chart-refine _ _ _ _ _ _).
+%total T (cfg-chart-refine _ _ _ _ T _).
+
+
+cfg-chart-layers :
+    {G : cfg-grammar N N} {F : nat} {Spans : cfg-span-list Root}
+    cfg-spans-from (cfg-suffix/here : cfg-suffix Root Root) Spans
+ -> cfg-chart-layer G F Spans -> type.
+%mode cfg-chart-layers +Grammar +Fuel +Spans +Enumeration -Layer.
+
+-zero : cfg-chart-layers G nat/z Spans E Layer
+         <- cfg-chart-empty G Spans Layer.
+
+-succ : cfg-chart-layers G (nat/s F) Spans E Next
+         <- cfg-chart-layers G F Spans E Layer
+         <- cfg-chart-refine G F E Layer Layer Next.
+
+%worlds () (cfg-chart-layers _ _ _ _ _).
+%total F (cfg-chart-layers _ F _ _ _).
+
+
+
+%% All spans fit the final bound, which is the length of the root.
+
+cfg-chart : cfg-grammar N N -> cfg-word -> type.
+
+cfg-chart/complete :
+    cfg-fit Root F -> cfg-spans-from (cfg-suffix/here : cfg-suffix Root Root) Spans
+ -> cfg-chart-layer G F Spans -> cfg-chart G Root.
+
+
+cfg-chart-build : {G : cfg-grammar N N} {Root : cfg-word} cfg-chart G Root -> type.
+%mode cfg-chart-build +Grammar +Word -Chart.
+
+-build : cfg-chart-build G Root (cfg-chart/complete Bound E Layer)
+          <- cfg-fit-word Root F Bound
+          <- cfg-spans-build Root cfg-suffix/here Spans E
+          <- cfg-chart-layers G F Spans E Layer.
+
+%worlds () (cfg-chart-build _ _ _).
+%total {} (cfg-chart-build _ _ _).
+
+
+cfg-chart-lookup :
+    {I : dfa-index N} cfg-span W Root -> cfg-chart (G : cfg-grammar N N) Root -> cfg-result G I W -> type.
+%mode cfg-chart-lookup +Nonterminal +Span +Chart -Result.
+
+-lookup : cfg-chart-lookup I Span (cfg-chart/complete D E Layer : cfg-chart G Root) R
+           <- cfg-fit-span Span D Fit
+           <- cfg-lookup-build G I _ Lookup
+           <- cfg-chart-get E Layer Span Fit Lookup R.
+
+%worlds () (cfg-chart-lookup _ _ _ _).
+%total {} (cfg-chart-lookup _ _ _ _).
+
+
+cfg-chart-parse : {G : cfg-grammar N N} {I : dfa-index N} {W : cfg-word} cfg-result G I W -> type.
+%mode cfg-chart-parse +Grammar +Nonterminal +Word -Result.
+
+-parse : cfg-chart-parse G I W R
+          <- cfg-chart-build G W Chart
+          <- cfg-prefix-refl W Full
+          <- cfg-chart-lookup I (cfg-span/at cfg-suffix/here Full) Chart R.
+
+%worlds () (cfg-chart-parse _ _ _ _).
+%total {} (cfg-chart-parse _ _ _ _).
+
+
+cfg-chart-language-parse : {M : cfg-machine} {W : re-word} cfg-language-result M W -> type.
+%mode cfg-chart-language-parse +Machine +Word -Result.
+
+-empty-yes : cfg-chart-language-parse (cfg-machine/define G I re-bool/yes) re-word/nil
+              (cfg-language-result/yes cfg-language/empty).
+
+-empty-no : cfg-chart-language-parse (cfg-machine/define G I re-bool/no) re-word/nil
+             (cfg-language-result/no cfg-language-reject/empty).
+
+-nonempty : cfg-chart-language-parse (cfg-machine/define G I E) (re-word/cons C Tail) R
+             <- cfg-nonempty-build C Tail W D
+             <- cfg-chart-parse G I W Mid
+             <- cfg-language-nonempty E D Mid R.
+
+%worlds () (cfg-chart-language-parse _ _ _).
+%total {} (cfg-chart-language-parse _ _ _).
+
+
+%query 1 1 cfg-chart-language-parse (cfg-machine/define cfg-example-rows dfa-index/first re-bool/no)
+  (re-word/cons re-symbol/one (re-word/cons re-symbol/zero (re-word/cons re-symbol/zero re-word/nil)))
+  (cfg-language-result/yes Derivation).
+
+%query 1 1 cfg-chart-language-parse (cfg-machine/define cfg-example-rows dfa-index/first re-bool/no)
+  (re-word/cons re-symbol/one (re-word/cons re-symbol/one (re-word/cons re-symbol/zero re-word/nil)))
+  (cfg-language-result/no Rejection).
+
+%query 1 1 cfg-chart-language-parse (cfg-machine/define cfg-example-rows dfa-index/first re-bool/yes)
+  re-word/nil (cfg-language-result/yes cfg-language/empty).
+
+%query 1 1 cfg-chart-language-parse (cfg-machine/define cfg-example-rows dfa-index/first re-bool/no)
+  re-word/nil (cfg-language-result/no cfg-language-reject/empty).
