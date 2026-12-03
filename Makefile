@@ -68,7 +68,7 @@ build/list-matrix-dot-distribution.elf: templates/list-matrix-dot-distribution.g
 build/list-matrix-add.elf: templates/list-matrix-add.gelf templates/list-matrix-distribute.gelf templates/list-matrix-zero.gelf templates/list-matrix-absorption.gelf templates/list-matrix-add-unique.gelf templates/list-matrix-add-laws.gelf
 build/list-matrix-product-transpose.elf: templates/list-matrix-product-transpose.gelf
 build/list-matrix-block.elf: templates/list-matrix-block.gelf templates/list-matrix-product-joins.gelf
-build/list-matrix-kronecker.elf: templates/list-matrix-kronecker.gelf templates/list-matrix-kronecker-lookup.gelf
+build/list-matrix-kronecker.elf: templates/list-matrix-kronecker.gelf templates/list-matrix-kronecker-lookup.gelf templates/list-matrix-kronecker-transpose.gelf templates/list-matrix-kronecker-unique.gelf
 
 build/list-dedup.elf: templates/list-dedup.gelf
 

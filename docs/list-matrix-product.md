@@ -163,3 +163,12 @@ directions of the cell correspondence. A cell at
 of `A[i,j]` and `B[k,l]) in that order. Looking up a product
 cell recovers both original cells and the two arithmetic
 index certificates.
+
+`templates/list-matrix-kronecker-transpose.gelf` constructs
+`(A ⊗ B)^T` as `A^T ⊗ B^T`, including when an operand has a
+zero dimension. Transposing preserves the order of the scalar
+factors. `templates/list-matrix-kronecker-unique.gelf` equates
+independently derived results when scalar multiplication is
+deterministic. The Boolean query checks cell `(4,2)` in a
+six-by-six product, recovers its source cells, and computes
+both sides of the transpose identity.
