@@ -25,3 +25,21 @@ when supplied a chain partition whose size plus the maximum matching
 size is exactly the carrier size. Constructing that partition is
 the remaining direction of the finite Dilworth argument.
 [Chain-map bound and conditional equality](../math/dilworth-chain-map.elf)
+
+Load `dilworth-order.elf` and `dilworth-rank.elf` after the
+antichain and chain-map signatures. A finite strict partial order
+is a square Boolean matrix with certificates of irreflexivity
+and transitivity. Membership in the relation is decidable by
+`dw-edge-decide`. The transitivity table supplies row inclusion
+for every edge, which gives the total edge-composition theorem.
+
+The closed-world total `dw-rank-increase` proves that the number
+of predecessors strictly increases along each order edge. Column
+membership describes predecessor sets. Transitivity embeds the
+source's column in the target's, and the source vertex itself is
+in the target's column while irreflexivity excludes it from its
+own column. This rank gives a well-founded measure for following
+matching predecessors without assuming a topological numbering
+of the carrier.
+[Strict partial orders](../math/dilworth-order.elf) ·
+[Predecessor ranks](../math/dilworth-rank.elf)
