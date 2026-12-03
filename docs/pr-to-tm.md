@@ -60,3 +60,13 @@ and rewind proofs establish that the final tape decodes to the
 sum for every encoded pair of inputs. Load this file after the
 initial compiler. General primitive recursion and minimization
 still require a machine backend.
+
+[pr-to-tm-completeness.elf](../computability/pr-to-tm-completeness.elf)
+proves reflection for composition and addition. A decoded halt of
+either machine yields a source evaluation with the same result.
+The proof constructs a source evaluation, uses preservation to
+produce its corresponding machine run, and uses machine determinism
+and uniqueness of unary decoding to identify the result. It also
+proves that every source function in the composition fragment has
+an evaluation on every input. Load this file after the composition
+and addition files and [Turing determinism](../computability/turing-determinism.elf).
