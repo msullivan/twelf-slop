@@ -77,6 +77,7 @@ with additional internal type checks enabled.
 ### Programming languages
 
 - [STLC and System F safety](docs/languages.md)
+- [STLC call-by-value normalization](docs/stlc-normalization.md)
 - [STLC with mutable references](docs/stlc-ref.md)
 - [Typed call-by-value CPS translation](docs/stlc-cps.md)
 - [Finite-type substitutions and unification](docs/unification.md)
@@ -154,4 +155,4 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, recognizer–enumerator equivalence, constructive Π₂ completeness of unary totality, and Σ₂ completeness of witnessed unary gaps | Check effective inseparability of diagonal output sets |
 | Complexity classes | Polynomially bounded native verification with designated accepting exits reduces to packed SAT with polynomial output size. Packed SAT has a clocked native two-tape verifier | Prove polynomial runtime for a concrete reduction machine |
 | Context-free languages | Certified CYK with a cubic candidate bound and normalization for arbitrary finite binary grammars | Extend the grammar pipeline to arbitrary finite terminal alphabets |
-| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with principal fixed-environment typings after fresh extension | Prove STLC normalization by logical relations |
+| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with principal fixed-environment typings after fresh extension and weak call-by-value normalization for STLC | Prove strong normalization for full STLC reduction |
