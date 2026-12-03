@@ -325,3 +325,11 @@ the order of five. This identifies the unit group modulo
 and a cyclic group of order `2^k`. The checked multiplication
 example squares five modulo eight and reduces the resulting exponent
 two to zero.
+
+## Multiplicative coordinates at arbitrary moduli
+
+`math/crt-unit-multiplication.elf` certifies that the CRT bijection
+on bounded units preserves multiplication. A product of two CRT
+triples consists of the canonical unit product at the full modulus
+and the canonical unit products at its two factors. The checked
+example squares five modulo six and verifies both projections.
