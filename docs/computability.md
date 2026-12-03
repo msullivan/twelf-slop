@@ -92,11 +92,23 @@ numeric results for compiled partial recursive functions. Load
 `lambda-determinism.elf` after `lambda.elf`, and
 `pr-lambda-reflection.elf` after `pr-to-lambda.elf`.
 
-See the [partial-recursive-to-Turing-machine compiler](pr-to-tm.md)
-and the [Turing-machine-to-partial-recursive development](tm-to-pr.md)
-for the machine translations and the scope of their correctness results.
-[The numeric lambda evaluator](lambda-machine.md) handles every closed
-de Bruijn term on its natural program code and returns a code for the
-resulting closure. The register backend for general partial-recursive
-programs and the common numeric calling convention have separate proofs
-and scopes documented with their implementations.
+## Translation coverage
+
+The [Turing machine translation](tm-to-pr.md) compiles every table to a
+partial-recursive function on encoded configurations. Twelf checks both
+directions of the halting correspondence and agreement on the final
+configuration. Composing it with the lambda compiler gives the same
+correspondence directly for Turing machines and their compiled lambda terms.
+
+The [numeric lambda evaluator](lambda-machine.md) handles every closed
+de Bruijn term and returns a closure code. It also accepts a Peano input
+through the Scott numeral convention. Its documentation specifies
+the scope of the result decoding.
+
+The [direct Turing compiler](pr-to-tm.md) handles the composition
+closure of zero, successor, and projections. It also includes a
+verified unary addition program. Every partial-recursive program
+compiles to the [register language](pr-register.md) with agreement on
+termination and results. The [tape backend](register-to-tm.md) covers
+straight-line register primitives. Lowering general local frames,
+indexed access, and loops to the tape remains open.
