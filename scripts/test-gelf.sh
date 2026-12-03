@@ -19,11 +19,13 @@ cat > valid.elf.in <<'GELF'
 %gelf missing.gelf .
 }%
 }%
-%gelf example.gelf el=bit .
+%gelf example.gelf \
+  el=bit \
+  .
 GELF
 "$gelf" valid.elf.in > output
-grep -Fx '%gelf missing.gelf .' output
-grep -Fx 'list-bit/item : bit -> list-bit.' output
+grep -Fxq '%gelf missing.gelf .' output
+grep -Fxq 'list-bit/item : bit -> list-bit.' output
 
 reject() {
     printf '%s\n' "$1" > invalid.elf.in
@@ -40,5 +42,6 @@ reject '%gelf example.gelf el=bit el=flag .' 'duplicate argument el'
 reject '%gelf example.gelf other=bit .' 'unknown parameter other'
 reject '%gelf example.gelf el=Bit .' 'expected an LF constant name'
 reject '%gelf example.gelf el=bit' 'expected a final standalone dot'
+reject '%gelf example.gelf \' 'expected invocation arguments after backslash'
 printf '%s\n' 'bad-${unknown} : type.' >> example.gelf
 reject '%gelf example.gelf el=bit .' 'unknown placeholder unknown'
