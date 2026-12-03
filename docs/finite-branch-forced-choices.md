@@ -127,3 +127,12 @@ retain the supplied encoded stack and use the existing polynomial
 for the linked verifier's moving clock.
 [Exact native normalization](../computability/cook-levin-certificate-exact-native.elf)
 [Canonical native verifier](../computability/binary-nondeterministic-canonical-native.elf)
+
+The designated-exit verifier halts within its polynomial on every
+exact-length binary guess. In the all-zero case, the proof counts
+the sweep and the erase pass up to the rejecting separator. The
+Cook–Levin compiler preserves the exact certificate and the moving
+clock for accepting runs. It converts other stops to a looping
+sink, as required by the halting tableau interface.
+[Runtime on all exact guesses](../computability/binary-nondeterministic-canonical-runtime.elf)
+[Cook–Levin halting verifier](../computability/binary-nondeterministic-canonical-cook.elf)

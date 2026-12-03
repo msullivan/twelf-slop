@@ -1,0 +1,137 @@
+%% Canonical certificate agreement at the Cook--Levin halting verifier
+%% Twelf development contributors
+
+bncc-cook-program : bn-machine -> nat -> nat -> red-poly -> tm-table -> red-poly -> type.
+
+bncc-cook-program/at :
+    bnfc-normalized-program M Q A Policy T Exit Clock -> cl-exit-compile T nat/z Exit U
+ -> bncc-cook-program M Q A Policy U Clock.
+
+
+%% Fix the exact halting verifier used by Cook--Levin. The
+%% designated-exit compiler rewrites each other stop into a sink.
+bncc-cook-build :
+    {M:bn-machine} {Q:nat} {A:nat} {P:red-poly} {U:tm-table} {Clock:red-poly}
+    bncc-cook-program M Q A P U Clock -> type.
+%mode bncc-cook-build +Machine +Start +Accept +Policy -Table -Clock -Program.
+
+-at : bncc-cook-build M Q A P U Clock (bncc-cook-program/at Normalize Compile)
+     <- bnfc-normalized-build M Q A P Source Exit Clock Normalize
+     <- cl-exit-compile-build Source nat/z Exit U Compile.
+
+%worlds () (bncc-cook-build _ _ _ _ _ _ _).
+%total {} (bncc-cook-build _ _ _ _ _ _ _).
+
+
+bncc-cook-halt : tm-table -> tm-stack -> tm-stack -> nat -> nat -> type.
+
+bncc-cook-halt/at :
+    {Start:tm-config} {Run:tm-halts U Start End}
+    cl-certificate Length Cert -> cl-verifier-input nat/z Input Cert Start
+ -> cl-moving-count Run Moves -> nat-le Moves Time
+ -> bncc-cook-halt U Input Cert Length Time.
+
+
+%% Lift an exact designated halt through the Cook--Levin exit
+%% compiler while preserving its tape, certificate and moving count.
+bncc-exit-lift :
+    cl-exit-compile T nat/z Exit U -> cn-exact-accepts T nat/z Exit Input Cert Length Time
+ -> bncc-cook-halt U Input Cert Length Time -> type.
+%mode bncc-exit-lift +Compile +Exact -CookHalt.
+
+-at : bncc-exit-lift (cl-exit-compile/at K Entry Bound Compile)
+       (cn-exact-accepts/at Start Run Code Layout OriginalCount Fits)
+       (bncc-cook-halt/at Start New Code Layout Count Fits)
+     <- cl-exit-input-fit Entry Layout Fit
+     <- cl-exit-forward-run Compile Bound Fit Run OriginalCount New Count.
+
+%worlds () (bncc-exit-lift _ _ _).
+%total {} (bncc-exit-lift _ _ _).
+
+
+%% The recovered run and unchanged input witnesses package one
+%% exact designated halt.
+bncc-exit-recovered :
+    cl-exit-recovered T Start End Exit Moves -> cl-certificate Length Cert
+ -> cl-verifier-input Entry Input Cert Start -> nat-le Moves Time
+ -> cn-exact-accepts T Entry Exit Input Cert Length Time -> type.
+%mode bncc-exit-recovered +Run +Binary +Launch +Fits -Halt.
+
+-at : bncc-exit-recovered (cl-exit-recovered/at Original Exact) Bits Layout Fits
+       (cn-exact-accepts/at _ Original Bits Layout Exact Fits).
+
+%worlds () (bncc-exit-recovered _ _ _ _ _).
+%total {} (bncc-exit-recovered _ _ _ _ _).
+
+
+%% Recover a designated halt from the compiled verifier with the
+%% same exact certificate, input and clock.
+bncc-exit-recover :
+    cl-exit-compile T nat/z Exit U -> bncc-cook-halt U Input Cert Length Time
+ -> cn-exact-accepts T nat/z Exit Input Cert Length Time -> type.
+%mode bncc-exit-recover +Compile +CookHalt -Exact.
+
+-at : bncc-exit-recover (cl-exit-compile/at K Entry Bound Compile)
+       (bncc-cook-halt/at Start Run Bits Layout Count Fits)
+       Halt
+     <- cl-exit-input-fit Entry Layout Fit
+     <- cl-exit-back-run Compile Bound Fit Run Count Recovered
+     <- bncc-exit-recovered Recovered Bits Layout Fits Halt.
+
+%worlds () (bncc-exit-recover _ _ _).
+%total {} (bncc-exit-recover _ _ _).
+
+
+%% Canonical accepting replay leads to a halt in the compiled
+%% Cook--Levin verifier on the exact supplied encoded stack.
+bncc-cook-forward :
+    bncc-cook-program M Q A P U Clock
+ -> cl-certificate N Input -> bsp-word W Input -> red-poly-eval P N Budget
+ -> bncc-certificate M Q A W Budget Cert Trace
+ -> {Time:nat} red-poly-eval Clock N Time
+ -> bncc-cook-halt U Input Cert (nat/s Budget) Time -> type.
+%mode bncc-cook-forward +Program +Input +Bits +Budget +Canonical -Time -Evaluation -Halt.
+
+-at : bncc-cook-forward (bncc-cook-program/at Normalize Compile)
+       Input DataBits Policy Canonical Time Eval Actual
+     <- bncc-forward Normalize Input DataBits Policy Canonical Time Eval Exact
+     <- bncc-exit-lift Compile Exact Actual.
+
+%worlds () (bncc-cook-forward _ _ _ _ _ _ _ _).
+%total {} (bncc-cook-forward _ _ _ _ _ _ _ _).
+
+
+%% An actual Cook--Levin verifier halt recovers canonical accepting
+%% replay on that very encoded certificate.
+bncc-cook-back :
+    bncc-cook-program M Q A P U Clock
+ -> cl-certificate N Input -> bsp-word W Input -> red-poly-eval P N Budget
+ -> red-poly-eval Clock N Time -> bncc-cook-halt U Input Cert (nat/s Budget) Time
+ -> bncc-reflection M Q A W Budget Cert -> type.
+%mode bncc-cook-back +Program +Input +Bits +Budget +Eval +Halt -Canonical.
+
+-at : bncc-cook-back (bncc-cook-program/at Normalize Compile)
+       Input DataBits Policy Eval Halt Reflection
+     <- bncc-exit-recover Compile Halt Exact
+     <- bncc-back Normalize Input DataBits Policy Eval Exact Reflection.
+
+%worlds () (bncc-cook-back _ _ _ _ _ _ _).
+%total {} (bncc-cook-back _ _ _ _ _ _ _).
+
+
+%% Keep the very same literal certificate when packaging a halt as
+%% the standard polynomial verifier input to the tableau reduction.
+bncc-cook-poly-accept :
+    cl-certificate N Input -> red-poly-eval P N Budget -> red-poly-eval Clock N Time
+ -> bncc-cook-halt U Input Cert (nat/s Budget) Time
+ -> cl-poly-verifier-accepts U nat/z (cn-certificate-poly P) Clock Input -> type.
+%mode bncc-cook-poly-accept +Input +Budget +Eval +Halt -Acceptance.
+
+-at : bncc-cook-poly-accept Input Policy Eval (bncc-cook-halt/at Start Run Bits Layout Count Fits)
+       (cl-poly-verifier-accepts/intro Len
+         (red-poly-eval/add (nat-add/s nat-add/z) Policy red-poly-eval/const) Eval
+         (cl-verifier-accepts/intro _ Start Run Bits Layout Count Fits))
+     <- bnfc-cook-input-length Input Len.
+
+%worlds () (bncc-cook-poly-accept _ _ _ _ _).
+%total {} (bncc-cook-poly-accept _ _ _ _ _).
