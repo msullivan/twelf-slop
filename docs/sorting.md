@@ -10,11 +10,10 @@ supplies weak-order transitivity and a proof that (x>y) implies
 (y) first and inserts (x) into the tail.
 
 Twelf checks totality of `sort-build` on every input list. This relation
-returns both the result and a sorting derivation. The proof-producing
-implementation constructs a tail insertion candidate at every cell
-and discards it in the immediate placement case. It compares at every
-position of the sorted suffix, even if the insertion derivation stops
-near the front.
+returns both the result and a sorting derivation. The comparator
+selects the insertion branch before the recursive call, so immediate
+placement does not inspect any later elements. Twelf checks termination
+of the comparison dispatch and insertion by mutual induction on the list.
 
 - `sort-sorted` proves that each output element is weakly below every
   later element.
