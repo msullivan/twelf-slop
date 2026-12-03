@@ -1,0 +1,146 @@
+%% Connect the standard bounded moving-time language to the raw verifier
+%% Twelf development contributors
+
+%% Identify the raw stack of the single-tape reducer's original
+%% literal word without its physical terminating blank.
+bnfc-literal-bits :
+    red-word-stack W Stack -> sv-native-word Bits Stack -> cp-binary-input Bits Raw
+ -> bsp-word W Raw -> type.
+%mode bnfc-literal-bits +Literal +Encoded +Raw -Provenance.
+
+-empty : bnfc-literal-bits red-word-stack/nil sv-native-word/nil cp-binary-input/nil bsp-word/nil.
+
+-zero : bnfc-literal-bits (red-word-stack/cons Word red-symbol/zero)
+          (sv-native-word/zero Encoded) (cp-binary-input/zero Raw) (bsp-word/zero Bits)
+         <- bnfc-literal-bits Word Encoded Raw Bits.
+
+-one : bnfc-literal-bits (red-word-stack/cons Word red-symbol/one)
+         (sv-native-word/one Encoded) (cp-binary-input/one Raw) (bsp-word/one Bits)
+        <- bnfc-literal-bits Word Encoded Raw Bits.
+
+%worlds () (bnfc-literal-bits _ _ _ _).
+%total D (bnfc-literal-bits D _ _ _).
+
+
+%% A raw stack witnessing a literal word is a binary certificate
+%% of the same measured length.
+bnfc-bsp-binary :
+    bsp-word W Raw -> red-length W N -> cl-certificate N Raw -> type.
+%mode bnfc-bsp-binary +Bits +Length -Binary.
+
+-nil : bnfc-bsp-binary bsp-word/nil red-length/nil cl-certificate/nil.
+
+-zero : bnfc-bsp-binary (bsp-word/zero Bits) (red-length/cons Len) (cl-certificate/zero Binary)
+         <- bnfc-bsp-binary Bits Len Binary.
+
+-one : bnfc-bsp-binary (bsp-word/one Bits) (red-length/cons Len) (cl-certificate/one Binary)
+        <- bnfc-bsp-binary Bits Len Binary.
+
+%worlds () (bnfc-bsp-binary _ _ _).
+%total D (bnfc-bsp-binary D _ _).
+
+
+%% Materialize the raw binary stack of a mathematical certificate word.
+bnfc-bsp-build : {W:re-word} {Raw:tm-stack} bsp-word W Raw -> type.
+%mode bnfc-bsp-build +Word -Raw -Provenance.
+
+-nil : bnfc-bsp-build re-word/nil tm-stack/nil bsp-word/nil.
+
+-zero : bnfc-bsp-build (re-word/cons re-symbol/zero W) (tm-stack/cons tm-symbol/zero Raw) (bsp-word/zero Bits)
+         <- bnfc-bsp-build W Raw Bits.
+
+-one : bnfc-bsp-build (re-word/cons re-symbol/one W) (tm-stack/cons tm-symbol/one Raw) (bsp-word/one Bits)
+        <- bnfc-bsp-build W Raw Bits.
+
+%worlds () (bnfc-bsp-build _ _ _).
+%total W (bnfc-bsp-build W _ _).
+
+
+%% A certified replay for the moving-time policy is a raw replay
+%% bounded by one greater, because its final bit selects the stop.
+bnfc-certified-origin :
+    bn-certified Machine Q Accept Policy W -> bsp-word W Raw
+ -> bnfc-bounded-origin Machine Q Accept (pt-succ Policy) Raw -> type.
+%mode bnfc-certified-origin +Certificate +InputBits -RawReplay.
+
+-cert : bnfc-certified-origin
+         (bn-certified/at Data Length Policy Y Choice ChoiceTape ChoiceLength Fits Replay)
+         DataBits
+         (bnfc-bounded-origin/at Input Budget RawCert Binary Fits DataBits ChoiceBits
+           (bns-split-origin/at Data Length Budget ChoiceTape ChoiceLength Relaxed Replay))
+       <- bnfc-bsp-binary DataBits Length Input
+       <- bnfc-bsp-build Y RawCert ChoiceBits
+       <- bnfc-bsp-binary ChoiceBits ChoiceLength Binary
+       <- pt-eval-succ Policy Budget
+       <- mc-le-step _ Bigger
+       <- graph-le-trans Fits Bigger Relaxed.
+
+%worlds () (bnfc-certified-origin _ _ _).
+%total {} (bnfc-certified-origin _ _ _).
+
+
+%% A bounded nondeterministic accepting computation provides an
+%% at-most-length raw certificate on the same literal word.
+bnfc-language-forward :
+    bn-accepts M Q A P W -> bsp-word W Raw -> bnfc-bounded-origin M Q A (pt-succ P) Raw -> type.
+%mode bnfc-language-forward +AcceptingRun +InputBits -Replay.
+
+-forward : bnfc-language-forward Accept Bits Replay
+            <- bn-accepts-certificate Accept Certified
+            <- bnfc-certified-origin Certified Bits Replay.
+
+%worlds () (bnfc-language-forward _ _ _).
+%total {} (bnfc-language-forward _ _ _).
+
+
+%% Invert an evaluation of the successor policy, keeping its exact
+%% one-tick relationship to the original moving-time policy.
+bnfc-policy-predecessor :
+    red-poly-eval (pt-succ P) N Budget
+ -> {Cap:nat} red-poly-eval P N Cap -> nat-eq Budget (nat/s Cap) -> type.
+%mode bnfc-policy-predecessor +Successor -Cap -Policy -Exact.
+
+-pred : bnfc-policy-predecessor (red-poly-eval/add (nat-add/s nat-add/z) Eval red-poly-eval/const)
+          _ Eval nat-eq/refl.
+
+%worlds () (bnfc-policy-predecessor _ _ _ _).
+%total {} (bnfc-policy-predecessor _ _ _ _).
+
+
+%% Transport a bounded accepting computation to the same word
+%% certified by another raw-literal presentation.
+bnfc-language-align : red-word-eq A B -> bn-accepts M Q End P A -> bn-accepts M Q End P B -> type.
+%mode bnfc-language-align +Equal +Before -After.
+
+-align : bnfc-language-align red-word-eq/refl Accept Accept.
+
+%worlds () (bnfc-language-align _ _ _).
+%total {} (bnfc-language-align _ _ _).
+
+
+%% The at-most-length raw replay bound implies an original bounded
+%% nondeterministic computation. The one extra bit is exactly the stop.
+bnfc-language-back :
+    bnfc-bounded-origin M Q A (pt-succ P) Raw -> bsp-word W Raw -> bn-accepts M Q A P W -> type.
+%mode bnfc-language-back +Replay +InputBits -AcceptingRun.
+
+-back : bnfc-language-back
+         ((bnfc-bounded-origin/at Binary Budget Cert Bits Fits ActualBits ChoiceBits
+            (bns-split-origin/at Input InputLength _ ChoiceTape ChoiceLength _ Replay)):
+          bnfc-bounded-origin M Q A (pt-succ P) Raw)
+         WantedBits Accepted
+       <- bnf-provenance-length ActualBits Binary ActualLength
+       <- red-length-unique ActualLength InputLength InputEq
+       <- bnfc-policy-predecessor Budget _ MovingPolicy Exactly
+       <- bnfc-clock-input-align InputEq MovingPolicy Policy
+       <- mc-le-align Exactly Fits RawFits
+       <- bnf-provenance-length ChoiceBits Bits ActualChoiceLength
+       <- red-length-unique ActualChoiceLength ChoiceLength ChoiceEq
+       <- mc-le-align-left ChoiceEq RawFits ChoiceFits
+       <- bn-certificate-accepts
+            (bn-certified/at Input InputLength Policy _ _ ChoiceTape ChoiceLength ChoiceFits Replay) Actual
+       <- bsp-word-unique ActualBits WantedBits Equal
+       <- bnfc-language-align Equal Actual Accepted.
+
+%worlds () (bnfc-language-back _ _ _).
+%total {} (bnfc-language-back _ _ _).

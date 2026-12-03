@@ -117,3 +117,11 @@ if and only if the original bounded binary-literal machine has
 an accepting replay. The result also exposes the actual halting
 run, ordinary output witness, and evaluated reduction clock.
 [binary-nondeterministic-raw-controller-sat.elf](../computability/binary-nondeterministic-raw-controller-sat.elf)
+
+The final language interface takes the original binary machine's
+polynomial moving-time bound. The certificate policy adds one bit
+for the stopping transition. Both directions refer directly to
+`bn-accepts` on the original literal input and packed SAT on the
+ordinary word actually written by the reducer.
+[binary-nondeterministic-raw-controller-language.elf](../computability/binary-nondeterministic-raw-controller-language.elf)
+[binary-nondeterministic-raw-controller-sat.elf](../computability/binary-nondeterministic-raw-controller-sat.elf)
