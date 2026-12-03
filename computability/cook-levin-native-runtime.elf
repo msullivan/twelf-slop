@@ -1,0 +1,234 @@
+%% Exact native runtime for linked Cook--Levin phases
+%% Twelf development contributors
+
+cl-runtime-link : mt-table N -> mt-table N -> nat -> mt-table N -> nat
+                  -> mt-table N -> nat -> type.
+
+cl-runtime-link/intro :
+   ml-link Emit Reader ReadEntry Tail EmitOffset -> nat-add EmitOffset EmitEntry TailEntry
+   -> ml-link Init Tail TailEntry Whole InitOffset
+   -> cl-runtime-link Init Emit EmitEntry Reader ReadEntry Whole InitOffset.
+
+
+%% The three controller tables and their entry labels determine the
+%% linked native machine independently of the input and incoming run proofs.
+cl-runtime-link-build :
+   {Init : mt-table N} {Emit : mt-table N} {EmitEntry : nat}
+   {Reader : mt-table N} {ReadEntry : nat}
+   {Whole : mt-table N} {InitOffset : nat}
+   cl-runtime-link Init Emit EmitEntry Reader ReadEntry Whole InitOffset -> type.
+%mode cl-runtime-link-build +Initialization +Emitter +EmitEntry +Reader +ReadEntry -Table -Offset -Link.
+
+- : cl-runtime-link-build Init Emit EmitEntry Reader ReadEntry Whole InitOffset
+     (cl-runtime-link/intro Connect EmitShift InitConnect)
+     <- ml-link-build Emit Reader ReadEntry Tail EmitOffset Connect
+     <- nat-add-witness EmitOffset EmitEntry TailEntry EmitShift
+     <- ml-link-build Init Tail TailEntry Whole InitOffset InitConnect.
+
+%worlds () (cl-runtime-link-build _ _ _ _ _ _ _ _).
+%total {} (cl-runtime-link-build _ _ _ _ _ _ _ _).
+
+
+%% Equality of native configurations changes only the start index of a witnessed run.
+cl-runtime-align-run :
+   nat-eq Q Q' -> {Run : mt-halts T (mt-conf/at Q Start) End} mc-halt-moves Run M
+   -> {Result : mt-halts T (mt-conf/at Q' Start) End} mc-halt-moves Result M -> type.
+%mode cl-runtime-align-run +Equality +Run +Moves -AlignedRun -AlignedMoves.
+
+- : cl-runtime-align-run nat-eq/refl Run Cost Run Cost.
+
+%worlds () (cl-runtime-align-run _ _ _ _ _).
+%total {} (cl-runtime-align-run _ _ _ _ _).
+
+
+%% Three witnessed runs with explicit stops and matching tape vectors
+%% form a single native run. The exact moving count is initialization
+%% plus emission plus readout plus two handoff ticks.
+cl-runtime-run :
+   cl-runtime-link Init Emit EmitEntry Reader ReadEntry Whole Offset
+   -> {I : mt-halts Init (mt-conf/at InitEntry Start) (mt-conf/at InitStop Ready)}
+   mc-halt-moves I InitMoves -> rg-prefix Init InitStop (mt-table/row RI TI)
+   -> {E : mt-halts Emit (mt-conf/at EmitEntry Ready) (mt-conf/at EmitStop Encoded)}
+   mc-halt-moves E EmitMoves -> rg-prefix Emit EmitStop (mt-table/row RE TE)
+   -> {R : mt-halts Reader (mt-conf/at ReadEntry Encoded) (mt-conf/at ReadStop Output)}
+   mc-halt-moves R ReadMoves -> rg-prefix Reader ReadStop (mt-table/row RR TR)
+   -> {StartState : nat} nat-add Offset InitEntry StartState
+   -> {Run : mt-halts Whole (mt-conf/at StartState Start) (mt-conf/at ReadStop Output)}
+   {TailMoves : nat} {FullMoves : nat}
+   nat-add (nat/s EmitMoves) ReadMoves TailMoves
+   -> nat-add (nat/s InitMoves) TailMoves FullMoves -> mc-halt-moves Run FullMoves -> type.
+%mode cl-runtime-run +Link +Initialization +InitializationMoves +InitializationStop
+                      +Emission +EmissionMoves +EmissionStop +Readout +ReadoutMoves +ReadoutStop
+                      -Start -StartShift -Run -TailMoves -TotalMoves -TailSum -TotalSum -ExactMoves.
+
+- : cl-runtime-run (cl-runtime-link/intro (ml-link/intro Patch Append) Shift Connect)
+     Init InitMoves InitStop Emit EmitMoves EmitStop Read ReadMoves ReadStop
+     Start InitShift Run TailMoves WholeMoves TailSum WholeSum Exact
+     <- ml-link-halts (ml-link/intro Patch Append) Emit EmitMoves EmitStop Read ReadMoves ReadStop
+         EmitStart Calculated TailRun TailMoves TailSum TailCost
+     <- nat-add-unique Calculated Shift Eq
+     <- cl-runtime-align-run Eq TailRun TailCost Aligned AlignedCost
+     <- ml-append-stop-row Append ReadStop Extra TailStop
+     <- ml-link-halts Connect Init InitMoves InitStop Aligned AlignedCost TailStop
+         Start InitShift Run WholeMoves WholeSum Exact.
+
+%worlds () (cl-runtime-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-runtime-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% With stage bounds i and e and a packed word of length at most w,
+%% the linked execution has at most i+e+3w+6 native ticks including stop.
+cl-runtime-tick-bound :
+   nat-le Init InitBound -> nat-le Emit EmitBound -> nat-le Len WordBound
+   -> nat-mul Len rg-three-moves Copy
+   -> nat-add (nat/s Emit) (nat/s (nat/s (nat/s Copy))) TailMoves
+   -> nat-add (nat/s Init) TailMoves Moves
+   -> {CopyBound : nat} nat-mul WordBound rg-three-moves CopyBound
+   -> {TailBound : nat} nat-add (nat/s EmitBound) (nat/s (nat/s (nat/s CopyBound))) TailBound
+   -> {FullBound : nat} nat-add (nat/s InitBound) TailBound FullBound
+   -> nat-le (nat/s Moves) (nat/s FullBound) -> type.
+%mode cl-runtime-tick-bound +InitCap +EmitCap +WordCap +CopyCost +TailSum +TotalSum
+                             -CopyCap -CopyProduct -TailCap -TailBudget -MovingCap -MovingBudget -TickCap.
+
+- : cl-runtime-tick-bound Init Emit Word (Copy : nat-mul Len rg-three-moves C)
+     Tail All BiggestCopy BigProduct BigTail BigTailSum BigAll BigAllSum (nat-le/s AllBound)
+     <- nat-mul-witness _ rg-three-moves BiggestCopy BigProduct
+     <- tab-work-mul-left Word Copy BigProduct CopyBound
+     <- nat-add-witness _ _ BigTail BigTailSum
+     <- graph-add-monotone (nat-le/s Emit) (nat-le/s (nat-le/s (nat-le/s CopyBound))) Tail BigTailSum TailBound
+     <- nat-add-witness _ BigTail BigAll BigAllSum
+     <- graph-add-monotone (nat-le/s Init) TailBound All BigAllSum AllBound.
+
+%worlds () (cl-runtime-tick-bound _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-runtime-tick-bound _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Expose the exact output length and its upper bound from the geometry witness.
+cl-runtime-packed-bound-expose :
+   cl-poly-verifier-word-budget P B Input W -> {N : nat} {Cap : nat}
+   tab-length W N -> nat-le N (nat/s Cap) -> type.
+%mode cl-runtime-packed-bound-expose +Geometry -Length -Cap -LengthProof -Bound.
+
+- : cl-runtime-packed-bound-expose
+     (cl-poly-verifier-word-budget/intro A B C D E F G H I J K L
+       (Length : tab-length W N) (Bound : nat-le N (nat/s Cap))) N Cap Length Bound.
+
+%worlds () (cl-runtime-packed-bound-expose _ _ _ _ _).
+%total {} (cl-runtime-packed-bound-expose _ _ _ _ _).
+
+
+%% The bound on the number of output bits is part of the checked
+%% standalone reduction's geometry, including for designated exits.
+cl-runtime-packed-bound :
+   {W : tab-bits} cl-exit-sat-reduce T Q Accept P B Input W
+   -> {N : nat} {Cap : nat} tab-length W N -> nat-le N Cap
+   -> cl-poly-verifier-word-budget P B Input W -> type.
+%mode cl-runtime-packed-bound +Word +Reduction -Length -Cap -LengthProof -Bound -Geometry.
+
+- : cl-runtime-packed-bound W (cl-exit-sat-reduce/at Exits Lowered) N (nat/s Cap) Length Bound Budget
+     <- cl-poly-verifier-word-size W Lowered Budget
+     <- cl-runtime-packed-bound-expose Budget N Cap Length Bound.
+
+%worlds () (cl-runtime-packed-bound _ _ _ _ _ _ _).
+%total {} (cl-runtime-packed-bound _ _ _ _ _ _ _).
+
+
+%% Exact length certificates for the same packed word agree.
+cl-runtime-length-align :
+   tab-length W N -> tab-length W N' -> nat-le N Cap -> nat-le N' Cap -> type.
+%mode cl-runtime-length-align +Size +OtherSize +Bound -Aligned.
+
+-nil : cl-runtime-length-align tab-length/nil tab-length/nil Bound Bound.
+
+-zero : cl-runtime-length-align (tab-length/zero L) (tab-length/zero R) (nat-le/s Bound) (nat-le/s Aligned)
+         <- cl-runtime-length-align L R Bound Aligned.
+
+-one : cl-runtime-length-align (tab-length/one L) (tab-length/one R) (nat-le/s Bound) (nat-le/s Aligned)
+        <- cl-runtime-length-align L R Bound Aligned.
+
+%worlds () (cl-runtime-length-align _ _ _ _).
+%total D (cl-runtime-length-align D _ _ _).
+
+
+cl-runtime-word-tape : nat -> tab-bits -> mt-tapes N -> type.
+
+cl-runtime-word-tape/here :
+   ro-word W (tm-stack/cons H R)
+   -> cl-runtime-word-tape nat/z W
+       (mt-tapes/cons (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) H R) Rest).
+
+cl-runtime-word-tape/there :
+   cl-runtime-word-tape K W Tapes -> cl-runtime-word-tape (nat/s K) W (mt-tapes/cons Tape Tapes).
+
+
+%% A native pipeline has an input-dependent time bound when the
+%% initializer and emitter have polynomial bounds and readout costs 3n+3.
+%% The reduction witness connects the same decoded word to the source exit.
+cl-runtime-certified :
+   {W : tab-bits} cl-exit-sat-reduce Src Q Accept P B Input W
+   -> cl-runtime-link Init Emit EmitEntry Reader ReadEntry Whole Offset
+   -> {I : mt-halts Init (mt-conf/at InitEntry Start) (mt-conf/at InitStop Ready)}
+   mc-halt-moves I InitMoves -> rg-prefix Init InitStop (mt-table/row RI TI)
+   -> {E : mt-halts Emit (mt-conf/at EmitEntry Ready) (mt-conf/at EmitStop Encoded)}
+   mc-halt-moves E EmitMoves -> rg-prefix Emit EmitStop (mt-table/row RE TE)
+   -> {R : mt-halts Reader (mt-conf/at ReadEntry Encoded) (mt-conf/at ReadStop Output)}
+   rg-prefix Reader ReadStop (mt-table/row RR TR) -> cl-runtime-word-tape Lane W Output
+   -> tab-length W Bits -> nat-mul Bits rg-three-moves Copy
+   -> mc-halt-moves R (nat/s (nat/s (nat/s Copy)))
+   -> cl-stack-length Input N -> red-poly-eval InitPolicy N InitCap -> nat-le InitMoves InitCap
+   -> red-poly-eval EmitPolicy N EmitCap -> nat-le EmitMoves EmitCap
+   -> {StartState : nat} nat-add Offset InitEntry StartState
+   -> {Run : mt-halts Whole (mt-conf/at StartState Start) (mt-conf/at ReadStop Output)}
+   {Moves : nat} mc-halt-moves Run Moves
+   -> cl-poly-verifier-word-budget P B Input W
+   -> {WordCap : nat} {TripleCap : nat} {TailCap : nat} {AllCap : nat}
+   nat-le Bits WordCap -> nat-mul WordCap rg-three-moves TripleCap
+   -> nat-add (nat/s EmitCap) (nat/s (nat/s (nat/s TripleCap))) TailCap
+   -> nat-add (nat/s InitCap) TailCap AllCap -> nat-le (nat/s Moves) (nat/s AllCap) -> type.
+%mode cl-runtime-certified +Word +Reduction +Link +Initialization +InitMoves +InitStop
+     +Emission +EmitMoves +EmitStop +Readout +ReadStop +OutputWord +Bits +CopyProduct +ReadMoves
+     +InputLength +InitPolicy +InitBound +EmitPolicy +EmitBound -Start -Shift
+     -Run -Moves -ExactMoveCount -Geometry -WordCap -TripleCap -TailCap -TotalCap
+     -BitsBound -CopyBudget -TailBudget -TotalBudget -NativeTicksBound.
+
+- : cl-runtime-certified W Reduction Link I ICount IStop E ECount EStop R RStop Output
+     Bits Copy RCount Length IPolicy IBound EPolicy EBound Shift InitShift
+     Run Moves Exact Geometry WordCap TripleCap TailCap TotalCap
+     BitsBound TripleBudget TailBudget TotalBudget TickBound
+     <- cl-runtime-run Link I ICount IStop E ECount EStop R RCount RStop
+         Shift InitShift Run _ Moves TailSum TotalSum Exact
+     <- cl-runtime-packed-bound W Reduction Expected WordCap Size PackedBound Geometry
+     <- cl-runtime-length-align Size Bits PackedBound BitsBound
+     <- cl-runtime-tick-bound IBound EBound BitsBound Copy TailSum TotalSum
+         TripleCap TripleBudget TailCap TailBudget TotalCap TotalBudget TickBound.
+
+%worlds () (cl-runtime-certified _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+               _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-runtime-certified _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+              _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The standalone readout runs directly on its seven-tape stack layout.
+%% It returns the binary output on tape seven with an explicit final
+%% row and exactly 3n+3 moving ticks.
+cl-runtime-seven-readout :
+   {Tapes : mt-tapes ro-seven} ro-source-config W (mt-conf/at Q Tapes)
+   -> {Output : mt-tapes ro-seven} cl-runtime-word-tape ro-six W Output
+   -> rg-prefix ro-table ro-three (mt-table/row ro-row-stop mt-table/nil)
+   -> {Run : mt-halts ro-table (mt-conf/at nat/z Tapes) (mt-conf/at ro-three Output)}
+   {N : nat} {Copy : nat} tab-length W N -> nat-mul N rg-three-moves Copy
+   -> mc-halt-moves Run (nat/s (nat/s (nat/s Copy))) -> type.
+%mode cl-runtime-seven-readout +Tapes +Input -Output -Word -Stop -Run -Bits -Triple -Length -Product -Moves.
+
+- : cl-runtime-seven-readout _
+     (ro-source-config/at (Word : ro-word W Stack) (Spine : rg-spine Stack L Marker) Pad)
+     _ (cl-runtime-word-tape/there (cl-runtime-word-tape/there (cl-runtime-word-tape/there
+          (cl-runtime-word-tape/there (cl-runtime-word-tape/there (cl-runtime-word-tape/there
+           (cl-runtime-word-tape/here Written)))))))
+     (rg-prefix/s (rg-prefix/s (rg-prefix/s rg-prefix/z)))
+     Run N Copy Size Product Count
+     <- ro-copy-halt mt-table/nil W Stack L Marker Marker _ _ _ _ _ _ _ _ Word Spine Pad
+         Left Right Head Tail Written Run N Copy Size Product Count.
+
+%worlds () (cl-runtime-seven-readout _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-runtime-seven-readout _ _ _ _ _ _ _ _ _ _ _).

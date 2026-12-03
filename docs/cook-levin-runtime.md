@@ -41,3 +41,38 @@ Load the linker and composition signatures in order after the readout
 and register structured cost files. These are concrete runtime
 components conditional on the structured generator's evaluation and
 output correctness.
+
+## Native phase composition
+
+`ml-link-build` constructs a single native table for two controllers
+of the same arity. It relocates upstream states after downstream rows
+and replaces explicit upstream stops with a one-tick handoff that
+preserves all tapes and head positions. `ml-link-halts` composes
+halting executions with matching tapes at the handoff and explicit
+terminal rows, and counts the handoff tick.
+
+`cl-runtime-link-build` constructs the initialization, emission, and
+readout pipeline from the three tables and their entry states, before
+any input is supplied. `cl-runtime-run` composes their witnessed
+executions. For a packed word of length `n`,
+`cl-runtime-seven-readout` supplies the readout witness on the
+seven-tape layout described above.
+
+`cl-runtime-certified` takes a designated-exit SAT reduction witness,
+matching native initialization and emission executions, polynomial
+bounds `i` and `e` for their moving ticks, and a readout witness for
+that same packed word. It derives a bound of `i+e+3w+6` ticks including
+the final stop, where `w` is the checked packed-word bound. The
+witnessed output word is the one used by the existing source-to-SAT
+correspondence in `cl-exit-sat-forward` and `cl-exit-sat-back`.
+
+These theorems take the initialization and emission executions and their
+bounds as hypotheses. An unconditional native polynomial-time reduction
+requires fixed controllers with those executions and bounds for every
+valid raw input.
+
+Load [the native linker](../computability/multitape-sequential-link.elf)
+after `register-mt-cost.elf`. Load
+[the runtime composition](../computability/cook-levin-native-runtime.elf)
+after the linker, readout signatures, and
+`cook-levin-verifier-exit-interface.elf`.
