@@ -1,0 +1,259 @@
+%% Preservation and reflection of finite-alphabet halting
+%% misc-slop contributors
+%{
+Native simulation starts at a source entry stub. Each source move
+takes at least one native tick. Reflection follows these ticks
+inside a given native halting run and decreases the remaining
+derivation until the source stops.
+}%
+
+
+gat-row-get-build :
+    {R : gat-row K N} {I : pr-index N} {A : gat-action K} gat-row-get R I A -> type.
+%mode gat-row-get-build +Row +Index -Action -D.
+
+-first : gat-row-get-build (gat-row/cons A R) pr-index/first A gat-row-get/first.
+
+-next : gat-row-get-build (gat-row/cons _ R) (pr-index/next I) A (gat-row-get/next D)
+         <- gat-row-get-build R I A D.
+
+%worlds () (gat-row-get-build _ _ _ _).
+%total I (gat-row-get-build _ I _ _).
+
+
+gat-lookup-build :
+    {G : gat-table K} {Q : nat} {I : gat-symbol K} {A : gat-action K} gat-lookup G Q I A -> type.
+%mode gat-lookup-build +Table +State +Symbol -Action -D.
+
+-missing : gat-lookup-build gat-table/nil Q I gat-action/stop gat-lookup/nil.
+
+-z : gat-lookup-build (gat-table/row R G) nat/z I A (gat-lookup/z D)
+      <- gat-row-get-build R I A D.
+
+-s : gat-lookup-build (gat-table/row R G) (nat/s Q) I A (gat-lookup/s D)
+      <- gat-lookup-build G Q I A D.
+
+%worlds () (gat-lookup-build _ _ _ _ _).
+%total D (gat-lookup-build D _ _ _ _).
+
+
+gat-pop-build :
+    {L : gat-stack K} {I : gat-symbol K} {R : gat-stack K} gat-pop L I R -> type.
+%mode gat-pop-build +Stack -Symbol -Rest -D.
+
+-nil : gat-pop-build gat-stack/nil pr-index/first gat-stack/nil gat-pop/nil.
+
+-cons : gat-pop-build (gat-stack/cons I R) I R gat-pop/cons.
+
+%worlds () (gat-pop-build _ _ _ _).
+%total {} (gat-pop-build _ _ _ _).
+
+
+gat-act-build :
+    {A : gat-action K} {T : gat-tape K} {O : gat-outcome K} gat-act A T O -> type.
+%mode gat-act-build +Action +Tape -Outcome -D.
+
+-stop : gat-act-build gat-action/stop T gat-outcome/stop gat-act/stop.
+
+-left : gat-act-build (gat-action/move Q W tm-dir/left) (gat-tape/at L X R)
+         (gat-outcome/next (gat-config/at Q (gat-tape/at L' Y (gat-stack/cons W R))))
+         (gat-act/move (gat-shift/left Pop))
+        <- gat-pop-build L Y L' Pop.
+
+-right : gat-act-build (gat-action/move Q W tm-dir/right) (gat-tape/at L X R)
+          (gat-outcome/next (gat-config/at Q (gat-tape/at (gat-stack/cons W L) Y R')))
+          (gat-act/move (gat-shift/right Pop))
+         <- gat-pop-build R Y R' Pop.
+
+%worlds () (gat-act-build _ _ _ _).
+%total {} (gat-act-build _ _ _ _).
+
+
+gat-tick-build :
+    {G : gat-table K} {C : gat-config K} {O : gat-outcome K}
+    gat-tick G C O -> type.
+%mode gat-tick-build +Table +Config -Outcome -D.
+
+-at : gat-tick-build G (gat-config/at Q (gat-tape/at L I R)) O (gat-tick/at Run Lookup)
+       <- gat-lookup-build G Q I A Lookup
+       <- gat-act-build A (gat-tape/at L I R) O Run.
+
+%worlds () (gat-tick-build _ _ _ _).
+%total {} (gat-tick-build _ _ _ _).
+
+
+gat-stop-run :
+    gat-step-code (Code : gat-compiled G T) C Start gat-outcome/stop
+ -> {H : tm-config} gat-final C H -> tm-halts T Start H -> type.
+%mode gat-stop-run +Step -End -Tape -Halt.
+
+-stop : gat-stop-run (gat-step-code/stop Out Path Tick) _ Out Halt
+         <- tm-sweep-to-halt Path Tick Halt.
+
+%worlds () (gat-stop-run _ _ _ _).
+%total {} (gat-stop-run _ _ _ _).
+
+
+gat-next-run :
+    gat-step-code (Code : gat-compiled G T) C Start (gat-outcome/next C')
+ -> {H : tm-config} gat-encode Code C' H -> tm-sweep-path T Start H -> type.
+%mode gat-next-run +Step -End -Tape -Path.
+
+-next : gat-next-run (gat-step-code/next Tick Path Encoded) _
+         Encoded (tm-sweep-path/step Tick Path).
+
+%worlds () (gat-next-run _ _ _ _).
+%total {} (gat-next-run _ _ _ _).
+
+
+gat-join-halt :
+    tm-sweep-path T C Mid -> tm-halts T Mid H -> tm-halts T C H -> type.
+%mode gat-join-halt +First +Rest -Halt.
+
+-refl : gat-join-halt tm-sweep-path/refl D D.
+
+-step : gat-join-halt (tm-sweep-path/step Tick P) D (tm-halts/next Tail Tick)
+         <- gat-join-halt P D Tail.
+
+%worlds () (gat-join-halt _ _ _).
+%total P (gat-join-halt P _ _).
+
+
+gat-preserve :
+    {Code : gat-compiled (G : gat-table K) T} gat-encode Code C Start
+ -> gat-halts G C H -> {Native : tm-config} gat-final H Native -> tm-halts T Start Native
+ -> type.
+%mode gat-preserve +Compiler +Input +Source -End -Result -Native.
+
+-stop : gat-preserve Code Enc (gat-halts/stop Tick) H Out Native
+         <- gat-step-simulate Code Enc Tick Step
+         <- gat-stop-run Step H Out Native.
+
+-next : gat-preserve Code Enc (gat-halts/next D Tick) H Out Native
+         <- gat-step-simulate Code Enc Tick Step
+         <- gat-next-run Step _ EncNext Path
+         <- gat-preserve Code EncNext D H Out Rest
+         <- gat-join-halt Path Rest Native.
+
+%worlds () (gat-preserve _ _ _ _ _ _).
+%total D (gat-preserve _ _ D _ _ _).
+
+
+gat-follow-path :
+    tm-sweep-path T C Mid -> tm-halts T C H -> tm-halts T Mid H -> type.
+%mode gat-follow-path +Path +Run -Suffix.
+
+-refl : gat-follow-path tm-sweep-path/refl D D.
+
+-step : gat-follow-path (tm-sweep-path/step Tick Path) D Suffix
+         <- rrtm-reflect-follow Tick D Rest
+         <- gat-follow-path Path Rest Suffix.
+
+%worlds () (gat-follow-path _ _ _).
+%reduces Suffix <= D (gat-follow-path _ D Suffix).
+%total D (gat-follow-path D _ _).
+
+
+gat-final-align :
+    tm-config-eq H H' -> gat-final C H -> gat-final C H' -> type.
+%mode gat-final-align +Equal +First -Second.
+
+-refl : gat-final-align tm-config-eq/refl D D.
+
+%worlds () (gat-final-align _ _ _).
+%total {} (gat-final-align _ _ _).
+
+
+gat-reflect-entry : nat -> type.
+gat-reflect-entry/at : gat-reflect-entry (nat/s nat/z).
+
+gat-reflect-selected : nat -> type.
+gat-reflect-selected/at : gat-reflect-selected nat/z.
+
+
+gat-reflect-from-entry :
+    {Phase : nat} gat-reflect-entry Phase
+ -> {Code : gat-compiled (G : gat-table K) T} gat-encode Code C Start
+ -> tm-halts T Start Native
+ -> {H : gat-config K} gat-halts G C H -> gat-final H Native -> type.
+%mode gat-reflect-from-entry +Phase +Entry +Compiler +Input +Native -End -Source -Result.
+
+
+gat-reflect-from-step :
+    {Phase : nat} gat-reflect-selected Phase
+ -> {Code : gat-compiled (G : gat-table K) T} gat-tick G C O -> gat-step-code Code C Start O
+ -> tm-halts T Start Native
+ -> {H : gat-config K} gat-halts G C H -> gat-final H Native -> type.
+%mode gat-reflect-from-step +Phase +Step +Compiler +Tick +NativeStep +Native -End -Source -Result.
+
+
+-at : gat-reflect-from-entry _ gat-reflect-entry/at (Code : gat-compiled G T)
+       (Input : gat-encode Code C _) Run H Source Result
+      <- gat-tick-build G C _ Tick
+      <- gat-step-simulate Code Input Tick Step
+      <- gat-reflect-from-step _ gat-reflect-selected/at Code Tick Step Run H Source Result.
+
+
+-stop : gat-reflect-from-step _ gat-reflect-selected/at Code Abstract
+         (gat-step-code/stop Out Path Tick) D _ (gat-halts/stop Abstract) Result
+        <- tm-sweep-to-halt Path Tick Known
+        <- tm-halts-unique Known D Eq
+        <- gat-final-align Eq Out Result.
+
+-next : gat-reflect-from-step _ gat-reflect-selected/at Code Abstract
+         (gat-step-code/next Tick Path Encoded) D H (gat-halts/next Rest Abstract) Result
+        <- rrtm-reflect-follow Tick D AfterFirst
+        <- gat-follow-path Path AfterFirst Next
+        <- gat-reflect-from-entry _ gat-reflect-entry/at Code Encoded Next H Rest Result.
+
+%worlds () (gat-reflect-from-entry _ _ _ _ _ _ _ _) (gat-reflect-from-step _ _ _ _ _ _ _ _ _).
+%total {(Run StepRun) (Phase StepPhase)}
+       (gat-reflect-from-entry Phase _ _ _ Run _ _ _)
+       (gat-reflect-from-step StepPhase _ _ _ _ StepRun _ _ _).
+
+
+gat-reflect :
+    {Code : gat-compiled (G : gat-table K) T} gat-encode Code C Start
+ -> tm-halts T Start Native
+ -> {H : gat-config K} gat-halts G C H -> gat-final H Native -> type.
+%mode gat-reflect +Compiler +Input +Native -End -Source -Result.
+
+-reflect : gat-reflect Code Input D H Source Result
+            <- gat-reflect-from-entry _ gat-reflect-entry/at Code Input D H Source Result.
+
+%worlds () (gat-reflect _ _ _ _ _ _).
+%total {} (gat-reflect _ _ _ _ _ _).
+
+
+%% One source move writes a nonblank symbol and enters a missing state.
+
+gat-example-table : gat-table (nat/s nat/z) =
+    gat-table/row
+      (gat-row/cons
+        (gat-action/move (nat/s nat/z) (pr-index/next pr-index/first) tm-dir/right)
+        (gat-row/cons gat-action/stop gat-row/nil))
+      gat-table/nil.
+
+gat-example-start : gat-config (nat/s nat/z) =
+    gat-config/at nat/z (gat-tape/at gat-stack/nil pr-index/first gat-stack/nil).
+
+gat-example-end : gat-config (nat/s nat/z) =
+    gat-config/at (nat/s nat/z)
+      (gat-tape/at (gat-stack/cons (pr-index/next pr-index/first) gat-stack/nil)
+        pr-index/first gat-stack/nil).
+
+gat-example-run : gat-halts gat-example-table gat-example-start gat-example-end =
+    gat-halts/next
+      (gat-halts/stop (gat-tick/at gat-act/stop (gat-lookup/s gat-lookup/nil)))
+      (gat-tick/at (gat-act/move (gat-shift/right gat-pop/nil))
+        (gat-lookup/z gat-row-get/first)).
+
+gat-example-check : type.
+
+-cross : gat-example-check
+          <- gat-compile gat-example-table _ Compile
+          <- gat-encode-build Compile gat-example-start _ Input
+          <- gat-preserve Compile Input gat-example-run _ _ Native
+          <- gat-reflect Compile Input Native gat-example-end _ _.
+
+%query 1 1 gat-example-check.

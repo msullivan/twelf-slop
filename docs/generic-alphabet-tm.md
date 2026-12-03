@@ -62,3 +62,30 @@ tape.
 
 Load the handler, layout, page, compiler and step files in that order
 after the move compiler.
+
+## Termination and result agreement
+
+[generic-alphabet-tm-correct.elf](../computability/generic-alphabet-tm-correct.elf)
+checks the two directions for all finite source tables.
+
+- `gat-preserve` takes a compile certificate, an encoded initial
+  configuration, and a source `gat-halts` derivation. It constructs a
+  native `tm-halts` derivation whose final tape encodes the source
+  result tape according to `gat-final`.
+- `gat-reflect` takes a compile certificate, an encoded initial
+  configuration, and an arbitrary native `tm-halts` derivation. It
+  reconstructs a source halting run and a certificate matching its
+  final tape to the actual native halt tape. Each source move starts
+  with a native move, so the proof consumes part of the given native
+  derivation on each recursive call.
+
+The compiler starts each valid source state at the same numbered
+native state. At halt the source state comes from the reconstructed
+source run, and the native state is the selected stop row. The entire
+abstract tape, including the position of the head and the contents to
+its left and right, is encoded at the native halt. A concrete query
+exercises a nonblank write, rightward allocation, and a missing-state
+halt.
+
+Load the correctness file after the step theorem,
+`turing-determinism.elf`, and `register-to-tm-reflect-segment.elf`.
