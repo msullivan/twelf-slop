@@ -62,3 +62,32 @@ Its natural codes can be very large even for small terms.
 
 Load `lambda-pr-step.elf` after `lambda-machine.elf` and
 `lambda-pr-pairs.elf`.
+
+[lambda-to-pr.elf](../computability/lambda-to-pr.elf) connects the numeric
+transition program to the [generic numeric runner](lambda-pr-run.md).
+The runner searches for a finite step count at which the tag indicates
+halt. The two directions `db-pr-machine-sound` and
+`db-pr-machine-reflect` relate its partial recursive evaluation to
+finite lambda machine execution on any encoded initial state.
+
+`db-pr-initial-witness` produces an initial code for every closed,
+well-scoped de Bruijn term. The two closing theorems apply to a
+higher-order term denoted by that de Bruijn term.
+
+- `db-pr-lambda-sound` turns a terminating lambda evaluation into a
+  partial recursive evaluation that returns an encoding of a closure
+  quoting to the lambda result.
+- `db-pr-lambda-reflect` turns a terminating partial recursive
+  evaluation into the corresponding lambda evaluation, with evidence
+  that the resulting closure both carries the returned code and
+  quotes to the recovered lambda value.
+
+The code interface takes a program and returns a closure code. A
+separate convention would be needed to lift this to a compiler from
+numeric functions expressed over a specific lambda numeral representation
+to functions on Peano inputs and outputs. The development uses denotation
+as a premise and currently has no internal reifier for arbitrary
+higher-order syntax.
+
+Load `lambda-to-pr.elf` after `lambda-pr-step.elf` and
+`lambda-pr-run.elf`.
