@@ -33,6 +33,7 @@ last register empty.
 | `cook-levin-emit-state-banks.elf` | The fixed control-case prelude initializes head count, old row cursor, and guard address from runtime row geometry and a static state ordinal. |
 | `cook-levin-emit-wide-scan.elf` | The head loop accepts a fixed packet that can read additional trailing geometry banks, while preserving those banks across the scan. |
 | `cook-levin-emit-motion-banks.elf` | The fixed action prelude initializes destination and source endpoints from runtime stride and offset. |
+| `cook-levin-emit-motion-widths.elf` | Pack runtime prefix and suffix cell counts as tripled bit widths. Both original counts and the other banks are preserved. |
 
 The row loop takes code already compiled for a particular local CNF.
 The fixed-verifier reduction still needs a runtime driver that computes
