@@ -32,3 +32,12 @@ source ticks, the binary cost is (4(s-1)+h), where (h=1) for a missing
 row and (h=3) for an explicit stop. Thus (4s) bounds the binary ticks.
 See [forward correctness](../computability/binary-single-tape-correct.elf)
 and [reflection](../computability/binary-single-tape-reflect.elf).
+
+For a source table with (n) rows, the binary compiler emits exactly
+(10n) rows. Source state (q) has entry address (10q), and every
+offset (0) through (9) in a present row's block is allocated. Conversely,
+a physical address below (10n) decodes to a present source state and
+an offset below ten. For (qge n), the entry address is outside the
+binary table and both symbols stop there. This covers source programs that
+deliberately jump to a missing row. See
+[the table-size and address proofs](../computability/binary-single-tape-size.elf).
