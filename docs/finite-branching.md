@@ -49,3 +49,11 @@ run at the paired suffixes. The reflected steps retain the native
 count and padding incurred during skips. A global state layout and
 the whole-machine acceptance theorem remain outside this local result.
 [finite-branch-tm-local-compilation.elf](../computability/finite-branch-tm-local-compilation.elf)
+
+A four-row shared dispatcher selects the supplied blank, zero, or one
+menu entry from the scanned symbol. Both binary arms agree at its entry
+and at each bounce. It reaches the selected address in two moving steps
+with the same tape up to exterior blank padding. Any halting run from
+the dispatcher factors through that route and has a suffix with exactly
+two fewer moving steps.
+[finite-branch-tm-dispatch.elf](../computability/finite-branch-tm-dispatch.elf)
