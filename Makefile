@@ -149,7 +149,7 @@ build/group-sylow.elf: templates/group-sylow.gelf
 
 build/sylow-fixed-coset.elf: templates/sylow-fixed-coset.gelf templates/sylow-coset-space.gelf templates/sylow-conjugacy.gelf
 
-build/sylow-containment.elf: templates/sylow-subgroup-mask.gelf templates/sylow-stabilizer-subgroup.gelf
+build/sylow-containment.elf: templates/sylow-subgroup-mask.gelf templates/sylow-stabilizer-subgroup.gelf templates/sylow-containment.gelf
 
 build/sylow-p-fixed.elf: templates/sylow-runtime-subgroup.gelf templates/sylow-restricted-fibers.gelf \
     templates/finite-runtime-variable-classes.gelf templates/sylow-coset-orbits.gelf \
