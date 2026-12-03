@@ -95,3 +95,8 @@ encoding loop with an arbitrary suffix beyond its raw delimiter.
 Its output records the new marked context, one erased blank per
 consumed bit, and the unchanged suffix. It uses the original exact
 loop budget. This is a writer subroutine for the combined launch.
+
+The frame-crossing lemmas execute supplied eastward and westward
+sweep rows across an intervening binary segment. They preserve both
+delimiters and restore the input in its original order after a westward
+return. Each pass takes `n+1` moves for a segment of length `n`.
