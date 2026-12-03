@@ -27,3 +27,14 @@ case, leaving the witnessed path.
 [Bounded ranks](../math/erdos-szekeres-pairs.elf) ·
 [Collision exclusion](../math/erdos-szekeres-collisions.elf) ·
 [Theorem](../math/erdos-szekeres.elf)
+
+`erdos-szekeres-values.elf` specializes the construction to distinct
+natural values. `es-distinct-solve` returns the concrete subsequence,
+its original positions in chronological order, and strict comparisons
+between successive selected values. `es-certify-input` also computes a
+comparison table from closed natural values or gives two distinct
+positions of a repeated value. The examples check the actual witnesses
+[1, 3, 4] and [4, 3, 1] in two five-entry inputs and exercise the repeated
+value case.
+[Subsequence values](../math/erdos-szekeres-values.elf) ·
+[Input certificates and examples](../math/erdos-szekeres-input.elf)
