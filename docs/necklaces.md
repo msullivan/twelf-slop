@@ -26,6 +26,11 @@ Conversely, every uniform coloring is fixed by every rotation.
 offset coprime to the word length. Multiplying a fixing offset by its
 modular inverse shows that the unit rotation fixes the word.
 
+`math/necklace-gcd.elf` proves that a rotation fixes a coloring exactly
+when rotation by the gcd of the offset and the length fixes it. The
+forward proof follows Euclid's algorithm on fixing offsets. For the
+reverse direction, the offset is a multiple of the gcd.
+
 ## Three-position cycle index
 
 `instances/necklace-polya.elf.in` instantiates the finite-action
