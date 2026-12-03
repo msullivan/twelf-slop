@@ -26,6 +26,7 @@ last register empty.
 | `cook-levin-emit-insert.elf` | Any stack program can preserve an extra bank at any position. The nine-bank lifting keeps the marker, remaining count, and final scratch in their assigned positions. |
 | `cook-levin-emit-head-setup.elf` | A scan packet copies its runtime marker into the transient source register, executes the guarded packet, and restores the original loop state. |
 | `cook-levin-emit-edge-scan.elf` | Separate fixed left and right boundary packets compose with one interior packet in the correct frame order. |
+| `cook-levin-emit-tape-schedule.elf` | A schedule of guarded candidate executions gives the exact standard tape-case formula under the control-state guard and executes as the fixed counted scan. |
 
 The row loop takes code already compiled for a particular local CNF.
 The fixed-verifier reduction still needs a runtime driver that computes
