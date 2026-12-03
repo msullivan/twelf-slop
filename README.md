@@ -23,3 +23,6 @@ loads [the full configuration](sources.cfg) in a fresh Twelf server.
 
 - [Gelf syntax, contracts, and checked list examples](docs/gelf.md)
 - [Development practices](docs/AGENTS.md)
+- [Arithmetic and number representations](docs/arithmetic.md)
+- [Programming languages and safety](docs/languages.md)
+- [Computability models](docs/computability.md)
