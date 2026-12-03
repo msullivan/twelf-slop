@@ -208,3 +208,23 @@ types. The recursive grammar permits every arrangement of
 lambda, application, conditional, and let nodes. Principal
 pairs and definitive failure are checked relative to the
 staged declarative rules above.
+
+## Relation to fixed-environment declarative typing
+
+`pl/ml-w-fixed.elf` adds the ordinary fixed-environment
+rank-one typing rules for the recursive syntax. Its lambda
+and application premises use the same ambient context,
+and its let rule generalizes relative to the current
+environment before typing the body. `mwr-fixed-embed`
+embeds every such typing in the staged system using identity
+substitutions.
+
+Consequently `mwr-fixed-principal` factors every fixed-environment
+typing through the inferred pair, and `mwr-fixed-refutes`
+excludes fixed-environment typings after rejection. The soundness
+theorem `mwr-sound` produces a staged typing. A converse
+translation from arbitrary staged derivations to fixed-environment
+derivations is outside the checked development. Load
+`pl/ml-w-fixed-examples.elf` after the captured-lambda example
+to check a direct fixed-environment derivation of that program
+and its factorization through inference.
