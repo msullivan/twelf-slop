@@ -150,3 +150,330 @@ pnp-adapter-run :
 
 %worlds () (pnp-adapter-run _ _ _ _ _ _ _ _ _ _ _ _ _).
 %total D (pnp-adapter-run _ _ D _ _ _ _ _ _ _ _ _ _).
+
+
+%% A deterministic halt is a binary nondeterministic halt of the
+%% duplicated table. The returned moving count omits the stop.
+pnp-duplicate-run :
+    tm-halt-time (Run:tm-halts T Start End) Ticks
+ -> {Moves:nat} bn-halts (bn-machine/at T T) Start End Moves
+ -> nat-eq Ticks (nat/s Moves) -> type.
+%mode pnp-duplicate-run +Time -Moves -BinaryRun -Exact.
+
+-stop : pnp-duplicate-run (tm-halt-time/stop:tm-halt-time (tm-halts/stop Stop) _)
+         nat/z (bn-halts/stop (bn-select/zero Stop)) nat-eq/refl.
+
+-next : pnp-duplicate-run (tm-halt-time/next Count:tm-halt-time (tm-halts/next _ Tick) _)
+         (nat/s Moves) (bn-halts/next (bn-select/zero Tick) Run) Eq
+        <- pnp-duplicate-run Count Moves Run Same
+        <- nat-eq-succ Same Eq.
+
+%worlds () (pnp-duplicate-run _ _ _ _).
+%total D (pnp-duplicate-run D _ _ _).
+
+
+%% Either arm of the duplicated table is the original native tick.
+pnp-forget-selection :
+    bn-select (bn-machine/at T T) C Bit Out -> tm-tick T C Out -> type.
+%mode pnp-forget-selection +Selection -Tick.
+
+-zero : pnp-forget-selection (bn-select/zero Tick) Tick.
+
+-one : pnp-forget-selection (bn-select/one Tick) Tick.
+
+%worlds () (pnp-forget-selection _ _).
+%total {} (pnp-forget-selection _ _).
+
+
+%% Every binary halting run on the duplicated table determines an
+%% ordinary deterministic halt with the same tape endpoints.
+pnp-forget-run :
+    bn-halts (bn-machine/at T T) A B Moves -> tm-halts T A B -> type.
+%mode pnp-forget-run +BinaryRun -DeterministicRun.
+
+-stop : pnp-forget-run (bn-halts/stop Select) (tm-halts/stop Tick)
+         <- pnp-forget-selection Select Tick.
+
+-next : pnp-forget-run (bn-halts/next Select Tail) (tm-halts/next Rest Tick)
+         <- pnp-forget-selection Select Tick
+         <- pnp-forget-run Tail Rest.
+
+%worlds () (pnp-forget-run _ _).
+%total D (pnp-forget-run D _).
+
+
+%% Cancel the final successor when two equalities identify the exact
+%% stop-inclusive count with the adapter sum.
+pnp-moving-count-align :
+    nat-eq (nat/s A) T -> nat-eq T (nat/s B)
+ -> nat-add Start red-two A -> nat-add Start red-two B -> type.
+%mode pnp-moving-count-align +Before +After +Sum -Aligned.
+
+-align : pnp-moving-count-align nat-eq/refl nat-eq/refl Sum Sum.
+
+%worlds () (pnp-moving-count-align _ _ _ _).
+%total {} (pnp-moving-count-align _ _ _ _).
+
+
+%% Removing the adapter's final stop leaves exactly two additional
+%% moves relative to the source's stop-inclusive tick count.
+pnp-moving-overhead :
+    {Time:nat} nat-add Time mg-n3 Ticks -> nat-eq Ticks (nat/s Moves)
+ -> nat-add Time red-two Moves -> type.
+%mode pnp-moving-overhead +OriginalTime +AdapterTime +WithoutStop -MovingOverhead.
+
+-count : pnp-moving-overhead Time Full End Short
+          <- nat-add-witness Time red-two _ Sum
+          <- nat-add-right-succ Sum Raised
+          <- nat-add-unique Raised Full Same
+          <- pnp-moving-count-align Same End Sum Short.
+
+%worlds () (pnp-moving-overhead _ _ _ _).
+%total {} (pnp-moving-overhead _ _ _ _).
+
+
+pnp-program : tm-table -> bn-machine -> nat -> nat -> type.
+
+pnp-program/at :
+    {Link:pt-sequence K Source pnp-reader Native} nat-le red-one K
+ -> bnfc-sequence-exit Link red-one Reject -> bnfc-sequence-exit Link red-two Accept
+ -> pnp-program Source (bn-machine/at Native Native) Reject Accept.
+
+
+%% Compile the same fixed adapted table into both choice arms and
+%% compute its two designated branch exits.
+pnp-program-build :
+    {T:tm-table} {M:bn-machine} {Reject:nat} {Accept:nat} pnp-program T M Reject Accept -> type.
+%mode pnp-program-build +Source -BinaryMachine -Reject -Accept -Program.
+
+-build : pnp-program-build T (bn-machine/at Native Native) Reject Accept (pnp-program/at Link Fits Low High)
+         <- pt-sequence-build T pnp-reader red-one _ Native Fits Link
+         <- bnfc-sequence-exit-build Link red-one Reject Low
+         <- bnfc-sequence-exit-build Link red-two Accept High.
+
+%worlds () (pnp-program-build _ _ _ _ _).
+%total {} (pnp-program-build _ _ _ _ _).
+
+
+pnp-branch : nat -> nat -> pt-bit -> nat -> type.
+
+pnp-branch/reject : pnp-branch R A pt-bit/reject R.
+
+pnp-branch/accept : pnp-branch R A pt-bit/accept A.
+
+
+%% Equal addresses preserve the branch interpretation.
+pnp-branch-align :
+    nat-eq Actual Expected -> pnp-branch R A Bit Expected -> pnp-branch R A Bit Actual -> type.
+%mode pnp-branch-align +Equal +Expected -Actual.
+
+-align : pnp-branch-align nat-eq/refl Branch Branch.
+
+%worlds () (pnp-branch-align _ _ _).
+%total {} (pnp-branch-align _ _ _).
+
+
+%% The run's relocated branch address equals the compiled address
+%% corresponding to the original observed answer.
+pnp-compiled-branch :
+    pnp-reader-exit Bit Local -> bnfc-sequence-exit Link Local Exit
+ -> bnfc-sequence-exit Link red-one Reject -> bnfc-sequence-exit Link red-two Accept
+ -> pnp-branch Reject Accept Bit Exit -> type.
+%mode pnp-compiled-branch +ReaderBranch +ActualExit +RejectExit +AcceptExit -Branch.
+
+-reject : pnp-compiled-branch pnp-reader-exit/reject Actual Reject Accept Exit
+          <- bnfc-sequence-exit-unique Actual Reject Eq
+          <- pnp-branch-align Eq pnp-branch/reject Exit.
+
+-accept : pnp-compiled-branch pnp-reader-exit/accept Actual Reject Accept Exit
+          <- bnfc-sequence-exit-unique Actual Accept Eq
+          <- pnp-branch-align Eq pnp-branch/accept Exit.
+
+%worlds () (pnp-compiled-branch _ _ _ _ _).
+%total {} (pnp-compiled-branch _ _ _ _ _).
+
+
+%abbrev pnp-clock = [P:red-poly] red-poly/add P (pt-const red-two).
+
+pnp-episode : pnp-program T M Reject Accept -> red-poly -> re-word -> pt-bit -> type.
+
+pnp-episode/at :
+    red-tape-word W Tape -> red-length W N -> red-poly-eval (pnp-clock P) N Cap
+ -> bn-halts M (tm-config/at nat/z Tape) (tm-config/at Exit Output) Moves -> nat-le Moves Cap
+ -> pnp-branch Reject Accept Bit Exit -> pnp-episode (Program:pnp-program T M Reject Accept) P W Bit.
+
+
+%% Every literal decision has a duplicated-table run to the matching
+%% designated exit. Its moving count is bounded by the source
+%% stop-inclusive clock plus two.
+pnp-decision-run :
+    {Program:pnp-program T M Reject Accept} pt-single-episode T P W Bit -> pnp-episode Program P W Bit -> type.
+%mode pnp-decision-run +Program +Decision -BinaryRun.
+
+-run : pnp-decision-run (pnp-program/at Link Fits Reject Accept)
+        (pt-single-episode/at Literal Run Bit Time Length Eval Within)
+        (pnp-episode/at Literal Length (red-poly-eval/add Budget red-poly-eval/const Eval) Binary Bound Branch)
+       <- pt-lt-widen (nat-lt/z:nat-lt nat/z red-one) Fits Start
+       <- pnp-adapter-run Link Start Time Bit _ Local _ Exit _ Adapted _ AdaptedTime Delta
+       <- pnp-compiled-branch Local Exit Reject Accept Branch
+       <- pnp-duplicate-run AdaptedTime _ Binary Exact
+       <- pnp-moving-overhead _ Delta Exact Moving
+       <- mc-le-refl red-two Twice
+       <- nat-add-witness _ red-two _ Budget
+       <- graph-add-monotone Within Twice Moving Budget Bound.
+
+%worlds () (pnp-decision-run _ _ _).
+%total {} (pnp-decision-run _ _ _).
+
+
+%% A matching accepting branch carries the nondeterministic language witness.
+pnp-accepting-episode :
+    pnp-episode (Program:pnp-program T M Reject Accept) P W pt-bit/accept
+ -> bn-accepts M nat/z Accept (pnp-clock P) W -> type.
+%mode pnp-accepting-episode +Episode -Acceptance.
+
+-accept : pnp-accepting-episode (pnp-episode/at Tape Length Eval Halt Fits pnp-branch/accept)
+           (bn-accepts/at Tape Length Eval Halt Fits).
+
+%worlds () (pnp-accepting-episode _ _).
+%total {} (pnp-accepting-episode _ _).
+
+
+%% An accepting deterministic decision gives a bounded accepting run
+%% of the fixed binary nondeterministic machine.
+pnp-language-forward :
+    {Program:pnp-program T M Reject Accept} pt-single-episode T P W pt-bit/accept
+ -> bn-accepts M nat/z Accept (pnp-clock P) W -> type.
+%mode pnp-language-forward +Program +Decision -Acceptance.
+
+-forward : pnp-language-forward Program Decision Accepted
+            <- pnp-decision-run Program Decision Episode
+            <- pnp-accepting-episode Episode Accepted.
+
+%worlds () (pnp-language-forward _ _ _).
+%total {} (pnp-language-forward _ _ _).
+
+
+%% A binary run using an equal literal input tape has the same halt.
+pnp-input-align :
+    tm-tape-eq A B -> tm-halts T (tm-config/at nat/z A) End -> tm-halts T (tm-config/at nat/z B) End -> type.
+%mode pnp-input-align +Equal +Run -Aligned.
+
+-align : pnp-input-align tm-tape-eq/refl Run Run.
+
+%worlds () (pnp-input-align _ _ _).
+%total {} (pnp-input-align _ _ _).
+
+
+%% Any two halts of the duplicated program agree on the final
+%% configuration when their input is the same literal word.
+pnp-equal-halts :
+    red-tape-word W A -> red-tape-word W B
+ -> bn-halts (bn-machine/at T T) (tm-config/at nat/z A) EndA X
+ -> bn-halts (bn-machine/at T T) (tm-config/at nat/z B) EndB Y
+ -> tm-config-eq EndA EndB -> type.
+%mode pnp-equal-halts +FirstLiteral +SecondLiteral +FirstRun +SecondRun -SameEnd.
+
+-equal : pnp-equal-halts A B RunA RunB Equal
+          <- red-tape-word-unique A B SameInput
+          <- pnp-forget-run RunA HaltA
+          <- pnp-forget-run RunB HaltB
+          <- pnp-input-align SameInput HaltA Aligned
+          <- tm-halts-unique Aligned HaltB Equal.
+
+%worlds () (pnp-equal-halts _ _ _ _ _).
+%total {} (pnp-equal-halts _ _ _ _ _).
+
+
+%% A reject state cannot be equal to its next state, the accepting exit.
+pnp-reject-conflict :
+    nat-eq (nat/s Reject) Accept -> tm-config-eq (tm-config/at Reject A) (tm-config/at Accept B)
+ -> pt-single-episode T P W pt-bit/reject -> pt-single-episode T P W pt-bit/accept -> type.
+%mode pnp-reject-conflict +Successor +Impossible +RejectedDecision -Acceptance.
+%worlds () (pnp-reject-conflict _ _ _ _).
+%total {} (pnp-reject-conflict _ _ _ _).
+
+
+%% The two relocated branch addresses stay distinct. Equality with
+%% the actual accepting halt therefore confirms the source decision bit.
+pnp-reflect-answer :
+    {Program:pnp-program T M Reject Accept} pt-single-episode T P W Bit
+ -> pnp-branch Reject Accept Bit Exit
+ -> tm-config-eq (tm-config/at Exit A) (tm-config/at Accept B)
+ -> pt-single-episode T P W pt-bit/accept -> type.
+%mode pnp-reflect-answer +Program +Decision +Branch +EqualEnd -Acceptance.
+
+-accept : pnp-reflect-answer _ Decision pnp-branch/accept _ Decision.
+
+-reject : pnp-reflect-answer (pnp-program/at Link _ Low High) Decision pnp-branch/reject ConfigEq Accepted
+           <- bnfc-sequence-exit-succ Low Next
+           <- bnfc-sequence-exit-unique Next High StateEq
+           <- pnp-reject-conflict StateEq ConfigEq Decision Accepted.
+
+%worlds () (pnp-reflect-answer _ _ _ _ _).
+%total {} (pnp-reflect-answer _ _ _ _ _).
+
+
+%% If the fixed binary machine accepts a word with a checked source
+%% decision, the source's decision necessarily accepts.
+pnp-language-back-witness :
+    {Program:pnp-program T M Reject Accept} pt-single-witness T P W
+ -> bn-accepts M nat/z Accept (pnp-clock P) W -> pt-single-episode T P W pt-bit/accept -> type.
+%mode pnp-language-back-witness +Program +SourceDecision +BinaryAccept -Acceptance.
+
+-back : pnp-language-back-witness (pnp-program/at Link Fits Low High) (pt-single-witness/at Decision)
+          (bn-accepts/at Input _ _ Actual _) Accepted
+         <- pnp-decision-run (pnp-program/at Link Fits Low High) Decision
+              (pnp-episode/at ExpectedInput _ _ Expected _ Branch)
+         <- pnp-equal-halts ExpectedInput Input Expected Actual Equal
+         <- pnp-reflect-answer (pnp-program/at Link Fits Low High) Decision Branch Equal Accepted.
+
+%worlds () (pnp-language-back-witness _ _ _ _).
+%total {} (pnp-language-back-witness _ _ _ _).
+
+
+pnp-inclusion : tm-table -> red-poly -> bn-machine -> nat -> type.
+
+pnp-inclusion/at :
+    pnp-program T M Reject Accept -> pt-single-p T P -> pnp-inclusion T P M Accept.
+
+
+%% A total single-tape polynomial-time decider compiles once into a
+%% binary nondeterministic polynomial-time recognizer for the same language.
+pnp-inclusion-build :
+    {T:tm-table} pt-single-p T P -> {M:bn-machine} {Accept:nat} pnp-inclusion T P M Accept -> type.
+%mode pnp-inclusion-build +Table +TotalDecider -Machine -AcceptState -Inclusion.
+
+-build : pnp-inclusion-build T Decision M Accept (pnp-inclusion/at Program Decision)
+         <- pnp-program-build T M _ Accept Program.
+
+%worlds () (pnp-inclusion-build _ _ _ _ _).
+%total {} (pnp-inclusion-build _ _ _ _ _).
+
+
+%% Transport accepting decisions to the compiled polynomially
+%% bounded nondeterministic language.
+pnp-inclusion-forward :
+    pnp-inclusion T P M Accept -> pt-single-episode T P W pt-bit/accept
+ -> bn-accepts M nat/z Accept (pnp-clock P) W -> type.
+%mode pnp-inclusion-forward +Inclusion +Decision -Acceptance.
+
+-forward : pnp-inclusion-forward (pnp-inclusion/at Program _) Decision Accepted
+            <- pnp-language-forward Program Decision Accepted.
+
+%worlds () (pnp-inclusion-forward _ _ _).
+%total {} (pnp-inclusion-forward _ _ _).
+
+
+%% Reflect acceptance by the compiled recognizer to the original
+%% total deterministic decider on the same word.
+pnp-inclusion-back :
+    pnp-inclusion T P M Accept -> {W:re-word}
+    bn-accepts M nat/z Accept (pnp-clock P) W -> pt-single-episode T P W pt-bit/accept -> type.
+%mode pnp-inclusion-back +Inclusion +Word +Acceptance -Decision.
+
+-back : pnp-inclusion-back (pnp-inclusion/at Program (pt-single-p/at Decide)) W Accepted Decision
+         <- pnp-language-back-witness Program (Decide W) Accepted Decision.
+
+%worlds () (pnp-inclusion-back _ _ _ _).
+%total {} (pnp-inclusion-back _ _ _ _).

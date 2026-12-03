@@ -124,4 +124,17 @@ for the stopping transition. Both directions refer directly to
 `bn-accepts` on the original literal input and packed SAT on the
 ordinary word actually written by the reducer.
 [binary-nondeterministic-raw-controller-language.elf](../computability/binary-nondeterministic-raw-controller-language.elf)
-[binary-nondeterministic-raw-controller-sat.elf](../computability/binary-nondeterministic-raw-controller-sat.elf)
+
+## Deterministic polynomial time embeds into binary nondeterministic time
+
+A total literal single-tape polynomial-time decider compiles to a
+fixed binary nondeterministic recognizer with its adapted native table
+in both choice arms. The adapter reads the original scanned zero or
+one and routes to distinct rejecting and accepting exits. Its handoff
+also works at an implicit blank to the right, materializing just that
+blank and preserving the scanned answer. The adapter adds three
+stop-inclusive ticks, so the binary moving-time bound is the original
+stop-inclusive polynomial plus two. The forward theorem constructs an
+accepting run, and the reverse theorem uses deterministic halting
+uniqueness to recover the corresponding original accepting decision.
+[poly-time-binary-np.elf](../computability/poly-time-binary-np.elf)
