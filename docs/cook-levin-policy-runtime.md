@@ -29,3 +29,11 @@ use a blank anchor to the left and an explicit terminal blank.
 The exact step counts here cover the two native passes. The
 polynomial arithmetic and geometry theorems establish execution
 and results in the structured stack semantics.
+
+The packet-bank program writes the fixed control prefix, left blank
+margin, and marked head before the native input pass. Its suffix
+program writes the delimiter, the certificate slots, and the right
+blank margin. `cp-open-layout-execute` constructs the three execution
+witnesses from a literal input, three supplied unary counters, and
+the existing layout. Its resulting `ce-open-template` witness is the
+format consumed by the initial-row emitter.

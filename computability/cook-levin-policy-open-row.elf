@@ -1,0 +1,360 @@
+%% Initial-row packet producers implement the tableau's open template
+%% Twelf development contributors
+
+cp-open-context : tab-open Whole -> tab-open Rest -> tm-stack -> tm-stack -> type.
+
+cp-open-context/nil : cp-open-context T T Stack Stack.
+
+cp-open-context/positive :
+    cp-open-context T S (cp-packet-positive Stack) Middle
+ -> cp-open-context (tab-open/pin sat-bit/true T) S Stack Middle.
+
+cp-open-context/negative :
+    cp-open-context T S (cp-packet-negative Stack) Middle
+ -> cp-open-context (tab-open/pin sat-bit/false T) S Stack Middle.
+
+
+%% Fill a packet context with the emitted suffix and obtain a complete
+%% packet representation for the extended open template.
+cp-open-context-fill :
+    cp-open-context T S Tail Middle -> ce-open-template S Middle Out -> ce-open-template T Tail Out -> type.
+%mode cp-open-context-fill +Context +Suffix -Packets.
+
+-context-nil : cp-open-context-fill cp-open-context/nil D D.
+
+-context-positive : cp-open-context-fill (cp-open-context/positive D) S (ce-open-template/positive Out)
+                     <- cp-open-context-fill D S Out.
+
+-context-negative : cp-open-context-fill (cp-open-context/negative D) S (ce-open-template/negative Out)
+                     <- cp-open-context-fill D S Out.
+
+%worlds () (cp-open-context-fill _ _ _).
+%total D (cp-open-context-fill D _ _).
+
+
+cp-open-input-cell : tm-symbol -> tab-open Rest -> tab-open Whole -> type.
+
+cp-open-input-cell/at :
+    cl-symbol-code X A B -> cp-open-input-cell X T
+      (tab-open/pin sat-bit/false (tab-open/pin A (tab-open/pin B T))).
+
+
+%% An empty literal input prefix leaves its unchanged compiled suffix.
+cp-open-input-nil :
+    cl-input-prefix tm-stack/nil S U -> cl-input-bits U T -> cl-input-bits S T -> type.
+%mode cp-open-input-nil +Spec +Whole -Suffix.
+
+-input-nil : cp-open-input-nil cl-input-prefix/nil D D.
+
+%worlds () (cp-open-input-nil _ _ _).
+%total {} (cp-open-input-nil _ _ _).
+
+
+%% Split a nonempty literal prefix into its first fixed cell and the
+%% compilation of its remaining source input and suffix.
+cp-open-input-cons :
+    cl-input-prefix (tm-stack/cons X Input) S U -> cl-input-bits U T
+ -> {Next:cl-input-spec Cells Cert} cl-input-prefix Input S Next
+ -> {Bits:tab-open Arity} cl-input-bits Next Bits -> cp-open-input-cell X Bits T -> type.
+%mode cp-open-input-cons +Spec +Whole -Rest -RestSpec -RestBits -Suffix -Cell.
+
+-input-cons : cp-open-input-cons (cl-input-prefix/cons Prefix) (cl-input-bits/fixed Code Bits)
+               _ Prefix _ Bits (cp-open-input-cell/at Code).
+
+%worlds () (cp-open-input-cons _ _ _ _ _ _ _).
+%total {} (cp-open-input-cons _ _ _ _ _ _ _).
+
+
+%% Add the exact fixed pins for a binary zero cell to a packet context.
+cp-open-context-zero :
+    cp-open-input-cell tm-symbol/zero T U
+ -> cp-open-context T S (cp-packet-negative (cp-packet-positive (cp-packet-negative Tail))) Middle
+ -> cp-open-context U S Tail Middle -> type.
+%mode cp-open-context-zero +Cell +Rest -Entered.
+
+-context-zero : cp-open-context-zero (cp-open-input-cell/at cl-symbol-code/zero) D
+                 (cp-open-context/negative (cp-open-context/positive (cp-open-context/negative D))).
+
+%worlds () (cp-open-context-zero _ _ _).
+%total {} (cp-open-context-zero _ _ _).
+
+
+%% Add the exact fixed pins for a binary one cell to a packet context.
+cp-open-context-one :
+    cp-open-input-cell tm-symbol/one T U
+ -> cp-open-context T S (cp-packet-positive (cp-packet-negative (cp-packet-negative Tail))) Middle
+ -> cp-open-context U S Tail Middle -> type.
+%mode cp-open-context-one +Cell +Rest -Entered.
+
+-context-one : cp-open-context-one (cp-open-input-cell/at cl-symbol-code/one) D
+                (cp-open-context/negative (cp-open-context/negative (cp-open-context/positive D))).
+
+%worlds () (cp-open-context-one _ _ _).
+%total {} (cp-open-context-one _ _ _).
+
+
+%% The native raw input packet writer adds exactly the fixed symbol
+%% triples of the verifier layout, leaving the original suffix as a hole.
+cp-open-raw-context :
+    cp-binary-input W Input -> cl-input-prefix Input S U -> cl-input-bits U Whole
+ -> cp-packet-raw-prefix W Tail Middle
+ -> {Rest:tab-open Size} cl-input-bits S Rest -> cp-open-context Whole Rest Tail Middle -> type.
+%mode cp-open-raw-context +Raw +Spec +Compile +Packets -Rest -RestCompile -Context.
+
+-raw-empty : cp-open-raw-context cp-binary-input/nil Prefix Bits cp-packet-raw-prefix/nil
+              _ Out cp-open-context/nil
+             <- cp-open-input-nil Prefix Bits Out.
+
+-raw-zero : cp-open-raw-context (cp-binary-input/zero Input) Prefix Bits (cp-packet-raw-prefix/zero Raw)
+             Rest Suffix Context
+            <- cp-open-input-cons Prefix Bits _ Spec _ Compiled Cell
+            <- cp-open-raw-context Input Spec Compiled Raw Rest Suffix Next
+            <- cp-open-context-zero Cell Next Context.
+
+-raw-one : cp-open-raw-context (cp-binary-input/one Input) Prefix Bits (cp-packet-raw-prefix/one Raw)
+            Rest Suffix Context
+           <- cp-open-input-cons Prefix Bits _ Spec _ Compiled Cell
+           <- cp-open-raw-context Input Spec Compiled Raw Rest Suffix Next
+           <- cp-open-context-one Cell Next Context.
+
+%worlds () (cp-open-raw-context _ _ _ _ _ _ _).
+%total D (cp-open-raw-context D _ _ _ _ _ _).
+
+
+%% Packets produced by the unary blank-padding loop match the template
+%% consisting of the corresponding unmarked blank cells.
+cp-open-pad-packets :
+    cl-padding-bits N T -> cp-pad-packets N Tail Out -> ce-open-template T Tail Out -> type.
+%mode cp-open-pad-packets +Template +PacketRun -Packets.
+
+-no-pad : cp-open-pad-packets cl-padding-bits/nil cp-pad-packets/nil ce-open-template/nil.
+
+-pad : cp-open-pad-packets (cl-padding-bits/cons Open) (cp-pad-packets/cons D)
+        (ce-open-template/negative (ce-open-template/negative (ce-open-template/negative Out)))
+       <- cp-open-pad-packets Open D Out.
+
+%worlds () (cp-open-pad-packets _ _ _).
+%total D (cp-open-pad-packets D _ _).
+
+
+%% The certificate packet loop emits an unmarked pin followed by a
+%% complementary two-bit slot at each free cell, then its blank margin.
+cp-open-cert-packets :
+    cl-bits-prefix Cert Time Spec -> cl-input-bits Spec T
+ -> cp-cert-packets Cert Tail Middle -> cp-pad-packets Time Middle Out
+ -> ce-open-template T Tail Out -> type.
+%mode cp-open-cert-packets +OrdinalLayout +Template +CertRun +PadRun -Packets.
+
+-cert-done : cp-open-cert-packets cl-bits-prefix/zero (cl-input-bits/pad Pad) cp-cert-packets/nil Margin Out
+              <- cp-open-pad-packets Pad Margin Out.
+
+-cert-slot : cp-open-cert-packets (cl-bits-prefix/succ Spec) (cl-input-bits/slot T)
+              (cp-cert-packets/cons Cert) Margin (ce-open-template/negative (ce-open-template/slot Out))
+             <- cp-open-cert-packets Spec T Cert Margin Out.
+
+%worlds () (cp-open-cert-packets _ _ _ _ _).
+%total D (cp-open-cert-packets D _ _ _ _).
+
+
+%% The delimiter and the two post-input packet loops exactly implement
+%% the delimiter, free certificate, and right margin of the initial row.
+cp-open-right-packets :
+    cl-bits-prefix Cert Time S -> cl-input-bits (cl-input-spec/fixed tm-symbol/blank S) T
+ -> cp-cert-packets Cert (cp-blank-cell Tail) Middle -> cp-pad-packets Time Middle Out
+ -> ce-open-template T Tail Out -> type.
+%mode cp-open-right-packets +OrdinalLayout +Template +CertRun +PadRun -Packets.
+
+-right : cp-open-right-packets Prefix (cl-input-bits/fixed cl-symbol-code/blank T) Cert Margin
+          (ce-open-template/negative (ce-open-template/negative (ce-open-template/negative Out)))
+         <- cp-open-cert-packets Prefix T Cert Margin Out.
+
+%worlds () (cp-open-right-packets _ _ _ _ _).
+%total {} (cp-open-right-packets _ _ _ _ _).
+
+
+%% The first blank cell before a packet suffix contributes its three false pins.
+cp-open-pad-prepend :
+    rl-stack-eq Last (cp-blank-cell Before) -> ce-open-template T Last Out
+ -> ce-open-template (cl-open-blank T) Before Out -> type.
+%mode cp-open-pad-prepend +Equal +Suffix -Extended.
+
+-pad-first : cp-open-pad-prepend rl-stack-eq/refl D
+              (ce-open-template/negative (ce-open-template/negative (ce-open-template/negative D))).
+
+%worlds () (cp-open-pad-prepend _ _ _).
+%total {} (cp-open-pad-prepend _ _ _).
+
+
+%% Split the final blank triple from the end of the chronological
+%% padding loop, retaining the preceding loop's packet witness.
+cp-open-pad-last :
+    cp-pad-packets (nat/s N) Tail Last -> {Before:tm-stack} cp-pad-packets N Tail Before
+ -> rl-stack-eq Last (cp-blank-cell Before) -> type.
+%mode cp-open-pad-last +All -Before -Prefix -Equal.
+
+-single : cp-open-pad-last (cp-pad-packets/cons cp-pad-packets/nil) _ cp-pad-packets/nil rl-stack-eq/refl.
+
+-many : cp-open-pad-last (cp-pad-packets/cons (D:cp-pad-packets (nat/s N) _ _)) Before
+         (cp-pad-packets/cons Prefix) Eq
+        <- cp-open-pad-last D Before Prefix Eq.
+
+%worlds () (cp-open-pad-last _ _ _ _).
+%total D (cp-open-pad-last D _ _ _).
+
+
+%% The left-margin packet loop agrees with the layout's left-padding
+%% relation independently of the remaining open template.
+cp-open-left-packets :
+    cl-open-left N T U -> cp-pad-packets N Tail Middle -> ce-open-template T Middle Out
+ -> ce-open-template U Tail Out -> type.
+%mode cp-open-left-packets +Layout +PadRun +Suffix -Packets.
+
+-left-nil : cp-open-left-packets cl-open-left/zero cp-pad-packets/nil D D.
+
+-left-cell : cp-open-left-packets (cl-open-left/succ Layout) Pad Suffix Out
+              <- cp-open-pad-last Pad _ Earlier Eq
+              <- cp-open-pad-prepend Eq Suffix Extended
+              <- cp-open-left-packets Layout Earlier Extended Out.
+
+%worlds () (cp-open-left-packets _ _ _ _).
+%total D (cp-open-left-packets D _ _ _).
+
+
+%% The marked blank head produces a true head marker followed by two
+%% false symbol pins, in the writer's reversed packet order.
+cp-open-head-packets :
+    ce-open-template T (cp-head-cell Tail) Out -> ce-open-template (cl-open-head T) Tail Out -> type.
+%mode cp-open-head-packets +Suffix -Packets.
+
+-head : cp-open-head-packets D
+         (ce-open-template/positive (ce-open-template/negative (ce-open-template/negative D))).
+
+%worlds () (cp-open-head-packets _ _).
+%total {} (cp-open-head-packets _ _).
+
+
+%% The emitted fixed control packets implement the vector prefixed to
+%% the open tape template by the original Cook--Levin layout.
+cp-open-control-packets :
+    tab-open-prefix Shape Bits T U -> cp-control-packets Bits Tail Middle
+ -> ce-open-template T Middle Out -> ce-open-template U Tail Out -> type.
+%mode cp-open-control-packets +Layout +ControlRun +Suffix -Packets.
+
+-control-nil : cp-open-control-packets tab-open-prefix/zero cp-control-packets/nil D D.
+
+-control-true : cp-open-control-packets (tab-open-prefix/succ Layout) (cp-control-packets/true Pack) Suffix
+                 (ce-open-template/positive Out)
+                <- cp-open-control-packets Layout Pack Suffix Out.
+
+-control-false : cp-open-control-packets (tab-open-prefix/succ Layout) (cp-control-packets/false Pack) Suffix
+                  (ce-open-template/negative Out)
+                 <- cp-open-control-packets Layout Pack Suffix Out.
+
+%worlds () (cp-open-control-packets _ _ _ _).
+%total D (cp-open-control-packets D _ _ _).
+
+
+cp-layout-control :
+    cl-verifier-layout Table Entry Input Cert Time Shape Width Template -> sat-assignment K -> type.
+
+cp-layout-control/at :
+    cp-layout-control (cl-verifier-layout/intro Ctrl Spec Tape Fits Control Right Bits Left Prefix) Ctrl.
+
+
+%% Extract the fixed control bits used by the initial tableau layout.
+cp-layout-control-build :
+    {Layout:cl-verifier-layout Table Entry Input Cert Time Shape Width Template}
+    {Ctrl:sat-assignment K} cp-layout-control Layout Ctrl -> cl-control Entry Ctrl -> type.
+%mode cp-layout-control-build +Layout -ControlBits -SelectedControl -Encoding.
+
+-control : cp-layout-control-build (cl-verifier-layout/intro Ctrl Spec Tape Fits Control Right Bits Left Prefix)
+            Ctrl cp-layout-control/at Control.
+
+%worlds () (cp-layout-control-build _ _ _ _).
+%total {} (cp-layout-control-build _ _ _ _).
+
+
+%% Combine the fixed control, left margin, head, literal input,
+%% delimiter, certificate cells, and right margin into the exact
+%% reversed packet template for the native initial-row emitter.
+cp-open-layout-packets :
+    {Layout:cl-verifier-layout Table Entry Input Cert Time Shape Width Template}
+    cp-layout-control Layout Ctrl -> cp-binary-input W Input
+ -> cp-control-packets Ctrl Tail Fixed -> cp-pad-packets Time Fixed Padded
+ -> cp-packet-raw-prefix W (cp-head-cell Padded) Raw
+ -> cp-cert-packets Cert (cp-blank-cell Raw) Guessed -> cp-pad-packets Time Guessed Out
+ -> ce-open-template Template Tail Out -> type.
+%mode cp-open-layout-packets +Layout +Control +Input +ControlRun +LeftRun +NativePacketRun +CertRun +RightRun -Template.
+
+-compose : cp-open-layout-packets
+            (cl-verifier-layout/intro Ctrl Spec Tape Fits Control (cl-verifier-right-spec/intro Witness RawSpec) Bits Left Prefix)
+            cp-layout-control/at Binary Controls LeftPad Native Guess RightPad Packets
+           <- cp-open-raw-context Binary RawSpec Bits Native _ Rest Context
+           <- cp-open-right-packets Witness Rest Guess RightPad Suffix
+           <- cp-open-context-fill Context Suffix RawAndSuffix
+           <- cp-open-head-packets RawAndSuffix HeadAndSuffix
+           <- cp-open-left-packets Left LeftPad HeadAndSuffix TapePackets
+           <- cp-open-control-packets Prefix Controls TapePackets Packets.
+
+%worlds () (cp-open-layout-packets _ _ _ _ _ _ _ _ _).
+%total {} (cp-open-layout-packets _ _ _ _ _ _ _ _ _).
+
+
+%% The marked-head packet stack is nonempty and therefore has the
+%% spine marker required by the literal native packet writer.
+cp-open-prefix-spine :
+    {Tail:tm-stack} {Left:tm-stack} rg-spine (cp-head-cell Tail) Left tm-symbol/one -> type.
+%mode cp-open-prefix-spine +Padded -PhysicalLeft -Encoding.
+
+-prefix-spine : cp-open-prefix-spine Tail _ (rg-spine/cons Rest)
+                 <- rg-spine-build (tm-stack/cons tm-symbol/zero
+                      (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/zero
+                        (cp-packet-negative (cp-packet-positive Tail))))) Rest.
+
+%worlds () (cp-open-prefix-spine _ _ _).
+%total {} (cp-open-prefix-spine _ _ _).
+
+
+%% Execute all three producers for an initial tableau row. The first
+%% and last are structured stack runs from the supplied unary counters,
+%% and the middle is an actual native two-tape run from the literal
+%% input word. Their output is the exact packet template of the layout.
+cp-open-layout-execute :
+    {Layout:cl-verifier-layout Table Entry Input Cert Time Shape Width Template}
+    cp-layout-control Layout Ctrl -> cp-control-code Ctrl Code
+ -> cp-binary-input W Input -> sv-native-word W Raw
+ -> cp-unary Time cp-blank LeftCount -> cp-unary Cert cp-blank CertCount -> cp-unary Time cp-blank RightCount
+ -> {Output:tm-stack} {Tail:tm-stack} {Middle:tm-stack} {AfterRaw:tm-stack} {Out:tm-stack}
+    ce-open-template Template Tail Out
+ -> rl-run (cp-open-prefix-code Code)
+      (cp-banks Output LeftCount CertCount cp-nil Tail RightCount)
+      (cp-banks Output cp-blank CertCount cp-nil Middle RightCount)
+ -> {X:tm-symbol} {FR:tm-stack} sv-present-cell Raw X FR
+ -> {InputLen:nat} tab-length W InputLen
+ -> {BeforeNative:tm-stack} rg-spine Middle BeforeNative tm-symbol/one
+ -> {AfterNative:tm-stack} rg-spine AfterRaw AfterNative tm-symbol/one
+ -> {Count:nat} nat-mul InputLen cp-packet-twenty-seven Count
+ -> {Run:mt-halts cp-packet-input-table
+      (sv-pair-config nat/z (tm-tape/at cp-blank X FR) (tm-tape/at BeforeNative tm-symbol/one tm-stack/nil))
+      (sv-pair-config sv-two (tm-tape/at cp-blank X FR) (tm-tape/at AfterNative tm-symbol/one tm-stack/nil))}
+    mc-halt-moves Run (nat/s (nat/s Count))
+ -> rl-run cp-open-suffix-code
+      (cp-banks Output cp-blank CertCount cp-nil AfterRaw RightCount)
+      (cp-banks Output cp-blank cp-blank cp-nil Out cp-blank) -> type.
+%mode cp-open-layout-execute +Layout +Control +Program +Input +RawInput +Left +Certificate +Right +OutputBank +InitialPackets
+                             -PrefixStack -RawStack -FinalPackets -Template -PrefixRun -InputHead -InputRight -Cell
+                             -InputLength -Length -NativeEntry -SpineEntry -NativeExit -SpineExit -Moves -Product
+                             -NativeRun -NativeCount -SuffixRun.
+
+-execute : cp-open-layout-execute Layout Control Code Binary Native Left
+            (Cert:cp-unary CertLen cp-blank CertCount) (Right:cp-unary Ticks cp-blank RightCount) Output Tail
+            (cp-head-cell Padded) AfterRaw Out Template Path X FR Present N Length Before Entry After Exit Moves Time Run Count Last
+           <- cp-open-prefix-run Code Left Output CertCount cp-nil Tail RightCount _ Fixed Padded LeftPad Path
+           <- cp-open-prefix-spine Padded Before Entry
+           <- cp-length-present Native X FR _ Present
+           <- cp-native-input-packets Native X FR Present Entry N Length AfterRaw Raw After Exit Moves Time Run Count
+           <- cp-open-suffix-run Cert Right Output cp-blank cp-nil AfterRaw _ Guesses Out RightPad Last
+           <- cp-open-layout-packets Layout Control Binary Fixed LeftPad Raw Guesses RightPad Template.
+
+%worlds () (cp-open-layout-execute _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cp-open-layout-execute _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
