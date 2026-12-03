@@ -1,0 +1,354 @@
+%% Proof-retaining construction of native ternary simulation tables
+%% Authors: Twelf development contributors
+
+%% Allocate edit units and retain their plan derivation.
+mp-plan-edit-build :
+   {Edits : mt-edits N} {Next : mp-target} {K : nat} {P : mp-units K}
+   {L : nat} {Body : mp-units L} {Entry : nat} mp-plan-edit Edits Next K P L Body Entry -> type.
+%mode mp-plan-edit-build +Edits +Destination +BeforeSize +Before -AfterSize -After -Entry -Plan.
+
+-nil : mp-plan-edit-build mt-edits/nil Next K P
+         (nat/s K) (mp-units/add P (mp-unit/rewind Next)) K mp-plan-edit/nil.
+
+-cons : mp-plan-edit-build (mt-edits/cons W D E) Next K P
+          (nat/s L) (mp-units/add Rest (mp-unit/edit D W (mp-target/unit Entry))) L (mp-plan-edit/cons Plan)
+          <- mp-plan-edit-build E Next K P L Rest Entry Plan.
+
+%worlds () (mp-plan-edit-build _ _ _ _ _ _ _ _).
+%total E (mp-plan-edit-build E _ _ _ _ _ _ _).
+
+
+%% Allocate a source row and retain all recursive branch plans.
+mp-plan-row-build :
+   {Row : mt-row N R} {K : nat} {P : mp-units K}
+   {L : nat} {Body : mp-units L} {Entry : nat} mp-plan-row Row K P L Body Entry -> type.
+%mode mp-plan-row-build +Row +BeforeSize +Before -AfterSize -After -Entry -Plan.
+
+-stop : mp-plan-row-build (mt-row/leaf mt-action/stop) K P
+          (nat/s K) (mp-units/add P (mp-unit/rewind (mp-target/unit nat/z))) K mp-plan-row/stop.
+
+-go : mp-plan-row-build (mt-row/leaf (mt-action/go Q Edits)) K P
+        (nat/s (nat/s L))
+        (mp-units/add (mp-units/add Body (mp-unit/enter (mp-target/unit Start)))
+          (mp-unit/rewind (mp-target/unit L)))
+        (nat/s L) (mp-plan-row/go Plan)
+        <- mp-plan-edit-build Edits (mp-target/source Q) K P L Body Start Plan.
+
+-branch : mp-plan-row-build (mt-row/branch B Z O) K P
+            (nat/s L)
+            (mp-units/add Some (mp-unit/read (mp-target/unit BEntry)
+              (mp-target/unit ZEntry) (mp-target/unit OEntry))) L
+            (mp-plan-row/branch OP ZP BP)
+            <- mp-plan-row-build B K P BK BU BEntry BP
+            <- mp-plan-row-build Z BK BU ZK ZU ZEntry ZP
+            <- mp-plan-row-build O ZK ZU L Some OEntry OP.
+
+%worlds () (mp-plan-row-build _ _ _ _ _ _ _).
+%total Row (mp-plan-row-build Row _ _ _ _ _ _).
+
+
+%% Allocate an entire source table and retain the derivation relating
+%% it to the resulting units and state entry map.
+mp-plan-table-build :
+   {T : mt-table N} {K : nat} {P : mp-units K}
+   {L : nat} {Whole : mp-units L} {Entries : mp-entry-map} mp-plan-table T K P L Whole Entries -> type.
+%mode mp-plan-table-build +Table +BeforeSize +Before -AfterSize -After -Entries -Plan.
+
+-nil : mp-plan-table-build mt-table/nil K P K P mp-entry-map/nil mp-plan-table/nil.
+
+-row : mp-plan-table-build (mt-table/row Row Rest) K P L Whole
+         (mp-entry-map/cons At Entries) (mp-plan-table/row RestPlan RowPlan)
+         <- mp-plan-row-build Row K P At Body Entry RowPlan
+         <- mp-plan-table-build Rest (nat/s At) (mp-units/add Body (mp-unit/enter (mp-target/unit Entry)))
+              L Whole Entries RestPlan.
+
+%worlds () (mp-plan-table-build _ _ _ _ _ _ _).
+%total T (mp-plan-table-build T _ _ _ _ _ _).
+
+
+%% Resolve a source state to its planned entry unit with a lookup proof.
+mp-source-entry-build :
+   {Map : mp-entry-map} {Q : nat} {Entry : nat} mp-source-entry Map Q Entry -> type.
+%mode mp-source-entry-build +Map +State -Unit -Lookup.
+
+-nil : mp-source-entry-build mp-entry-map/nil Q nat/z mp-source-entry/nil.
+-zero : mp-source-entry-build (mp-entry-map/cons Entry Rest) nat/z Entry mp-source-entry/z.
+
+-next : mp-source-entry-build (mp-entry-map/cons Head Rest) (nat/s Q) Entry (mp-source-entry/s Lookup)
+          <- mp-source-entry-build Rest Q Entry Lookup.
+
+%worlds () (mp-source-entry-build _ _ _ _).
+%total Map (mp-source-entry-build Map _ _ _).
+
+
+%% Compute the physical base address of a unit and retain its arithmetic proof.
+mp-base-build : {Unit : nat} {Addr : nat} mp-base Unit Addr -> type.
+%mode mp-base-build +Unit -Address -Graph.
+
+-zero : mp-base-build nat/z nat/z mp-base/z.
+
+-next : mp-base-build (nat/s Unit) (mp-up18 Addr) (mp-base/s Proof)
+          <- mp-base-build Unit Addr Proof.
+
+%worlds () (mp-base-build _ _ _).
+%total U (mp-base-build U _ _).
+
+
+%% Resolve a unit or source label to the physical destination,
+%% retaining the lookup and address proofs.
+mp-address-build :
+   {Map : mp-entry-map} {Target : mp-target} {Addr : nat} mp-address Map Target Addr -> type.
+%mode mp-address-build +Entries +Target -Address -Graph.
+
+-unit : mp-address-build Map (mp-target/unit Unit) Addr (mp-address/at Base mp-resolve/unit)
+          <- mp-base-build Unit Addr Base.
+
+-source : mp-address-build Map (mp-target/source Q) Addr (mp-address/at Base (mp-resolve/source Lookup))
+            <- mp-source-entry-build Map Q Unit Lookup
+            <- mp-base-build Unit Addr Base.
+
+%worlds () (mp-address-build _ _ _ _).
+%total {} (mp-address-build _ _ _ _).
+
+
+%% Compute an address sum and retain its evaluator derivation.
+mp-native-add :
+   {A : nat} {B : nat} {C : nat} {Add : nat-add A B C} ga-add A B Add -> type.
+%mode mp-native-add +First +Second -Sum -Addition -Evaluation.
+
+-z : mp-native-add nat/z B B nat-add/z ga-add/z.
+-s : mp-native-add (nat/s A) B (nat/s C) (nat-add/s Add) (ga-add/s Proof)
+       <- mp-native-add A B C Add Proof.
+
+%worlds () (mp-native-add _ _ _ _ _).
+%total A (mp-native-add A _ _ _ _).
+
+
+%% Append two simulator tables and retain the evaluator derivation.
+mp-native-append :
+   {L : gat-table K} {R : gat-table K} {N : nat} {T : gat-table K}
+   {Join : ga-append L R N T} ga-append-build L R Join -> type.
+%mode mp-native-append +Prefix +Suffix -Length -Table -Append -Evaluation.
+
+-nil : mp-native-append gat-table/nil R nat/z R ga-append/nil ga-append-build/nil.
+-row : mp-native-append (gat-table/row Row L) R (nat/s N) (gat-table/row Row T)
+         (ga-append/row Join) (ga-append-build/row Proof)
+         <- mp-native-append L R N T Join Proof.
+
+%worlds () (mp-native-append _ _ _ _ _ _).
+%total A (mp-native-append A _ _ _ _ _).
+
+
+%% Relocate one action and retain the evaluator derivation.
+mp-native-action :
+   {Offset : nat} {A : gat-action K} {B : gat-action K}
+   {Move : ga-action Offset A B} ga-action-build Offset A Move -> type.
+%mode mp-native-action +Offset +Action -Relocated -ActionProof -Evaluation.
+
+-stop : mp-native-action N gat-action/stop gat-action/stop ga-action/stop ga-action-build/stop.
+-move : mp-native-action N (gat-action/move Q W D) (gat-action/move P W D)
+          (ga-action/move Add) (ga-action-build/move Eval)
+          <- mp-native-add N Q P Add Eval.
+
+%worlds () (mp-native-action _ _ _ _ _).
+%total {} (mp-native-action _ _ _ _ _).
+
+
+%% Relocate an entire row and retain the evaluator derivation.
+mp-native-row :
+   {Offset : nat} {R : gat-row K L} {U : gat-row K L}
+   {Move : ga-row Offset R U} ga-row-build Offset R Move -> type.
+%mode mp-native-row +Offset +Row -Relocated -RowProof -Evaluation.
+
+-nil : mp-native-row N gat-row/nil gat-row/nil ga-row/nil ga-row-build/nil.
+-cons : mp-native-row N (gat-row/cons A R) (gat-row/cons B U)
+          (ga-row/cons Tail Head) (ga-row-build/cons Later Earlier)
+          <- mp-native-action N A B Head Earlier
+          <- mp-native-row N R U Tail Later.
+
+%worlds () (mp-native-row _ _ _ _ _).
+%total R (mp-native-row _ R _ _ _).
+
+
+%% Relocate a finite table and retain the evaluator derivation.
+mp-native-relocate :
+   {Offset : nat} {T : gat-table K} {U : gat-table K}
+   {Move : ga-relocate Offset T U} ga-relocate-build Offset T Move -> type.
+%mode mp-native-relocate +Offset +Table -Relocated -Relocation -Evaluation.
+
+-nil : mp-native-relocate N gat-table/nil gat-table/nil ga-relocate/nil ga-relocate-build/nil.
+-row : mp-native-relocate N (gat-table/row R T) (gat-table/row V U)
+         (ga-relocate/row Tail Head) (ga-relocate-build/row Later Earlier)
+         <- mp-native-row N R V Head Earlier
+         <- mp-native-relocate N T U Tail Later.
+
+%worlds () (mp-native-relocate _ _ _ _ _).
+%total T (mp-native-relocate _ T _ _ _).
+
+
+%% Select the write encoding and keep the proof of the selection.
+mp-native-char :
+   {C : mw-cell} {S : gat-symbol mg-size} {Encode : mg-char C S} mg-char-build C Encode -> type.
+%mode mp-native-char +Cell -Symbol -Encoding -Selection.
+
+-sep : mp-native-char mw-cell/sep _ mg-char/sep mg-char-build/sep.
+-data-blank : mp-native-char (mw-cell/data tm-symbol/blank) _ mg-char/data-blank mg-char-build/data-blank.
+-data-zero : mp-native-char (mw-cell/data tm-symbol/zero) _ mg-char/data-zero mg-char-build/data-zero.
+-data-one : mp-native-char (mw-cell/data tm-symbol/one) _ mg-char/data-one mg-char-build/data-one.
+-head-blank : mp-native-char (mw-cell/head tm-symbol/blank) _ mg-char/head-blank mg-char-build/head-blank.
+-head-zero : mp-native-char (mw-cell/head tm-symbol/zero) _ mg-char/head-zero mg-char-build/head-zero.
+-head-one : mp-native-char (mw-cell/head tm-symbol/one) _ mg-char/head-one mg-char-build/head-one.
+
+%worlds () (mp-native-char _ _ _ _).
+%total {} (mp-native-char _ _ _ _).
+
+
+%% Select the insertion carry state with its selection proof.
+mp-native-carry :
+   {Encode : mg-char C S} {Q : nat} {Carry : mg-carry-state S Q} mg-carry-char Encode Carry -> type.
+%mode mp-native-carry +Encoding -State -Carry -Selection.
+
+-sep : mp-native-carry mg-char/sep _ mg-carry-state/sep mg-carry-char/sep.
+-data-blank : mp-native-carry mg-char/data-blank _ mg-carry-state/data-blank mg-carry-char/data-blank.
+-data-zero : mp-native-carry mg-char/data-zero _ mg-carry-state/data-zero mg-carry-char/data-zero.
+-data-one : mp-native-carry mg-char/data-one _ mg-carry-state/data-one mg-carry-char/data-one.
+-head-blank : mp-native-carry mg-char/head-blank _ mg-carry-state/head-blank mg-carry-char/head-blank.
+-head-zero : mp-native-carry mg-char/head-zero _ mg-carry-state/head-zero mg-carry-char/head-zero.
+-head-one : mp-native-carry mg-char/head-one _ mg-carry-state/head-one mg-carry-char/head-one.
+
+%worlds () (mp-native-carry _ _ _ _).
+%total {} (mp-native-carry _ _ _ _).
+
+
+%% Select an edit module and retain its evaluator derivation.
+mp-native-edit :
+   {D : mt-motion} {W : tm-symbol} {T : gat-table mg-size} {Entry : nat} {Exit : nat}
+   {Machine : mg-edit-machine D W T Entry Exit} mg-edit-compile D W Machine -> type.
+%mode mp-native-edit +Motion +Write -Table -Entry -Exit -Machine -Selection.
+
+-stay : mp-native-edit mt-motion/stay W (mg-stay-table C) nat/z mg-n2
+          (mg-edit-machine/stay Encode) (mg-edit-compile/stay Selection)
+          <- mp-native-char (mw-cell/head W) C Encode Selection.
+
+-right : mp-native-edit (mt-motion/shift tm-dir/right) W (mg-shift-right-table C) mg-n10 mg-n14
+           (mg-edit-machine/right Encode) (mg-edit-compile/right Selection)
+           <- mp-native-char (mw-cell/data W) C Encode Selection.
+
+-left : mp-native-edit (mt-motion/shift tm-dir/left) W (mg-shift-left-table C Q) mg-n9 mg-n12
+          (mg-edit-machine/left Carry Encode) (mg-edit-compile/left Run Selection)
+          <- mp-native-char (mw-cell/data W) C Encode Selection
+          <- mp-native-carry Encode Q Carry Run.
+
+%worlds () (mp-native-edit _ _ _ _ _ _ _).
+%total {} (mp-native-edit _ _ _ _ _ _ _).
+
+
+%% Retain a local block's entry offset, relocation and concatenation.
+mp-local-block-build :
+   {Local : gat-table mg-size} {Entry : nat} {Base : nat} {Tail : gat-table mg-size}
+   {Block : gat-table mg-size} mp-local-block Local Entry Base Tail Block -> type.
+%mode mp-local-block-build +Local +Entry +Base +Suffix -Block -Graph.
+
+- : mp-local-block-build Local Entry Base Suffix
+     (gat-table/row (mp-transfer tm-dir/left (mp-up1 Base))
+       (gat-table/row (mp-transfer tm-dir/right Start) Body))
+     (mp-local-block/at JoinCode RelocateCode SumCode)
+     <- mp-native-add (mp-up2 Base) Entry Start Add SumCode
+     <- mp-native-relocate (mp-up2 Base) Local Relocated Move RelocateCode
+     <- mp-native-append Relocated Suffix _ Body Join JoinCode.
+
+%worlds () (mp-local-block-build _ _ _ _ _ _).
+%total {} (mp-local-block-build _ _ _ _ _ _).
+
+
+%% Assemble the relocated edit bridges and return their derivation.
+mp-edit-tail-build :
+   {Mach : mg-edit-machine D W T Entry Exit} {Base : nat} {Target : nat}
+   {Tail : gat-table mg-size} mp-edit-tail Mach Base Target Tail -> type.
+%mode mp-edit-tail-build +Machine +Base +Target -Tail -Graph.
+
+-stay : mp-edit-tail-build (mg-edit-machine/stay _) Base Target
+          (gat-table/row (mp-transfer tm-dir/left (mp-up5 Base))
+            (gat-table/row (mp-transfer tm-dir/right Target) (mp-pad12 gat-table/nil)))
+          mp-edit-tail/stay.
+
+-left : mp-edit-tail-build (mg-edit-machine/left _ _) Base Target
+          (gat-table/row (mp-transfer tm-dir/left (mp-up15 Base))
+            (gat-table/row (mp-transfer tm-dir/right Target) (mp-pad2 gat-table/nil)))
+          mp-edit-tail/left.
+
+-right : mp-edit-tail-build (mg-edit-machine/right _) Base Target
+           (gat-table/row (mp-transfer tm-dir/left (mp-up17 Base))
+             (gat-table/row (mp-transfer tm-dir/right Target) gat-table/nil))
+           mp-edit-tail/right.
+
+%worlds () (mp-edit-tail-build _ _ _ _ _).
+%total {} (mp-edit-tail-build _ _ _ _ _).
+
+
+%% Build the physical table of one marked simulator unit, retaining
+%% all address, local code and relocation proofs.
+mp-block-build :
+   {Entries : mp-entry-map} {Base : nat} {Op : mp-unit}
+   {Block : gat-table mg-size} mp-block Entries Base Op Block -> type.
+%mode mp-block-build +Entries +Base +Unit -Rows -Graph.
+
+-halt : mp-block-build Map Base mp-unit/halt (mp-pad16 (mp-pad2 gat-table/nil)) mp-block/halt.
+
+-enter : mp-block-build Map Base (mp-unit/enter Next)
+           (gat-table/row (mp-enter-row Addr) (mp-pad17 gat-table/nil)) (mp-block/enter Address)
+           <- mp-address-build Map Next Addr Address.
+
+-rewind : mp-block-build Map Base (mp-unit/rewind Next)
+            (gat-table/row (mp-rewind-row Base)
+              (gat-table/row (mp-transfer tm-dir/right Addr) (mp-pad16 gat-table/nil)))
+            (mp-block/rewind Address)
+            <- mp-address-build Map Next Addr Address.
+
+-read : mp-block-build Map Base (mp-unit/read B Z O) Block (mp-block/read Local One Zero Blank)
+          <- mp-address-build Map B BAddr Blank
+          <- mp-address-build Map Z ZAddr Zero
+          <- mp-address-build Map O OAddr One
+          <- mp-local-block-build mg-scan-table nat/z Base (mp-reader-tail Base BAddr ZAddr OAddr) Block Local.
+
+-edit : mp-block-build Map Base (mp-unit/edit D W Next) Block (mp-block/edit Local Bridges Select Address)
+          <- mp-address-build Map Next Addr Address
+          <- mp-native-edit D W T Start Exit Mach Select
+          <- mp-edit-tail-build Mach Base Addr Tail Bridges
+          <- mp-local-block-build T Start Base Tail Block Local.
+
+%worlds () (mp-block-build _ _ _ _ _).
+%total {} (mp-block-build _ _ _ _ _).
+
+
+%% Assemble all allocated units with an exact derivation of the final
+%% marked-word table and its block addresses.
+mp-assemble-build :
+   {Map : mp-entry-map} {Units : mp-units K} {T : gat-table mg-size} mp-assemble Map Units T -> type.
+%mode mp-assemble-build +Entries +Units -Table -Assembly.
+
+-nil : mp-assemble-build Map mp-units/nil gat-table/nil mp-assemble/nil.
+
+-add : mp-assemble-build Map (mp-units/add (Prev : mp-units K) Op) Full (mp-assemble/add JoinCode Block Base Rest)
+         <- mp-assemble-build Map Prev Prefix Rest
+         <- mp-base-build K Address Base
+         <- mp-block-build Map Address Op Chunk Block
+         <- mp-native-append Prefix Chunk _ Full Join JoinCode.
+
+%worlds () (mp-assemble-build _ _ _ _).
+%total Units (mp-assemble-build _ Units _ _).
+
+
+%% Build the marked simulator and retain its planning and assembly proof.
+mp-compile-build : {T : mt-table N} {Marked : gat-table mg-size} mp-compile T Marked -> type.
+%mode mp-compile-build +Source -Marked -Compilation.
+
+- : mp-compile-build T Marked (mp-compile/at Assembly (mp-plan/build Plan))
+     <- mp-plan-table-build T (nat/s nat/z) (mp-units/add mp-units/nil mp-unit/halt)
+          _ Units Entries Plan
+     <- mp-assemble-build Entries Units Marked Assembly.
+
+%worlds () (mp-compile-build _ _ _).
+%total {} (mp-compile-build _ _ _).
+
+
