@@ -33,3 +33,11 @@ with success. Two closed queries exercise the composition
 head check: one accepts a nullary zero head with an empty
 argument tuple, and one rejects unary successor in the same
 position. [Agreement and examples](../computability/pr-code-check-unique.elf)
+
+The rectangular dependency bound uses rows for code numbers
+and columns for input arities. For an initial arity \(A\)
+and code \(C\), width \(A+3C+1\) covers the original
+cell and every grammar dependency. A smaller code can pay
+for an increase of up to two in arity. Composition instead
+uses the argument tuple's inferred width, which is bounded
+by the tuple code. [Table capacity](../computability/pr-code-check-bounds.elf)
