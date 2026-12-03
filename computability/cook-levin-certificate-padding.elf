@@ -1,0 +1,212 @@
+%% Preserve verifier execution under explicit trailing blank padding
+%% Twelf development contributors
+
+cn-stack-pad : tm-stack -> tm-stack -> type.
+
+cn-stack-pad/nil : cn-stack-pad tm-stack/nil tm-stack/nil.
+
+cn-stack-pad/blank :
+    cn-stack-pad tm-stack/nil Pad
+ -> cn-stack-pad tm-stack/nil (tm-stack/cons tm-symbol/blank Pad).
+
+cn-stack-pad/cons :
+    cn-stack-pad Source Padded
+ -> cn-stack-pad (tm-stack/cons Symbol Source) (tm-stack/cons Symbol Padded).
+
+
+%% Every finite stack is unchanged by adding zero explicit blanks.
+cn-stack-pad-refl : {Stack:tm-stack} cn-stack-pad Stack Stack -> type.
+%mode cn-stack-pad-refl +Stack -Same.
+
+-nil : cn-stack-pad-refl tm-stack/nil cn-stack-pad/nil.
+
+-cons : cn-stack-pad-refl (tm-stack/cons _ Tail) (cn-stack-pad/cons D)
+        <- cn-stack-pad-refl Tail D.
+
+%worlds () (cn-stack-pad-refl _ _).
+%total S (cn-stack-pad-refl S _).
+
+
+cn-tape-pad : tm-tape -> tm-tape -> type.
+
+cn-tape-pad/at :
+    cn-stack-pad Left L -> cn-stack-pad Right R
+ -> cn-tape-pad (tm-tape/at Left Scan Right) (tm-tape/at L Scan R).
+
+
+cn-config-pad : tm-config -> tm-config -> type.
+
+cn-config-pad/at :
+    cn-tape-pad A B -> cn-config-pad (tm-config/at Q A) (tm-config/at Q B).
+
+
+%% Popping the source stack can be matched on the padded
+%% stack, with the same symbol and related residual stacks.
+cn-pop-forward :
+    cn-stack-pad A B -> tm-pop A X Source
+ -> {Padded:tm-stack} tm-pop B X Padded -> cn-stack-pad Source Padded -> type.
+%mode cn-pop-forward +Padding +Pop -OtherRest -OtherPop -PaddingAfter.
+
+-nil : cn-pop-forward cn-stack-pad/nil tm-pop/nil tm-stack/nil tm-pop/nil cn-stack-pad/nil.
+
+-blank : cn-pop-forward (cn-stack-pad/blank Pad) tm-pop/nil _ tm-pop/cons Pad.
+
+-cons : cn-pop-forward (cn-stack-pad/cons Tail) tm-pop/cons _ tm-pop/cons Tail.
+
+%worlds () (cn-pop-forward _ _ _ _ _).
+%total {} (cn-pop-forward _ _ _ _ _).
+
+
+%% A source tape shift is matched by the same direction and
+%% written symbol on the padded tape, preserving padding.
+cn-shift-forward :
+    cn-tape-pad A B -> tm-shift Dir A X Source
+ -> {Padded:tm-tape} tm-shift Dir B X Padded -> cn-tape-pad Source Padded -> type.
+%mode cn-shift-forward +Padding +Shift -OtherTape -MatchedShift -PaddingAfter.
+
+-left : cn-shift-forward (cn-tape-pad/at Left Right) (tm-shift/left Pop)
+        _ (tm-shift/left Matched) (cn-tape-pad/at Tail (cn-stack-pad/cons Right))
+        <- cn-pop-forward Left Pop _ Matched Tail.
+
+-right : cn-shift-forward (cn-tape-pad/at Left Right) (tm-shift/right Pop)
+         _ (tm-shift/right Matched) (cn-tape-pad/at (cn-stack-pad/cons Left) Tail)
+         <- cn-pop-forward Right Pop _ Matched Tail.
+
+%worlds () (cn-shift-forward _ _ _ _ _).
+%total {} (cn-shift-forward _ _ _ _ _).
+
+
+%% A stopping tick is preserved because both configurations scan
+%% the same symbol at the same state.
+cn-stop-forward :
+    cn-config-pad A B -> tm-tick Table A tm-outcome/stop -> tm-tick Table B tm-outcome/stop -> type.
+%mode cn-stop-forward +Padding +Stop -MatchedStop.
+
+-stop : cn-stop-forward (cn-config-pad/at (cn-tape-pad/at _ _)) (tm-tick/at tm-act/stop Lookup)
+        (tm-tick/at tm-act/stop Lookup).
+
+%worlds () (cn-stop-forward _ _ _).
+%total {} (cn-stop-forward _ _ _).
+
+
+%% A moving tick preserves padding at the successor and has the
+%% same destination state as the original move.
+cn-step-forward :
+    cn-config-pad A B -> tm-tick Table A (tm-outcome/next Source)
+ -> {Padded:tm-config} tm-tick Table B (tm-outcome/next Padded) -> cn-config-pad Source Padded -> type.
+%mode cn-step-forward +Padding +Tick -OtherConfig -OtherTick -PaddingAfter.
+
+-step : cn-step-forward (cn-config-pad/at (cn-tape-pad/at L R))
+        (tm-tick/at (tm-act/move Move) Lookup) _
+        (tm-tick/at (tm-act/move Matched) Lookup) (cn-config-pad/at After)
+        <- cn-shift-forward (cn-tape-pad/at L R) Move _ Matched After.
+
+%worlds () (cn-step-forward _ _ _ _ _).
+%total {} (cn-step-forward _ _ _ _ _).
+
+
+%% Match the complete source halting run on the padded
+%% configuration with exactly the same number of moving ticks.
+cn-halts-forward :
+    cn-config-pad A B -> {Run:tm-halts Table A Source} cl-moving-count Run Moves
+ -> {Padded:tm-config} cn-config-pad Source Padded
+ -> {New:tm-halts Table B Padded} cl-moving-count New Moves -> type.
+%mode cn-halts-forward +Padding +Run +Count -End -FinalPadding -OtherRun -SameCount.
+
+-stop : cn-halts-forward Pad (tm-halts/stop Tick) (cl-moving-count/stop Tick)
+        _ Pad (tm-halts/stop Matched) (cl-moving-count/stop Matched)
+        <- cn-stop-forward Pad Tick Matched.
+
+-step : cn-halts-forward Pad (tm-halts/next Rest Tick) (cl-moving-count/next _ Tick Rest Count)
+        End Final (tm-halts/next Other Matched) (cl-moving-count/next Next Matched Other Same)
+        <- cn-step-forward Pad Tick Next Matched NextPad
+        <- cn-halts-forward NextPad Rest Count End Final Other Same.
+
+%worlds () (cn-halts-forward _ _ _ _ _ _ _).
+%total D (cn-halts-forward _ D _ _ _ _ _).
+
+
+%% Popping the padded stack can be matched on the source
+%% stack, with the same symbol and related residual stacks.
+cn-pop-back :
+    cn-stack-pad A B -> tm-pop B X Padded
+ -> {Source:tm-stack} tm-pop A X Source -> cn-stack-pad Source Padded -> type.
+%mode cn-pop-back +Padding +Pop -OtherRest -OtherPop -PaddingAfter.
+
+-nil : cn-pop-back cn-stack-pad/nil tm-pop/nil tm-stack/nil tm-pop/nil cn-stack-pad/nil.
+
+-blank : cn-pop-back (cn-stack-pad/blank Pad) tm-pop/cons _ tm-pop/nil Pad.
+
+-cons : cn-pop-back (cn-stack-pad/cons Tail) tm-pop/cons _ tm-pop/cons Tail.
+
+%worlds () (cn-pop-back _ _ _ _ _).
+%total {} (cn-pop-back _ _ _ _ _).
+
+
+%% A padded tape shift is matched by the same direction and
+%% written symbol on the source tape, preserving padding.
+cn-shift-back :
+    cn-tape-pad A B -> tm-shift Dir B X Padded
+ -> {Source:tm-tape} tm-shift Dir A X Source -> cn-tape-pad Source Padded -> type.
+%mode cn-shift-back +Padding +Shift -OtherTape -MatchedShift -PaddingAfter.
+
+-left : cn-shift-back (cn-tape-pad/at Left Right) (tm-shift/left Pop)
+        _ (tm-shift/left Matched) (cn-tape-pad/at Tail (cn-stack-pad/cons Right))
+        <- cn-pop-back Left Pop _ Matched Tail.
+
+-right : cn-shift-back (cn-tape-pad/at Left Right) (tm-shift/right Pop)
+         _ (tm-shift/right Matched) (cn-tape-pad/at (cn-stack-pad/cons Left) Tail)
+         <- cn-pop-back Right Pop _ Matched Tail.
+
+%worlds () (cn-shift-back _ _ _ _ _).
+%total {} (cn-shift-back _ _ _ _ _).
+
+
+%% A stopping tick is preserved because both configurations scan
+%% the same symbol at the same state.
+cn-stop-back :
+    cn-config-pad A B -> tm-tick Table B tm-outcome/stop -> tm-tick Table A tm-outcome/stop -> type.
+%mode cn-stop-back +Padding +Stop -MatchedStop.
+
+-stop : cn-stop-back (cn-config-pad/at (cn-tape-pad/at _ _)) (tm-tick/at tm-act/stop Lookup)
+        (tm-tick/at tm-act/stop Lookup).
+
+%worlds () (cn-stop-back _ _ _).
+%total {} (cn-stop-back _ _ _).
+
+
+%% A moving tick preserves padding at the successor and has the
+%% same destination state as the original move.
+cn-step-back :
+    cn-config-pad A B -> tm-tick Table B (tm-outcome/next Padded)
+ -> {Source:tm-config} tm-tick Table A (tm-outcome/next Source) -> cn-config-pad Source Padded -> type.
+%mode cn-step-back +Padding +Tick -OtherConfig -OtherTick -PaddingAfter.
+
+-step : cn-step-back (cn-config-pad/at (cn-tape-pad/at L R))
+        (tm-tick/at (tm-act/move Move) Lookup) _
+        (tm-tick/at (tm-act/move Matched) Lookup) (cn-config-pad/at After)
+        <- cn-shift-back (cn-tape-pad/at L R) Move _ Matched After.
+
+%worlds () (cn-step-back _ _ _ _ _).
+%total {} (cn-step-back _ _ _ _ _).
+
+
+%% Match the complete padded halting run on the source
+%% configuration with exactly the same number of moving ticks.
+cn-halts-back :
+    cn-config-pad A B -> {Run:tm-halts Table B Padded} cl-moving-count Run Moves
+ -> {Source:tm-config} cn-config-pad Source Padded
+ -> {New:tm-halts Table A Source} cl-moving-count New Moves -> type.
+%mode cn-halts-back +Padding +Run +Count -End -FinalPadding -OtherRun -SameCount.
+
+-stop : cn-halts-back Pad (tm-halts/stop Tick) (cl-moving-count/stop Tick)
+        _ Pad (tm-halts/stop Matched) (cl-moving-count/stop Matched)
+        <- cn-stop-back Pad Tick Matched.
+
+-step : cn-halts-back Pad (tm-halts/next Rest Tick) (cl-moving-count/next _ Tick Rest Count)
+        End Final (tm-halts/next Other Matched) (cl-moving-count/next Next Matched Other Same)
+        <- cn-step-back Pad Tick Next Matched NextPad
+        <- cn-halts-back NextPad Rest Count End Final Other Same.
+
+%worlds () (cn-halts-back _ _ _ _ _ _ _).
+%total D (cn-halts-back _ D _ _ _ _ _).
