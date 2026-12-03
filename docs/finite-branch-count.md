@@ -14,3 +14,9 @@ path. At a menu, its range splits into the first action's count and
 the remaining options' count. Following this choice also retains
 proof of the index embedding into the original range.
 [Unranking](../computability/finite-branch-tm-accept-rank.elf)
+
+Every accepting occurrence path has a rank in the computed catalog.
+Two ranks for the same path agree. Two paths at the same rank agree
+as proof objects, including their terminal tapes and moving counts.
+[Ranks](../computability/finite-branch-tm-accept-rank.elf) ·
+[Uniqueness](../computability/finite-branch-tm-accept-rank-unique.elf)
