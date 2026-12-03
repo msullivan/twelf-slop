@@ -27,3 +27,8 @@ rooted on the right. The backward map is symmetric. Both are
 total primitive-recursive object programs and each undoes every
 actual evaluation of the other. [Generated maps](../computability/pr-cb-bijection.elf),
 [inverse laws](../computability/pr-cb-inverse-laws.elf)
+
+When the two injections also reduce two unary recognizable
+predicates to each other, the generated bijection preserves
+acceptance in both directions at each actual numerical image.
+[Recognition transport](../computability/pr-cb-recognizable.elf)
