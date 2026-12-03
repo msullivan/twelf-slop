@@ -1,0 +1,254 @@
+%% Link the fixed raw bootstrap to the framed certificate encoder
+%% Twelf development contributors
+
+%abbrev bnf-boot-size = nat/s bnf-pad-west.
+
+bnf-branch-layout : tm-stack -> tm-stack -> nat -> nat -> nat -> type.
+
+bnf-branch-layout/at :
+    mc-stack-size E EW -> mc-stack-size P PW
+ -> nat-add EW First EEnd -> nat-add PW (nat/s (nat/s EEnd)) PEnd
+ -> bnf-branch-layout E P First (nat/s (nat/s EEnd)) (nat/s (nat/s PEnd)).
+
+
+%% Compute the two writer addresses and one-past-the-end location
+%% from the static streams before assigning any jump targets.
+bnf-branch-layout-build :
+    {E:tm-stack} {P:tm-stack} {First:nat} {Second:nat} {End:nat}
+    bnf-branch-layout E P First Second End -> type.
+%mode bnf-branch-layout-build +Empty +Positive +First -Second -End -Layout.
+
+-build : bnf-branch-layout-build E P First (nat/s (nat/s EEnd)) (nat/s (nat/s PEnd))
+          (bnf-branch-layout/at ESize PSize EA PA)
+        <- bnf-stack-size E EW ESize
+        <- bnf-stack-size P PW PSize
+        <- nat-add-witness EW First EEnd EA
+        <- nat-add-witness PW (nat/s (nat/s EEnd)) PEnd PA.
+
+%worlds () (bnf-branch-layout-build _ _ _ _ _ _).
+%total {} (bnf-branch-layout-build _ _ _ _ _ _).
+
+
+%% Compile both static writers using the previously computed layout.
+bnf-branch-place :
+    bnf-branch-layout E P First Second End -> {TE:nat} {TP:nat} {Tail:tm-table}
+    {Body:tm-table} bnf-branch-streams E P First Second TE TP End Tail Body -> type.
+%mode bnf-branch-place +Layout +EmptyTarget +PositiveTarget +Suffix -Table -Writers.
+
+-place : bnf-branch-place (bnf-branch-layout/at ESize PSize EA PA) TE TP Tail Body (bnf-branch-streams/at E P)
+        <- pt-stream-module-build _ _ TP Tail _ PSize PA _ P
+        <- pt-stream-module-build _ _ TE _ _ ESize EA Body E.
+
+%worlds () (bnf-branch-place _ _ _ _ _ _).
+%total {} (bnf-branch-place _ _ _ _ _ _).
+
+
+%% Locate the first stream writer after the nine bootstrap rows.
+bnf-bootstrap-cursor :
+    {E:nat} {P:nat} {Body:tm-table} {Prefix:tm-table}
+    tm-link-append Prefix Body bnf-boot-size (bnf-boot-table E P Body) -> type.
+%mode bnf-bootstrap-cursor +Empty +Positive +Body -Prefix -Cursor.
+
+-cursor : bnf-bootstrap-cursor E P Body _
+            (tm-link-append/row (tm-link-append/row (tm-link-append/row
+            (tm-link-append/row (tm-link-append/row (tm-link-append/row
+            (tm-link-append/row (tm-link-append/row (tm-link-append/row tm-link-append/nil))))))))).
+
+%worlds () (bnf-bootstrap-cursor _ _ _ _ _).
+%total {} (bnf-bootstrap-cursor _ _ _ _ _).
+
+
+bnf-cert-stage : tm-table -> nat -> type.
+
+bnf-cert-stage/at :
+    pt-boot-suffix mt-tapes/nil Empty Positive
+ -> pt-boot-stream Empty E -> pt-boot-stream Positive P
+ -> bnf-framed-writers Round East tm-table/nil
+ -> nat-add Offset (bnf-frame-end East) ToEmpty -> nat-add Offset pt-init-n19 ToPos
+ -> bnf-branch-streams E P bnf-boot-size PosAddr ToEmpty ToPos Offset Relocated Body
+ -> tm-link-append Prefix Body bnf-boot-size (bnf-boot-table bnf-boot-size PosAddr Body)
+ -> tm-link Boot Round Offset (bnf-boot-table bnf-boot-size PosAddr Body)
+ -> bnf-cert-stage (bnf-boot-table bnf-boot-size PosAddr Body) ToEmpty.
+
+
+%% Compile the complete certificate stage once. Its raw entry is
+%% state zero and its exit is the continuation beyond all local rows.
+bnf-cert-stage-build : {T:tm-table} {Exit:nat} bnf-cert-stage T Exit -> type.
+%mode bnf-cert-stage-build -Table -Exit -Program.
+
+-build : bnf-cert-stage-build (bnf-boot-table bnf-boot-size PosAddr Body) Exit
+          (bnf-cert-stage/at Suffix E P Round TE TP Writers First (tm-link/offset Append Relocate))
+        <- pt-boot-suffix-build nat/z _ _ Empty Positive Suffix
+        <- pt-boot-stream-build Empty ECode E
+        <- pt-boot-stream-build Positive PCode P
+        <- bnf-branch-layout-build ECode PCode bnf-boot-size PosAddr Offset Layout
+        <- bnf-framed-writers-build tm-table/nil RoundTable East Round
+        <- nat-add-witness Offset (bnf-frame-end East) Exit TE
+        <- nat-add-witness Offset pt-init-n19 ToPos TP
+        <- tm-link-relocate-build Offset RoundTable Relocated Relocate
+        <- bnf-branch-place Layout Exit ToPos Relocated Body Writers
+        <- bnf-bootstrap-cursor bnf-boot-size PosAddr Body _ First
+        <- bnf-branch-streams-next Writers First _ Append.
+
+%worlds () (bnf-cert-stage-build _ _ _).
+%total {} (bnf-cert-stage-build _ _ _).
+
+
+%% The explicitly delimited literal tape determines the raw buffer
+%% and the exact marked segment used by the multitape compiler.
+bnf-padded-marked :
+    pt-boot-suffix Work Empty Positive -> red-word-stack W Raw
+ -> pt-raw-stack W (tm-stack/cons tm-symbol/blank tm-stack/nil) Raw
+ -> {Chosen:gat-stack mg-size} pt-boot-choice W Empty Positive Chosen
+ -> {Wanted:gat-stack mg-size} pt-marked-progress W Chosen Wanted
+ -> {Tape:tm-tape} red-tape-word W Tape
+ -> {Marked:mw-word} mw-segments (mt-tapes/cons Tape Work) mg-terminal Marked
+ -> mg-word Marked Wanted -> type.
+%mode bnf-padded-marked +Suffix +Literal -Raw -Chosen -Choice -Wanted -Progress
+                        -Tape -LiteralTape -MarkedWord -Marked -Encoding.
+
+-empty : bnf-padded-marked Suffix red-word-stack/nil Raw Chosen Choice Wanted Progress
+           (tm-tape/at tm-stack/nil tm-symbol/blank tm-stack/nil) (red-tape-word/at red-word-stack/nil)
+           Marked Segments Encoding
+          <- pt-boot-marked Suffix tm-symbol/blank tm-stack/nil re-word/nil red-word-stack/nil
+               Raw Chosen Choice Wanted Progress Marked Segments Encoding.
+
+-bits : bnf-padded-marked Suffix (red-word-stack/cons (Rest:red-word-stack W R) (Bit:red-symbol H X))
+          Raw Chosen Choice Wanted Progress
+          (tm-tape/at tm-stack/nil X R) (red-tape-word/at (red-word-stack/cons Rest Bit))
+          Marked Segments Encoding
+        <- pt-boot-marked Suffix X R (re-word/cons H W) (red-word-stack/cons Rest Bit)
+             Raw Chosen Choice Wanted Progress Marked Segments Encoding.
+
+%worlds () (bnf-padded-marked _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (bnf-padded-marked _ D _ _ _ _ _ _ _ _ _ _).
+
+
+%% The bootstrap branch taken on the raw stack agrees with the
+%% static writer and loop entry for its logical literal word.
+bnf-cert-select :
+    bnf-branch-streams E P First Second ToEmpty ToPos Offset Tail Body
+ -> tm-link-append Prefix Body First T
+ -> pt-boot-stream Empty E -> pt-boot-stream Positive P
+ -> nat-add Offset Finish ToEmpty -> nat-add Offset pt-init-n19 ToPos
+ -> bsp-word W Bits -> bnf-boot-route Bits First Second Dest
+ -> pt-boot-choice W Empty Positive Chosen
+ -> {F:tm-stack -> tm-stack} {Width:nat} pt-tape-context F Width
+ -> {Code:pt-relative-code Chosen F}
+    {Stream:tm-stack} pt-symbol-stream Code tm-stack/nil Stream
+ -> {Entry:nat} pt-loop-entry W Finish Entry
+ -> {Target:nat} nat-add Offset Entry Target
+ -> {Next:nat} {LocalTail:tm-table} {LocalBody:tm-table}
+    pt-stream-module Stream Dest Target Next LocalTail LocalBody
+ -> {Before:tm-table} tm-link-append Before LocalBody Dest T -> type.
+%mode bnf-cert-select +Writers +Placement +Empty +Positive +EmptyAddr +PositiveAddr
+                       +Bits +Branch +Choice -Context -Width -Binary -Code -Stream -StreamCode
+                       -Entry -LoopEntry -Target -TargetAddr -Next -Tail -Body -Module -Prefix -Cursor.
+
+-empty : bnf-cert-select (bnf-branch-streams/at E P) Cursor (pt-boot-stream/at Binary Code Stream) _
+           (A:nat-add Offset Finish ToEmpty) _ bsp-word/nil bnf-boot-route/empty pt-boot-choice/empty
+           _ _ Binary Code _ Stream Finish pt-loop-entry/done ToEmpty A _ _ _ E _ Cursor.
+
+-zero : bnf-cert-select (bnf-branch-streams/at E P) Cursor _ (pt-boot-stream/at Binary Code Stream)
+           _ (A:nat-add Offset pt-init-n19 ToPositive) (bsp-word/zero Bits)
+           bnf-boot-route/positive pt-boot-choice/positive
+           _ _ Binary Code _ Stream pt-init-n19 pt-loop-entry/more ToPositive A _ _ _ P Prefix PAddr
+         <- pt-stream-module-next E Cursor Prefix PAddr.
+
+-one : bnf-cert-select (bnf-branch-streams/at E P) Cursor _ (pt-boot-stream/at Binary Code Stream)
+           _ (A:nat-add Offset pt-init-n19 ToPositive) (bsp-word/one Bits)
+           bnf-boot-route/positive pt-boot-choice/positive
+           _ _ Binary Code _ Stream pt-init-n19 pt-loop-entry/more ToPositive A _ _ _ P Prefix PAddr
+        <- pt-stream-module-next E Cursor Prefix PAddr.
+
+%worlds () (bnf-cert-select _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-cert-select _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Align the clock's starting width with the emitted bootstrap size.
+bnf-stage-loop-clock :
+    nat-eq W W0 -> bnf-framed-writers T East Tail
+ -> {F:tm-stack -> tm-stack} pt-tape-context F W0
+ -> pt-relative-code Payload F -> pt-marked-progress Word Payload Wanted
+ -> {K:nat} red-length Word K -> pt-loop-entry Word (bnf-frame-end East) Entry
+ -> {Raw:tm-stack} pt-raw-stack Word (tm-stack/cons tm-symbol/blank Pad) Raw
+ -> cl-certificate N Input -> cl-stack-append Input (tm-stack/cons tm-symbol/blank Raw) Whole
+ -> {L:tm-stack} gat-pad L -> {L':tm-stack} gat-pad L'
+ -> {G:tm-stack -> tm-stack} {FinalWidth:nat} pt-tape-context G FinalWidth -> pt-relative-code Wanted G
+ -> {Erased:tm-stack} bnf-erased K Pad Erased -> {FinalWord:tm-stack}
+    cl-stack-append Input (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Erased)) FinalWord
+ -> {Path:tm-sweep-path T (tm-sweep-at Entry L tm-symbol/blank (F (tm-stack/cons tm-symbol/blank Whole)))
+                           (tm-sweep-at (bnf-frame-end East) L' tm-symbol/blank
+                             (G (tm-stack/cons tm-symbol/blank FinalWord)))}
+    {Moves:nat} bnf-loop-clock W N K Moves -> mc-tm-path-time Path Moves -> type.
+%mode bnf-stage-loop-clock +Equal +Writers +Context +Binary +Payload +Prediction +Length +LengthProof +Entry
+                            +Raw +RawProof +Input +Append +Left +LeftPad -FinalLeft -FinalPad
+                            -FinalContext -FinalWidth -FinalBinary -FinalPayload -Erased -Erasure
+                            -FinalWord -FinalAppend -Path -Moves -Budget -Time.
+
+-loop : bnf-stage-loop-clock nat-eq/refl Writers F (Binary:pt-tape-context F Width) Payload Prediction K Length Entry Raw RawProof
+          Input App L Pad L' Pad' G FinalWidth FinalBinary FinalPayload Erased Erasure FinalWord FinalApp
+          Path Moves Budget Time
+       <- bnf-certificate-loop Writers F Width Binary Payload Prediction K Length Entry Raw RawProof
+            Input App L Pad L' Pad' G FinalWidth FinalBinary FinalPayload Erased Erasure FinalWord FinalApp
+            Path Moves Budget Time.
+
+%worlds () (bnf-stage-loop-clock _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-stage-loop-clock _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+bnf-cert-stage-clock : nat -> nat -> nat -> type.
+
+bnf-cert-stage-clock/at :
+    bnf-bootstrap-clock N K Boot -> mc-stack-size Stream W -> nat-add W red-two Emit
+ -> bnf-loop-clock W N K Loop -> nat-add Boot Emit Setup -> nat-add Setup Loop Moves
+ -> bnf-cert-stage-clock N K Moves.
+
+
+%% The fixed certificate stage starts on the canonical combined tape,
+%% materializes its certificate delimiter, then writes its full marked
+%% certificate. The certificate encoding agrees with the native split
+%% tape, while the original raw input and erased blanks remain available.
+%% The returned path accounts for all bootstrap, writer and loop moves.
+bnf-cert-stage-run :
+    bnf-cert-stage T Exit -> cl-verifier-input nat/z Input Cert Start
+ -> cl-certificate N Input -> cl-certificate K Cert
+ -> {W:re-word} bsp-word W Cert -> {Choice:tm-tape} red-tape-word W Choice
+ -> {Marked:mw-word} mw-segments (mt-tapes/cons Choice mt-tapes/nil) mg-terminal Marked
+ -> {S:gat-stack mg-size} mg-word Marked S
+ -> {F:tm-stack -> tm-stack} {Width:nat} pt-tape-context F Width -> pt-relative-code S F
+ -> {Pad:tm-stack} bnf-erased K tm-stack/nil Pad
+ -> {Buffer:tm-stack} cl-stack-append Input (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Pad)) Buffer
+ -> {L:tm-stack} gat-pad L
+ -> {Path:tm-sweep-path T Start (tm-sweep-at Exit L tm-symbol/blank (F (tm-stack/cons tm-symbol/blank Buffer)))}
+    {Moves:nat} bnf-cert-stage-clock N K Moves -> mc-tm-path-time Path Moves -> type.
+%mode bnf-cert-stage-run +Program +Launch +Input +Cert -Word -Bits -ChoiceTape -Literal -MarkedWord -Marked
+                         -Symbols -Encoding -Context -Width -Binary -Payload -Pad -Erasure -Buffer -Append
+                         -Left -LeftPad -Path -Moves -Clock -Count.
+
+-run : bnf-cert-stage-run
+        (bnf-cert-stage/at Suffix E P Round ToEmpty ToPos Writers First Link) Launch Input Cert
+        W Bits Choice Literal Marked Segments S Encoding F Width Binary Payload Pad Erasure Buffer App L PadL
+        Path Moves (bnf-cert-stage-clock/at BootClock Size EmitSum LoopClock SetupSum ClockSum) Count
+       <- bnf-bootstrap-run bnf-boot-size _ _ Launch Input Cert _ Padding
+            RawBuffer RawApp _ Route _ _ BootClock Boot
+       <- bsp-literal-code Cert Padding W Bits LiteralStack Length
+       <- bnf-padded-marked Suffix LiteralStack RawProof _ Chosen S Progress Choice Literal Marked Segments Encoding
+       <- bnf-cert-select Writers First E P ToEmpty ToPos Bits Route Chosen G W0 Context Code _ Stream
+            Entry EntryProof _ EntryAddress _ _ _ Writer _ Cursor
+       <- pt-stream-module-run Writer Cursor tm-stack/nil gat-pad/nil (tm-stack/cons tm-symbol/blank RawBuffer)
+            Mid PadMid _ Emitted _ _ Size Emit EmitSum EmittedTime
+       <- pt-symbol-stream-matches Code Stream Emitted Equal
+       <- pt-context-path-align Equal EmittedTime _ WriterTime
+       <- pt-boot-width Code Stream Context Size WidthEq
+       <- bnf-stage-loop-clock WidthEq Round G Context Code Progress _ Length EntryProof _
+            RawProof Input RawApp Mid PadMid L PadL F Width Binary Payload Pad Erasure Buffer App _
+            _ LoopClock LoopTime
+       <- bnf-path-suffix Link EntryAddress LoopTime _ ExitAddress _ LiftedLoop
+       <- nat-add-unique ExitAddress ToEmpty ExitEq
+       <- bnf-resume-align ExitEq LiftedLoop _ FinalLoop
+       <- pt-path-join Boot WriterTime _ SetupSum _ Setup
+       <- pt-path-join Setup FinalLoop Moves ClockSum Path Count.
+
+%worlds () (bnf-cert-stage-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-cert-stage-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

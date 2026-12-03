@@ -130,3 +130,11 @@ prefix to inspect the raw input's first cell. It restores that
 prefix and selects the corresponding input writer, preserving all
 bits. A prefix of width `W` costs exactly `2W+6` moves.
 [binary-nondeterministic-single-input-handoff.elf](../computability/binary-nondeterministic-single-input-handoff.elf)
+
+The complete certificate stage has a fixed table and runs directly
+from the canonical combined tape. Its exact output context holds the
+same marked certificate segment as the multitape compiler's split
+launch, followed by the unchanged raw input and erased certificate
+buffer. The clock includes its bootstrap, stream writer and framed
+loop.
+[binary-nondeterministic-single-cert-stage.elf](../computability/binary-nondeterministic-single-cert-stage.elf)
