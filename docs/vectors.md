@@ -561,3 +561,12 @@ proved injective and surjective, yielding
 `Σ_{k=0}^n binom(n,k) D(n−k) = n!` as an equality of naturals.
 The executable examples check the empty domain and the sum of six on
 three labels.
+
+### Permutations consisting of one cycle
+
+`math/vector-one-cycle-orders.elf` represents a single cycle by a
+traversal beginning at the greatest label, visiting each lower label
+exactly once, and closing at its start. Any ordering of the lower
+labels gives a certified concrete index permutation with that cycle.
+The checked traversal also yields a disjoint cycle decomposition
+with exactly one component.
