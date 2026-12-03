@@ -129,3 +129,27 @@ polymorphically while constraining the captured `x` to
 Bool. They also reject `let f = x in f f` when `x`
 has a monomorphic type. This theorem covers one open let
 with let-free subexpressions and its staged declarative rule.
+
+## Syntactic scheme subsumption
+
+Load `pl/ml-w-morphism.elf` and
+`pl/ml-w-morphism-compose.elf` after the generalization and
+ambient substitution files, before `pl/ml-w-widen.elf`.
+A subsumption witness supplies a body for each quantified
+position of the more general scheme and leaves its free
+positions intact. The generalization theorem constructs these
+replacements explicitly from the generalized images of the
+substitution. Every syntactic subsumption gives semantic
+instance inclusion. Subsumption is reflexive, transitive, and
+preserved after substituting the ambient variables of both
+schemes. The captured-let principality proof uses these
+witnesses to transport body typings.
+
+`pl/ml-w-morphism-support.elf` uses `pl/ml-let.elf` and
+proves that scheme specialization retains all free-variable
+positions of the general scheme. It also proves that
+generalizing over a smaller environment support gives a more
+general scheme. Load `pl/ml-w-widen-compose.elf` after this
+file, the widening files, and `pl/ml-w-capture-support.elf`.
+It lifts composition, stability under substitution, and the
+support inclusion theorem to whole environments.
