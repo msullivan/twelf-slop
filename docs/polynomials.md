@@ -233,3 +233,15 @@ checks that `x²` reduces to `x` modulo the product of the factors for nodes
 one map to the all-zero and all-one vectors. The unit representative pads
 the constant polynomial one to the required width. The zero-node case uses
 the empty vector and the empty polynomial for both constants.
+
+## Bounds on finite sets of roots of unity
+
+`templates/field-exponent-root-bound.gelf` proves that a finite vector of
+pairwise apart field elements with a common positive exponent `e` has at
+most `e` entries. The exponent certificate gives a power equal to one at
+each entry. The proof constructs the monic degree-`e` polynomial
+`x^e − 1`, turns the powers into root certificates, and invokes the
+distinct-root bound. No group closure is needed for this lemma.
+It applies in particular to an enumeration of a finite multiplicative
+subgroup with a certified common exponent. The executable F2 query attains the
+bound for exponent one.
