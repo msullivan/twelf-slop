@@ -53,9 +53,18 @@ the arithmetic prerequisites in `math/euclid.elf` and
 5. [Bit serialization](../logic/sat-tableau-bits.elf)
 6. [Exact output lengths and polynomial bound](../logic/sat-tableau-bit-bound.elf)
 7. [End-to-end size theorem and one-bit examples](../logic/sat-tableau-bounded.elf)
+8. [Self-delimiting serialization and SAT equivalence](../logic/sat-tableau-decode.elf)
 
 The examples check that the one-bit flip system admits an accepting
 one-step run and that its zero-step formula rejects both assignments.
+
+For a standalone bitstring, the header writes the declared arity in
+unary with a zero terminator. `tab-pack-bounded` checks the total bound
+`M + 2 + W * (M + 2)` including the header. The body grammar determines
+both the CNF and the unconsumed suffix uniquely for a fixed arity.
+`tab-to-packed-sat` and `tab-from-packed-sat` translate witnesses in both
+directions between a bounded accepting run and membership of the emitted
+bitstring in the language of packed satisfiable CNFs.
 
 The remaining Cook–Levin work includes compiling native machine
 instructions to row predicates, bounding the compiler's machine
