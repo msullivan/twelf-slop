@@ -24,3 +24,21 @@ dependency supplies arithmetic monotonicity and transitivity.
 The compiler's complete running-time bound requires quantitative
 bounds on the lengths of its native scan, edit, insertion, and
 rewind paths in terms of the current footprint.
+
+## Execution counts
+
+[The time judgments](../computability/multitape-cost-time.elf) count a
+moving path by its number of transitions, and a halting run by those
+transitions and the final stop. Joining a moving prefix to a halting
+suffix adds their exact counts.
+
+`mc-ternary-time-lower` proves that a halting run for a compiled
+ternary machine takes at least as many ticks as the corresponding
+source execution, counting the final stop on both sides. The proof
+follows the compiled path for each source move and uses the explicit
+initial transition in each simulation fragment. Native halting time
+uniqueness transfers the bound to any halting derivation from the
+compiled initial configuration.
+
+Load the time signature after the footprint signature and
+`multitape-to-turing.elf`.
