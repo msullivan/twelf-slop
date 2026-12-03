@@ -217,3 +217,6 @@ candidate with negative Euler sign. The certificate excludes any
 positive canonical square root. A query computes two modulo three.
 
 Load this file after `math/prime-euler-converse.elf`.
+
+The nonsquare supplies the polynomial parameter for the checked
+[quadratic finite field extension](quadratic-field.md).

@@ -1,0 +1,63 @@
+# Quadratic finite field extensions
+
+For every prime `P > 2`, the construction chooses a positive
+canonical nonsquare `D` and represents a field element by a pair
+`(A,B)` of canonical residues. The pair denotes `A+B T` with
+`T²=D`. The modulus and radicand are explicit inputs to the
+arithmetic. A field parameter records primality and the nonsquare
+certificate. The arithmetic itself defines a ring for any positive
+modulus and any given radicand.
+
+[Canonical pair arithmetic](../math/quadratic-field.elf) computes
+sums coordinatewise. The product of `(A,B)` and `(C,E)` has
+coordinates `AC+D BE` and `AE+BC`, each reduced modulo `P`.
+Both operations produce bounded coordinates and have unique results.
+[The ring laws](../math/quadratic-field-laws.elf) check associativity,
+commutativity, distributivity, both identities, and existence of
+additive inverses. These proofs interpret [natural semiring
+expressions modulo the base modulus](../math/residue-expressions.elf)
+and reuse [exact coordinate equations](../math/quadratic-field-equations.elf).
+
+[The norm proof](../math/quadratic-field-norm.elf) shows that
+`A²-D B²) is nonzero whenever the canonical pair is nonzero and
+`D` is a nonsquare in the prime field. If `B` is zero, a vanishing
+norm would make the positive square `A²` vanish. If `B` is
+positive, a vanishing norm would make `(A/B)²=D`. The
+[inverse algorithm](../math/quadratic-field-inverse.elf) scales the
+conjugate `(A,-B)` by the inverse norm. It verifies the product
+with the original pair is one and proves uniqueness of canonical
+multiplicative inverses. Its modular expression identities are in
+[the inverse equations](../math/quadratic-field-inverse-equations.elf).
+
+[The base-field embedding](../math/quadratic-field-embedding.elf)
+sends `A` to `(A,0)`, preserves addition and multiplication, and
+is injective. The extension's zero and one are distinct. The
+generator `(0,1)` squares to `(D,0)`. A query constructs the
+extension with `P=3` and `D=2` and computes the inverse of the
+generator as twice the generator.
+
+The nonsquare construction applies to odd prime moduli. In
+characteristic two, both elements of the prime field are squares,
+so a degree-two extension uses a different polynomial, such as
+`T²+T+1`. The proofs here cover `T²-D` over odd prime fields.
+
+Load `math/residue-expressions.elf` after
+`math/binomial-eval-sound.elf` and `math/prime-residue.elf`. After
+that file and `math/prime-nonsquare.elf`, load
+`quadratic-field.elf`, `quadratic-field-equations.elf`,
+`quadratic-field-laws.elf`, `quadratic-field-inverse-equations.elf`,
+`quadratic-field-norm.elf`, `quadratic-field-inverse.elf`, and
+`quadratic-field-embedding.elf` from `math/` in that order.
+
+## Cardinality
+
+[Ranking and unranking](../math/quadratic-field-cardinality.elf)
+give a constructive bijection between the bounded coordinate pairs
+and the interval of naturals below `P²`. Ranking sends `(A,B)`
+to `P*A+B`, while quotient and remainder recover the coordinates.
+The two totality theorems build witnesses of the same relation,
+and the two uniqueness theorems determine either side from the
+other. Thus the field constructed for an odd prime `P` has exactly
+`P²` elements. A query ranks `(2,1)` at modulus three as seven and
+then recovers the original pair. Load this signature after
+`math/quadratic-field.elf` and `math/prime-euler-injective.elf`.
