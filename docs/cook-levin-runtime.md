@@ -242,3 +242,11 @@ width when connecting the emitter to the declarative reduction.
 wrapper, and `cl-nr-run-fixed` uses it in the final polynomial.
 This interface lets the same width and stage polynomials apply
 across every input to a fixed controller.
+
+`cl-ro-host-place` selects lane zero as the packed source and lane
+thirteen as the raw output destination in the fixed 15-bank emitter.
+`cl-ro-host-plan-build` extends that selection to any number of
+protected trailing banks. `cl-ro-host-place-extended` connects the
+extended placement directly to the actual final emitter store.
+Load [the emitter-host projection](../computability/cook-levin-readout-host.elf)
+after the readout projection and initial/header host signatures.
