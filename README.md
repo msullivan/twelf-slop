@@ -72,6 +72,7 @@ with additional internal type checks enabled.
 - [Typed call-by-value CPS translation](docs/stlc-cps.md)
 - [Finite-type substitutions and unification](docs/unification.md)
 - [Principal monomorphic type inference](docs/ml-inference.md)
+- [Principal inference under rank-one schemes](docs/ml-w.md)
 - [System F type synthesis and operational erasure](docs/typecheck.md)
 - [System Fω kinding, conversion, and term safety](docs/fomega.md)
 
@@ -101,6 +102,7 @@ with additional internal type checks enabled.
 - [DFA equivalence and shortest counterexamples](docs/automata-equivalence.md)
 - [Certified DFA minimization](docs/automata-min.md)
 - [Canonical shortlex tables for minimal DFAs](docs/automata-canonical.md)
+- [Verified DFA partition refinement](docs/automata-refinement.md)
 - [Certified context-free parsing](docs/cfg.md)
 - [Certified bottom-up CYK charts](docs/cfg-chart.md)
 - [Eliminating unit productions before CYK](docs/cfg-unit-normal.md)
@@ -122,7 +124,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Turing complexity | Exact tape routine costs and a fixed-arity quadratic upper bound for native simulation | Cost the input encoding and prove a machine-model invariance theorem for polynomial time |
 | Finite combinatorics | Pigeonhole collisions, right inverses, and injectivity–surjectivity equivalence at equal sizes | Count permutations by a checked rank bijection |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
-| Automata | DFA equivalence with shortest distinguishing words, a minimal-state compiler, and canonical shortlex tables | Verify practical partition refinement |
+| Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, and verified partition refinement | Prove the constructive pumping lemma and a nonregularity example |
 | Linear logic | MALL proof search modulo exchange with proof or refutation | A bound on the complete search, including its branch enumeration |
 | SAT | Proof-producing DPLL, shared resolution certificates, and 2-SAT via strongly connected components | Verify a numeric proof format with a checker that reconstructs local inference evidence |
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, and the Edmonds–Karp solver count bound | Verify reduction of bipartite matching to unit-capacity flow |
