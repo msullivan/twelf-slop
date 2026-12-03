@@ -1,0 +1,28 @@
+# Transposing rectangular list matrices
+
+`templates/list-transpose.gelf` represents a rectangular matrix by
+a list of rows and a shape witness that records the row count and
+common row length. Transposition starts with empty output columns
+and prepends each input row across those columns. For an input with
+`R` rows of length `C`, the checked result has `C` rows of length
+`R`. The width of an empty list of rows is supplied by its shape
+witness. Thus a zero-by-`C` matrix transposes to `C` empty rows.
+
+`templates/list-transpose-laws.gelf` checks that each transpose
+derivation has both rectangular shape witnesses. It also checks that
+every transpose can be reversed and that any two transposes of the
+same shaped source give equal output. Together these prove that
+transposing twice gives the original matrix. Neither the construction
+nor the proofs need element equality.
+
+`templates/list-transpose-lookup.gelf` expresses a cell as a row
+lookup followed by a lookup within that row. A successful source
+lookup at zero-based row `I` and column `J` gives the same value at
+row `J` and column `I` after transposition, and every transposed
+lookup has the corresponding source lookup. For a shape of
+`R` by `C`, the lookup theorems also characterize the valid
+coordinates by `I < R` and `J < C`.
+
+The generated `build/list-transpose.elf` checks a two-by-three bit
+matrix, its shifted cell lookup and exact round trip. It also checks
+the round trip between a zero-by-three matrix and three empty rows.

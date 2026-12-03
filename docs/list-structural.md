@@ -33,3 +33,6 @@ placement, length, append laws, and indexed origins of output elements.
 
 [Fixed-width chunking](list-chunks.md) gives exact flattening and
 length witnesses and relates source indices to block-local indices.
+
+[Rectangular list transpose](list-transpose.md) swaps matrix dimensions
+and cell coordinates and checks that applying it twice returns the source.
