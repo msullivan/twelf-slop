@@ -271,3 +271,10 @@ theorems are total and unique on their respective domains. They
 identify the primitive bounded residues with the finite ordinals
 below `φ(φ(m))` whenever such a base is available. The checked
 example ranks the unique primitive residue modulo four.
+
+`math/cyclic-unit-double.elf` lifts a bounded generator modulo an
+odd cyclic modulus `m` by imposing residue one modulo two.
+The order of the CRT lift is the LCM of one and the original order,
+and the totient of `2m` is the totient of `m`. This supplies a
+bounded primitive root for every doubled odd prime power. The
+checked example constructs five modulo six.
