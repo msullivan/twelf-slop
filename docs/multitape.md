@@ -61,4 +61,17 @@ Load `partial-recursive.elf`, `generic-alphabet-tm.elf`, and
 `generic-alphabet-tm-determinism.elf` before
 `multitape-marked-native-scan.elf`, and load the insertion macro
 after the reader. The complete word simulator still needs
-finite-table dispatch and composition of native segment edits.
+finite-table dispatch and composition of the segment macros.
+
+[The native segment edit compiler](../computability/multitape-marked-native-edit.elf)
+selects a finite table for each write and head motion. The tables
+carry out stay, left, and right within a segment. At either edge
+they use insertion to introduce a marked blank. `mg-edit-run`
+realizes each word edit with an unchanged following tail and
+stops just after the segment separator. Its endpoint records the
+entire updated segment in the left tape stack. `mg-edit-reflect`
+checks that endpoint for every halting execution on the same input.
+The right-edge query writes zero and moves into an implicit blank.
+
+Load `multitape-marked-native-edit-code.elf` and
+`multitape-marked-native-edit.elf` after the insertion macro.
