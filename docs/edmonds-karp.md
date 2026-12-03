@@ -141,3 +141,11 @@ residual graph. Freshness of the selected step's target preserves the
 initial availability before the step. Freshness of subsequent targets
 preserves its saturation after it.
 [Critical-position certificate](../math/edmonds-karp-certificate.elf)
+
+Load `edmonds-karp-reuse.elf` after the critical-position certificate.
+The closed-world total `ek-bottleneck-restores` takes an augmentation,
+an oriented position absent before the augmentation, and the same
+position live afterward. It returns a shortest-prefix witness in
+the starting residual graph for the opposite direction. The proof
+locates the concrete position-restoring step inside the replay.
+[Shortest-prefix witness for a restoration](../math/edmonds-karp-reuse.elf)
