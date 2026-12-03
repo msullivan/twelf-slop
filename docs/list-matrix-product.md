@@ -125,3 +125,28 @@ distributivity, and absorption. These laws also hold at size
 zero. The square semiring laws use the original scalar semiring
 assumptions, including associativity of scalar multiplication.
 Scalar commutativity for the transpose law is a separate input.
+
+## Block products
+
+`templates/list-matrix-block.gelf` splits a dot product at a
+shared append boundary. The theorem says the joined dot product
+is the sum of the two corresponding dot products. It uses
+associativity of scalar addition and preserves the order of
+scalar multiplications.
+
+If `A` and `B` have widths `K` and `L`, and `C` and `D`
+have heights `K` and `L`, then multiplying the horizontal
+join `[A B]` by the vertical join `[C; D]` gives `AC + BD`.
+The shared input dimension is `K + L` and the result has the
+common outer height and width. The exact-equality theorem also
+ties the result to a separately computed sum.
+
+`templates/list-matrix-product-joins.gelf` handles joins on
+outer dimensions. A vertical join of left factors yields a
+vertical join of the two products, with the sum of their
+heights and their common width. A horizontal join of right
+factors yields a horizontal join of the two products, with their
+common height and summed widths. These laws can be applied
+together to compute each quadrant of a product of two block
+matrices. The Boolean queries exercise an unequal inner split
+and both outer joins.
