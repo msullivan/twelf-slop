@@ -87,3 +87,10 @@ positive stopping rows, and recursively reconstructs a moving
 action's source successor using a strictly shorter literal-word
 budget.
 [Whole-path reflection](../computability/finite-branch-tm-masked-back.elf)
+
+The literal block grammar gives a local roundtrip at fixed width.
+An occurrence and a suffix determine one word, and two blocks
+for the same word recover the same occurrence and suffix. The
+private delay pair count is determined by the occurrence's position
+and the global width.
+[Local literal block uniqueness](../computability/finite-branch-tm-masked-word.elf)
