@@ -48,5 +48,5 @@ conversion between DFA states and the bounded indices of finite maps.
 
 Twelf checks the universal statements with `%total` in the empty LF
 context. The executable query factors `10` as the empty prefix,
-loop `1), and suffix `0` in the one-state accepting DFA, then checks
+loop `1`, and suffix `0` in the one-state accepting DFA, then checks
 acceptance of `0` and `110` after pumping zero and two copies.
