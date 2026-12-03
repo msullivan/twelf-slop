@@ -99,3 +99,55 @@ The example signature checks the exact six-node numeric encoding of
 the shared proof above, several distinct rejection cases, and the
 ordered residues obtained by choosing different occurrences of a
 repeated literal.
+
+## Bit string format
+
+The input CNF and variable arity are supplied separately. A packet is
+one finite `tab-bits` word. It starts with the node count and the
+output reference, both encoded as unary numbers `1^n0`. The body
+contains exactly that many nodes in newest-first order. The checker
+reconstructs the numeric script before checking any premise references,
+which retain their original meaning as distances into the earlier
+construction prefix.
+
+| Tag | Payload |
+| --- | --- |
+| `0` | Axiom position |
+| `10` | Premise reference, claimed clause |
+| `11` | Left and right premise references, left and right literal positions, claimed clause |
+
+Numbers in the payload use the same unary format. Clauses use the
+existing tableau clause format. A list uses `0` for empty and `1`
+before each literal. A literal starts with its sign, `0` for positive
+or `1` for negative, followed by its unary variable number. The packed
+CNF clause reader checks the declared arity. The signed literal must
+refer to a variable in that arity.
+
+`sat-wire-frame-read` decides exact framing and checks for a
+malformed header, truncated node, malformed clause, or trailing bits.
+The decoder has unique output, and `sat-wire-frame-roundtrip` checks
+that decoding any encoded numeric script recovers exactly that script
+and its chosen output. `sat-wire-check` then runs the numeric
+certificate checker. It distinguishes malformed packets from correctly
+framed but invalid refutations. Acceptance reconstructs an ordinary
+resolution tree and excludes every model of the input CNF.
+`sat-wire-pack-check` packs a resolution tree, emits its wire packet,
+runs the complete checker, and retains the result.
+
+Load the following from `logic/` after the numeric signatures and
+the packed CNF verifier signatures through
+`sat-packed-verifier-evidence.elf`. The example file also uses the
+earlier shared resolution examples.
+
+1. `sat-resolution-bit-fields.elf`
+2. `sat-resolution-bit-clause.elf`
+3. `sat-resolution-bit-node.elf`
+4. `sat-resolution-bit-script.elf`
+5. `sat-resolution-bit-frame.elf`
+6. `sat-resolution-bit-check.elf`
+7. `sat-resolution-bit-examples.elf`
+
+The concrete packet `111001110000001000` certifies the formula
+consisting of the two clauses `p` and `¬p`. The examples also check
+the packed three-clause shared proof, the rejection of malformed
+strings, and a well-formed packet with an invalid axiom reference.
