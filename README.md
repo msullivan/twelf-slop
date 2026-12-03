@@ -176,7 +176,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | --- | --- | --- |
 | Turing complexity | Fixed-positive-arity polynomial simulation from literal binary input through final readout | Extend the raw-input result to certificate verifiers |
 | Finite combinatorics | Pigeonhole collisions, right inverses, and injectivity–surjectivity equivalence at equal sizes | Count permutations by a checked rank bijection |
-| Generic lists | Append, element-wise map, length, indexing, split, reverse, membership, permutation, folds, filtering, zip, unzip, subsequences, map laws, stable sorting, and exact natural-list conversions to sets and bags, and certified stable partition | Verify more filter and fold compositions |
+| Generic lists | Append, element-wise map, length, indexing, split, reverse, membership, permutation, folds, filtering, zip, unzip, subsequences, map laws, stable sorting, and exact natural-list conversions to sets and bags, certified stable partition, and generic stable first-occurrence deduplication | Verify more filter and fold compositions |
 | Indexed vectors | Append, indexed lookup and update, split round trips, reverse involution, lookup laws for concatenation and reverse, indexed map, exact zip and unzip, and length-preserving list conversions | Relate list and vector filtering |
 | Finite sets and bags | Pointwise operations, canonical normalization, extensional decisions, cardinality, inclusion–exclusion, exact list conversions, and stable deduplication | Verify further collection complexity bounds |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
