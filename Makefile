@@ -33,7 +33,7 @@ build/algebra.elf: \
 
 build/rational-field.elf: templates/setoid-field.gelf
 
-build/sorting.elf: templates/list.gelf templates/stable-sort.gelf templates/sort-stability.gelf
+build/sorting.elf: templates/list.gelf templates/stable-sort.gelf templates/sort-stability.gelf templates/sort-cost.gelf
 
 build/polynomials.elf build/polynomials-rational.elf: \
     templates/polynomial.gelf templates/polynomial-gcd.gelf templates/polynomial-symbolic.gelf \
