@@ -15,7 +15,9 @@ of the resulting proof in the concrete signature.
   and the left identity law.
 - [Group cancellation](../templates/group.gelf) supplies the monoid lemma
   with the left inverse of an arbitrary element. It produces equality
-  of the right operands when the left factors and results agree.
+  of the right operands when the left factors and results agree. It
+  also proves that a left inverse and a right inverse of the same
+  element are equal, using associativity and both identity laws.
 - [Ring annihilation](../templates/ring.gelf) proves that multiplying by
   zero on either side yields zero. Distributivity expresses each such
   product as its own sum with itself, so additive cancellation gives
@@ -27,7 +29,7 @@ of the resulting proof in the concrete signature.
 
 The templates expose the law fragments used by those consequences. They
 place no obligations for unused laws on a Gelf caller. For example, the
-group cancellation template uses a left inverse and the monoid lemma,
+group cancellation theorem uses a left inverse and the monoid lemma,
 while the ring template uses additive cancellation, a right additive
 identity, and both distributivity laws.
 
