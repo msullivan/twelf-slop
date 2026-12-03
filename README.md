@@ -107,6 +107,7 @@ with additional internal type checks enabled.
 - [Shared resolution certificates](docs/resolution-dag.md)
 - [Packed CNF to 3-CNF normalization](docs/sat-three-cnf.md)
 - [Certified Horn and dual-Horn SAT solving](docs/horn-sat.md)
+- [Signed XOR-SAT via binary Gaussian elimination](docs/xor-sat.md)
 - [SAT to clique with exact graph size](docs/sat-clique.md)
 - [Clique, independent set, and vertex cover](docs/clique-vertex-cover.md)
 - [Vertex cover to Boolean set cover](docs/vertex-set-cover.md)
@@ -212,7 +213,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, an exponential DFA state lower bound, the Myhill–Nerode correspondence, closure under erasing homomorphisms, fixed-word quotients, Boolean DFA products, emptiness, and regular left, right, and two-sided quotients | Verify additional closure and decision results |
 | Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, Burnside’s lemma for finite actions, Cauchy’s theorem, and exact binary necklace counts | Extend cyclic coloring counts to arbitrary finite alphabets |
 | Linear logic | MALL proof search modulo exchange with an eager-tree bound on sequent visits and candidate enumeration, and cut elimination for associative Lambek L* | Extend ordered proof search to Lambek L* |
-| SAT | Proof-producing DPLL, shared resolution with numeric and bit-string checking and pack–check round trips, 2-SAT via strongly connected components, and least-model Horn and greatest-model dual-Horn solving | Verify a native machine for checking packed resolution proofs |
+| SAT | Proof-producing DPLL, shared resolution with numeric and bit-string checking and pack–check round trips, 2-SAT via strongly connected components, least-model Horn, greatest-model dual-Horn, and signed XOR-SAT via Gaussian elimination | Verify a native machine for checking packed resolution proofs |
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, the Edmonds–Karp solver count bound, matching via unit-capacity flow, König duality, Dilworth and Mirsky dualities, Sperner’s theorem, the LYM inequality, and constructive Erdős–Szekeres with ties, and exact topological orders and certified all-pairs longest paths in finite acyclic graphs | Verify further finite graph algorithms |
 | Finite counting | Fixed-weight ranking, the binomial expansion, Vandermonde’s identity, and exact multinomial word ranks with the factorial formula | Verify ordered set-partition counts |
 | Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, quadratic extensions over prime fields, and isomorphisms between odd-prime nonsquare presentations, additive trace and multiplicative norm, and Frobenius as conjugation | Verify trace and norm for more general finite extensions |
