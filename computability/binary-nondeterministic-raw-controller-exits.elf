@@ -1,0 +1,335 @@
+%% Designated accepting and rejecting exits of the raw controller
+%% Twelf development contributors
+
+bnfc-sequence-exit : pt-sequence K A B T -> nat -> nat -> type.
+
+bnfc-sequence-exit/at :
+    nat-add red-one Local Inner -> nat-add K Inner End
+ -> bnfc-sequence-exit (Compose:pt-sequence K A B T) Local End.
+
+
+%% Compute the relocated reader exit of a two-phase table.
+bnfc-sequence-exit-build :
+    {Compose:pt-sequence K A B T} {Local:nat} {End:nat} bnfc-sequence-exit Compose Local End -> type.
+%mode bnfc-sequence-exit-build +Compose +LocalExit -End -Address.
+
+-build : bnfc-sequence-exit-build (Compose:pt-sequence K A B T) Local End
+          (bnfc-sequence-exit/at Inner Outer)
+        <- nat-add-witness red-one Local Mid Inner
+        <- nat-add-witness K Mid End Outer.
+
+%worlds () (bnfc-sequence-exit-build _ _ _ _).
+%total {} (bnfc-sequence-exit-build _ _ _ _).
+
+
+%% The reader's checked relocation preserves its local exit and
+%% computes the exact linked final state.
+bnfc-sequence-reader :
+    {Compose:pt-sequence K A B T} nat-add K red-one Entry
+ -> tm-halt-time (Run:tm-halts B (tm-config/at nat/z Input) (tm-config/at Local Output)) Cost
+ -> {Exit:nat} bnfc-sequence-exit Compose Local Exit
+ -> {Lift:tm-halts T (tm-config/at Entry Input) (tm-config/at Exit Output)}
+    tm-halt-time Lift Cost -> type.
+%mode bnfc-sequence-reader +Compose +Entry +Reader -Exit -Address -Run -Time.
+
+-read : bnfc-sequence-reader (pt-sequence/at _ _ Inner Outer) At Time Exit
+          (bnfc-sequence-exit/at Middle End) Lift Count
+         <- pt-timed-right Inner (nat-add/s nat-add/z) Time _ Middle _ Mid
+         <- pt-timed-right Outer At Mid Exit End Lift Count.
+
+%worlds () (bnfc-sequence-reader _ _ _ _ _ _ _).
+%total {} (bnfc-sequence-reader _ _ _ _ _ _ _).
+
+
+%% Compose two actual runs, retaining the precise relocated reader exit
+%% and the ordinary one-tick handoff overhead.
+bnfc-sequence-run :
+    {Compose:pt-sequence K A B T} nat-lt Start K
+ -> tm-halt-time (First:tm-halts A (tm-config/at Start Input) (tm-config/at M Mid)) X
+ -> pt-right-cell Mid
+ -> tm-halt-time (Next:tm-halts B (tm-config/at nat/z Mid) (tm-config/at Local Output)) Y
+ -> {Exit:nat} bnfc-sequence-exit Compose Local Exit
+ -> {Run:tm-halts T (tm-config/at Start Input) (tm-config/at Exit Output)}
+    {Ticks:nat} tm-halt-time Run Ticks -> nat-add X (nat/s Y) Ticks -> type.
+%mode bnfc-sequence-run +Link +StartFits +First +Handoff +Reader -Exit -Address -Run -Time -Count -Sum.
+
+-stop : bnfc-sequence-run Compose Fits (tm-halt-time/stop:tm-halt-time (tm-halts/stop Tick) _)
+          Neighbor Reader Exit Address Run _ Time (nat-add/s nat-add/z)
+         <- pt-sequence-handoff Compose Fits Tick Neighbor _ At _ Handoff
+         <- bnfc-sequence-reader Compose At Reader Exit Address _ Tail
+         <- pt-prepend-handoff Handoff Tail Run Time.
+
+-next : bnfc-sequence-run Compose Fits (tm-halt-time/next Rest:tm-halt-time (tm-halts/next _ Tick) _)
+          Neighbor Reader Exit Address (tm-halts/next Run Moving) (nat/s Ticks)
+          (tm-halt-time/next Time) (nat-add/s Sum)
+         <- pt-sequence-move Compose Fits Tick Moving Dest
+         <- bnfc-sequence-run Compose Dest Rest Neighbor Reader Exit Address Run Ticks Time Sum.
+
+%worlds () (bnfc-sequence-run _ _ _ _ _ _ _ _ _ _ _).
+%total D (bnfc-sequence-run _ _ D _ _ _ _ _ _ _ _).
+
+
+bnfc-phase-exit : pt-three-phase Init Native Entry Readout T -> nat -> nat -> type.
+
+bnfc-phase-exit/at :
+    bnfc-sequence-exit Inner Local Mid -> bnfc-sequence-exit Outer Mid Exit
+ -> bnfc-phase-exit (pt-three-phase/at Wrap Inner WithInner Outer WithOuter) Local Exit.
+
+
+%% Compute the controller's relocated address for a local postlude stop.
+bnfc-phase-exit-build :
+    {Link:pt-three-phase Init Native Entry Readout T}
+    {Local:nat} {Exit:nat} bnfc-phase-exit Link Local Exit -> type.
+%mode bnfc-phase-exit-build +Link +LocalExit -Exit -Address.
+
+-build : bnfc-phase-exit-build (pt-three-phase/at Wrap Inner WithInner Outer WithOuter) Local Exit
+          (bnfc-phase-exit/at AroundInner AroundOuter)
+        <- bnfc-sequence-exit-build Inner Local Mid AroundInner
+        <- bnfc-sequence-exit-build Outer Mid Exit AroundOuter.
+
+%worlds () (bnfc-phase-exit-build _ _ _ _).
+%total {} (bnfc-phase-exit-build _ _ _ _).
+
+
+%% A three-phase execution ends at the postlude exit relocated first
+%% through the simulator link, and then through the initialization link.
+bnfc-phase-addressed-run :
+    {Link:pt-three-phase Init Native Entry Readout T}
+    tm-halt-time (First:tm-halts Init (tm-config/at nat/z Input) (tm-config/at InitExit Tape)) A
+ -> pt-right-cell Tape
+ -> tm-halt-time (Second:tm-halts Native (tm-config/at Entry Tape) (tm-config/at SimExit Mid)) B
+ -> pt-right-cell Mid
+ -> tm-halt-time (Third:tm-halts Readout (tm-config/at nat/z Mid) (tm-config/at Local Out)) C
+ -> {Exit:nat} bnfc-phase-exit Link Local Exit
+ -> {Run:tm-halts T (tm-config/at nat/z Input) (tm-config/at Exit Out)} {Ticks:nat} tm-halt-time Run Ticks -> type.
+%mode bnfc-phase-addressed-run +Link +Initializer +FirstHandoff +Simulator +SecondHandoff +Reader
+                               -Address -ExitProof -Run -Ticks -Time.
+
+-run : bnfc-phase-addressed-run (pt-three-phase/at Entry Inner InnerFits Outer OuterFits)
+         (First:tm-halt-time (Run0:tm-halts Init (tm-config/at nat/z Input) (tm-config/at InitExit Tape)) A)
+         Neighbor Second SecondNeighbor Third Exit (bnfc-phase-exit/at Mid Proof) Run Ticks Time
+       <- pt-lt-widen (nat-lt/z:nat-lt nat/z red-one) InnerFits InnerStart
+       <- pt-lt-widen (nat-lt/z:nat-lt nat/z red-one) OuterFits OuterStart
+       <- pt-entry-wrap-run Entry Neighbor Second _ _ Wrapped
+       <- bnfc-sequence-run Inner InnerStart Wrapped SecondNeighbor Third _ Mid _ _ Joined _
+       <- bnfc-sequence-run Outer OuterStart First Neighbor Joined Exit Proof Run Ticks Time _.
+
+%worlds () (bnfc-phase-addressed-run _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnfc-phase-addressed-run _ _ _ _ _ _ _ _ _ _ _).
+
+
+bnfc-designated : bnfc-program M Q A T Factor -> tm-symbol -> nat -> type.
+
+bnfc-designated/at :
+    bmr-target (nat/s bms-physical-index) Bit Local -> bnfc-phase-exit Link Local Exit
+ -> bnfc-designated (bnfc-program/at Init Sim Rows Link) Bit Exit.
+
+
+%% Compute the fixed rejecting and accepting exit addresses without
+%% reading either literal word or executing the machine.
+bnfc-designated-build :
+    {Program:bnfc-program M Q A T Factor}
+    {Reject:nat} bnfc-designated Program tm-symbol/zero Reject
+ -> {Accept:nat} bnfc-designated Program tm-symbol/one Accept -> type.
+%mode bnfc-designated-build +Program -Reject -RejectProof -Accept -AcceptProof.
+
+-build : bnfc-designated-build (bnfc-program/at Init Sim Rows Link)
+          Reject (bnfc-designated/at bmr-target/zero AtReject)
+          Accept (bnfc-designated/at bmr-target/one AtAccept)
+         <- bnfc-phase-exit-build Link (nat/s (nat/s bms-physical-index)) Reject AtReject
+         <- bnfc-phase-exit-build Link (nat/s (nat/s (nat/s bms-physical-index))) Accept AtAccept.
+
+%worlds () (bnfc-designated-build _ _ _ _ _).
+%total {} (bnfc-designated-build _ _ _ _ _).
+
+
+bnfc-addressed-result : bnfc-program M Q A T Factor -> tm-symbol -> tm-config -> type.
+
+bnfc-addressed-result/at :
+    bnfc-designated Program Bit Exit -> bnfc-addressed-result Program Bit (tm-config/at Exit Output).
+
+
+%% An exact encoded simulator launch has an explicit right neighbor.
+bnfc-encoding-neighbor :
+    mp-ternary-encoding Code C (tm-config/at Entry Tape) -> pt-right-cell Tape -> type.
+%mode bnfc-encoding-neighbor +Encoding -Neighbor.
+
+-neighbor : bnfc-encoding-neighbor
+              (mp-ternary-encoding/at (gat-encode/at _ (gat-tape-code/at _ _ _ (gat-word/cons _))) _)
+              pt-right-cell/at.
+
+%worlds () (bnfc-encoding-neighbor _ _).
+%total {} (bnfc-encoding-neighbor _ _).
+
+
+%% Read the already determined simulator bit and its branch.
+bnfc-observed-bit :
+    {Obs:bms-observation S C Mid} bnfc-observed Obs Bit
+ -> bms-output-bit Mid Bit -> bmr-answer Bit -> type.
+%mode bnfc-observed-bit +Observation +Choice -Bit -Answer.
+
+-zero : bnfc-observed-bit (bms-observation/reject Bit) bnfc-observed/reject Bit bmr-answer/zero.
+
+-one : bnfc-observed-bit (bms-observation/accept Bit _) bnfc-observed/accept Bit bmr-answer/one.
+
+%worlds () (bnfc-observed-bit _ _ _ _).
+%total {} (bnfc-observed-bit _ _ _ _).
+
+
+%% Reindex the designated exit witness to an equal output configuration.
+bnfc-address-align :
+    tm-config-eq A B -> bnfc-addressed-result Program Bit A -> bnfc-addressed-result Program Bit B -> type.
+%mode bnfc-address-align +Same +Result -Aligned.
+
+-align : bnfc-address-align tm-config-eq/refl Result Result.
+
+%worlds () (bnfc-address-align _ _ _).
+%total {} (bnfc-address-align _ _ _).
+
+
+%% A complete execution exits at the fixed branch address associated
+%% with the physical result. This aligns the addressed link proof
+%% with the exact run already carried by the execution witness.
+bnfc-execution-exit :
+    bnfc-execution Program P Input Cert Start Bit End Moves
+ -> bnfc-addressed-result Program Bit End -> type.
+%mode bnfc-execution-exit +Execution -Address.
+
+-exit : bnfc-execution-exit
+          ((bnfc-execution/at InputTape Data Choice InitTape Raw DataBits CertBits DataLiteral CertLiteral
+             Length CertLength Budget Fits InitRun InitBudget InitTime Encoding SimRun SimTime Eval Within
+             (Obs:bms-observation Original (bn-native-conf NativeQ Data Choice) (tm-config/at SimExit Mid))
+             (bnfc-finished/at Obs Observed FinalBit
+               (Actual:tm-halts T (tm-config/at nat/z InputTape) (tm-config/at Q EndTape))
+               (Time:tm-halt-time Actual Moves) A B)):
+           bnfc-execution (bnfc-program/at Init
+             (bms-program/at (Base:bn-native M Accept Original) Observable
+               (Entry:cls-native-entry Code (bn-shift NativeQ) NativeEntry) Scale)
+             (Rows:bmr-rows (nat/s bms-physical-index) nat/z Readout) Link)
+             P Input Cert (tm-config/at nat/z InputTape) Bit (tm-config/at Q EndTape) Moves)
+          Result
+         <- bnfc-encoding-neighbor Encoding First
+         <- bnfc-observed-bit Obs Observed Marker Answer
+         <- bmr-marker-right Marker Second
+         <- bmr-postlude Readout Rows SimExit Mid Marker Answer Local Output ReaderExit Final _ Read
+         <- bnfc-phase-addressed-run Link InitTime First SimTime Second Read _ Address Run _ _
+         <- nat-add-right-zero (nat/s bms-physical-index) LocalAddress
+         <- bmr-exit-address LocalAddress ReaderExit Chosen
+         <- tm-halts-unique Run Actual Equal
+         <- bnfc-address-align Equal (bnfc-addressed-result/at (bnfc-designated/at Chosen Address)) Result.
+
+%worlds () (bnfc-execution-exit _ _).
+%total {} (bnfc-execution-exit _ _).
+
+
+%% A fixed linked table maps a local reader exit to a unique address.
+bnfc-sequence-exit-unique :
+    bnfc-sequence-exit Link Local A -> bnfc-sequence-exit Link Local B -> nat-eq A B -> type.
+%mode bnfc-sequence-exit-unique +First +Second -Equal.
+
+-same : bnfc-sequence-exit-unique (bnfc-sequence-exit/at A B) (bnfc-sequence-exit/at C D) Equal
+         <- nat-add-unique A C Eq
+         <- nat-add-respects-right Eq B D Equal.
+
+%worlds () (bnfc-sequence-exit-unique _ _ _).
+%total {} (bnfc-sequence-exit-unique _ _ _).
+
+
+%% Transport an outer link along equality of its local reader exits.
+bnfc-sequence-local-align :
+    nat-eq A B -> bnfc-sequence-exit Link A Exit -> bnfc-sequence-exit Link B Exit -> type.
+%mode bnfc-sequence-local-align +Equal +Before -After.
+
+-align : bnfc-sequence-local-align nat-eq/refl Address Address.
+
+%worlds () (bnfc-sequence-local-align _ _ _).
+%total {} (bnfc-sequence-local-align _ _ _).
+
+
+%% Relocating a three-phase local exit also yields a unique address.
+bnfc-phase-exit-unique :
+    bnfc-phase-exit Link Local A -> bnfc-phase-exit Link Local B -> nat-eq A B -> type.
+%mode bnfc-phase-exit-unique +First +Second -Equal.
+
+-same : bnfc-phase-exit-unique (bnfc-phase-exit/at A B) (bnfc-phase-exit/at C D) Equal
+         <- bnfc-sequence-exit-unique A C InnerEq
+         <- bnfc-sequence-local-align InnerEq B B'
+         <- bnfc-sequence-exit-unique B' D Equal.
+
+%worlds () (bnfc-phase-exit-unique _ _ _).
+%total {} (bnfc-phase-exit-unique _ _ _).
+
+
+%% For the same compiled program and binary result, the designated
+%% exit address is uniquely determined.
+bnfc-designated-unique :
+    bnfc-designated Program Bit A -> bnfc-designated Program Bit B -> nat-eq A B -> type.
+%mode bnfc-designated-unique +First +Second -Equal.
+
+-zero : bnfc-designated-unique (bnfc-designated/at bmr-target/zero A)
+          (bnfc-designated/at bmr-target/zero B) Equal
+         <- bnfc-phase-exit-unique A B Equal.
+
+-one : bnfc-designated-unique (bnfc-designated/at bmr-target/one A)
+         (bnfc-designated/at bmr-target/one B) Equal
+        <- bnfc-phase-exit-unique A B Equal.
+
+%worlds () (bnfc-designated-unique _ _ _).
+%total {} (bnfc-designated-unique _ _ _).
+
+
+%% Incrementing the local exit increments its relocated address.
+bnfc-sequence-exit-succ :
+    bnfc-sequence-exit Link Local Exit -> bnfc-sequence-exit Link (nat/s Local) (nat/s Exit) -> type.
+%mode bnfc-sequence-exit-succ +Before -After.
+
+-succ : bnfc-sequence-exit-succ (bnfc-sequence-exit/at A B) (bnfc-sequence-exit/at A' B')
+         <- nat-add-right-succ A A'
+         <- nat-add-right-succ B B'.
+
+%worlds () (bnfc-sequence-exit-succ _ _).
+%total {} (bnfc-sequence-exit-succ _ _).
+
+
+%% The accepting stop address is exactly one beyond rejection's,
+%% including all relocation and linker offsets.
+bnfc-designated-succ :
+    bnfc-designated Program tm-symbol/zero R
+ -> bnfc-designated Program tm-symbol/one (nat/s R) -> type.
+%mode bnfc-designated-succ +Rejecting -Accepting.
+
+-succ : bnfc-designated-succ (bnfc-designated/at bmr-target/zero (bnfc-phase-exit/at Inner Outer))
+          (bnfc-designated/at bmr-target/one (bnfc-phase-exit/at Inner' Outer'))
+         <- bnfc-sequence-exit-succ Inner Inner'
+         <- bnfc-sequence-exit-succ Outer Outer'.
+
+%worlds () (bnfc-designated-succ _ _).
+%total {} (bnfc-designated-succ _ _).
+
+
+%% Eliminating the impossible equality between a state and its
+%% own successor rules out a rejecting result at the accepting state.
+bnfc-impossible-address :
+    nat-eq (nat/s Q) Q -> bms-symbol-eq tm-symbol/zero tm-symbol/one -> type.
+%mode bnfc-impossible-address +Impossible -EqualBit.
+%worlds () (bnfc-impossible-address _ _).
+%total {} (bnfc-impossible-address _ _).
+
+
+%% A halt at the designated accepting exit has marker one.
+bnfc-designated-one :
+    bnfc-designated Program tm-symbol/one A -> bnfc-addressed-result Program Bit (tm-config/at A Tape)
+ -> bms-symbol-eq Bit tm-symbol/one -> type.
+%mode bnfc-designated-one +AcceptAddress +ActualAddress -One.
+
+-one : bnfc-designated-one Accept (bnfc-addressed-result/at
+         (bnfc-designated/at bmr-target/one Phase)) bms-symbol-eq/refl.
+
+-zero : bnfc-designated-one Accept (bnfc-addressed-result/at
+          (bnfc-designated/at bmr-target/zero Phase)) One
+         <- bnfc-designated-succ (bnfc-designated/at bmr-target/zero Phase) After
+         <- bnfc-designated-unique After Accept Equal
+         <- bnfc-impossible-address Equal One.
+
+%worlds () (bnfc-designated-one _ _ _).
+%total {} (bnfc-designated-one _ _ _).

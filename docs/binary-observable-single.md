@@ -88,3 +88,9 @@ readout allowance. For each permitted literal certificate, a checked
 native execution returns an evaluation of that polynomial on the
 original input length and a bound on the actual joined ticks.
 [binary-nondeterministic-raw-controller-clock.elf](../computability/binary-nondeterministic-raw-controller-clock.elf)
+
+The assembled controller has fixed designated rejecting and
+accepting state addresses. The relocation proof preserves the
+postlude's two distinct adjacent exits and identifies the actual
+final state with the physical result bit.
+[binary-nondeterministic-raw-controller-exits.elf](../computability/binary-nondeterministic-raw-controller-exits.elf)
