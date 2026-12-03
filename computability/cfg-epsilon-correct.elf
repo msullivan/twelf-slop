@@ -1,0 +1,136 @@
+%% Relating source epsilon parses to nonempty unit-grammar parses
+%% Twelf development contributors
+
+
+cfg-eps-yield : type.
+
+cfg-eps-yield/empty    : cfg-eps-yield.
+cfg-eps-yield/nonempty : cfg-word -> cfg-eps-yield.
+
+
+cfg-eps-join : cfg-eps-yield -> cfg-eps-yield -> cfg-eps-yield -> type.
+
+cfg-eps-join/empty : cfg-eps-join cfg-eps-yield/empty cfg-eps-yield/empty cfg-eps-yield/empty.
+
+cfg-eps-join/left-empty :
+    cfg-eps-join cfg-eps-yield/empty (cfg-eps-yield/nonempty W) (cfg-eps-yield/nonempty W).
+
+cfg-eps-join/right-empty :
+    cfg-eps-join (cfg-eps-yield/nonempty W) cfg-eps-yield/empty (cfg-eps-yield/nonempty W).
+
+cfg-eps-join/both : cfg-split L R W
+                     -> cfg-eps-join (cfg-eps-yield/nonempty L) (cfg-eps-yield/nonempty R) (cfg-eps-yield/nonempty W).
+
+
+cfg-eps-derive : cfg-grammar N N -> cfg-unit-indices K N -> dfa-index N -> cfg-eps-yield -> type.
+
+cfg-eps-derive/empty : cfg-unit-position Seeds K I -> cfg-eps-derive G Seeds I cfg-eps-yield/empty.
+
+cfg-eps-derive/terminal :
+    cfg-lookup G I Row -> cfg-member (cfg-production/terminal C) Row
+ -> cfg-eps-derive G Seeds I (cfg-eps-yield/nonempty (cfg-word/one C)).
+
+cfg-eps-derive/binary :
+    cfg-lookup G I Row -> cfg-member (cfg-production/binary L R) Row -> cfg-eps-join Left Right Out
+ -> cfg-eps-derive G Seeds L Left -> cfg-eps-derive G Seeds R Right -> cfg-eps-derive G Seeds I Out.
+
+
+%% Every source derivation of the empty word gives a nullability proof.
+
+cfg-eps-empty-null : cfg-eps-derive G Seeds I cfg-eps-yield/empty -> cfg-null G Seeds I -> type.
+%mode cfg-eps-empty-null +EmptyDerivation -Nullable.
+
+-empty : cfg-eps-empty-null (cfg-eps-derive/empty P) (cfg-null/seed P).
+
+-binary : cfg-eps-empty-null (cfg-eps-derive/binary At M cfg-eps-join/empty L R) (cfg-null/binary At M L' R')
+           <- cfg-eps-empty-null L L'
+           <- cfg-eps-empty-null R R'.
+
+%worlds () (cfg-eps-empty-null _ _).
+%total D (cfg-eps-empty-null D _).
+
+
+%% Every nullability proof reconstructs a source derivation of the empty word.
+
+cfg-eps-null-empty : cfg-null G Seeds I -> cfg-eps-derive G Seeds I cfg-eps-yield/empty -> type.
+%mode cfg-eps-null-empty +Nullable -EmptyDerivation.
+
+-empty : cfg-eps-null-empty (cfg-null/seed P) (cfg-eps-derive/empty P).
+
+-binary : cfg-eps-null-empty (cfg-null/binary At M L R) (cfg-eps-derive/binary At M cfg-eps-join/empty L' R')
+           <- cfg-eps-null-empty L L'
+           <- cfg-eps-null-empty R R'.
+
+%worlds () (cfg-eps-null-empty _ _).
+%total D (cfg-eps-null-empty D _).
+
+
+
+%% Every nonempty source parse has a parse in the emitted unit grammar.
+
+cfg-eps-preserve : cfg-eps-normal G Seeds U -> cfg-eps-derive G Seeds I (cfg-eps-yield/nonempty W)
+                     -> cfg-unit-derive G U I W -> type.
+%mode cfg-eps-preserve +Normalization +SourceDerivation -UnitDerivation.
+
+-terminal : cfg-eps-preserve E (cfg-eps-derive/terminal At M) (cfg-unit-derive/rule At M cfg-unit-produce/terminal).
+
+-both : cfg-eps-preserve E (cfg-eps-derive/binary At M (cfg-eps-join/both S) L R)
+         (cfg-unit-derive/rule At M (cfg-unit-produce/binary S Left Right))
+         <- cfg-eps-preserve E L Left
+         <- cfg-eps-preserve E R Right.
+
+-left-empty : cfg-eps-preserve E (cfg-eps-derive/binary At M cfg-eps-join/left-empty L R)
+               (cfg-unit-derive/unit Edge Right)
+               <- cfg-eps-empty-null L Nullable
+               <- cfg-eps-normal-edge E (cfg-eps-omission/left At M) Nullable Edge
+               <- cfg-eps-preserve E R Right.
+
+-right-empty : cfg-eps-preserve E (cfg-eps-derive/binary At M cfg-eps-join/right-empty L R)
+                (cfg-unit-derive/unit Edge Left)
+                <- cfg-eps-empty-null R Nullable
+                <- cfg-eps-normal-edge E (cfg-eps-omission/right At M) Nullable Edge
+                <- cfg-eps-preserve E L Left.
+
+%worlds () (cfg-eps-preserve _ _ _).
+%total D (cfg-eps-preserve _ D _).
+
+
+%% An emitted unit edge restores the original binary rule and its omitted empty parse.
+
+cfg-eps-origin-restore :
+    cfg-eps-unit-origin G Seeds I J -> cfg-eps-derive G Seeds J (cfg-eps-yield/nonempty W)
+ -> cfg-eps-derive G Seeds I (cfg-eps-yield/nonempty W) -> type.
+%mode cfg-eps-origin-restore +Origin +RetainedParse -OriginalParse.
+
+-left : cfg-eps-origin-restore (cfg-eps-unit-origin/at (cfg-eps-omission/left At M) D) Right
+         (cfg-eps-derive/binary At M cfg-eps-join/left-empty Left Right)
+         <- cfg-eps-null-empty D Left.
+
+-right : cfg-eps-origin-restore (cfg-eps-unit-origin/at (cfg-eps-omission/right At M) D) Left
+          (cfg-eps-derive/binary At M cfg-eps-join/right-empty Left Right)
+          <- cfg-eps-null-empty D Right.
+
+%worlds () (cfg-eps-origin-restore _ _ _).
+%total {} (cfg-eps-origin-restore _ _ _).
+
+
+%% Every parse in the emitted unit grammar reconstructs a nonempty source parse.
+
+cfg-eps-reflect : cfg-eps-normal G Seeds U -> cfg-unit-derive G U I W
+                    -> cfg-eps-derive G Seeds I (cfg-eps-yield/nonempty W) -> type.
+%mode cfg-eps-reflect +Normalization +UnitDerivation -SourceDerivation.
+
+-terminal : cfg-eps-reflect E (cfg-unit-derive/rule At M cfg-unit-produce/terminal) (cfg-eps-derive/terminal At M).
+
+-binary : cfg-eps-reflect E (cfg-unit-derive/rule At M (cfg-unit-produce/binary S L R))
+           (cfg-eps-derive/binary At M (cfg-eps-join/both S) Left Right)
+           <- cfg-eps-reflect E L Left
+           <- cfg-eps-reflect E R Right.
+
+-unit : cfg-eps-reflect E (cfg-unit-derive/unit Edge D) Out
+         <- cfg-eps-reflect E D Child
+         <- cfg-eps-normal-origin E Edge Origin
+         <- cfg-eps-origin-restore Origin Child Out.
+
+%worlds () (cfg-eps-reflect _ _ _).
+%total D (cfg-eps-reflect _ D _).
