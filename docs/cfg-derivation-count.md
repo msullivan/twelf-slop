@@ -20,3 +20,5 @@ The source files load in this order after `cfg-parse-enumeration.elf`, `cfg-char
 With `cfg-parse-enumeration-complete.elf` loaded, `cfg-derivation-count-positive.elf` proves that a positive certified count yields an actual derivation and that every derivation forces a positive count. These witness conversions use exhaustive enumeration.
 
 `cfg-derivation-count-witness.elf` also provides a direct witness extractor after `cfg-derivation-count.elf`. Given a positive count, `cv-witness` follows a positive row summand and a positive cut, then recursively extracts the two child derivations. It constructs one derivation without enumerating all alternatives.
+
+The [production-occurrence rank catalog](cfg-occurrence-rank.md) proves that the exact enumeration has no duplicates and gives a finite bijection between its entries and the certified count.
