@@ -76,6 +76,7 @@ with additional internal type checks enabled.
 - [Constructive Cauchy theorem for finite groups](docs/group-cauchy.md)
 - [Cyclicity of prime-order groups and abelianness at prime-square order](docs/prime-order-groups.md)
 - [The conjugation class equation and the center of a finite p-group](docs/finite-p-group-center.md)
+- [Central normal subgroups of prime order](docs/central-subgroup-order-p.md)
 - [Prime-period finite orbits and fixed-point counts](docs/cyclic-orbits.md)
 - [Prime-modular binomial counts for Sylow existence](docs/sylow-binomial.md)
 - [Constructive Sylow subgroup existence](docs/sylow.md)
@@ -90,6 +91,7 @@ with additional internal type checks enabled.
 - [Verified stable sorting](docs/sorting.md)
 - [Stable merge sort and comparison bound](docs/merge-sort.md)
 - [Adaptive stable merge sort by natural runs](docs/natural-merge-sort.md)
+- [Natural merge sort with both run directions](docs/natural-descending-sort.md)
 - [Generic polynomial arithmetic](docs/polynomials.md)
 - [Generic Gaussian elimination](docs/gaussian.md)
 
