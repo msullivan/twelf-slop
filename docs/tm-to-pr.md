@@ -68,3 +68,14 @@ representing a numerical function's input and output on a Turing tape.
 Load `tm-to-pr-correct.elf` after the table compiler and
 `turing-determinism.elf`, then load `tm-to-pr-run.elf` after the generic
 runner in `lambda-pr-run.elf`.
+
+## Composing the translation with the lambda compiler
+
+[tm-to-pr-lambda.elf](../computability/tm-to-pr-lambda.elf) composes the
+two verified compilers. It gives a lambda body for any finite table and
+encodes the initial configuration as its singleton tuple argument.
+The compiled body terminates exactly when the Turing machine halts,
+and its result is the Scott numeral for the final configuration code.
+The checked theorems are `tm-lam-halt-preserve` and
+`tm-lam-halt-reflect`. Load this file after `tm-to-pr-run.elf` and
+`pr-lambda-reflection.elf`.
