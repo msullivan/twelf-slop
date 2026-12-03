@@ -101,3 +101,20 @@ Load [the structured clock](../computability/register-structured-cost.elf)
 after `register-mt-cost.elf`, and
 [the direct native transfer](../computability/register-structured-native-cost.elf)
 after the structured clock and `register-ternary-cost.elf`.
+
+## Unary work counters
+
+`uc-layout` selects three distinct banks in any order and records all
+other banks as preserved. `uc-add-run` takes a unary source, a
+blank-terminated unary destination, and empty scratch. It returns a
+structured program run for adding the source value to the destination,
+with the source unchanged and scratch empty again. `uc-copy-run`
+also supports pushing that many ones over an arbitrary destination
+stack, so a zero-valued destination gives a copy.
+
+For source value `v`, the drain and restore loops each have
+`2v+1` structured steps and native weight `5v+2`. Sequencing
+adds one step and one unit of weight. The standard structured
+compiler adds the separate root jump when running a standalone
+program. Load [the copier](../computability/register-unary-copy.elf)
+after `register-structured-cost.elf`.
