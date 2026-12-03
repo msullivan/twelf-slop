@@ -16,3 +16,10 @@ DFA's bit on its reversal. The construction may increase the state count.
 
 Load these files in order after `regex-homomorphism-correct.elf`,
 `automata-nerode-table.elf`, and `automata-complement.elf`.
+
+`automata-reverse-equivalence.elf` constructs the existing DFA equivalence
+certificate for the reversal of equivalent DFAs and for the double reversal
+of a DFA against its original. Load it after `automata-reverse.elf` and
+`automata-equivalence-decision.elf`. Load `regex-reverse-examples.elf`
+after `regex-reverse.elf` for closed checks of literal sequences and
+Kleene-star chunk reversal.
