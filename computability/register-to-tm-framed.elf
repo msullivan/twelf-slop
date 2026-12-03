@@ -1,0 +1,154 @@
+%% Native register instructions with a fixed right-hand tape boundary
+%% misc-slop contributors
+%{
+Each module starts in state zero and exits at its first missing row.
+The same suffix follows the input and output bank guards.
+}%
+
+
+rrtm-framed-join :
+    {T : tm-table} prtm-size T E -> {U : tm-table} prtm-size U F
+ -> {Exit : nat} {V : tm-table} {Entry : nat}
+    tm-link-sequence T U nat/z E Entry V
+ -> nat-add (nat/s (nat/s E)) F Exit -> prtm-size V Exit -> type.
+%mode rrtm-framed-join +First +FirstSize +Second +SecondSize -Exit -Table -Entry -Link -Add -Size.
+
+-join : rrtm-framed-join T TS U US Exit V _ Link Add Size
+         <- tm-link-sequence-build T U nat/z _ _ V Offset
+         <- rrtm-link-offset Offset TS Link
+         <- tm-link-add _ _ Exit Add
+         <- rrtm-link-size Link US Add Size.
+
+%worlds () (rrtm-framed-join _ _ _ _ _ _ _ _ _ _).
+%total {} (rrtm-framed-join _ _ _ _ _ _ _ _ _ _).
+
+
+rrtm-framed-join-run :
+    tm-link-sequence T U nat/z E Entry V -> nat-add (nat/s (nat/s E)) F Exit
+ -> prtm-size T E -> rrtm-bank B (tm-stack/cons S R)
+ -> tm-halts T Init (tm-sweep-at E L S R)
+ -> tm-halts U (tm-sweep-at nat/z L S R) (tm-config/at F Final)
+ -> tm-halts V Init (tm-config/at Exit Final) -> type.
+%mode rrtm-framed-join-run +Link +Add +Size +Bank +First +Second -Halt.
+
+-join : rrtm-framed-join-run Link Add Size Bank First Second Halt
+         <- rrtm-bounded-path Size First Path Bounds
+         <- rrtm-neighbor-present Bank Present
+         <- rrtm-sequence-run Link Add Present Path Bounds Second Halt.
+
+%worlds () (rrtm-framed-join-run _ _ _ _ _ _ _).
+%total {} (rrtm-framed-join-run _ _ _ _ _ _ _).
+
+
+%% Every register index is available in sequences of framed instructions.
+
+rrtm-framed-fragment : rr-code N M -> type.
+
+rrtm-framed-fragment/empty : rrtm-framed-fragment rr-code/empty.
+rrtm-framed-fragment/clear : rrtm-framed-fragment rr-code/clear.
+rrtm-framed-fragment/drop  : rrtm-framed-fragment rr-code/drop.
+rrtm-framed-fragment/inc   : rrtm-framed-fragment rr-code/inc.
+rrtm-framed-fragment/copy  : {I : pr-index N} rrtm-framed-fragment (rr-code/copy I).
+rrtm-framed-fragment/seq   : rrtm-framed-fragment P -> rrtm-framed-fragment Q
+                             -> rrtm-framed-fragment (rr-code/seq P Q).
+
+
+rrtm-framed-code : rr-code N M -> nat -> tm-table -> type.
+
+rrtm-framed-code/empty : rrtm-framed-code rr-code/empty rrtm-q-two rrtm-tail-empty-table.
+rrtm-framed-code/clear : rrtm-framed-code rr-code/clear rrtm-q-three (rrtm-prefix-table tm-symbol/blank).
+rrtm-framed-code/drop  : rrtm-framed-code rr-code/drop rrtm-q-one rrtm-drop-table.
+rrtm-framed-code/inc   : rrtm-framed-code rr-code/inc rrtm-q-three (rrtm-prefix-table tm-symbol/one).
+
+rrtm-framed-code/copy : rrtm-indexed-copy I Exit T -> rrtm-framed-code (rr-code/copy I) Exit T.
+
+rrtm-framed-code/seq :
+    rrtm-framed-code P E T -> prtm-size T E
+ -> rrtm-framed-code Q F U -> tm-link-sequence T U nat/z E Entry V
+ -> nat-add (nat/s (nat/s E)) F Exit
+ -> rrtm-framed-code (rr-code/seq P Q) Exit V.
+
+
+rrtm-framed-build :
+    rrtm-framed-fragment P -> {Exit : nat} {T : tm-table}
+    rrtm-framed-code P Exit T -> prtm-size T Exit -> type.
+%mode rrtm-framed-build +Fragment -Exit -Table -Code -Size.
+
+-empty : rrtm-framed-build rrtm-framed-fragment/empty rrtm-q-two rrtm-tail-empty-table
+          rrtm-framed-code/empty (prtm-size/row (prtm-size/row prtm-size/nil)).
+
+-clear : rrtm-framed-build rrtm-framed-fragment/clear rrtm-q-three (rrtm-prefix-table tm-symbol/blank)
+          rrtm-framed-code/clear (prtm-size/row (prtm-size/row (prtm-size/row prtm-size/nil))).
+
+-drop : rrtm-framed-build rrtm-framed-fragment/drop rrtm-q-one rrtm-drop-table
+         rrtm-framed-code/drop (prtm-size/row prtm-size/nil).
+
+-inc : rrtm-framed-build rrtm-framed-fragment/inc rrtm-q-three (rrtm-prefix-table tm-symbol/one)
+        rrtm-framed-code/inc (prtm-size/row (prtm-size/row (prtm-size/row prtm-size/nil))).
+
+-copy : rrtm-framed-build (rrtm-framed-fragment/copy I) Exit T (rrtm-framed-code/copy C) Size
+         <- rrtm-indexed-copy-build I Exit T C Size.
+
+-seq : rrtm-framed-build (rrtm-framed-fragment/seq P Q) Exit V
+        (rrtm-framed-code/seq CP TS CQ Link Add) Size
+       <- rrtm-framed-build P _ T CP TS
+       <- rrtm-framed-build Q _ U CQ US
+       <- rrtm-framed-join T TS U US Exit V _ Link Add Size.
+
+%worlds () (rrtm-framed-build _ _ _ _ _).
+%total Code (rrtm-framed-build Code _ _ _ _).
+
+
+rrtm-framed-correct :
+    rrtm-framed-code P Exit T -> rr-run P A B
+ -> {In : rrtm-bank A (tm-stack/cons S R)} rrtm-bank-tail In Tail
+ -> {L : tm-stack} {L' : tm-stack} {S' : tm-symbol} {R' : tm-stack}
+    tm-halts T (tm-sweep-at nat/z L S R) (tm-sweep-at Exit L' S' R')
+ -> {Out : rrtm-bank B (tm-stack/cons S' R')} rrtm-bank-tail Out Tail
+ -> type.
+%mode rrtm-framed-correct +Code +Eval +In +Suffix +L -L' -S' -R' -Run -Out -Suffix'.
+
+-empty : rrtm-framed-correct rrtm-framed-code/empty rr-run/empty In Tail L L'
+           tm-symbol/zero (tm-stack/cons tm-symbol/blank Rest) Run rrtm-bank/nil rrtm-bank-tail/nil
+          <- rrtm-tail-empty-run In Tail tm-pop/cons L L' Run.
+
+-clear : rrtm-framed-correct rrtm-framed-code/clear rr-run/clear In Tail L L'
+           tm-symbol/blank (tm-stack/cons S R) Run
+           (rrtm-bank/cons prtm-word/z In) (rrtm-bank-tail/cons Tail)
+          <- rrtm-prefix-run tm-symbol/blank L S R L' Run.
+
+-inc : rrtm-framed-correct rrtm-framed-code/inc rr-run/inc (rrtm-bank/cons W In)
+         (rrtm-bank-tail/cons Tail) L L' tm-symbol/one (tm-stack/cons S R) Run
+         (rrtm-bank/cons (prtm-word/s W) In) (rrtm-bank-tail/cons Tail)
+        <- rrtm-prefix-run tm-symbol/one L S R L' Run.
+
+-copy : rrtm-framed-correct (rrtm-framed-code/copy C) (rr-run/copy Get)
+          In Tail L L' S' R' Run (rrtm-bank/cons W In) (rrtm-bank-tail/cons Tail)
+         <- rrtm-indexed-copy-correct C Get In L L' S' R' Run W.
+
+-drop-last : rrtm-framed-correct rrtm-framed-code/drop rr-run/drop
+                (rrtm-bank/cons W rrtm-bank/nil) (rrtm-bank-tail/cons rrtm-bank-tail/nil)
+                L L' tm-symbol/zero (tm-stack/cons tm-symbol/blank Tail)
+                Run rrtm-bank/nil rrtm-bank-tail/nil
+               <- rrtm-drop-run W L L' Run.
+
+-drop-zero : rrtm-framed-correct rrtm-framed-code/drop rr-run/drop
+                (rrtm-bank/cons W (rrtm-bank/cons prtm-word/z In))
+                (rrtm-bank-tail/cons (rrtm-bank-tail/cons Tail))
+                L L' tm-symbol/blank R' Run (rrtm-bank/cons prtm-word/z In) (rrtm-bank-tail/cons Tail)
+               <- rrtm-drop-run W L L' Run.
+
+-drop-succ : rrtm-framed-correct rrtm-framed-code/drop rr-run/drop
+                (rrtm-bank/cons W (rrtm-bank/cons (prtm-word/s V) In))
+                (rrtm-bank-tail/cons (rrtm-bank-tail/cons Tail))
+                L L' tm-symbol/one R' Run (rrtm-bank/cons (prtm-word/s V) In) (rrtm-bank-tail/cons Tail)
+               <- rrtm-drop-run W L L' Run.
+
+-seq : rrtm-framed-correct (rrtm-framed-code/seq P Size Q Link Add)
+         (rr-run/seq EQ EP) In Tail L L' S' R' Run Out EndTail
+        <- rrtm-framed-correct P EP In Tail L M X R1 First Middle Same
+        <- rrtm-framed-correct Q EQ Middle Same M L' S' R' Second Out EndTail
+        <- rrtm-framed-join-run Link Add Size Middle First Second Run.
+
+%worlds () (rrtm-framed-correct _ _ _ _ _ _ _ _ _ _ _).
+%total Code (rrtm-framed-correct Code _ _ _ _ _ _ _ _ _ _).

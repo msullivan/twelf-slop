@@ -50,3 +50,16 @@ selected value encoded in front of the exact input word, so all original
 registers, the sentinel, the guard, and the right suffix are preserved.
 
 Load this file after `register-to-tm-navigation.elf`.
+
+## Suffix-preserving straight-line programs
+
+[register-to-tm-framed.elf](../computability/register-to-tm-framed.elf)
+compiles any sequence of `empty`, `clear`, `drop`, `inc`, and `copy`
+instructions. Every index is supported. The compiler uses the
+suffix-preserving erase and gives a finite native table whose exit
+state is its length. `rrtm-framed-correct` constructs a halting run
+from a register evaluation and a bank encoding. Its input and output
+tail certificates refer to the same cells beyond the original guard.
+
+Load this file after `register-to-tm-indexed-copy.elf`,
+`register-to-tm-tail.elf`, and `register-to-tm-sequence.elf`.
