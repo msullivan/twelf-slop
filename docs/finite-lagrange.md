@@ -67,3 +67,10 @@ one and three, reject zero from that coset, and compute index two
 and a divisibility witness. Generate `build/finite-lagrange.elf`
 from that invocation file and load it after
 `math/finite-partition.elf`.
+
+The uniform-class template also extracts a transversal with one
+representative per partition step. Every representative occurs
+in the input, every input element is equivalent to a representative,
+and any two different positions of the transversal are inequivalent.
+The group instance computes representatives zero and one and locates
+three in the class represented by one.
