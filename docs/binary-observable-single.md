@@ -94,3 +94,11 @@ accepting state addresses. The relocation proof preserves the
 postlude's two distinct adjacent exits and identifies the actual
 final state with the physical result bit.
 [binary-nondeterministic-raw-controller-exits.elf](../computability/binary-nondeterministic-raw-controller-exits.elf)
+
+At exact policy length, the designated-exit interface used by
+Cook–Levin agrees in both directions with accepting replay on the
+same certificate. The forward theorem constructs a native run to
+the fixed accepting address and supplies its polynomial moving-tick
+bound. The reverse theorem recovers the original literal words and
+replay from any witness accepted at that address.
+[binary-nondeterministic-raw-controller-cook-levin.elf](../computability/binary-nondeterministic-raw-controller-cook-levin.elf)

@@ -1,0 +1,142 @@
+%% Designated raw verifier interface for Cook--Levin
+%% Twelf development contributors
+
+%% Drop the final stop tick from a native counted run and bound the
+%% resulting moving count by the original total tick count.
+bnfc-moving-count :
+    tm-halt-time (Run:tm-halts T Start End) Ticks
+ -> {Moves:nat} cl-moving-count Run Moves -> nat-le Moves Ticks -> type.
+%mode bnfc-moving-count +Time -Moves -MovingCount -Bound.
+
+-stop : bnfc-moving-count (tm-halt-time/stop:tm-halt-time (tm-halts/stop Tick) _) nat/z
+          (cl-moving-count/stop Tick) nat-le/z.
+
+-next : bnfc-moving-count
+          (tm-halt-time/next Time:tm-halt-time (tm-halts/next Run Tick) _)
+          (nat/s Moves) (cl-moving-count/next _ Tick Run Count) (nat-le/s Fits)
+         <- bnfc-moving-count Time Moves Count Fits.
+
+%worlds () (bnfc-moving-count _ _ _ _).
+%total D (bnfc-moving-count D _ _ _).
+
+
+%% A physical one result carries a run to the selected fixed
+%% accepting state at the same exact native cost.
+bnfc-halt-accepting :
+    bnfc-designated (Program:bnfc-program M Q A T Factor) tm-symbol/one Accept
+ -> bnfc-addressed-result Program tm-symbol/one End
+ -> tm-halt-time (Run:tm-halts T Start End) Time
+ -> {Tape:tm-tape} {Accepted:tm-halts T Start (tm-config/at Accept Tape)}
+    tm-halt-time Accepted Time -> type.
+%mode bnfc-halt-accepting +AcceptState +ActualState +Run -Tape -Accepted -Time.
+
+-accept : bnfc-halt-accepting Accept (bnfc-addressed-result/at Actual)
+           (Time:tm-halt-time (Run:tm-halts T Start (tm-config/at Local Tape)) Ticks) Tape Halt Count
+         <- bnfc-designated-unique Actual Accept Equal
+         <- bnf-halt-align Equal Time Halt Count.
+
+%worlds () (bnfc-halt-accepting _ _ _ _ _ _).
+%total {} (bnfc-halt-accepting _ _ _ _ _ _).
+
+
+%% Binary input certification also gives the raw stack length used by
+%% the designated Cook--Levin verifier policy.
+bnfc-cook-input-length : cl-certificate N Input -> cl-stack-length Input N -> type.
+%mode bnfc-cook-input-length +Binary -Length.
+
+-empty : bnfc-cook-input-length cl-certificate/nil cl-stack-length/nil.
+
+-zero : bnfc-cook-input-length (cl-certificate/zero Tail) (cl-stack-length/cons Size)
+         <- bnfc-cook-input-length Tail Size.
+
+-one : bnfc-cook-input-length (cl-certificate/one Tail) (cl-stack-length/cons Size)
+        <- bnfc-cook-input-length Tail Size.
+
+%worlds () (bnfc-cook-input-length _ _).
+%total D (bnfc-cook-input-length D _).
+
+
+%% An accepting replay with the exact policy length yields a Cook--Levin
+%% designated-exit verifier witness under the fixed native polynomial.
+bnfc-cook-forward :
+    {Program:bnfc-program M Q A T Factor} bnfc-designated Program tm-symbol/one Accept
+ -> bnfc-policy-clock Factor Policy Clock
+ -> cl-verifier-input nat/z RawInput RawCert Start
+ -> cl-certificate N RawInput -> cl-certificate K RawCert
+ -> red-poly-eval Policy N K
+ -> bsp-word W RawInput -> bsp-word Y RawCert
+ -> bns-split-origin M Q A Policy W Y
+ -> cl-exit-poly-accepts T nat/z Accept Policy Clock RawInput -> type.
+%mode bnfc-cook-forward +Program +AcceptExit +Clock +Launch +Input +Cert +Policy +InputBits +CertBits
+                         +Replay -Acceptance.
+
+-forward : bnfc-cook-forward Program Accept Clock Raw Input
+           (Cert:cl-certificate K RawCert) Policy DataBits CertBits Replay
+           (cl-exit-poly-accepts/at Size Policy Eval
+             (cl-exit-verifier-accepts/at RawCert _ Halt Cert Raw Count Bound))
+         <- mc-le-step K CertFits
+         <- bnfc-controller-forward Program Raw Input Cert Policy CertFits DataBits CertBits Replay _ _ Execution
+         <- bnfc-execution-exit Execution ActualExit
+         <- bnfc-project Execution _ Time _
+         <- bnfc-halt-accepting Accept ActualExit Time _ Halt HaltTime
+         <- bnfc-clock-bound Clock Execution _ ActualBits _ ActualLength _ RawEval Fits
+         <- bnfc-word-length ActualBits Input Length
+         <- red-length-unique ActualLength Length Equal
+         <- bnfc-clock-input-align Equal RawEval Eval
+         <- bnfc-moving-count HaltTime _ Count Measured
+         <- graph-le-trans Measured Fits Bound
+         <- bnfc-cook-input-length Input Size.
+
+%worlds () (bnfc-cook-forward _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnfc-cook-forward _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A run at the linked accepting address recovers the same raw
+%% literal certificate's accepting replay.
+bnfc-addressed-back :
+    {Program:bnfc-program M Q A T Factor} bnfc-designated Program tm-symbol/one Accept
+ -> cl-verifier-input nat/z RawInput RawCert Start
+ -> cl-certificate N RawInput -> cl-certificate K RawCert
+ -> red-poly-eval Policy N Budget -> nat-le K (nat/s Budget)
+ -> tm-halts T Start (tm-config/at Accept Out)
+ -> {W:re-word} bsp-word W RawInput -> {Y:re-word} bsp-word Y RawCert
+ -> bns-split-origin M Q A Policy W Y -> type.
+%mode bnfc-addressed-back +Program +AcceptExit +Launch +Input +Cert +Policy +Fits +Run
+                           -InputWord -InputBits -CertWord -CertBits -Replay.
+
+-back : bnfc-addressed-back Program Accept Raw Input Cert Policy Fits Actual W DataBits Y CertBits Replay
+        <- bnfc-controller-run Program Raw Input Cert Policy Fits _ _ _ Execution
+        <- bnfc-execution-exit Execution ComputedAddress
+        <- bnfc-project Execution Computed _ _
+        <- tm-halts-unique Computed Actual Eq
+        <- bnfc-address-align Eq ComputedAddress ActualAddress
+        <- bnfc-designated-one Accept ActualAddress Same
+        <- bnfc-execution-align Same Execution Accepted
+        <- bnfc-one-replay Accepted W DataBits Y CertBits Replay.
+
+%worlds () (bnfc-addressed-back _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnfc-addressed-back _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A Cook--Levin designated verifier witness at exact policy length
+%% supplies an accepting replay with that very literal certificate.
+bnfc-cook-back :
+    {Program:bnfc-program M Q A T Factor} bnfc-designated Program tm-symbol/one Accept
+ -> cl-certificate N RawInput -> cl-exit-poly-accepts T nat/z Accept Policy Clock RawInput
+ -> {RawCert:tm-stack} {W:re-word} bsp-word W RawInput -> {Y:re-word} bsp-word Y RawCert
+ -> bns-split-origin M Q A Policy W Y -> type.
+%mode bnfc-cook-back +Program +AcceptExit +BinaryInput +Acceptance -RawCert
+                      -InputWord -InputBits -CertWord -CertBits -Replay.
+
+-back : bnfc-cook-back Program Accept Input
+          (cl-exit-poly-accepts/at Size Policy _
+            (cl-exit-verifier-accepts/at RawCert _ Actual (Cert:cl-certificate K RawCert) Raw _ _))
+          RawCert W DataBits Y CertBits Replay
+        <- bnfc-cook-input-length Input ActualSize
+        <- cl-stack-length-unique Size ActualSize Equal
+        <- bnfc-clock-input-align Equal Policy ActualPolicy
+        <- mc-le-step K Fits
+        <- bnfc-addressed-back Program Accept Raw Input Cert ActualPolicy Fits Actual W DataBits Y CertBits Replay.
+
+%worlds () (bnfc-cook-back _ _ _ _ _ _ _ _ _ _).
+%total {} (bnfc-cook-back _ _ _ _ _ _ _ _ _ _).
