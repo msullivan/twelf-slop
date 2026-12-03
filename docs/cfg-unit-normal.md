@@ -9,7 +9,8 @@ word. A separate root flag provides the optional empty word.
 The compiler keeps the nonterminal indices and start symbol. To build the
 new row for `A`, it collects the terminal and binary rules from each
 nonterminal reachable from `A` by zero or more unit productions. The
-finite graph check handles cycles. The result uses the same CNF grammar
+certified frontier search handles cycles with a search bound equal to the
+number of edges. The result uses the same CNF grammar
 representation as the [verified parser](cfg.md).
 
 ## Checked statements
@@ -36,8 +37,9 @@ production. They also check both rejection and the enabled empty word.
 ## Load order
 
 Load these after [`cfg-language.elf`](../computability/cfg-language.elf)
-and the finite graph search in
-[`graph-finite.elf`](../math/graph-finite.elf).
+and the bounded frontier search and no-path certificates in
+[`graph-frontier.elf`](../math/graph-frontier.elf) and
+[`graph-scc-reach.elf`](../math/graph-scc-reach.elf).
 
 1. [`cfg-unit-graph.elf`](../computability/cfg-unit-graph.elf)
 2. [`cfg-unit-indices.elf`](../computability/cfg-unit-indices.elf)
