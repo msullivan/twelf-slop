@@ -224,3 +224,8 @@ would refute self-recognition of the switch. The quiet switch
 has the original graph, so extensionality contradicts that
 refutation. An actual recognition run follows when a local
 recognition decision for the extension is supplied.
+
+[Bounded scan cutoffs](../computability/pr-rice-shapiro-bounds.elf)
+show that a zero scan result bounds its fuel by any known
+accepting candidate. Equivalently, a supplied accepted candidate
+strictly below the fuel forces a positive scan result.
