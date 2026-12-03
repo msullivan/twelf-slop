@@ -100,5 +100,8 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | SAT | Proof-producing DPLL and sound resolution refutations | Translate DPLL refutations to resolution with factoring |
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, and constructive Hall’s theorem | Verify a capacity-independent bound for shortest-path augmentation |
 | Finite counting | Fixed-weight ranking bijection and symbolic semiring binomial expansion | Vandermonde’s identity by a bijection |
+| Prime fields | Modular congruence, bounded inverses for coprime inputs, and a checked two-element field | Construct canonical residues and field operations for arbitrary prime moduli, then verify Fermat’s little theorem |
 | Computability theory | Effective finite-prefix specialization on Gödel codes and a Rice diagonal | A checked numeric universal evaluator and fixed-point theorem |
 | Complexity classes | Polynomial bound composition and a costed native parity reduction | Native composition overhead and a costed reduction to SAT |
+| Context-free languages | Verified finite automata and regular-expression compilation | Define indexed context-free grammars and verify a parser that returns a derivation or a refutation |
+| Language metatheory | STLC, System F, and System Fω type safety | Verify safety for a call-by-value language with references and an explicit well-typed store |
