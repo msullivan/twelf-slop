@@ -61,8 +61,8 @@ state is its length. `rrtm-framed-correct` constructs a halting run
 from a register evaluation and a bank encoding. Its input and output
 tail certificates refer to the same cells beyond the original guard.
 
-Load this file after `register-to-tm-indexed-copy.elf`,
-`register-to-tm-tail.elf`, and `register-to-tm-sequence.elf`.
+Load this file after `register-to-tm-tail.elf` and
+`register-to-tm-local.elf`.
 
 ## Cloning a register bank
 
@@ -75,7 +75,9 @@ copy to use the same table. The total theorem `rrtm-clone-correct`
 tracks the copied values and preserves the original tape word
 including any fixed prefix before the selected bank.
 
-Load this file after `register-to-tm-framed.elf`.
+Load this file after `register-to-tm-framed-link.elf` and
+`register-to-tm-indexed-copy.elf`. The link file follows
+`register-to-tm-sequence.elf`.
 
 ## Frame separators and scalar results
 
@@ -92,3 +94,18 @@ which leaves the length of the result unchanged.
 
 Load the tag file after `register-to-tm-clone.elf`. Load the graft file
 after `register-to-tm-indexed-copy.elf`.
+
+## Local subprograms
+
+[register-to-tm-local.elf](../computability/register-to-tm-local.elf)
+links the clone and separator routines into an entry table. Its
+`rrtm-local-entry-run` returns the same register values in a new bank
+whose exact suffix is the caller bank. The corresponding
+`rrtm-local-exit-run` consumes a one-register result with that suffix
+and grafts it onto the caller's original bank.
+
+The framed compiler accepts `local` as well as the straight-line
+instructions. Its proof of `rrtm-framed-correct` uses the preserved
+right suffix across the body execution, so the same proof applies to
+arbitrary nesting of local evaluations. Load the local entry and exit
+file after the tag and graft files, then load the framed compiler.
