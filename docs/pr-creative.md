@@ -180,3 +180,10 @@ The checked boundary cases distinguish an enumerator with no
 outputs, which yields a recognizer with no accepting runs, from
 an enumerator emitting the empty graph, which accepts every valid
 program code.
+
+[Directed unions of finite graph conditions](../computability/pr-finite-graph-directed.elf)
+require an actual common-stage operation and a stage witness for
+each point of a candidate union. Containment is upward closed.
+Each finite graph contained in the union is contained in one
+stage, so the same emitted witness proves the family property at
+that stage. A witness from a stage transfers back to the union.
