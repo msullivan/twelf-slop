@@ -88,6 +88,7 @@ with additional internal type checks enabled.
 - [Vandermonde’s identity](docs/vandermonde.md)
 - [Verified stable sorting](docs/sorting.md)
 - [Stable merge sort and comparison bound](docs/merge-sort.md)
+- [Adaptive stable merge sort by natural runs](docs/natural-merge-sort.md)
 - [Generic polynomial arithmetic](docs/polynomials.md)
 - [Generic Gaussian elimination](docs/gaussian.md)
 
@@ -225,7 +226,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Indexed vectors | Append, indexed lookup and update, split round trips, reverse involution, lookup laws for concatenation and reverse, indexed map, exact zip and unzip, and length-preserving list conversions | Relate list and vector filtering |
 | Finite sets and bags | Pointwise operations, canonical normalization, extensional decisions, cardinality, inclusion–exclusion, and exact list conversions | Verify further collection complexity bounds |
 | Finite maps | Generic lookup and writes, left-biased union, key restriction, extensional equality with counterexamples, domain and cardinality laws, explicit comparison bounds, and pointwise agreement with ordered tree insertion and removal | Verify balanced search trees |
-| Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
+| Sorting | Stable insertion and merge sort, including adaptive natural merge sort with a run-sensitive comparison bound | Verify additional stable run policies |
 | Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, an exponential DFA state lower bound, the Myhill–Nerode correspondence, closure under erasing homomorphisms, fixed-word quotients, Boolean DFA products, emptiness, and regular left, right, and two-sided quotients | Verify additional closure and decision results |
 | Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, Burnside’s lemma for finite actions, Cauchy’s theorem, nontrivial centers of nontrivial finite p-groups, exact necklace counts for arbitrary finite alphabets and prescribed content, and constructive Sylow existence, containment, conjugacy, and counting | Verify additional finite group structure |
 | Linear logic | MALL proof search modulo exchange with an eager-tree bound on sequent visits and candidate enumeration, plus associative Lambek L* cut elimination and certified ordered proof search with an explicit workload bound | Verify additional ordered calculi |
