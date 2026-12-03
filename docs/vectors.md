@@ -254,3 +254,13 @@ applies this arithmetic to any position of a duplicate-free original
 cycle. A return under `t` applications of the powered permutation
 occurs exactly when `u` divides `t`. Thus each original point has
 least positive return exponent `u` under the power.
+
+[Cycle refinement](../math/vector-permutation-power-cycle-count.elf)
+constructs the powered permutation and, for each original cycle of
+length `m`, decomposes exactly its points into `g` disjoint powered
+cycles of length `u`. The proof constructs the restricted successor
+table using modular cycle positions, verifies every new cycle length
+using its exact return exponents, and obtains the count by cancellation
+from `m = g*u`. Checked examples include the fourth power of a six-cycle
+giving two three-cycles, the zeroth power giving six singleton cycles,
+and different refinements of two disjoint original cycles.
