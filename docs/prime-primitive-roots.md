@@ -354,3 +354,11 @@ multiplies each sign, and combines coprime components by CRT. The
 checked example encodes and decodes five modulo twelve in the
 factors modulo four and three, then verifies that its square has
 the identity coordinates.
+
+## Counting roots of unity in unit groups
+
+`math/modular-cyclic-root-count.elf` counts the exponents killed
+by multiplication by `d` in a cyclic factor of order `N`.
+Writing `g=gcd(d,N)`, the killed exponents below `N` are
+exactly `j(N/g)` for `0 ≤ j < g`. The two rank directions are
+total and unique.
