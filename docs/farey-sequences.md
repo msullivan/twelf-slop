@@ -71,3 +71,38 @@ so the two sizes are equal.
 length witness together. The queries check lengths 2 and 7 at bounds
 1 and 4. Load the two length modules in the order linked above, after
 `totient-crt-cardinality.elf` and `stern-brocot-farey.elf`.
+
+## Successor recurrence
+
+[math/farey-successor.elf](../math/farey-successor.elf) verifies the
+arithmetic successor formula. If `a/b`, `c/d`, and `e/f` are
+consecutive at positive denominator bound `B`, then
+`k = floor((B+b)/d)`, `a+e = k*c`, and `b+f = k*d`.
+Adding the two determinant equations gives
+`(a+e)*d = (b+f)*c`. Since `c/d` is reduced, Bézout implies
+that `d` divides `b+f`. The right edge has `f <= B < d+f`,
+so `B-f` is the division remainder of `B+b` modulo `d`.
+The checked quotient and the two cancellation equations determine
+the new pair uniquely.
+
+`nat-sb-successor-compute` computes the pair directly from the
+previous two fractions, their ascending unit determinant, and the
+current positive denominator within the bound. It calls Euclidean
+division and constructs both subtractions with addition witnesses.
+`nat-sb-successor-compute-agrees` proves equality with the next
+vertex when given its frontier edge certificate. If the current
+fraction is below `1/1`, `nat-sb-successor-preserves` proves that the
+step stays in the unit interval and preserves the positive denominator
+bound and unit determinant. The denominator proof also recovers the
+cutoff `B < d+f`.
+
+[math/farey-successor-sequence.elf](../math/farey-successor-sequence.elf)
+checks that the Farey frontier starts with `0/1` and `1/B`, follows
+the successor rule for every subsequent vertex, and terminates at
+`1/1`. The seed theorem obtains `1/B` from the first unit
+determinant and its denominator cutoff. `nat-sb-recurrence-agrees`
+proves exact list equality between any complete recurrence trace
+and the Stern–Brocot enumeration. Queries check the direct step
+from `0/1, 1/4` to `1/3` and complete recurrence traces at bounds
+1 and 4. Load the two successor modules in the order linked above,
+after `farey-length.elf`.
