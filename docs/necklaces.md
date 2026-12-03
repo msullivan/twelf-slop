@@ -169,3 +169,13 @@ repeating it.
 
 The length-four example at offset two has two fixed colorings with
 content `[2,2,0]`, and none with content `[3,1]`.
+
+`content-necklace-burnside` keeps the prescribed histogram as part of
+the point enumeration. Every cyclic rotation preserves it. The theorem
+constructs the exact fixed-incidence rows, compares their sum with the
+stabilizer columns, and returns a complete orbit partition whose size
+times the circle length equals that sum. The length-four example
+`[2,2,0]` yields two necklaces from fixed counts `0,2,0,6` for offsets
+`3,2,1,0`.
+[Prescribed-content Burnside theorem and example](../math/necklace-content-burnside.elf) ·
+[Shared ranked fixed-incidence proof](../templates/cyclic-ranked-fixed-incidence.gelf)

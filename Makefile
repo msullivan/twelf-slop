@@ -8,6 +8,8 @@ GELF_SIGNATURES := build/lists.elf build/list-structural.elf build/list-combinat
     build/necklace-binary-geometry.elf build/necklace-alphabet-geometry.elf \
     build/necklace-binary-orbits.elf build/necklace-alphabet-orbits.elf \
     build/necklace-binary-burnside.elf build/necklace-alphabet-burnside.elf
+GELF_SIGNATURES += build/necklace-alphabet-incidence.elf build/necklace-content-incidence.elf \
+    build/necklace-content-orbits.elf build/necklace-content-burnside.elf
 GELF_SIGNATURES += build/group-subset-action.elf build/group-conjugation.elf build/association-map-cost.elf build/association-map-domain.elf build/association-map-equality.elf build/association-map-operations.elf build/association-map.elf build/list-order.elf build/automata-monoid.elf build/list-update.elf build/list-flatten.elf build/list-scan.elf build/list-dedup.elf build/vector-list.elf build/list-partition.elf build/list-laws.elf build/vector-combination.elf build/galois.elf build/natural-lists.elf build/tree-structural.elf build/finite-iteration.elf build/tree-folds.elf build/tree-balanced.elf build/automata-nerode.elf
 
 .PHONY: all check test-gelf smlnj
@@ -142,3 +144,9 @@ build/necklace-binary-geometry.elf build/necklace-alphabet-geometry.elf: templat
 build/necklace-binary-orbits.elf build/necklace-alphabet-orbits.elf: templates/cyclic-action-orbits.gelf
 
 build/necklace-binary-burnside.elf build/necklace-alphabet-burnside.elf: templates/cyclic-action-burnside.gelf
+
+build/necklace-alphabet-incidence.elf build/necklace-content-incidence.elf: templates/cyclic-ranked-fixed-incidence.gelf
+
+build/necklace-content-orbits.elf: templates/cyclic-action-orbits.gelf
+
+build/necklace-content-burnside.elf: templates/cyclic-action-burnside.gelf
