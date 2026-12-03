@@ -34,3 +34,16 @@ accounting for one separator per lane and the final sentinel.
 count for the same projection witness. Load this size bridge after the
 selector and `multitape-cost-word.elf` and `multitape-cost-read.elf`.
 [`cook-levin-single-output-selector-size.elf`](../computability/cook-levin-single-output-selector-size.elf)
+
+`cls-sel-envelope` starts with a native multitape run on a literal word
+and a bound on its moving ticks. It projects the exact marked input
+of the selector from the single-tape simulation's output and evaluates a
+polynomial bounding that size. For arity `k`, literal length `n`, and
+native moving-tick cap `F(n)`, the bound is `(n + k) + k F(n) + k + 1`.
+The first term is the initial literal and blank work-tape footprint.
+A native move can add at most one cell per tape. The last two terms
+account for the tape separators and the final sentinel.
+
+Load the envelope after the selector size bridge,
+`cook-levin-single-runtime.elf`, and `poly-time-bound.elf`.
+[`cook-levin-single-output-selector-envelope.elf`](../computability/cook-levin-single-output-selector-envelope.elf)
