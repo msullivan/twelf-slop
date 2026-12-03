@@ -66,3 +66,19 @@ have any length up to the polynomial limit.
 `cn-single-literal-reducer-word` gives the actual output for a literal
 input. `cn-single-literal-forward` and `cn-single-literal-back`
 state correctness for the original verifier and policies.
+
+## Two-symbol tape interface
+
+The binary model has exactly two tape symbols, and zero is also the
+blank. The physical word format uses `01` for a logical zero and
+`10` for a logical one. After the last data pair the tape reads zeros,
+so `00` terminates the word. The head starts at the first bit of the
+first pair, and data appear in consecutive pairs. This format keeps
+logical trailing zeroes distinguishable from the blank suffix.
+
+`computability/cook-levin-binary-word.elf` checks canonical launches
+for every literal source word and interprets a block-aligned encoded
+halt tape as the exact packed SAT word. Its uniqueness theorem
+identifies any two logical readings of the same physical tape.
+`computability/cook-levin-binary-clock.elf` scales the checked source
+time polynomial by four using the binary tick bound.

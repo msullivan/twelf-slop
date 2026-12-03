@@ -1,0 +1,264 @@
+%% Self-delimiting word interface on an actual blank-zero binary tape
+%% Twelf development contributors
+
+%% The data pairs are 01 and 10. After the last data pair the tape
+%% reads only zeros, with implicit exterior zeros permitted.
+cl-b2-word-tail : tab-bits -> b2-stack -> type.
+cl-b2-word-tail/nil : b2-pad Tail -> cl-b2-word-tail tab-bits/nil Tail.
+cl-b2-word-tail/zero :
+    cl-b2-word-tail W Tail
+ -> cl-b2-word-tail (tab-bits/zero W) (b2-stack/cons b2-symbol/zero (b2-stack/cons b2-symbol/one Tail)).
+cl-b2-word-tail/one :
+    cl-b2-word-tail W Tail
+ -> cl-b2-word-tail (tab-bits/one W) (b2-stack/cons b2-symbol/one (b2-stack/cons b2-symbol/zero Tail)).
+
+
+cl-b2-word : tab-bits -> b2-tape -> type.
+cl-b2-word/nil :
+    b2-pad L -> b2-pad R -> cl-b2-word tab-bits/nil (b2-tape/at L b2-symbol/zero R).
+cl-b2-word/zero :
+    b2-pad L -> b2-pop PhysicalRight b2-symbol/one Right -> cl-b2-word-tail W Right
+ -> cl-b2-word (tab-bits/zero W) (b2-tape/at L b2-symbol/zero PhysicalRight).
+cl-b2-word/one :
+    b2-pad L -> b2-pop PhysicalRight b2-symbol/zero Right -> cl-b2-word-tail W Right
+ -> cl-b2-word (tab-bits/one W) (b2-tape/at L b2-symbol/one PhysicalRight).
+
+
+%% Blank ternary left padding becomes all-zero physical left padding.
+cl-b2-left-padding :
+    rl-tape-padding L -> b2-left L Physical -> b2-pad Physical -> type.
+%mode cl-b2-left-padding +Padding +Encoding -Zeros.
+
+-nil : cl-b2-left-padding rl-tape-padding/nil (b2-left/nil Pad) Pad.
+
+-cons : cl-b2-left-padding (rl-tape-padding/cons Rest) (b2-left/cons b2-code/blank Encode)
+         (b2-pad/zero (b2-pad/zero Pad))
+       <- cl-b2-left-padding Rest Encode Pad.
+
+%worlds () (cl-b2-left-padding _ _ _).
+%total D (cl-b2-left-padding D _ _).
+
+
+%% Blank ternary right padding becomes all-zero physical right padding.
+cl-b2-right-padding :
+    rl-tape-padding R -> b2-right R Physical -> b2-pad Physical -> type.
+%mode cl-b2-right-padding +Padding +Encoding -Zeros.
+
+-nil : cl-b2-right-padding rl-tape-padding/nil (b2-right/nil Pad) Pad.
+
+-cons : cl-b2-right-padding (rl-tape-padding/cons Rest) (b2-right/cons b2-code/blank Encode)
+         (b2-pad/zero (b2-pad/zero Pad))
+       <- cl-b2-right-padding Rest Encode Pad.
+
+%worlds () (cl-b2-right-padding _ _ _).
+%total D (cl-b2-right-padding D _ _).
+
+
+%% Restoring a read zero to all-zero padding preserves padding.
+cl-b2-unpop-zero :
+    b2-pop Before b2-symbol/zero After -> b2-pad After -> b2-pad Before -> type.
+%mode cl-b2-unpop-zero +Read +Tail -Padding.
+
+-nil : cl-b2-unpop-zero b2-pop/nil _ b2-pad/nil.
+-cons : cl-b2-unpop-zero b2-pop/cons Tail (b2-pad/zero Tail).
+
+%worlds () (cl-b2-unpop-zero _ _ _).
+%total {} (cl-b2-unpop-zero _ _ _).
+
+
+%% The actual encoding of an ordinary right-hand word yields all
+%% its data pairs followed by zero padding at the terminator.
+cl-b2-word-tail-read :
+    ro-word W R -> b2-right R Physical -> cl-b2-word-tail W Physical -> type.
+%mode cl-b2-word-tail-read +Word +Encoding -FramedBits.
+
+-nil : cl-b2-word-tail-read (ro-word/end Pad) (b2-right/cons b2-code/blank Rest)
+        (cl-b2-word-tail/nil (b2-pad/zero (b2-pad/zero Zeros)))
+      <- cl-b2-right-padding Pad Rest Zeros.
+
+-zero : cl-b2-word-tail-read (ro-word/cons ro-word-bit/zero Tail) (b2-right/cons b2-code/zero Rest)
+         (cl-b2-word-tail/zero Read)
+       <- cl-b2-word-tail-read Tail Rest Read.
+
+-one : cl-b2-word-tail-read (ro-word/cons ro-word-bit/one Tail) (b2-right/cons b2-code/one Rest)
+        (cl-b2-word-tail/one Read)
+      <- cl-b2-word-tail-read Tail Rest Read.
+
+%worlds () (cl-b2-word-tail-read _ _ _).
+%total D (cl-b2-word-tail-read D _ _).
+
+
+%% A block-aligned binary encoding of an ordinary packed SAT word
+%% presents exactly that word at its actual physical tape head.
+cl-b2-ordinary-word :
+    cl-single-ordinary-word W T -> b2-tape-code T Physical -> cl-b2-word W Physical -> type.
+%mode cl-b2-ordinary-word +Ordinary +PhysicalEncoding -FramedWord.
+
+-nil : cl-b2-ordinary-word (cl-single-ordinary-word/at Left (ro-word/end Right))
+        (b2-tape-code/at L b2-code/blank R Pop) (cl-b2-word/nil LPad RPad)
+      <- cl-b2-left-padding Left L LPad
+      <- cl-b2-right-padding Right R Smaller
+      <- cl-b2-unpop-zero Pop Smaller RPad.
+
+-zero : cl-b2-ordinary-word (cl-single-ordinary-word/at Left (ro-word/cons ro-word-bit/zero Word))
+         (b2-tape-code/at L b2-code/zero R Pop) (cl-b2-word/zero LPad Pop Bits)
+       <- cl-b2-left-padding Left L LPad
+       <- cl-b2-word-tail-read Word R Bits.
+
+-one : cl-b2-ordinary-word (cl-single-ordinary-word/at Left (ro-word/cons ro-word-bit/one Word))
+        (b2-tape-code/at L b2-code/one R Pop) (cl-b2-word/one LPad Pop Bits)
+      <- cl-b2-left-padding Left L LPad
+      <- cl-b2-word-tail-read Word R Bits.
+
+%worlds () (cl-b2-ordinary-word _ _ _).
+%total {} (cl-b2-ordinary-word _ _ _).
+
+
+cl-b2-raw-bits : re-word -> tab-bits -> type.
+cl-b2-raw-bits/nil : cl-b2-raw-bits re-word/nil tab-bits/nil.
+cl-b2-raw-bits/zero :
+    cl-b2-raw-bits W B -> cl-b2-raw-bits (re-word/cons re-symbol/zero W) (tab-bits/zero B).
+cl-b2-raw-bits/one :
+    cl-b2-raw-bits W B -> cl-b2-raw-bits (re-word/cons re-symbol/one W) (tab-bits/one B).
+
+
+%% The original literal stack has the same logical word as its
+%% packed-bit view, with the explicit end marker still present.
+cl-b2-original-stack :
+    red-word-stack W R -> {Bits:tab-bits} cl-b2-raw-bits W Bits -> ro-word Bits R -> type.
+%mode cl-b2-original-stack +Literal -Bits -LogicalWord -Ordinary.
+
+-nil : cl-b2-original-stack red-word-stack/nil tab-bits/nil cl-b2-raw-bits/nil
+        (ro-word/end rl-tape-padding/nil).
+
+-zero : cl-b2-original-stack (red-word-stack/cons Tail red-symbol/zero)
+         (tab-bits/zero B) (cl-b2-raw-bits/zero Bits) (ro-word/cons ro-word-bit/zero Read)
+       <- cl-b2-original-stack Tail B Bits Read.
+
+-one : cl-b2-original-stack (red-word-stack/cons Tail red-symbol/one)
+        (tab-bits/one B) (cl-b2-raw-bits/one Bits) (ro-word/cons ro-word-bit/one Read)
+      <- cl-b2-original-stack Tail B Bits Read.
+
+%worlds () (cl-b2-original-stack _ _ _ _).
+%total D (cl-b2-original-stack D _ _ _).
+
+
+%% The canonical source word, encoded by binary blocks, is exactly
+%% the same logical input word at the physical head.
+cl-b2-literal-word :
+    red-tape-word W T -> b2-tape-code T Physical
+ -> {Bits:tab-bits} cl-b2-raw-bits W Bits -> cl-b2-word Bits Physical -> type.
+%mode cl-b2-literal-word +Literal +BinaryEncoding -Bits -LogicalWord -FramedWord.
+
+-at : cl-b2-literal-word (red-tape-word/at Stack) Encoded Bits Raw Word
+     <- cl-b2-original-stack Stack Bits Raw Read
+     <- cl-b2-ordinary-word (cl-single-ordinary-word/at rl-tape-padding/nil Read) Encoded Word.
+
+%worlds () (cl-b2-literal-word _ _ _ _ _).
+%total {} (cl-b2-literal-word _ _ _ _ _).
+
+
+%% Construct the canonical binary launch for every finite literal word.
+cl-b2-literal-build :
+    {W:re-word} {T:tm-tape} red-tape-word W T
+ -> {Physical:b2-tape} b2-tape-code T Physical
+ -> {Bits:tab-bits} cl-b2-raw-bits W Bits -> cl-b2-word Bits Physical -> type.
+%mode cl-b2-literal-build +Literal -OriginalTape -OriginalWord -Physical -BlockEncoding -Bits -LogicalWord -FramedWord.
+
+-at : cl-b2-literal-build W T Literal Physical Encoding Bits Raw Word
+     <- red-tape-word-build W T Literal
+     <- b2-tape-build T Physical Encoding
+     <- cl-b2-literal-word Literal Encoding Bits Raw Word.
+
+%worlds () (cl-b2-literal-build _ _ _ _ _ _ _ _).
+%total {} (cl-b2-literal-build _ _ _ _ _ _ _ _).
+
+
+%% A physical one cell is impossible in all-zero padding.
+cl-b2-padding-no-one :
+    b2-pad (b2-stack/cons b2-symbol/one Tail) -> sat-contradiction -> type.
+%mode cl-b2-padding-no-one +Padding -Impossible.
+
+%worlds () (cl-b2-padding-no-one _ _).
+%total {} (cl-b2-padding-no-one _ _).
+
+
+%% From an impossible symbol comparison, any two logical words agree.
+cl-b2-word-impossible :
+    sat-contradiction -> {A:tab-bits} {B:tab-bits} sv-guess-eq A B -> type.
+%mode cl-b2-word-impossible +Impossible +First +Second -Equal.
+
+%worlds () (cl-b2-word-impossible _ _ _ _).
+%total {} (cl-b2-word-impossible _ _ _ _).
+
+
+%% A physical right-stack encoding determines the finite logical word.
+cl-b2-word-tail-unique :
+    cl-b2-word-tail W S -> cl-b2-word-tail V S -> sv-guess-eq W V -> type.
+%mode cl-b2-word-tail-unique +First +Second -Equal.
+
+-nil : cl-b2-word-tail-unique (cl-b2-word-tail/nil _) (cl-b2-word-tail/nil _) sv-guess-eq/refl.
+
+-zero : cl-b2-word-tail-unique (cl-b2-word-tail/zero A) (cl-b2-word-tail/zero B) Equal
+       <- cl-b2-word-tail-unique A B Rest
+       <- sv-guess-eq-zero Rest Equal.
+
+-one : cl-b2-word-tail-unique (cl-b2-word-tail/one A) (cl-b2-word-tail/one B) Equal
+      <- cl-b2-word-tail-unique A B Rest
+      <- sv-guess-eq-one Rest Equal.
+
+-nil-zero : cl-b2-word-tail-unique (cl-b2-word-tail/nil (b2-pad/zero Pad))
+             (cl-b2-word-tail/zero (Tail:cl-b2-word-tail W S)) Equal
+           <- cl-b2-padding-no-one Pad Impossible
+           <- cl-b2-word-impossible Impossible tab-bits/nil (tab-bits/zero W) Equal.
+
+-zero-nil : cl-b2-word-tail-unique (cl-b2-word-tail/zero (Tail:cl-b2-word-tail W S))
+             (cl-b2-word-tail/nil (b2-pad/zero Pad)) Equal
+           <- cl-b2-padding-no-one Pad Impossible
+           <- cl-b2-word-impossible Impossible (tab-bits/zero W) tab-bits/nil Equal.
+
+-nil-one : cl-b2-word-tail-unique (cl-b2-word-tail/nil Pad)
+            (cl-b2-word-tail/one (Tail:cl-b2-word-tail W S)) Equal
+          <- cl-b2-padding-no-one Pad Impossible
+          <- cl-b2-word-impossible Impossible tab-bits/nil (tab-bits/one W) Equal.
+
+-one-nil : cl-b2-word-tail-unique (cl-b2-word-tail/one (Tail:cl-b2-word-tail W S))
+            (cl-b2-word-tail/nil Pad) Equal
+          <- cl-b2-padding-no-one Pad Impossible
+          <- cl-b2-word-impossible Impossible (tab-bits/one W) tab-bits/nil Equal.
+
+%worlds () (cl-b2-word-tail-unique _ _ _).
+%total D (cl-b2-word-tail-unique D _ _).
+
+
+%% Two independent interpretations of a physical halt tape recover
+%% the same logical word, including logical trailing zeroes.
+cl-b2-word-unique : cl-b2-word W T -> cl-b2-word V T -> sv-guess-eq W V -> type.
+%mode cl-b2-word-unique +First +Second -Equal.
+
+-nil : cl-b2-word-unique (cl-b2-word/nil _ _) (cl-b2-word/nil _ _) sv-guess-eq/refl.
+
+-zero : cl-b2-word-unique (cl-b2-word/zero _ b2-pop/cons A) (cl-b2-word/zero _ b2-pop/cons B) Equal
+       <- cl-b2-word-tail-unique A B Rest
+       <- sv-guess-eq-zero Rest Equal.
+
+-one-explicit : cl-b2-word-unique (cl-b2-word/one _ b2-pop/cons A) (cl-b2-word/one _ b2-pop/cons B) Equal
+               <- cl-b2-word-tail-unique A B Rest
+               <- sv-guess-eq-one Rest Equal.
+
+-one-implicit : cl-b2-word-unique (cl-b2-word/one _ b2-pop/nil A) (cl-b2-word/one _ b2-pop/nil B) Equal
+               <- cl-b2-word-tail-unique A B Rest
+               <- sv-guess-eq-one Rest Equal.
+
+-nil-zero : cl-b2-word-unique (cl-b2-word/nil _ Pad)
+             (cl-b2-word/zero _ b2-pop/cons (Tail:cl-b2-word-tail W S)) Equal
+           <- cl-b2-padding-no-one Pad Impossible
+           <- cl-b2-word-impossible Impossible tab-bits/nil (tab-bits/zero W) Equal.
+
+-zero-nil : cl-b2-word-unique (cl-b2-word/zero _ b2-pop/cons (Tail:cl-b2-word-tail W S))
+             (cl-b2-word/nil _ Pad) Equal
+           <- cl-b2-padding-no-one Pad Impossible
+           <- cl-b2-word-impossible Impossible (tab-bits/zero W) tab-bits/nil Equal.
+
+%worlds () (cl-b2-word-unique _ _ _).
+%total {} (cl-b2-word-unique _ _ _).
