@@ -151,3 +151,21 @@ The ternary length-two example gives six orbits from row counts three
 and nine. The empty and singleton alphabets give zero and one orbit,
 respectively, at length two.
 [Arbitrary-alphabet Burnside theorem and examples](../math/necklace-alphabet-burnside.elf)
+
+## Prescribed color content
+
+For a positive circle length `n` and a prescribed list of color counts
+summing to `n`, an offset `r` has a repeating block of length
+`g=gcd(n,r)`. Its cycle length is `L=n/g`. The histogram of the
+full word is the histogram of the block multiplied by `L`.
+
+`nc-fixed-count-build` checks the divisions of all prescribed counts
+by `L`. A nonzero remainder identifies a letter count that rules out
+every fixed coloring. Otherwise the quotient counts sum to `g` and
+determine the exact multinomial fixed count. Ranking and unranking are
+mutually unique. They correspond to ranking the first block and
+repeating it.
+[Prescribed-content fixed counts](../math/necklace-content-fixed.elf)
+
+The length-four example at offset two has two fixed colorings with
+content `[2,2,0]`, and none with content `[3,1]`.
