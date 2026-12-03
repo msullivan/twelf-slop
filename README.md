@@ -108,6 +108,7 @@ with additional internal type checks enabled.
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
 - [Numeric universal evaluation and fixed-point proofs](docs/pr-universal.md)
+- [Kleene’s recursion theorem at arbitrary arity](docs/pr-fixed-arity.md)
 - [Numeric halting and Rice undecidability](docs/pr-universal-undecidability.md)
 - [Kleene normal form with one unbounded search](docs/pr-normal-form.md)
 - [Recognizers and primitive-recursive enumeration](docs/pr-enumeration.md)
@@ -124,10 +125,10 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Automata | DFA equivalence with shortest distinguishing words, a minimal-state compiler, and canonical shortlex tables | Verify practical partition refinement |
 | Linear logic | MALL proof search modulo exchange with proof or refutation | A bound on the complete search, including its branch enumeration |
 | SAT | Proof-producing DPLL, shared resolution certificates, and 2-SAT via strongly connected components | Verify a numeric proof format with a checker that reconstructs local inference evidence |
-| Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, and constructive Hall’s theorem | Connect the capacity-independent shortest-path augmentation bound to the solver entry point |
+| Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, and the Edmonds–Karp solver count bound | Verify reduction of bipartite matching to unit-capacity flow |
 | Finite counting | Fixed-weight ranking, the binomial expansion, and Vandermonde’s identity | Verify multinomial counting by ranking words with prescribed letter counts |
 | Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, and Euler’s criterion | Construct quadratic finite field extensions from certified nonsquares |
-| Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem, and numeric halting and Rice undecidability, Kleene normal form, and recognizer–enumerator equivalence | Generalize the recursion theorem to arbitrary arity |
+| Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, and recognizer–enumerator equivalence | Characterize decidable predicates by recognizability of both polarities |
 | Complexity classes | Polynomial bound composition and a costed native parity reduction | Native composition overhead and a costed reduction to SAT |
 | Context-free languages | Certified parsing and bottom-up CYK chart construction with a cubic bound on enumerated candidates | Verify nullable-production elimination and compose the normalization passes |
 | Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, and principal monomorphic inference | Verify rank-one type inference and STLC weak normalization |
