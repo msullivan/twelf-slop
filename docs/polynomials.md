@@ -292,3 +292,11 @@ divisors.
 exponent from any certified positive common exponent. It records, for
 each smaller positive exponent, a listed element whose corresponding
 power is apart from one.
+
+`math/nat-primary-split.elf` and `math/nat-primary-lcm.elf` allocate the
+full primary factors of a least common multiple to its two inputs. The
+result is a product of coprime divisors, one of each input. Together with
+exact divisor-order extraction, this lets
+`templates/field-subgroup-exponent.gelf` realize the LCM of two member
+orders as the order of another subgroup member. A fold over the subgroup
+enumeration produces a realized common exponent and hence a generator.
