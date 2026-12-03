@@ -26,3 +26,11 @@ tape to the actual binary-block tape handed to the next phase.
 Load the selector after the marked output projection, the output-blocks
 signature, and `generic-alphabet-cost-correct.elf` in the project
 configuration.
+
+`cls-sel-project-sized` reuses the simulator's represented multitape
+footprint to price this stage. It gives `Cells = footprint + arity + 1`,
+accounting for one separator per lane and the final sentinel.
+`cls-sel-input-size-unique` aligns that count with the selector run's
+count for the same projection witness. Load this size bridge after the
+selector and `multitape-cost-word.elf` and `multitape-cost-read.elf`.
+[`cook-levin-single-output-selector-size.elf`](../computability/cook-levin-single-output-selector-size.elf)
