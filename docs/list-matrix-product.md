@@ -179,3 +179,19 @@ dot-product law for Kronecker vectors. The dot product of
 `b·d`. The proof splits each input at its exact block length,
 uses scalar commutativity to pair the factors, and uses both
 distributive laws to combine the sums.
+
+`templates/list-matrix-kronecker-mixed.gelf` uses that dot law
+to transport each entry of `(AC) ⊗ (BD)` to the corresponding
+entry of `(A ⊗ B)(C ⊗ D)`. Its row and column witnesses keep
+the same outer and inner indices through the matrix and vector
+representations. For factors of shapes `H × K`, `I × L`,
+`K × W`, and `L × V` in the order `A, B, C, D`, both
+results have shape `(H·I) × (W·V)` and the left-hand
+multiplication has inner dimension `K·L`.
+
+`templates/list-matrix-kronecker-mixed-equality.gelf` uses
+rectangular cell extensionality to prove equality of the full
+matrix terms, including when a dimension is zero. Scalar
+multiplication must commute for the mixed-product identity.
+The Boolean query computes both sides with alternating
+two-by-three and three-by-two factors and checks equality.
