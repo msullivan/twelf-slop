@@ -18,3 +18,37 @@ occurrences treated independently.
 
 Load `topological-cycle.elf` after `graph-frontier.elf` and
 its prerequisites. The queries check both outcomes.
+
+## Sorting and exact vertex coverage
+
+For an acyclic graph, the [order certificate](../math/topological-order.elf)
+records a list of distinct labels in which no later vertex has a path
+to an earlier one. The [insertion proof](../math/topological-insert.elf)
+places a fresh label before the first vertex it reaches. A vertex
+in that suffix cannot reach the new label, since it would then reach
+the existing head of the suffix. The head itself cannot reach the
+new label because the two paths would make a closed walk. If the
+new label has no path to the current head, the procedure keeps the
+head and uses the recursively computed insertion in its tail.
+
+An arrangement certificate records each insertion or skipped duplicate.
+The checked [membership theorems](../math/topological-members.elf)
+prove that the result contains every input label and that every result
+label came from the input. The order certificate separately records
+absence of each head from its tail, so each label occurs once.
+
+The total theorem `ts-topological` either returns a positive-length
+closed walk or returns an ordered list, the arrangement certificate,
+and a certificate that the source of every edge precedes its target.
+It accepts an explicit list with a witness that every edge endpoint
+occurs. The total entry point `ts-topological-all` constructs this
+witness by collecting the edge endpoints and appending a caller's
+list of additional labels, such as isolated vertices. The queries
+check a DAG with a duplicate edge and an isolated vertex, and a
+self-loop.
+
+After `topological-cycle.elf`, load
+[order certificates](../math/topological-order.elf),
+[insertion](../math/topological-insert.elf),
+[membership](../math/topological-members.elf), and
+[the solver](../math/topological-sort.elf).
