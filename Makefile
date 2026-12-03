@@ -12,7 +12,7 @@ GELF_SIGNATURES += build/necklace-alphabet-incidence.elf build/necklace-content-
     build/necklace-content-orbits.elf build/necklace-content-burnside.elf
 GELF_SIGNATURES += build/sylow-containment.elf build/sylow-p-fixed.elf build/sylow-runtime-lagrange.elf build/sylow-fixed-coset.elf build/group-sylow.elf build/group-subset-orbit.elf build/group-subset-action.elf build/group-conjugation.elf build/association-map-cost.elf build/association-map-domain.elf build/association-map-equality.elf build/association-map-operations.elf build/association-map.elf build/list-order.elf build/automata-monoid.elf build/list-update.elf build/list-flatten.elf build/list-scan.elf build/list-dedup.elf build/vector-list.elf build/list-partition.elf build/list-laws.elf build/vector-combination.elf build/galois.elf build/natural-lists.elf build/tree-structural.elf build/finite-iteration.elf build/tree-folds.elf build/tree-balanced.elf build/automata-nerode.elf
 
-GELF_SIGNATURES += build/bst-maps.elf build/bst-delete.elf
+GELF_SIGNATURES += build/bst-maps.elf build/sylow-normalizer.elf build/sylow-subgroup-product.elf build/sylow-normalizer-product.elf build/sylow-count.elf build/bst-delete.elf
 
 .PHONY: all check test-gelf smlnj
 all: build/gelf
@@ -164,6 +164,18 @@ build/sylow-runtime-lagrange.elf: templates/sylow-runtime-lagrange-classes.gelf 
 build/sylow-p-fixed.elf: templates/sylow-runtime-subgroup.gelf templates/sylow-restricted-fibers.gelf \
     templates/finite-runtime-variable-classes.gelf templates/sylow-coset-orbits.gelf \
     templates/sylow-fiber-labels.gelf templates/sylow-p-fixed-point.gelf
+
+build/sylow-normalizer.elf: templates/group-conjugate-masks.gelf templates/group-subset-action.gelf \
+    templates/group-subset-stabilizer.gelf templates/sylow-stabilizer-subgroup.gelf templates/sylow- \
+    normalizer.gelf templates/group-subset-translation-fibers.gelf templates/finite-runtime- \
+    classes.gelf templates/group-subset-orbit-list.gelf
+
+build/sylow-subgroup-product.elf: templates/sylow-product-algebra.gelf templates/sylow-product- \
+    enumeration.gelf templates/sylow-product-cardinality.gelf
+
+build/sylow-normalizer-product.elf: templates/sylow-normalizer-product.gelf
+
+build/sylow-count.elf: templates/sylow-count.gelf
 
 build/necklace-binary-geometry.elf build/necklace-alphabet-geometry.elf: templates/cyclic-word-geometry.gelf
 
