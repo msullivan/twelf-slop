@@ -20,3 +20,13 @@ rotates it to `[3,1]`.
 [Tuple operations](../math/group-tuple.elf) ·
 [Group proofs](../templates/group-cauchy-tuples.gelf) ·
 [Checked instance](../instances/group-cauchy.elf.in)
+
+The tuple rank uses the position of each letter in the duplicate-free
+group enumeration. It combines head and tail ordinals by checked finite
+products. Ranking the prefix and appending its forced inverse give a
+bijection between product-one tuples of length `n+1` and the interval
+of size `|G|^n`. Both directions are total and unique. The checked
+order-four example ranks and unranks `[1,3]` at index one among the
+four product-one pairs.
+[Finite alphabet tuple ranks](../math/group-tuple-rank.elf) ·
+[Product-one tuple ranks](../templates/group-cauchy-tuple-rank.gelf)
