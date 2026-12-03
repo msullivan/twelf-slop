@@ -376,3 +376,9 @@ For a functional list it returns a valid unary program code and
 a certificate that program evaluations and listed pairs agree
 in both directions. Otherwise it returns actual conflicting
 listed pairs, which no unary program can contain together.
+
+[Set equality of finite graph lists](../computability/pr-finite-graph-equality.elf)
+decides exact pair membership, inclusion, and equality.
+A failed inclusion or equality check identifies an actual pair
+in one list and proves it is absent from the other. The decision
+allows arbitrary order, repeated pairs, and nonfunctional lists.
