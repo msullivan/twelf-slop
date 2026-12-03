@@ -109,7 +109,7 @@ with additional internal type checks enabled.
 - [Numeric universal evaluation and fixed-point proofs](docs/pr-universal.md)
 - [Numeric halting and Rice undecidability](docs/pr-universal-undecidability.md)
 - [Kleene normal form with one unbounded search](docs/pr-normal-form.md)
-- [Primitive-recursive enumeration stages](docs/pr-enumeration.md)
+- [Recognizers and primitive-recursive enumeration](docs/pr-enumeration.md)
 
 ## Formalization backlog
 
@@ -126,7 +126,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, and constructive Hall’s theorem | Verify a capacity-independent bound for shortest-path augmentation |
 | Finite counting | Fixed-weight ranking, the binomial expansion, and Vandermonde’s identity | Verify multinomial counting by ranking words with prescribed letter counts |
 | Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, and Euler’s criterion | Construct nonsquares and quadratic finite field extensions |
-| Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem, and numeric halting and Rice undecidability, and Kleene normal form | Verify recognizer and enumerator equivalence |
+| Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem, and numeric halting and Rice undecidability, Kleene normal form, and recognizer–enumerator equivalence | Generalize the recursion theorem to arbitrary arity |
 | Complexity classes | Polynomial bound composition and a costed native parity reduction | Native composition overhead and a costed reduction to SAT |
 | Context-free languages | Certified parsing and bottom-up CYK chart construction with a cubic bound on enumerated candidates | Verify elimination of nullable rules and binarization of arbitrary right-hand sides |
 | Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, and principal monomorphic inference | Verify rank-one type inference and STLC weak normalization |
