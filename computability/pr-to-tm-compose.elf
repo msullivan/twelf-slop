@@ -1,0 +1,414 @@
+%% Compile composition normal forms to finite transition tables
+%% misc-slop contributors
+
+%%%%% Finite paths through a prefix, independent of the final state's row
+
+prtm-path : nat -> tm-table -> tm-config -> tm-config -> type.
+
+prtm-path/refl : prtm-path B T C C.
+
+prtm-path/next : prtm-path B T (tm-config/at Q (tm-tape/at L S R)) H
+                  <- nat-lt Q B
+                  <- tm-lookup T Q S (tm-action/move P W D)
+                  <- tm-shift D (tm-tape/at L S R) W Tape
+                  <- prtm-path B T (tm-config/at P Tape) H.
+
+
+prtm-path-append : prtm-snoc T Row B U -> prtm-path B T C H
+                   -> prtm-path (nat/s B) U C H -> type.
+%mode prtm-path-append +A +P -P'.
+
+-refl : prtm-path-append A prtm-path/refl prtm-path/refl.
+
+-next : prtm-path-append A (prtm-path/next P S L B) (prtm-path/next P' S L' B')
+         <- prtm-snoc-old A L B L'
+         <- prtm-lt-weaken B B'
+         <- prtm-path-append A P P'.
+
+%worlds () (prtm-path-append _ _ _).
+%total P (prtm-path-append _ P _).
+
+
+prtm-path-run : prtm-path B T C P -> tm-halts T P H -> tm-halts T C H -> type.
+%mode prtm-path-run +P +H -R.
+
+-refl : prtm-path-run prtm-path/refl H H.
+
+-next : prtm-path-run (prtm-path/next P S L _) H (tm-halts/next R (tm-tick/at (tm-act/move S) L))
+         <- prtm-path-run P H R.
+
+%worlds () (prtm-path-run _ _ _).
+%total P (prtm-path-run P _ _).
+
+
+prtm-scan-path : prtm-word N (tm-stack/cons Y R') (tm-stack/cons X R)
+                  -> prtm-scan-left N L L'
+                  -> nat-lt Q B
+                  -> tm-lookup T Q tm-symbol/blank (tm-action/move P tm-symbol/blank tm-dir/right)
+                  -> tm-lookup T Q tm-symbol/one (tm-action/move Q tm-symbol/one tm-dir/right)
+                  -> prtm-path B T (tm-config/at P (tm-tape/at L' Y R')) H
+                  -> prtm-path B T (tm-config/at Q (tm-tape/at L X R)) H -> type.
+%mode prtm-scan-path +W +Left +Bound +Blank +One +Rest -Path.
+
+-z : prtm-scan-path prtm-word/z prtm-scan-left/z Bound Blank One Rest
+                     (prtm-path/next Rest (tm-shift/right tm-pop/cons) Blank Bound).
+
+-s : prtm-scan-path (prtm-word/s W) (prtm-scan-left/s Left) Bound Blank One Rest
+                     (prtm-path/next Run (tm-shift/right tm-pop/cons) One Bound)
+      <- prtm-scan-path W Left Bound Blank One Rest Run.
+
+%worlds () (prtm-scan-path _ _ _ _ _ _ _).
+%total W (prtm-scan-path W _ _ _ _ _ _).
+
+
+%%%%% Select an argument, then transfer to an existing entry state
+
+prtm-selector : pr-index N -> tm-table -> nat -> tm-table -> nat -> type.
+
+prtm-selector/first : prtm-selector pr-index/first T P T P.
+
+prtm-selector/next : prtm-selector (pr-index/next I) T P U (nat/s Q)
+                      <- prtm-selector I T P V Q
+                      <- prtm-snoc V (prtm-row/of
+                           (tm-action/move Q tm-symbol/blank tm-dir/right)
+                           tm-action/stop
+                           (tm-action/move (nat/s Q) tm-symbol/one tm-dir/right))
+                         (nat/s Q) U.
+
+
+prtm-selector-build : {I : pr-index N} prtm-size T (nat/s P)
+                       -> {U : tm-table} {Q : nat} prtm-selector I T P U Q
+                       -> prtm-size U (nat/s Q) -> type.
+%mode prtm-selector-build +I +S -U -Q -D -S'.
+
+-first : prtm-selector-build pr-index/first S _ _ prtm-selector/first S.
+
+-next : prtm-selector-build (pr-index/next I) S U (nat/s Q) (prtm-selector/next A D) S'
+         <- prtm-selector-build I S V Q D SV
+         <- prtm-snoc-at SV (prtm-row/of
+              (tm-action/move Q tm-symbol/blank tm-dir/right)
+              tm-action/stop
+              (tm-action/move (nat/s Q) tm-symbol/one tm-dir/right))
+            U A S'.
+
+%worlds () (prtm-selector-build _ _ _ _ _ _).
+%total I (prtm-selector-build I _ _ _ _ _).
+
+
+prtm-selector-run : prtm-selector I T P U Q -> pr-get I A X
+                     -> prtm-input A (tm-stack/cons S R) -> {L : tm-stack}
+                     {L' : tm-stack} {S' : tm-symbol} {R' : tm-stack} {Tail : tm-stack}
+                     prtm-word X Tail (tm-stack/cons S' R')
+                     -> prtm-path (nat/s Q) U (tm-config/at Q (tm-tape/at L S R))
+                                              (tm-config/at P (tm-tape/at L' S' R'))
+                     -> type.
+%mode prtm-selector-run +C +G +I +L -L' -S' -R' -Tail -Word -Run.
+
+-first : prtm-selector-run prtm-selector/first pr-get/first
+          (prtm-input/cons Word _) L L S R Tail Word prtm-path/refl.
+
+-next : prtm-selector-run (prtm-selector/next Snoc Code) (pr-get/next G)
+         (prtm-input/cons W (prtm-input/cons V Tail)) L L' S' R' Tail' Word Run
+         <- prtm-scan-left-build _ L LeftStack Left
+         <- prtm-selector-run Code G (prtm-input/cons V Tail) LeftStack L' S' R' Tail' Word Old
+         <- prtm-path-append Snoc Old Lifted
+         <- prtm-lt-next _ Bound
+         <- prtm-snoc-new Snoc Blank One
+         <- prtm-scan-path W Left Bound Blank One Lifted Run.
+
+%worlds () (prtm-selector-run _ _ _ _ _ _ _ _ _ _).
+%total C (prtm-selector-run C _ _ _ _ _ _ _ _ _).
+
+
+%% Lift a writer run past every row appended by the selector.
+
+prtm-selector-lift : prtm-selector I T P U Q -> prtm-prefix-halt (nat/s P) T C H
+                      -> prtm-prefix-halt (nat/s Q) U C H -> type.
+%mode prtm-selector-lift +S +R -New.
+
+-first : prtm-selector-lift prtm-selector/first R R.
+
+-next : prtm-selector-lift (prtm-selector/next A S) R New
+         <- prtm-selector-lift S R Old
+         <- prtm-prefix-append A Old New.
+
+%worlds () (prtm-selector-lift _ _ _).
+%total S (prtm-selector-lift S _ _).
+
+
+%%%%% Write a fixed number of unary digits before a known result
+
+prtm-writer-base =
+  tm-table/row (tm-action/move nat/z tm-symbol/blank tm-dir/right)
+               (tm-action/move nat/z tm-symbol/zero tm-dir/right)
+               (tm-action/move nat/z tm-symbol/one tm-dir/right) tm-table/nil.
+
+prtm-writer-zero =
+  tm-table/row tm-action/stop tm-action/stop tm-action/stop prtm-writer-base.
+
+prtm-write-row =
+  [q : nat]
+  prtm-row/of (tm-action/move q tm-symbol/one tm-dir/left)
+              (tm-action/move q tm-symbol/one tm-dir/left)
+              (tm-action/move q tm-symbol/one tm-dir/left).
+
+
+prtm-writer : nat -> tm-table -> nat -> type.
+
+prtm-writer/z : prtm-writer nat/z prtm-writer-zero (nat/s nat/z).
+
+prtm-writer/s : prtm-writer (nat/s K) U (nat/s Q)
+                  <- prtm-writer K T Q
+                  <- prtm-snoc T (prtm-write-row Q) (nat/s Q) U.
+
+
+prtm-writer-build : {K : nat} {T : tm-table} {Q : nat}
+                     prtm-writer K T Q -> prtm-size T (nat/s Q) -> type.
+%mode prtm-writer-build +K -T -Q -Code -Size.
+
+-z : prtm-writer-build nat/z prtm-writer-zero (nat/s nat/z)
+       prtm-writer/z (prtm-size/row (prtm-size/row prtm-size/nil)).
+
+-s : prtm-writer-build (nat/s K) U (nat/s Q) (prtm-writer/s A D) S'
+      <- prtm-writer-build K T Q D S
+      <- prtm-snoc-at S (prtm-write-row Q) U A S'.
+
+%worlds () (prtm-writer-build _ _ _ _ _).
+%total K (prtm-writer-build K _ _ _ _).
+
+
+prtm-snoc-new-any : prtm-snoc T (prtm-row/of A A A) Q U
+                     -> {S : tm-symbol} tm-lookup U Q S A -> type.
+%mode prtm-snoc-new-any +D +S -L.
+
+-blank : prtm-snoc-new-any prtm-snoc/nil tm-symbol/blank tm-lookup/blank.
+
+-zero : prtm-snoc-new-any prtm-snoc/nil tm-symbol/zero tm-lookup/zero.
+
+-one : prtm-snoc-new-any prtm-snoc/nil tm-symbol/one tm-lookup/one.
+
+-row : prtm-snoc-new-any (prtm-snoc/row D) S (tm-lookup/s L)
+        <- prtm-snoc-new-any D S L.
+
+%worlds () (prtm-snoc-new-any _ _ _).
+%total D (prtm-snoc-new-any D _ _).
+
+
+prtm-writer-start : {S : tm-symbol}
+                     tm-lookup prtm-writer-zero (nat/s nat/z) S
+                       (tm-action/move nat/z S tm-dir/right) -> type.
+%mode prtm-writer-start +S -D.
+
+-blank : prtm-writer-start tm-symbol/blank (tm-lookup/s tm-lookup/blank).
+
+-zero : prtm-writer-start tm-symbol/zero (tm-lookup/s tm-lookup/zero).
+
+-one : prtm-writer-start tm-symbol/one (tm-lookup/s tm-lookup/one).
+
+%worlds () (prtm-writer-start _ _).
+%total {} (prtm-writer-start _ _).
+
+
+prtm-writer-stop : {S : tm-symbol}
+                    tm-lookup prtm-writer-zero nat/z S tm-action/stop -> type.
+%mode prtm-writer-stop +S -D.
+
+-blank : prtm-writer-stop tm-symbol/blank tm-lookup/blank.
+
+-zero : prtm-writer-stop tm-symbol/zero tm-lookup/zero.
+
+-one : prtm-writer-stop tm-symbol/one tm-lookup/one.
+
+%worlds () (prtm-writer-stop _ _).
+%total {} (prtm-writer-stop _ _).
+
+
+prtm-pop-build : {L : tm-stack} {L' : tm-stack} {C : tm-symbol}
+                  tm-pop L C L' -> type.
+%mode prtm-pop-build +L -L' -C -D.
+
+-nil : prtm-pop-build tm-stack/nil tm-stack/nil tm-symbol/blank tm-pop/nil.
+
+-cons : prtm-pop-build (tm-stack/cons C L) L C tm-pop/cons.
+
+%worlds () (prtm-pop-build _ _ _ _).
+%total {} (prtm-pop-build _ _ _ _).
+
+
+prtm-writer-run : prtm-writer K T Q -> nat-add K X Y
+                   -> prtm-word X Tail (tm-stack/cons S R)
+                   -> {L : tm-stack} {C : tm-symbol} {H : tm-config}
+                   prtm-prefix-halt (nat/s Q) T
+                     (tm-config/at Q (tm-tape/at L C (tm-stack/cons S R))) H
+                   -> prtm-output H Y -> type.
+%mode prtm-writer-run +Code +Add +Word +L +C -H -Run -Out.
+
+-z : prtm-writer-run prtm-writer/z nat-add/z Word L C
+      (tm-config/at nat/z (tm-tape/at (tm-stack/cons C L) S R))
+      (prtm-prefix-halt/next (prtm-prefix-halt/stop Stop nat-lt/z)
+         (tm-shift/right tm-pop/cons) Start (nat-lt/s nat-lt/z))
+      (prtm-output/at Out)
+      <- prtm-writer-start C Start
+      <- prtm-writer-stop S Stop
+      <- prtm-read Word (tm-stack/cons C L) Out.
+
+-s : prtm-writer-run (prtm-writer/s Snoc Code) (nat-add/s Add) Word L C H
+      (prtm-prefix-halt/next Run (tm-shift/left Pop) Start Bound) Out
+      <- prtm-pop-build L L' C' Pop
+      <- nat-add-right-succ Add Add'
+      <- prtm-writer-run Code Add' (prtm-word/s Word) L' C' H Old Out
+      <- prtm-prefix-append Snoc Old Run
+      <- prtm-snoc-new-any Snoc C Start
+      <- prtm-lt-next _ Bound.
+
+%worlds () (prtm-writer-run _ _ _ _ _ _ _ _).
+%total Code (prtm-writer-run Code _ _ _ _ _ _ _).
+
+
+%%%%% Enter the writer from either a fresh blank or a selected argument
+
+prtm-enter-const =
+  [q : nat]
+  prtm-row/of (tm-action/move q tm-symbol/blank tm-dir/left)
+              (tm-action/move q tm-symbol/blank tm-dir/left)
+              (tm-action/move q tm-symbol/blank tm-dir/left).
+
+prtm-enter-offset =
+  [q : nat]
+  prtm-row/of (tm-action/move q tm-symbol/blank tm-dir/left)
+              (tm-action/move q tm-symbol/zero tm-dir/left)
+              (tm-action/move q tm-symbol/one tm-dir/left).
+
+
+prtm-enter-offset-lookup : prtm-snoc T (prtm-enter-offset Q) (nat/s Q) U
+                            -> prtm-word X Tail (tm-stack/cons S R)
+                            -> tm-lookup U (nat/s Q) S (tm-action/move Q S tm-dir/left)
+                            -> type.
+%mode prtm-enter-offset-lookup +D +W -Lookup.
+
+-z : prtm-enter-offset-lookup D prtm-word/z Blank
+      <- prtm-snoc-new D Blank One.
+
+-s : prtm-enter-offset-lookup D (prtm-word/s W) One
+      <- prtm-snoc-new D Blank One.
+
+%worlds () (prtm-enter-offset-lookup _ _ _).
+%total {} (prtm-enter-offset-lookup _ _ _).
+
+
+prtm-offset-run : prtm-writer K T Q
+                   -> prtm-snoc T (prtm-enter-offset Q) (nat/s Q) U
+                   -> nat-add K X Y -> prtm-word X Tail (tm-stack/cons S R)
+                   -> {L : tm-stack} {H : tm-config}
+                   prtm-prefix-halt (nat/s (nat/s Q)) U
+                     (tm-config/at (nat/s Q) (tm-tape/at L S R)) H
+                   -> prtm-output H Y -> type.
+%mode prtm-offset-run +Writer +Enter +Add +Word +L -H -Run -Out.
+
+-enter : prtm-offset-run Writer Enter Add Word L H
+          (prtm-prefix-halt/next Run (tm-shift/left Pop) Start Bound) Out
+          <- prtm-pop-build L L' C Pop
+          <- prtm-writer-run Writer Add Word L' C H Old Out
+          <- prtm-prefix-append Enter Old Run
+          <- prtm-enter-offset-lookup Enter Word Start
+          <- prtm-lt-next _ Bound.
+
+%worlds () (prtm-offset-run _ _ _ _ _ _ _ _).
+%total {} (prtm-offset-run _ _ _ _ _ _ _ _).
+
+
+prtm-const-run : {K : nat} prtm-writer K T Q
+                  -> prtm-snoc T (prtm-enter-const Q) (nat/s Q) U
+                  -> {S : tm-symbol} {R : tm-stack} {H : tm-config}
+                  prtm-prefix-halt (nat/s (nat/s Q)) U
+                    (tm-config/at (nat/s Q) (tm-tape/at tm-stack/nil S R)) H
+                  -> prtm-output H K -> type.
+%mode prtm-const-run +K +Writer +Enter +S +R -H -Run -Out.
+
+-enter : prtm-const-run K Writer Enter S R H
+          (prtm-prefix-halt/next Run (tm-shift/left tm-pop/nil) Start Bound) Out
+          <- nat-add-right-zero K Add
+          <- prtm-writer-run Writer Add (prtm-word/z : prtm-word nat/z R _)
+               tm-stack/nil tm-symbol/blank H Old Out
+          <- prtm-prefix-append Enter Old Run
+          <- prtm-snoc-new-any Enter S Start
+          <- prtm-lt-next _ Bound.
+
+%worlds () (prtm-const-run _ _ _ _ _ _ _ _).
+%total {} (prtm-const-run _ _ _ _ _ _ _ _).
+
+
+prtm-normal-code : prtm-normal N -> nat -> tm-table -> type.
+
+prtm-normal-code/const : prtm-normal-code (prtm-normal/const K) (nat/s Q) U
+                          <- prtm-writer K T Q
+                          <- prtm-snoc T (prtm-enter-const Q) (nat/s Q) U.
+
+prtm-normal-code/offset : prtm-normal-code (prtm-normal/offset I K) Q U
+                           <- prtm-writer K T P
+                           <- prtm-snoc T (prtm-enter-offset P) (nat/s P) V
+                           <- prtm-selector I V (nat/s P) U Q.
+
+
+prtm-normal-compile : {V : prtm-normal N} {Q : nat} {T : tm-table}
+                       prtm-normal-code V Q T -> type.
+%mode prtm-normal-compile +V -Q -T -D.
+
+-const : prtm-normal-compile (prtm-normal/const K) (nat/s Q) U
+          (prtm-normal-code/const Enter Writer)
+          <- prtm-writer-build K T Q Writer S
+          <- prtm-snoc-at S (prtm-enter-const Q) U Enter S'.
+
+-offset : prtm-normal-compile (prtm-normal/offset I K) Q U
+           (prtm-normal-code/offset Select Enter Writer)
+           <- prtm-writer-build K T P Writer S
+           <- prtm-snoc-at S (prtm-enter-offset P) V Enter S'
+           <- prtm-selector-build I S' U Q Select SU.
+
+%worlds () (prtm-normal-compile _ _ _ _).
+%total {} (prtm-normal-compile _ _ _ _).
+
+
+prtm-normal-correct : prtm-normal-code V Q T -> prtm-normal-eval V A X
+                       -> prtm-input A Word -> tm-pop Word S R
+                       -> {H : tm-config}
+                       tm-halts T (tm-config/at Q (tm-tape/at tm-stack/nil S R)) H
+                       -> prtm-output H X -> type.
+%mode prtm-normal-correct +Code +Eval +Input +Head -H -Run -Output.
+
+-const : prtm-normal-correct (prtm-normal-code/const Enter Writer) prtm-normal-eval/const
+          Input Head H Run Out
+          <- prtm-const-run _ Writer Enter _ _ H Prefix Out
+          <- prtm-prefix-sound Prefix Run.
+
+-offset : prtm-normal-correct (prtm-normal-code/offset Select Enter Writer)
+           (prtm-normal-eval/offset Add Get) Input tm-pop/cons H Run Out
+           <- prtm-selector-run Select Get Input tm-stack/nil L S R Tail W Path
+           <- prtm-offset-run Writer Enter Add W L H Base Out
+           <- prtm-selector-lift Select Base InFullTable
+           <- prtm-prefix-sound InFullTable AfterSelection
+           <- prtm-path-run Path AfterSelection Run.
+
+-offset-empty : prtm-normal-correct (prtm-normal-code/offset Select Enter Writer)
+                 (prtm-normal-eval/offset Add Get) Input tm-pop/nil H Run Out
+                 <- prtm-proj-nonempty Get Input V
+                 <- prtm-void-run V _ _ _ H Run Out.
+
+%worlds () (prtm-normal-correct _ _ _ _ _ _ _).
+%total D (prtm-normal-correct D _ _ _ _ _ _).
+
+
+prtm-compose-correct : prtm-normalize (F : prtm-fragment G) V
+                        -> prtm-normal-code V Q T -> pr-eval G A X
+                        -> prtm-input A Word -> tm-pop Word S R
+                        -> {H : tm-config}
+                        tm-halts T (tm-config/at Q (tm-tape/at tm-stack/nil S R)) H
+                        -> prtm-output H X -> type.
+%mode prtm-compose-correct +Normalize +Code +Eval +Input +Head -H -Run -Output.
+
+-compose : prtm-compose-correct N C E I P H R O
+            <- prtm-normalize-sound N E D
+            <- prtm-normal-correct C D I P H R O.
+
+%worlds () (prtm-compose-correct _ _ _ _ _ _ _ _).
+%total {} (prtm-compose-correct _ _ _ _ _ _ _ _).
