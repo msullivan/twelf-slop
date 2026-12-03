@@ -29,3 +29,11 @@ original occurrence, its action execution, and the actual replay
 continuation. Exhausting the guarded menu gives rejection. The
 prefix theorem distinguishes positions even if their actions agree.
 [Masked selector and occurrence uniqueness](../computability/finite-branch-tm-forced-selector.elf)
+
+After a selected action's transfer to its private region, the
+bounce reads zero and restores the scanned cell. The remaining
+delay uses paired zero dispatches. A route with K delay pairs
+therefore forces exactly 1 + 2K zero choices before reaching the
+translated action, with its actual native action and stop rows
+exposed for the next replay step.
+[Masked private option](../computability/finite-branch-tm-forced-option.elf)
