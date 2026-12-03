@@ -44,3 +44,11 @@ are unique, and the two cases are disjoint. In the existing-block case
 the prefix has the same block count. In the singleton case the prefix
 has one fewer block.
 [Last-position decomposition](../math/stirling-last.elf)
+
+The Bell count sums the Stirling counts from zero through the number of
+original elements. The upper limit suffices because each new block uses a
+position. `st-bell-rank-build` and `st-bell-unrank` map between partitions
+and the summed interval, ordered first by block count. Ranking is
+functional and injective across block counts. The checked three-element
+example has Bell count five and returns the partition `[0,1,0]` at rank two.
+[Bell counts, ranks, and example](../math/stirling-bell.elf)
