@@ -39,6 +39,7 @@ last register empty.
 | `cook-levin-emit-motion-run.elf` | The concrete fixed motion packet prepares its widths and endpoints, runs the exact guarded tape-mask emitter, and restores the work banks. |
 | `cook-levin-emit-control-run.elf` | A fixed control mask runs at the current row offsets, writes exactly its guarded formula, and restores its transient counters. |
 | `cook-levin-emit-stop-run.elf` | The halted verifier action copies the whole tape using its runtime cell width and endpoints. |
+| `cook-levin-emit-wide-head.elf` | A fixed full-controller packet loads the live marker triple, writes the three guarded action blocks, and releases the triple. |
 
 The row loop takes code already compiled for a particular local CNF.
 The fixed-verifier reduction still needs a runtime driver that computes
