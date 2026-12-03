@@ -14,3 +14,22 @@ that any two derivations for those operands have equal results.
 on the right, commutativity, and associativity of addition. All proofs use
 empty worlds. In particular, their totality is over closed Peano numerals
 and closed derivations.
+
+## Integers and rationals
+
+[math/int.elf](../math/int.elf) represents integers by a zero constructor
+and signed nonzero magnitudes. The constructor argument is the predecessor
+of the absolute value. Twelf checks totality of negation, addition, and
+multiplication. It also checks that negation is involutive and that adding
+an integer to its negation yields zero.
+
+[math/rat.elf](../math/rat.elf) represents a rational by an integer numerator
+and a strictly positive denominator, stored by predecessor. Equality
+`rat-eq` compares cross products. Reflexivity is checked given a
+multiplication derivation, which exists by totality of integer multiplication.
+Symmetry is checked for every equality derivation. Addition, multiplication,
+and negation on fractions are total. Reciprocal is defined for both nonzero
+signs, and taking the reciprocal twice returns the original fraction.
+Fractions are kept unreduced. The development still needs transitivity of
+cross-product equality and compatibility of equality with arithmetic before
+it can be used as a verified field instance.
