@@ -67,6 +67,7 @@ with additional internal type checks enabled.
 - [STLC and System F safety](docs/languages.md)
 - [STLC with mutable references](docs/stlc-ref.md)
 - [Typed call-by-value CPS translation](docs/stlc-cps.md)
+- [Finite-type substitutions and unification](docs/unification.md)
 - [System F type synthesis and operational erasure](docs/typecheck.md)
 - [System Fω kinding, conversion, and term safety](docs/fomega.md)
 
@@ -101,6 +102,7 @@ with additional internal type checks enabled.
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
 - [Numeric universal evaluation and fixed-point proofs](docs/pr-universal.md)
 - [Numeric halting and Rice undecidability](docs/pr-universal-undecidability.md)
+- [Primitive-recursive coding and bounded search](docs/pr-normal-form.md)
 
 ## Formalization backlog
 
