@@ -1,6 +1,7 @@
 MLTON ?= mlton
 SML ?= sml
 TWELF_SERVER ?= $(shell command -v twelf-server 2>/dev/null || printf "%s/.local/bin/twelf-server" "$$HOME")
+GELF_SIGNATURES := build/lists.elf build/collections.elf build/algebra.elf build/rational-field.elf
 
 .PHONY: all check test-gelf smlnj
 all: build/gelf
@@ -15,27 +16,24 @@ smlnj:
 	printf '%s\n' 'val ok = CM.make "gelf/sources.cm";' \
 	  'val () = OS.Process.exit (if ok then OS.Process.success else OS.Process.failure);' | $(SML)
 
-build/lists.elf: instances/lists.elf.in templates/list.gelf templates/list-map.gelf build/gelf
-	build/gelf $< > $@.tmp
-	mv $@.tmp $@
+$(GELF_SIGNATURES): build/%.elf: instances/%.elf.in build/gelf
+	@temporary=$$(mktemp "$@.XXXXXX") && \
+	trap 'rm -f "$$temporary"' EXIT HUP INT TERM && \
+	build/gelf "$<" > "$$temporary" && mv "$$temporary" "$@"
 
-build/collections.elf: instances/collections.elf.in templates/vec.gelf templates/tree.gelf build/gelf
-	build/gelf $< > $@.tmp
-	mv $@.tmp $@
+build/lists.elf: templates/list.gelf templates/list-map.gelf
 
-build/algebra.elf: instances/algebra.elf.in build/gelf \
+build/collections.elf: templates/vec.gelf templates/tree.gelf
+
+build/algebra.elf: \
     templates/monoid.gelf templates/group.gelf templates/ring.gelf \
     templates/field.gelf templates/lattice.gelf templates/lattice-duality.gelf \
     templates/lattice-distributivity.gelf templates/pair.gelf templates/lattice-product.gelf
-	build/gelf $< > $@.tmp
-	mv $@.tmp $@
 
-build/rational-field.elf: instances/rational-field.elf.in templates/setoid-field.gelf build/gelf
-	build/gelf $< > $@.tmp
-	mv $@.tmp $@
+build/rational-field.elf: templates/setoid-field.gelf
 
 test-gelf: build/gelf
 	sh scripts/test-gelf.sh "$(CURDIR)/build/gelf"
 
-check: test-gelf build/lists.elf build/collections.elf build/algebra.elf build/rational-field.elf
+check: test-gelf $(GELF_SIGNATURES)
 	sh scripts/check-twelf.sh "$(TWELF_SERVER)" sources.cfg
