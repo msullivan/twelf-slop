@@ -66,3 +66,32 @@ existence and uniqueness of the bounded coefficient expansion.
 - [Exact one-generator extension](../math/runtime-group-frattini-extension.elf)
 - [Greedy flag and exact rank](../math/runtime-group-frattini-rank.elf)
 - [Basis construction and unique coordinates](../math/runtime-group-frattini-coordinates.elf)
+
+## Exact minimum number of generators
+
+`rfm-burnside-generators` lifts the (r) chosen quotient basis
+elements to a distinct generating list of the ambient group. Any
+subgroup containing these lifts contains the value of every bounded
+coefficient word and therefore meets every Frattini coset.
+
+`rfm-burnside-lower-bound` proves that any generating list has
+at least (r) entries. It scans the list starting at the Frattini
+subgroup. Each retained generator multiplies the current subgroup
+order by (p), and each skipped generator leaves it unchanged. If the
+input list generates the group, the final subgroup is the whole group.
+Cancellation in the exact order equation gives (p^k=p^r), and
+injectivity of powers of one prime gives (k=r). Here (k) is the
+number of retained generators, which is bounded by the original list
+length.
+
+`rfm-burnside-prune` returns an order-preserving generating
+subsequence of exactly (r) entries from any generating list, even
+one with repeated entries. In particular an inclusion-minimal
+generating set has exactly the minimum cardinality. Generation
+certificates consist of product expressions in the listed generators
+and the identity.
+
+- [Lifting the basis generators](../math/runtime-group-burnside-basis-lift.elf)
+- [Checked greedy span](../math/runtime-group-burnside-span.elf)
+- [Minimum cardinality](../math/runtime-group-burnside-minimal.elf)
+- [Extracting a minimum generating subsequence](../math/runtime-group-burnside-prune.elf)
