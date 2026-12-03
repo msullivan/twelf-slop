@@ -83,6 +83,16 @@ to a reachable target. Add a chosen reaching offset to translate
 into the fiber, and subtract it to recover a stabilizer offset.
 The inverse calculation preserves the original offset exactly.
 
+`math/necklace-fiber-lists.elf` enumerates offsets in a specified
+action fiber, and `math/necklace-fiber-cardinality.elf` checks that every
+nonempty fiber has the size of the base point's stabilizer.
+`math/necklace-orbit-enumeration.elf` deduplicates the list of images
+to obtain the whole orbit. `math/necklace-orbit-stabilizer.elf` then
+proves that the orbit and stabilizer sizes multiply to the length
+for every valid point at every positive length.
+`math/necklace-action-matrix.elf` uses explicit offset and point lists
+to count the stabilizer fiber in each fixed-incidence column.
+
 ## Three-position cycle index
 
 `instances/necklace-polya.elf.in` instantiates the finite-action
