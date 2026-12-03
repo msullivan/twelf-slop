@@ -172,3 +172,10 @@ independently derived results when scalar multiplication is
 deterministic. The Boolean query checks cell `(4,2)` in a
 six-by-six product, recovers its source cells, and computes
 both sides of the transpose identity.
+
+`templates/list-matrix-kronecker-dot.gelf` proves the mixed
+dot-product law for Kronecker vectors. The dot product of
+`a ⊗ b` and `c ⊗ d` is the scalar product of `a·c` and
+`b·d`. The proof splits each input at its exact block length,
+uses scalar commutativity to pair the factors, and uses both
+distributive laws to combine the sums.
