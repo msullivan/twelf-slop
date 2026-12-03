@@ -1,0 +1,123 @@
+%% Jump from the literal initializer to a compiled native entry
+%% Twelf development contributors
+
+%abbrev pt-wrapper-body =
+    [Dest:nat] [Tail:tm-table]
+    tm-table/row (pt-keep-action red-one tm-dir/right tm-symbol/blank)
+      (pt-keep-action red-one tm-dir/right tm-symbol/zero) (pt-keep-action red-one tm-dir/right tm-symbol/one)
+      (tm-table/row (pt-keep-action Dest tm-dir/left tm-symbol/blank)
+        (pt-keep-action Dest tm-dir/left tm-symbol/zero) (pt-keep-action Dest tm-dir/left tm-symbol/one)
+        Tail).
+
+%abbrev pt-wrapper-prefix = [Dest:nat] pt-wrapper-body Dest tm-table/nil.
+
+
+pt-entry-wrapper : tm-table -> nat -> tm-table -> type.
+
+pt-entry-wrapper/at :
+    nat-add red-two Entry Dest -> tm-link (pt-wrapper-prefix Dest) Table red-two Wrapped
+ -> pt-entry-wrapper Table Entry Wrapped.
+
+
+%% Prefix a native table with a two-move jump to its specified entry.
+pt-entry-wrapper-build :
+    {T:tm-table} {Entry:nat} {Wrapped:tm-table} pt-entry-wrapper T Entry Wrapped -> type.
+%mode pt-entry-wrapper-build +Table +Entry -Wrapped -Proof.
+
+-build : pt-entry-wrapper-build T Entry (pt-wrapper-body Dest Relocated)
+          (pt-entry-wrapper/at Offset
+            (tm-link/offset (tm-link-append/row (tm-link-append/row tm-link-append/nil)) Relocate))
+         <- nat-add-witness red-two Entry Dest Offset
+         <- tm-link-relocate-build red-two T Relocated Relocate.
+
+%worlds () (pt-entry-wrapper-build _ _ _ _).
+%total {} (pt-entry-wrapper-build _ _ _ _).
+
+
+%% The rightward wrapper row preserves any symbol under its head.
+pt-entry-right-look :
+    {Dest:nat} {X:tm-symbol}
+    tm-lookup (pt-wrapper-prefix Dest) nat/z X (pt-keep-action red-one tm-dir/right X) -> type.
+%mode pt-entry-right-look +Entry +Symbol -Lookup.
+
+-blank : pt-entry-right-look D tm-symbol/blank tm-lookup/blank.
+
+-zero : pt-entry-right-look D tm-symbol/zero tm-lookup/zero.
+
+-one : pt-entry-right-look D tm-symbol/one tm-lookup/one.
+
+%worlds () (pt-entry-right-look _ _ _).
+%total {} (pt-entry-right-look _ _ _).
+
+
+%% The leftward wrapper row preserves any symbol as it enters the simulator.
+pt-entry-left-look :
+    {Dest:nat} {X:tm-symbol}
+    tm-lookup (pt-wrapper-prefix Dest) red-one X (pt-keep-action Dest tm-dir/left X) -> type.
+%mode pt-entry-left-look +Entry +Symbol -Lookup.
+
+-blank : pt-entry-left-look D tm-symbol/blank (tm-lookup/s tm-lookup/blank).
+
+-zero : pt-entry-left-look D tm-symbol/zero (tm-lookup/s tm-lookup/zero).
+
+-one : pt-entry-left-look D tm-symbol/one (tm-lookup/s tm-lookup/one).
+
+%worlds () (pt-entry-left-look _ _ _).
+%total {} (pt-entry-left-look _ _ _).
+
+
+%% Move to the supplied entry and leave the exact initialized tape,
+%% assuming it contains the explicit right neighbor used by the jump.
+pt-entry-wrap-path :
+    pt-entry-wrapper T Entry Wrapped -> pt-right-cell Tape
+ -> {Dest:nat} nat-add red-two Entry Dest
+ -> {Path:tm-sweep-path Wrapped (tm-config/at nat/z Tape) (tm-config/at Dest Tape)}
+    mc-tm-path-time Path red-two -> type.
+%mode pt-entry-wrap-path +Wrapper +Neighbor -Address -Offset -Path -Time.
+
+-jump : pt-entry-wrap-path (pt-entry-wrapper/at (Offset:nat-add red-two Entry Dest) Link)
+         (pt-right-cell/at:pt-right-cell (tm-tape/at L X (tm-stack/cons Y R)))
+         Dest Offset (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) Out)
+           (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) Back) tm-sweep-path/refl))
+         (mc-tm-path-time/step (mc-tm-path-time/step mc-tm-path-time/refl))
+        <- pt-entry-right-look Dest X Right
+        <- pt-entry-left-look Dest Y Left
+        <- tm-link-lookup-left Link nat-lt/z Right Out
+        <- tm-link-lookup-left Link (nat-lt/s nat-lt/z) Left Back.
+
+%worlds () (pt-entry-wrap-path _ _ _ _ _ _).
+%total {} (pt-entry-wrap-path _ _ _ _ _ _).
+
+
+%% Relocate a timed native run to the suffix behind the wrapper rows.
+pt-entry-wrap-link :
+    pt-entry-wrapper T Entry Wrapped
+ -> tm-halt-time (Original:tm-halts T (tm-config/at Entry Tape) (tm-config/at Exit Out)) Time
+ -> nat-add red-two Entry Dest -> {Q:nat}
+    {Run:tm-halts Wrapped (tm-config/at Dest Tape) (tm-config/at Q Out)}
+    tm-halt-time Run Time -> type.
+%mode pt-entry-wrap-link +Program +Run +Entry -Exit -Lift -Time.
+
+-lift : pt-entry-wrap-link (pt-entry-wrapper/at _ Link) Time At Q Run Count
+         <- pt-timed-right Link At Time Q _ Run Count.
+
+%worlds () (pt-entry-wrap-link _ _ _ _ _ _).
+%total {} (pt-entry-wrap-link _ _ _ _ _ _).
+
+
+%% Starting at zero in the wrapper reaches the same result as the chosen native
+%% entry in exactly two more ticks.
+pt-entry-wrap-run :
+    pt-entry-wrapper T Entry Wrapped -> pt-right-cell Tape
+ -> tm-halt-time (Original:tm-halts T (tm-config/at Entry Tape) (tm-config/at Exit Out)) Time
+ -> {Q:nat} {Run:tm-halts Wrapped (tm-config/at nat/z Tape) (tm-config/at Q Out)}
+    tm-halt-time Run (nat/s (nat/s Time)) -> type.
+%mode pt-entry-wrap-run +Wrapper +Neighbor +Original -Exit -Run -Time.
+
+-run : pt-entry-wrap-run (Code:pt-entry-wrapper T Entry Wrapped) Neighbor Time Q Run Count
+        <- pt-entry-wrap-path Code Neighbor _ Offset _ PathTime
+        <- pt-entry-wrap-link Code Time Offset Q _ Relocated
+        <- pt-prepend-handoff PathTime Relocated Run Count.
+
+%worlds () (pt-entry-wrap-run _ _ _ _ _ _).
+%total {} (pt-entry-wrap-run _ _ _ _ _ _).

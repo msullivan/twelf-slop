@@ -138,13 +138,30 @@ that the stop corresponds to the stop. `pt-embed-episode` starts from
 the ordinary word and blank work tapes, preserves the decision and
 retains the same polynomial at every positive multitape arity.
 
-## Decision certificates and remaining composition
+## Polynomial-time invariance on literal binary input
+
+`computability/poly-time-raw.elf` links the literal-input initializer to
+the simulator at its fixed compiled entry address, then runs the native
+decision reader. The wrapper and outer handoff together take three
+additional ticks beyond the initializer and linked simulator budgets.
+`pt-raw-build` constructs a single table from a witnessed multitape
+compilation. `pt-raw-invariance` preserves the accept or reject bit on
+the same literal word and gives a fixed polynomial in that word's binary
+length. This polynomial includes initialization, simulation, readout,
+and all handoffs.
+
+Together with the exact-cost reverse embedding, this gives both
+directions for every positive finite arity. `pt-raw-change-arity` gives
+the witnessed transformation between any two such arities.
+
+## Decision certificates
 
 `computability/poly-time-class.elf` defines `pt-single-p`, `pt-multi-p`
 and `pt-encoded-p` as certificate families for a fixed machine and one
 polynomial for all binary inputs. Their pointwise witnesses contain an
 answer, a halting run and a bound. The total theorems `pt-embed-witness`
-and `pt-encode-witness` map those witnesses at each word. The corresponding
+and `pt-raw-witness` map the ordinary-input witnesses at each word.
+`pt-encode-witness` gives the separate encoding-only interface. The corresponding
 episode theorems retain the answer in the result type.
 
 `computability/poly-time-clocked.elf` gives an executable single-tape
@@ -154,10 +171,3 @@ and `pt-clock-sound` relate its bit outcomes to decision episodes. A
 fixed program can certify decision of every word by a total Twelf
 theorem over word inputs. `pt-clocked-all-words` demonstrates that
 interface for the four-tick program accepting every binary word.
-
-Completing the raw-input multitape-to-single-tape direction requires
-a final composition that enters the simulated program at its compiled
-start address and combines the initializer and simulator bounds. The checked forward theorem
-combines simulation and readout in one native run beginning at the
-encoded input. The reverse embedding covers the ordinary binary input
-and decision conventions.
