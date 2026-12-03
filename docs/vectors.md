@@ -209,3 +209,19 @@ and proves that relabeling conjugates the permutation to contiguous
 block rotations of the same lengths. The exact adjacent-swap count
 for that conjugate provides the parity. The examples check a
 three-cycle, a fixed point with a transposition, and the empty permutation.
+
+## Permutation powers and periods
+
+[Point iteration](../math/vector-permutation-powers.elf) computes exactly
+the image of a bounded index under a certified permutation power.
+[Modular cycle positions](../math/vector-permutation-cycle-periods.elf)
+show that applying an exponent `k` at coordinate `i` reaches coordinate
+`(i + k) mod m` in a cycle of length `m`. Any supplied iteration
+at that source and exponent agrees with the modular position.
+
+[The period equivalence](../math/vector-permutation-period-iff.elf)
+proves that an exponent fixes every point of a supplied decomposition
+if and only if every length in its checked cycle tally divides the
+exponent. Necessity reads the return to the first point of each
+duplicate-free cycle. Sufficiency extends a complete circuit to any
+multiple and transports its return along the cycle to every point.
