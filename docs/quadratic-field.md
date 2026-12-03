@@ -80,3 +80,27 @@ checked residue addition and multiplication. Load
 `math/field-four.elf` after `math/wilson-pairing.elf`, and
 `math/field-four-embedding.elf` after that file and
 `math/prime-residue.elf`.
+
+## Independence of the nonsquare choice
+
+For two nonsquare radicands `D1` and `D2` over the same odd
+prime field, [the radicand proof](../math/quadratic-field-radicands.elf)
+constructs a positive canonical scale `C` such that
+`D2*C²=D1`. The quotient `D1/D2` has positive Euler sign, since
+the half powers of both nonsquares are negative one. Euler's
+criterion supplies its square root.
+
+[The isomorphism](../math/quadratic-field-isomorphism.elf) maps
+`(A,B)` to `(A,B*C)`. The map preserves addition and multiplication
+and fixes every embedded prime-field element. The scale inverse
+gives the reverse map, and both round trips return the original
+canonical pair. The development constructs a reverse isomorphism
+as well and verifies the reversed radicand equation. This compares
+every pair of checked nonsquare parameters for the fixed odd prime.
+A query constructs the maps between radicands three and two
+modulo five, with forward scale two and inverse scale three.
+
+Load `math/quadratic-field-radicands.elf` after
+`math/quadratic-field-norm.elf`. Load
+`math/quadratic-field-isomorphism.elf` after the radicand proof and
+the quadratic inverse laws.
