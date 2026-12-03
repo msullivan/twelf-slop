@@ -407,3 +407,10 @@ For any supplied recurrence certificate, `iv-rank` and `iv-unrank`
 give an exact bijection between matchings on the supplied domain and
 bounded ordinals. `iv-ranked-functional` and `iv-ranked-injective`
 prove uniqueness in both directions.
+
+`math/vector-involution-encoding.elf` extracts a matching from a
+square-to-identity index vector. It checks the lookup for each fixed
+point and both directions of each pair.
+`math/vector-involution-decoding.elf` tabulates the matching on the
+canonical index domain and proves that gathering the resulting vector
+by itself yields the identity.
