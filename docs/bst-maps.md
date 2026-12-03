@@ -481,3 +481,26 @@ preserves the original strict ordering bounds and the exact inorder
 list. [The lookup theorem](../templates/bst-split-rejoin-lookup.gelf)
 therefore preserves every result, including absence at a missing
 pivot. A rejoin can change the tree shape and its balance.
+
+## Height-directed AVL join
+
+[AVL join](../templates/bst-avl-join.gelf) combines two balanced
+trees around a supplied pivot binding. If the input heights differ
+by at most one, the pivot becomes the root. Otherwise the join
+descends the inner spine of the taller tree and rebuilds that
+ancestor with the checked AVL rebalancing rules. A height-gap lemma
+shows that the shorter input is no taller than either child of the
+taller input. This lets the recursion supply the one-level growth
+certificate that rebalancing needs.
+
+The result height is the maximum of the two input heights or one
+more. The [join laws](../templates/bst-avl-join-laws.gelf) preserve
+strict order under the original outer bounds whenever the inputs
+are separated by the pivot. The result has the exact lower inorder
+list followed by the pivot binding and the upper inorder list.
+Every binding is preserved in both directions, and pointwise lookup
+agrees with a tree formed directly at the pivot, including misses.
+
+The examples exercise a height-increasing join and a join that needs
+a double rotation. Load `build/bst-avl-join.elf` after
+`build/bst-avl-cached.elf` and `build/bst-split.elf`.
