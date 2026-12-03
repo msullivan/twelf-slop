@@ -1,0 +1,477 @@
+%% Unary register representations and stack movement macros
+%% Authors: Twelf development contributors
+
+
+rl-reg : nat -> tm-stack -> tm-stack -> type.
+
+rl-reg/z : rl-reg nat/z S (tm-stack/cons tm-symbol/blank S).
+
+rl-reg/s : rl-reg (nat/s N) S (tm-stack/cons tm-symbol/one T)
+            <- rl-reg N S T.
+
+
+rl-pack : pr-args N -> tm-stack -> tm-stack -> type.
+
+rl-pack/nil  : rl-pack pr-args/nil S S.
+
+rl-pack/cons : rl-pack (pr-args/cons X A) S U
+                <- rl-pack A S T
+                <- rl-reg X T U.
+
+
+rl-pack-reverse : pr-args N -> tm-stack -> tm-stack -> type.
+
+rl-pack-reverse/nil  : rl-pack-reverse pr-args/nil S S.
+
+rl-pack-reverse/cons : rl-pack-reverse (pr-args/cons X A) S U
+                        <- rl-reg X S T
+                        <- rl-pack-reverse A T U.
+
+
+rl-reg-build : {N : nat} {Tail : tm-stack} rl-reg N Tail S -> type.
+%mode rl-reg-build +Value +Tail -Encoding.
+
+-z : rl-reg-build nat/z _ rl-reg/z.
+
+-s : rl-reg-build (nat/s N) Tail (rl-reg/s D)
+      <- rl-reg-build N Tail D.
+
+%worlds () (rl-reg-build _ _ _).
+%total N (rl-reg-build N _ _).
+
+
+rl-pack-build : {Args : pr-args N} {Tail : tm-stack} rl-pack Args Tail S -> type.
+%mode rl-pack-build +Args +Tail -Encoding.
+
+-nil  : rl-pack-build pr-args/nil _ rl-pack/nil.
+
+-cons : rl-pack-build (pr-args/cons X A) Tail (rl-pack/cons R P)
+         <- rl-pack-build A Tail (P : rl-pack A Tail Mid)
+         <- rl-reg-build X Mid R.
+
+%worlds () (rl-pack-build _ _ _).
+%total A (rl-pack-build A _ _).
+
+
+rl-ones : nat -> tm-stack -> tm-stack -> type.
+
+rl-ones/z : rl-ones nat/z S S.
+
+rl-ones/s : rl-ones (nat/s N) S (tm-stack/cons tm-symbol/one T)
+             <- rl-ones N S T.
+
+
+rl-reg-ones : rl-reg N S T -> rl-ones N (tm-stack/cons tm-symbol/blank S) T -> type.
+%mode rl-reg-ones +Register -Ones.
+
+-z : rl-reg-ones rl-reg/z rl-ones/z.
+
+-s : rl-reg-ones (rl-reg/s D) (rl-ones/s E)
+      <- rl-reg-ones D E.
+
+%worlds () (rl-reg-ones _ _).
+%total D (rl-reg-ones D _).
+
+
+rl-ones-shift : rl-ones (nat/s N) S T -> rl-ones N (tm-stack/cons tm-symbol/one S) T -> type.
+%mode rl-ones-shift +First -Shifted.
+
+-z : rl-ones-shift (rl-ones/s rl-ones/z) rl-ones/z.
+
+-s : rl-ones-shift (rl-ones/s (rl-ones/s D)) (rl-ones/s E)
+      <- rl-ones-shift (rl-ones/s D) E.
+
+%worlds () (rl-ones-shift _ _).
+%total D (rl-ones-shift D _).
+
+
+%% Scans count one symbol at a time. A move pushes the destination guard
+%% first, drains the input ones, and then pops the source guard.
+
+
+rl-ab/scan = rl-code/while rl-head/a
+                  (rl-code/atom (rl-edit/pop tm-symbol/one) (rl-edit/push tm-symbol/one) rl-edit/keep).
+
+rl-ab = rl-code/seq (rl-code/atom rl-edit/keep (rl-edit/push tm-symbol/blank) rl-edit/keep)
+            (rl-code/seq rl-ab/scan (rl-code/atom (rl-edit/pop tm-symbol/blank)
+                 rl-edit/keep rl-edit/keep)).
+
+rl-ab-scan : {C : tm-stack} rl-reg X Tail A -> rl-ones X B B'
+                -> rl-run rl-ab/scan (rl-store/at A B C)
+                     (rl-store/at (tm-stack/cons tm-symbol/blank Tail) B' C) -> type.
+%mode rl-ab-scan +C +Register +OnesB -Run.
+
+-z : rl-ab-scan _ rl-reg/z rl-ones/z (rl-run/exit (rl-head-one/a rl-one/blank)).
+
+-s : rl-ab-scan C (rl-reg/s R) OB
+      (rl-run/again D (rl-run/atom rl-edit-run/keep rl-edit-run/push rl-edit-run/pop)
+          (rl-head-one/a rl-one/one))
+      
+      <- rl-ones-shift OB OB'
+      <- rl-ab-scan C R OB' D.
+
+%worlds () (rl-ab-scan _ _ _ _).
+%total D (rl-ab-scan _ D _ _).
+
+
+rl-ab-run : {C : tm-stack} rl-reg X Tail A -> rl-reg X B B'
+               -> rl-run rl-ab (rl-store/at A B C) (rl-store/at Tail B' C) -> type.
+%mode rl-ab-run +C +Register +DestinationB -Run.
+
+- : rl-ab-run C R DB
+      (rl-run/seq (rl-run/seq (rl-run/atom rl-edit-run/keep rl-edit-run/keep rl-edit-run/pop) Scan)
+                  (rl-run/atom rl-edit-run/keep rl-edit-run/push rl-edit-run/keep))
+     <- rl-reg-ones DB OB
+     <- rl-ab-scan C R OB Scan.
+
+%worlds () (rl-ab-run _ _ _ _).
+%total {} (rl-ab-run _ _ _ _).
+
+
+rl-ba/scan = rl-code/while rl-head/b
+                  (rl-code/atom (rl-edit/push tm-symbol/one) (rl-edit/pop tm-symbol/one) rl-edit/keep).
+
+rl-ba = rl-code/seq (rl-code/atom (rl-edit/push tm-symbol/blank) rl-edit/keep rl-edit/keep)
+            (rl-code/seq rl-ba/scan (rl-code/atom rl-edit/keep
+                 (rl-edit/pop tm-symbol/blank) rl-edit/keep)).
+
+rl-ba-scan : {C : tm-stack} rl-reg X Tail B -> rl-ones X A A'
+                -> rl-run rl-ba/scan (rl-store/at A B C)
+                     (rl-store/at A' (tm-stack/cons tm-symbol/blank Tail) C) -> type.
+%mode rl-ba-scan +C +Register +OnesA -Run.
+
+-z : rl-ba-scan _ rl-reg/z rl-ones/z (rl-run/exit (rl-head-one/b rl-one/blank)).
+
+-s : rl-ba-scan C (rl-reg/s R) OA
+      (rl-run/again D (rl-run/atom rl-edit-run/keep rl-edit-run/pop rl-edit-run/push)
+          (rl-head-one/b rl-one/one))
+      
+      <- rl-ones-shift OA OA'
+      <- rl-ba-scan C R OA' D.
+
+%worlds () (rl-ba-scan _ _ _ _).
+%total D (rl-ba-scan _ D _ _).
+
+
+rl-ba-run : {C : tm-stack} rl-reg X Tail B -> rl-reg X A A'
+               -> rl-run rl-ba (rl-store/at A B C) (rl-store/at A' Tail C) -> type.
+%mode rl-ba-run +C +Register +DestinationA -Run.
+
+- : rl-ba-run C R DA
+      (rl-run/seq (rl-run/seq (rl-run/atom rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep) Scan)
+                  (rl-run/atom rl-edit-run/keep rl-edit-run/keep rl-edit-run/push))
+     <- rl-reg-ones DA OA
+     <- rl-ba-scan C R OA Scan.
+
+%worlds () (rl-ba-run _ _ _ _).
+%total {} (rl-ba-run _ _ _ _).
+
+
+rl-ca/scan = rl-code/while rl-head/c
+                  (rl-code/atom (rl-edit/push tm-symbol/one) rl-edit/keep (rl-edit/pop tm-symbol/one)).
+
+rl-ca = rl-code/seq (rl-code/atom (rl-edit/push tm-symbol/blank) rl-edit/keep rl-edit/keep)
+            (rl-code/seq rl-ca/scan (rl-code/atom rl-edit/keep
+                 rl-edit/keep (rl-edit/pop tm-symbol/blank))).
+
+rl-ca-scan : {B : tm-stack} rl-reg X Tail C -> rl-ones X A A'
+                -> rl-run rl-ca/scan (rl-store/at A B C)
+                     (rl-store/at A' B (tm-stack/cons tm-symbol/blank Tail)) -> type.
+%mode rl-ca-scan +B +Register +OnesA -Run.
+
+-z : rl-ca-scan _ rl-reg/z rl-ones/z (rl-run/exit (rl-head-one/c rl-one/blank)).
+
+-s : rl-ca-scan B (rl-reg/s R) OA
+      (rl-run/again D (rl-run/atom rl-edit-run/pop rl-edit-run/keep rl-edit-run/push)
+          (rl-head-one/c rl-one/one))
+      
+      <- rl-ones-shift OA OA'
+      <- rl-ca-scan B R OA' D.
+
+%worlds () (rl-ca-scan _ _ _ _).
+%total D (rl-ca-scan _ D _ _).
+
+
+rl-ca-run : {B : tm-stack} rl-reg X Tail C -> rl-reg X A A'
+               -> rl-run rl-ca (rl-store/at A B C) (rl-store/at A' B Tail) -> type.
+%mode rl-ca-run +B +Register +DestinationA -Run.
+
+- : rl-ca-run B R DA
+      (rl-run/seq (rl-run/seq (rl-run/atom rl-edit-run/pop rl-edit-run/keep rl-edit-run/keep) Scan)
+                  (rl-run/atom rl-edit-run/keep rl-edit-run/keep rl-edit-run/push))
+     <- rl-reg-ones DA OA
+     <- rl-ca-scan B R OA Scan.
+
+%worlds () (rl-ca-run _ _ _ _).
+%total {} (rl-ca-run _ _ _ _).
+
+
+rl-bc/scan = rl-code/while rl-head/b
+                  (rl-code/atom rl-edit/keep (rl-edit/pop tm-symbol/one) (rl-edit/push tm-symbol/one)).
+
+rl-bc = rl-code/seq (rl-code/atom rl-edit/keep rl-edit/keep (rl-edit/push tm-symbol/blank))
+            (rl-code/seq rl-bc/scan (rl-code/atom rl-edit/keep
+                 (rl-edit/pop tm-symbol/blank) rl-edit/keep)).
+
+rl-bc-scan : {A : tm-stack} rl-reg X Tail B -> rl-ones X C C'
+                -> rl-run rl-bc/scan (rl-store/at A B C)
+                     (rl-store/at A (tm-stack/cons tm-symbol/blank Tail) C') -> type.
+%mode rl-bc-scan +A +Register +OnesC -Run.
+
+-z : rl-bc-scan _ rl-reg/z rl-ones/z (rl-run/exit (rl-head-one/b rl-one/blank)).
+
+-s : rl-bc-scan A (rl-reg/s R) OC
+      (rl-run/again D (rl-run/atom rl-edit-run/push rl-edit-run/pop rl-edit-run/keep)
+          (rl-head-one/b rl-one/one))
+      
+      <- rl-ones-shift OC OC'
+      <- rl-bc-scan A R OC' D.
+
+%worlds () (rl-bc-scan _ _ _ _).
+%total D (rl-bc-scan _ D _ _).
+
+
+rl-bc-run : {A : tm-stack} rl-reg X Tail B -> rl-reg X C C'
+               -> rl-run rl-bc (rl-store/at A B C) (rl-store/at A Tail C') -> type.
+%mode rl-bc-run +A +Register +DestinationC -Run.
+
+- : rl-bc-run A R DC
+      (rl-run/seq (rl-run/seq (rl-run/atom rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep) Scan)
+                  (rl-run/atom rl-edit-run/push rl-edit-run/keep rl-edit-run/keep))
+     <- rl-reg-ones DC OC
+     <- rl-bc-scan A R OC Scan.
+
+%worlds () (rl-bc-run _ _ _ _).
+%total {} (rl-bc-run _ _ _ _).
+
+
+rl-cb/scan = rl-code/while rl-head/c
+                  (rl-code/atom rl-edit/keep (rl-edit/push tm-symbol/one) (rl-edit/pop tm-symbol/one)).
+
+rl-cb = rl-code/seq (rl-code/atom rl-edit/keep (rl-edit/push tm-symbol/blank) rl-edit/keep)
+            (rl-code/seq rl-cb/scan (rl-code/atom rl-edit/keep
+                 rl-edit/keep (rl-edit/pop tm-symbol/blank))).
+
+rl-cb-scan : {A : tm-stack} rl-reg X Tail C -> rl-ones X B B'
+                -> rl-run rl-cb/scan (rl-store/at A B C)
+                     (rl-store/at A B' (tm-stack/cons tm-symbol/blank Tail)) -> type.
+%mode rl-cb-scan +A +Register +OnesB -Run.
+
+-z : rl-cb-scan _ rl-reg/z rl-ones/z (rl-run/exit (rl-head-one/c rl-one/blank)).
+
+-s : rl-cb-scan A (rl-reg/s R) OB
+      (rl-run/again D (rl-run/atom rl-edit-run/pop rl-edit-run/push rl-edit-run/keep)
+          (rl-head-one/c rl-one/one))
+      
+      <- rl-ones-shift OB OB'
+      <- rl-cb-scan A R OB' D.
+
+%worlds () (rl-cb-scan _ _ _ _).
+%total D (rl-cb-scan _ D _ _).
+
+
+rl-cb-run : {A : tm-stack} rl-reg X Tail C -> rl-reg X B B'
+               -> rl-run rl-cb (rl-store/at A B C) (rl-store/at A B' Tail) -> type.
+%mode rl-cb-run +A +Register +DestinationB -Run.
+
+- : rl-cb-run A R DB
+      (rl-run/seq (rl-run/seq (rl-run/atom rl-edit-run/pop rl-edit-run/keep rl-edit-run/keep) Scan)
+                  (rl-run/atom rl-edit-run/keep rl-edit-run/push rl-edit-run/keep))
+     <- rl-reg-ones DB OB
+     <- rl-cb-scan A R OB Scan.
+
+%worlds () (rl-cb-run _ _ _ _).
+%total {} (rl-cb-run _ _ _ _).
+
+
+rl-ac/scan = rl-code/while rl-head/a
+                  (rl-code/atom (rl-edit/pop tm-symbol/one) rl-edit/keep (rl-edit/push tm-symbol/one)).
+
+rl-ac = rl-code/seq (rl-code/atom rl-edit/keep rl-edit/keep (rl-edit/push tm-symbol/blank))
+            (rl-code/seq rl-ac/scan (rl-code/atom (rl-edit/pop tm-symbol/blank)
+                 rl-edit/keep rl-edit/keep)).
+
+rl-ac-scan : {B : tm-stack} rl-reg X Tail A -> rl-ones X C C'
+                -> rl-run rl-ac/scan (rl-store/at A B C)
+                     (rl-store/at (tm-stack/cons tm-symbol/blank Tail) B C') -> type.
+%mode rl-ac-scan +B +Register +OnesC -Run.
+
+-z : rl-ac-scan _ rl-reg/z rl-ones/z (rl-run/exit (rl-head-one/a rl-one/blank)).
+
+-s : rl-ac-scan B (rl-reg/s R) OC
+      (rl-run/again D (rl-run/atom rl-edit-run/push rl-edit-run/keep rl-edit-run/pop)
+          (rl-head-one/a rl-one/one))
+      
+      <- rl-ones-shift OC OC'
+      <- rl-ac-scan B R OC' D.
+
+%worlds () (rl-ac-scan _ _ _ _).
+%total D (rl-ac-scan _ D _ _).
+
+
+rl-ac-run : {B : tm-stack} rl-reg X Tail A -> rl-reg X C C'
+               -> rl-run rl-ac (rl-store/at A B C) (rl-store/at Tail B C') -> type.
+%mode rl-ac-run +B +Register +DestinationC -Run.
+
+- : rl-ac-run B R DC
+      (rl-run/seq (rl-run/seq (rl-run/atom rl-edit-run/keep rl-edit-run/keep rl-edit-run/pop) Scan)
+                  (rl-run/atom rl-edit-run/push rl-edit-run/keep rl-edit-run/keep))
+     <- rl-reg-ones DC OC
+     <- rl-ac-scan B R OC Scan.
+
+%worlds () (rl-ac-run _ _ _ _).
+%total {} (rl-ac-run _ _ _ _).
+
+
+rl-abc/scan = rl-code/while rl-head/a
+                  (rl-code/atom (rl-edit/pop tm-symbol/one)
+                       (rl-edit/push tm-symbol/one) (rl-edit/push tm-symbol/one)).
+
+rl-abc = rl-code/seq (rl-code/atom rl-edit/keep
+     (rl-edit/push tm-symbol/blank) (rl-edit/push tm-symbol/blank))
+            (rl-code/seq rl-abc/scan (rl-code/atom (rl-edit/pop tm-symbol/blank)
+                 rl-edit/keep rl-edit/keep)).
+
+rl-abc-scan : rl-reg X Tail A -> rl-ones X B B' -> rl-ones X C C'
+                -> rl-run rl-abc/scan (rl-store/at A B C)
+                     (rl-store/at (tm-stack/cons tm-symbol/blank Tail) B' C') -> type.
+%mode rl-abc-scan +Register +OnesB +OnesC -Run.
+
+-z : rl-abc-scan  rl-reg/z rl-ones/z rl-ones/z (rl-run/exit (rl-head-one/a rl-one/blank)).
+
+-s : rl-abc-scan (rl-reg/s R) OB OC
+      (rl-run/again D (rl-run/atom rl-edit-run/push rl-edit-run/push rl-edit-run/pop)
+          (rl-head-one/a rl-one/one))
+      
+      <- rl-ones-shift OB OB'
+      <- rl-ones-shift OC OC'
+      <- rl-abc-scan R OB' OC' D.
+
+%worlds () (rl-abc-scan _ _ _ _).
+%total D (rl-abc-scan D _ _ _).
+
+
+rl-abc-run : rl-reg X Tail A -> rl-reg X B B' -> rl-reg X C C'
+               -> rl-run rl-abc (rl-store/at A B C) (rl-store/at Tail B' C') -> type.
+%mode rl-abc-run +Register +DestinationB +DestinationC -Run.
+
+- : rl-abc-run R DB DC
+      (rl-run/seq (rl-run/seq (rl-run/atom rl-edit-run/keep rl-edit-run/keep rl-edit-run/pop) Scan)
+                  (rl-run/atom rl-edit-run/push rl-edit-run/push rl-edit-run/keep))
+     <- rl-reg-ones DB OB
+     <- rl-reg-ones DC OC
+     <- rl-abc-scan R OB OC Scan.
+
+%worlds () (rl-abc-run _ _ _ _).
+%total {} (rl-abc-run _ _ _ _).
+
+
+rl-bac/scan = rl-code/while rl-head/b
+                  (rl-code/atom (rl-edit/push tm-symbol/one)
+                       (rl-edit/pop tm-symbol/one) (rl-edit/push tm-symbol/one)).
+
+rl-bac = rl-code/seq (rl-code/atom (rl-edit/push tm-symbol/blank)
+     rl-edit/keep (rl-edit/push tm-symbol/blank))
+            (rl-code/seq rl-bac/scan (rl-code/atom rl-edit/keep
+                 (rl-edit/pop tm-symbol/blank) rl-edit/keep)).
+
+rl-bac-scan : rl-reg X Tail B -> rl-ones X A A' -> rl-ones X C C'
+                -> rl-run rl-bac/scan (rl-store/at A B C)
+                     (rl-store/at A' (tm-stack/cons tm-symbol/blank Tail) C') -> type.
+%mode rl-bac-scan +Register +OnesA +OnesC -Run.
+
+-z : rl-bac-scan  rl-reg/z rl-ones/z rl-ones/z (rl-run/exit (rl-head-one/b rl-one/blank)).
+
+-s : rl-bac-scan (rl-reg/s R) OA OC
+      (rl-run/again D (rl-run/atom rl-edit-run/push rl-edit-run/pop rl-edit-run/push)
+          (rl-head-one/b rl-one/one))
+      
+      <- rl-ones-shift OA OA'
+      <- rl-ones-shift OC OC'
+      <- rl-bac-scan R OA' OC' D.
+
+%worlds () (rl-bac-scan _ _ _ _).
+%total D (rl-bac-scan D _ _ _).
+
+
+rl-bac-run : rl-reg X Tail B -> rl-reg X A A' -> rl-reg X C C'
+               -> rl-run rl-bac (rl-store/at A B C) (rl-store/at A' Tail C') -> type.
+%mode rl-bac-run +Register +DestinationA +DestinationC -Run.
+
+- : rl-bac-run R DA DC
+      (rl-run/seq (rl-run/seq (rl-run/atom rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep) Scan)
+                  (rl-run/atom rl-edit-run/push rl-edit-run/keep rl-edit-run/push))
+     <- rl-reg-ones DA OA
+     <- rl-reg-ones DC OC
+     <- rl-bac-scan R OA OC Scan.
+
+%worlds () (rl-bac-run _ _ _ _).
+%total {} (rl-bac-run _ _ _ _).
+
+
+rl-drop-a/scan = rl-code/while rl-head/a
+                  (rl-code/atom (rl-edit/pop tm-symbol/one) rl-edit/keep rl-edit/keep).
+
+rl-drop-a = rl-code/seq rl-drop-a/scan (rl-code/atom (rl-edit/pop tm-symbol/blank)
+     rl-edit/keep rl-edit/keep).
+
+rl-drop-a-scan : {B : tm-stack} {C : tm-stack} rl-reg X Tail A
+                -> rl-run rl-drop-a/scan (rl-store/at A B C)
+                     (rl-store/at (tm-stack/cons tm-symbol/blank Tail) B C) -> type.
+%mode rl-drop-a-scan +B +C +Register -Run.
+
+-z : rl-drop-a-scan _ _ rl-reg/z (rl-run/exit (rl-head-one/a rl-one/blank)).
+
+-s : rl-drop-a-scan B C (rl-reg/s R)
+      (rl-run/again D (rl-run/atom rl-edit-run/keep rl-edit-run/keep rl-edit-run/pop)
+          (rl-head-one/a rl-one/one))
+      
+      <- rl-drop-a-scan B C R D.
+
+%worlds () (rl-drop-a-scan _ _ _ _).
+%total D (rl-drop-a-scan _ _ D _).
+
+
+rl-drop-a-run : {B : tm-stack} {C : tm-stack} rl-reg X Tail A
+               -> rl-run rl-drop-a (rl-store/at A B C) (rl-store/at Tail B C) -> type.
+%mode rl-drop-a-run +B +C +Register -Run.
+
+- : rl-drop-a-run B C R (rl-run/seq (rl-run/atom rl-edit-run/keep rl-edit-run/keep rl-edit-run/pop) Scan)
+     <- rl-drop-a-scan B C R Scan.
+
+%worlds () (rl-drop-a-run _ _ _ _).
+%total {} (rl-drop-a-run _ _ _ _).
+
+
+rl-drop-b/scan = rl-code/while rl-head/b
+                  (rl-code/atom rl-edit/keep (rl-edit/pop tm-symbol/one) rl-edit/keep).
+
+rl-drop-b = rl-code/seq rl-drop-b/scan (rl-code/atom rl-edit/keep
+     (rl-edit/pop tm-symbol/blank) rl-edit/keep).
+
+rl-drop-b-scan : {A : tm-stack} {C : tm-stack} rl-reg X Tail B
+                -> rl-run rl-drop-b/scan (rl-store/at A B C)
+                     (rl-store/at A (tm-stack/cons tm-symbol/blank Tail) C) -> type.
+%mode rl-drop-b-scan +A +C +Register -Run.
+
+-z : rl-drop-b-scan _ _ rl-reg/z (rl-run/exit (rl-head-one/b rl-one/blank)).
+
+-s : rl-drop-b-scan A C (rl-reg/s R)
+      (rl-run/again D (rl-run/atom rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep)
+          (rl-head-one/b rl-one/one))
+      
+      <- rl-drop-b-scan A C R D.
+
+%worlds () (rl-drop-b-scan _ _ _ _).
+%total D (rl-drop-b-scan _ _ D _).
+
+
+rl-drop-b-run : {A : tm-stack} {C : tm-stack} rl-reg X Tail B
+               -> rl-run rl-drop-b (rl-store/at A B C) (rl-store/at A Tail C) -> type.
+%mode rl-drop-b-run +A +C +Register -Run.
+
+- : rl-drop-b-run A C R (rl-run/seq (rl-run/atom rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep) Scan)
+     <- rl-drop-b-scan A C R Scan.
+
+%worlds () (rl-drop-b-run _ _ _ _).
+%total {} (rl-drop-b-run _ _ _ _).

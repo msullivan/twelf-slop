@@ -1,0 +1,189 @@
+%% Bank movement over the primitive three-stack programs
+%% Authors: Twelf development contributors
+
+
+rl-prefix : rl-run P S T -> rl-run (rl-code/seq P Q) S U -> rl-run Q T U -> type.
+%mode rl-prefix +Prefix +Sequence -Suffix.
+
+-seq : rl-prefix D (rl-run/seq E Tail) E'
+        <- rl-run-unique rl-store-eq/refl Tail D Eq
+        <- rl-run-from-eq Eq E E'.
+
+%worlds () (rl-prefix _ _ _).
+%total {} (rl-prefix _ _ _).
+
+
+%% Copy an indexed register to the third stack. The prefix before the
+%% selected register is temporarily moved onto the second stack.
+
+rl-copy-save : pr-index N -> rl-code -> type.
+%mode rl-copy-save +Index -Code.
+
+rl-copy-save/z : rl-copy-save pr-index/first (rl-code/seq rl-abc rl-ba).
+
+rl-copy-save/s : rl-copy-save (pr-index/next I) (rl-code/seq rl-ab (rl-code/seq P rl-ba))
+                   <- rl-copy-save I P.
+
+%worlds () (rl-copy-save _ _).
+%total I (rl-copy-save I _).
+
+
+rl-copy-save-run : rl-copy-save I P -> pr-get I A X -> rl-pack A Tail S
+                    -> {B : tm-stack} {C : tm-stack} rl-reg X C C'
+                    -> rl-run P (rl-store/at S B C) (rl-store/at S B C') -> type.
+%mode rl-copy-save-run +Code +Lookup +Bank +SaveStack +ScratchStack -Register -Run.
+
+-z : rl-copy-save-run rl-copy-save/z pr-get/first (rl-pack/cons (R : rl-reg X T S) _)
+       B C RC (rl-run/seq Back Move)
+       <- rl-reg-build X B (RB : rl-reg X B B')
+       <- rl-reg-build X C (RC : rl-reg X C C')
+       <- rl-abc-run R RB RC Move
+       <- rl-ba-run C' RB R Back.
+
+-s : rl-copy-save-run (rl-copy-save/s P) (pr-get/next G)
+       (rl-pack/cons (R : rl-reg X T S) A) B C RC
+       (rl-run/seq (rl-run/seq Back Copy) Save)
+       <- rl-reg-build X B (RB : rl-reg X B B')
+       <- rl-ab-run C R RB Save
+       <- rl-copy-save-run P G A B' C (RC : rl-reg _ C C') Copy
+       <- rl-ba-run C' RB R Back.
+
+%worlds () (rl-copy-save-run _ _ _ _ _ _ _).
+%total D (rl-copy-save-run D _ _ _ _ _ _).
+
+
+rl-copy-run : rl-copy-save I P -> pr-get I A X -> rl-pack A Tail S
+               -> {B : tm-stack} {C : tm-stack} rl-reg X S S'
+               -> rl-run (rl-code/seq P rl-ca) (rl-store/at S B C) (rl-store/at S' B C)
+               -> type.
+%mode rl-copy-run +Code +Lookup +Bank +SaveStack +ScratchStack -Register -Run.
+
+-copy : rl-copy-run P (Lookup : pr-get _ _ X) (Pack : rl-pack _ _ S)
+          B C RA (rl-run/seq Move Copy)
+         <- rl-copy-save-run P Lookup Pack B C RC Copy
+         <- rl-reg-build X S RA
+         <- rl-ca-run B RC RA Move.
+
+%worlds () (rl-copy-run _ _ _ _ _ _ _).
+%total {} (rl-copy-run _ _ _ _ _ _ _).
+
+
+%% A statically known number of register moves reverses a bank when
+%% saving it. A restoring pass reads that bank in the reverse order.
+
+rl-save : nat -> rl-code -> type.
+%mode rl-save +Arity -Code.
+
+rl-save/z : rl-save nat/z rl-code/nop.
+
+rl-save/s : rl-save (nat/s N) (rl-code/seq rl-abc P)
+             <- rl-save N P.
+
+%worlds () (rl-save _ _).
+%total N (rl-save N _).
+
+
+rl-save-run : rl-save N P -> rl-pack (A : pr-args N) Tail S
+               -> {B : tm-stack} {C : tm-stack}
+               rl-pack-reverse A B B' -> rl-pack-reverse A C C'
+               -> rl-run P (rl-store/at S B C) (rl-store/at Tail B' C') -> type.
+%mode rl-save-run +Code +Bank +SaveStack +ScratchStack -Saved -Scratch -Run.
+
+-z : rl-save-run rl-save/z rl-pack/nil _ _ rl-pack-reverse/nil rl-pack-reverse/nil rl-run/nop.
+
+-s : rl-save-run (rl-save/s P) (rl-pack/cons (R : rl-reg X T S) Pack)
+       B C (rl-pack-reverse/cons SB RB) (rl-pack-reverse/cons SC RC)
+       (rl-run/seq Save Move)
+      <- rl-reg-build X B (RB : rl-reg X B B1)
+      <- rl-reg-build X C (RC : rl-reg X C C1)
+      <- rl-abc-run R RB RC Move
+      <- rl-save-run P Pack B1 C1 SB SC Save.
+
+%worlds () (rl-save-run _ _ _ _ _ _ _).
+%total D (rl-save-run D _ _ _ _ _ _).
+
+
+rl-restore-b : nat -> rl-code -> type.
+%mode rl-restore-b +Arity -Code.
+
+rl-restore-b/z : rl-restore-b nat/z rl-code/nop.
+
+rl-restore-b/s : rl-restore-b (nat/s N) (rl-code/seq P rl-ba)
+                  <- rl-restore-b N P.
+
+%worlds () (rl-restore-b _ _).
+%total N (rl-restore-b N _).
+
+
+rl-restore-b-run : rl-restore-b N P -> rl-pack-reverse (A : pr-args N) B B'
+                    -> {Tail : tm-stack} {C : tm-stack} rl-pack A Tail S
+                    -> rl-run P (rl-store/at Tail B' C) (rl-store/at S B C) -> type.
+%mode rl-restore-b-run +Code +Saved +Tail +ScratchStack -Bank -Run.
+
+-z : rl-restore-b-run rl-restore-b/z rl-pack-reverse/nil _ _ rl-pack/nil rl-run/nop.
+
+-s : rl-restore-b-run (rl-restore-b/s P) (rl-pack-reverse/cons Pack (R : rl-reg X B B1))
+       Tail C (rl-pack/cons RA A) (rl-run/seq Move Restore)
+      <- rl-restore-b-run P Pack Tail C (A : rl-pack _ Tail S) Restore
+      <- rl-reg-build X S RA
+      <- rl-ba-run C R RA Move.
+
+%worlds () (rl-restore-b-run _ _ _ _ _ _).
+%total D (rl-restore-b-run D _ _ _ _ _).
+
+
+rl-restore-c : nat -> rl-code -> type.
+%mode rl-restore-c +Arity -Code.
+
+rl-restore-c/z : rl-restore-c nat/z rl-code/nop.
+
+rl-restore-c/s : rl-restore-c (nat/s N) (rl-code/seq P rl-ca)
+                  <- rl-restore-c N P.
+
+%worlds () (rl-restore-c _ _).
+%total N (rl-restore-c N _).
+
+
+rl-restore-c-run : rl-restore-c N P -> rl-pack-reverse (A : pr-args N) C C'
+                    -> {Tail : tm-stack} {B : tm-stack} rl-pack A Tail S
+                    -> rl-run P (rl-store/at Tail B C') (rl-store/at S B C) -> type.
+%mode rl-restore-c-run +Code +Saved +Tail +SaveStack -Bank -Run.
+
+-z : rl-restore-c-run rl-restore-c/z rl-pack-reverse/nil _ _ rl-pack/nil rl-run/nop.
+
+-s : rl-restore-c-run (rl-restore-c/s P) (rl-pack-reverse/cons Pack (R : rl-reg X C C1))
+       Tail B (rl-pack/cons RA A) (rl-run/seq Move Restore)
+      <- rl-restore-c-run P Pack Tail B (A : rl-pack _ Tail S) Restore
+      <- rl-reg-build X S RA
+      <- rl-ca-run B R RA Move.
+
+%worlds () (rl-restore-c-run _ _ _ _ _ _).
+%total D (rl-restore-c-run D _ _ _ _ _).
+
+
+rl-empty : nat -> rl-code -> type.
+%mode rl-empty +Arity -Code.
+
+rl-empty/z : rl-empty nat/z rl-code/nop.
+
+rl-empty/s : rl-empty (nat/s N) (rl-code/seq rl-drop-a P)
+              <- rl-empty N P.
+
+%worlds () (rl-empty _ _).
+%total N (rl-empty N _).
+
+
+rl-empty-run : rl-empty N P -> rl-pack (A : pr-args N) Tail S
+                -> {B : tm-stack} {C : tm-stack}
+                rl-run P (rl-store/at S B C) (rl-store/at Tail B C) -> type.
+%mode rl-empty-run +Code +Bank +SaveStack +ScratchStack -Run.
+
+-z : rl-empty-run rl-empty/z rl-pack/nil _ _ rl-run/nop.
+
+-s : rl-empty-run (rl-empty/s P) (rl-pack/cons R Pack)
+       B C (rl-run/seq More Drop)
+      <- rl-drop-a-run B C R Drop
+      <- rl-empty-run P Pack B C More.
+
+%worlds () (rl-empty-run _ _ _ _ _).
+%total D (rl-empty-run D _ _ _ _).
