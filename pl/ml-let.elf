@@ -1,0 +1,138 @@
+%% Declarative rank-one ML typing with let generalization
+%% Twelf development contributors
+
+%%%%% Syntax and scheme environments
+
+mr-exp : nat -> type.
+
+mr-exp/var   : fu-var G -> mr-exp G.
+mr-exp/lam   : mr-exp (nat/s G) -> mr-exp G.
+mr-exp/app   : mr-exp G -> mr-exp G -> mr-exp G.
+mr-exp/true  : mr-exp G.
+mr-exp/false : mr-exp G.
+mr-exp/if    : mr-exp G -> mr-exp G -> mr-exp G -> mr-exp G.
+mr-exp/let   : mr-exp G -> mr-exp (nat/s G) -> mr-exp G.
+
+
+mr-env : nat -> nat -> type.
+
+mr-env/nil  : mr-env nat/z N.
+mr-env/cons : mg-scheme N -> mr-env G N -> mr-env (nat/s G) N.
+
+
+mr-at : mr-env G N -> fu-var G -> mg-scheme N -> type.
+
+mr-at/first : mr-at (mr-env/cons S G) fu-var/first S.
+
+mr-at/next  : mr-at (mr-env/cons T G) (fu-var/next X) S
+                 <- mr-at G X S.
+
+
+%%%%% Free metavariables of a scheme environment
+
+%{ The support type preserves the free metavariable occurrences and
+   replaces each bound position by Bool. The generalizer only reads
+   metavariable occurrence information from these support types. }%
+
+mr-body-support : mg-body N Q -> fu-term N -> type.
+
+mr-body-support/free  : mr-body-support (mg-body/free X) (fu-term/var X).
+
+mr-body-support/bound : mr-body-support (mg-body/bound X) fu-term/bool.
+
+mr-body-support/bool  : mr-body-support mg-body/bool fu-term/bool.
+
+mr-body-support/arr   : mr-body-support (mg-body/arr A B) (fu-term/arr A' B')
+                           <- mr-body-support B B'
+                           <- mr-body-support A A'.
+
+
+mr-support : mr-env G N -> fu-map G N -> type.
+
+mr-support/nil    : mr-support mr-env/nil fu-map/nil.
+
+mr-support/mono   : mr-support (mr-env/cons (mg-scheme/mono T) Env) (fu-map/cons T Rest)
+                       <- mr-support Env Rest.
+
+mr-support/forall : mr-support (mr-env/cons (mg-scheme/forall Body) Env) (fu-map/cons Support Rest)
+                       <- mr-support Env Rest
+                       <- mr-body-support Body Support.
+
+
+%% Every scheme body has a support type in the ambient context.
+%% Its variable occurrences are exactly the body's free occurrences.
+mr-body-support-build : {b : mg-body N Q} {t : fu-term N} mr-body-support b t -> type.
+%mode mr-body-support-build +Body -Support -Witness.
+
+-free : mr-body-support-build (mg-body/free X) (fu-term/var X) mr-body-support/free.
+
+-bound : mr-body-support-build (mg-body/bound X) fu-term/bool mr-body-support/bound.
+
+-bool : mr-body-support-build mg-body/bool fu-term/bool mr-body-support/bool.
+
+-arr : mr-body-support-build (mg-body/arr A B) (fu-term/arr C D) (mr-body-support/arr L R)
+        <- mr-body-support-build A C L
+        <- mr-body-support-build B D R.
+
+%worlds () (mr-body-support-build _ _ _).
+%total B (mr-body-support-build B _ _).
+
+
+%% Every scheme environment has a support map for deciding which
+%% metavariables can be generalized at a let binding.
+mr-support-build : {env : mr-env G N} {support : fu-map G N} mr-support env support -> type.
+%mode mr-support-build +Environment -Support -Witness.
+
+-nil : mr-support-build mr-env/nil fu-map/nil mr-support/nil.
+
+-mono : mr-support-build (mr-env/cons (mg-scheme/mono T) Env) (fu-map/cons T Rest)
+          (mr-support/mono D)
+         <- mr-support-build Env Rest D.
+
+-forall : mr-support-build (mr-env/cons (mg-scheme/forall B) Env) (fu-map/cons T Rest)
+            (mr-support/forall Body Tail)
+           <- mr-body-support-build B T Body
+           <- mr-support-build Env Rest Tail.
+
+%worlds () (mr-support-build _ _ _).
+%total E (mr-support-build E _ _).
+
+
+%%%%% Using a scheme and typing a let expression
+
+mr-use : mg-scheme N -> fu-term N -> type.
+
+mr-use/mono   : mr-use (mg-scheme/mono T) T.
+
+mr-use/forall : mr-use (mg-scheme/forall Body) T
+                   <- mg-instance Ambient Bound Body T
+                   <- fu-identity Ambient.
+
+
+mr-of : mr-env G N -> mr-exp G -> fu-term N -> type.
+
+mr-of/var   : mr-of Env (mr-exp/var X) T
+                 <- mr-use Scheme T
+                 <- mr-at Env X Scheme.
+
+mr-of/lam   : mr-of Env (mr-exp/lam E) (fu-term/arr A B)
+                 <- mr-of (mr-env/cons (mg-scheme/mono A) Env) E B.
+
+mr-of/app   : mr-of Env (mr-exp/app E F) B
+                 <- mr-of Env F A
+                 <- mr-of Env E (fu-term/arr A B).
+
+mr-of/true  : mr-of Env mr-exp/true fu-term/bool.
+
+mr-of/false : mr-of Env mr-exp/false fu-term/bool.
+
+mr-of/if    : mr-of Env (mr-exp/if E F H) T
+                 <- mr-of Env H T
+                 <- mr-of Env F T
+                 <- mr-of Env E fu-term/bool.
+
+mr-of/let   : mr-of Env (mr-exp/let E F) U
+                 <- mr-of (mr-env/cons (mg-scheme/forall Body) Env) F U
+                 <- mg-generalize Support T Body
+                 <- mr-support Env Support
+                 <- mr-of Env E T.

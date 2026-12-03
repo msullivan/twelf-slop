@@ -35,3 +35,39 @@ purported typing of a rejected expression gives a contradiction.
 Load `pl/ml-inference-examples.elf` last. Its queries check the
 principal type of the identity function, its specialization
 to Bool, application to true, and rejection of self-application.
+
+## Rank-one schemes and let generalization
+
+`pl/ml-generalization.elf` defines rank-one schemes with
+separate coordinates for ambient and quantified variables.
+`mg-generalize-build` computes the scheme for a monotype in
+an environment. It quantifies exactly the type variables
+absent from the environment, allowing unused quantified
+positions in the concrete encoding. The instantiation
+operation assigns ambient variables and quantified variables
+independently.
+
+`pl/ml-generalization-correct.elf` relates this operation
+to ordinary substitutions. `mg-generalized-instance` shows
+that every scheme instance comes from a substitution on the
+original type whose action on the environment agrees with the
+ambient assignment. `mg-instance-agreement` proves the converse.
+`pl/ml-generalization-closed.elf` applies these results to
+principal types inferred for closed monomorphic terms. A
+generalized principal scheme has exactly the declarative
+types of its original expression as instances.
+
+`pl/ml-let.elf` defines declarative rank-one typing. Lambda
+parameters have monomorphic types. Let-bound variables are
+generalized relative to the environment and can instantiate
+their schemes separately at each use. In `pl/ml-let-support.elf`,
+the support theorems prove that a scheme environment's
+projection contains exactly its free metavariable occurrences.
+`pl/ml-let-examples.elf` checks a generalization with one
+ambient and one quantified variable, and a let where identity
+is used both at Bool and at a function type.
+
+Load these files in the order above after the monomorphic
+inference files. Executable principal inference covers the
+monomorphic fragment. Inference for arbitrary terms containing
+polymorphic let is a further theorem.
