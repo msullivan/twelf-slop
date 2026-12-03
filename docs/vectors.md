@@ -336,3 +336,14 @@ Grouping a length `m` of multiplicity `a` gives the factor
 depend on bound witnesses. The two-transposition example checks all
 eight slots through their cardinality and decodes the last rank as
 exchanging the two cycles and rotating both.
+
+[Exact centralizer cardinality](../math/vector-permutation-centralizer-cardinality.elf)
+proves a bijection between bounded ranks below the multiplicity product
+and the certified commuting permutations of an arbitrary finite
+permutation. The two directions use [cataloged target cycles](../math/vector-permutation-centralizer-catalog.elf)
+and the [representative images](../math/vector-permutation-centralizer-correspondence.elf)
+of each plan and each commuter. [Uniqueness](../math/vector-permutation-centralizer-unique.elf)
+shows that these images specify both the plan and the commuting
+permutation. The executable two-transposition example computes a
+centralizer of size eight and checks that its last rank recovers
+the commuting vector `[3,2,1,0]` in both directions.
