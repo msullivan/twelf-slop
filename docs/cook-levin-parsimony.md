@@ -156,3 +156,9 @@ exact-one truth table from `logic/sat-exact-one-eval.elf`.
 The census ranks all satisfying assignments, there is one assignment
 per rank, and any two censuses of the same formula and frame have
 the same count.
+
+`computability/sat-exact-one-count-equal.elf` compares the ordinary
+CNF census and the independent exact-one census. The checked unique
+extension and restriction induce a bijection between their bounded
+rank sets. The corresponding counts are equal, including for the
+decoded formula certified by the packed serializer.
