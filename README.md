@@ -191,6 +191,7 @@ with additional internal type checks enabled.
 - [Counting distinct labeled CNF parse trees](docs/cfg-parse-tree-count.md)
 - [Arithmetic and chart counts of CNF derivations](docs/cfg-derivation-count.md)
 - [Exact production-occurrence ranks for CNF derivations](docs/cfg-occurrence-rank.md)
+- [Productive cycles in general CFG derivations](docs/cfg-productive-cycles.md)
 - [A counterexample to context-freeness of the unary powers-of-two language](docs/cfg-noncontextfree-powers.md)
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
@@ -206,6 +207,7 @@ with additional internal type checks enabled.
 - [Constructive Σ₂ completeness of witnessed unary gaps](docs/pr-gap-sigma2.md)
 - [Creative halting and recursive inseparability](docs/pr-creative.md)
 - [Primitive-recursive Schröder–Bernstein for growing injections](docs/pr-cb.md)
+- [Deciding validity of numeric program codes](docs/pr-code-validation.md)
 
 ## Formalization backlog
 
