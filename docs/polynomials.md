@@ -136,3 +136,41 @@ equality or apartness evidence from the field's zero test on a difference.
 It also proves that an apartness certificate and an equality certificate
 are contradictory. The rational examples distinguish 1 from 0 and identify
 the representatives 1/1 and 2/2.
+
+## Lagrange interpolation
+
+`templates/polynomial-interpolation-arithmetic.gelf` computes dense sums,
+scalar multiples, and products by a monic linear polynomial. Each operation
+returns an equation in the existing symbolic ring language. A product with a
+monic linear polynomial has exactly one additional coefficient slot.
+
+`templates/polynomial-lagrange-cardinal.gelf` constructs the dense cardinal
+polynomial for a selected field point `a` and a vector of `k` other points.
+For each other point `b`, it multiplies by the linear factor `x − b` and
+scales by the inverse of its value at `a`. Apartness certifies that the
+normalizing divisor is nonzero. The result has `k + 1` slots and includes
+proofs that it evaluates to one at `a` and zero at each other point.
+
+`templates/polynomial-lagrange-interpolate.gelf` implements the Lagrange sum.
+For each input position, the algorithm removes exactly that position, builds
+its cardinal polynomial, multiplies by the prescribed sample value, and
+adds the resulting term to the sum. A checked invariant records which sample
+positions are realized by the current partial sum. The theorem
+`poly-*-lagrange-interpolate` takes `n` pairwise apart nodes and `n` values
+and returns a dense polynomial with `n` coefficient slots, together with
+certificates of all the requested evaluations. A nonzero result has degree
+less than `n`. Empty input produces the empty zero polynomial.
+
+`templates/polynomial-lagrange-unique.gelf` proves that two width-`n`
+polynomials realizing the same `n` samples are coefficientwise equal. Their
+coefficientwise difference has all `n` nodes as roots. The root bound rules
+out a nonzero leading coefficient, and trimming a zero coefficient preserves
+all roots, so the proof repeats down the difference vector. The resulting
+coefficientwise equality also gives a symbolic equation and therefore equal
+values at every field point. Rational representatives are compared by
+cross-product equality.
+
+Both F2 and rational generated signatures instantiate the construction and
+uniqueness theorem. The F2 example interpolates the values 1 and 0 at nodes
+0 and 1, respectively, to `x + 1`. The rational example interpolates a
+single sample by a constant.

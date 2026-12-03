@@ -90,7 +90,7 @@ build/polynomials.elf build/polynomials-rational.elf: \
     templates/polynomial-deflate.gelf templates/polynomial-root-count.gelf \
     templates/polynomial-coefficient-compare.gelf \
     templates/polynomial-interpolation-arithmetic.gelf templates/polynomial-lagrange-cardinal.gelf \
-    templates/polynomial-lagrange-interpolate.gelf \
+    templates/polynomial-lagrange-interpolate.gelf templates/polynomial-lagrange-unique.gelf \
     templates/gaussian.gelf templates/gaussian-symbolic.gelf templates/gaussian-solve.gelf
 
 test-gelf: build/gelf
