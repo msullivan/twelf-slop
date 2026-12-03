@@ -1,0 +1,123 @@
+%% Compiling minimized binary DFAs to finite shortlex-ordered tables
+%% Twelf development contributors
+
+dc-scan : dfa-table N N -> dfa-index N -> de-indices N -> dc-table -> type.
+
+dc-scan/nil : dc-scan T I de-indices/nil dc-table/nil.
+
+dc-scan/cons : dc-first T I J W -> dc-row-of (dfa-machine/define T I) W R
+                -> dc-scan T I Tail Table -> dc-insert W R Table Out
+                -> dc-scan T I (de-indices/cons J Tail) Out.
+
+
+%% Scan reachable states of the quotient, computing one word-keyed row per
+%% state and inserting it into a shortlex-ordered table.
+dc-scan-build : dm-quotient A (dfa-machine/define (T : dfa-table N N) I)
+                 -> {States : de-indices N} {Tbl : dc-table} dc-scan T I States Tbl
+                 -> dc-sorted Tbl -> dc-table-rows (dfa-machine/define T I) Tbl -> type.
+%mode dc-scan-build +Min +States -Table -Scan -Sorted -Rows.
+
+-nil : dc-scan-build Min de-indices/nil dc-table/nil dc-scan/nil dc-sorted/nil dc-table-rows/nil.
+
+-cons : dc-scan-build Min (de-indices/cons J Tail) Out (dc-scan/cons First Row Rest D) Order Rows
+         <- dc-scan-build Min Tail Tbl Rest Sorted Old
+         <- dm-accessible Min J Reach
+         <- dc-access Reach _ First
+         <- dc-row-build First _ Row
+         <- dc-table-insert Row Tbl Sorted Old Out D Order Rows.
+
+%worlds () (dc-scan-build _ _ _ _ _ _).
+%total States (dc-scan-build _ States _ _ _ _).
+
+
+%% Equal keys and payloads preserve a membership witness for a row.
+dc-member-row-cast : dc-word-eq W V -> dc-row-eq R S -> dc-table-member Tbl W R
+                      -> dc-table-member Tbl V S -> type.
+%mode dc-member-row-cast +Word +Row +In -Out.
+
+- : dc-member-row-cast dc-word-eq/refl dc-row-eq/refl M M.
+
+%worlds () (dc-member-row-cast _ _ _ _).
+%total {} (dc-member-row-cast _ _ _ _).
+
+
+%% The table scan contains every certified row of a state in its input list.
+dc-scan-cover : dc-scan T I States Tbl -> de-member States J -> dc-first T I J W
+                 -> dc-row-of (dfa-machine/define T I) W R -> dc-table-member Tbl W R -> type.
+%mode dc-scan-cover +Scan +State +Name +Row -In.
+
+-here : dc-scan-cover (dc-scan/cons Head Existing Tail Insert) de-member/here First Row M
+         <- dc-name-unique Head First Key
+         <- dc-row-key-cast Key Existing Current
+         <- dc-row-unique Current Row Payload
+         <- dc-insert-has Insert P
+         <- dc-member-row-cast Key Payload P M.
+
+-skip : dc-scan-cover (dc-scan/cons _ _ Rest Insert) (de-member/skip Member) First Row M
+         <- dc-scan-cover Rest Member First Row P
+         <- dc-insert-keeps Insert P M.
+
+%worlds () (dc-scan-cover _ _ _ _ _).
+%total M (dc-scan-cover _ M _ _ _).
+
+
+dc-compiled : dfa-machine -> dc-table -> type.
+
+dc-compiled/by : de-enumerate N States -> dc-scan (T : dfa-table N N) I States Tbl
+                  -> dc-sorted Tbl -> dc-table-rows (dfa-machine/define T I) Tbl
+                  -> dc-compiled (dfa-machine/define T I) Tbl.
+
+
+%% Enumerating all bounded indices of the minimized machine gives a complete sorted table.
+dc-compile : dm-quotient A X -> {Tbl : dc-table} dc-compiled X Tbl -> type.
+%mode dc-compile +Min -Table -D.
+
+- : dc-compile (Min : dm-quotient A (dfa-machine/define (T : dfa-table N N) I)) Tbl
+     (dc-compiled/by Enum Scan Sorted Rows)
+     <- de-enumerate-build N States Enum
+     <- dc-scan-build Min States Tbl Scan Sorted Rows.
+
+%worlds () (dc-compile _ _ _).
+%total {} (dc-compile _ _ _).
+
+
+%% Every emitted row denotes a true word-keyed row of the minimized machine.
+dc-compiled-sound : dc-compiled A Tbl -> dc-table-member Tbl W R -> dc-row-of A W R -> type.
+%mode dc-compiled-sound +D +In -Row.
+
+- : dc-compiled-sound (dc-compiled/by _ _ _ Rows) In Row
+     <- dc-table-row-get Rows In Row.
+
+%worlds () (dc-compiled-sound _ _ _).
+%total {} (dc-compiled-sound _ _ _).
+
+
+%% Every certified word-keyed row is present in the complete compiled table.
+dc-compiled-complete : dc-compiled A Tbl -> dc-row-of A W R -> dc-table-member Tbl W R -> type.
+%mode dc-compiled-complete +D +Row -In.
+
+- : dc-compiled-complete (dc-compiled/by Enum Scan _ _)
+     (dc-row-of/by (Name : dc-first T I J W) Lookup Zero One) In
+     <- de-enumerate-member Enum J State
+     <- dc-scan-cover Scan State Name (dc-row-of/by Name Lookup Zero One) In.
+
+%worlds () (dc-compiled-complete _ _ _).
+%total {} (dc-compiled-complete _ _ _).
+
+
+dc-canonical : dfa-machine -> dc-table -> type.
+
+dc-canonical/by : dm-quotient Source Min -> dc-compiled Min Tbl -> dc-canonical Source Tbl.
+
+
+%% Minimize an arbitrary closed binary DFA and serialize the resulting
+%% word-keyed rows in shortlex order.
+dc-canonicalize : {Source : dfa-machine} {Tbl : dc-table} dc-canonical Source Tbl -> type.
+%mode dc-canonicalize +Source -Table -D.
+
+- : dc-canonicalize Source Tbl (dc-canonical/by Min D)
+     <- dm-minimize Source _ Min
+     <- dc-compile Min Tbl D.
+
+%worlds () (dc-canonicalize _ _ _).
+%total {} (dc-canonicalize _ _ _).
