@@ -20,3 +20,15 @@ parameter common to all equivalence classes. Here that parameter
 contains the input mask and its computed stabilizer. Given uniform
 class enumerations, it constructs a complete partition, its ordered
 transversal, and the exact partition-size product.
+
+[Orbit enumeration](../templates/group-subset-orbit-list.gelf) maps
+the transversal to masks. `sy-orbit-calculate` takes only the mask
+as input and produces the exact stabilizer and orbit lists with a
+proof that their sizes multiply to the group size. If the stabilizer
+is already available, `sy-orbit-size` reuses it. The orbit entries
+carry distinctness evidence. `sy-orbit-origin` gives a group element
+and action that produce any listed mask, and `sy-orbit-target`
+gives the occurrence of any translation in the list.
+
+The C4 instance checks the subset {0,2}. Its orbit is {0,2} and {1,3},
+its stabilizer is {0,2}, and the exact size equation is 2 · 2 = 4.
