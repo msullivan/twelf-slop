@@ -269,9 +269,6 @@ inactive edges, and balancing triples are all forced by the original
 binary choice, and that a satisfying selection of these constraints
 recovers that choice. The active mode chooses every active edge
 and balancing triple. The inactive mode chooses every inactive edge.
-The checked components cover tripling and local regularization. A
-compiler that assembles them into one exact-3 incidence family remains
-to be formalized.
 
 `logic/exact-three-cover-columns.elf` verifies the transpose from
 source incidence rows to complete per-set occurrence lists.
@@ -300,10 +297,7 @@ source selections. For any coherent expansion of a source selection,
 `x3-compiled-real-count` proves that the number of selected triples
 containing each copy of an original element equals the number of
 selected original sets containing that element. The proof counts
-memberships in the actual emitted triples. The remaining cover
-correspondence must connect the assembled private vertices to the
-local alternating-cycle and empty-gadget constraints.
-
+memberships in the actual emitted triples.
 `logic/exact-three-cover-coherent-unique.elf` proves both directions of
 uniqueness for coherent selections of the assembled family. The
 source choice fixes the actual emitted triple selection, and each
@@ -324,9 +318,7 @@ slots in each group may contribute. The closing edge's zero-wire
 slot compares against the next group's row, and the last such
 edge compares against the first group's row. The checked profile
 sum equals the actual selected-triple count, including any suffix
-contribution. Completing the global reduction requires showing
-that the private profiles enforce the previously checked local
-cycle constraints.
+contribution.
 
 The local-equations, profile-unique, and internal files reduce the
 actual count at each internal private vertex to the two choices that
@@ -364,3 +356,12 @@ inactive mode covers entries through their predecessor's outgoing
 edge, with the first entry supplied by the last edge. The complete
 private forward theorem covers both empty and nonempty blocks and
 preserves all later private coverage.
+
+`logic/exact-three-cover-source-count.elf` identifies selected-set
+counts with exact coverage of simple incidence rows.
+`logic/exact-three-cover-correct.elf` combines the private and
+shared-element proofs. Its `x3-cover-forward` and `x3-cover-back`
+theorems give a bijection between original exact covers and covers
+by the actual emitted triple family. The uniqueness results for
+coherent selections apply to both maps. The distinct-triples proof
+checks that every emitted set has three different elements.
