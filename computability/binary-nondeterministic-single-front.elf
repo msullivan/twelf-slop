@@ -226,3 +226,133 @@ bnf-sweep-path :
 
 %worlds () (bnf-sweep-path _ _ _).
 %total D (bnf-sweep-path D _ _).
+
+
+bnf-west-row : nat -> nat -> tm-table -> tm-table =
+    [scan] [resume] [tail]
+    pt-keep-bits-row scan tm-dir/left (pt-keep-action resume tm-dir/left tm-symbol/blank) tail.
+
+bnf-west-rows : nat -> tm-table -> tm-table =
+    [scan] [tail]
+    bnf-west-row scan mg-n11
+      (bnf-west-row (nat/s scan) mg-n12
+        (bnf-west-row (nat/s (nat/s scan)) mg-n13
+          (bnf-west-row (nat/s (nat/s (nat/s scan))) mg-n14 tail))).
+
+bnf-cross-rows : nat -> tm-table -> tm-table =
+    [east] [tail]
+    pt-keep-bits-row east tm-dir/right (pt-keep-action mg-n1 tm-dir/right tm-symbol/blank)
+      (bnf-west-rows (nat/s east) tail).
+
+
+%% For a placed sweep block, the east row crosses unchanged input
+%% bits and enters the ordinary trim at the next blank delimiter.
+bnf-east-lookup :
+    tm-link-append Prefix (bnf-cross-rows East Tail) East T
+ -> cn-binary-sweep T East tm-dir/right
+ -> tm-lookup T East tm-symbol/blank (pt-keep-action mg-n1 tm-dir/right tm-symbol/blank)
+ -> type.
+%mode bnf-east-lookup +Cursor -Sweep -Exit.
+
+-lookup : bnf-east-lookup Cursor (cn-binary-sweep/at Z O) Exit
+         <- gat-cursor-look Cursor tm-lookup/zero Z
+         <- gat-cursor-look Cursor tm-lookup/one O
+         <- gat-cursor-look Cursor tm-lookup/blank Exit.
+
+%worlds () (bnf-east-lookup _ _ _).
+%total {} (bnf-east-lookup _ _ _).
+
+
+%% For a placed westward row, both input bits pass unchanged and
+%% a blank delimiter resumes the corresponding ordinary return lane.
+bnf-west-lookup :
+    tm-link-append Prefix (bnf-west-row Scan Resume Tail) Scan T
+ -> cn-binary-sweep T Scan tm-dir/left
+ -> tm-lookup T Scan tm-symbol/blank (pt-keep-action Resume tm-dir/left tm-symbol/blank)
+ -> type.
+%mode bnf-west-lookup +Cursor -Sweep -Exit.
+
+-lookup : bnf-west-lookup Cursor (cn-binary-sweep/at Z O) Exit
+         <- gat-cursor-look Cursor tm-lookup/zero Z
+         <- gat-cursor-look Cursor tm-lookup/one O
+         <- gat-cursor-look Cursor tm-lookup/blank Exit.
+
+%worlds () (bnf-west-lookup _ _ _).
+%total {} (bnf-west-lookup _ _ _).
+
+
+%% The framed round inserts the extra sweeps at the exits from the
+%% encoded prefix and the raw-bit probe. Trim, emitters and ordinary
+%% prefix scan retain their original control addresses.
+%abbrev bnf-framed-table =
+    [D0:nat] [D1:nat] [H0:nat] [H1:nat] [East:nat] [Tail:tm-table]
+    pt-trim-prefix (pt-keep-action mg-n5 tm-dir/right tm-symbol/blank)
+      (pt-keep-action mg-n6 tm-dir/right tm-symbol/blank)
+      (pt-round-tail-via D0 D1 H0 H1 East (nat/s East) (nat/s (nat/s East))
+        (nat/s (nat/s (nat/s East))) (nat/s (nat/s (nat/s (nat/s East)))) Tail).
+
+
+%% Enter the reusable native trim from any row jumping right to its
+%% first moving state. The new entry tick wires in the preceding sweep
+%% and gives exactly the original trim count and resulting tape.
+bnf-trim-at :
+    pt-trim-bit Bit End
+ -> tm-lookup (pt-trim-prefix A B Tail) Q tm-symbol/blank
+      (pt-keep-action mg-n1 tm-dir/right tm-symbol/blank)
+ -> mc-tm-path-time
+      (Original:tm-sweep-path pt-trim-table (tm-sweep-at nat/z L tm-symbol/blank R)
+                     (tm-sweep-at End L tm-symbol/blank Short)) N
+ -> {Path:tm-sweep-path (pt-trim-prefix A B Tail) (tm-sweep-at Q L tm-symbol/blank R)
+                      (tm-sweep-at End L tm-symbol/blank Short)}
+    mc-tm-path-time Path N -> type.
+%mode bnf-trim-at +Bit +Enter +Trim -Path -Time.
+
+-enter : bnf-trim-at Bit
+           (Lookup:tm-lookup (pt-trim-prefix A B Tail) Q tm-symbol/blank _)
+           (mc-tm-path-time/step Rest:
+             mc-tm-path-time
+               (tm-sweep-path/step (tm-tick/at (tm-act/move Move) tm-lookup/blank) _) _)
+           (tm-sweep-path/step (tm-tick/at (tm-act/move Move) Lookup) Lifted)
+           (mc-tm-path-time/step Time)
+          <- pt-trim-lift-path Rest A B Tail Lifted Time.
+
+%worlds () (bnf-trim-at _ _ _ _ _).
+%total {} (bnf-trim-at _ _ _ _ _).
+
+
+%% Cross the immutable input segment and trim the last bit of a
+%% nonempty raw certificate. The input reversal is retained at the
+%% separator; the certificate is shorter by one bit and gains a blank.
+%% The move count is (input length + 1) + (2 * certificate length + 2).
+bnf-cross-and-trim :
+    {A:tm-action} {B:tm-action} {Body:tm-table}
+    tm-lookup (pt-trim-prefix A B Body) Start tm-symbol/blank (pt-keep-action East tm-dir/right tm-symbol/blank)
+ -> tm-link-append P (bnf-cross-rows East Tail) East (pt-trim-prefix A B Body)
+ -> cl-certificate N Input
+ -> cl-stack-append Input (tm-stack/cons tm-symbol/blank Raw) Whole
+ -> {Left:tm-stack} {H:re-symbol} {W:re-word} {K:nat} red-length (re-word/cons H W) K
+ -> pt-raw-stack (re-word/cons H W) (tm-stack/cons tm-symbol/blank Pad) Raw
+ -> {Crossed:tm-stack} cn-reversed Input (tm-stack/cons tm-symbol/blank Left) Crossed
+ -> {Pfx:re-word} {Bit:re-symbol} pt-word-snoc Pfx Bit (re-word/cons H W)
+ -> {Short:tm-stack} pt-raw-stack Pfx (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Pad)) Short
+ -> {End:nat} pt-trim-bit Bit End
+ -> {Path:tm-sweep-path (pt-trim-prefix A B Body) (tm-sweep-at Start Left tm-symbol/blank Whole)
+                           (tm-sweep-at End Crossed tm-symbol/blank Short)}
+    {D:nat} nat-add K K D -> {C:nat} nat-add D red-two C
+ -> {Moves:nat} nat-add (nat/s N) C Moves -> mc-tm-path-time Path Moves -> type.
+%mode bnf-cross-and-trim +ReturnZero +ReturnOne +Body +Enter +Cursor +Input +Append +Left +Head +Word +Length +LengthProof +Buffer
+                        -Crossed -Reverse -Prefix -Bit -Snoc -Short -Survivor -End -Remembered
+                        -Path -Double -DoubleProof -Trim -TrimProof -Moves -Sum -Count.
+
+-run : bnf-cross-and-trim A B Body Enter Cursor Input App Left H W K Length Buffer
+          Crossed Reversed Pfx Bit Snoc Short Survivor End Remembered Path D Double C Trim Moves Sum Time
+       <- bnf-east-lookup Cursor Sweep Exit
+       <- bnf-cross-east Enter Sweep Input App Left Crossed Reversed Walk
+       <- bnf-sweep-path Walk _ WalkTime
+       <- pt-buffer-trim H W K Length Buffer Crossed Pfx Bit Snoc Short Survivor End Remembered
+            _ D Double C Trim TrimTime
+       <- bnf-trim-at Remembered Exit TrimTime _ NativeTrim
+       <- pt-path-join WalkTime NativeTrim Moves Sum Path Time.
+
+%worlds () (bnf-cross-and-trim _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-cross-and-trim _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

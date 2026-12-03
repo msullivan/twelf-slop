@@ -100,3 +100,9 @@ The frame-crossing lemmas execute supplied eastward and westward
 sweep rows across an intervening binary segment. They preserve both
 delimiters and restore the input in its original order after a westward
 return. Each pass takes `n+1` moves for a segment of length `n`.
+
+The framed round has an extra east sweep and four return sweeps for
+the four digit and head cases of the encoder. The checked east sweep
+and trim stage preserves the original input while shortening a
+positive certificate buffer by one bit. The count is
+`(n+1)+(2k+2)` moves from the left delimiter of the framed input.
