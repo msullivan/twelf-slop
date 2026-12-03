@@ -1,0 +1,110 @@
+%% A maximum-flow solver using bottleneck augmentations
+%% Twelf development contributors
+
+
+ek-value-step : nat-add (nat/s K) Value Improved -> nat-le Count Value
+                  -> nat-le (nat/s Count) Improved -> type.
+%mode ek-value-step +Addition +Before -After.
+
+-at : ek-value-step (nat-add/s Added) Before (nat-le/s After)
+       <- nat-add-comm Added FromValue
+       <- graph-le-add FromValue Growth
+       <- graph-le-trans Before Growth After.
+
+%worlds () (ek-value-step _ _ _).
+%total {} (ek-value-step _ _ _).
+
+
+ek-exhausted : mf-feasible (Flow : mf-flow G) Value -> nat-le (nat/s Count) Value
+                 -> nat-add Count nat/z Upper -> mf-cut-capacity (mf-cut Side) G Upper
+                 -> graph-impossible -> type.
+%mode ek-exhausted +Improved +Count +Fuel +Cut -Impossible.
+
+-at : ek-exhausted Improved CountBound (Fuel : nat-add Count nat/z _) Cut Impossible
+       <- mf-weak-duality Improved Cut Bound
+       <- graph-le-trans CountBound Bound Combined
+       <- nat-add-right-zero Count Zero
+       <- nat-add-unique Fuel Zero E
+       <- mf-bound-cast E Combined Self
+       <- mf-no-succ-le Self Impossible.
+
+%worlds () (ek-exhausted _ _ _ _ _).
+%total {} (ek-exhausted _ _ _ _ _).
+
+
+ek-impossible-count : graph-impossible -> {G : mf-network (nat/s (nat/s N))}
+                        mf-solution G -> nat -> type.
+%mode ek-impossible-count +Impossible +Network -Solution -Count.
+%worlds () (ek-impossible-count _ _ _ _).
+%total {} (ek-impossible-count _ _ _ _).
+
+
+%% The bookkeeping count is a lower bound on the current flow value.
+%% Each augmentation spends one unit of fuel and raises the count by one.
+
+ek-solve-loop : {Fuel : nat} mf-feasible (Flow : mf-flow G) Value
+                  -> mf-flow-status Flow Value -> nat-le Count Value -> nat-add Count Fuel Upper
+                  -> mf-cut-capacity (mf-cut Side) G Upper -> mf-solution G -> nat -> type.
+%mode ek-solve-loop +Fuel +Feasible +Status +Count +Gap +Cut -Solution -Augmentations.
+
+-optimal : ek-solve-loop _ _ (mf-flow-status/optimal Optimal) _ _ _
+            (mf-solution/at Optimal) nat/z.
+
+-next : ek-solve-loop (nat/s Fuel) Feasible
+         (mf-flow-status/path Path Residual) CountBound Gap Cut Solution (nat/s Steps)
+         <- ek-bottleneck Residual Path _ _ Annotation
+         <- ek-augment Feasible Annotation _ Added Improved
+         <- ek-value-step Added CountBound CountBound'
+         <- graph-add-shift Gap Gap'
+         <- mf-residual-search Improved Status
+         <- ek-solve-loop Fuel Improved Status CountBound' Gap' Cut Solution Steps.
+
+-exhausted : ek-solve-loop nat/z Feasible (mf-flow-status/path Path Residual)
+              CountBound Gap (Cut : mf-cut-capacity _ G _) Solution Steps
+              <- ek-bottleneck Residual Path _ _ Annotation
+              <- ek-augment Feasible Annotation _ Added Improved
+              <- ek-value-step Added CountBound CountBound'
+              <- ek-exhausted Improved CountBound' Gap Cut Impossible
+              <- ek-impossible-count Impossible G Solution Steps.
+
+%worlds () (ek-solve-loop _ _ _ _ _ _ _ _).
+%total F (ek-solve-loop F _ _ _ _ _ _ _).
+
+
+ek-solve : {N : nat} {G : mf-network (nat/s (nat/s N))} mf-solution G -> nat -> type.
+%mode ek-solve +Size +Network -Solution -Augmentations.
+
+-at : ek-solve N G Solution Steps
+       <- mf-zero-flow N G _ Initial
+       <- mf-all-outside N Side
+       <- mf-capacity-build (mf-cut Side) G Fuel Cut
+       <- mf-residual-search Initial Status
+       <- ek-solve-loop Fuel Initial Status nat-le/z nat-add/z Cut Solution Steps.
+
+%worlds () (ek-solve _ _ _ _).
+%total {} (ek-solve _ _ _ _).
+
+
+%% This path has room for two units and is exhausted by one augmentation.
+
+%query 1 1 ek-solve mf-one mf-example-network
+  (mf-solution/at (Optimal : mf-optimal mf-example-flow mf-example-reachable mf-two))
+  mf-one.
+
+%query 1 1 ek-solve nat/z mf-network/nil
+  (mf-solution/at (Optimal : mf-optimal mf-flow/nil mf-side/nil nat/z))
+  nat/z.
+
+%% The smaller capacity can occur at either end of the path.
+
+%query 1 1 ek-solve mf-one
+  (mf-network/arc mf-source mf-third mf-two
+    (mf-network/arc mf-third mf-sink mf-one mf-network/nil))
+  (mf-solution/at (Optimal : mf-optimal _ _ mf-one))
+  mf-one.
+
+%query 1 1 ek-solve mf-one
+  (mf-network/arc mf-source mf-third mf-one
+    (mf-network/arc mf-third mf-sink mf-two mf-network/nil))
+  (mf-solution/at (Optimal : mf-optimal _ _ mf-one))
+  mf-one.

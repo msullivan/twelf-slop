@@ -20,3 +20,29 @@ available with their existing capacities as lower bounds. Increasing flow
 preserves the opposite backward capacity, and decreasing flow preserves
 the opposite forward capacity.
 [Residual signature](../math/edmonds-karp-residual.elf)
+
+## Shortest paths and the solver
+
+Continue with `edmonds-karp-path.elf` and `edmonds-karp-solve.elf`.
+The closed-world total `ek-profile-build` takes a trail and its
+initial residual-capacity list. At each step it records the erased
+entry's original capacity, and its result tracks the minimum of all
+entries consumed so far. The closed-world total `ek-annotate-trail`
+applies a common amount bounded by that minimum, keeping the
+original capacity of each unconsumed entry as a lower bound.
+The closed-world total `ek-bottleneck` takes an exact residual graph
+and a shortest source-to-sink path and returns a positive amount, the
+updated flow, and its annotated path. The value is the smallest capacity
+of the selected residual entries.
+[Path profile and replay](../math/edmonds-karp-path.elf)
+
+The closed-world total `ek-solve` starts at zero flow and repeatedly
+uses certified breadth-first search and bottleneck augmentation. It
+returns a matching flow and cut, together with the number of
+augmentations. Its termination argument uses the capacity of the cut
+containing just the source. The augmentation count is a lower bound
+on the current flow value, and weak duality rules out any further
+augmentation once that count reaches the cut capacity. Queries cover
+an empty network and single-augmentation networks with equal or
+unequal residual capacities along the path.
+[Solver and queries](../math/edmonds-karp-solve.elf)
