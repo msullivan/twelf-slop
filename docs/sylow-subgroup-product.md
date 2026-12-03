@@ -10,3 +10,9 @@ A product-set member carries witnesses `g ∈ P`, `h ∈ H`, and
 that the set is closed under multiplication and inverse. The key
 equation moves an H factor past a P factor using inverse conjugation.
 The two products use the same ordered convention as left cosets.
+
+[Enumeration](../templates/sylow-product-enumeration.gelf) evaluates
+all ordered pairs and records the exact number of raw product
+occurrences. Deduplication yields a list whose members are exactly
+the factorizable elements. `sp-product-subgroup` builds the runtime
+multiplication and inverse tables for that list when P normalizes H.
