@@ -315,3 +315,15 @@ block, even for arbitrary selections. Finally,
 seven triples and nine private vertices per source incidence, four
 triples and six private vertices per empty source column, and three
 real vertices per source element.
+
+The private-mask, private-sum, raw-cycle, and private-profile files
+check the algebra of an arbitrary selected subset of a compiled
+cycle. The mask is indexed by the actual triple list. For each
+private query, the profile specifies exactly which of the seven
+slots in each group may contribute. The closing edge's zero-wire
+slot compares against the next group's row, and the last such
+edge compares against the first group's row. The checked profile
+sum equals the actual selected-triple count, including any suffix
+contribution. Completing the global reduction requires showing
+that the private profiles enforce the previously checked local
+cycle constraints.
