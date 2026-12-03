@@ -93,6 +93,8 @@ with additional internal type checks enabled.
 - [DFA equivalence and shortest counterexamples](docs/automata-equivalence.md)
 - [Certified DFA minimization](docs/automata-min.md)
 - [Certified context-free parsing](docs/cfg.md)
+- [Certified bottom-up CYK charts](docs/cfg-chart.md)
+- [Typed call-by-value CPS translation](docs/stlc-cps.md)
 - [DPLL refutations in factored resolution](docs/dpll-resolution.md)
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
@@ -115,5 +117,5 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Prime fields | Canonical residue fields for arbitrary primes, signed normalization, Frobenius, and Fermat’s little theorem | Verify signed reduction as a ring homomorphism and develop finite field extensions |
 | Computability theory | Effective specialization, an object-level numeric universal evaluator, and Kleene’s recursion theorem | Derive numeric-code halting undecidability and Rice’s theorem from the interpreter |
 | Complexity classes | Polynomial bound composition and a costed native parity reduction | Native composition overhead and a costed reduction to SAT |
-| Context-free languages | Certified parsing for finite indexed grammars in Chomsky normal form | Tabulate certified CYK chart cells and prove a bound on attempted rules and splits |
-| Language metatheory | STLC, System F, System Fω, and explicit-store reference safety | Verify a typed call-by-value CPS translation |
+| Context-free languages | Certified parsing and bottom-up CYK chart construction with a cubic bound on enumerated candidates | Certify a conversion to Chomsky normal form |
+| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, and typing preservation for call-by-value CPS | Prove that the CPS translation simulates evaluation |
