@@ -81,3 +81,10 @@ simulation, 24 marker-reader ticks, and four handoff ticks. A physical
 one at any actual halt recovers an accepting replay for those same
 literal words.
 [binary-nondeterministic-raw-controller.elf](../computability/binary-nondeterministic-raw-controller.elf)
+
+The raw controller's exported policy clock combines the proved
+initializer envelope, the marked simulator bound and its fixed
+readout allowance. For each permitted literal certificate, a checked
+native execution returns an evaluation of that polynomial on the
+original input length and a bound on the actual joined ticks.
+[binary-nondeterministic-raw-controller-clock.elf](../computability/binary-nondeterministic-raw-controller-clock.elf)
