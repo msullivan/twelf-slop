@@ -1,0 +1,581 @@
+%% Implement the lambda machine transition as a partial recursive program
+%% misc-slop contributors
+%{
+The numeric representation uses a tag and up to three fields for each
+term, continuation, or state. Lists of closure values end in zero.
+An action pairs the halt flag with the value or next state.
+}%
+
+db-pr-double-witness : {n : nat} {m : nat} tm-pr-double n m -> type.
+%mode db-pr-double-witness +N -M -D.
+
+-z : db-pr-double-witness nat/z nat/z tm-pr-double/z.
+
+-s : db-pr-double-witness (nat/s N) (nat/s (nat/s M)) (tm-pr-double/s D)
+       <- db-pr-double-witness N M D.
+
+%worlds () (db-pr-double-witness _ _ _).
+%total N (db-pr-double-witness N _ _).
+
+
+db-pr-pair-witness : {x : nat} {y : nat} {n : nat} tm-pr-pair-code x y n -> type.
+%mode db-pr-pair-witness +X +Y -N -D.
+
+-z : db-pr-pair-witness nat/z Y (nat/s M) (tm-pr-pair-code/z D)
+       <- db-pr-double-witness Y M D.
+
+-s : db-pr-pair-witness (nat/s X) Y N (tm-pr-pair-code/s H D)
+       <- db-pr-pair-witness X Y M D
+       <- db-pr-double-witness M N H.
+
+%worlds () (db-pr-pair-witness _ _ _ _).
+%total X (db-pr-pair-witness X _ _ _).
+
+
+db-pr-pack-code : nat -> nat -> nat -> nat -> nat -> type.
+
+db-pr-pack-code/pack : db-pr-pack-code T A B C N
+                       <- tm-pr-pair-code B C BC
+                       <- tm-pr-pair-code A BC ABC
+                       <- tm-pr-pair-code T ABC N.
+
+
+db-pr-pack-witness : {t : nat} {a : nat} {b : nat} {c : nat} {n : nat}
+                      db-pr-pack-code t a b c n -> type.
+%mode db-pr-pack-witness +T +A +B +C -N -D.
+
+- : db-pr-pack-witness T A B C N (db-pr-pack-code/pack H G F)
+     <- db-pr-pair-witness B C _ F
+     <- db-pr-pair-witness A _ _ G
+     <- db-pr-pair-witness T _ N H.
+
+%worlds () (db-pr-pack-witness _ _ _ _ _ _).
+%total {} (db-pr-pack-witness _ _ _ _ _ _).
+
+
+
+
+%% De Bruijn indices, terms, closure environments, continuations and states.
+
+db-pr-index : pr-index N -> nat -> type.
+
+db-pr-index/first : db-pr-index pr-index/first nat/z.
+db-pr-index/next  : db-pr-index (pr-index/next I) (nat/s K)
+                      <- db-pr-index I K.
+
+
+db-pr-term : db-term N -> nat -> type.
+
+db-pr-term/var : db-pr-term (db-term/var I) T
+                   <- db-pr-index I K
+                   <- db-pr-pack-code nat/z K nat/z nat/z T.
+
+db-pr-term/lam : db-pr-term (db-term/lam E) T
+                   <- db-pr-term E B
+                   <- db-pr-pack-code tm-pr-one B nat/z nat/z T.
+
+db-pr-term/app : db-pr-term (db-term/app E F) T
+                   <- db-pr-term E A
+                   <- db-pr-term F B
+                   <- db-pr-pack-code tm-pr-two A B nat/z T.
+
+
+db-pr-value : db-value -> nat -> type.
+db-pr-env   : db-env N -> nat -> type.
+
+db-pr-value/lam : db-pr-value (db-value/lam E A) V
+                    <- db-pr-term E X
+                    <- db-pr-env A Y
+                    <- tm-pr-pair-code X Y V.
+
+db-pr-env/nil : db-pr-env db-env/nil nat/z.
+
+db-pr-env/cons : db-pr-env (db-env/cons V A) C
+                   <- db-pr-value V X
+                   <- db-pr-env A Y
+                   <- tm-pr-pair-code X Y C.
+
+
+db-pr-kont : db-kont -> nat -> type.
+
+db-pr-kont/end : db-pr-kont db-kont/end H
+                   <- db-pr-pack-code nat/z nat/z nat/z nat/z H.
+
+db-pr-kont/arg : db-pr-kont (db-kont/arg E A K) H
+                   <- db-pr-term E X
+                   <- db-pr-env A Y
+                   <- db-pr-kont K Z
+                   <- db-pr-pack-code tm-pr-one X Y Z H.
+
+db-pr-kont/body : db-pr-kont (db-kont/body E A K) H
+                    <- db-pr-term E X
+                    <- db-pr-env A Y
+                    <- db-pr-kont K Z
+                    <- db-pr-pack-code tm-pr-two X Y Z H.
+
+
+db-pr-state : db-state -> nat -> type.
+
+db-pr-state/eval : db-pr-state (db-state/eval E A K) S
+                     <- db-pr-term E X
+                     <- db-pr-env A Y
+                     <- db-pr-kont K Z
+                     <- db-pr-pack-code nat/z X Y Z S.
+
+db-pr-state/lookup : db-pr-state (db-state/lookup I A K) S
+                       <- db-pr-index I X
+                       <- db-pr-env A Y
+                       <- db-pr-kont K Z
+                       <- db-pr-pack-code tm-pr-one X Y Z S.
+
+db-pr-state/return : db-pr-state (db-state/return V K) S
+                       <- db-pr-value V X
+                       <- db-pr-kont K Z
+                       <- db-pr-pack-code tm-pr-two X nat/z Z S.
+
+
+db-pr-action : db-action -> nat -> type.
+
+db-pr-action/go : db-pr-action (db-action/go S) N
+                    <- db-pr-state S C
+                    <- tm-pr-pair-code tm-pr-one C N.
+
+db-pr-action/halt : db-pr-action (db-action/halt V) N
+                      <- db-pr-value V C
+                      <- tm-pr-pair-code nat/z C N.
+
+
+
+
+%% Numeric instruction combinators, all unary in the original input.
+
+%abbrev db-pr-zero = pr-fn/zero : pr-fn tm-pr-one.
+%abbrev db-pr-one  = tm-pr-const1 : pr-fn tm-pr-one.
+%abbrev db-pr-two  = tm-pr-const2 : pr-fn tm-pr-one.
+
+%abbrev db-pr-fst  = [f] tm-pr-c1 db-pr-first f.
+%abbrev db-pr-snd  = [f] tm-pr-c1 db-pr-second f.
+%abbrev db-pr-dec  = [f] tm-pr-c1 tm-pr-pred f.
+%abbrev db-pr-pair = [a] [b] tm-pr-c2 tm-pr-pair a b.
+%abbrev db-pr-if   = [p] [a] [b] tm-pr-c3 tm-pr-if p a b.
+
+%abbrev db-pr-pack = [t] [a] [b] [c] db-pr-pair t (db-pr-pair a (db-pr-pair b c)).
+%abbrev db-pr-tag  = [f] db-pr-fst f.
+%abbrev db-pr-a    = [f] db-pr-fst (db-pr-snd f).
+%abbrev db-pr-b    = [f] db-pr-fst (db-pr-snd (db-pr-snd f)).
+%abbrev db-pr-c    = [f] db-pr-snd (db-pr-snd (db-pr-snd f)).
+
+
+db-pr-dpair : tm-pr-pair-code X Y Z -> pr-eval F (tm-pr-a1 N) X
+               -> pr-eval G (tm-pr-a1 N) Y
+               -> pr-eval (db-pr-pair F G) (tm-pr-a1 N) Z -> type.
+%mode db-pr-dpair +P +D +E -R.
+
+- : db-pr-dpair P D E (tm-pr-d2 DP D E)
+     <- tm-pr-pair-sound P DP.
+
+%worlds () (db-pr-dpair _ _ _ _).
+%total {} (db-pr-dpair _ _ _ _).
+
+
+db-pr-dpack : db-pr-pack-code T A B C R
+               -> pr-eval FT (tm-pr-a1 N) T -> pr-eval FA (tm-pr-a1 N) A
+               -> pr-eval FB (tm-pr-a1 N) B -> pr-eval FC (tm-pr-a1 N) C
+               -> pr-eval (db-pr-pack FT FA FB FC) (tm-pr-a1 N) R -> type.
+%mode db-pr-dpack +P +T +A +B +C -R.
+
+- : db-pr-dpack (db-pr-pack-code/pack H G F) DT DA DB DC D
+     <- db-pr-dpair F DB DC DF
+     <- db-pr-dpair G DA DF DG
+     <- db-pr-dpair H DT DG D.
+
+%worlds () (db-pr-dpack _ _ _ _ _ _).
+%total {} (db-pr-dpack _ _ _ _ _ _).
+
+
+db-pr-dunpair : tm-pr-pair-code X Y R -> pr-eval F (tm-pr-a1 N) R
+                 -> pr-eval (db-pr-fst F) (tm-pr-a1 N) X
+                 -> pr-eval (db-pr-snd F) (tm-pr-a1 N) Y -> type.
+%mode db-pr-dunpair +P +D -A -B.
+
+- : db-pr-dunpair P D (tm-pr-d1 A D) (tm-pr-d1 B D)
+     <- db-pr-unpair P A B.
+
+%worlds () (db-pr-dunpair _ _ _ _).
+%total {} (db-pr-dunpair _ _ _ _).
+
+
+db-pr-dunpack : db-pr-pack-code T A B C R -> pr-eval F (tm-pr-a1 N) R
+                 -> pr-eval (db-pr-tag F) (tm-pr-a1 N) T
+                 -> pr-eval (db-pr-a F) (tm-pr-a1 N) A
+                 -> pr-eval (db-pr-b F) (tm-pr-a1 N) B
+                 -> pr-eval (db-pr-c F) (tm-pr-a1 N) C -> type.
+%mode db-pr-dunpack +P +D -T -A -B -C.
+
+- : db-pr-dunpack (db-pr-pack-code/pack H G F) D DT DA DB DC
+     <- db-pr-dunpair H D DT DH
+     <- db-pr-dunpair G DH DA DG
+     <- db-pr-dunpair F DG DB DC.
+
+%worlds () (db-pr-dunpack _ _ _ _ _ _).
+%total {} (db-pr-dunpack _ _ _ _ _ _).
+
+
+
+
+%% Each branch belongs to a grammar of total numeric programs. This
+%% supplies evaluation witnesses for the unselected strict branches.
+
+db-pr-program : pr-fn tm-pr-one -> type.
+
+db-pr-program/input : db-pr-program tm-pr-x.
+db-pr-program/zero  : db-pr-program db-pr-zero.
+db-pr-program/one   : db-pr-program db-pr-one.
+db-pr-program/two   : db-pr-program db-pr-two.
+db-pr-program/first : db-pr-program F -> db-pr-program (db-pr-fst F).
+db-pr-program/rest  : db-pr-program F -> db-pr-program (db-pr-snd F).
+db-pr-program/dec   : db-pr-program F -> db-pr-program (db-pr-dec F).
+db-pr-program/pair  : db-pr-program F -> db-pr-program G -> db-pr-program (db-pr-pair F G).
+db-pr-program/if    : db-pr-program P -> db-pr-program F -> db-pr-program G
+                        -> db-pr-program (db-pr-if P F G).
+
+
+db-pr-program-total : db-pr-program F -> {n : nat} {r : nat}
+                       pr-eval F (tm-pr-a1 n) r -> type.
+%mode db-pr-program-total +F +N -R -D.
+
+-input : db-pr-program-total db-pr-program/input N N tm-pr-dx.
+
+-zero : db-pr-program-total db-pr-program/zero N nat/z pr-eval/zero.
+
+-one : db-pr-program-total db-pr-program/one N tm-pr-one tm-pr-dconst1.
+
+-two : db-pr-program-total db-pr-program/two N tm-pr-two tm-pr-dconst2.
+
+-first : db-pr-program-total (db-pr-program/first F) N X (tm-pr-d1 D A)
+           <- db-pr-program-total F N R A
+           <- db-pr-number-witness R P
+           <- db-pr-destruct P X _ D _.
+
+-rest : db-pr-program-total (db-pr-program/rest F) N Y (tm-pr-d1 D A)
+          <- db-pr-program-total F N R A
+          <- db-pr-number-witness R P
+          <- db-pr-destruct P _ Y _ D.
+
+-dec : db-pr-program-total (db-pr-program/dec F) N R (tm-pr-d1 D A)
+         <- db-pr-program-total F N X A
+         <- tm-pr-pred-total X R D.
+
+-pair : db-pr-program-total (db-pr-program/pair F G) N R D
+          <- db-pr-program-total F N X A
+          <- db-pr-program-total G N Y B
+          <- db-pr-pair-witness X Y R P
+          <- db-pr-dpair P A B D.
+
+-if : db-pr-program-total (db-pr-program/if F G H) N R (tm-pr-d3 D P A B)
+        <- db-pr-program-total F N C P
+        <- db-pr-program-total G N X A
+        <- db-pr-program-total H N Y B
+        <- tm-pr-if-total C X Y R D.
+
+%worlds () (db-pr-program-total _ _ _ _).
+%total F (db-pr-program-total F _ _ _).
+
+
+db-pr-select-zero : pr-eval P (tm-pr-a1 N) nat/z -> pr-eval F (tm-pr-a1 N) R
+                     -> db-pr-program G -> pr-eval (db-pr-if P F G) (tm-pr-a1 N) R -> type.
+%mode db-pr-select-zero +P +F +G -D.
+
+- : db-pr-select-zero (P : pr-eval Test (tm-pr-a1 N) nat/z) F G
+     (tm-pr-d3 tm-pr-dif-z P F D)
+     <- db-pr-program-total G N _ D.
+
+%worlds () (db-pr-select-zero _ _ _ _).
+%total {} (db-pr-select-zero _ _ _ _).
+
+
+db-pr-select-positive : pr-eval P (tm-pr-a1 N) (nat/s K) -> db-pr-program F
+                         -> pr-eval G (tm-pr-a1 N) R
+                         -> pr-eval (db-pr-if P F G) (tm-pr-a1 N) R -> type.
+%mode db-pr-select-positive +P +F +G -D.
+
+- : db-pr-select-positive (P : pr-eval Test (tm-pr-a1 N) (nat/s K))
+     F (G : pr-eval Right (tm-pr-a1 N) R) (tm-pr-d3 (tm-pr-dif-s D) P A G)
+     <- db-pr-program-total F N L A
+     <- tm-pr-if-total K L R _ D.
+
+%worlds () (db-pr-select-positive _ _ _ _).
+%total {} (db-pr-select-positive _ _ _ _).
+
+
+%abbrev db-pr-case = [p] [a] [b] [c] db-pr-if p a (db-pr-if (db-pr-dec p) b c).
+%abbrev db-pr-program/case =
+  [p : db-pr-program P] [a : db-pr-program A] [b : db-pr-program B] [c : db-pr-program C]
+  db-pr-program/if p a (db-pr-program/if (db-pr-program/dec p) b c).
+%abbrev db-pr-program/pack =
+  [t : db-pr-program T] [a : db-pr-program A] [b : db-pr-program B] [c : db-pr-program C]
+  db-pr-program/pair t (db-pr-program/pair a (db-pr-program/pair b c)).
+%abbrev db-pr-program/a = [f : db-pr-program F] db-pr-program/first (db-pr-program/rest f).
+%abbrev db-pr-program/b = [f : db-pr-program F] db-pr-program/first (db-pr-program/rest (db-pr-program/rest f)).
+%abbrev db-pr-program/c = [f : db-pr-program F] db-pr-program/rest (db-pr-program/rest (db-pr-program/rest f)).
+
+
+db-pr-select-case-zero : db-pr-program P -> pr-eval P (tm-pr-a1 N) nat/z
+                          -> pr-eval A (tm-pr-a1 N) R -> db-pr-program B -> db-pr-program C
+                          -> pr-eval (db-pr-case P A B C) (tm-pr-a1 N) R -> type.
+%mode db-pr-select-case-zero +P +T +A +B +C -D.
+
+- : db-pr-select-case-zero P T A B C D
+     <- db-pr-select-zero T A (db-pr-program/if (db-pr-program/dec P) B C) D.
+
+%worlds () (db-pr-select-case-zero _ _ _ _ _ _).
+%total {} (db-pr-select-case-zero _ _ _ _ _ _).
+
+
+db-pr-select-case-one : pr-eval P (tm-pr-a1 N) tm-pr-one -> db-pr-program A
+                         -> pr-eval B (tm-pr-a1 N) R -> db-pr-program C
+                         -> pr-eval (db-pr-case P A B C) (tm-pr-a1 N) R -> type.
+%mode db-pr-select-case-one +T +A +B +C -D.
+
+- : db-pr-select-case-one T A B C D
+     <- db-pr-select-zero (tm-pr-d1 (tm-pr-dpred-s tm-pr-dpred-z) T) B C E
+     <- db-pr-select-positive T A E D.
+
+%worlds () (db-pr-select-case-one _ _ _ _ _).
+%total {} (db-pr-select-case-one _ _ _ _ _).
+
+
+db-pr-select-case-two : pr-eval P (tm-pr-a1 N) tm-pr-two -> db-pr-program A -> db-pr-program B
+                         -> pr-eval C (tm-pr-a1 N) R
+                         -> pr-eval (db-pr-case P A B C) (tm-pr-a1 N) R -> type.
+%mode db-pr-select-case-two +T +A +B +C -D.
+
+- : db-pr-select-case-two T A B C D
+     <- db-pr-select-positive
+          (tm-pr-d1 (tm-pr-dpred-s (tm-pr-dpred-s tm-pr-dpred-z)) T) B C E
+     <- db-pr-select-positive T A E D.
+
+%worlds () (db-pr-select-case-two _ _ _ _ _).
+%total {} (db-pr-select-case-two _ _ _ _ _).
+
+
+db-pr-compute-pair : pr-eval F (tm-pr-a1 I) X -> pr-eval G (tm-pr-a1 I) Y
+                      -> {r : nat} tm-pr-pair-code X Y r
+                      -> pr-eval (db-pr-pair F G) (tm-pr-a1 I) r -> type.
+%mode db-pr-compute-pair +F +G -R -P -D.
+
+- : db-pr-compute-pair (F : pr-eval A (tm-pr-a1 I) X) (G : pr-eval B (tm-pr-a1 I) Y)
+     R P D
+     <- db-pr-pair-witness X Y R P
+     <- db-pr-dpair P F G D.
+
+%worlds () (db-pr-compute-pair _ _ _ _ _).
+%total {} (db-pr-compute-pair _ _ _ _ _).
+
+
+db-pr-compute-pack : pr-eval FT (tm-pr-a1 I) T -> pr-eval FA (tm-pr-a1 I) A
+                      -> pr-eval FB (tm-pr-a1 I) B -> pr-eval FC (tm-pr-a1 I) C
+                      -> {r : nat} db-pr-pack-code T A B C r
+                      -> pr-eval (db-pr-pack FT FA FB FC) (tm-pr-a1 I) r -> type.
+%mode db-pr-compute-pack +T +A +B +C -R -P -D.
+
+- : db-pr-compute-pack (DT : pr-eval F (tm-pr-a1 I) T) (DA : pr-eval G (tm-pr-a1 I) A)
+     (DB : pr-eval H (tm-pr-a1 I) B) (DC : pr-eval J (tm-pr-a1 I) C) R P D
+     <- db-pr-pack-witness T A B C R P
+     <- db-pr-dpack P DT DA DB DC D.
+
+%worlds () (db-pr-compute-pack _ _ _ _ _ _ _).
+%total {} (db-pr-compute-pack _ _ _ _ _ _ _).
+
+
+
+
+%% Numeric implementation of the eight machine transitions.
+
+%abbrev db-pr-stag = db-pr-tag tm-pr-x.
+%abbrev db-pr-sa = db-pr-a tm-pr-x.
+%abbrev db-pr-sb = db-pr-b tm-pr-x.
+%abbrev db-pr-sc = db-pr-c tm-pr-x.
+
+%abbrev db-pr-tvar = db-pr-pair db-pr-one
+  (db-pr-pack db-pr-one (db-pr-a db-pr-sa) db-pr-sb db-pr-sc).
+
+%abbrev db-pr-tlam = db-pr-pair db-pr-one
+  (db-pr-pack db-pr-two (db-pr-pair (db-pr-a db-pr-sa) db-pr-sb) db-pr-zero db-pr-sc).
+
+%abbrev db-pr-tapp = db-pr-pair db-pr-one
+  (db-pr-pack db-pr-zero (db-pr-a db-pr-sa) db-pr-sb
+     (db-pr-pack db-pr-one (db-pr-b db-pr-sa) db-pr-sb db-pr-sc)).
+
+%abbrev db-pr-tfirst = db-pr-pair db-pr-one
+  (db-pr-pack db-pr-two (db-pr-fst db-pr-sb) db-pr-zero db-pr-sc).
+
+%abbrev db-pr-trest = db-pr-pair db-pr-one
+  (db-pr-pack db-pr-one (db-pr-dec db-pr-sa) (db-pr-snd db-pr-sb) db-pr-sc).
+
+%abbrev db-pr-tend = db-pr-pair db-pr-zero db-pr-sa.
+
+%abbrev db-pr-targ = db-pr-pair db-pr-one
+  (db-pr-pack db-pr-zero (db-pr-a db-pr-sc) (db-pr-b db-pr-sc)
+     (db-pr-pack db-pr-two (db-pr-fst db-pr-sa) (db-pr-snd db-pr-sa) (db-pr-c db-pr-sc))).
+
+%abbrev db-pr-tenter = db-pr-pair db-pr-one
+  (db-pr-pack db-pr-zero (db-pr-a db-pr-sc)
+     (db-pr-pair db-pr-sa (db-pr-b db-pr-sc)) (db-pr-c db-pr-sc)).
+
+%abbrev db-pr-t-eval = db-pr-case (db-pr-tag db-pr-sa) db-pr-tvar db-pr-tlam db-pr-tapp.
+%abbrev db-pr-t-lookup = db-pr-if db-pr-sa db-pr-tfirst db-pr-trest.
+%abbrev db-pr-t-return = db-pr-case (db-pr-tag db-pr-sc) db-pr-tend db-pr-targ db-pr-tenter.
+
+db-pr-tick : pr-fn tm-pr-one = db-pr-case db-pr-stag db-pr-t-eval db-pr-t-lookup db-pr-t-return.
+
+
+%% Reuse small totality witnesses across the branch proofs.
+
+%abbrev db-pr-pa = db-pr-program/a db-pr-program/input.
+%abbrev db-pr-pb = db-pr-program/b db-pr-program/input.
+%abbrev db-pr-pc = db-pr-program/c db-pr-program/input.
+
+%abbrev db-pr-total-tvar = db-pr-program/pair db-pr-program/one
+  (db-pr-program/pack db-pr-program/one (db-pr-program/a db-pr-pa) db-pr-pb db-pr-pc).
+
+%abbrev db-pr-total-tlam = db-pr-program/pair db-pr-program/one
+  (db-pr-program/pack db-pr-program/two
+     (db-pr-program/pair (db-pr-program/a db-pr-pa) db-pr-pb) db-pr-program/zero db-pr-pc).
+
+%abbrev db-pr-total-tapp = db-pr-program/pair db-pr-program/one
+  (db-pr-program/pack db-pr-program/zero (db-pr-program/a db-pr-pa) db-pr-pb
+    (db-pr-program/pack db-pr-program/one (db-pr-program/b db-pr-pa) db-pr-pb db-pr-pc)).
+
+%abbrev db-pr-total-tfirst = db-pr-program/pair db-pr-program/one
+  (db-pr-program/pack db-pr-program/two
+     (db-pr-program/first db-pr-pb) db-pr-program/zero db-pr-pc).
+
+%abbrev db-pr-total-trest = db-pr-program/pair db-pr-program/one
+  (db-pr-program/pack db-pr-program/one
+     (db-pr-program/dec db-pr-pa) (db-pr-program/rest db-pr-pb) db-pr-pc).
+
+%abbrev db-pr-total-tend = db-pr-program/pair db-pr-program/zero db-pr-pa.
+
+%abbrev db-pr-total-targ = db-pr-program/pair db-pr-program/one
+  (db-pr-program/pack db-pr-program/zero (db-pr-program/a db-pr-pc) (db-pr-program/b db-pr-pc)
+     (db-pr-program/pack db-pr-program/two
+        (db-pr-program/first db-pr-pa) (db-pr-program/rest db-pr-pa) (db-pr-program/c db-pr-pc))).
+
+%abbrev db-pr-total-tenter = db-pr-program/pair db-pr-program/one
+  (db-pr-program/pack db-pr-program/zero (db-pr-program/a db-pr-pc)
+     (db-pr-program/pair db-pr-pa (db-pr-program/b db-pr-pc)) (db-pr-program/c db-pr-pc)).
+
+%abbrev db-pr-total-eval = db-pr-program/case (db-pr-program/first db-pr-pa)
+  db-pr-total-tvar db-pr-total-tlam db-pr-total-tapp.
+
+%abbrev db-pr-total-lookup = db-pr-program/if db-pr-pa db-pr-total-tfirst db-pr-total-trest.
+
+%abbrev db-pr-total-return = db-pr-program/case (db-pr-program/first db-pr-pc)
+  db-pr-total-tend db-pr-total-targ db-pr-total-tenter.
+
+
+
+
+%% On every encoded state, the result encodes the specified machine action.
+
+db-pr-tick-correct : db-pr-state S C -> {a : db-action} {r : nat} db-next S a
+                      -> db-pr-action a r -> pr-eval db-pr-tick (tm-pr-a1 C) r -> type.
+%mode db-pr-tick-correct +C -A -R -N -O -D.
+
+-var : db-pr-tick-correct
+         (db-pr-state/eval P CK CA (db-pr-term/var T CI)) _ _ db-next/var
+         (db-pr-action/go PO (db-pr-state/lookup Q CK CA CI)) D
+         <- db-pr-dunpack P tm-pr-dx ST SA SB SC
+         <- db-pr-dunpack T SA TT TA _ _
+         <- db-pr-compute-pack tm-pr-dconst1 TA SB SC _ Q E
+         <- db-pr-compute-pair tm-pr-dconst1 E _ PO B
+         <- db-pr-select-case-zero (db-pr-program/first db-pr-pa)
+              TT B db-pr-total-tlam db-pr-total-tapp H
+         <- db-pr-select-case-zero (db-pr-program/first db-pr-program/input)
+              ST H db-pr-total-lookup db-pr-total-return D.
+
+-lam : db-pr-tick-correct
+         (db-pr-state/eval P CK CA (db-pr-term/lam T CE)) _ _ db-next/lam
+         (db-pr-action/go PO (db-pr-state/return Q CK (db-pr-value/lam PV CA CE))) D
+         <- db-pr-dunpack P tm-pr-dx ST SA SB SC
+         <- db-pr-dunpack T SA TT TA _ _
+         <- db-pr-compute-pair TA SB _ PV V
+         <- db-pr-compute-pack tm-pr-dconst2 V pr-eval/zero SC _ Q E
+         <- db-pr-compute-pair tm-pr-dconst1 E _ PO B
+         <- db-pr-select-case-one TT db-pr-total-tvar B db-pr-total-tapp H
+         <- db-pr-select-case-zero (db-pr-program/first db-pr-program/input)
+              ST H db-pr-total-lookup db-pr-total-return D.
+
+-app : db-pr-tick-correct
+         (db-pr-state/eval P CK CA (db-pr-term/app T CX CF)) _ _ db-next/app
+         (db-pr-action/go PO (db-pr-state/eval Q (db-pr-kont/arg PK CK CA CX) CA CF)) D
+         <- db-pr-dunpack P tm-pr-dx ST SA SB SC
+         <- db-pr-dunpack T SA TT TA TB _
+         <- db-pr-compute-pack tm-pr-dconst1 TB SB SC _ PK K
+         <- db-pr-compute-pack pr-eval/zero TA SB K _ Q E
+         <- db-pr-compute-pair tm-pr-dconst1 E _ PO B
+         <- db-pr-select-case-two TT db-pr-total-tvar db-pr-total-tlam B H
+         <- db-pr-select-case-zero (db-pr-program/first db-pr-program/input)
+              ST H db-pr-total-lookup db-pr-total-return D.
+
+-first : db-pr-tick-correct
+           (db-pr-state/lookup P CK (db-pr-env/cons PA _ CV) db-pr-index/first)
+           _ _ db-next/first (db-pr-action/go PO (db-pr-state/return Q CK CV)) D
+           <- db-pr-dunpack P tm-pr-dx ST SA SB SC
+           <- db-pr-dunpair PA SB VA _
+           <- db-pr-compute-pack tm-pr-dconst2 VA pr-eval/zero SC _ Q E
+           <- db-pr-compute-pair tm-pr-dconst1 E _ PO B
+           <- db-pr-select-zero SA B db-pr-total-trest H
+           <- db-pr-select-case-one ST db-pr-total-eval H db-pr-total-return D.
+
+-rest : db-pr-tick-correct
+          (db-pr-state/lookup P CK (db-pr-env/cons PA CA _)
+             (db-pr-index/next (CI : db-pr-index I K))) _ _ db-next/rest
+          (db-pr-action/go PO (db-pr-state/lookup Q CK CA CI)) D
+          <- db-pr-dunpack P tm-pr-dx ST SA SB SC
+          <- db-pr-dunpair PA SB _ VB
+          <- tm-pr-pred-total K _ DP
+          <- db-pr-compute-pack tm-pr-dconst1 (tm-pr-d1 (tm-pr-dpred-s DP) SA) VB SC _ Q E
+          <- db-pr-compute-pair tm-pr-dconst1 E _ PO B
+          <- db-pr-select-positive SA db-pr-total-tfirst B H
+          <- db-pr-select-case-one ST db-pr-total-eval H db-pr-total-return D.
+
+-end : db-pr-tick-correct
+         (db-pr-state/return P (db-pr-kont/end PK) CV)
+         _ _ db-next/end (db-pr-action/halt PO CV) D
+         <- db-pr-dunpack P tm-pr-dx ST SA SB SC
+         <- db-pr-dunpack PK SC KT _ _ _
+         <- db-pr-compute-pair pr-eval/zero SA _ PO B
+         <- db-pr-select-case-zero (db-pr-program/first db-pr-pc)
+              KT B db-pr-total-targ db-pr-total-tenter H
+         <- db-pr-select-case-two ST db-pr-total-eval db-pr-total-lookup H D.
+
+-arg : db-pr-tick-correct
+         (db-pr-state/return P (db-pr-kont/arg PK CK CA CX)
+            (db-pr-value/lam PV CC CE))
+         _ _ db-next/arg
+         (db-pr-action/go PO (db-pr-state/eval Q (db-pr-kont/body PA CK CC CE) CA CX)) D
+         <- db-pr-dunpack P tm-pr-dx ST SA SB SC
+         <- db-pr-dunpack PK SC KT KA KB KC
+         <- db-pr-dunpair PV SA VA VB
+         <- db-pr-compute-pack tm-pr-dconst2 VA VB KC _ PA K
+         <- db-pr-compute-pack pr-eval/zero KA KB K _ Q E
+         <- db-pr-compute-pair tm-pr-dconst1 E _ PO B
+         <- db-pr-select-case-one KT db-pr-total-tend B db-pr-total-tenter H
+         <- db-pr-select-case-two ST db-pr-total-eval db-pr-total-lookup H D.
+
+-enter : db-pr-tick-correct
+           (db-pr-state/return P (db-pr-kont/body PK CK CA CE) CV)
+           _ _ db-next/enter (db-pr-action/go PO (db-pr-state/eval Q CK
+             (db-pr-env/cons PA CA CV) CE)) D
+           <- db-pr-dunpack P tm-pr-dx ST SA SB SC
+           <- db-pr-dunpack PK SC KT KA KB KC
+           <- db-pr-compute-pair SA KB _ PA A
+           <- db-pr-compute-pack pr-eval/zero KA A KC _ Q E
+           <- db-pr-compute-pair tm-pr-dconst1 E _ PO B
+           <- db-pr-select-case-two KT db-pr-total-tend db-pr-total-targ B H
+           <- db-pr-select-case-two ST db-pr-total-eval db-pr-total-lookup H D.
+
+%worlds () (db-pr-tick-correct _ _ _ _ _ _).
+%total {} (db-pr-tick-correct _ _ _ _ _ _).

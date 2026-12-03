@@ -47,3 +47,18 @@ allows projections in the unselected branches of a strict numeric
 conditional to terminate.
 
 Load `lambda-pr-pairs.elf` after `tm-to-pr-code.elf`.
+
+[lambda-pr-step.elf](../computability/lambda-pr-step.elf) assigns natural
+codes to machine terms, environments, closures, continuations, states,
+and actions. Its unary partial recursive program `db-pr-tick` decodes
+a state, performs one transition, and returns a tagged halt value or
+successor state. `db-pr-tick-correct` constructs both the machine
+transition and a partial recursive evaluation of this program, with
+an encoding witness for the common action. Its eight cases cover
+evaluation, variable lookup, and return to a continuation.
+
+The nested prime-power pairing is chosen for simple formal proofs.
+Its natural codes can be very large even for small terms.
+
+Load `lambda-pr-step.elf` after `lambda-machine.elf` and
+`lambda-pr-pairs.elf`.
