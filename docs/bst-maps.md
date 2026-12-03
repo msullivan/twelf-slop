@@ -267,3 +267,31 @@ the maximum, and rejection of an index equal to the tree size.
 Build `build/bst-order-statistics.elf` from the corresponding instance
 and load it after `build/bst-avl-complexity.elf`. The instance also
 reuses the ordinary deletion template's interval weakening lemma.
+
+## Interval counts and order-statistic search costs
+
+[Interval counting](../templates/bst-interval-count.gelf) uses
+nondecreasing endpoints and the half-open convention `[lo, hi)`.
+`bst-rank-interval` takes the two rank proofs and constructs a
+structural count of the keys in the interval, with
+`rank(lo) + count = rank(hi)`. The structural count treats the
+lower endpoint as included and the upper endpoint as excluded.
+`bst-rank-interval-exact` proves the same equation for any supplied
+valid structural count. The rank monotonicity theorem follows.
+`bst-interval-build` supplies both ranks and the count from the
+measured ordered tree. Endpoint keys may be absent.
+
+[Search costs](../templates/bst-order-statistic-cost.gelf) are
+indexed by the actual traversal derivation. Rank counts one key
+comparison at every visited node. Selection counts one visit at
+each node where the index position is inspected. Both counts are
+unique for their derivations and bounded by the input AVL height.
+The sum for the two endpoint rank searches is at most twice that
+height. The bound covers the searches themselves. Constructing the
+full structural interval certificate uses a separate traversal.
+
+The example checks equal endpoints, two absent endpoints, and the
+exclusion of a present upper endpoint. It also checks exact search
+counts for an absent-key rank and a successful selection.
+Build `build/bst-interval.elf` and load it after
+`build/bst-order-statistics.elf` and `math/vandermonde-sum.elf`.

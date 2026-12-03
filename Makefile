@@ -16,7 +16,7 @@ GELF_SIGNATURES += build/group-runtime-quotient.elf build/group-central-order-p.
 
 GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf build/list-fusion.elf build/vector-slices.elf build/list-windows.elf build/bst-avl-rotation-budget.elf build/list-segment.elf build/list-run-length.elf
 
-GELF_SIGNATURES += build/bst-order-statistics.elf
+GELF_SIGNATURES += build/bst-order-statistics.elf build/bst-interval.elf
 
 .PHONY: all check test-gelf smlnj
 GELF_SIGNATURES += build/vector-gather.elf build/vector-permutations.elf
@@ -106,6 +106,8 @@ build/bst-avl-rotation-budget.elf: templates/bst-avl-local-budget.gelf templates
 build/bst-order-statistics.elf: templates/bst-order-statistics.gelf templates/bst-order-statistic-laws.gelf \
     templates/bst-rank-count.gelf templates/list-split-laws.gelf templates/list-lookup-laws.gelf \
     templates/list-reverse-laws.gelf templates/tree-traversal-laws.gelf
+
+build/bst-interval.elf: templates/bst-interval-count.gelf templates/bst-order-statistic-cost.gelf
 
 build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf templates/tree-traversal.gelf templates/tree-traversal-laws.gelf
 
