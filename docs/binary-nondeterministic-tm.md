@@ -30,3 +30,19 @@ to state one, where it checks that the next cell on the choice tape
 is blank. A successful run with `k` source moves has exactly
 `k+1` native moves followed by one stopping tick.
 [binary-nondeterministic-native-forward.elf](../computability/binary-nondeterministic-native-forward.elf)
+
+The reflection theorem checks the reverse implication on the actual
+native halt. Exhausting the choice tape stops at a simulation row, and
+unused choices after a designated source stop go to the rejecting state.
+A halt at the native accepting state therefore recovers the entire
+literal trace. Its moving count equals the number of consumed choice
+bits.
+[binary-nondeterministic-native-reflect.elf](../computability/binary-nondeterministic-native-reflect.elf)
+
+The polynomial comparison uses separate canonical binary tapes for
+input and certificate. The existential certificate length and the
+native moving time are each bounded by `B(n)+1`. The forward theorem
+constructs both witnesses from original acceptance within `B(n))
+moves. The reverse theorem recovers the original bound from the actual
+native moving count. This comparison ends at a two-tape verifier.
+[binary-nondeterministic-native-certificates.elf](../computability/binary-nondeterministic-native-certificates.elf)
