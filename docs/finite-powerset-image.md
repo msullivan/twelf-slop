@@ -34,3 +34,16 @@ signature to compute composite finite maps. A composite lookup
 factors through the intermediate index, and successive lookups
 recover the same composite value. The corresponding direct images
 and reverse-order preimages compose with exact bit-vector equality.
+
+`math/finite-powerset-map-forall.elf` adds the universal image.
+This is the right adjoint to preimage, so the three operations
+form the successive adjunctions direct image, preimage, and
+universal image. Universal image selects exactly those targets
+whose entire source fiber is selected, including empty fibers.
+Its negative membership theorem returns a bounded unselected
+source index in that fiber, and the converse checks that any
+such source excludes the target. The file also checks that
+preimages commute with complement.
+
+Load this signature after
+`math/finite-powerset-implication.elf`.

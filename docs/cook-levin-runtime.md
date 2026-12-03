@@ -193,7 +193,7 @@ initial store, `cl-er-run` returns a native execution through both
 phases. The moving count is the emitter's structured weight, one
 root jump, one handoff, and `3n+3` readout moves. Its final state
 selects an explicit stop and its output tape holds the literal word.
-The remaining emitter premise is a structured run producing the
+This linking lemma takes a structured run producing the
 designated packed word and preserving an empty destination bank.
 
 Load [the emitter phase](../computability/cook-levin-emitter-phase.elf)
@@ -264,3 +264,21 @@ original source reaches its accepting exit with a valid certificate.
 Load [the fixed transducer](../computability/cook-levin-fixed-transducer.elf)
 after the native correctness interface, 22-bank emitter lift,
 and emitter-host readout projection.
+
+
+## Complete reducer on literal words
+
+The [fixed native reducer](../computability/cook-levin-fixed-native.elf)
+combines the exact native initializer with the complete priced
+15-stack writer and the ordinary packed readout. The compiled native
+writer preserves the seven protected tapes through inert insertion.
+In particular, the preserved raw tape carries an ordinary literal word
+throughout that phase.
+
+`cl-native-reducer-build` fixes a 22-tape table and fuel polynomial from
+the source verifier and policies. `cl-native-reducer-word` executes
+that fixed reducer on any binary word, supplies the bit-for-bit
+correspondence with the source verifier input, and returns an actual
+clocked halt with the ordinary packed SAT word. The
+[literal-language theorems](../computability/cook-levin-literal-language.elf)
+prove both directions of the acceptance equivalence for that result.

@@ -38,6 +38,8 @@ with additional internal type checks enabled.
 - [Vectors, finite sets, bags, and trees](docs/collections.md)
 - [Galois connections and induced closure operators](docs/galois-connections.md)
 - [Least fixed points by bounded monotone iteration](docs/finite-iteration.md)
+- [Finite powerset lattice and implication](docs/finite-powerset.md)
+- [Finite direct image and preimage adjunction](docs/finite-powerset-image.md)
 - [Generic binary tree measures and traversals](docs/tree-structural.md)
 - [Generic tree folds and fusion](docs/tree-folds.md)
 - [Indexed vector operations and laws](docs/vectors.md)
@@ -137,6 +139,7 @@ with additional internal type checks enabled.
 - [Verified DFA partition refinement](docs/automata-refinement.md)
 - [DFA pumping and nonregularity of balanced blocks](docs/automata-pumping.md)
 - [Exponential DFA state lower bound](docs/automata-exponential.md)
+- [Constructive Myhill–Nerode correspondence](docs/automata-nerode.md)
 - [Certified context-free parsing](docs/cfg.md)
 - [Certified bottom-up CYK charts](docs/cfg-chart.md)
 - [Eliminating unit productions before CYK](docs/cfg-unit-normal.md)
@@ -170,7 +173,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Indexed vectors | Append, indexed lookup and update, split round trips, reverse involution, and lookup laws for concatenation and reverse, and indexed map and zip | Relate vectors to generic list conversions |
 | Finite sets and bags | Pointwise operations, canonical normalization, extensional decisions, cardinality, inclusion–exclusion, and exact list conversions, and stable deduplication | Verify further collection complexity bounds |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
-| Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, and an exponential DFA state lower bound | Construct a DFA from a finite right-congruence presentation |
+| Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, an exponential DFA state lower bound, and the Myhill–Nerode correspondence | Verify closure under erasing homomorphisms |
 | Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, Burnside’s lemma for finite actions, and exact binary necklace counts | Extend cyclic coloring counts to arbitrary finite alphabets |
 | Linear logic | MALL proof search modulo exchange with an eager-tree bound on sequent visits and candidate enumeration, and cut elimination for associative Lambek L* | Extend ordered proof search to Lambek L* |
 | SAT | Proof-producing DPLL, shared resolution certificates, and 2-SAT via strongly connected components | Verify a numeric proof format with a checker that reconstructs local inference evidence |
@@ -178,6 +181,6 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Finite counting | Fixed-weight ranking, the binomial expansion, and Vandermonde’s identity | Verify multinomial counting by ranking words with prescribed letter counts |
 | Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, quadratic extensions over prime fields, and isomorphisms between odd-prime nonsquare presentations | Formalize trace and norm properties of extensions |
 | Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, recognizer–enumerator equivalence, constructive Π₂ completeness of unary totality, and Σ₂ completeness of witnessed unary gaps | Check effective inseparability of diagonal output sets |
-| Complexity classes | Polynomially bounded native verification with designated accepting exits reduces to packed SAT with polynomial output size. Packed SAT has a clocked native two-tape verifier | Prove polynomial runtime for a concrete reduction machine |
+| Complexity classes | Cook–Levin for polynomially bounded native verification with designated accepting exits. A fixed native transducer writes packed SAT in polynomial time | Recover ordinary packed output from the single-tape simulation |
 | Context-free languages | Certified CYK with a cubic candidate bound and normalization for arbitrary finite binary grammars | Extend the grammar pipeline to arbitrary finite terminal alphabets |
 | Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with principal fixed-environment typings after fresh extension strong normalization, confluence, and decidable conversion for full STLC | Verify a certified elaborator for annotated polymorphic terms |

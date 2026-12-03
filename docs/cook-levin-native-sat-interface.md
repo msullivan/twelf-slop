@@ -19,9 +19,10 @@ compiled word on any raw binary guess.
 
 The source interface uses the exact certificate length and moving
 tick bound given by its two polynomial policies. It represents
-acceptance by a native halt. The composed output-size bound and the
-SAT verifier clock concern different computations. The concrete
-running time of the source-to-SAT compiler is a separate theorem.
+acceptance by a native halt. The source-to-SAT execution bound and the SAT verifier clock concern
+different computations. The
+[fixed native reduction](cook-levin.md#the-fixed-native-reduction)
+certifies the former on literal inputs.
 
 ## Verifiers with a distinct accepting state
 

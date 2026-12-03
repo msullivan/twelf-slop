@@ -68,3 +68,19 @@ producer takes both numeric recognizer codes and the query. Fixing
 the codes gives a unary primitive-recursive reduction with both
 equivalences. The backward directions inspect an actual chooser
 evaluation to recover a source recognizer witness.
+
+[Numeric padding](../computability/pr-padding.elf) inserts a total
+discarded constant into the encoded program. The padded program
+has exactly the same evaluations on each scalar input. Equality
+of padded codes implies equality of their source code payloads
+and of the numeric tags. The padding map is primitive-recursive.
+[One-one completeness of diagonal halting](../computability/pr-halting-injective-complete.elf)
+uses the original query as the tag, so equal outputs of the map
+force equal queries while preserving membership in both directions.
+
+[Simultaneous one-one completeness](../computability/pr-inseparable-pair-injective.elf)
+strengthens the pair reduction. The original chooser program ignores
+its scalar argument, so changing the diagonal argument from the old
+code to the padded code preserves both membership equivalences.
+Both sides use the same unary primitive-recursive map, and equality
+of two outputs forces equality of the original queries.

@@ -4,7 +4,7 @@ TWELF_SERVER ?= $(shell command -v twelf-server 2>/dev/null || printf "%s/.local
 GELF_SIGNATURES := build/lists.elf build/list-structural.elf build/list-combination.elf build/collections.elf build/algebra.elf \
     build/rational-field.elf build/polynomials.elf build/polynomials-rational.elf build/sorting.elf build/merge-sort.elf \
     build/finite-lagrange.elf build/necklace-polya.elf
-GELF_SIGNATURES += build/list-laws.elf build/vector-combination.elf build/galois.elf build/natural-lists.elf build/tree-structural.elf build/finite-iteration.elf build/tree-folds.elf build/tree-balanced.elf
+GELF_SIGNATURES += build/list-laws.elf build/vector-combination.elf build/galois.elf build/natural-lists.elf build/tree-structural.elf build/finite-iteration.elf build/tree-folds.elf build/tree-balanced.elf build/automata-nerode.elf
 
 .PHONY: all check test-gelf smlnj
 all: build/gelf
@@ -84,3 +84,5 @@ build/finite-iteration.elf: templates/finite-iteration.gelf
 
 build/tree-balanced.elf: templates/tree-traversal.gelf templates/tree-balanced.gelf \
     templates/tree-balanced-height.gelf
+
+build/automata-nerode.elf: templates/nerode.gelf

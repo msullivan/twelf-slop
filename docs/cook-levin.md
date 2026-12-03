@@ -92,10 +92,8 @@ Load these signatures after the previous eight.
 9. [Exact and bounded primitive traversals](../logic/sat-tableau-traversal.elf)
 10. [Compiler work and the accumulated stage bound](../logic/sat-tableau-compiler-cost.elf)
 
-The native-machine construction below verifies the reduction of
-bounded ternary halting to satisfiability, including witness recovery.
-An executable polynomial running-time bound and the connection to a
-machine definition of NP remain open.
+The native-machine construction below verifies bounded ternary halting
+and connects it to a [fixed polynomial-time reducer](#the-fixed-native-reduction).
 
 ## Native ternary traces in a finite window
 
@@ -209,8 +207,8 @@ development.
 3. [Tape-wide stopping conditions](../computability/cook-levin-stop-tape.elf)
 4. [Full acceptance predicates and correctness](../computability/cook-levin-accept-cnf.elf)
 
-The initial and accepting predicates now have uniform CNF compilers.
-The transition CNF for adjacent full rows remains open.
+The initial and accepting predicates have uniform CNF compilers.
+The next stages assemble the adjacent-row transition CNF.
 
 The transition encoding also has checked primitives for
 [one-bit writes and copies](../logic/sat-tableau-update.elf),
@@ -284,10 +282,8 @@ after the paired transition compiler. The reduction includes checked
 queries for an immediate halt and for an unsatisfiable zero-tick
 instance whose native machine must move before halting.
 
-The construction gives an executable Twelf relation on structured
-inputs. A native machine implementing the reduction, its polynomial
-runtime bound, and a characterization of NP-completeness remain
-separate theorems.
+This construction supplies the structured reduction used by the
+polynomial-size and concrete runtime theorems below.
 
 [The packed native reduction](../computability/cook-levin-packed.elf)
 combines the same bounded halting equivalence with a self-delimiting
@@ -388,7 +384,7 @@ size signatures and `computability/poly-reduction-polynomials.elf`.
 3. [Structural formula and packed-word bounds](../computability/cook-levin-verifier-size.elf)
 4. [Exact verifier geometry and composed bound](../computability/cook-levin-verifier-geometry.elf)
 
-The concrete runtime of producing the packed output remains open.
+The fixed native construction below executes this reduction on literal input.
 
 ## Packed SAT verification
 
@@ -407,8 +403,37 @@ all other stop actions to a fresh moving sink. It preserves the final
 tape and exact moving tick count of an accepting halt, and a halt of the
 compiled verifier recovers a halt at the designated source state.
 
-The concrete clause writer currently emits packed literals and shifted
-blocks for a supplied local CNF. The verified stack-table compiler bounds
-the native execution of those instructions on encoded tapes. The complete
-reduction machine still needs to construct and emit the blocks for the
-runtime tableau geometry and input.
+## The fixed native reduction
+
+`cl-native-reducer-build` takes a ternary verifier table, its entry and
+accepting states, and fixed natural-coefficient certificate-length and
+time policies. It constructs one 22-tape reducer, an entry state, and
+one natural-coefficient fuel polynomial before receiving an input.
+
+For every binary word, `cl-native-reducer-word` constructs the canonical
+launch, with the literal word on the first tape and every work tape
+blank. It returns a halting execution within the evaluated fuel and
+certifies that the ordinary binary word written on an output tape is
+the canonical packed SAT formula for that same input. The execution
+certificate includes the native stop tick. `cl-native-result-output`
+exposes the output tape and lane as witnesses.
+
+`cl-native-literal-forward` turns acceptance of the original word into a
+short guess accepted by the clocked native SAT verifier on the actual
+output. `cl-native-literal-back` recovers source acceptance from such a
+run. Source acceptance uses a certificate of exactly the length
+prescribed by the policy and counts moving ticks against the verifier's
+time policy. Together with the checked two-tape verifier, this gives
+Cook–Levin for the specified native verifier model and packed SAT.
+
+The full-word output theorem uses the 22-tape transducer. The checked
+single-tape simulation from raw input currently returns an encoded
+final configuration. A two-cell transition smoke theorem is checked
+statically. Its optional interpreted query timed out and is excluded
+from the suite.
+
+Load [the fixed reducer](../computability/cook-levin-fixed-native.elf)
+after the fixed-layout proof, native core placement, complete priced
+writer, and native initial-packet controller. Then load
+[the literal-language interface](../computability/cook-levin-literal-language.elf).
+The [runtime documentation](cook-levin-runtime.md) describes the phases.
