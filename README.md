@@ -146,6 +146,7 @@ with additional internal type checks enabled.
 - [Regular homomorphic images and inverse images](docs/automata-homomorphism.md)
 - [Fixed-word left, right, and two-sided DFA quotients](docs/automata-word-quotients.md)
 - [Boolean products of DFAs](docs/automata-product.md)
+- [DFA inclusion and shortest directional counterexamples](docs/automata-inclusion.md)
 - [DFA emptiness and right quotients by regular languages](docs/automata-regular-quotient.md)
 - [Left and two-sided quotients by regular languages](docs/automata-regular-left-quotient.md)
 - [Reversal of binary words, regular expressions, and DFAs](docs/automata-reverse.md)
