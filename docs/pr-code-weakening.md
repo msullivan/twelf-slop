@@ -28,3 +28,9 @@ a valid source, the complete packed argument list, its split
 at the specified source arity, and the source evaluation on
 the prefix.
 [Raw universal execution](../computability/pr-code-weak-universal.elf)
+
+Weakening commutes with first-argument specialization at
+the level of evaluation. Fixing the first argument and
+then weakening gives the same source behavior as weakening
+with that first argument retained and then fixing it.
+[Specialization commutation](../computability/pr-code-weak-specialize.elf)
