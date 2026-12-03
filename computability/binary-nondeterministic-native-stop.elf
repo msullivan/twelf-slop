@@ -1,0 +1,325 @@
+%% Classify stopping transitions of the compiled branch verifier
+%% Twelf development contributors
+
+bn-address-view : nat -> nat -> type.
+
+bn-address-view/inside : nat-lt Q N -> bn-address-view Q N.
+
+bn-address-view/outside : nat-le N Q -> bn-address-view Q N.
+
+
+%% Advance the address and the table length together.
+bn-address-view-shift : bn-address-view Q N -> bn-address-view (nat/s Q) (nat/s N) -> type.
+%mode bn-address-view-shift +Position -Advanced.
+
+-within : bn-address-view-shift (bn-address-view/inside Fits) (bn-address-view/inside (nat-lt/s Fits)).
+
+-missing : bn-address-view-shift (bn-address-view/outside Outside) (bn-address-view/outside (nat-le/s Outside)).
+
+%worlds () (bn-address-view-shift _ _).
+%total {} (bn-address-view-shift _ _).
+
+
+%% Every source address is either within the emitted rows or at a
+%% missing native simulation row.
+bn-address-view-build : {Q:nat} {N:nat} bn-address-view Q N -> type.
+%mode bn-address-view-build +Address +Rows -Position.
+
+-empty : bn-address-view-build Q nat/z (bn-address-view/outside nat-le/z).
+
+-first : bn-address-view-build nat/z (nat/s N) (bn-address-view/inside nat-lt/z).
+
+-next : bn-address-view-build (nat/s Q) (nat/s N) Up
+        <- bn-address-view-build Q N At
+        <- bn-address-view-shift At Up.
+
+%worlds () (bn-address-view-build _ _ _).
+%total Q (bn-address-view-build Q _ _).
+
+
+%% A missing simulation row stops for any pair of scanned symbols.
+bn-missing-lookup :
+    bn-rows N Start Accept Zero One Rows -> {Q:nat} nat-le N Q
+ -> {Scanned:mt-symbols bn-two} mt-lookup Rows Q Scanned mt-action/stop -> type.
+%mode bn-missing-lookup +Rows +Address +Outside +Symbols -Stop.
+
+-nil : bn-missing-lookup bn-rows/nil _ nat-le/z _ mt-lookup/nil.
+
+-next : bn-missing-lookup (bn-rows/row _ _ _ _ _ _ Other) (nat/s Q) (nat-le/s Outside)
+        Scanned (mt-lookup/s Stop)
+        <- bn-missing-lookup Other Q Outside Scanned Stop.
+
+%worlds () (bn-missing-lookup _ _ _ _ _).
+%total D (bn-missing-lookup D _ _ _ _).
+
+
+%% A blank choice cell stops at a simulation row, without treating
+%% missing choices as a branch selection.
+bn-blank-cells :
+    bn-cells Flag X A B Row -> mt-select Row (mt-symbols/cons tm-symbol/blank mt-symbols/nil) mt-action/stop -> type.
+%mode bn-blank-cells +Cells -Stop.
+
+-blank : bn-blank-cells (bn-cells/at _ _) (mt-select/blank mt-select/leaf).
+
+%worlds () (bn-blank-cells _ _).
+%total {} (bn-blank-cells _ _).
+
+
+%% At each original tape symbol, a blank choice selection stops.
+bn-row-blank :
+    {X:tm-symbol} bn-cells Flag tm-symbol/blank B0 B1 B
+ -> bn-cells Flag tm-symbol/zero Z0 Z1 Z -> bn-cells Flag tm-symbol/one O0 O1 O
+ -> mt-select (mt-row/branch B Z O) (bn-heads X tm-symbol/blank) mt-action/stop -> type.
+%mode bn-row-blank +Read +Blank +Zero +One -Stop.
+
+-blank : bn-row-blank tm-symbol/blank B _ _ (mt-select/blank Stop)
+         <- bn-blank-cells B Stop.
+
+-zero : bn-row-blank tm-symbol/zero _ Z _ (mt-select/zero Stop)
+        <- bn-blank-cells Z Stop.
+
+-one : bn-row-blank tm-symbol/one _ _ O (mt-select/one Stop)
+       <- bn-blank-cells O Stop.
+
+%worlds () (bn-row-blank _ _ _ _ _).
+%total {} (bn-row-blank _ _ _ _ _).
+
+
+%% At any simulation address, exhausting the literal choices stops
+%% outside the accepting check state.
+bn-blank-lookup :
+    bn-rows N Start Accept Zero One Rows -> {Q:nat} {X:tm-symbol}
+    mt-lookup Rows Q (bn-heads X tm-symbol/blank) mt-action/stop -> type.
+%mode bn-blank-lookup +Rows +State +Head -Stop.
+
+-empty : bn-blank-lookup bn-rows/nil Q X mt-lookup/nil.
+
+-first : bn-blank-lookup (bn-rows/row _ _ _ B Z O _) nat/z X (mt-lookup/z Stop)
+         <- bn-row-blank X B Z O Stop.
+
+-next : bn-blank-lookup (bn-rows/row _ _ _ _ _ _ Rows) (nat/s Q) X (mt-lookup/s Stop)
+        <- bn-blank-lookup Rows Q X Stop.
+
+%worlds () (bn-blank-lookup _ _ _ _).
+%total D (bn-blank-lookup D _ _ _).
+
+
+%% Replaying with no further choice bits gives an immediate native
+%% halt at the current simulation state.
+bn-native-empty :
+    bn-native Machine Accept Table -> {Q:nat} {Data:tm-tape} {ChoiceLeft:tm-stack}
+    mt-tick Table (bn-native-conf Q Data (tm-tape/at ChoiceLeft tm-symbol/blank tm-stack/nil))
+      mt-outcome/stop -> type.
+%mode bn-native-empty +Compiler +State +Data +ChoiceLeft -Stop.
+
+-empty : bn-native-empty (bn-native/at _ _ _ Rows) Q (tm-tape/at L X R) Left
+         (mt-tick/at mt-act/stop Lookup (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+         <- bn-blank-lookup Rows Q X Stop
+         <- bn-simulation-lookup Stop Lookup.
+
+%worlds () (bn-native-empty _ _ _ _ _).
+%total {} (bn-native-empty _ _ _ _ _).
+
+
+%% Entering the check state certifies that the source stop was at
+%% the original designated accepting address.
+bn-test-true :
+    cl-exit-test Q Accept sat-bit/true -> nat-eq Q Accept -> type.
+%mode bn-test-true +Positive -SameAddress.
+
+-first : bn-test-true cl-exit-test/zero nat-eq/refl.
+
+-next : bn-test-true (cl-exit-test/next D) Same
+        <- bn-test-true D Tail
+        <- nat-eq-succ Tail Same.
+
+%worlds () (bn-test-true _ _).
+%total D (bn-test-true D _).
+
+
+bn-stop-view :
+    mt-table bn-two -> nat -> nat -> tm-tape -> tm-stack -> tm-symbol -> tm-stack -> re-word -> type.
+
+bn-stop-view/reject :
+    mt-tick Table (bn-native-conf Q Data (tm-tape/at Left Choice Rest)) mt-outcome/stop
+ -> bn-stop-view Table Q Accept Data Left Choice Rest Tail.
+
+bn-stop-view/check :
+    nat-eq Q Accept -> {Head:tm-symbol} {After:tm-stack} red-word-stack Tail (tm-stack/cons Head After)
+ -> mt-tick Table (bn-native-conf Q Data (tm-tape/at Left Choice Rest))
+      (mt-outcome/next (mt-conf/at bn-one (bn-pair Data (tm-tape/at (tm-stack/cons Choice Left) Head After))))
+ -> bn-stop-view Table Q Accept Data Left Choice Rest Tail.
+
+
+%% Execute the compiled source stop. The check-state case explicitly
+%% retains the remaining literal word and the original accepting address.
+bn-native-source-stop-execute :
+    cl-exit-test Q Accept Flag -> bn-move-code Flag X Choice tm-action/stop Action
+ -> mt-lookup Table (bn-shift Q) (bn-heads X Choice) Action
+ -> red-word-stack Tail Rest -> {L:tm-stack} {R:tm-stack} {Left:tm-stack}
+    bn-stop-view Table Q Accept (tm-tape/at L X R) Left Choice Rest Tail -> type.
+%mode bn-native-source-stop-execute +AcceptTest +Compiled +Lookup +Remaining +DataLeft +DataRight +ChoiceLeft -Result.
+
+-reject : bn-native-source-stop-execute _ bn-move-code/reject Lookup _ _ _ _
+          (bn-stop-view/reject (mt-tick/at mt-act/stop Lookup (mt-scan/cons (mt-scan/cons mt-scan/nil)))).
+
+-check : bn-native-source-stop-execute Accept bn-move-code/accept Lookup Word L R Left
+         (bn-stop-view/check Same Head Tail Result
+           (mt-tick/at
+             (mt-act/go (mt-edit/cons (mt-edit/cons mt-edit/nil (mt-move/shift (tm-shift/right Pop)))
+                mt-move/stay))
+             Lookup (mt-scan/cons (mt-scan/cons mt-scan/nil))))
+         <- bn-test-true Accept Same
+         <- bn-word-pop Word Head Tail Pop Result.
+
+%worlds () (bn-native-source-stop-execute _ _ _ _ _ _ _ _).
+%total {} (bn-native-source-stop-execute _ _ _ _ _ _ _ _).
+
+
+%% Select a stopping action from an allocated row, or use the
+%% default nonaccepting stop outside the allocation.
+bn-native-source-stop-at :
+    bn-rows N nat/z Accept Zero One Rows -> bn-address-view Q N
+ -> bn-source-lookup Zero One Q X Bit tm-action/stop -> red-word-stack Tail Rest
+ -> red-symbol Bit Choice -> {L:tm-stack} {R:tm-stack} {Left:tm-stack}
+    bn-stop-view (bn-native-table Rows) Q Accept (tm-tape/at L X R) Left Choice Rest Tail -> type.
+%mode bn-native-source-stop-at +Rows +Position +Lookup +Remaining +Symbol +DataLeft +DataRight +ChoiceLeft -Result.
+
+-inside : bn-native-source-stop-at Rows (bn-address-view/inside Fits)
+          (Lookup:bn-source-lookup Zero One Q X Bit tm-action/stop) Word Symbol L R Left Result
+          <- nat-add-right-zero Q Address
+          <- bn-rows-lookup Rows Fits Address Lookup _ Accept _ NativeSymbol _ Code Row
+          <- bn-symbol-lookup-align NativeSymbol Symbol Code Row AlignedCode Actual
+          <- bn-simulation-lookup Actual NativeLookup
+          <- bn-native-source-stop-execute Accept AlignedCode NativeLookup Word L R Left Result.
+
+-outside : bn-native-source-stop-at Rows (bn-address-view/outside Outside)
+           (Lookup:bn-source-lookup Zero One Q X Bit tm-action/stop) Word (Symbol:red-symbol Bit Choice) L R Left
+           (bn-stop-view/reject (mt-tick/at mt-act/stop Shifted (mt-scan/cons (mt-scan/cons mt-scan/nil))))
+           <- bn-missing-lookup Rows Q Outside (bn-heads X Choice) Stop
+           <- bn-simulation-lookup Stop Shifted.
+
+%worlds () (bn-native-source-stop-at _ _ _ _ _ _ _ _ _).
+%total {} (bn-native-source-stop-at _ _ _ _ _ _ _ _ _).
+
+
+%% A source stop at any address either stops outside the accepting
+%% state or enters the end-of-word check on the designated stop.
+bn-native-source-stop-lookup :
+    bn-native (bn-machine/at Zero One) Accept Table
+ -> bn-source-lookup Zero One Q X Bit tm-action/stop
+ -> red-word-stack (re-word/cons Bit Tail) (tm-stack/cons Choice Rest)
+ -> {L:tm-stack} {R:tm-stack} {Left:tm-stack}
+    bn-stop-view Table Q Accept (tm-tape/at L X R) Left Choice Rest Tail -> type.
+%mode bn-native-source-stop-lookup +Compiled +SourceStop +Literal +DataLeft +DataRight +ChoiceLeft -Outcome.
+
+-stop : bn-native-source-stop-lookup (bn-native/at _ _ _ (Rows:bn-rows N nat/z Accept Zero One Native))
+        (Lookup:bn-source-lookup Zero One Q X Bit tm-action/stop)
+        (red-word-stack/cons Word (Symbol:red-symbol Bit Choice)) L R Left Result
+        <- bn-address-view-build Q N Position
+        <- bn-native-source-stop-at Rows Position Lookup Word Symbol L R Left Result.
+
+%worlds () (bn-native-source-stop-lookup _ _ _ _ _ _ _).
+%total {} (bn-native-source-stop-lookup _ _ _ _ _ _ _).
+
+
+%% A witnessed stopping branch from either source table has the
+%% corresponding native stop-or-check outcome.
+bn-native-source-stop :
+    bn-native M Accept Table -> bn-select M (tm-config/at Q Data) Bit tm-outcome/stop
+ -> red-word-stack (re-word/cons Bit Tail) (tm-stack/cons Choice Rest) -> {Left:tm-stack}
+    bn-stop-view Table Q Accept Data Left Choice Rest Tail -> type.
+%mode bn-native-source-stop +Compiled +SourceStop +Literal +ChoiceLeft -Outcome.
+
+-zero : bn-native-source-stop Compiler
+        (bn-select/zero ((tm-tick/at tm-act/stop Lookup):tm-tick Z (tm-config/at Q (tm-tape/at L X R)) tm-outcome/stop))
+        Word Left View
+        <- bn-native-source-stop-lookup Compiler (bn-source-lookup/zero Lookup) Word L R Left View.
+
+-one : bn-native-source-stop Compiler
+       (bn-select/one ((tm-tick/at tm-act/stop Lookup):tm-tick O (tm-config/at Q (tm-tape/at L X R)) tm-outcome/stop))
+       Word Left View
+       <- bn-native-source-stop-lookup Compiler (bn-source-lookup/one Lookup) Word L R Left View.
+
+%worlds () (bn-native-source-stop _ _ _ _ _).
+%total {} (bn-native-source-stop _ _ _ _ _).
+
+
+%% The check state takes a stay-on-both-tapes transition to state
+%% zero when the branch word has an unused bit.
+bn-check-nonempty-select :
+    {X:tm-symbol} red-symbol Bit Y
+ -> mt-select bn-check-row (bn-heads X Y) (mt-action/go nat/z (bn-edit-pair X mt-motion/stay Y mt-motion/stay)) -> type.
+%mode bn-check-nonempty-select +DataHead +ChoiceSymbol -RejectAction.
+
+-blank-zero : bn-check-nonempty-select tm-symbol/blank red-symbol/zero (mt-select/blank (mt-select/zero mt-select/leaf)).
+-blank-one : bn-check-nonempty-select tm-symbol/blank red-symbol/one (mt-select/blank (mt-select/one mt-select/leaf)).
+-zero-zero : bn-check-nonempty-select tm-symbol/zero red-symbol/zero (mt-select/zero (mt-select/zero mt-select/leaf)).
+-zero-one : bn-check-nonempty-select tm-symbol/zero red-symbol/one (mt-select/zero (mt-select/one mt-select/leaf)).
+-one-zero : bn-check-nonempty-select tm-symbol/one red-symbol/zero (mt-select/one (mt-select/zero mt-select/leaf)).
+-one-one : bn-check-nonempty-select tm-symbol/one red-symbol/one (mt-select/one (mt-select/one mt-select/leaf)).
+
+%worlds () (bn-check-nonempty-select _ _ _).
+%total {} (bn-check-nonempty-select _ _ _).
+
+
+%% A remaining choice makes the native check transition to reject
+%% without changing either tape.
+bn-check-nonempty-tick :
+    {Rows:mt-table bn-two} {Data:tm-tape} red-symbol Bit X -> {Left:tm-stack} {Right:tm-stack}
+    mt-tick (bn-native-table Rows) (mt-conf/at bn-one (bn-pair Data (tm-tape/at Left X Right)))
+      (mt-outcome/next (mt-conf/at nat/z (bn-pair Data (tm-tape/at Left X Right)))) -> type.
+%mode bn-check-nonempty-tick +Rows +Data +ChoiceSymbol +ChoiceLeft +ChoiceRight -RejectTick.
+
+-reject : bn-check-nonempty-tick _ (tm-tape/at _ X _) Choice _ _
+          (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) mt-move/stay))
+             (mt-lookup/s (mt-lookup/z Selected)) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+          <- bn-check-nonempty-select X Choice Selected.
+
+%worlds () (bn-check-nonempty-tick _ _ _ _ _ _).
+%total {} (bn-check-nonempty-tick _ _ _ _ _ _).
+
+
+%% The rejecting state's innermost decision branch always stops.
+bn-rejected-choice : {Choice:tm-symbol}
+    mt-select bn-stop-cells (mt-symbols/cons Choice mt-symbols/nil) mt-action/stop -> type.
+%mode bn-rejected-choice +Choice -Stop.
+
+-blank : bn-rejected-choice tm-symbol/blank (mt-select/blank mt-select/leaf).
+-zero : bn-rejected-choice tm-symbol/zero (mt-select/zero mt-select/leaf).
+-one : bn-rejected-choice tm-symbol/one (mt-select/one mt-select/leaf).
+
+%worlds () (bn-rejected-choice _ _).
+%total {} (bn-rejected-choice _ _).
+
+
+%% Every pair of symbols at state zero selects the same stop.
+bn-rejected-select : {X:tm-symbol} {Y:tm-symbol}
+    mt-select bn-stop-row (bn-heads X Y) mt-action/stop -> type.
+%mode bn-rejected-select +DataHead +ChoiceHead -Stop.
+
+-blank : bn-rejected-select tm-symbol/blank Y (mt-select/blank Stop)
+         <- bn-rejected-choice Y Stop.
+
+-zero : bn-rejected-select tm-symbol/zero Y (mt-select/zero Stop)
+        <- bn-rejected-choice Y Stop.
+
+-one : bn-rejected-select tm-symbol/one Y (mt-select/one Stop)
+       <- bn-rejected-choice Y Stop.
+
+%worlds () (bn-rejected-select _ _ _).
+%total {} (bn-rejected-select _ _ _).
+
+
+%% A native verifier at the rejecting state halts on its current tapes.
+bn-rejected-tick :
+    {Rows:mt-table bn-two} {Data:tm-tape} {Choices:tm-tape}
+    mt-tick (bn-native-table Rows) (mt-conf/at nat/z (bn-pair Data Choices)) mt-outcome/stop -> type.
+%mode bn-rejected-tick +Rows +Data +Choices -Stop.
+
+-stop : bn-rejected-tick _ (tm-tape/at _ X _) (tm-tape/at _ Y _)
+        (mt-tick/at mt-act/stop (mt-lookup/z Stop) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+        <- bn-rejected-select X Y Stop.
+
+%worlds () (bn-rejected-tick _ _ _ _).
+%total {} (bn-rejected-tick _ _ _ _).

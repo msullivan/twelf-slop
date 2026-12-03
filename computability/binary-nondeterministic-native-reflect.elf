@@ -1,0 +1,195 @@
+%% Reflect native accepting runs to exact literal branch choices
+%% Twelf development contributors
+
+bn-accept-impossible : type.
+
+
+%% A halt at a simulation row cannot also be at the special
+%% native accepting address.
+bn-simulation-disjoint :
+    mt-config-eq (mt-conf/at (bn-shift Q) A) (mt-conf/at bn-one B) -> bn-accept-impossible -> type.
+%mode bn-simulation-disjoint +Equality -Impossible.
+
+%worlds () (bn-simulation-disjoint _ _).
+%total {} (bn-simulation-disjoint _ _).
+
+
+%% Reject state zero and accept state one are distinct.
+bn-reject-disjoint :
+    mt-config-eq (mt-conf/at nat/z A) (mt-conf/at bn-one B) -> bn-accept-impossible -> type.
+%mode bn-reject-disjoint +Equality -Impossible.
+
+%worlds () (bn-reject-disjoint _ _).
+%total {} (bn-reject-disjoint _ _).
+
+
+%% The impossible equality of accepting and rejecting exits closes
+%% an unreachable replay case.
+bn-impossible-replay :
+    bn-accept-impossible -> {M:bn-machine} {Start:tm-config} {W:re-word} {End:tm-config}
+    bn-replay M Start W (bn-result/halt End) -> type.
+%mode bn-impossible-replay +Impossible +Machine +Start +Word +End -Replay.
+
+%worlds () (bn-impossible-replay _ _ _ _ _ _).
+%total {} (bn-impossible-replay _ _ _ _ _ _).
+
+
+%% A native stop cannot follow a known move at the same configuration.
+bn-impossible-native-tail :
+    mt-tick-impossible -> {T:mt-table N} {D:mt-conf N} {H:mt-conf N}
+    mt-halts T D H -> type.
+%mode bn-impossible-native-tail +Impossible +Table +From +End -Suffix.
+
+%worlds () (bn-impossible-native-tail _ _ _ _ _).
+%total {} (bn-impossible-native-tail _ _ _ _ _).
+
+
+%% Remove a known moving tick from a native halt. Determinism
+%% aligns the actual suffix with the expected successor.
+bn-native-tail :
+    mt-tick Table C (mt-outcome/next D) -> mt-halts Table C End -> mt-halts Table D End -> type.
+%mode bn-native-tail +ExpectedMove +Halt -Suffix.
+
+-stop : bn-native-tail (Move:mt-tick Table C (mt-outcome/next D)) (mt-halts/stop Stop) Suffix
+        <- mt-tick-unique Stop Move Equal
+        <- mt-stop-next-absurd Equal Impossible
+        <- bn-impossible-native-tail Impossible Table D C Suffix.
+
+-move : bn-native-tail Move (mt-halts/next Rest Actual) Suffix
+        <- mt-tick-unique Move Actual Equal
+        <- mt-halts-align Equal Rest Suffix.
+
+%worlds () (bn-native-tail _ _ _).
+%total {} (bn-native-tail _ _ _).
+
+
+%% When the known native halt and the observed accepting halt agree,
+%% their shared data tape is the endpoint of the original final stop.
+bn-reflect-last :
+    nat-eq Q Accept -> bn-select M (tm-config/at Q Data) Bit tm-outcome/stop
+ -> mt-config-eq (mt-conf/at bn-one (bn-pair Data A)) (mt-conf/at bn-one (bn-pair End B))
+ -> bn-replay M (tm-config/at Q Data) (re-word/cons Bit re-word/nil)
+      (bn-result/halt (tm-config/at Accept End)) -> type.
+%mode bn-reflect-last +SourceState +SelectedStop +NativeEnd -Replay.
+
+-last : bn-reflect-last nat-eq/refl Stop mt-config-eq/refl (bn-replay/cons Stop bn-resume/stop).
+
+%worlds () (bn-reflect-last _ _ _ _).
+%total {} (bn-reflect-last _ _ _ _).
+
+
+%% A source stop reaching the final check can accept only on the
+%% blank terminator. Any unused branch bit produces a rejecting halt.
+bn-check-reflect :
+    {Rows:mt-table bn-two} nat-eq Q Accept -> bn-select M (tm-config/at Q Data) Bit tm-outcome/stop
+ -> red-word-stack Tail (tm-stack/cons Head Right)
+ -> mt-tick (bn-native-table Rows) Start
+      (mt-outcome/next (mt-conf/at bn-one (bn-pair Data (tm-tape/at Left Head Right))))
+ -> mt-halts (bn-native-table Rows) Start (mt-conf/at bn-one (bn-pair End Choices))
+ -> bn-replay M (tm-config/at Q Data) (re-word/cons Bit Tail)
+      (bn-result/halt (tm-config/at Accept End)) -> type.
+%mode bn-check-reflect +Rows +SourceState +SelectedStop +Remaining +EnterCheck +NativeHalt -Replay.
+
+-empty : bn-check-reflect Rows Same Selected red-word-stack/nil
+         (Move:mt-tick (bn-native-table Rows) Start
+           (mt-outcome/next (mt-conf/at bn-one (bn-pair Data (tm-tape/at Left tm-symbol/blank tm-stack/nil)))))
+         Halt Replay
+         <- bn-native-check-stop Rows Data Left Stop
+         <- mt-halts-unique (mt-halts/next (mt-halts/stop Stop) Move) Halt Equal
+         <- bn-reflect-last Same Selected Equal Replay.
+
+-unused : bn-check-reflect Rows Same
+          (Selected:bn-select M (tm-config/at Q Data) Bit tm-outcome/stop)
+          ((red-word-stack/cons Suffix (Read:red-symbol NextBit Head)):red-word-stack (re-word/cons NextBit Tail) (tm-stack/cons Head Right))
+          (Move:mt-tick (bn-native-table Rows) Start
+            (mt-outcome/next (mt-conf/at bn-one (bn-pair Data (tm-tape/at Left Head Right)))))
+          (Halt:mt-halts (bn-native-table Rows) Start (mt-conf/at bn-one (bn-pair End Choices))) Replay
+          <- bn-check-nonempty-tick Rows Data Read Left Right Reject
+          <- bn-rejected-tick Rows Data (tm-tape/at Left Head Right) Stop
+          <- mt-halts-unique (mt-halts/next (mt-halts/next (mt-halts/stop Stop) Reject) Move) Halt Equal
+          <- bn-reject-disjoint Equal Impossible
+          <- bn-impossible-replay Impossible M (tm-config/at Q Data) (re-word/cons Bit (re-word/cons NextBit Tail))
+               (tm-config/at Accept End) Replay.
+
+%worlds () (bn-check-reflect _ _ _ _ _ _ _).
+%total {} (bn-check-reflect _ _ _ _ _ _ _).
+
+
+%% Reflect a source stop through the native stop-or-check classifier.
+%% A native accepting halt forces the delimiter case.
+bn-reflect-stop-view :
+    bn-native M Accept Table -> bn-select M (tm-config/at Q Data) Bit tm-outcome/stop
+ -> bn-stop-view Table Q Accept Data Left Choice Rest Tail
+ -> mt-halts Table (bn-native-conf Q Data (tm-tape/at Left Choice Rest))
+      (mt-conf/at bn-one (bn-pair End Choices))
+ -> bn-replay M (tm-config/at Q Data) (re-word/cons Bit Tail)
+      (bn-result/halt (tm-config/at Accept End)) -> type.
+%mode bn-reflect-stop-view +Compiler +SourceStop +StopOutcome +NativeHalt -Replay.
+
+-reject : bn-reflect-stop-view (Compiler:bn-native M Accept Table)
+          (Selected:bn-select M (tm-config/at Q Data) Bit tm-outcome/stop)
+          ((bn-stop-view/reject Stop):bn-stop-view Table Q Accept Data Left Choice Rest Tail)
+          (Halt:mt-halts Table (bn-native-conf Q Data (tm-tape/at Left Choice Rest))
+            (mt-conf/at bn-one (bn-pair End Choices))) Replay
+          <- mt-halts-unique (mt-halts/stop Stop) Halt Equal
+          <- bn-simulation-disjoint Equal Impossible
+          <- bn-impossible-replay Impossible M (tm-config/at Q Data) (re-word/cons Bit Tail)
+               (tm-config/at Accept End) Replay.
+
+-check : bn-reflect-stop-view (bn-native/at _ _ _ (Rows:bn-rows N nat/z Accept Zero One TableRows))
+         Selected (bn-stop-view/check Same _ _ Word Move) Halt Replay
+         <- bn-check-reflect TableRows Same Selected Word Move Halt Replay.
+
+%worlds () (bn-reflect-stop-view _ _ _ _ _).
+%total {} (bn-reflect-stop-view _ _ _ _ _).
+
+
+%% Every native accepting halt on a literal choice tape comes from
+%% an exact replay of that word to the source accepting address.
+bn-native-reflect :
+    bn-native M Accept Table -> {W:re-word} red-word-stack W (tm-stack/cons Choice Rest)
+ -> {Left:tm-stack} mt-halts Table (bn-native-conf Q Data (tm-tape/at Left Choice Rest))
+      (mt-conf/at bn-one (bn-pair End Choices))
+ -> bn-replay M (tm-config/at Q Data) W (bn-result/halt (tm-config/at Accept End)) -> type.
+%mode bn-native-reflect +Compiler +Choices +Literal +ChoiceLeft +NativeHalt -Replay.
+
+%% Reflect the first selected tick and proceed only with the remaining
+%% literal choice suffix.
+bn-native-reflect-tick :
+    bn-native M Accept Table -> {Tail:re-word}
+    bn-select M (tm-config/at Q Data) Bit Outcome
+ -> red-word-stack (re-word/cons Bit Tail) (tm-stack/cons Choice Rest)
+ -> {Left:tm-stack} mt-halts Table (bn-native-conf Q Data (tm-tape/at Left Choice Rest))
+      (mt-conf/at bn-one (bn-pair End Choices))
+ -> bn-replay M (tm-config/at Q Data) (re-word/cons Bit Tail) (bn-result/halt (tm-config/at Accept End)) -> type.
+%mode bn-native-reflect-tick +Compiler +RemainingChoices +SelectedTick +Literal +ChoiceLeft +NativeHalt -Replay.
+
+-empty : bn-native-reflect (Compiler:bn-native M Accept Table) re-word/nil red-word-stack/nil Left
+         (Halt:mt-halts Table (bn-native-conf Q Data (tm-tape/at Left tm-symbol/blank tm-stack/nil))
+           (mt-conf/at bn-one (bn-pair End Choices))) Replay
+         <- bn-native-empty Compiler Q Data Left Stop
+         <- mt-halts-unique (mt-halts/stop Stop) Halt Equal
+         <- bn-simulation-disjoint Equal Impossible
+         <- bn-impossible-replay Impossible M (tm-config/at Q Data) re-word/nil (tm-config/at Accept End) Replay.
+
+-next : bn-native-reflect (Compiler:bn-native M Accept Table) (re-word/cons Bit Tail) Literal Left
+        (Halt:mt-halts Table (bn-native-conf Q Data (tm-tape/at Left Choice Rest))
+          (mt-conf/at bn-one (bn-pair End Choices))) Replay
+        <- bn-select-build M (tm-config/at Q Data) Bit _ Selected
+        <- bn-native-reflect-tick Compiler Tail Selected Literal Left Halt Replay.
+
+-stop : bn-native-reflect-tick Compiler Tail (Selected:bn-select M (tm-config/at Q Data) Bit tm-outcome/stop)
+        Literal Left Halt Replay
+        <- bn-native-source-stop Compiler Selected Literal Left View
+        <- bn-reflect-stop-view Compiler Selected View Halt Replay.
+
+-move : bn-native-reflect-tick Compiler Tail
+        (Selected:bn-select M (tm-config/at Q Data) Bit (tm-outcome/next (tm-config/at Next Updated)))
+        (Literal:red-word-stack (re-word/cons Bit Tail) (tm-stack/cons Choice Rest)) Left Halt
+        (bn-replay/cons Selected (bn-resume/move Replayed))
+        <- bn-native-moving Compiler Selected Literal Left _ _ SuffixWord Move
+        <- bn-native-tail Move Halt Suffix
+        <- bn-native-reflect Compiler Tail SuffixWord (tm-stack/cons Choice Left) Suffix Replayed.
+
+%worlds () (bn-native-reflect _ _ _ _ _ _) (bn-native-reflect-tick _ _ _ _ _ _ _).
+%total (W Tail) (bn-native-reflect _ W _ _ _ _) (bn-native-reflect-tick _ Tail _ _ _ _ _).
