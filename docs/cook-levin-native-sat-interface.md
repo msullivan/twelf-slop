@@ -22,3 +22,28 @@ tick bound given by its two polynomial policies. It represents
 acceptance by a native halt. The composed output-size bound and the
 SAT verifier clock concern different computations. The concrete
 running time of the source-to-SAT compiler is a separate theorem.
+
+## Verifiers with a distinct accepting state
+
+`computability/cook-levin-verifier-exits.elf` converts a native
+verifier with a designated accepting address to the halting interface.
+The compiler preserves ordinary moves and stops at the accepting
+address. All other stop cells, including implicit stops in the
+covered state range, jump to a fresh state whose only transitions
+keep moving right. The selected range includes the entry state and
+every ordinary move target.
+
+`cl-exit-forward-run` and `cl-exit-back-run` preserve the final tape
+and the exact number of moving ticks in both directions. The source
+run must end in a stopping tick at the designated accepting address.
+The sink divergence proof rules out an accepting halt after a
+rejecting stop.
+
+`computability/cook-levin-verifier-exit-interface.elf` composes this
+conversion with the two polynomial policies, the Cook–Levin
+compiler, and the native SAT verifier. `cl-exit-sat-build` constructs
+the packed word and its output-size budget. `cl-exit-sat-forward`
+and `cl-exit-sat-back` translate between source accepting-exit
+witnesses and short guesses accepted by the native SAT table within
+its deadline. Checked examples run the converted machine through
+an accepting exit and a rejecting exit.
