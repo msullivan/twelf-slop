@@ -362,3 +362,20 @@ by multiplication by `d` in a cyclic factor of order `N`.
 Writing `g=gcd(d,N)`, the killed exponents below `N` are
 exactly `j(N/g)` for `0 ≤ j < g`. The two rank directions are
 total and unique.
+
+`math/modular-sign-root-count.elf` verifies the order-two factor.
+The positive sign always survives exponentiation to one, and the
+negative sign survives exactly for even exponents.
+
+`math/modular-unit-root-criteria.elf` proves that a bounded unit
+has `d`th power congruent to one exactly when all its coordinates
+are killed. At a cyclic factor the order divides the product of
+the exponent and the coordinate. At a signed factor the sign must
+also be killed. The pair case uses CRT in both directions.
+
+`math/modular-unit-root-count.elf` constructs the product of
+`gcd(d,N)` over all cyclic component orders `N`. The proof
+exhibits a total bijection between the ordinals below that
+product and the bounded units whose `d`th power is one.
+For modulus one the empty product counts its sole unit.
+The result also covers `d=0`, when every unit qualifies.
