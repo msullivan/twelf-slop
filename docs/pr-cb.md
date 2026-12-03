@@ -63,3 +63,8 @@ unary recognizer, the generated reduction always returns
 a valid unary code strictly above the source input, and
 recognition agrees in both directions.
 [Nonempty-domain completeness](../computability/pr-domain-nonempty-injective.elf)
+
+The checked successor example uses successor as both source
+injections. The generated forward and inverse programs both
+exchange every even numeral with the following odd numeral.
+[Successor example](../computability/pr-cb-successor-example.elf)
