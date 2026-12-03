@@ -71,3 +71,13 @@ It rejects the source value case because a target value cannot step.
 Load `system-f-safety.elf` and
 `computability/lambda-determinism.elf` before the reflection file,
 and load the forward erasure file first.
+
+The same reflection file relates finite source evaluation to target
+big-step evaluation. Source evaluation means a finite call-by-value
+reduction to a source value. `sf-erase-eval-forward` takes such a
+reduction and derives target evaluation to the corresponding erased
+value. `sf-erase-eval-reflect` takes target evaluation and a typing
+derivation for the source, and produces a source evaluation whose
+final value still has the original type and erases to the actual
+target result. Thus a closed well-typed System F term converges to a
+value exactly when its erased term converges to a value.
