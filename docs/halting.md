@@ -49,3 +49,22 @@ Load `halting-code.elf`, `halting-diagonal.elf`, and
 `halting-undecidable.elf` in that order after `lambda-to-pr.elf`.
 The encoding reuses the checked index and pair witnesses from
 `lambda-to-pr.elf` and its prerequisites.
+
+## Lambda programs as candidate deciders
+
+[halting-lambda.elf](../computability/halting-lambda.elf) transfers
+the same impossibility to lambda programs presented as closed de Bruijn
+terms. Its calling convention supplies one Scott numeral containing the
+packed pair of partial recursive program code and natural input. The
+lambda program must answer with a canonical Scott bit.
+
+Twelf checks that each such answer transfers to the binary partial
+recursive program obtained by composing numeric pairing with the
+specialized lambda interpreter. The hypothetical lambda decider must
+answer at the code of that translated program's diagonal. Its
+answer transfers to precisely the impossible partial recursive self
+instance. This rules out lambda deciders for the same partial recursive
+halting problem using the checked calling convention.
+
+Load after `halting-undecidable.elf` and
+`lambda-pr-scott-decode.elf`.
