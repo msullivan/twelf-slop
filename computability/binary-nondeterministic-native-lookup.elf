@@ -1,0 +1,175 @@
+%% Preserve selected source actions in the paired verifier table
+%% Twelf development contributors
+
+bn-source-lookup : tm-table -> tm-table -> nat -> tm-symbol -> re-symbol -> tm-action -> type.
+
+bn-source-lookup/zero :
+    tm-lookup Z Q X A -> bn-source-lookup Z O Q X re-symbol/zero A.
+
+bn-source-lookup/one :
+    tm-lookup O Q X A -> bn-source-lookup Z O Q X re-symbol/one A.
+
+
+bn-row-action : tm-symbol -> tm-action -> tm-action -> tm-action -> tm-action -> type.
+
+bn-row-action/blank : bn-row-action tm-symbol/blank B Z O B.
+bn-row-action/zero : bn-row-action tm-symbol/zero B Z O Z.
+bn-row-action/one : bn-row-action tm-symbol/one B Z O O.
+
+
+%% Every symbol selects stop in an implicit source row.
+bn-default-action : {X:tm-symbol} bn-row-action X tm-action/stop tm-action/stop tm-action/stop tm-action/stop -> type.
+%mode bn-default-action +Read -Action.
+
+-blank : bn-default-action tm-symbol/blank bn-row-action/blank.
+-zero : bn-default-action tm-symbol/zero bn-row-action/zero.
+-one : bn-default-action tm-symbol/one bn-row-action/one.
+
+%worlds () (bn-default-action _ _).
+%total {} (bn-default-action _ _).
+
+
+%% A lookup at row zero selects the corresponding action from the
+%% front-row witness, including the implicit all-stop row.
+bn-front-lookup :
+    bn-front T B Z O Tail -> tm-lookup T nat/z X A -> bn-row-action X B Z O A -> type.
+%mode bn-front-lookup +Front +Lookup -Action.
+
+-blank : bn-front-lookup bn-front/row tm-lookup/blank bn-row-action/blank.
+
+-zero : bn-front-lookup bn-front/row tm-lookup/zero bn-row-action/zero.
+
+-one : bn-front-lookup bn-front/row tm-lookup/one bn-row-action/one.
+
+-nil : bn-front-lookup bn-front/nil (Lookup:tm-lookup tm-table/nil nat/z X tm-action/stop) Pick
+       <- bn-default-action X Pick.
+
+%worlds () (bn-front-lookup _ _ _).
+%total {} (bn-front-lookup _ _ _).
+
+
+%% Moving past the front row leaves the corresponding original
+%% lookup in the tail, or the same implicit stop if the table is empty.
+bn-front-tail :
+    bn-front T B Z O Tail -> tm-lookup T (nat/s Q) X A -> tm-lookup Tail Q X A -> type.
+%mode bn-front-tail +Front +Lookup -TailLookup.
+
+-nil : bn-front-tail bn-front/nil tm-lookup/nil tm-lookup/nil.
+
+-row : bn-front-tail bn-front/row (tm-lookup/s D) D.
+
+%worlds () (bn-front-tail _ _ _).
+%total {} (bn-front-tail _ _ _).
+
+
+%% Advance the lookup address in the chosen source table.
+bn-selected-tail :
+    bn-front Zero ZB ZZ ZO ZTail -> bn-front One OB OZ OO OTail
+ -> bn-source-lookup Zero One (nat/s Q) X Bit A
+ -> bn-source-lookup ZTail OTail Q X Bit A -> type.
+%mode bn-selected-tail +ZeroFront +OneFront +Lookup -TailLookup.
+
+-zero : bn-selected-tail Z _ (bn-source-lookup/zero D) (bn-source-lookup/zero Tail)
+        <- bn-front-tail Z D Tail.
+
+-one : bn-selected-tail _ O (bn-source-lookup/one D) (bn-source-lookup/one Tail)
+       <- bn-front-tail O D Tail.
+
+%worlds () (bn-selected-tail _ _ _ _).
+%total {} (bn-selected-tail _ _ _ _).
+
+%% Select the compiled source action on the zero choice lane
+%% at any of the three input-tape symbols.
+bn-row-select-zero :
+    bn-row-action X B0 Z0 O0 A
+ -> bn-cells Flag tm-symbol/blank B0 B1 Blank
+ -> bn-cells Flag tm-symbol/zero Z0 Z1 Zero
+ -> bn-cells Flag tm-symbol/one O0 O1 One
+ -> {Native:mt-action bn-two} bn-move-code Flag X tm-symbol/zero A Native
+ -> mt-select (mt-row/branch Blank Zero One) (bn-heads X tm-symbol/zero) Native -> type.
+%mode bn-row-select-zero +Source +Blank +Zero +One -Action -Compiled -Selection.
+
+-blank : bn-row-select-zero bn-row-action/blank (bn-cells/at Code _) _ _ _ Code
+       (mt-select/blank (mt-select/zero mt-select/leaf)).
+
+-zero : bn-row-select-zero bn-row-action/zero _ (bn-cells/at Code _) _ _ Code
+       (mt-select/zero (mt-select/zero mt-select/leaf)).
+
+-one : bn-row-select-zero bn-row-action/one _ _ (bn-cells/at Code _) _ Code
+       (mt-select/one (mt-select/zero mt-select/leaf)).
+
+%worlds () (bn-row-select-zero _ _ _ _ _ _ _).
+%total {} (bn-row-select-zero _ _ _ _ _ _ _).
+
+%% Select the compiled source action on the one choice lane
+%% at any of the three input-tape symbols.
+bn-row-select-one :
+    bn-row-action X B1 Z1 O1 A
+ -> bn-cells Flag tm-symbol/blank B0 B1 Blank
+ -> bn-cells Flag tm-symbol/zero Z0 Z1 Zero
+ -> bn-cells Flag tm-symbol/one O0 O1 One
+ -> {Native:mt-action bn-two} bn-move-code Flag X tm-symbol/one A Native
+ -> mt-select (mt-row/branch Blank Zero One) (bn-heads X tm-symbol/one) Native -> type.
+%mode bn-row-select-one +Source +Blank +Zero +One -Action -Compiled -Selection.
+
+-blank : bn-row-select-one bn-row-action/blank (bn-cells/at _ Code) _ _ _ Code
+       (mt-select/blank (mt-select/one mt-select/leaf)).
+
+-zero : bn-row-select-one bn-row-action/zero _ (bn-cells/at _ Code) _ _ Code
+       (mt-select/zero (mt-select/one mt-select/leaf)).
+
+-one : bn-row-select-one bn-row-action/one _ _ (bn-cells/at _ Code) _ Code
+       (mt-select/one (mt-select/one mt-select/leaf)).
+
+%worlds () (bn-row-select-one _ _ _ _ _ _ _).
+%total {} (bn-row-select-one _ _ _ _ _ _ _).
+
+%% A source lookup at a covered address selects the corresponding
+%% native action, preserving the exact accepting-state test.
+bn-rows-lookup :
+    bn-rows N Start Accept Zero One Rows
+ -> nat-lt Q N -> nat-add Q Start Absolute -> bn-source-lookup Zero One Q X Bit A
+ -> {Flag:sat-bit} cl-exit-test Absolute Accept Flag
+ -> {Symbol:tm-symbol} red-symbol Bit Symbol
+ -> {Native:mt-action bn-two} bn-move-code Flag X Symbol A Native
+ -> mt-lookup Rows Q (bn-heads X Symbol) Native -> type.
+%mode bn-rows-lookup +Rows +Covered +AbsoluteState +Source -AcceptFlag -AcceptTest
+                   -ChoiceSymbol -ChoiceCode -NativeAction -ActionCode -Lookup.
+
+-zero : bn-rows-lookup (bn-rows/row Test Z O Blank Zero One _) nat-lt/z nat-add/z
+        (bn-source-lookup/zero Lookup) _ Test tm-symbol/zero red-symbol/zero Native A
+        (mt-lookup/z Pick)
+        <- bn-front-lookup Z Lookup FromRow
+        <- bn-row-select-zero FromRow Blank Zero One Native A Pick.
+
+-one : bn-rows-lookup (bn-rows/row Test Z O Blank Zero One _) nat-lt/z nat-add/z
+       (bn-source-lookup/one Lookup) _ Test tm-symbol/one red-symbol/one Native A
+       (mt-lookup/z Pick)
+       <- bn-front-lookup O Lookup FromRow
+       <- bn-row-select-one FromRow Blank Zero One Native A Pick.
+
+-next : bn-rows-lookup (bn-rows/row _ Z O _ _ _ Rows) (nat-lt/s Fits) (nat-add/s Offset)
+        Source Flag Test Bit BitCode Native A (mt-lookup/s Pick)
+        <- bn-selected-tail Z O Source Tail
+        <- nat-add-right-succ Offset NextOffset
+        <- bn-rows-lookup Rows Fits NextOffset Tail Flag Test Bit BitCode Native A Pick.
+
+%worlds () (bn-rows-lookup _ _ _ _ _ _ _ _ _ _ _).
+%total D (bn-rows-lookup D _ _ _ _ _ _ _ _ _ _).
+
+
+%% A move selected from either source table occurs at a compiled
+%% native row because each source table's allocated rows are covered.
+bn-move-lookup-fits :
+    bn-covers N Zero -> bn-covers N One
+ -> bn-source-lookup Zero One Q X Bit (tm-action/move Dest Write Dir) -> nat-lt Q N -> type.
+%mode bn-move-lookup-fits +ZeroCovered +OneCovered +Move -Covered.
+
+-zero : bn-move-lookup-fits Cover _ (bn-source-lookup/zero Lookup) Fits
+        <- bn-moving-fits Cover Lookup Fits.
+
+-one : bn-move-lookup-fits _ Cover (bn-source-lookup/one Lookup) Fits
+       <- bn-moving-fits Cover Lookup Fits.
+
+%worlds () (bn-move-lookup-fits _ _ _ _).
+%total {} (bn-move-lookup-fits _ _ _ _).

@@ -1,0 +1,267 @@
+%% Compile binary branch selection to a fixed two-tape table
+%% Twelf development contributors
+
+%abbrev bn-one = nat/s nat/z.
+%abbrev bn-two = nat/s bn-one.
+
+%abbrev bn-shift = [q] nat/s (nat/s q).
+
+bn-pair : tm-tape -> tm-tape -> mt-tapes bn-two =
+    [left] [right] mt-tapes/cons left (mt-tapes/cons right mt-tapes/nil).
+
+bn-heads : tm-symbol -> tm-symbol -> mt-symbols bn-two =
+    [left] [right] mt-symbols/cons left (mt-symbols/cons right mt-symbols/nil).
+
+bn-edit-pair : tm-symbol -> mt-motion -> tm-symbol -> mt-motion -> mt-edits bn-two =
+    [left] [leftmove] [right] [rightmove]
+    mt-edits/cons left leftmove (mt-edits/cons right rightmove mt-edits/nil).
+
+bn-stop-cells : mt-row bn-two bn-one =
+    mt-row/branch (mt-row/leaf mt-action/stop) (mt-row/leaf mt-action/stop) (mt-row/leaf mt-action/stop).
+
+bn-stop-row : mt-row bn-two bn-two =
+    mt-row/branch bn-stop-cells bn-stop-cells bn-stop-cells.
+
+bn-check-cells : tm-symbol -> mt-row bn-two bn-one =
+    [data] mt-row/branch (mt-row/leaf mt-action/stop)
+      (mt-row/leaf (mt-action/go nat/z (bn-edit-pair data mt-motion/stay tm-symbol/zero mt-motion/stay)))
+      (mt-row/leaf (mt-action/go nat/z (bn-edit-pair data mt-motion/stay tm-symbol/one mt-motion/stay))).
+
+bn-check-row : mt-row bn-two bn-two =
+    mt-row/branch (bn-check-cells tm-symbol/blank) (bn-check-cells tm-symbol/zero)
+      (bn-check-cells tm-symbol/one).
+
+bn-native-table : mt-table bn-two -> mt-table bn-two =
+    [rows] mt-table/row bn-stop-row (mt-table/row bn-check-row rows).
+
+
+bn-move-code : sat-bit -> tm-symbol -> tm-symbol -> tm-action -> mt-action bn-two -> type.
+
+bn-move-code/next :
+    bn-move-code Flag Read Bit (tm-action/move Q Write Dir)
+      (mt-action/go (bn-shift Q) (bn-edit-pair Write (mt-motion/shift Dir) Bit (mt-motion/shift tm-dir/right))).
+
+bn-move-code/accept :
+    bn-move-code sat-bit/true Read Bit tm-action/stop
+      (mt-action/go bn-one (bn-edit-pair Read mt-motion/stay Bit (mt-motion/shift tm-dir/right))).
+
+bn-move-code/reject : bn-move-code sat-bit/false Read Bit tm-action/stop mt-action/stop.
+
+
+%% Compile a selected source action. A move consumes one branch bit.
+%% A stop in the designated state consumes its bit and runs the
+%% end-of-word check. Other stops cannot accept.
+bn-move-code-build :
+    {Flag:sat-bit} {Read:tm-symbol} {Bit:tm-symbol} {Action:tm-action}
+    {Native:mt-action bn-two} bn-move-code Flag Read Bit Action Native -> type.
+%mode bn-move-code-build +AcceptingState +Read +Choice +Action -NativeAction -Compiled.
+
+-move : bn-move-code-build _ _ _ (tm-action/move _ _ _) _ bn-move-code/next.
+
+-accept : bn-move-code-build sat-bit/true _ _ tm-action/stop _ bn-move-code/accept.
+
+-reject : bn-move-code-build sat-bit/false _ _ tm-action/stop _ bn-move-code/reject.
+
+%worlds () (bn-move-code-build _ _ _ _ _ _).
+%total {} (bn-move-code-build _ _ _ _ _ _).
+
+
+bn-cells : sat-bit -> tm-symbol -> tm-action -> tm-action -> mt-row bn-two bn-one -> type.
+
+bn-cells/at :
+    bn-move-code Flag X tm-symbol/zero Zero Z
+ -> bn-move-code Flag X tm-symbol/one One O
+ -> bn-cells Flag X Zero One (mt-row/branch (mt-row/leaf mt-action/stop) (mt-row/leaf Z) (mt-row/leaf O)).
+
+
+%% A missing choice stops away from the native accepting state.
+%% Both real choices select their compiled source actions.
+bn-cells-build :
+    {Flag:sat-bit} {X:tm-symbol} {A:tm-action} {B:tm-action} {Row:mt-row bn-two bn-one}
+    bn-cells Flag X A B Row -> type.
+%mode bn-cells-build +AcceptingState +Read +Zero +One -Cells -Compiled.
+
+-cells : bn-cells-build Flag X A B _ (bn-cells/at Zero One)
+         <- bn-move-code-build Flag X tm-symbol/zero A _ Zero
+         <- bn-move-code-build Flag X tm-symbol/one B _ One.
+
+%worlds () (bn-cells-build _ _ _ _ _ _).
+%total {} (bn-cells-build _ _ _ _ _ _).
+
+
+bn-front : tm-table -> tm-action -> tm-action -> tm-action -> tm-table -> type.
+
+bn-front/nil : bn-front tm-table/nil tm-action/stop tm-action/stop tm-action/stop tm-table/nil.
+
+bn-front/row : bn-front (tm-table/row B Z O Rest) B Z O Rest.
+
+
+%% Read the current source row, including the implicit stop row
+%% for tables which have no entry at this address.
+bn-front-build :
+    {T:tm-table} {B:tm-action} {Z:tm-action} {O:tm-action} {Rest:tm-table} bn-front T B Z O Rest -> type.
+%mode bn-front-build +Table -Blank -Zero -One -Tail -Row.
+
+-nil : bn-front-build tm-table/nil tm-action/stop tm-action/stop tm-action/stop tm-table/nil bn-front/nil.
+
+-row : bn-front-build (tm-table/row B Z O Rest) B Z O Rest bn-front/row.
+
+%worlds () (bn-front-build _ _ _ _ _ _).
+%total {} (bn-front-build _ _ _ _ _ _).
+
+
+%% Decide the checked equality test for the source accepting state.
+bn-exit-test-build : {Q:nat} {Accept:nat} {Flag:sat-bit} cl-exit-test Q Accept Flag -> type.
+%mode bn-exit-test-build +State +Accept -Equal -Witness.
+
+-zero : bn-exit-test-build nat/z nat/z sat-bit/true cl-exit-test/zero.
+
+-left : bn-exit-test-build nat/z (nat/s A) sat-bit/false cl-exit-test/left.
+
+-right : bn-exit-test-build (nat/s Q) nat/z sat-bit/false cl-exit-test/right.
+
+-next : bn-exit-test-build (nat/s Q) (nat/s A) Flag (cl-exit-test/next D)
+        <- bn-exit-test-build Q A Flag D.
+
+%worlds () (bn-exit-test-build _ _ _ _).
+%total Q (bn-exit-test-build Q _ _ _).
+
+
+bn-rows : nat -> nat -> nat -> tm-table -> tm-table -> mt-table bn-two -> type.
+
+bn-rows/nil : bn-rows nat/z Q Accept Zero One mt-table/nil.
+
+bn-rows/row :
+    cl-exit-test Q Accept Flag
+ -> bn-front Zero ZB ZZ ZO ZeroTail -> bn-front One OB OZ OO OneTail
+ -> bn-cells Flag tm-symbol/blank ZB OB Blank
+ -> bn-cells Flag tm-symbol/zero ZZ OZ ZeroCells
+ -> bn-cells Flag tm-symbol/one ZO OO OneCells
+ -> bn-rows N (nat/s Q) Accept ZeroTail OneTail Rows
+ -> bn-rows (nat/s N) Q Accept Zero One
+      (mt-table/row (mt-row/branch Blank ZeroCells OneCells) Rows).
+
+
+%% Build a fixed number of native simulation rows, filling missing
+%% source rows with their implicit stops. Every successive row tests
+%% its corresponding absolute source state against the accepting state.
+bn-rows-build :
+    {N:nat} {Q:nat} {Accept:nat} {Zero:tm-table} {One:tm-table} {Rows:mt-table bn-two}
+    bn-rows N Q Accept Zero One Rows -> type.
+%mode bn-rows-build +N +Q +Accept +Zero +One -Rows -Compilation.
+
+-nil : bn-rows-build nat/z Q Accept Zero One mt-table/nil bn-rows/nil.
+
+-row : bn-rows-build (nat/s N) Q Accept Zero One _
+       (bn-rows/row Equal ZeroRow OneRow Blank Z O Tail)
+       <- bn-exit-test-build Q Accept Flag Equal
+       <- bn-front-build Zero ZB ZZ ZO ZeroTail ZeroRow
+       <- bn-front-build One OB OZ OO OneTail OneRow
+       <- bn-cells-build Flag tm-symbol/blank ZB OB _ Blank
+       <- bn-cells-build Flag tm-symbol/zero ZZ OZ _ Z
+       <- bn-cells-build Flag tm-symbol/one ZO OO _ O
+       <- bn-rows-build N (nat/s Q) Accept ZeroTail OneTail _ Tail.
+
+%worlds () (bn-rows-build _ _ _ _ _ _ _).
+%total N (bn-rows-build N _ _ _ _ _ _).
+
+
+bn-covers : nat -> tm-table -> type.
+
+bn-covers/nil : bn-covers N tm-table/nil.
+
+bn-covers/row : bn-covers N Rest -> bn-covers (nat/s N) (tm-table/row B Z O Rest).
+
+
+%% Count a table's rows and certify that this many indices cover it.
+bn-covers-build : {Table:tm-table} {N:nat} bn-covers N Table -> type.
+%mode bn-covers-build +Table -Rows -Covered.
+
+-nil : bn-covers-build tm-table/nil nat/z bn-covers/nil.
+
+-row : bn-covers-build (tm-table/row _ _ _ Tail) (nat/s N) (bn-covers/row Covered)
+       <- bn-covers-build Tail N Covered.
+
+%worlds () (bn-covers-build _ _ _).
+%total T (bn-covers-build T _ _).
+
+
+%% Enlarging the row budget preserves coverage of the source table.
+bn-covers-widen : bn-covers N Table -> nat-le N M -> bn-covers M Table -> type.
+%mode bn-covers-widen +Coverage +Larger -Covered.
+
+-nil : bn-covers-widen bn-covers/nil _ bn-covers/nil.
+
+-row : bn-covers-widen (bn-covers/row Covered) (nat-le/s Larger) (bn-covers/row New)
+       <- bn-covers-widen Covered Larger New.
+
+%worlds () (bn-covers-widen _ _ _).
+%total D (bn-covers-widen D _ _).
+
+
+bn-native : bn-machine -> nat -> mt-table bn-two -> type.
+
+bn-native/at :
+    bn-covers N Zero -> bn-covers N One -> nat-lt Accept N
+ -> bn-rows N nat/z Accept Zero One Rows
+ -> bn-native (bn-machine/at Zero One) Accept (bn-native-table Rows).
+
+
+%% A bound on the successor of an address is a strict bound on
+%% that address itself.
+bn-accept-fits : nat-le (nat/s Q) N -> nat-lt Q N -> type.
+%mode bn-accept-fits +SuccessorWithin -AddressWithin.
+
+-fit : bn-accept-fits (nat-le/s Bound) Strict
+       <- graph-le-lt Bound Strict.
+
+%worlds () (bn-accept-fits _ _).
+%total {} (bn-accept-fits _ _).
+
+
+%% Compile both finite tables and a designated accepting address.
+%% The chosen row budget covers both allocated tables and at least
+%% the accepting address, even when it uses an implicit stopping row.
+bn-native-build :
+    {Machine:bn-machine} {Accept:nat} {Table:mt-table bn-two} bn-native Machine Accept Table -> type.
+%mode bn-native-build +Machine +Accept -NativeTable -Compiled.
+
+-build : bn-native-build (bn-machine/at Zero One) Accept _
+         (bn-native/at CoveredZero CoveredOne AcceptFits Compiled)
+         <- bn-covers-build Zero Z CZ
+         <- bn-covers-build One O CO
+         <- nat-add-witness Z O Size Sum
+         <- graph-le-add Sum ZSize
+         <- nat-add-comm Sum Swap
+         <- graph-le-add Swap OSize
+         <- nat-add-witness (nat/s Accept) Size Total Cap
+         <- graph-le-add Cap AcceptCap
+         <- bn-accept-fits AcceptCap AcceptFits
+         <- nat-add-comm Cap CapSwap
+         <- graph-le-add CapSwap SizeCap
+         <- graph-le-trans ZSize SizeCap ZeroCap
+         <- graph-le-trans OSize SizeCap OneCap
+         <- bn-covers-widen CZ ZeroCap CoveredZero
+         <- bn-covers-widen CO OneCap CoveredOne
+         <- bn-rows-build Total nat/z Accept Zero One _ Compiled.
+
+%worlds () (bn-native-build _ _ _ _).
+%total {} (bn-native-build _ _ _ _).
+
+
+%% A moving action can only come from a row covered by the budget.
+bn-moving-fits :
+    bn-covers N Table -> tm-lookup Table Q X (tm-action/move Dest Write Dir) -> nat-lt Q N -> type.
+%mode bn-moving-fits +Covered +Move -WithinRows.
+
+-blank : bn-moving-fits (bn-covers/row _) tm-lookup/blank nat-lt/z.
+
+-zero : bn-moving-fits (bn-covers/row _) tm-lookup/zero nat-lt/z.
+
+-one : bn-moving-fits (bn-covers/row _) tm-lookup/one nat-lt/z.
+
+-next : bn-moving-fits (bn-covers/row Cover) (tm-lookup/s Lookup) (nat-lt/s Fits)
+        <- bn-moving-fits Cover Lookup Fits.
+
+%worlds () (bn-moving-fits _ _ _).
+%total D (bn-moving-fits D _ _).
