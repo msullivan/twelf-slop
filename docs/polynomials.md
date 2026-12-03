@@ -1,0 +1,35 @@
+# Polynomial long division
+
+[The dense polynomial template](../templates/polynomial.gelf) uses
+length-indexed coefficient vectors ordered by decreasing exponent. A divisor
+consists of a nonzero leading coefficient and its remaining coefficients. A
+degree-`d` divisor has exactly `d` lower coefficients. The dividend can have
+leading zeros. The quotient is padded to the same width as the dividend and the
+remainder to width `d`.
+
+The algorithm starts with a zero remainder and reads one dividend coefficient
+at a time. It multiplies the current remainder by the variable, adds the next
+coefficient as a constant, and cancels the leading term with a multiple of the
+divisor. The multiplier is the next quotient coefficient. This also handles a
+nonzero constant divisor, for which the remainder has width zero.
+
+Twelf checks termination and totality of the algorithm and construction of a
+coefficientwise identity for every digit. With old remainder `r`, input
+coefficient `a`, divisor `b`, quotient digit `q`, and new remainder `s`, the
+certificate witnesses `Xr + a = qb + s`. The leading coefficient is checked by
+the factor operation and each lower coefficient by a product, a sum, and an
+equality witness. Induction over the digit sequence gives the usual division
+identity by Horner's rule. The checked certificate presents it as a chain of
+local identities rather than an equality between two separately expanded
+polynomials. The index of the remainder certifies its degree bound.
+
+The template parameterizes multiplication, subtraction, and factorization of
+a field element by a nonzero field element. The latter two operations return
+witnesses of their defining equalities. Coefficient equality may come from a
+setoid field, so the intermediate sums and products need not be the exact
+representatives of known coefficients.
+
+[The checked instance](../instances/polynomials.elf.in) uses the two-element
+field and checks division of `X³ + X + 1` by `X + 1`, yielding quotient
+`X² + X` and remainder `1`. Load its generated signature after
+`math/nat.elf` and `build/algebra.elf`.
