@@ -414,3 +414,12 @@ point and both directions of each pair.
 `math/vector-involution-decoding.elf` tabulates the matching on the
 canonical index domain and proves that gathering the resulting vector
 by itself yields the identity.
+
+`math/vector-involution-rank.elf` establishes the exact count for
+concrete square-to-identity index vectors. For a canonical domain and
+a certificate of `I(n)`, `iv-vector-rank` assigns a bounded ordinal to
+any involution, and `iv-vector-unrank` returns an involution for every
+bounded ordinal. The checked functionality and injectivity lemmas
+prove both directions of uniqueness. The examples check the empty
+domain and the size-three count of four, including encoding and
+decoding the swap of positions zero and one.
