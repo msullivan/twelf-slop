@@ -68,6 +68,9 @@ with additional internal type checks enabled.
 - [Cook–Levin tableau construction](docs/cook-levin.md)
 - [Cook–Levin outputs and native SAT acceptance](docs/cook-levin-native-sat-interface.md)
 - [Concrete runtime components for the SAT compiler](docs/cook-levin-runtime.md)
+- [Runtime transition clause emitter](docs/cook-levin-runtime-emitter.md)
+- [Runtime initial-row clause emitter](docs/cook-levin-open-row-emitter.md)
+- [Runtime input setup and polynomial policies](docs/cook-levin-policy-runtime.md)
 - [Proof-producing DPLL](docs/sat-dpll.md)
 - [DPLL refutations in factored resolution](docs/dpll-resolution.md)
 - [Shared resolution certificates](docs/resolution-dag.md)
@@ -146,7 +149,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Finite combinatorics | Pigeonhole collisions, right inverses, and injectivity–surjectivity equivalence at equal sizes | Count permutations by a checked rank bijection |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
 | Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, and an exponential DFA state lower bound | Construct a DFA from a finite right-congruence presentation |
-| Finite groups | Lagrange’s theorem, coset transversals, and orbit–stabilizer for finite actions | Prove Burnside’s lemma by counting fixed-point pairs |
+| Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, and Burnside’s lemma for finite actions | Count binary necklaces through cyclic rotations |
 | Linear logic | MALL proof search modulo exchange with an eager-tree bound on sequent visits and candidate enumeration | Verify cut elimination for the noncommutative Lambek calculus |
 | SAT | Proof-producing DPLL, shared resolution certificates, and 2-SAT via strongly connected components | Verify a numeric proof format with a checker that reconstructs local inference evidence |
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, the Edmonds–Karp solver count bound, matching via unit-capacity flow, and König duality | Derive Dilworth’s theorem for finite partial orders |
