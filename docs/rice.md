@@ -14,3 +14,16 @@ argument tuple. These judgments are total in the empty LF world.
 
 Load `computability/pr-specialize.elf` after
 `computability/tm-to-pr-code.elf`.
+
+[The numeric transformation](../computability/pr-specialize-code.elf)
+uses the syntax codes from `halting-code.elf`. For each arity,
+`ps-numeric-build` constructs a binary object-language program. Its
+first input is the code for `F` and its second is the value to fix.
+It computes the constructor code of the constant by primitive
+recursion and packs it with the fixed arity's projection tuple.
+`ps-numeric-specialize` constructs the specialized syntax with its
+exact code and an evaluation derivation for that code. The generated
+binary program uses composition and primitive recursion, with no
+minimization in its code transformation. Load the numeric
+development after `computability/halting-code.elf` and the
+specialization signature.
