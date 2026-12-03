@@ -154,3 +154,12 @@ take a supplied positive common exponent. Checked examples include
 the modulus-one convention, modulus four, and the strict inequality
 between the Carmichael exponent two and the totient four at modulus
 eight.
+
+`math/carmichael-crt.elf` proves that the Carmichael exponent of a
+product of positive coprime factors is the LCM of their Carmichael
+exponents. A common exponent descends to each factor by lifting its
+units through CRT with residue one at the other factor. Conversely,
+an exponent common to both factors acts as one on each product unit
+by combining its two congruences. The builder uses the LCM as the
+order-search bound for the product, and the checked example computes
+the exponent of six from those of two and three.
