@@ -233,3 +233,14 @@ interleaved transcript `2,3,2,3,2` for `λ(72)=6`.
 law to every positive modulus. It also proves that exact order is
 preserved by congruence and gives an inverse certificate, hence
 coprimality, from a positive power congruent to one.
+
+`math/odd-prime-power-primitive.elf` constructs a primitive root
+modulo `p^(k+1)` for every odd prime `p`. It raises a primitive
+root modulo `p` to `p^k` and proves that the resulting residue has
+exact order `p−1` at the larger modulus. The lifting argument only
+needs divisibility of its offset. Multiplying this element by the
+principal unit `1+p` combines the coprime orders `p−1` and
+`p^k`. The returned canonical residue has exact order
+`φ(p^(k+1))` and a unit certificate. Checked examples recover two
+as a primitive root modulo three and construct eight as the order-two
+component modulo nine.
