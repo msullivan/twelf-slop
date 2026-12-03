@@ -161,3 +161,17 @@ branch.
 Load the loop reflection helpers after the segment reflection helpers
 and the native loop linker. Load framed reflection after those helpers,
 the framed compiler, and `pr-to-tm-completeness.elf`.
+
+## Compacting a saved region
+
+[register-to-tm-compact.elf](../computability/register-to-tm-compact.elf)
+verifies an eight-row machine that removes an arbitrary region of ones
+and blanks after a live prefix delimited by zero. Each pass shifts the
+prefix right by carrying its previous cell in the state. On reaching
+the next zero it preserves that zero and the cells after it, and
+returns to the live prefix. The checked `rrtm-compact-run` relates the
+input and result to exactly the same sequence of live cells. Its
+register-bank adapters turn that statement into preservation of all
+values in a live register prefix.
+
+Load this file after `register-to-tm-clone.elf`.
