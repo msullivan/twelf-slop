@@ -31,3 +31,11 @@ then gives equality of the two product matrices.
 Load the extensional and associativity signatures in that order
 after `math/boolean-matrix-correct.elf`, with
 `math/finite-powerset-implication.elf` already loaded.
+
+`math/boolean-matrix-identity.elf` constructs the square diagonal
+matrix at each dimension, including zero. Its enabled entries are
+exactly the pairs with equal row and column indices.
+`bm-product-identity-left` and `bm-product-identity-right` prove
+literal equality with the original rectangular matrix when each is
+multiplied by the identity of the matching dimension. Load the
+identity signature after `math/boolean-matrix-assoc.elf`.
