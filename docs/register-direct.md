@@ -76,3 +76,19 @@ tracks the copied values and preserves the original tape word
 including any fixed prefix before the selected bank.
 
 Load this file after `register-to-tm-framed.elf`.
+
+## Frame separators and scalar results
+
+[register-to-tm-tag.elf](../computability/register-to-tm-tag.elf)
+generates a native table that converts a fixed-index register of value
+one to a sentinel and guard. It preserves the registers before the
+sentinel and the entire suffix after the new guard.
+
+[register-to-tm-graft.elf](../computability/register-to-tm-graft.elf)
+checks that a seven-row machine removes the result bank's sentinel and
+guard and attaches its scalar to the exact preserved caller bank. It
+rewrites two cells to ones and advances the original head by two cells,
+which leaves the length of the result unchanged.
+
+Load the tag file after `register-to-tm-clone.elf`. Load the graft file
+after `register-to-tm-indexed-copy.elf`.
