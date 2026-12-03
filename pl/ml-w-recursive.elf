@@ -1,9 +1,9 @@
-%% Recursive let inference under symbolic environments with captures
+%% Recursive lambda and let inference under symbolic environments
 %% Twelf development contributors
 
 %{ This fragment permits lets recursively in right-hand sides and
-   bodies. Its leaves are let-free expressions, which may capture
-   monomorphic parameters and instantiate earlier open schemes. }%
+   bodies, and underneath lambda binders. Its let-free leaves may
+   capture monotypes and instantiate earlier open schemes. }%
 
 
 %%%%% Declarative syntax and staged typing
@@ -11,6 +11,7 @@
 mwr-exp : nat -> type.
 
 mwr-exp/body : mi-exp G -> mwr-exp G.
+mwr-exp/lam  : mwr-exp (nat/s G) -> mwr-exp G.
 mwr-exp/let  : mwr-exp G -> mwr-exp (nat/s G) -> mwr-exp G.
 
 
@@ -20,6 +21,13 @@ mwr-of : mw-env (Shape : mw-shape G) N -> mwr-exp G
 mwr-of/body : mwr-of Env (mwr-exp/body E) P Actual T
                  <- mw-of Actual E T
                  <- mw-env-sub P Env Actual.
+
+mwr-of/lam : mwr-of Env (mwr-exp/lam Body) P Actual (fu-term/arr A' B)
+                <- mw-env-sub P Env Actual
+                <- fu-compose S R P
+                <- fu-sub S A A'
+                <- mwr-of (mw-env/cons (mw-entry/mono A) Mid) Body S (mw-env/cons Head Actual) B
+                <- mw-env-sub R Env Mid.
 
 mwr-of/let : mwr-of Env (mwr-exp/let Right Body) P Actual U
                 <- mw-env-sub P Env Actual
@@ -37,6 +45,8 @@ mwr-of-env : mwr-of Env E P Actual T -> mw-env-sub P Env Actual -> type.
 %mode mwr-of-env +Typing -EnvironmentSubstitution.
 
 -body : mwr-of-env (mwr-of/body D _) D.
+
+-lam : mwr-of-env (mwr-of/lam _ _ _ _ D) D.
 
 -let : mwr-of-env (mwr-of/let _ _ _ _ _ D) D.
 
@@ -69,6 +79,18 @@ mwr-of-wide : mw-env-wide Env (Env' : mw-env (Shape' : mw-shape G) N)
          <- mw-env-wide-sub W S S' Wide
          <- mw-of-wide Wide D D'.
 
+-lam : mwr-of-wide (W : mw-env-wide Env Env')
+         (mwr-of/lam (First : mw-env-sub R Env Mid) B Param Compose _) Actual'
+         (mwr-of/lam First' B' Param Compose EnvSub') Wide
+        <- mw-env-sub-build R Env' Mid' First'
+        <- mw-env-wide-sub W First First' MidWide
+        <- mwr-of-wide (mw-env-wide/cons mw-entry-wide/mono MidWide) B
+             (mw-env/cons Head Actual') B' BodyWide
+        <- mwr-wide-tail BodyWide Wide
+        <- mwr-of-env B' Extended
+        <- mw-capture-split Extended Tail
+        <- mw-env-sub-through Compose First' Tail EnvSub'.
+
 -let : mwr-of-wide W (mwr-of/let R Sup G B Compose _) Actual'
          (mwr-of/let R' Sup' G' B' Compose EnvSub') Wide
         <- mwr-of-wide W R Mid' (R' : mwr-of Env' Right First Mid' T) MidWide
@@ -96,6 +118,16 @@ mwr-inferred : mw-env (Shape : mw-shape G) N -> mwr-exp G
 mwr-inferred/body : mwr-inferred Env (mwr-exp/body E) P Actual T
                        <- mw-open-inferred Env E P Actual T.
 
+mwr-inferred/lam : mwr-inferred Env (mwr-exp/lam Body) P Actual (fu-term/arr A B)
+                      <- mw-env-sub P Env Actual
+                      <- fu-compose S W P
+                      <- fu-sub S (fu-term/var fu-var/first) A
+                      <- mwr-inferred (mw-env/cons (mw-entry/mono (fu-term/var fu-var/first)) Lift) Body S
+                           (mw-env/cons Head Actual) B
+                      <- mw-env-sub W Env Lift
+                      <- fu-raise-map I W
+                      <- fu-identity I.
+
 mwr-inferred/let : mwr-inferred Env (mwr-exp/let Right Body) P Actual U
                       <- mw-env-sub P Env Actual
                       <- fu-compose S R P
@@ -110,6 +142,12 @@ mwr-rejected : mw-env (Shape : mw-shape G) N -> mwr-exp G -> type.
 
 mwr-rejected/body  : mwr-rejected Env (mwr-exp/body E)
                         <- mw-open-rejected Env E.
+
+mwr-rejected/lam : mwr-rejected Env (mwr-exp/lam Body)
+                     <- mwr-rejected (mw-env/cons (mw-entry/mono (fu-term/var fu-var/first)) Lift) Body
+                     <- mw-env-sub W Env Lift
+                     <- fu-raise-map I W
+                     <- fu-identity I.
 
 mwr-rejected/right : mwr-rejected Env (mwr-exp/let Right Body)
                         <- mwr-rejected Env Right.
@@ -135,6 +173,8 @@ mwr-inferred-env : mwr-inferred Env E P Actual T -> mw-env-sub P Env Actual -> t
 -body : mwr-inferred-env (mwr-inferred/body D) EnvSub
          <- mw-open-typing D EnvSub _.
 
+-lam : mwr-inferred-env (mwr-inferred/lam _ _ _ _ _ _ D) D.
+
 -let : mwr-inferred-env (mwr-inferred/let _ _ _ _ _ D) D.
 
 %worlds () (mwr-inferred-env _ _).
@@ -151,6 +191,43 @@ mwr-body-result : mw-open-result Env E -> mwr-result Env (mwr-exp/body E) -> typ
 
 %worlds () (mwr-body-result _ _).
 %total {} (mwr-body-result _ _).
+
+
+%% A substitution on an environment extended by a monotype maps
+%% that parameter to the image recorded at the first entry.
+mwr-lam-parameter : mw-env-sub P (mw-env/cons (mw-entry/mono A) Env) (mw-env/cons Head Env')
+                       -> {a : fu-term K} fu-sub (P : fu-map N K) A a -> type.
+%mode mwr-lam-parameter +Environment -Type -Substitution.
+
+-at : mwr-lam-parameter (mw-env-sub/cons (mw-entry-sub/mono (D : fu-sub P A B)) _) B D.
+
+%worlds () (mwr-lam-parameter _ _ _).
+%total {} (mwr-lam-parameter _ _ _).
+
+
+%% A body inference under the fresh monomorphic parameter yields the
+%% arrow type after projecting its effect back to the outer environment.
+mwr-lam-join : fu-identity I -> fu-raise-map I W -> mw-env-sub W Env Lift
+                  -> mwr-result (mw-env/cons (mw-entry/mono (fu-term/var fu-var/first)) Lift) Body
+                  -> mwr-result Env (mwr-exp/lam Body) -> type.
+%mode mwr-lam-join +Identity +Lift +LiftedEnvironment +Body -Lambda.
+
+-yes : mwr-lam-join I Raise (First : mw-env-sub W Env Lift)
+         (mwr-result/yes
+           (B : mwr-inferred (mw-env/cons (mw-entry/mono (fu-term/var fu-var/first)) Lift) Body S
+                  (mw-env/cons Head Actual) T))
+         (mwr-result/yes (mwr-inferred/lam I Raise First B Param Compose EnvSub))
+        <- mwr-inferred-env B BodyEnv
+        <- mwr-lam-parameter BodyEnv _ Param
+        <- mw-capture-split BodyEnv Tail
+        <- fu-compose-build S W _ Compose
+        <- mw-env-sub-through Compose First Tail EnvSub.
+
+-no : mwr-lam-join I Raise First (mwr-result/no D)
+        (mwr-result/no (mwr-rejected/lam I Raise First D)).
+
+%worlds () (mwr-lam-join _ _ _ _ _).
+%total {} (mwr-lam-join _ _ _ _ _).
 
 
 %% Combining a binding inference and the outcome under its
@@ -191,6 +268,13 @@ mwr-after-right : {body : mwr-exp (nat/s G)} mwr-result (Env : mw-env (Shape : m
          <- mw-open-infer N Env E D
          <- mwr-body-result D R.
 
+-lam : mwr-infer N Env (mwr-exp/lam Body) R
+        <- fu-identity-build N I Identity
+        <- fu-raise-map-build I W Raise
+        <- mw-env-sub-build W Env Lift First
+        <- mwr-infer (nat/s N) (mw-env/cons (mw-entry/mono (fu-term/var fu-var/first)) Lift) Body D
+        <- mwr-lam-join Identity Raise First D R.
+
 -let : mwr-infer N Env (mwr-exp/let Right Body) R
         <- mwr-infer N Env Right D
         <- mwr-after-right Body D R.
@@ -213,6 +297,10 @@ mwr-sound : mwr-inferred Env E P Actual T -> mwr-of Env E P Actual T -> type.
 
 -body : mwr-sound (mwr-inferred/body D) (mwr-of/body Env Typing)
          <- mw-open-typing D Env Typing.
+
+-lam : mwr-sound (mwr-inferred/lam _ _ First B Param Compose Env)
+         (mwr-of/lam First Typing Param Compose Env)
+        <- mwr-sound B Typing.
 
 -let : mwr-sound (mwr-inferred/let R Sup G B Comp Env) (mwr-of/let R' Sup G B' Comp Env)
         <- mwr-sound R R'
