@@ -30,3 +30,23 @@ equality of the two targets of any pair of steps from the same closed
 expression. It does not require a typing derivation.
 
 Load these files in the order shown above.
+
+## Explicitly typed System F
+
+[`pl/system-f.elf`](../pl/system-f.elf) defines arrow types and universal
+types, explicitly type-annotated lambda abstraction, term application,
+type abstraction, and explicit type application. LF functions represent
+both types and terms under their respective binders. Call-by-value evaluation
+does not reduce under either kind of abstraction.
+
+[`pl/system-f-safety.elf`](../pl/system-f-safety.elf) proves
+`sf-preservation` and `sf-progress` by totality in the empty LF world.
+Preservation uses LF application for term substitution and for type
+instantiation. Progress distinguishes the two kinds of values through
+the type of the application operator.
+
+[`pl/system-f-unique.elf`](../pl/system-f-unique.elf) proves
+`sf-type-unique` by totality in a world with free type variables and
+term variables paired with a single typing assumption each. Two typing
+derivations for the same expression therefore produce equal types.
+Load the syntax and semantics file before both proof files.
