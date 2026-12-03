@@ -23,7 +23,8 @@ the opposite forward capacity.
 
 ## Shortest paths and the solver
 
-Continue with `edmonds-karp-path.elf` and `edmonds-karp-solve.elf`.
+Continue with `edmonds-karp-path.elf`. Load the solver after the distance
+and residual-reversal signatures below.
 The closed-world total `ek-profile-build` takes a trail and its
 initial residual-capacity list. At each step it records the erased
 entry's original capacity, and its result tracks the minimum of all
@@ -64,3 +65,30 @@ source. Every new path from that source then has an old counterpart
 of at most the same length. This includes preservation of
 unreachability from the source.
 [Shortest-prefix graph lemmas](../math/edmonds-karp-distance.elf)
+
+## Residual updates and critical-edge growth
+
+Continue with `edmonds-karp-reversal.elf`, `edmonds-karp-critical.elf`,
+and `edmonds-karp-solve.elf`. The closed-world total
+`ek-bottleneck-reversal` returns an exact construction of the
+updated residual graph and a reversal certificate for it. The replay
+uses the original shortest path's rejection histories. Each added
+residual edge reverses an update along the final edge of a shortest
+prefix. Edges that survive retain their classification. The solver
+uses this replay through `ek-bottleneck`. Composing its certificate
+with `ek-distance-monotone` proves that regular solver
+augmentations cannot decrease source distances.
+[Residual reversal and replay](../math/edmonds-karp-reversal.elf)
+
+The closed-world total `ek-chain-distance` extends monotonicity
+across any finite chain of these reversal certificates. Given an
+initial shortest-prefix edge from `U` to `V`, an intervening
+shortest-prefix use from `V` to `U`, and the reversal chains
+between those graphs and a later graph, the closed-world total
+`ek-critical-growth` proves that any later path from the source
+to `U` has length at least the initial distance to `U` plus two.
+The capacity-independent augmentation count still needs a checked
+assignment of each augmentation to a saturated positional arc,
+a proof that reuse requires an intervening opposite update on
+that position, and the finite counting argument.
+[Chain and distance growth](../math/edmonds-karp-critical.elf)
