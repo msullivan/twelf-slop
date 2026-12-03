@@ -38,6 +38,7 @@ with additional internal type checks enabled.
 - [Chinese remainder theorem](docs/crt.md)
 - [Finite graph search and shortest paths](docs/graphs.md)
 - [Generic polynomial arithmetic](docs/polynomials.md)
+- [Generic Gaussian elimination](docs/gaussian.md)
 
 ### Logic
 
