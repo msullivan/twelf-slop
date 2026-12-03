@@ -100,6 +100,13 @@ directions of the halting correspondence and agreement on the final
 configuration. Composing it with the lambda compiler gives the same
 correspondence directly for Turing machines and their compiled lambda terms.
 
+The [direct Turing-to-lambda compiler](tm-lambda-direct.md) represents
+the state, scanned symbol, and two tape stacks as lambda values.
+Its halting theorem preserves and reflects the full final configuration.
+The de Bruijn bridge constructs closed syntax for the compiled application
+at any given initial configuration. The partial-recursive lambda evaluator
+then returns a closure code quoting to the same final configuration.
+
 The [numeric lambda evaluator](lambda-machine.md) handles every closed
 de Bruijn term and returns a closure code. It also accepts a Peano input
 through the Scott numeral convention. If every terminating application
