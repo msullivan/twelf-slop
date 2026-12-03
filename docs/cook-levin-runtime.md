@@ -218,3 +218,20 @@ output. The single-tape theorem supplies the full encoded output.
 Load [the correctness interface](../computability/cook-levin-runtime-correctness.elf)
 after the native emitter phase, runtime polynomials, input bootstrap,
 and single-tape simulation.
+
+## Exact clause order
+
+The runtime writer prepends each block. It writes the shifted
+initial row first, then transition rows from offset `(T-1)*J`
+through zero, then the accepting row at offset zero. The header
+comes last. `cl-ser-history-code` proves that this transition
+schedule serializes the declarative tableau in its original order,
+including all variable indices. `cl-ser-verifier-packed` combines
+the exact writer relations and header into the ordinary packed
+verifier-reduction witness.
+
+Load [the numeric clause maps](../computability/cook-levin-emit-order-map.elf)
+after the literal, block, and guard writer signatures, then
+[the clause-order proof](../computability/cook-levin-emit-order.elf)
+after the transition-row and open-header writers and verifier size
+lemmas.
