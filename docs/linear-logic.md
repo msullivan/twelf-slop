@@ -1,0 +1,34 @@
+# Multiplicative-additive linear logic
+
+The development uses a one-sided sequent calculus for propositional
+multiplicative-additive linear logic (MALL). It has polar atoms, tensor
+and par with their units, and additive conjunction and disjunction with
+their units. It includes exchange and omits mix and exponentials.
+
+- [linear.elf](../logic/linear.elf) defines formulas, linear negation, and
+  the cut-free calculus. Contexts are trees whose leaves are individual
+  formula occurrences. The structural equality witnesses associativity,
+  exchange, and removal of empty contexts. Tensor joins the resources from
+  its two premises. Each branch of additive conjunction receives the
+  same context, and the positive unit `ll-one` only proves a singleton
+  sequent. Additive truth has its usual zero-premise introduction.
+- [linear-context.elf](../logic/linear-context.elf) proves that a selected
+  occurrence can be followed backward through a structural equality.
+  It also proves that putting a deleted occurrence back recovers an
+  equivalent context.
+- [linear-cut.elf](../logic/linear-cut.elf) proves admissibility of cut.
+  Given a dual pair of formulas, cut-free derivations containing them,
+  and a deletion witness for each occurrence, `ll-cut` constructs a
+  cut-free derivation of the joined remainders. A logical rule with the
+  cut formula in its surrounding context is rebuilt after cutting its
+  premise or premises. A principal multiplicative cut recurses on both
+  subformulas, and a principal additive cut follows the positive
+  branch choice. Twelf checks coverage and termination with a
+  lexicographic order on the duality derivation and the two input
+  derivations.
+
+Load the three files in the order above.
+
+The encoding uses ordinary LF and makes the linear contexts explicit.
+For another formulation of one-sided linear sequent rules, see
+[the LLF cut-elimination case study](https://www.cs.cmu.edu/~iliano/projects/LLF/cut-elim/cll.html).
