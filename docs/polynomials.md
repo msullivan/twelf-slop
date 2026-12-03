@@ -264,3 +264,10 @@ Equality of two powers with indices below `e` would give a smaller
 positive unit power by cancellation, contradicting exact order.
 `field-*-exact-order-generates` therefore proves generation whenever an
 element's certified order equals the list's supplied common exponent.
+
+`templates/field-multiplicative-order.gelf` computes an element's least
+positive unit exponent from any supplied positive unit exponent. The scan
+stops at the first unit power and keeps apartness certificates for each
+smaller positive power. It also proves that the resulting order divides
+every killing exponent. A positive remainder after ordinary natural-number
+division would give a smaller positive unit power.
