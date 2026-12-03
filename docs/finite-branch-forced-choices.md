@@ -44,3 +44,11 @@ stop. Every exact accepting replay at the terminal state thus has
 the singleton zero word. The concrete table builder reserves the
 original four-row header span and verifies the explicit stops.
 [Masked accepting terminal](../computability/finite-branch-tm-forced-terminal.elf)
+
+The full masked layout builds one fixed two-arm native controller
+for a supplied source table and uniform menu width. It reuses the
+original address plan for dispatchers, selectors, delays, and
+translated actions. The native right arm supplies stops in the
+administrative blocks and the explicit guard at the accepting
+terminal.
+[Full masked layout](../computability/finite-branch-tm-masked-layout.elf)
