@@ -65,6 +65,7 @@ with additional internal type checks enabled.
 - [Constructive LYM inequality](docs/lym.md)
 - [Constructive pigeonhole, injections, and surjections](docs/pigeonhole.md)
 - [Constructive Erdős–Szekeres subsequences](docs/erdos-szekeres.md)
+- [Constructive finite two-color Ramsey theorem](docs/finite-ramsey.md)
 - [Finite-group Lagrange and orbit–stabilizer theorems](docs/finite-lagrange.md)
 - [Finite action counting and Burnside’s formula](docs/burnside.md)
 - [Binary necklace counting for all positive lengths](docs/necklaces.md)
