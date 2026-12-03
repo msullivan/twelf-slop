@@ -1,0 +1,131 @@
+%% A streaming verifier for packed CNF and a binary assignment certificate
+%% Twelf development contributors
+
+%{ The formula and certificate are separate read-only streams. The
+   unary arity header checks exactly one certificate bit per variable.
+   Each variable's unary index advances the assignment cursor, and each
+   advance budgets a second move back to its origin. Other format bits
+   each cost one visit. Boolean flags are finite control. }%
+
+sv-one : nat = nat/s nat/z.
+sv-two : nat = nat/s sv-one.
+
+sv-guess : sat-assignment M -> tab-bits -> type.
+
+sv-guess/nil : sv-guess sat-assignment/nil tab-bits/nil.
+
+sv-guess/zero : sv-guess A B -> sv-guess (sat-assignment/cons sat-bit/false A) (tab-bits/zero B).
+
+sv-guess/one : sv-guess A B -> sv-guess (sat-assignment/cons sat-bit/true A) (tab-bits/one B).
+
+
+%% Given an assignment, emit its certificate as exactly one bit per variable.
+sv-guess-build : {A:sat-assignment M} {W:tab-bits} sv-guess A W -> type.
+%mode sv-guess-build +Assignment -Word -Encoding.
+
+-nil : sv-guess-build sat-assignment/nil tab-bits/nil sv-guess/nil.
+
+-zero : sv-guess-build (sat-assignment/cons sat-bit/false A) (tab-bits/zero W) (sv-guess/zero D)
+         <- sv-guess-build A W D.
+
+-one : sv-guess-build (sat-assignment/cons sat-bit/true A) (tab-bits/one W) (sv-guess/one D)
+        <- sv-guess-build A W D.
+
+%worlds () (sv-guess-build _ _ _).
+%total A (sv-guess-build A _ _).
+
+
+%% The assignment encoding has exactly its declared arity in bits.
+sv-guess-length : sv-guess (A:sat-assignment M) W -> tab-length W M -> type.
+%mode sv-guess-length +Encoding -Length.
+
+-nil : sv-guess-length sv-guess/nil tab-length/nil.
+
+-zero : sv-guess-length (sv-guess/zero D) (tab-length/zero L)
+         <- sv-guess-length D L.
+
+-one : sv-guess-length (sv-guess/one D) (tab-length/one L)
+        <- sv-guess-length D L.
+
+%worlds () (sv-guess-length _ _).
+%total D (sv-guess-length D _).
+
+
+sv-header : tab-bits -> tab-bits -> sat-assignment M -> tab-bits -> nat -> type.
+%mode sv-header +Packed +Guess -Assignment -Body -Time.
+
+sv-header/end :
+    sv-header (tab-bits/zero Body) tab-bits/nil sat-assignment/nil Body sv-one.
+
+sv-header/zero :
+    sv-header Word Guess A Body Time
+ -> sv-header (tab-bits/one Word) (tab-bits/zero Guess)
+      (sat-assignment/cons sat-bit/false A) Body (nat/s (nat/s Time)).
+
+sv-header/one :
+    sv-header Word Guess A Body Time
+ -> sv-header (tab-bits/one Word) (tab-bits/one Guess)
+      (sat-assignment/cons sat-bit/true A) Body (nat/s (nat/s Time)).
+
+
+sv-var : sat-assignment M -> tab-bits -> sat-var M -> tab-bits -> sat-bit -> nat -> type.
+%mode sv-var +Assignment +Input -Variable -Rest -Value -Time.
+
+sv-var/first :
+    sv-var (sat-assignment/cons V A) (tab-bits/zero Rest) sat-var/first Rest V sv-one.
+
+sv-var/next :
+    sv-var A Word I Rest V Time
+ -> sv-var (sat-assignment/cons B A) (tab-bits/one Word) (sat-var/next I)
+      Rest V (nat/s (nat/s Time)).
+
+
+sv-literal : sat-assignment M -> tab-bits -> sat-literal M -> tab-bits -> sat-bit -> nat -> type.
+%mode sv-literal +Assignment +Input -Literal -Rest -Value -Time.
+
+sv-literal/pos :
+    sv-literal A (tab-bits/zero Word) (sat-literal/positive I) Rest V (nat/s Time)
+    <- sv-var A Word I Rest V Time.
+
+sv-literal/neg :
+    sv-literal A (tab-bits/one Word) (sat-literal/negative I) Rest V (nat/s Time)
+    <- sv-var A Word I Rest B Time
+    <- sat-not B V.
+
+
+sv-clause : sat-assignment M -> tab-bits -> sat-clause M -> tab-bits -> sat-bit -> nat -> type.
+%mode sv-clause +Assignment +Input -Clause -Rest -Value -Time.
+
+sv-clause/nil :
+    sv-clause A (tab-bits/zero Rest) sat-clause/nil Rest sat-bit/false sv-one.
+
+sv-clause/cons :
+    sv-clause A (tab-bits/one Word) (sat-clause/cons Lit Clause) Rest V (nat/s Time)
+    <- sv-literal A Word Lit Mid B First
+    <- sv-clause A Mid Clause Rest C More
+    <- sat-or B C V
+    <- nat-add First More Time.
+
+
+sv-formula : sat-assignment M -> tab-bits -> sat-cnf M -> tab-bits -> sat-bit -> nat -> type.
+%mode sv-formula +Assignment +Input -Formula -Rest -Value -Time.
+
+sv-formula/nil :
+    sv-formula A (tab-bits/zero Rest) sat-cnf/nil Rest sat-bit/true sv-one.
+
+sv-formula/cons :
+    sv-formula A (tab-bits/one Word) (sat-cnf/cons Clause Formula) Rest V (nat/s Time)
+    <- sv-clause A Word Clause Mid B First
+    <- sv-formula A Mid Formula Rest C More
+    <- sat-and B C V
+    <- nat-add First More Time.
+
+
+sv-verification : tab-bits -> tab-bits -> sat-bit -> nat -> type.
+%mode sv-verification +Packed +Guess -Value -Time.
+
+sv-verification/at :
+    sv-verification Word Guess V Time
+    <- sv-header Word Guess A Body HeaderTime
+    <- sv-formula A Body F tab-bits/nil V EvalTime
+    <- nat-add HeaderTime EvalTime Time.
