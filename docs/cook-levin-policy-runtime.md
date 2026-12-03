@@ -104,3 +104,11 @@ physically blank. It links relocation, output-register boot, and the
 native geometry initializer. `cg-front-placed-run` embeds that same
 fixed controller in a larger host while preserving its count, output
 encodings, and all unselected tapes.
+
+`ch-controller-run` specializes this front end to the transition
+controller's 21 physical tapes. It boots banks 1–8 and 13 in their
+agreed mixture of unary blanks and empty scratch stacks, in four
+parallel moves. The canonical input starts on bank zero, the
+initialized output stays on bank zero, (J,TJ,T,C) occupy 9–12, and
+the anchored raw input is on bank 14 with unary length on bank 15.
+The final native polynomial bound includes this boot and handoff.
