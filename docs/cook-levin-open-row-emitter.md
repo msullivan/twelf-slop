@@ -42,3 +42,8 @@ structured machine semantics. Load `cook-levin-emit-weaken.elf`
 before `cook-levin-emit-open-loop.elf`, then load
 `cook-levin-emit-open-plan.elf` and
 `cook-levin-emit-open-row.elf`.
+
+[The seven-bank embedding](../computability/cook-levin-emit-open-link.elf)
+compiles the same loop into the shared writer layout. Its exact
+run preserves banks five and six, including an initially empty
+last bank. Load it after `cook-levin-emit-open-row.elf`.
