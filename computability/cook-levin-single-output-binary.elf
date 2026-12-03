@@ -1,0 +1,144 @@
+%% Occupied binary tape spans in the fixed-width ternary encoding
+%% Twelf development contributors
+
+cl-single-binary-strip : nat -> tm-stack -> tm-stack -> type.
+
+cl-single-binary-strip/nil : cl-single-binary-strip nat/z Tail Tail.
+
+cl-single-binary-strip/cons :
+   ro-bit X -> cl-single-binary-strip N Rest Tail
+   -> cl-single-binary-strip (nat/s N) (tm-stack/cons X Rest) Tail.
+
+
+%% Concatenating two finite binary strips adds their exact lengths.
+cl-single-binary-strip-join :
+   cl-single-binary-strip A Full Mid -> cl-single-binary-strip B Mid Tail
+   -> {N : nat} nat-add A B N -> cl-single-binary-strip N Full Tail -> type.
+%mode cl-single-binary-strip-join +First +Second -Length -Sum -Strip.
+
+-nil : cl-single-binary-strip-join cl-single-binary-strip/nil
+        (D : cl-single-binary-strip N Full Tail) N nat-add/z D.
+
+-cons : cl-single-binary-strip-join (cl-single-binary-strip/cons Bit D) E
+         (nat/s N) (nat-add/s Sum) (cl-single-binary-strip/cons Bit F)
+         <- cl-single-binary-strip-join D E N Sum F.
+
+%worlds () (cl-single-binary-strip-join _ _ _ _ _).
+%total D (cl-single-binary-strip-join D _ _ _ _).
+
+
+%% A forward one-hot code occupies exactly its declared bit width.
+cl-single-forward-strip :
+   gat-word (Bits : gat-bits N) Tail Full -> cl-single-binary-strip N Full Tail -> type.
+%mode cl-single-forward-strip +Code -Strip.
+
+-nil : cl-single-forward-strip gat-word/nil cl-single-binary-strip/nil.
+
+-cons : cl-single-forward-strip (gat-word/cons (D : gat-word Bits Tail Rest) :
+         gat-word (gat-bits/cons X Symbol Bits) Tail (tm-stack/cons X Rest))
+         (cl-single-binary-strip/cons Bit Strip)
+         <- cl-single-binary-ordinary Symbol Bit
+         <- cl-single-forward-strip D Strip.
+
+%worlds () (cl-single-forward-strip _ _).
+%total D (cl-single-forward-strip D _).
+
+
+%% Reversing an encoded block onto an existing binary strip adds its
+%% bit width to the strip before the same exterior padding.
+cl-single-reverse-strip :
+   gat-back (Bits : gat-bits Width) Before After -> cl-single-binary-strip Prior Before Pad
+   -> {N : nat} nat-add Width Prior N -> cl-single-binary-strip N After Pad -> type.
+%mode cl-single-reverse-strip +Code +Existing -Length -Sum -Strip.
+
+-nil : cl-single-reverse-strip gat-back/nil (D : cl-single-binary-strip N Before Pad) N nat-add/z D.
+
+-cons : cl-single-reverse-strip (gat-back/cons (D : gat-back Bits (tm-stack/cons X Before) After) :
+          gat-back (gat-bits/cons X Symbol Bits) Before After)
+         Prior N Sum Strip
+         <- cl-single-binary-ordinary Symbol Bit
+         <- cl-single-reverse-strip D (cl-single-binary-strip/cons Bit Prior) N More Strip
+         <- mc-add-right-unstep More _ Previous Eq
+         <- mc-add-align-back Eq (nat-add/s Previous) Sum.
+
+%worlds () (cl-single-reverse-strip _ _ _ _ _).
+%total D (cl-single-reverse-strip D _ _ _ _).
+
+
+%% The native representation of a logical right stack is a strip of
+%% binary block cells followed by blank padding, which can be empty.
+cl-single-right-strip :
+   gat-right (Stack : gat-stack mg-size) Native -> {N : nat} {Pad : tm-stack}
+   gat-pad Pad -> cl-single-binary-strip N Native Pad -> type.
+%mode cl-single-right-strip +Encoding -Length -Exterior -Padding -Strip.
+
+-nil : cl-single-right-strip (gat-right/nil Pad) nat/z _ Pad cl-single-binary-strip/nil.
+
+-cons : cl-single-right-strip (gat-right/cons _ R Word) (nat/s N) Pad Padding
+         (cl-single-binary-strip/cons ro-bit/zero Both)
+         <- cl-single-right-strip R _ Pad Padding Right
+         <- cl-single-forward-strip Word Block
+         <- cl-single-binary-strip-join Block Right N _ Both.
+
+%worlds () (cl-single-right-strip _ _ _ _ _).
+%total D (cl-single-right-strip D _ _ _ _).
+
+
+%% The native representation of a logical left stack has the same
+%% binary format, reading each occupied block in the reverse order.
+cl-single-left-strip :
+   gat-left (Stack : gat-stack mg-size) Native -> {N : nat} {Pad : tm-stack}
+   gat-pad Pad -> cl-single-binary-strip N Native Pad -> type.
+%mode cl-single-left-strip +Encoding -Length -Exterior -Padding -Strip.
+
+-nil : cl-single-left-strip (gat-left/nil Pad) nat/z _ Pad cl-single-binary-strip/nil.
+
+-cons : cl-single-left-strip (gat-left/cons _ L Back) N Pad Padding Strip
+         <- cl-single-left-strip L _ Pad Padding Other
+         <- cl-single-reverse-strip Back (cl-single-binary-strip/cons ro-bit/zero Other) N _ Strip.
+
+%worlds () (cl-single-left-strip _ _ _ _ _).
+%total D (cl-single-left-strip D _ _ _ _).
+
+
+cl-single-erase-loop : tm-table -> nat -> tm-dir -> type.
+
+cl-single-erase-loop/at :
+   tm-lookup T Q tm-symbol/zero (tm-action/move Q tm-symbol/blank Dir)
+   -> tm-lookup T Q tm-symbol/one (tm-action/move Q tm-symbol/blank Dir)
+   -> cl-single-erase-loop T Q Dir.
+
+
+%% The binary symbol chooses a move of the indicated erasing loop.
+cl-single-erase-loop-lookup :
+   cl-single-erase-loop T Q Dir -> ro-bit X
+   -> tm-lookup T Q X (tm-action/move Q tm-symbol/blank Dir) -> type.
+%mode cl-single-erase-loop-lookup +Loop +Bit -Move.
+
+-zero : cl-single-erase-loop-lookup (cl-single-erase-loop/at Zero _) ro-bit/zero Zero.
+
+-one : cl-single-erase-loop-lookup (cl-single-erase-loop/at _ One) ro-bit/one One.
+
+%worlds () (cl-single-erase-loop-lookup _ _ _).
+%total {} (cl-single-erase-loop-lookup _ _ _).
+
+
+%% Erasing a binary strip in place implements exactly one move per
+%% cell and shifts the corresponding number of blank cells behind.
+cl-single-binary-erase-span :
+   cl-single-erase-loop T Q Dir -> cl-single-binary-strip N Full Rest
+   -> {Back : tm-stack} {Out : tm-stack}
+   tm-sweep-block tm-symbol/blank N Back Out -> cl-single-span T Q Dir N Full Rest Back Out -> type.
+%mode cl-single-binary-erase-span +Loop +Input +Behind -FinalBehind -BlankStrip -Span.
+
+-nil : cl-single-binary-erase-span _ cl-single-binary-strip/nil Back Back
+        tm-sweep-block/z cl-single-span/empty.
+
+-cons : cl-single-binary-erase-span Loop (cl-single-binary-strip/cons Bit Strip) Back Out Blanks
+         (cl-single-span/step Look Span)
+         <- cl-single-erase-loop-lookup Loop Bit Look
+         <- cl-single-binary-erase-span Loop Strip (tm-stack/cons tm-symbol/blank Back) Out Inner Span
+         <- tm-sweep-unslide Inner Blanks.
+
+%worlds () (cl-single-binary-erase-span _ _ _ _ _ _).
+%total D (cl-single-binary-erase-span _ D _ _ _ _).

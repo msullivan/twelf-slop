@@ -1,0 +1,151 @@
+%% Reverse transfer of the entire packed word into contiguous tape cells
+%% Twelf development contributors
+
+cl-single-output-extension : tab-bits -> tm-stack -> tm-stack -> type.
+
+cl-single-output-extension/nil : cl-single-output-extension tab-bits/nil Tail Tail.
+
+cl-single-output-extension/zero :
+   cl-single-output-extension Word Tail Result
+   -> cl-single-output-extension (tab-bits/zero Word) Tail (tm-stack/cons tm-symbol/zero Result).
+
+cl-single-output-extension/one :
+   cl-single-output-extension Word Tail Result
+   -> cl-single-output-extension (tab-bits/one Word) Tail (tm-stack/cons tm-symbol/one Result).
+
+
+cl-single-transfer-cost : nat -> nat -> nat -> nat -> type.
+
+cl-single-transfer-cost/zero : cl-single-transfer-cost nat/z Gap Gap nat/z.
+
+cl-single-transfer-cost/bit :
+   cl-single-transfer-cost N Initial Before Earlier
+   -> nat-add (nat/s mg-size) Before After
+   -> nat-add (nat/s After) (nat/s (nat/s After)) Shuttles
+   -> nat-add cl-single-block-size (nat/s Shuttles) OneBit
+   -> nat-add Earlier OneBit Total
+   -> cl-single-transfer-cost (nat/s N) Initial After Total.
+
+
+%% Data blocks are physically reversed. Process the suffix first,
+%% then decode and prepend its preceding bit. The copy leaves the
+%% remaining source stack and the preexisting literal suffix intact.
+cl-single-transfer-data :
+   cl-single-output-data-blocks W (gat-stack/cons BaseHead BaseTail) Encoded
+   -> gat-left Encoded Before -> tm-pop Before X NativeLeft
+   -> {First : tm-symbol} {Tail : tm-stack} ro-bit First
+   -> tm-sweep-block tm-symbol/blank Gap (tm-stack/cons First Tail) NativeRight
+   -> {Base : tm-stack} gat-left (gat-stack/cons BaseHead BaseTail) Base
+   -> {Last : tm-symbol} {Rest : tm-stack} tm-pop Base Last Rest
+   -> {CopiedFirst : tm-symbol} {CopiedTail : tm-stack} ro-bit CopiedFirst
+   -> cl-single-output-extension W (tm-stack/cons First Tail) (tm-stack/cons CopiedFirst CopiedTail)
+   -> {FinalGap : nat} {FinalRight : tm-stack}
+   tm-sweep-block tm-symbol/blank FinalGap (tm-stack/cons CopiedFirst CopiedTail) FinalRight
+   -> {Path : tm-sweep-path cl-single-compact-table
+        (tm-sweep-at cl-single-state-decode NativeLeft X NativeRight)
+        (tm-sweep-at cl-single-state-decode Rest Last FinalRight)}
+   {N : nat} {Moves : nat} tab-length W N -> mc-tm-path-time Path Moves
+   -> cl-single-transfer-cost N Gap FinalGap Moves -> type.
+%mode cl-single-transfer-data +Blocks +Encoding +Start +RawHead +RawTail +RawBit +Gap
+   -Base -BaseEncoding -BaseHead -BaseTail -BasePop -CopiedFirst -CopiedTail -CopiedBit
+   -CopiedWord -FinalGap -FinalRight -RightLayout -Path -Length -Moves -BitLength -Count -Price.
+
+-empty : cl-single-transfer-data cl-single-output-data-blocks/empty
+          (Encoded : gat-left (gat-stack/cons BaseHead BaseTail) Before) (Pop : tm-pop Before X NativeLeft)
+          First Tail Bit (Gap : tm-sweep-block tm-symbol/blank N (tm-stack/cons First Tail) NativeRight)
+          Before Encoded X NativeLeft Pop First Tail Bit cl-single-output-extension/nil
+          N NativeRight Gap tm-sweep-path/refl nat/z nat/z tab-length/nil mc-tm-path-time/refl
+          cl-single-transfer-cost/zero.
+
+-zero : cl-single-transfer-data (cl-single-output-data-blocks/zero Blocks) Encoded Pop
+         First Tail Bit Gap Base BaseEncoding Last Rest BasePop tm-symbol/zero (tm-stack/cons Head R)
+         ro-bit/zero (cl-single-output-extension/zero Exact) FinalGap FinalRight FinalLayout
+         Path (nat/s N) Moves (tab-length/zero Length) Count
+         (cl-single-transfer-cost/bit Price Growth GapSum OneSum Total)
+         <- cl-single-transfer-data Blocks Encoded Pop First Tail Bit Gap _
+              WithBit _ _ MiddlePop Head R Binary Exact _ _ Middle FirstPath N _ Length FirstCost Price
+         <- cl-single-transfer-bit cl-single-erase-data-zero cl-single-turn-data-zero cl-single-gap-data-zero
+              WithBit MiddlePop Head R Binary Middle Base BaseEncoding Last Rest BasePop FinalGap Growth
+              FinalRight FinalLayout LastPath _ GapSum _ OneSum LastCost
+         <- cl-single-path-join FirstPath FirstCost LastPath LastCost Path Moves Total Count.
+
+-one : cl-single-transfer-data (cl-single-output-data-blocks/one Blocks) Encoded Pop
+        First Tail Bit Gap Base BaseEncoding Last Rest BasePop tm-symbol/one (tm-stack/cons Head R)
+        ro-bit/one (cl-single-output-extension/one Exact) FinalGap FinalRight FinalLayout
+        Path (nat/s N) Moves (tab-length/one Length) Count
+        (cl-single-transfer-cost/bit Price Growth GapSum OneSum Total)
+        <- cl-single-transfer-data Blocks Encoded Pop First Tail Bit Gap _
+             WithBit _ _ MiddlePop Head R Binary Exact _ _ Middle FirstPath N _ Length FirstCost Price
+        <- cl-single-transfer-bit cl-single-erase-data-one cl-single-turn-data-one cl-single-gap-data-one
+             WithBit MiddlePop Head R Binary Middle Base BaseEncoding Last Rest BasePop FinalGap Growth
+             FinalRight FinalLayout LastPath _ GapSum _ OneSum LastCost
+        <- cl-single-path-join FirstPath FirstCost LastPath LastCost Path Moves Total Count.
+
+%worlds () (cl-single-transfer-data _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cl-single-transfer-data D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+cl-single-copy-entry : gat-symbol mg-size -> nat -> type.
+
+cl-single-copy-entry/empty : cl-single-copy-entry mg-g5 cl-single-state-head-gap.
+
+cl-single-copy-entry/data : cl-single-copy-entry mg-g2 cl-single-state-decode.
+
+
+%% Transfer the complete selected word, including its marked first
+%% bit when present. The result is contiguous literal bits preceding
+%% the old suffix, with the cursor positioned for source cleanup.
+cl-single-transfer-word :
+   cl-single-output-blocks W (gat-stack/cons BaseHead BaseTail) Encoded Terminal
+   -> cl-single-copy-entry Terminal Entry
+   -> gat-left Encoded Before -> tm-pop Before X NativeLeft
+   -> {First : tm-symbol} {Tail : tm-stack} ro-bit First
+   -> tm-sweep-block tm-symbol/blank Gap (tm-stack/cons First Tail) NativeRight
+   -> {Base : tm-stack} gat-left (gat-stack/cons BaseHead BaseTail) Base
+   -> {Last : tm-symbol} {Rest : tm-stack} tm-pop Base Last Rest
+   -> {CopiedFirst : tm-symbol} {CopiedTail : tm-stack} ro-bit CopiedFirst
+   -> cl-single-output-extension W (tm-stack/cons First Tail) (tm-stack/cons CopiedFirst CopiedTail)
+   -> {FinalGap : nat} {FinalRight : tm-stack}
+   tm-sweep-block tm-symbol/blank FinalGap (tm-stack/cons CopiedFirst CopiedTail) FinalRight
+   -> {Path : tm-sweep-path cl-single-compact-table
+          (tm-sweep-at Entry NativeLeft X NativeRight)
+          (tm-sweep-at cl-single-state-head-gap Rest Last FinalRight)}
+   {N : nat} {Moves : nat} tab-length W N -> mc-tm-path-time Path Moves
+   -> cl-single-transfer-cost N Gap FinalGap Moves -> type.
+%mode cl-single-transfer-word +Blocks +Entry +Encoding +Start +RawHead +RawTail +RawBit +Gap
+   -Base -BaseEncoding -BaseHead -BaseTail -BasePop -CopiedFirst -CopiedTail -CopiedBit
+   -CopiedWord -FinalGap -FinalRight -RightLayout -Path -Length -Moves -BitLength -Count -Price.
+
+-empty : cl-single-transfer-word cl-single-output-blocks/empty cl-single-copy-entry/empty
+          (Encoded : gat-left (gat-stack/cons BaseHead BaseTail) Before) (Pop : tm-pop Before X NativeLeft)
+          First Tail Bit (Gap : tm-sweep-block tm-symbol/blank N (tm-stack/cons First Tail) NativeRight)
+          Before Encoded X NativeLeft Pop First Tail Bit cl-single-output-extension/nil
+          N NativeRight Gap tm-sweep-path/refl nat/z nat/z tab-length/nil mc-tm-path-time/refl
+          cl-single-transfer-cost/zero.
+
+-zero : cl-single-transfer-word (cl-single-output-blocks/zero Blocks) cl-single-copy-entry/data Encoded Pop
+         First Tail Bit Gap Base BaseEncoding Last Rest BasePop tm-symbol/zero (tm-stack/cons Head R)
+         ro-bit/zero (cl-single-output-extension/zero Exact) FinalGap FinalRight FinalLayout
+         Path (nat/s N) Moves (tab-length/zero Length) Count
+         (cl-single-transfer-cost/bit Price Growth GapSum OneSum Total)
+         <- cl-single-transfer-data Blocks Encoded Pop First Tail Bit Gap _
+              WithBit _ _ MiddlePop Head R Binary Exact _ _ Middle FirstPath N _ Length FirstCost Price
+         <- cl-single-transfer-bit cl-single-erase-head-zero cl-single-turn-head-zero cl-single-gap-head-zero
+              WithBit MiddlePop Head R Binary Middle Base BaseEncoding Last Rest BasePop FinalGap Growth
+              FinalRight FinalLayout LastPath _ GapSum _ OneSum LastCost
+         <- cl-single-path-join FirstPath FirstCost LastPath LastCost Path Moves Total Count.
+
+-one : cl-single-transfer-word (cl-single-output-blocks/one Blocks) cl-single-copy-entry/data Encoded Pop
+        First Tail Bit Gap Base BaseEncoding Last Rest BasePop tm-symbol/one (tm-stack/cons Head R)
+        ro-bit/one (cl-single-output-extension/one Exact) FinalGap FinalRight FinalLayout
+        Path (nat/s N) Moves (tab-length/one Length) Count
+        (cl-single-transfer-cost/bit Price Growth GapSum OneSum Total)
+        <- cl-single-transfer-data Blocks Encoded Pop First Tail Bit Gap _
+             WithBit _ _ MiddlePop Head R Binary Exact _ _ Middle FirstPath N _ Length FirstCost Price
+        <- cl-single-transfer-bit cl-single-erase-head-one cl-single-turn-head-one cl-single-gap-head-one
+             WithBit MiddlePop Head R Binary Middle Base BaseEncoding Last Rest BasePop FinalGap Growth
+             FinalRight FinalLayout LastPath _ GapSum _ OneSum LastCost
+        <- cl-single-path-join FirstPath FirstCost LastPath LastCost Path Moves Total Count.
+
+%worlds () (cl-single-transfer-word _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-single-transfer-word _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
