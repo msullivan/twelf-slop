@@ -99,8 +99,7 @@ recognizes the expression on every word.
 
 Load `automata-thompson.elf` after `regex.elf`, then load
 `automata-thompson-finite.elf` and `automata-thompson-edges.elf`.
-This direction produces epsilon automata. Determinization is a
-separate construction.
+The construction below determinizes these epsilon automata.
 
 ## Decidable epsilon closure
 
@@ -142,3 +141,23 @@ rejection for `0*`.
 
 Load the subset signature after epsilon closure, then load subset
 correctness.
+
+## Compilation from regular expressions to ordinary DFAs
+
+[The DFA compiler](../computability/automata-regex-dfa.elf) enumerates
+every Boolean mask and supplies a bounded index for each. It compiles
+a table row for every mask with the same two transition targets and
+exit test as subset execution, and records the index of the
+epsilon-closed start mask.
+
+`th-to-dfa` is total. `th-to-dfa-subset` converts each run of the
+compiled DFA into a subset execution with the same Boolean result.
+`th-to-dfa-sound` and `th-to-dfa-complete` establish language
+equivalence, and `th-regex-dfa-agree` proves exact agreement with the
+derivative matcher on accepting and rejecting inputs. Together with
+state elimination, this gives checked compilation in both directions
+between binary regular expressions and binary DFAs.
+
+The compiler builds a row for all 2^n masks of an n-vertex graph.
+It includes empty and unreachable subsets, and does no minimization.
+Load the DFA compiler after subset correctness and `automata-regex.elf`.
