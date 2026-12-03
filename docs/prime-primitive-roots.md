@@ -40,3 +40,18 @@ then gives a preimage for every nonzero residue. The main constructor is
 
 Executable examples cover the full construction modulo two and the
 power permutation of the certified order-two residue modulo three.
+
+[Orders of powers](../math/prime-primitive-totient.elf) proves that the
+`k`-th power of an element of order `N` has order `N / gcd(k,N)`.
+In particular, the `k`-th power of a primitive root is itself primitive
+exactly when `k` is coprime to `p − 1`. The statement includes exponent
+zero, which accounts for the one-element multiplicative group modulo two.
+
+[Counting primitive roots](../math/prime-primitive-count.elf) filters
+the primitive power permutation at the coprime exponent positions.
+`fp-primitive-count-build` constructs a duplicate-free list of length
+`φ(p − 1)`. The soundness and completeness theorems give the two
+membership directions for positive canonical residues of exact order
+`p − 1`. The natural-number totient independently counts the exponents
+in `[0,N)` whose gcd with `N` is one, and its count is unique. Queries
+check `φ(1) = 1`, `φ(4) = 2`, and the full enumeration modulo two.
