@@ -694,3 +694,25 @@ costs.
 The four-key cost example verifies four reads, one join descent, nine
 decisions and two rotations. Load `build/bst-avl-ordinal-slice.elf`
 after `build/bst-avl-ordinal-split.elf`.
+
+## Cached AVL sequence splice
+
+[Cached concatenation](../templates/bst-avl-cache-concat.gelf)
+replays balanced concatenation with exact subtree caches. The
+operation reuses either operand when the other is empty. With two
+nonempty inputs it replays the extraction and join, and the output
+inorder list and size are the exact concatenation and sum.
+
+[Sequence splice](../templates/bst-avl-splice.gelf) takes ordinal
+cuts `lo ≤ hi ≤ size` and a cached replacement tree. It slices the
+original sequence and concatenates its prefix, the replacement, and
+its suffix. The result is AVL-balanced with an exact size cache.
+Its inorder list satisfies the generic list segment replacement
+relation with width `hi - lo`. The size law equates result size plus
+removed width to original size plus replacement size.
+
+These are ordinal sequence operations. They allow duplicate and
+out-of-order keys. The examples replace, insert, or delete a binding
+and check the final inorder values and counts. Load
+`build/bst-avl-splice.elf` after `build/bst-avl-ordinal-slice.elf`
+and `build/bst-avl-setops.elf`.
