@@ -106,3 +106,10 @@ the four digit and head cases of the encoder. The checked east sweep
 and trim stage preserves the original input while shortening a
 positive certificate buffer by one bit. The count is
 `(n+1)+(2k+2)` moves from the left delimiter of the framed input.
+
+A complete framed round compiles four guarded writers, trims one
+certificate bit, restores the input, and adds the matching encoded
+data or head block. It accounts for the sweep across the growing
+encoded prefix, the certificate trim, both traversals of the original
+input, and the block writer and handoffs.
+[binary-nondeterministic-single-round.elf](../computability/binary-nondeterministic-single-round.elf)
