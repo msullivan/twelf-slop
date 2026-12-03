@@ -14,3 +14,20 @@ backward theorems return the corresponding witnesses.
 
 Load both signatures in this order after
 `math/finite-powerset-image-membership.elf`.
+
+`math/boolean-matrix-extensional.elf` decides pointwise inclusion.
+A negative result contains a bounded row and column whose bit is on
+in the first matrix and off in the second.
+Mutual inclusion gives LF equality of the matrices via
+`bm-inclusion-antisym`.
+
+`math/boolean-matrix-assoc.elf` proves `bm-product-associative` for
+every compatible triple of rectangular matrices. An enabled entry
+in either parenthesization yields intermediate bounded indices
+with all three component entries enabled. The same indices build
+the result entry under the other parenthesization. Mutual inclusion
+then gives equality of the two product matrices.
+
+Load the extensional and associativity signatures in that order
+after `math/boolean-matrix-correct.elf`, with
+`math/finite-powerset-implication.elf` already loaded.
