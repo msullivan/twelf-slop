@@ -81,3 +81,14 @@ the same final state. At each trace index, the state is the fold of a
 prefix of that length. Splitting or joining scans at a concatenation
 boundary records the shared state exactly once. The bit toggle example
 checks `[1, 0, 1]` from seed zero, giving trace `[0, 1, 1, 0]`.
+
+[Flattening](../templates/list-flatten.gelf) concatenates a list of
+inner lists in order. The flattened length equals the sum of the
+inner lengths. A flattened member comes from an inner list, and
+each member of an inner list occurs in the flattening.
+[The append laws](../templates/list-flatten-append.gelf) prove
+distribution and reconstruct the two original flattenings from a
+flattened outer concatenation. [Flat-map](../templates/list-flat-map.gelf)
+uses the existing generic map to produce the inner lists, then
+flattens them. The bit instance checks empty inner lists and an
+expansion that replaces each one with two copies.
