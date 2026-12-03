@@ -1,7 +1,7 @@
 # Deciding whether a DFA language is finite
 
 `computability/automata-length-threshold.elf` builds a countdown DFA with
-`n + 1` states. It accepts binary words of length at least `n).
+`n + 1` states. It accepts binary words of length at least `n`.
 `af-threshold-eval` proves exact agreement with the length comparison.
 
 `computability/automata-finite-language.elf` intersects the input DFA
