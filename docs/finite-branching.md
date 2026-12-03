@@ -135,3 +135,18 @@ accepting halt through the guarded menu reflects to an original
 choice with a remaining actual native run and the same exact prefix
 cost. Exhausting the selector halts at a positive, rejecting address.
 [finite-branch-tm-uniform-menu.elf](../computability/finite-branch-tm-uniform-menu.elf)
+
+The exact-cutoff arithmetic theorem assumes a fixed cost `F`
+per source move and a final route costing from `2` through
+`F+1` moving ticks. Under those hypotheses, a native budget
+`pF+F+1` admits exactly the source runs within `p` moves.
+This arithmetic interface is independent of the machine table.
+[finite-branch-tm-uniform-clock.elf](../computability/finite-branch-tm-uniform-clock.elf)
+
+The uniform state mapper preserves existing dispatch addresses and
+routes default acceptance through a two-step preserving return to
+the accepting terminal. Default rejection remains at its stop row.
+A present accepting stop takes the shared bounce route, while a
+present rejecting stop stays at its private positive action row.
+Translation witnesses recover the original menu choices.
+[finite-branch-tm-uniform-addresses.elf](../computability/finite-branch-tm-uniform-addresses.elf)

@@ -1,0 +1,175 @@
+%% Label and action translation for a uniform-cost binary controller
+%% Twelf development contributors
+
+%abbrev fnb-uniform-missing-accept = nat/s (nat/s (nat/s nat/z)).
+
+%abbrev fnb-uniform-terminal-rows =
+    [tail:tm-table]
+    fnb-stop-row (fnb-local-bounce fnb-accept-state
+      (fnb-stop-row
+        (pt-keep-bits-row fnb-accept-bounce tm-dir/right
+          (pt-keep-action fnb-accept-bounce tm-dir/right tm-symbol/blank) tail))).
+
+
+fnb-uniform-address : fnb-table -> nat -> nat -> nat -> type.
+
+fnb-uniform-address/present :
+    fnb-source-slot T Q fnb-first-dispatch (fnb-slot/row Row Addr)
+ -> fnb-uniform-address T Accept Q Addr.
+
+fnb-uniform-address/accept :
+    fnb-source-slot T Accept fnb-first-dispatch fnb-slot/missing
+ -> fnb-uniform-address T Accept Accept fnb-uniform-missing-accept.
+
+fnb-uniform-address/reject :
+    fnb-source-slot T Q fnb-first-dispatch fnb-slot/missing -> collection-key-apart Q Accept
+ -> fnb-uniform-address T Accept Q fnb-reject-state.
+
+
+%% Reuse the source lookup and equality decision of the existing
+%% mapper. Absent accepting states use a preserving transfer row;
+%% present dispatch addresses and absent rejection stay fixed.
+fnb-uniform-remap :
+    fnb-source-address T Accept Q Old -> {Addr:nat} fnb-uniform-address T Accept Q Addr -> type.
+%mode fnb-uniform-remap +StateMap -UniformAddr -UniformMap.
+
+-present : fnb-uniform-remap (fnb-source-address/at Slot fnb-slot-address/row) _
+            (fnb-uniform-address/present Slot).
+
+-accept : fnb-uniform-remap (fnb-source-address/at Slot fnb-slot-address/accept)
+           fnb-uniform-missing-accept (fnb-uniform-address/accept Slot).
+
+-reject : fnb-uniform-remap (fnb-source-address/at Slot (fnb-slot-address/reject Apart))
+           fnb-reject-state (fnb-uniform-address/reject Slot Apart).
+
+%worlds () (fnb-uniform-remap _ _ _).
+%total {} (fnb-uniform-remap _ _ _).
+
+
+%% Compute the fixed native address of any source state in the
+%% uniform compiler and retain its present or absent slot proof.
+fnb-uniform-address-build :
+    {T:fnb-table} {Accept:nat} {Q:nat} {Addr:nat} fnb-uniform-address T Accept Q Addr -> type.
+%mode fnb-uniform-address-build +Table +AcceptState +SourceState -NativeState -Map.
+
+-at : fnb-uniform-address-build T Accept Q Addr Map
+     <- fnb-source-address-build T Accept Q _ Original
+     <- fnb-uniform-remap Original Addr Map.
+
+%worlds () (fnb-uniform-address-build _ _ _ _ _).
+%total {} (fnb-uniform-address-build _ _ _ _ _).
+
+
+fnb-uniform-action : fnb-table -> nat -> nat -> tm-symbol -> tm-action -> tm-action -> type.
+
+fnb-uniform-action/move :
+    fnb-uniform-address T Accept Q Addr
+ -> fnb-uniform-action T Accept Source X (tm-action/move Q W D) (tm-action/move Addr W D).
+
+fnb-uniform-action/accept :
+    fnb-uniform-action T Accept Accept X tm-action/stop
+      (pt-keep-action fnb-accept-bounce tm-dir/right X).
+
+fnb-uniform-action/reject :
+    collection-key-apart Source Accept
+ -> fnb-uniform-action T Accept Source X tm-action/stop tm-action/stop.
+
+
+%% A selected stopping action at the designated source state
+%% routes into the shared acceptance bounce. Other selected stops
+%% halt at their positive private action row.
+fnb-uniform-stop-build :
+    collection-key-view Source Accept -> {T:fnb-table} {X:tm-symbol} {Native:tm-action}
+    fnb-uniform-action T Accept Source X tm-action/stop Native -> type.
+%mode fnb-uniform-stop-build +Comparison +Table +Scan -NativeAction -Translation.
+
+-accept : fnb-uniform-stop-build collection-key-view/equal T X
+           (pt-keep-action fnb-accept-bounce tm-dir/right X) fnb-uniform-action/accept.
+
+-reject : fnb-uniform-stop-build (collection-key-view/apart Apart) T X
+           tm-action/stop (fnb-uniform-action/reject Apart).
+
+%worlds () (fnb-uniform-stop-build _ _ _ _ _).
+%total {} (fnb-uniform-stop-build _ _ _ _ _).
+
+
+%% Translate a source move using the uniform native state map.
+%% Translate a source stop according to its accepting-state test.
+fnb-uniform-action-build :
+    {T:fnb-table} {Accept:nat} {Source:nat} {X:tm-symbol} {A:tm-action} {Native:tm-action}
+    fnb-uniform-action T Accept Source X A Native -> type.
+%mode fnb-uniform-action-build +Table +AcceptState +SourceState +Scan +Action -NativeAction -Translation.
+
+-move : fnb-uniform-action-build T Accept Source X (tm-action/move Q W D)
+         (tm-action/move Addr W D) (fnb-uniform-action/move Map)
+       <- fnb-uniform-address-build T Accept Q Addr Map.
+
+-stop : fnb-uniform-action-build T Accept Source X tm-action/stop Native Translate
+       <- collection-key-compare Source Accept Compare
+       <- fnb-uniform-stop-build Compare T X Native Translate.
+
+%worlds () (fnb-uniform-action-build _ _ _ _ _ _ _).
+%total {} (fnb-uniform-action-build _ _ _ _ _ _ _).
+
+
+fnb-uniform-translation : fnb-table -> nat -> nat -> tm-symbol -> fnb-menu N -> fnb-menu N -> type.
+
+fnb-uniform-translation/nil : fnb-uniform-translation T Accept Source X fnb-menu/nil fnb-menu/nil.
+
+fnb-uniform-translation/cons :
+    fnb-uniform-action T Accept Source X A Native
+ -> fnb-uniform-translation T Accept Source X Rest Tail
+ -> fnb-uniform-translation T Accept Source X (fnb-menu/cons A Rest) (fnb-menu/cons Native Tail).
+
+
+%% Build the translated menu with the same width and action order.
+fnb-uniform-translation-build :
+    {T:fnb-table} {Accept:nat} {Source:nat} {X:tm-symbol}
+    {Menu:fnb-menu N} {Native:fnb-menu N} fnb-uniform-translation T Accept Source X Menu Native -> type.
+%mode fnb-uniform-translation-build +Table +AcceptState +SourceState +Scan +Menu -NativeMenu -Translation.
+
+-nil : fnb-uniform-translation-build T Accept Source X fnb-menu/nil fnb-menu/nil fnb-uniform-translation/nil.
+
+-cons : fnb-uniform-translation-build T Accept Source X (fnb-menu/cons A Menu)
+         (fnb-menu/cons NativeA NativeMenu) (fnb-uniform-translation/cons Act Tail)
+       <- fnb-uniform-action-build T Accept Source X A NativeA Act
+       <- fnb-uniform-translation-build T Accept Source X Menu NativeMenu Tail.
+
+%worlds () (fnb-uniform-translation-build _ _ _ _ _ _ _).
+%total D (fnb-uniform-translation-build _ _ _ _ D _ _).
+
+
+%% A source choice gives the same choice position in the compiled
+%% uniform menu and a witness for the action translation.
+fnb-uniform-choice-forward :
+    fnb-uniform-translation T Accept Source X Menu NativeMenu -> fnb-choice Menu A
+ -> {Native:tm-action} fnb-choice NativeMenu Native -> fnb-uniform-action T Accept Source X A Native -> type.
+%mode fnb-uniform-choice-forward +MenuMap +Choice -Native -NativeChoice -ActionMap.
+
+-first : fnb-uniform-choice-forward (fnb-uniform-translation/cons Act Tail) fnb-choice/first
+          _ fnb-choice/first Act.
+
+-next : fnb-uniform-choice-forward (fnb-uniform-translation/cons Act Tail) (fnb-choice/next Choice)
+         Native (fnb-choice/next Out) Translate
+       <- fnb-uniform-choice-forward Tail Choice Native Out Translate.
+
+%worlds () (fnb-uniform-choice-forward _ _ _ _ _).
+%total D (fnb-uniform-choice-forward _ D _ _ _).
+
+
+%% A compiled uniform menu choice has an original choice at the
+%% same position and carrying the corresponding original action.
+fnb-uniform-choice-reflect :
+    fnb-uniform-translation T Accept Source X Menu NativeMenu -> fnb-choice NativeMenu Native
+ -> {A:tm-action} fnb-choice Menu A -> fnb-uniform-action T Accept Source X A Native -> type.
+%mode fnb-uniform-choice-reflect +MenuMap +NativeChoice -Action -Choice -ActionMap.
+
+-first : fnb-uniform-choice-reflect (fnb-uniform-translation/cons Act Tail) fnb-choice/first
+          _ fnb-choice/first Act.
+
+-next : fnb-uniform-choice-reflect (fnb-uniform-translation/cons Act Tail) (fnb-choice/next Choice)
+         A (fnb-choice/next Out) Translate
+       <- fnb-uniform-choice-reflect Tail Choice A Out Translate.
+
+%worlds () (fnb-uniform-choice-reflect _ _ _ _ _).
+%total D (fnb-uniform-choice-reflect _ D _ _ _).
