@@ -83,7 +83,7 @@ build/sorting.elf: templates/list.gelf templates/stable-sort.gelf templates/sort
 build/merge-sort.elf: templates/merge-sort.gelf templates/merge-sort-stability.gelf templates/merge-sort-recursive.gelf templates/merge-sort-cost.gelf
 
 build/polynomials.elf build/polynomials-rational.elf: \
-    templates/polynomial.gelf templates/polynomial-gcd.gelf templates/polynomial-symbolic.gelf \
+    templates/polynomial.gelf templates/polynomial-gcd.gelf templates/polynomial-symbolic.gelf templates/polynomial-evaluation.gelf \
     templates/gaussian.gelf templates/gaussian-symbolic.gelf templates/gaussian-solve.gelf
 
 test-gelf: build/gelf
