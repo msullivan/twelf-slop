@@ -395,3 +395,15 @@ only cycles of length one or two. Conversely, `iv-short-involution`
 constructs the square-to-identity witness from a certificate that every
 length in that decomposition is one or two. The empty permutation is
 included, with the empty length sequence.
+
+`math/vector-involution-matching.elf` uses a list of domain labels to
+represent an involution as a matching. The first label is either fixed
+or paired with a chosen position in the tail, and the recursion removes
+the chosen labels. On a distinct domain these choices encode fixed
+points and unordered pairs. The checked recurrence is
+`I(0) = I(1) = 1` and
+`I(n+2) = I(n+1) + (n+1) I(n)`.
+For any supplied recurrence certificate, `iv-rank` and `iv-unrank`
+give an exact bijection between matchings on the supplied domain and
+bounded ordinals. `iv-ranked-functional` and `iv-ranked-injective`
+prove uniqueness in both directions.
