@@ -17,3 +17,22 @@ successful product lookup at `(I,J)` comes from a dot product of
 left row `I` and right column `J`, with both index witnesses. The
 Boolean instance multiplies a two-by-three matrix by its transpose
 and checks a cell of the two-by-two result.
+
+## Identity matrices
+
+`templates/list-matrix-identity.gelf` builds square identity matrices
+by extending the previous identity with a first row of one followed
+by zeros and prepending zero to every remaining row. The identity
+transposes to itself.
+
+`templates/list-matrix-identity-laws.gelf` constructs both identity
+products with the original matrix as their exact result. A left
+identity uses the matrix's height, and a right identity uses its
+width. These proofs use supplied laws witnessing the two additive
+zero laws, multiplication by zero on either side, and multiplication
+by one on either side. The core product construction only needs the
+total operations. The identity proofs do not assume commutativity.
+
+The bit queries also check a zero inner dimension. Multiplying a
+two-by-zero matrix by a zero-by-three matrix yields a two-by-three
+zero matrix, with the empty dot-product witness at each cell.

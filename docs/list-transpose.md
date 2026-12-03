@@ -41,3 +41,6 @@ dimensions and the two coordinate shifts to the original matrix.
 
 [Rectangular point update](list-matrix-update.md) checks the unchanged-cell
 frame and transposes an update by exchanging its row and column indices.
+
+[Rectangular matrix multiplication](list-matrix-product.md) uses the
+right operand's transpose to compute and certify row–column dot products.
