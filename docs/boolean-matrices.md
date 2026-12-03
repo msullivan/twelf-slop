@@ -98,3 +98,40 @@ reachability for the three-node chain and the cycle decision for
 the empty graph, chain, and directed three-cycle. Load the reflexive
 and cycle signatures after the transitive signatures above. Load
 the example signature last.
+
+## Topological orders over bounded indices
+
+The topological sort keeps original `fi-index` labels. It first
+counts the positive successors of each vertex. In an acyclic
+matrix, every edge points from a strictly larger count to a
+strictly smaller one. The target's successor set is contained in
+the source's, and the target itself belongs only to the latter.
+
+`bm-topological-order-build` inserts each original index once
+in descending rank order. The enumeration certificate records
+insertion of the first bounded index and a recursive enumeration
+of precisely the suffix. This covers isolated vertices as well
+as vertices that occur in edges. The returned order also records
+a position for every original vertex and checks that every edge
+strictly increases positions. Ties are resolved by the insertion
+order.
+
+`bm-topological-order-refute` proves that a checked order
+excludes every nonempty closed path. It composes the strict position
+increases along the path. `bm-topological-order-acyclic` then
+constructs the existing matrix acyclicity certificate.
+
+After the reflexive closure and cycle signatures, load these files
+from `math/` in order:
+
+- `boolean-matrix-topology-rank.elf`
+- `boolean-matrix-topology-sort.elf`
+- `boolean-matrix-topology-enum.elf`
+- `boolean-matrix-topology-position.elf`
+- `boolean-matrix-topology-location.elf`
+- `boolean-matrix-topology-check.elf`
+- `boolean-matrix-topology-converse.elf`
+- `boolean-matrix-topology-examples.elf`
+
+The final signature checks the exact vertex order of the
+three-vertex chain and of the isolated single vertex.
