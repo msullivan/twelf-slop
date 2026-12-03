@@ -93,3 +93,39 @@ any instance of the input environment after rejection.
 `pl/ml-w-open-examples.elf` checks constraining a captured
 monomorphic function parameter, and separately constraining
 only the free part of an open scheme.
+
+## One open let with monomorphic capture
+
+Load `pl/ml-w-capture-support.elf`, `pl/ml-w-capture.elf`,
+`pl/ml-w-capture-principal.elf`, and
+`pl/ml-w-capture-examples.elf` after the open principal-pair
+and scheme-widening files. The support file also uses
+`pl/ml-let.elf` for support types of scheme bodies.
+
+`mw-capture-infer` infers a let-free right-hand side under
+a symbolic environment, generalizes its type under the
+refined environment, then infers the let-free body with the
+new open scheme. The right-hand side can capture a monomorphic
+variable. The returned substitution combines the two
+environment refinements.
+
+The separate declarative relation `mw-capture-of` permits
+an intermediate environment substitution before
+generalization and another substitution of the free
+scheme variables before typing the body. The checked
+`mw-capture-from-fixed` embeds direct let typings with no
+post-generalization refinement. `mw-capture-sound`
+produces a staged declarative typing,
+`mw-capture-principal` factors every such typing through
+the returned environment/type pair, and
+`mw-capture-refutes` rules out every such typing on rejection.
+The principal proof uses widening after environment
+substitution to transport the alternative body typing
+to the inferred binding.
+
+The examples infer `let f = (fn y => x) in if f true then
+f (fn z => z) else x`, using the parameter of `f`
+polymorphically while constraining the captured `x` to
+Bool. They also reject `let f = x in f f` when `x`
+has a monomorphic type. This theorem covers one open let
+with let-free subexpressions and its staged declarative rule.
