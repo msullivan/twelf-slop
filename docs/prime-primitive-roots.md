@@ -163,3 +163,8 @@ an exponent common to both factors acts as one on each product unit
 by combining its two congruences. The builder uses the LCM as the
 order-search bound for the product, and the checked example computes
 the exponent of six from those of two and three.
+
+`math/carmichael-prime-power.elf` proves the prime formula
+`λ(p)=p−1` and shows that `p−1` always divides `λ(p^k)` for
+positive `k`. It also supplies a reduction of the full prime-power
+formula to the remaining lower bound `p^(k−1) | λ(p^k)`.
