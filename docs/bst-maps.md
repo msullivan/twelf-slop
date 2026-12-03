@@ -504,3 +504,25 @@ agrees with a tree formed directly at the pivot, including misses.
 The examples exercise a height-increasing join and a join that needs
 a double rotation. Load `build/bst-avl-join.elf` after
 `build/bst-avl-cached.elf` and `build/bst-split.elf`.
+
+## Balanced AVL split
+
+[AVL splitting](../templates/bst-avl-split.gelf) descends the pivot's
+search path and uses height-directed join to rebuild the affected
+partition at each ancestor. Both result trees are balanced, and
+neither exceeds the input height. Strict key order is preserved on
+each side of the pivot. The optional binding is exactly the lookup of
+that pivot in the original map.
+
+The [inorder and lookup proofs](../templates/bst-avl-split-inorder.gelf)
+show that the ordinary and balanced splits have the same inorder
+lists on both sides. The lower list, optional pivot binding, and upper
+list give the exact original inorder sequence. Binding membership
+and lookup results are preserved on the appropriate side, including
+misses. The partition sizes sum to the original size after adding
+one exactly when the pivot is present.
+
+The examples check the join needed when removing the minimum from a
+four-key tree and verify both a hit and a miss after splitting at an
+absent pivot. Load `build/bst-avl-split.elf` after
+`build/bst-avl-join.elf`.
