@@ -212,3 +212,12 @@ development.
 
 The initial and accepting predicates now have uniform CNF compilers.
 The transition CNF for adjacent full rows remains open.
+
+The transition encoding also has checked primitives for
+[one-bit writes and copies](../logic/sat-tableau-update.elf),
+[typed register views](../logic/sat-tableau-registers.elf), and
+[whole-row write/copy masks](../logic/sat-tableau-mask.elf).
+The view theorem reads the original components of a joined assignment.
+The mask compiler enforces each constant write or copy, and a model
+reconstructs the corresponding update. Load these in that order after
+`logic/sat-tableau-rows.elf` and `logic/sat-circuit-clauses.elf`.

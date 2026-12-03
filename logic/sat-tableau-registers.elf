@@ -1,0 +1,140 @@
+%% Typed Boolean register views for joined SAT assignments
+%% Twelf development contributors
+
+tab-vars : nat -> nat -> type.
+
+tab-vars/nil  : tab-vars nat/z M.
+tab-vars/cons : sat-var M -> tab-vars K M -> tab-vars (nat/s K) M.
+
+
+tab-vars-lift : tab-vars K M -> tab-vars K (nat/s M) -> type.
+
+tab-vars-lift/nil  : tab-vars-lift tab-vars/nil tab-vars/nil.
+
+tab-vars-lift/cons : tab-vars-lift V W
+                       -> tab-vars-lift (tab-vars/cons I V) (tab-vars/cons (sat-var/next I) W).
+
+
+%% Shift every variable in a view past one newly prepended bit.
+tab-vars-lift-build : {V : tab-vars K M} {W : tab-vars K (nat/s M)} tab-vars-lift V W -> type.
+%mode tab-vars-lift-build +Old -New -Lift.
+
+-nil : tab-vars-lift-build tab-vars/nil tab-vars/nil tab-vars-lift/nil.
+
+-cons : tab-vars-lift-build (tab-vars/cons I V) (tab-vars/cons (sat-var/next I) W)
+         (tab-vars-lift/cons D)
+         <- tab-vars-lift-build V W D.
+
+%worlds () (tab-vars-lift-build _ _ _).
+%total V (tab-vars-lift-build V _ _).
+
+
+tab-vars-read : tab-vars K M -> sat-assignment M -> sat-assignment K -> type.
+
+tab-vars-read/nil  : tab-vars-read tab-vars/nil A sat-assignment/nil.
+
+tab-vars-read/cons : sat-lookup I A X -> tab-vars-read V A B
+                     -> tab-vars-read (tab-vars/cons I V) A (sat-assignment/cons X B).
+
+
+%% A lifted view reads the same vector after prepending a new bit.
+tab-vars-read-lift : {X : sat-bit} tab-vars-lift V W -> tab-vars-read V A B
+                      -> tab-vars-read W (sat-assignment/cons X A) B -> type.
+%mode tab-vars-read-lift +Bit +Lift +Read -Shifted.
+
+-nil : tab-vars-read-lift X tab-vars-lift/nil tab-vars-read/nil tab-vars-read/nil.
+
+-cons : tab-vars-read-lift X (tab-vars-lift/cons D) (tab-vars-read/cons L R)
+         (tab-vars-read/cons (sat-lookup/next L) Read)
+         <- tab-vars-read-lift X D R Read.
+
+%worlds () (tab-vars-read-lift _ _ _ _).
+%total D (tab-vars-read-lift _ D _ _).
+
+
+tab-vars-identity : tab-vars N N -> type.
+
+tab-vars-identity/nil : tab-vars-identity (tab-vars/nil : tab-vars nat/z nat/z).
+
+tab-vars-identity/cons : tab-vars-identity V -> tab-vars-lift V W
+                         -> tab-vars-identity (tab-vars/cons sat-var/first W).
+
+
+%% Construct the ordered view of all variables in a given arity.
+tab-vars-identity-build : {N : nat} {V : tab-vars N N} tab-vars-identity V -> type.
+%mode tab-vars-identity-build +Arity -View -Identity.
+
+-zero : tab-vars-identity-build nat/z tab-vars/nil tab-vars-identity/nil.
+
+-succ : tab-vars-identity-build (nat/s N) (tab-vars/cons sat-var/first W)
+         (tab-vars-identity/cons Id Lift)
+         <- tab-vars-identity-build N V Id
+         <- tab-vars-lift-build V W Lift.
+
+%worlds () (tab-vars-identity-build _ _ _).
+%total N (tab-vars-identity-build N _ _).
+
+
+%% The ordered identity view reads back the original assignment.
+tab-vars-identity-read : {A : sat-assignment N} tab-vars-identity V -> tab-vars-read V A A -> type.
+%mode tab-vars-identity-read +Bits +Identity -Read.
+
+-zero : tab-vars-identity-read sat-assignment/nil tab-vars-identity/nil tab-vars-read/nil.
+
+-succ : tab-vars-identity-read (sat-assignment/cons X A) (tab-vars-identity/cons Id Lift)
+         (tab-vars-read/cons sat-lookup/first Next)
+         <- tab-vars-identity-read A Id Read
+         <- tab-vars-read-lift X Lift Read Next.
+
+%worlds () (tab-vars-identity-read _ _ _).
+%total D (tab-vars-identity-read _ D _).
+
+
+
+
+%% Register views of the two slices of a joined assignment.
+
+tab-vars-views : tab-shape K N M -> tab-vars K M -> tab-vars N M -> type.
+
+tab-vars-views/zero : tab-vars-identity V -> tab-vars-views tab-shape/zero tab-vars/nil V.
+
+tab-vars-views/succ : tab-vars-views S Left Right -> tab-vars-lift Left L -> tab-vars-lift Right R
+                      -> tab-vars-views (tab-shape/succ S) (tab-vars/cons sat-var/first L) R.
+
+
+%% Given the shape of a split, construct ordered views of its two slices.
+tab-vars-views-build :
+   {N : nat} {S : tab-shape K N M} {L : tab-vars K M} {R : tab-vars N M} tab-vars-views S L R -> type.
+%mode tab-vars-views-build +RightWidth +Shape -Left -Right -Views.
+
+-zero : tab-vars-views-build N tab-shape/zero tab-vars/nil V (tab-vars-views/zero Id)
+         <- tab-vars-identity-build N V Id.
+
+-succ : tab-vars-views-build N (tab-shape/succ S) (tab-vars/cons sat-var/first L) R
+         (tab-vars-views/succ D LL RR)
+         <- tab-vars-views-build N S Left Right D
+         <- tab-vars-lift-build Left L LL
+         <- tab-vars-lift-build Right R RR.
+
+%worlds () (tab-vars-views-build _ _ _ _ _).
+%total D (tab-vars-views-build _ D _ _ _).
+
+
+%% Reading the two views of a joined assignment returns the original components.
+tab-vars-views-read :
+   {A : sat-assignment K} {B : sat-assignment N} tab-vars-views (S : tab-shape K N M) L R
+   -> tab-join S A B C -> tab-vars-read L C A -> tab-vars-read R C B -> type.
+%mode tab-vars-views-read +LeftBits +RightBits +Views +Join -LeftRead -RightRead.
+
+-zero : tab-vars-views-read sat-assignment/nil B (tab-vars-views/zero Id) tab-join/zero
+         tab-vars-read/nil Read
+         <- tab-vars-identity-read B Id Read.
+
+-succ : tab-vars-views-read (sat-assignment/cons X A) B (tab-vars-views/succ D LL RR)
+         (tab-join/succ J) (tab-vars-read/cons sat-lookup/first L) R
+         <- tab-vars-views-read A B D J L0 R0
+         <- tab-vars-read-lift X LL L0 L
+         <- tab-vars-read-lift X RR R0 R.
+
+%worlds () (tab-vars-views-read _ _ _ _ _ _).
+%total D (tab-vars-views-read _ _ D _ _ _).
