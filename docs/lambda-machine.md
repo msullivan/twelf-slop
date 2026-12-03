@@ -35,3 +35,15 @@ Arguments and abstraction bodies have separate continuation frames.
   exactly when the original de Bruijn term evaluates.
 
 Load `lambda-machine.elf` after `lambda-first-order.elf`.
+
+[lambda-pr-pairs.elf](../computability/lambda-pr-pairs.elf) extends the
+pairing code used by the Turing machine development. Every positive
+natural has a factorization as a power of two times an odd number.
+`db-pr-number-witness` proves this by storing factorizations up to a
+bound and using the smaller half at each even extension.
+`db-pr-destruct` checks totality of both pair projections on all
+natural inputs, taking both projections of zero to be zero. This
+allows projections in the unselected branches of a strict numeric
+conditional to terminate.
+
+Load `lambda-pr-pairs.elf` after `tm-to-pr-code.elf`.
