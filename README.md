@@ -93,6 +93,7 @@ with additional internal type checks enabled.
 - [Cook–Levin tableau construction](docs/cook-levin.md)
 - [Cook–Levin on one ternary tape](docs/cook-levin-single-literal.md)
 - [Binary nondeterministic machines and literal branch certificates](docs/binary-nondeterministic-tm.md)
+- [Observable acceptance on an output tape](docs/binary-observable-acceptance.md)
 - [Cook–Levin outputs and native SAT acceptance](docs/cook-levin-native-sat-interface.md)
 - [Concrete runtime components for the SAT compiler](docs/cook-levin-runtime.md)
 - [Runtime transition clause emitter](docs/cook-levin-runtime-emitter.md)
