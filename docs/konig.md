@@ -23,3 +23,11 @@ the compiled index maps and construct a side from two given masks.
 The left and right block readback theorems recover both masks from
 that constructed side.
 [Side construction and projection](../math/matching-konig-side.elf)
+
+Continue with `matching-konig-cut.elf`. The closed-world total
+`kc-compiled-capacity` computes the capacity of the exact compiled
+source–sink cut as the left cost plus the number of right vertices
+on the source side. The left cost counts source arcs leaving the
+side and crossing middle arcs. Each chosen right vertex contributes
+its unit arc to the sink.
+[Capacity accounting for unit arcs](../math/matching-konig-cut.elf)
