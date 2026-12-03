@@ -22,3 +22,24 @@ between words of each length and the natural indices below that count.
 `math/necklace-uniform.elf` proves that a positive-length coloring
 fixed by the one-position rotation has the same bit at every position.
 Conversely, every uniform coloring is fixed by every rotation.
+
+## Three-position cycle index
+
+`instances/necklace-polya.elf.in` instantiates the finite-action
+Burnside theorem for cyclic rotations of three binary positions. The
+three offsets are added modulo three. The eight point codes represent
+all indexed length-three binary words, and every action table entry
+has a proof of the corresponding modular rotation.
+
+The positional cycle certificate checks each successor and closing
+edge. It also checks that the distinct cycles partition all three
+positions. Offset zero has three singleton cycles. Offsets one and
+two each have one cycle of length three. These are the three terms of
+the cycle index `(x₁³ + 2x₃) / 3`.
+
+The binary-word count for one label per cycle gives row weights
+`8, 2, 2`. The checked `neck-c3-polya` query matches these weights
+against the actual fixed-coloring counts. It obtains total weight
+12 and four orbits by Burnside. The cycle-index certificate applies
+to length three. The rotation, rank/unrank, and unit fixed-coloring
+theorems above hold uniformly in the indicated lengths.
