@@ -53,3 +53,24 @@ proof uses scalar distributivity to separate the head products,
 then reorders the four resulting terms using associativity and
 commutativity of addition. Each multiplication keeps its left and
 right operands in their original order.
+
+## Associativity
+
+`templates/list-matrix-dot-compose.gelf` proves that a row, a matrix,
+and a column can be multiplied in either association. Prepending a
+row to the middle matrix adds one scaled term to the intermediate
+row. The proof distributes the final dot product over that sum
+and moves the left scalar factor outside its own dot product.
+The multiplication law rebrackets the scalar factors in their
+original order.
+
+`templates/list-matrix-assoc.gelf` uses the row-and-column result at
+each output position. Given `AB`, `BC`, and `(AB)C`, it
+constructs `A(BC)` with precisely the same output. The equality
+theorem compares that derivation with any independently computed
+`A(BC)`. The theorem uses deterministic scalar operations,
+commutative and associative addition, associative multiplication,
+zero laws, and distributivity. It includes matrices with zero
+dimensions. The Boolean query independently computes both
+associations of a two-by-three matrix, its transpose, and the
+original matrix.
