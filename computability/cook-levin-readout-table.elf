@@ -1,0 +1,226 @@
+%% Four-tape binary readout for an interleaved stack tape
+%% Twelf development contributors
+
+%{ Tape one contains the encoded stack. Tapes two and three are
+   preserved. Tape four is the output, with a blank left sentinel.
+   The scan ignores stack-marker values, consumes one data cell at a
+   time and rewinds the finished output to its left edge. }%
+
+%abbrev ro-one = nat/s nat/z.
+%abbrev ro-two = nat/s ro-one.
+%abbrev ro-three = nat/s ro-two.
+%abbrev ro-four = nat/s ro-three.
+%abbrev ro-left = mt-motion/shift tm-dir/left.
+%abbrev ro-right = mt-motion/shift tm-dir/right.
+
+ro-symbols : tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> mt-symbols ro-four =
+   [X] [A] [B] [Y] mt-symbols/cons X (mt-symbols/cons A (mt-symbols/cons B
+      (mt-symbols/cons Y mt-symbols/nil))).
+
+ro-config : nat -> tm-tape -> tm-tape -> tm-tape -> tm-tape -> mt-conf ro-four =
+   [Q] [In] [A] [B] [Out] mt-conf/at Q
+     (mt-tapes/cons In (mt-tapes/cons A (mt-tapes/cons B (mt-tapes/cons Out mt-tapes/nil)))).
+
+ro-edits : tm-symbol -> mt-motion -> tm-symbol -> tm-symbol -> tm-symbol -> mt-motion -> mt-edits ro-four =
+   [X] [S] [A] [B] [Y] [D] mt-edits/cons X S
+     (mt-edits/cons A mt-motion/stay (mt-edits/cons B mt-motion/stay (mt-edits/cons Y D mt-edits/nil))).
+
+%abbrev ro-branch : {K : nat} (tm-symbol -> mt-row ro-four K) -> mt-row ro-four (nat/s K) =
+   [K] [F] mt-row/branch (F tm-symbol/blank) (F tm-symbol/zero) (F tm-symbol/one).
+
+%abbrev ro-lift-three :
+   {K : nat} (tm-symbol -> tm-symbol -> tm-symbol -> mt-row ro-four K) -> mt-row ro-four (nat/s (nat/s (nat/s K))) =
+   [K] [F] ro-branch (nat/s (nat/s K)) ([X : tm-symbol] ro-branch (nat/s K)
+      ([A : tm-symbol] ro-branch K ([B : tm-symbol] F X A B))).
+
+%abbrev ro-lift-tail :
+   (tm-symbol -> tm-symbol -> tm-symbol -> mt-action ro-four) -> mt-row ro-four ro-three =
+   [F] ro-lift-three nat/z ([A : tm-symbol] [B : tm-symbol] [D : tm-symbol] mt-row/leaf (F A B D)).
+
+ro-start-action : tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> mt-action ro-four =
+   [X] [A] [B] [Y] mt-action/go ro-one (ro-edits X ro-left A B Y mt-motion/stay).
+
+%abbrev ro-empty-action : tm-symbol -> tm-symbol -> tm-symbol -> mt-action ro-four =
+   [A] [B] [Y] mt-action/go ro-two (ro-edits tm-symbol/blank mt-motion/stay A B tm-symbol/blank ro-left).
+
+%abbrev ro-emit-action : tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> mt-action ro-four =
+   [X] [A] [B] [Y] mt-action/go nat/z (ro-edits X ro-left A B X ro-right).
+
+ro-rewind-action : tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> mt-action ro-four =
+   [X] [A] [B] [Y] mt-action/go ro-two (ro-edits X mt-motion/stay A B Y ro-left).
+
+ro-return-action : tm-symbol -> tm-symbol -> tm-symbol -> mt-action ro-four =
+   [X] [A] [B] mt-action/go ro-three (ro-edits X mt-motion/stay A B tm-symbol/blank ro-right).
+
+ro-rewind-bottom : tm-symbol -> tm-symbol -> tm-symbol -> mt-row ro-four ro-one =
+   [X] [A] [B] mt-row/branch (mt-row/leaf (ro-return-action X A B))
+     (mt-row/leaf (ro-rewind-action X A B tm-symbol/zero))
+     (mt-row/leaf (ro-rewind-action X A B tm-symbol/one)).
+
+ro-row-start : mt-row ro-four ro-four =
+   ro-branch ro-three ([X : tm-symbol] ro-lift-tail (ro-start-action X)).
+
+ro-row-payload : mt-row ro-four ro-four =
+   mt-row/branch (ro-lift-tail ro-empty-action)
+     (ro-lift-tail (ro-emit-action tm-symbol/zero)) (ro-lift-tail (ro-emit-action tm-symbol/one)).
+
+ro-row-rewind : mt-row ro-four ro-four = ro-lift-three ro-one ro-rewind-bottom.
+
+ro-table : mt-table ro-four =
+   mt-table/row ro-row-start (mt-table/row ro-row-payload (mt-table/row ro-row-rewind mt-table/nil)).
+
+
+
+
+%% If a selected branch yields an action, the whole decision node selects the same action.
+ro-select-branch :
+   {K : nat} {F : tm-symbol -> mt-row ro-four K} {X : tm-symbol} {S : mt-symbols K}
+   mt-select (F X) S A -> mt-select (ro-branch K F) (mt-symbols/cons X S) A -> type.
+%mode ro-select-branch +Depth +Branches +Symbol +Tail +Branch -Select.
+
+-blank : ro-select-branch K F tm-symbol/blank S D (mt-select/blank D).
+
+-zero : ro-select-branch K F tm-symbol/zero S D (mt-select/zero D).
+
+-one : ro-select-branch K F tm-symbol/one S D (mt-select/one D).
+
+%worlds () (ro-select-branch _ _ _ _ _ _).
+%total {} (ro-select-branch _ _ _ _ _ _).
+
+
+%% A selection at the tail of a decision row extends through its three outer branches.
+ro-select-three :
+   {K : nat} {F : tm-symbol -> tm-symbol -> tm-symbol -> mt-row ro-four K}
+   {X : tm-symbol} {A : tm-symbol} {B : tm-symbol} {Tail : mt-symbols K}
+   mt-select (F X A B) Tail Act
+   -> mt-select (ro-lift-three K F) (mt-symbols/cons X (mt-symbols/cons A (mt-symbols/cons B Tail))) Act -> type.
+%mode ro-select-three +Depth +Branches +First +Second +Third +Tail +SelectTail -Select.
+
+- : ro-select-three K F X A B Tail D Select
+     <- ro-select-branch K (F X A) B Tail D Third
+     <- ro-select-branch (nat/s K) ([Y : tm-symbol] ro-branch K (F X Y)) A (mt-symbols/cons B Tail) Third Second
+     <- ro-select-branch (nat/s (nat/s K))
+         ([Y : tm-symbol] ro-branch (nat/s K) ([Z : tm-symbol] ro-branch K (F Y Z)))
+         X (mt-symbols/cons A (mt-symbols/cons B Tail)) Second Select.
+
+%worlds () (ro-select-three _ _ _ _ _ _ _ _).
+%total {} (ro-select-three _ _ _ _ _ _ _ _).
+
+
+%% A three-column action function determines selection at its three scanned symbols.
+ro-select-tail :
+   {F : tm-symbol -> tm-symbol -> tm-symbol -> mt-action ro-four}
+   {A : tm-symbol} {B : tm-symbol} {Y : tm-symbol}
+   mt-select (ro-lift-tail F) (mt-symbols/cons A (mt-symbols/cons B (mt-symbols/cons Y mt-symbols/nil)))
+     (F A B Y) -> type.
+%mode ro-select-tail +Actions +First +Second +Third -Select.
+
+- : ro-select-tail F A B Y L
+     <- ro-select-three nat/z ([X : tm-symbol] [U : tm-symbol] [V : tm-symbol] mt-row/leaf (F X U V))
+         A B Y mt-symbols/nil mt-select/leaf L.
+
+%worlds () (ro-select-tail _ _ _ _ _).
+%total {} (ro-select-tail _ _ _ _ _).
+
+
+%% The initial phase moves the source head left without changing the output cell.
+ro-lookup-start :
+   {X : tm-symbol} {A : tm-symbol} {B : tm-symbol} {Y : tm-symbol}
+   mt-lookup ro-table nat/z (ro-symbols X A B Y) (ro-start-action X A B Y) -> type.
+%mode ro-lookup-start +Input +Middle1 +Middle2 +Output -Lookup.
+
+- : ro-lookup-start X A B Y (mt-lookup/z D)
+     <- ro-select-tail (ro-start-action X) A B Y Tail
+     <- ro-select-branch ro-three ([S : tm-symbol] ro-lift-tail (ro-start-action S)) X (mt-symbols/cons A (mt-symbols/cons B (mt-symbols/cons Y mt-symbols/nil))) Tail D.
+
+%worlds () (ro-lookup-start _ _ _ _ _).
+%total {} (ro-lookup-start _ _ _ _ _).
+
+
+%% The payload phase reaching a blank terminates the copied word and begins rewind.
+ro-lookup-empty :
+   {A : tm-symbol} {B : tm-symbol} {Y : tm-symbol}
+   mt-lookup ro-table ro-one (ro-symbols tm-symbol/blank A B Y) (ro-empty-action A B Y) -> type.
+%mode ro-lookup-empty +Middle1 +Middle2 +Output -Lookup.
+
+- : ro-lookup-empty A B Y (mt-lookup/s (mt-lookup/z (mt-select/blank D)))
+     <- ro-select-tail ro-empty-action A B Y D.
+
+%worlds () (ro-lookup-empty _ _ _ _).
+%total {} (ro-lookup-empty _ _ _ _).
+
+
+ro-bit : tm-symbol -> type.
+
+ro-bit/zero : ro-bit tm-symbol/zero.
+ro-bit/one  : ro-bit tm-symbol/one.
+
+
+%% The payload phase writes the scanned binary bit and advances both active heads.
+ro-lookup-emit :
+   {A : tm-symbol} {B : tm-symbol} {Y : tm-symbol} ro-bit X
+   -> mt-lookup ro-table ro-one (ro-symbols X A B Y) (ro-emit-action X A B Y) -> type.
+%mode ro-lookup-emit +Middle1 +Middle2 +Output +Bit -Lookup.
+
+-zero : ro-lookup-emit A B Y ro-bit/zero (mt-lookup/s (mt-lookup/z (mt-select/zero D)))
+         <- ro-select-tail (ro-emit-action tm-symbol/zero) A B Y D.
+
+-one : ro-lookup-emit A B Y ro-bit/one (mt-lookup/s (mt-lookup/z (mt-select/one D)))
+        <- ro-select-tail (ro-emit-action tm-symbol/one) A B Y D.
+
+%worlds () (ro-lookup-emit _ _ _ _ _).
+%total {} (ro-lookup-emit _ _ _ _ _).
+
+
+%% Rewinding over a written bit preserves it and moves the output head left.
+ro-lookup-rewind :
+   {X : tm-symbol} {A : tm-symbol} {B : tm-symbol} ro-bit Y
+   -> mt-lookup ro-table ro-two (ro-symbols X A B Y) (ro-rewind-action X A B Y) -> type.
+%mode ro-lookup-rewind +Input +Middle1 +Middle2 +Bit -Lookup.
+
+-zero : ro-lookup-rewind X A B ro-bit/zero (mt-lookup/s (mt-lookup/s (mt-lookup/z D)))
+         <- ro-select-three ro-one ro-rewind-bottom X A B (mt-symbols/cons tm-symbol/zero mt-symbols/nil) (mt-select/zero mt-select/leaf) D.
+
+-one : ro-lookup-rewind X A B ro-bit/one (mt-lookup/s (mt-lookup/s (mt-lookup/z D)))
+        <- ro-select-three ro-one ro-rewind-bottom X A B (mt-symbols/cons tm-symbol/one mt-symbols/nil) (mt-select/one mt-select/leaf) D.
+
+%worlds () (ro-lookup-rewind _ _ _ _ _).
+%total {} (ro-lookup-rewind _ _ _ _ _).
+
+
+%% The blank sentinel ends rewind and moves the output head right to its first cell.
+ro-lookup-return :
+   {X : tm-symbol} {A : tm-symbol} {B : tm-symbol}
+   mt-lookup ro-table ro-two (ro-symbols X A B tm-symbol/blank) (ro-return-action X A B) -> type.
+%mode ro-lookup-return +Input +Middle1 +Middle2 -Lookup.
+
+- : ro-lookup-return X A B (mt-lookup/s (mt-lookup/s (mt-lookup/z D)))
+     <- ro-select-three ro-one ro-rewind-bottom X A B (mt-symbols/cons tm-symbol/blank mt-symbols/nil) (mt-select/blank mt-select/leaf) D.
+
+%worlds () (ro-lookup-return _ _ _ _).
+%total {} (ro-lookup-return _ _ _ _).
+
+
+ro-scanned : tm-tape -> tm-symbol -> type.
+
+ro-scanned/at : ro-scanned (tm-tape/at L X R) X.
+
+
+%% Given the lookup and the two active tape edits, construct a real four-tape move.
+ro-tick :
+   {In : tm-tape} {Mid1 : tm-tape} {Mid2 : tm-tape} {Out : tm-tape}
+   {X : tm-symbol} {A : tm-symbol} {B : tm-symbol} {Y : tm-symbol}
+   ro-scanned In X -> ro-scanned Mid1 A -> ro-scanned Mid2 B -> ro-scanned Out Y
+   -> mt-lookup ro-table Q (ro-symbols X A B Y) (mt-action/go Next (ro-edits W S A B V D))
+   -> mt-move S W In In' -> mt-move D V Out Out'
+   -> mt-tick ro-table (ro-config Q In Mid1 Mid2 Out) (mt-outcome/next (ro-config Next In' Mid1 Mid2 Out')) -> type.
+%mode ro-tick +Input +Middle1 +Middle2 +Output +InputRead +Read1 +Read2 +OutputRead
+               +InputSymbol +Middle1Symbol +Middle2Symbol +OutputSymbol +Lookup +InputMove +OutputMove -Tick.
+
+- : ro-tick _ _ _ _ _ _ _ _ ro-scanned/at ro-scanned/at ro-scanned/at ro-scanned/at Lookup From To
+     (mt-tick/at (mt-act/go (mt-edit/cons
+       (mt-edit/cons (mt-edit/cons (mt-edit/cons mt-edit/nil To) mt-move/stay) mt-move/stay) From))
+       Lookup (mt-scan/cons (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil))))).
+
+%worlds () (ro-tick _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ro-tick _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
