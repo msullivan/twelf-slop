@@ -2,7 +2,7 @@
 
 The development uses the deterministic tape models in [multitape.md](multitape.md)
 and the natural-coefficient polynomial expressions from
-[poly-reductions.md](poly-reductions.md). One tick is one application of the
+[reductions.md](poly-reductions.md). One tick is one application of the
 machine transition relation, including the final stop. The length of a
 binary input is its bit count. A stored blank and a cell under a head each
 contribute to the tape footprint.
