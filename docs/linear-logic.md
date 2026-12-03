@@ -38,6 +38,12 @@ their units. It includes exchange and omits mix and exponentials.
 - [linear-examples.elf](../logic/linear-examples.elf) checks a principal
   tensor/par cut with unit subcuts and expands a compound identity.
 
+- [linear-analytic.elf](../logic/linear-analytic.elf) proves the
+  subformula property. Every occurrence in any sequent of a cut-free
+  derivation is a subformula of an actual conclusion occurrence. Its
+  empty-sequent consistency theorem also rules out an empty conclusion
+  for the calculus with cut.
+
 Load the files in the order above.
 
 The encoding uses ordinary LF and makes the linear contexts explicit.
