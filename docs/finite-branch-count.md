@@ -29,3 +29,9 @@ that budget by ruling out its rank. Three closed queries exercise two
 identical stop actions at separate menu positions and recover each
 different original choice from its rank.
 [Original halts and bounded decision](../computability/finite-branch-tm-accept-enumeration.elf)
+
+A catalog with a certified global menu width `D` and moving
+budget `m` contains at most `D^(m+1)` accepting paths. The proof
+bounds one candidate action by `D^m`, sums over the current menu,
+and uses the checked global width certificate.
+[Exponential bound](../computability/finite-branch-tm-accept-count-bound.elf)
