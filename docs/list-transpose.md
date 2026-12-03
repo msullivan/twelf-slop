@@ -38,3 +38,6 @@ matrix shape and commute with transpose at every cell.
 
 [Exact rectangular slices](list-matrix-slice.md) certify both requested
 dimensions and the two coordinate shifts to the original matrix.
+
+[Rectangular point update](list-matrix-update.md) checks the unchanged-cell
+frame and transposes an update by exchanging its row and column indices.
