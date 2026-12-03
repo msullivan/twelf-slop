@@ -1,0 +1,39 @@
+# Stable sorting
+
+The [insertion-sort template](../templates/stable-sort.gelf) sorts a
+list of any specified element type given a comparison with two outcomes.
+For a pair of elements (x,y), it supplies either a proof of (xle y)
+or a proof that (x) is strictly greater than (y). The instance also
+supplies weak-order transitivity and a proof that (x>y) implies
+(yle x). These requirements are stated in the template header.
+(xle y) places (x) immediately before (y). The other case puts
+(y) first and inserts (x) into the tail.
+
+Twelf checks totality of `sort-build` on every input list. This relation
+returns both the result and a sorting derivation. The proof-producing
+implementation constructs a tail insertion candidate at every cell
+and discards it in the immediate placement case. It compares at every
+position of the sorted suffix, even if the insertion derivation stops
+near the front.
+
+- `sort-sorted` proves that each output element is weakly below every
+  later element.
+- `sort-permutes` proves that the input and output are related by
+  adjacent swaps, preservation of a common head, and transitive
+  composition.
+- The [stability template](../templates/sort-stability.gelf) takes a
+  decidable key membership test and a proof that two elements matching
+  one key cannot be compared as strictly descending. `sort-key-build`
+  constructs the subsequence at any key. `sort-stable` transports each
+  input subsequence proof into an output subsequence proof with exactly
+  the same list of elements, in the same order, including their payloads.
+
+The [tagged-entry instance](../instances/sorting.elf.in) orders by a
+natural-number rank and carries a separate identity. Its checked query
+sorts `[(1,1), (0,2), (1,0)]` into `[(0,2), (1,1), (1,0)]`. It
+also constructs the sortedness, permutation, and stability witnesses,
+retaining the rank-one identities in order `1, 0`.
+
+Generate the instance with Gelf and load its signature after
+`math/nat.elf`. The generation prerequisites are `templates/list.gelf`,
+`templates/stable-sort.gelf`, and `templates/sort-stability.gelf`.
