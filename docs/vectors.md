@@ -445,3 +445,12 @@ both uniqueness results to these vectors. Odd canonical domains admit
 no fixed-point-free involution. The examples check the empty domain and
 the three possible pairings on four points, with a round trip at the
 last rank.
+
+### Involutions with a prescribed number of transpositions
+
+`math/vector-involution-support.elf` counts the pairs of an involution
+matching explicitly. The support factorization removes fixed points and
+represents the remaining labels by a mask in the original domain order.
+`it-factor-build` gives the selected support of size twice the number of
+pairs and a perfect matching on it. `it-factor-invert` reconstructs the
+whole matching by restoring fixed points at the unselected labels.
