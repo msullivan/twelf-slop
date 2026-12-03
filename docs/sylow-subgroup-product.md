@@ -16,3 +16,17 @@ all ordered pairs and records the exact number of raw product
 occurrences. Deduplication yields a list whose members are exactly
 the factorizable elements. `sp-product-subgroup` builds the runtime
 multiplication and inverse tables for that list when P normalizes H.
+
+[Cardinality](../templates/sylow-product-cardinality.gelf) computes
+the actual intersection with exact membership in both directions.
+The action of P and PH on the mask for H gives the same orbit.
+Every actor in PH can be written as a P element followed by an H
+element, which fixes the mask. The stabilizer in P is the
+intersection and the stabilizer in PH is H. The two checked
+orbit–stabilizer equations yield `|PH| · |P ∩ H| = |P| · |H|`.
+
+The public judgment `sp-normalized-product` computes the product
+subgroup, exact product and intersection enumerations, and both
+multiplication witnesses at the common size. Load the generated
+[C4 instance](../instances/sylow-subgroup-product.elf.in) after
+the Sylow containment signature.
