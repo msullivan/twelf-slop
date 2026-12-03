@@ -293,3 +293,12 @@ unit of totient order.
 modulus into a full prime power. The odd cofactor is either one or
 has even totient, giving the strict-gap obstruction when there is
 a second prime group.
+
+`math/cyclic-unit-classification.elf` classifies every positive
+modulus from its prime factorization. A bounded primitive root
+exists exactly at modulus one, two, four, an odd prime power, or
+twice an odd prime power. These are also exactly the moduli where
+`λ(m)=φ(m)`. The positive cases return shape certificates and
+admit the checked root constructor. The other cases carry strict
+Carmichael gap certificates. Examples classify six as cyclic and
+certify gaps at eight, twelve, and fifteen.
