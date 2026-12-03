@@ -45,3 +45,14 @@ strictly growing and injective when its output is padded
 with the original numerical input. The padded program
 computes the same partial function as the original output
 program. [Padded maps](../computability/pr-cb-padded-map.elf)
+
+For two extensional unary recognizers, suppose primitive-recursive
+many-one reductions exist in both directions and always produce
+valid unary codes. Padding the reductions makes them suitable
+for the checked bijection construction. The resulting forward and
+inverse programs are primitive recursive, and the forward program
+preserves recognition in both directions. The extensionality
+certificates transport recognition between the original and padded
+codes, which describe the same program behavior.
+[Bijection from padded maps](../computability/pr-cb-padded-injections.elf),
+[recognition in both directions](../computability/pr-cb-padded-recognition.elf)
