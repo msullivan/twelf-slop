@@ -81,3 +81,17 @@ with zero inputs.
 
 Load `logic/sat-circuit-size.elf` and `logic/sat-circuit-decision.elf`
 after the search and circuit signatures.
+
+## Resolution certificates
+
+The [resolution signature](../logic/sat-resolution.elf) checks a second
+kind of refutation certificate. A proof tree uses an input clause or
+resolves two prior clauses. Each step identifies one positive and one
+negative occurrence of its pivot and concatenates the residual clauses.
+The pivot can occur anywhere in either parent. `sat-resolution-sound`
+proves that a model of the input formula satisfies every derivable clause.
+`sat-resolution-refute` turns an empty-clause derivation and any purported
+model into a contradiction. A checked one-step certificate refutes the
+pair of opposite unit clauses.
+
+Load the resolution signature after the verifier and example signatures.
