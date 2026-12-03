@@ -114,7 +114,8 @@ build/bst-range.elf: templates/bst-range.gelf templates/bst-range-membership.gel
     templates/list-membership.gelf
 
 build/bst-range-pruned.elf: templates/bst-range-pruned.gelf templates/bst-range-pruned-laws.gelf \
-    templates/bst-range-order.gelf templates/bst-range-pruned-equality.gelf templates/bst-range-pruned-cost.gelf
+    templates/bst-range-order.gelf templates/bst-range-pruned-equality.gelf templates/bst-range-pruned-cost.gelf \
+    templates/bst-range-pruned-fringe.gelf
 
 build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf templates/tree-traversal.gelf templates/tree-traversal-laws.gelf
 

@@ -342,6 +342,16 @@ the reported list length is at most the visited node count, which is at
 most the structural tree size. Both inequalities use the visit count
 recorded by the actual pruning derivation.
 
+The [height bound](../templates/bst-range-pruned-fringe.gelf)
+`bst-pruned-range-height-bound` gives at most `k + 2h` visited nodes
+for an ordered tree of height `h` reporting `k` bindings. It accounts
+separately for emitted bindings, nodes below the range, and nodes
+at or above the upper endpoint. Each of the two excluded counts is
+at most the height. This is a bound on visits to nonempty nodes.
+The cost of concatenating output lists is outside that count.
+
 The example checks that the report for `[3,5)` on the three-key tree
-visits exactly two nodes and agrees with indexed selection. Build
+visits exactly two nodes and agrees with indexed selection. For
+`[1,4)` it checks one visit in each excluded fringe and one emitted
+binding. Build
 `build/bst-range-pruned.elf` and load it after `build/bst-range.elf`.
