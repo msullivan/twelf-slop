@@ -89,21 +89,19 @@ to a reachable target. Add a chosen reaching offset to translate
 into the fiber, and subtract it to recover a stabilizer offset.
 The inverse calculation preserves the original offset exactly.
 
-`math/necklace-fiber-lists.elf` enumerates offsets in a specified
-action fiber, and `math/necklace-fiber-cardinality.elf` checks that every
-nonempty fiber has the size of the base point's stabilizer.
-`math/necklace-orbit-enumeration.elf` deduplicates the list of images
-to obtain the whole orbit. `math/necklace-orbit-stabilizer.elf` then
-proves that the orbit and stabilizer sizes multiply to the length
-for every valid point at every positive length.
-`math/necklace-action-matrix.elf` uses explicit offset and point lists
-to count the stabilizer fiber in each fixed-incidence column.
+The shared orbit template enumerates each action fiber, checks that
+nonempty fibers have the stabilizer's cardinality, and deduplicates the
+images to obtain the entire orbit. Orbit–stabilizer multiplies the two
+cardinalities to obtain the cycle length. The template also cuts the
+point enumeration into disjoint full orbits and verifies that the
+remaining list stays closed under rotations.
+[Shared orbit and stabilizer proofs](../templates/cyclic-action-orbits.gelf)
 
-`math/necklace-orbit-classes.elf` proves that every reached point is
-in the corresponding orbit class and that stabilizer counts agree
-throughout a class. `math/necklace-orbit-partition.elf` cuts all
-point codes into disjoint full orbits, keeping the remaining list
-closed under rotations.
+The fixed-incidence template counts each stabilizer as a matrix column
+and proves that every orbit contributes one cycle length to the column
+sum.
+[Shared incidence count](../templates/cyclic-action-burnside.gelf)
+
 `math/necklace-burnside.elf` counts the same fixed incidences by rows
 and by columns. Each orbit contributes one group order to the column
 total by orbit–stabilizer, while the row total is the sum of the
@@ -139,7 +137,17 @@ For a duplicate-free alphabet of size `q`, `an-fixed-rank-build` and
 The rank is the tuple of letters assigned to the residue classes modulo
 the gcd. A position has the letter at its class's representative in
 the initial block. A checked example ranks a ternary coloring of length
-four fixed at offset two among nine possibilities. The numeric boundary
-checks give zero fixed colorings for an empty alphabet and one for a
-singleton alphabet at positive length.
+four fixed at offset two among nine possibilities. At positive length, an empty alphabet gives zero fixed colorings and a
+singleton alphabet gives one.
 [Exact fixed-coloring ranks](../math/necklace-alphabet-fixed.elf)
+
+
+`alphabet-necklace-burnside` uses the same orbit partition and incidence
+count for all runtime alphabet sizes. It returns the actual row and
+column incidence certificates, a partition into full rotation orbits, and
+the exact identity
+`number of orbits × n = Σ[0 ≤ r < n] q^gcd(n,r)`.
+The ternary length-two example gives six orbits from row counts three
+and nine. The empty and singleton alphabets give zero and one orbit,
+respectively, at length two.
+[Arbitrary-alphabet Burnside theorem and examples](../math/necklace-alphabet-burnside.elf)
