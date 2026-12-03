@@ -68,3 +68,14 @@ translations identify cut-free tree proofs with proofs on exactly
 their flattened, ordered antecedents. The disjunction-left rule
 uses a single ordered span for both replacements and realizes them
 back at a shared tree occurrence.
+
+[Ordered splits](../logic/lambek-additives-search-splits.elf),
+[left candidates](../logic/lambek-additives-search-left.elf),
+[sequent candidates](../logic/lambek-additives-search-rules.elf), and
+[weight](../logic/lambek-additives-search-weight.elf) load next, in
+that order. Every cut-free proof exposes a backward candidate,
+and its exact premises occur in the candidate enumeration.
+Each premise strictly decreases the total number of binary
+connectives and unit occurrences across the sequent. The additive
+rules can share antecedents across two premises, so the decrease
+is checked separately for each premise.
