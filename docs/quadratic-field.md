@@ -36,10 +36,8 @@ generator `(0,1)` squares to `(D,0)`. A query constructs the
 extension with `P=3` and `D=2` and computes the inverse of the
 generator as twice the generator.
 
-The nonsquare construction applies to odd prime moduli. In
-characteristic two, both elements of the prime field are squares,
-so a degree-two extension uses a different polynomial, such as
-`T²+T+1`. The proofs here cover `T²-D` over odd prime fields.
+The nonsquare construction applies to odd prime moduli. For the
+prime two, the separate construction below uses `T²+T+1`.
 
 Load `math/residue-expressions.elf` after
 `math/binomial-eval-sound.elf` and `math/prime-residue.elf`. After
@@ -61,3 +59,24 @@ other. Thus the field constructed for an odd prime `P` has exactly
 `P²` elements. A query ranks `(2,1)` at modulus three as seven and
 then recovers the original pair. Load this signature after
 `math/quadratic-field.elf` and `math/prime-euler-injective.elf`.
+
+
+## The characteristic-two extension
+
+[The four-element field](../math/field-four.elf) has the four
+constructors `0`, `1`, `T`, and `1+T`. Its tables use
+coordinatewise addition and the reduction rule `T²=1+T`.
+Twelf checks totality and uniqueness of both operations,
+commutativity, associativity, distributivity, the identities,
+additive inverses, and multiplicative inverses for the three
+nonzero elements. It also checks `T²+T+1=0`. Here each element
+is its own additive inverse, and the two elements `T` and
+`1+T` are multiplicative inverses of each other.
+
+[The embedding of the prime field](../math/field-four-embedding.elf)
+maps the two canonical residues modulo two to the two constants.
+It is total on those residues, injective, and preserves their
+checked residue addition and multiplication. Load
+`math/field-four.elf` after `math/wilson-pairing.elf`, and
+`math/field-four-embedding.elf` after that file and
+`math/prime-residue.elf`.
