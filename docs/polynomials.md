@@ -271,3 +271,10 @@ stops at the first unit power and keeps apartness certificates for each
 smaller positive power. It also proves that the resulting order divides
 every killing exponent. A positive remainder after ordinary natural-number
 division would give a smaller positive unit power.
+
+`templates/field-order-coprime.gelf` proves that taking a power of a
+product agrees with multiplying the two powers. It also proves that
+elements with coprime orders `m` and `n` have product of exact order
+`mn`. The proof uses Bézout certificates to show that every killing
+exponent of the product is divisible by each of `m` and `n`, then by
+their product.
