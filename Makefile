@@ -19,6 +19,7 @@ GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf bu
 GELF_SIGNATURES += build/bst-order-statistics.elf
 
 .PHONY: all check test-gelf smlnj
+GELF_SIGNATURES += build/vector-gather.elf build/vector-permutations.elf
 GELF_SIGNATURES += build/vector-enumeration.elf build/group-runtime-algebra.elf \
     build/runtime-group-center-count.elf build/runtime-group-cyclic-count.elf build/runtime-group-cyclic-algebra.elf
 all: build/gelf
@@ -113,6 +114,8 @@ build/tree-folds.elf: templates/tree-fold.gelf templates/tree-fold-mirror.gelf t
 build/collections.elf: templates/vec.gelf templates/tree.gelf
 
 build/vector-slices.elf: templates/vec-slice.gelf templates/vec-pointwise.gelf
+build/vector-gather.elf: templates/vec-gather.gelf
+build/vector-permutations.elf: templates/vec-permute.gelf
 
 build/vector-enumeration.elf: templates/pair.gelf templates/list.gelf templates/list-structural.gelf \
     templates/list-map.gelf templates/vec-enumerate.gelf templates/vec-enumerate-list.gelf
