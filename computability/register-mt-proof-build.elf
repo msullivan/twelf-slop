@@ -1,0 +1,405 @@
+%% Proof-producing interfaces for the native stack compiler
+%% Twelf development contributors
+
+%% Compile a structured command while retaining the table derivation.
+rpf-structured :
+   {Code : rl-code N} {Entry : rl-label} {Exit : rl-label} {Table : rl-table N}
+   rl-table-build Code Entry Exit Table -> type.
+%mode rpf-structured +Code +Entry +Exit -Table -Proof.
+
+-nop : rpf-structured rl-code/nop Entry Exit
+        (rl-table/row (rl-instruction/jump Exit) rl-table/empty rl-table/empty) rl-table-build/nop.
+
+-atom : rpf-structured (rl-code/atom Edits) Entry Exit
+         (rl-table/row (rl-instruction/edit Edits Exit) rl-table/empty rl-table/empty) rl-table-build/atom.
+
+-seq : rpf-structured (rl-code/seq P Q) Entry Exit
+        (rl-table/row (rl-instruction/jump (rl-label/left Entry)) L R) (rl-table-build/seq Right Left)
+        <- rpf-structured P (rl-label/left Entry) (rl-label/right Entry) L Left
+        <- rpf-structured Q (rl-label/right Entry) Exit R Right.
+
+-while : rpf-structured (rl-code/while H P) Entry Exit
+          (rl-table/row (rl-instruction/test H Exit (rl-label/left Entry)) L rl-table/empty)
+          (rl-table-build/while Body)
+          <- rpf-structured P (rl-label/left Entry) Entry L Body.
+
+%worlds () (rpf-structured _ _ _ _ _).
+%total D (rpf-structured D _ _ _ _).
+
+
+%% Obtain both child maps together with the address-map case witness.
+rpf-child : {M : rg-map} {L : rg-map} {R : rg-map} rg-child M L R -> type.
+%mode rpf-child +Map -Left -Right -Proof.
+
+-empty : rpf-child rg-map/empty rg-map/empty rg-map/empty rg-child/empty.
+
+-row : rpf-child (rg-map/row Q L R) L R rg-child/row.
+
+%worlds () (rpf-child _ _ _ _).
+%total {} (rpf-child _ _ _ _).
+
+
+%% Retain the path witness to a label in the numbered address map.
+rpf-region : {M : rg-map} {Q : rl-label} {R : rg-map} rg-region M Q R -> type.
+%mode rpf-region +Map +Label -Region -Proof.
+
+-root : rpf-region M rl-label/root M rg-region/root.
+
+-left : rpf-region M (rl-label/left Q) L (rg-region/left Child Parent)
+         <- rpf-region M Q R Parent
+         <- rpf-child R L _ Child.
+
+-right : rpf-region M (rl-label/right Q) R (rg-region/right Child Parent)
+          <- rpf-region M Q P Parent
+          <- rpf-child P _ R Child.
+
+%worlds () (rpf-region _ _ _ _).
+%total D (rpf-region _ D _ _).
+
+
+%% A region determines its native state and the corresponding witness.
+rpf-entry : {M : rg-map} {Q : nat} rg-entry M Q -> type.
+%mode rpf-entry +Region -State -Proof.
+
+-empty : rpf-entry rg-map/empty rg-stop rg-entry/empty.
+
+-row : rpf-entry (rg-map/row Q L R) Q rg-entry/row.
+
+%worlds () (rpf-entry _ _ _).
+%total {} (rpf-entry _ _ _).
+
+
+%% Compute the native address of a structured label and retain its proof.
+rpf-name : {M : rg-map} {Q : rl-label} {E : nat} rg-name M Q E -> type.
+%mode rpf-name +Map +Label -Entry -Proof.
+
+- : rpf-name M Q E (rg-name/at Entry Region)
+     <- rpf-region M Q R Region
+     <- rpf-entry R E Entry.
+
+%worlds () (rpf-name _ _ _ _).
+%total {} (rpf-name _ _ _ _).
+
+
+%% Build the native policy vector that leaves each tape unchanged.
+rpf-holds : {N : nat} {P : rg-policies N} rg-holds N P -> type.
+%mode rpf-holds +Arity -Policies -Proof.
+
+-nil : rpf-holds nat/z rg-policies/nil rg-holds/nil.
+
+-cons : rpf-holds (nat/s N) (rg-policies/cons rg-hold P) (rg-holds/cons D)
+         <- rpf-holds N P D.
+
+%worlds () (rpf-holds _ _ _).
+%total N (rpf-holds N _ _).
+
+
+%% Build a policy that moves the tested tape and preserves all other tapes.
+rpf-slide : {N : nat} {H : rl-head N} {P : rg-policies N} rg-slide N H P -> type.
+%mode rpf-slide +Arity +Head -Policies -Proof.
+
+-here : rpf-slide (nat/s N) rl-head/here (rg-policies/cons (rg-preserve rg-left) P) (rg-slide/here Hold)
+         <- rpf-holds N P Hold.
+
+-next : rpf-slide (nat/s N) (rl-head/next H) (rg-policies/cons rg-hold P) (rg-slide/next D)
+         <- rpf-slide N H P D.
+
+%worlds () (rpf-slide _ _ _ _).
+%total N (rpf-slide N _ _ _).
+
+
+%% A requested pop symbol determines the checked removal policy.
+rpf-remove : {X : tm-symbol} {P : rg-policy} rg-remove X P -> type.
+%mode rpf-remove +Symbol -Policy -Proof.
+
+-blank : rpf-remove tm-symbol/blank
+          (rg-policy/at (rg-option/write tm-symbol/blank rg-left) rg-option/deny rg-option/deny) rg-remove/blank.
+
+-zero : rpf-remove tm-symbol/zero
+         (rg-policy/at rg-option/deny (rg-option/write tm-symbol/blank rg-left) rg-option/deny) rg-remove/zero.
+
+-one : rpf-remove tm-symbol/one rg-remove-mark rg-remove/one.
+
+%worlds () (rpf-remove _ _ _).
+%total {} (rpf-remove _ _ _).
+
+
+%% A stack edit determines its three native phase policies.
+rpf-edit-code : {Edit : rl-edit} {A : rg-policy} {B : rg-policy} {C : rg-policy} rg-edit-code Edit A B C -> type.
+%mode rpf-edit-code +Edit -First -Second -Third -Proof.
+
+-keep : rpf-edit-code rl-edit/keep rg-hold rg-hold rg-hold rg-edit-code/keep.
+
+-push : rpf-edit-code (rl-edit/push X) (rg-preserve rg-right) (rg-write X rg-right)
+         (rg-write tm-symbol/one rg-stay) rg-edit-code/push.
+
+-pop : rpf-edit-code (rl-edit/pop X) rg-remove-mark P rg-hold (rg-edit-code/pop Remove)
+        <- rpf-remove X P Remove.
+
+%worlds () (rpf-edit-code _ _ _ _ _).
+%total {} (rpf-edit-code _ _ _ _ _).
+
+
+%% Assemble the three policy vectors from the selected stack edits.
+rpf-edits-code :
+   {Edit : rl-edits N} {A : rg-policies N} {B : rg-policies N} {C : rg-policies N}
+   rg-edits-code Edit A B C -> type.
+%mode rpf-edits-code +Edits -First -Second -Third -Proof.
+
+-nil : rpf-edits-code rl-edits/nil rg-policies/nil rg-policies/nil rg-policies/nil rg-edits-code/nil.
+
+-cons : rpf-edits-code (rl-edits/cons H T) (rg-policies/cons A As) (rg-policies/cons B Bs) (rg-policies/cons C Cs)
+         (rg-edits-code/cons Rest Head)
+         <- rpf-edit-code H A B C Head
+         <- rpf-edits-code T As Bs Cs Rest.
+
+%worlds () (rpf-edits-code _ _ _ _ _).
+%total D (rpf-edits-code D _ _ _ _).
+
+
+%% Build the three native commands for one stack table instruction.
+rpf-block :
+   {N : nat} {M : rg-map} {I : rl-instruction N} {Q : nat}
+   {A : rg-command N} {B : rg-command N} {C : rg-command N} rg-block N M I Q A B C -> type.
+%mode rpf-block +Arity +Map +Instruction +Entry -First -Second -Third -Proof.
+
+-stop : rpf-block N M rl-instruction/stop Q rg-command/stop rg-command/stop rg-command/stop rg-block/stop.
+
+-jump : rpf-block N M (rl-instruction/jump Target) Q
+         (rg-command/edit Hold T) rg-command/stop rg-command/stop (rg-block/jump H Name)
+         <- rpf-name M Target T Name
+         <- rpf-holds N Hold H.
+
+-edit : rpf-block N M (rl-instruction/edit Edits Target) Q
+         (rg-command/edit P1 (nat/s Q)) (rg-command/edit P2 (nat/s (nat/s Q))) (rg-command/edit P3 T)
+         (rg-block/edit Name Policies)
+         <- rpf-edits-code Edits P1 P2 P3 Policies
+         <- rpf-name M Target T Name.
+
+-test : rpf-block N M (rl-instruction/test H No Yes) Q
+         (rg-command/edit Slide (nat/s Q)) (rg-command/test H QN QY) rg-command/stop
+         (rg-block/test Y N' SlideCode)
+         <- rpf-slide N H Slide SlideCode
+         <- rpf-name M No QN N'
+         <- rpf-name M Yes QY Y.
+
+%worlds () (rpf-block _ _ _ _ _ _ _ _).
+%total {} (rpf-block _ _ _ _ _ _ _ _).
+
+
+%% Compute preserving edits from the exact tuple of scanned symbols.
+rpf-keep : {S : mt-symbols N} {E : mt-edits N} rg-keep S E -> type.
+%mode rpf-keep +Symbols -Edits -Proof.
+
+-nil : rpf-keep mt-symbols/nil mt-edits/nil rg-keep/nil.
+
+-cons : rpf-keep (mt-symbols/cons X S) (mt-edits/cons X rg-stay E) (rg-keep/cons D)
+         <- rpf-keep S E D.
+
+%worlds () (rpf-keep _ _ _).
+%total D (rpf-keep D _ _).
+
+
+%% Select a policy branch and retain the matching symbol witness.
+rpf-case : {P : rg-policy} {X : tm-symbol} {A : rg-option} rg-case P X A -> type.
+%mode rpf-case +Policy +Symbol -Option -Proof.
+
+-blank : rpf-case (rg-policy/at B Z O) tm-symbol/blank B rg-case/blank.
+
+-zero : rpf-case (rg-policy/at B Z O) tm-symbol/zero Z rg-case/zero.
+
+-one : rpf-case (rg-policy/at B Z O) tm-symbol/one O rg-case/one.
+
+%worlds () (rpf-case _ _ _ _).
+%total {} (rpf-case _ _ _ _).
+
+
+%% Apply one effect and propagate a denied edit.
+rpf-effect-cons :
+   {Option : rg-option} {Tail : rg-effect N} {Out : rg-effect (nat/s N)}
+   rg-effect-cons Option Tail Out -> type.
+%mode rpf-effect-cons +Cell +Tail -Effect -Proof.
+
+-deny : rpf-effect-cons rg-option/deny Tail rg-effect/deny rg-effect-cons/deny.
+
+-tail : rpf-effect-cons (rg-option/write X D) rg-effect/deny rg-effect/deny rg-effect-cons/tail.
+
+-allow : rpf-effect-cons (rg-option/write X D)
+          (rg-effect/allow E) (rg-effect/allow (mt-edits/cons X D E)) rg-effect-cons/allow.
+
+%worlds () (rpf-effect-cons _ _ _ _).
+%total {} (rpf-effect-cons _ _ _ _).
+
+
+%% The scanned symbols determine the effect allowed by a whole policy vector.
+rpf-effects : {P : rg-policies N} {S : mt-symbols N} {E : rg-effect N} rg-effects P S E -> type.
+%mode rpf-effects +Policies +Symbols -Effect -Proof.
+
+-nil : rpf-effects rg-policies/nil mt-symbols/nil (rg-effect/allow mt-edits/nil) rg-effects/nil.
+
+-cons : rpf-effects (rg-policies/cons P Ps) (mt-symbols/cons X S) Out (rg-effects/cons Allow Rest Case)
+         <- rpf-case P X A Case
+         <- rpf-effects Ps S E Rest
+         <- rpf-effect-cons A E Out Allow.
+
+%worlds () (rpf-effects _ _ _ _).
+%total D (rpf-effects D _ _ _).
+
+
+%% A denied edit enters the sink. An allowed edit goes to its requested state.
+rpf-effect-action :
+   {E : rg-effect N} {S : mt-symbols N} {Q : nat} {A : mt-action N}
+   rg-effect-action E S Q A -> type.
+%mode rpf-effect-action +Effect +Symbols +Target -Action -Proof.
+
+-deny : rpf-effect-action rg-effect/deny S Q (mt-action/go rg-sink Edits) (rg-effect-action/deny D)
+         <- rpf-keep S Edits D.
+
+-allow : rpf-effect-action (rg-effect/allow Edits) S Q (mt-action/go Q Edits) rg-effect-action/allow.
+
+%worlds () (rpf-effect-action _ _ _ _ _).
+%total {} (rpf-effect-action _ _ _ _ _).
+
+
+%% A Boolean test result selects its native continuation.
+rpf-choose : {B : rl-bit} {No : nat} {Yes : nat} {Q : nat} rg-choose B No Yes Q -> type.
+%mode rpf-choose +Bit +No +Yes -Target -Proof.
+
+-no : rpf-choose rl-bit/no No Yes No rg-choose/no.
+
+-yes : rpf-choose rl-bit/yes No Yes Yes rg-choose/yes.
+
+%worlds () (rpf-choose _ _ _ _ _).
+%total {} (rpf-choose _ _ _ _ _).
+
+
+%% Retain the classification rule for the exact scanned symbol.
+rpf-symbol-test :
+   {X : tm-symbol} {B : rl-bit} {D : rl-tape-symbol-one X B} rg-symbol-test X D -> type.
+%mode rpf-symbol-test +Symbol -Bit -Classification -Proof.
+
+-blank : rpf-symbol-test tm-symbol/blank rl-bit/no rl-tape-symbol-one/blank rg-symbol-test/blank.
+
+-zero : rpf-symbol-test tm-symbol/zero rl-bit/no rl-tape-symbol-one/zero rg-symbol-test/zero.
+
+-one : rpf-symbol-test tm-symbol/one rl-bit/yes rl-tape-symbol-one/one rg-symbol-test/one.
+
+%worlds () (rpf-symbol-test _ _ _ _).
+%total {} (rpf-symbol-test _ _ _ _).
+
+
+%% Compute a tested symbol and the edits for the selected head.
+rpf-test-edits :
+   {H : rl-head N} {S : mt-symbols N} {B : rl-bit} {E : mt-edits N}
+   rg-test-edits H S B E -> type.
+%mode rpf-test-edits +Head +Symbols -Bit -Edits -Proof.
+
+-here : rpf-test-edits rl-head/here (mt-symbols/cons X S) Bit
+         (mt-edits/cons X rg-right Edits) (rg-test-edits/here Keep Test)
+         <- rpf-symbol-test X Bit Class Test
+         <- rpf-keep S Edits Keep.
+
+-next : rpf-test-edits (rl-head/next H) (mt-symbols/cons X S) Bit
+         (mt-edits/cons X rg-stay Edits) (rg-test-edits/next D)
+         <- rpf-test-edits H S Bit Edits D.
+
+%worlds () (rpf-test-edits _ _ _ _ _).
+%total H (rpf-test-edits H _ _ _ _).
+
+
+%% Compute the action at one complete scan vector with its row-leaf proof.
+rpf-leaf : {C : rg-command N} {S : mt-symbols N} {A : mt-action N} rg-leaf C S A -> type.
+%mode rpf-leaf +Command +Symbols -Action -Proof.
+
+-stop : rpf-leaf rg-command/stop S mt-action/stop rg-leaf/stop.
+
+-sink : rpf-leaf rg-command/sink S (mt-action/go rg-sink E) (rg-leaf/sink D)
+         <- rpf-keep S E D.
+
+-edit : rpf-leaf (rg-command/edit P Q) S Out (rg-leaf/edit Action Effects)
+         <- rpf-effects P S E Effects
+         <- rpf-effect-action E S Q Out Action.
+
+-test : rpf-leaf (rg-command/test H No Yes) S (mt-action/go Q E) (rg-leaf/test Choose Test)
+         <- rpf-test-edits H S Bit E Test
+         <- rpf-choose Bit No Yes Q Choose.
+
+%worlds () (rpf-leaf _ _ _ _).
+%total {} (rpf-leaf _ _ _ _).
+
+
+%% Build a complete row and retain its exact compiler derivation.
+rpf-row :
+   {K : nat} {Prefix : mt-symbols K -> mt-symbols N} {C : rg-command N}
+   {Row : mt-row N K} rg-row-build K Prefix C Row -> type.
+%mode rpf-row +Remaining +Prefix +Command -Row -Proof.
+
+-leaf : rpf-row nat/z Prefix C (mt-row/leaf A) (rg-row-build/leaf Leaf)
+         <- rpf-leaf C (Prefix mt-symbols/nil) A Leaf.
+
+-branch : rpf-row (nat/s K) Prefix C (mt-row/branch B Z O) (rg-row-build/branch DO DZ DB)
+           <- rpf-row K ([S] Prefix (mt-symbols/cons tm-symbol/blank S)) C B DB
+           <- rpf-row K ([S] Prefix (mt-symbols/cons tm-symbol/zero S)) C Z DZ
+           <- rpf-row K ([S] Prefix (mt-symbols/cons tm-symbol/one S)) C O DO.
+
+%worlds () (rpf-row _ _ _ _ _).
+%total K (rpf-row K _ _ _ _).
+
+
+%% Assemble all explicit source rows and retain the native table proof.
+rpf-emit :
+   {N : nat} {Source : rl-table N} {Map : rg-map}
+   {Layout : rg-layout Source First End Local} {Tail : mt-table N} {Table : mt-table N}
+   rg-emit N Source Map Layout Tail Table -> type.
+%mode rpf-emit +Arity +Source +Map +Layout +Tail -Table -Proof.
+
+-empty : rpf-emit N rl-table/empty Map rg-layout/empty Tail Tail rg-emit/empty.
+
+-row : rpf-emit N (rl-table/row I L R) Map
+        (rg-layout/row Right Left : rg-layout (rl-table/row I L R) Q _ _)
+        Tail (mt-table/row A (mt-table/row B (mt-table/row C LL)))
+        (rg-emit/row EmitL EmitR RC RB RA Block)
+        <- rpf-block N Map I Q ACode BCode CCode Block
+        <- rpf-row N ([S] S) ACode A RA
+        <- rpf-row N ([S] S) BCode B RB
+        <- rpf-row N ([S] S) CCode C RC
+        <- rpf-emit N R Map Right Tail RR EmitR
+        <- rpf-emit N L Map Left RR LL EmitL.
+
+%worlds () (rpf-emit _ _ _ _ _ _ _).
+%total D (rpf-emit _ _ _ D _ _ _).
+
+
+%% Number the stack rows and retain the proof of their layout computation.
+rpf-layout :
+   {Source : rl-table N} {First : nat} {Last : nat} {Map : rg-map}
+   {Layout : rg-layout Source First Last Map} rg-layout-build Source First Layout -> type.
+%mode rpf-layout +Source +First -Last -Map -Layout -Proof.
+
+-empty : rpf-layout rl-table/empty Q Q rg-map/empty rg-layout/empty rg-layout-build/empty.
+
+-row : rpf-layout (rl-table/row I L R) Q End (rg-map/row Q ML MR) (rg-layout/row Right Left)
+        (rg-layout-build/row BuiltR BuiltL)
+        <- rpf-layout L (rg-next-block Q) Mid ML Left BuiltL
+        <- rpf-layout R Mid End MR Right BuiltR.
+
+%worlds () (rpf-layout _ _ _ _ _ _).
+%total D (rpf-layout D _ _ _ _ _).
+
+
+%% Compile any finite stack table and retain the derivation for the
+%% resulting fixed native table and state map.
+rpf-compile :
+   {N : nat} {Source : rl-table N} {Map : rg-map} {Native : mt-table N}
+   rg-compile N Source Map Native -> type.
+%mode rpf-compile +Arity +Source -Map -Native -Proof.
+
+- : rpf-compile N Source Map (mt-table/row Sink (mt-table/row Stop Body))
+     (rg-compile/at StopProof SinkProof Emit LayoutProof)
+     <- rpf-layout Source rg-first End Map Layout LayoutProof
+     <- rpf-emit N Source Map Layout mt-table/nil Body Emit
+     <- rpf-row N ([S] S) rg-command/sink Sink SinkProof
+     <- rpf-row N ([S] S) rg-command/stop Stop StopProof.
+
+%worlds () (rpf-compile _ _ _ _ _).
+%total {} (rpf-compile _ _ _ _ _).
