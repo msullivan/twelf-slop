@@ -49,3 +49,39 @@ The examples check equal and opposite repeated literals, a signed
 two-variable system with an exact solution, two individually
 consistent rows whose combination is inconsistent, and both
 possible target bits for empty parity at arity zero.
+
+## The full affine solution space
+
+For a consistent reduced system, the fixed final coordinate contributes
+no parameter. `xor-free-rank` counts precisely the skipped variable
+columns. `xor-model-space-dimension` proves that this free dimension
+plus the echelon pivot count equals the original width.
+
+`xor-model-space-build` retains the reduction and the free-column
+classification. `xor-model-from-parameters` assigns one supplied bit to
+each free variable and reconstructs the pivot values. Conversely,
+`xor-model-to-parameters` reads the free coordinates of any satisfying
+assignment. The checked assignment and parameter round trips recover
+identical values, so the correspondence is a bijection.
+
+`xor-model-count` constructs a finite binary enumeration tree with one
+leaf per (d)-bit vector. Every leaf stores a satisfying assignment.
+Every satisfying assignment is located by its projected free bits, and
+distinct leaf addresses yield distinct assignments. The certificate
+counts exactly (2^d) leaves by doubling at every level. The inconsistent
+branch returns a refutation. Constructing the full tree is exponential
+in (d), and the parameterization can be used independently of the
+enumeration.
+
+After the preceding XOR signatures and `math/euclid.elf`, load these
+from `logic/` in order:
+
+1. `sat-xor-parameters.elf`
+2. `sat-xor-solution-space.elf`
+3. `sat-xor-model-space.elf`
+4. `sat-xor-enumerate.elf`
+5. `sat-xor-parameter-examples.elf`
+
+The final signature checks one free variable with the exact models
+`00` and `11`, two free variables and four models, zero free variables
+and one model, and an inconsistent system.
