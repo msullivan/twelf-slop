@@ -570,3 +570,12 @@ exactly once, and closing at its start. Any ordering of the lower
 labels gives a certified concrete index permutation with that cycle.
 The checked traversal also yields a disjoint cycle decomposition
 with exactly one component.
+
+`math/vector-one-cycle-uniqueness.elf` proves that the canonical
+anchor determines the traversal of a given permutation and that the
+exhaustive traversal determines the permutation.
+`math/vector-one-cycle-rank.elf` identifies permutations consisting of
+one cycle on `n+1` labels with the factorial rank interval for ordering
+the other `n` labels. Ranking and unranking are checked, along with
+uniqueness in both directions. The examples check the singleton and the
+two possible cycles on three labels, with a round trip at rank zero.
