@@ -148,24 +148,38 @@ struct
 
   fun render source =
     let
-      fun expand (lineNo, line) =
-        case fields line of
-            "%gelf" :: path :: args =>
+      fun collect lineNo tokens remaining previous =
+        case rev tokens of
+            "\\" :: current =>
+              (case remaining of
+                   [] => fail (at source lineNo) "unfinished invocation continuation"
+                 | (_, next) :: rest =>
+                     if null (fields next) then
+                       fail (at source lineNo) "expected invocation arguments after backslash"
+                     else collect lineNo (fields next) rest (current @ previous))
+          | current => (rev (current @ previous), remaining)
+
+      fun expand lineNo tokens =
+        case tokens of
+            path :: args =>
               (case rev args of
                    "." :: bindings =>
                      if OS.Path.ext path = SOME "gelf" then
                        instantiate source lineNo path (rev bindings)
                      else fail (at source lineNo) "expected a .gelf template"
                  | _ => fail (at source lineNo) "expected a final standalone dot")
-          | ["%gelf"] => fail (at source lineNo) "missing template path"
-          | _ => [line]
+          | [] => fail (at source lineNo) "missing template path"
+
       fun renderLines [] _ chunks = String.concatWith "\n" (List.concat (rev chunks))
-        | renderLines ((entry as (_, line)) :: rest) depth chunks =
-            let
-              val chunk = if depth = 0 then expand entry else [line]
-            in
-              renderLines rest (commentDepth line depth) (chunk :: chunks)
-            end
+        | renderLines ((lineNo, line) :: rest) depth chunks =
+            case (depth, fields line) of
+                (0, "%gelf" :: args) =>
+                  let
+                    val (tokens, remaining) = collect lineNo args rest []
+                  in
+                    renderLines remaining depth (expand lineNo tokens :: chunks)
+                  end
+              | _ => renderLines rest (commentDepth line depth) ([line] :: chunks)
     in
       renderLines (numbered (read source)) 0 []
     end

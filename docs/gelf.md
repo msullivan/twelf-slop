@@ -22,16 +22,17 @@ example, `%% param element-map : src -> dst -> type` declares a relation
 parameter, and `%% requires element-map : %mode +X -Y; %worlds (); %total on X`
 records the contract used by proofs in the template.
 
-A host file can interleave ordinary LF declarations with one-line
+A host file can interleave ordinary LF declarations with template
 invocations. The path is relative to that host file.
 
 ```text
 %gelf ../templates/list.gelf el=nat .
 ```
 
-The final dot is a separate token. Paths contain no whitespace, and arguments
-are named. Values are lowercase LF identifiers with digits, hyphens, slashes,
-and primes supported after the first character. Placeholders work inside
+The final dot is a separate token. Put a standalone backslash at the end
+of each line that continues onto the next. Paths contain no whitespace,
+and arguments are named. Values are lowercase LF identifiers with digits,
+hyphens, slashes, and primes supported after the first character. Placeholders work inside
 identifiers, in LF terms, and in comments. Host invocations inside delimited
 comments are kept as text. Expansion is one level deep. Include any template
 used by a build target among its Make prerequisites.
