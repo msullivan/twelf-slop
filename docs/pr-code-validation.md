@@ -79,3 +79,13 @@ admissible ambient arity.
 [Inference](../computability/pr-code-arity-infer.elf),
 [soundness](../computability/pr-code-arity-sound.elf),
 [completeness](../computability/pr-code-arity-complete.elf)
+
+The inferred class is unique for each numeric code. The
+tuple class and structural width are also unique, including
+when the tuple has no valid ambient arity. An existence
+decision returns a valid program at the least admissible
+arity or shows there is no admissible arity. Closed
+queries exercise projection at index two, minimization with
+a successor body, and recursion with a successor step.
+[Class and width uniqueness](../computability/pr-code-arity-unique.elf),
+[Least arity and examples](../computability/pr-code-arity-minimum.elf)
