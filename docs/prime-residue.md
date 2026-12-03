@@ -52,6 +52,35 @@ the coefficient vanishes. [Prime-degree coefficients](../math/prime-binomial.elf
 uses that identity and Euclid's lemma to prove that `P` divides
 `C(P,K)` whenever `P` is prime and `0 < K < P`.
 The alternate factor from Euclid's lemma would force the positive
-weight itself to be a multiple of `P), contrary to its bound.
+weight itself to be a multiple of `P`, contrary to its bound.
 A query checks the coefficient of weight three for degree five.
 Load these two files after the field development and `math/binomial.elf`.
+
+## Frobenius and Fermat's little theorem
+
+[The natural evaluator](../math/binomial-eval.elf) computes the value
+of expressions in the symbolic binomial signature.
+[Its soundness theorem](../math/binomial-eval-sound.elf) proves that
+both sides of any checked semiring equation have equal natural
+values. This includes both the Horner representation and the sum
+of monomials used in the binomial expansion.
+
+[The Frobenius congruence](../math/prime-frobenius.elf) uses the
+binomial expansion, the two endpoint coefficients equal to one,
+and the divisibility of the middle coefficients to prove
+`(A+B)^P ≡ A^P+B^P (mod P)` for any naturals `A` and `B` and
+every primality witness for `P`.
+
+[Fermat's little theorem](../math/fermat-little.elf) applies Frobenius
+to `A+1` and proves `A^P ≡ A (mod P)` by induction on the natural
+input `A`. For inputs coprime to `P`, modular cancellation gives
+`A^(P-1) ≡ 1 (mod P)`. This applies in particular to all nonzero
+canonical residues. A separate theorem shows that modular powering
+at exponent `P` actually returns the canonical representative of
+the base. A query checks Fermat's congruence for two modulo three.
+
+Load the evaluator and its soundness theorem after
+`math/binomial-semiring.elf`, `math/crt-modular.elf`, and
+`math/binomial-pointed.elf`. Load `math/prime-frobenius.elf` after
+those files and `math/prime-binomial.elf`, then load
+`math/fermat-little.elf`.
