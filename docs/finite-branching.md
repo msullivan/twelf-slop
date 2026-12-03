@@ -1,0 +1,21 @@
+# Finite-branching Turing machines
+
+A row stores a finite menu of possible native actions for each
+scanned symbol. An empty menu has no step. A missing table row has
+one stop option, as in the deterministic finite-table convention.
+
+A selector skips one menu entry per one bit and selects the current
+entry with zero. It then leaves the remainder of the certificate for
+the next step. A successful replay consumes the final selector when
+it stops. A literal replay and the corresponding finite-branching
+halt share the exact endpoint and number of moving transitions.
+[finite-branch-tm-certificates.elf](../computability/finite-branch-tm-certificates.elf)
+
+Every table has a computed bound on its local menu widths. With
+maximum certified width `D`, a halt after `m` moves has a selector
+word of at most `D(m+1)` bits. If the original moving time is
+bounded by `P(n)`, the resulting certificate length is bounded
+by the fixed polynomial `D(P(n)+1)`. A bounded replay also carries
+the original moving-time bound and recovers the same accepting
+computation.
+[finite-branch-tm-certificate-bound.elf](../computability/finite-branch-tm-certificate-bound.elf)
