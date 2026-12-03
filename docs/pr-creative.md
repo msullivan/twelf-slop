@@ -205,3 +205,11 @@ selects a program code after the race and interprets just that
 code. Termination returns an exact evaluation of the original
 program or of the extension. The extension branch also yields
 the recognizer evaluation that selected it.
+
+[Self-referential switching](../computability/pr-rice-shapiro-switch.elf)
+uses the checked numeric recursion theorem to run the race
+against the switch program's own code. If this code is accepted
+and the original graph is included in the extension, every
+extension evaluation is an evaluation of the switch program
+with the same result. In that case the reverse transfer follows
+from the two possible body branches.
