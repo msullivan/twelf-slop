@@ -24,3 +24,31 @@ Load the following files after `math/nat.elf`.
   right-hand side, the rule builds a solving substitution
   into the smaller context. Every other solution to that
   equation factors through the substitution by restriction.
+- `pl/unification-solver.elf` defines success and failure traces
+  and checks totality of the worklist solver. Elimination
+  strictly decreases the number of available metavariables.
+  Other recursive actions strictly decrease a budget that
+  counts the remaining equations and their arrow decompositions.
+- `pl/unification-correct.elf` proves soundness and most
+  generality. `fu-success-sound` constructs a solution to the
+  original equations from a success trace. `fu-success-factor`
+  takes any other solution into any finite context and gives a
+  substitution from the residual context whose composition with
+  the solver's result equals that solution.
+- `pl/unification-failure.elf` proves definitive failure.
+  `fu-failure-refutes` turns any failure trace and purported
+  solution into an inhabitant of the empty contradiction type.
+  Constructor clashes cannot occur under a substitution. A
+  proper occurrence survives substitution as a proper subterm,
+  which would have a strictly smaller constructor count than
+  itself. This file uses the addition witness in `math/euclid.elf`.
+- `pl/unification-examples.elf` checks a successful arrow
+  decomposition and a concrete factorization through its most
+  general solution. A second query checks rejection of a cycle
+  exposed by elimination rather than appearing in the first
+  equation.
+
+The entry point is `fu-solve`, which produces a trace of one
+of the two outcomes for every closed finite worklist. These
+results concern first-order finite type terms. Generalization
+and inference for polymorphic let bindings are separate.

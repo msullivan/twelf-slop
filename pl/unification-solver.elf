@@ -1,0 +1,310 @@
+%% Terminating worklist unification with successful and failed traces
+%% Twelf development contributors
+
+%%%%% Observable solver outcomes
+
+fu-success : fu-equations N -> fu-map N M -> type.
+
+fu-success/nil       : fu-success fu-equations/nil P
+                          <- fu-identity P.
+
+fu-success/same      : fu-success (fu-equations/cons (fu-term/var X) (fu-term/var X) C) P
+                          <- fu-success C P.
+
+fu-success/bools     : fu-success (fu-equations/cons fu-term/bool fu-term/bool C) P
+                          <- fu-success C P.
+
+fu-success/decompose : fu-success (fu-equations/cons (fu-term/arr A B) (fu-term/arr D E) C) P
+                          <- fu-success (fu-equations/cons A D (fu-equations/cons B E C)) P.
+
+fu-success/swap      : fu-success (fu-equations/cons A B C) P
+                          <- fu-success (fu-equations/cons B A C) P.
+
+fu-success/eliminate : fu-success (fu-equations/cons (fu-term/var X) T C) P
+                          <- fu-compose Q S P
+                          <- fu-success C' Q
+                          <- fu-rewrite S C C'
+                          <- fu-drop X T T'
+                          <- fu-insert X T' I S
+                          <- fu-identity I.
+
+
+fu-failure : fu-equations N -> type.
+
+fu-failure/bool-arrow : fu-failure (fu-equations/cons fu-term/bool (fu-term/arr A B) C).
+
+fu-failure/arrow-bool : fu-failure (fu-equations/cons (fu-term/arr A B) fu-term/bool C).
+
+fu-failure/left       : fu-failure (fu-equations/cons (fu-term/var X) (fu-term/arr A B) C)
+                           <- fu-occurs X A.
+
+fu-failure/right      : fu-failure (fu-equations/cons (fu-term/var X) (fu-term/arr A B) C)
+                           <- fu-occurs X B.
+
+fu-failure/same       : fu-failure (fu-equations/cons (fu-term/var X) (fu-term/var X) C)
+                           <- fu-failure C.
+
+fu-failure/bools      : fu-failure (fu-equations/cons fu-term/bool fu-term/bool C)
+                           <- fu-failure C.
+
+fu-failure/decompose  : fu-failure (fu-equations/cons (fu-term/arr A B) (fu-term/arr D E) C)
+                           <- fu-failure (fu-equations/cons A D (fu-equations/cons B E C)).
+
+fu-failure/swap       : fu-failure (fu-equations/cons A B C)
+                           <- fu-failure (fu-equations/cons B A C).
+
+fu-failure/eliminate  : fu-failure (fu-equations/cons (fu-term/var X) T C)
+                           <- fu-failure C'
+                           <- fu-rewrite S C C'
+                           <- fu-drop X T T'
+                           <- fu-insert X T' I S
+                           <- fu-identity I.
+
+
+fu-result : fu-equations N -> type.
+
+fu-result/success : fu-success C P -> fu-result C.
+fu-result/failure : fu-failure C -> fu-result C.
+
+
+%%%%% Worklist cost in the absence of eliminations
+
+%{ A pair of arrows costs one decomposition plus the budgets of
+   its two child equations. Every other head equation costs one.
+   Budget derivations count with an accumulator, so the two new
+   equations reuse the original pair's child derivations. }%
+
+fu-pair-budget : fu-term N -> fu-term N -> nat -> nat -> type.
+
+fu-pair-budget/left-var   : fu-pair-budget (fu-term/var X) T F (nat/s F).
+
+fu-pair-budget/bool-var   : fu-pair-budget fu-term/bool (fu-term/var X) F (nat/s F).
+
+fu-pair-budget/arrow-var  : fu-pair-budget (fu-term/arr A B) (fu-term/var X) F (nat/s F).
+
+fu-pair-budget/bools      : fu-pair-budget fu-term/bool fu-term/bool F (nat/s F).
+
+fu-pair-budget/bool-arrow : fu-pair-budget fu-term/bool (fu-term/arr A B) F (nat/s F).
+
+fu-pair-budget/arrow-bool : fu-pair-budget (fu-term/arr A B) fu-term/bool F (nat/s F).
+
+fu-pair-budget/arrows     : fu-pair-budget (fu-term/arr A B) (fu-term/arr D E) F (nat/s G)
+                              <- fu-pair-budget A D H G
+                              <- fu-pair-budget B E F H.
+
+
+%% For any head equation and tail budget, construct the total fuel
+%% for examining the head and any arrow descendants it introduces.
+fu-pair-budget-build : {a : fu-term N} {b : fu-term N} {f : nat} {g : nat}
+                         fu-pair-budget a b f g -> type.
+%mode fu-pair-budget-build +Left +Right +Tail -Fuel -Budget.
+
+-left-var : fu-pair-budget-build (fu-term/var X) T F (nat/s F) fu-pair-budget/left-var.
+
+-bool-var : fu-pair-budget-build fu-term/bool (fu-term/var X) F (nat/s F) fu-pair-budget/bool-var.
+
+-arrow-var : fu-pair-budget-build (fu-term/arr A B) (fu-term/var X) F (nat/s F) fu-pair-budget/arrow-var.
+
+-bools : fu-pair-budget-build fu-term/bool fu-term/bool F (nat/s F) fu-pair-budget/bools.
+
+-bool-arrow : fu-pair-budget-build fu-term/bool (fu-term/arr A B) F (nat/s F) fu-pair-budget/bool-arrow.
+
+-arrow-bool : fu-pair-budget-build (fu-term/arr A B) fu-term/bool F (nat/s F) fu-pair-budget/arrow-bool.
+
+-arrows : fu-pair-budget-build (fu-term/arr A B) (fu-term/arr D E) F (nat/s G)
+            (fu-pair-budget/arrows Right Left)
+           <- fu-pair-budget-build B E F H Right
+           <- fu-pair-budget-build A D H G Left.
+
+%worlds () (fu-pair-budget-build _ _ _ _ _).
+%total A (fu-pair-budget-build A _ _ _ _).
+
+
+fu-work-budget : fu-equations N -> nat -> type.
+
+fu-work-budget/nil  : fu-work-budget fu-equations/nil nat/z.
+
+fu-work-budget/cons : fu-work-budget (fu-equations/cons A B Rest) G
+                        <- fu-pair-budget A B F G
+                        <- fu-work-budget Rest F.
+
+
+%% Every finite equation worklist has a budget for non-elimination steps.
+fu-work-budget-build : {c : fu-equations N} {f : nat} fu-work-budget c f -> type.
+%mode fu-work-budget-build +Work -Fuel -Budget.
+
+-nil : fu-work-budget-build fu-equations/nil nat/z fu-work-budget/nil.
+
+-cons : fu-work-budget-build (fu-equations/cons A B C) G (fu-work-budget/cons Tail Head)
+         <- fu-work-budget-build C F Tail
+         <- fu-pair-budget-build A B F G Head.
+
+%worlds () (fu-work-budget-build _ _ _).
+%total C (fu-work-budget-build C _ _).
+
+
+%%%%% Lifting an outcome through a solver action
+
+%% A solver outcome for the tail gives the same outcome after adding
+%% a reflexive variable equation at the front.
+fu-result-same : {x : fu-var N} fu-result C
+                    -> fu-result (fu-equations/cons (fu-term/var x) (fu-term/var x) C) -> type.
+%mode fu-result-same +Variable +Tail -Result.
+
+-success : fu-result-same X (fu-result/success D) (fu-result/success (fu-success/same D)).
+
+-failure : fu-result-same X (fu-result/failure D) (fu-result/failure (fu-failure/same D)).
+
+%worlds () (fu-result-same _ _ _).
+%total {} (fu-result-same _ _ _).
+
+
+%% A solver outcome for the tail extends across the equation Bool = Bool.
+fu-result-bools : fu-result C -> fu-result (fu-equations/cons fu-term/bool fu-term/bool C) -> type.
+%mode fu-result-bools +Tail -Result.
+
+-success : fu-result-bools (fu-result/success D) (fu-result/success (fu-success/bools D)).
+
+-failure : fu-result-bools (fu-result/failure D) (fu-result/failure (fu-failure/bools D)).
+
+%worlds () (fu-result-bools _ _).
+%total {} (fu-result-bools _ _).
+
+
+%% A solver outcome for the domain and codomain equations gives the
+%% same outcome for their original arrow equation.
+fu-result-decompose : fu-result (fu-equations/cons A D (fu-equations/cons B E C))
+                         -> fu-result (fu-equations/cons (fu-term/arr A B) (fu-term/arr D E) C) -> type.
+%mode fu-result-decompose +Children -Result.
+
+-success : fu-result-decompose (fu-result/success D) (fu-result/success (fu-success/decompose D)).
+
+-failure : fu-result-decompose (fu-result/failure D) (fu-result/failure (fu-failure/decompose D)).
+
+%worlds () (fu-result-decompose _ _).
+%total {} (fu-result-decompose _ _).
+
+
+%% Swapping the sides of the first equation preserves the solver outcome.
+fu-result-swap : fu-result (fu-equations/cons B A C) -> fu-result (fu-equations/cons A B C) -> type.
+%mode fu-result-swap +Swapped -Original.
+
+-success : fu-result-swap (fu-result/success D) (fu-result/success (fu-success/swap D)).
+
+-failure : fu-result-swap (fu-result/failure D) (fu-result/failure (fu-failure/swap D)).
+
+%worlds () (fu-result-swap _ _).
+%total {} (fu-result-swap _ _).
+
+
+%% After eliminating a variable and solving the rewritten tail, build
+%% the original outcome by composition on success or propagation on failure.
+fu-result-eliminate : fu-identity I -> fu-insert X T' I S -> fu-drop X T T'
+                         -> fu-rewrite S C C' -> fu-result C'
+                         -> fu-result (fu-equations/cons (fu-term/var X) T C) -> type.
+%mode fu-result-eliminate +Identity +Insertion +Drop +Rewrite +Reduced -Result.
+
+-success : fu-result-eliminate I (Ins : fu-insert X T' P S) D W (fu-result/success (R : fu-success C' Q))
+             (fu-result/success (fu-success/eliminate I Ins D W R Comp))
+            <- fu-compose-build Q S _ Comp.
+
+-failure : fu-result-eliminate I Ins D W (fu-result/failure R)
+             (fu-result/failure (fu-failure/eliminate I Ins D W R)).
+
+%worlds () (fu-result-eliminate _ _ _ _ _ _).
+%total {} (fu-result-eliminate _ _ _ _ _ _).
+
+
+%%%%% The lexicographically terminating worklist solver
+
+%% Given the finite variable context and a work budget, construct a
+%% success or failure trace for the whole equation list.
+fu-solve-budget : {n : nat} {f : nat} {c : fu-equations n}
+                     fu-work-budget c f -> fu-result c -> type.
+%mode fu-solve-budget +Context +Fuel +Work +Budget -Result.
+
+fu-context-tail : nat -> nat -> type.
+
+fu-context-tail/pop : fu-context-tail (nat/s N) N.
+
+
+%% Given the occurs-check outcome for a variable equation and a budget
+%% for the tail, construct a success or failure trace for the full list.
+fu-solve-variable : {whole : nat} {n : nat} fu-context-tail whole n
+                       -> {f : nat} {x : fu-var (nat/s n)} {t : fu-term (nat/s n)}
+                       {c : fu-equations (nat/s n)} fu-work-budget c f -> fu-drop-choice x t
+                       -> fu-result (fu-equations/cons (fu-term/var x) t c) -> type.
+%mode fu-solve-variable +WholeContext +SmallerContext +ContextSize +TailFuel +Variable +Term +Rest +Budget +Occurs -Result.
+
+-nil : fu-solve-budget N nat/z fu-equations/nil fu-work-budget/nil (fu-result/success (fu-success/nil I))
+        <- fu-identity-build N _ I.
+
+-bools : fu-solve-budget N (nat/s F) (fu-equations/cons fu-term/bool fu-term/bool C)
+           (fu-work-budget/cons Tail fu-pair-budget/bools) Result
+          <- fu-solve-budget N F C Tail Sub
+          <- fu-result-bools Sub Result.
+
+-bool-arrow : fu-solve-budget N (nat/s F) (fu-equations/cons fu-term/bool (fu-term/arr A B) C)
+                (fu-work-budget/cons Tail fu-pair-budget/bool-arrow)
+                (fu-result/failure fu-failure/bool-arrow).
+
+-arrow-bool : fu-solve-budget N (nat/s F) (fu-equations/cons (fu-term/arr A B) fu-term/bool C)
+                (fu-work-budget/cons Tail fu-pair-budget/arrow-bool)
+                (fu-result/failure fu-failure/arrow-bool).
+
+-arrows : fu-solve-budget N (nat/s F)
+            (fu-equations/cons (fu-term/arr A B) (fu-term/arr D E) C)
+            (fu-work-budget/cons Tail (fu-pair-budget/arrows Right Left)) Result
+           <- fu-solve-budget N F (fu-equations/cons A D (fu-equations/cons B E C))
+                (fu-work-budget/cons (fu-work-budget/cons Tail Right) Left) Sub
+           <- fu-result-decompose Sub Result.
+
+-left-var : fu-solve-budget (nat/s N) (nat/s F) (fu-equations/cons (fu-term/var X) T C)
+              (fu-work-budget/cons Tail fu-pair-budget/left-var) Result
+             <- fu-drop-find X T Choice
+             <- fu-solve-variable (nat/s N) N fu-context-tail/pop F X T C Tail Choice Result.
+
+-bool-var : fu-solve-budget (nat/s N) (nat/s F) (fu-equations/cons fu-term/bool (fu-term/var X) C)
+              (fu-work-budget/cons Tail fu-pair-budget/bool-var) Result
+             <- fu-solve-variable (nat/s N) N fu-context-tail/pop F X fu-term/bool C Tail (fu-drop-choice/absent fu-drop/bool) Sub
+             <- fu-result-swap Sub Result.
+
+-arrow-var : fu-solve-budget (nat/s N) (nat/s F) (fu-equations/cons (fu-term/arr A B) (fu-term/var X) C)
+               (fu-work-budget/cons Tail fu-pair-budget/arrow-var) Result
+              <- fu-drop-find X (fu-term/arr A B) Choice
+              <- fu-solve-variable (nat/s N) N fu-context-tail/pop F X (fu-term/arr A B) C Tail Choice Sub
+              <- fu-result-swap Sub Result.
+
+-same : fu-solve-variable (nat/s N) N fu-context-tail/pop F X (fu-term/var X) C Tail (fu-drop-choice/present fu-occurs/self) Result
+         <- fu-solve-budget (nat/s N) F C Tail Sub
+         <- fu-result-same X Sub Result.
+
+-cycle-left : fu-solve-variable (nat/s N) N fu-context-tail/pop F X (fu-term/arr A B) C Tail
+                (fu-drop-choice/present (fu-occurs/left D)) (fu-result/failure (fu-failure/left D)).
+
+-cycle-right : fu-solve-variable (nat/s N) N fu-context-tail/pop F X (fu-term/arr A B) C Tail
+                 (fu-drop-choice/present (fu-occurs/right D)) (fu-result/failure (fu-failure/right D)).
+
+-eliminate : fu-solve-variable (nat/s N) N fu-context-tail/pop F X T C Tail (fu-drop-choice/absent (D : fu-drop X T T')) Result
+              <- fu-identity-build N Id I
+              <- fu-insert-build X T' Id S Ins
+              <- fu-rewrite-build S C C' W
+              <- fu-work-budget-build C' F' Budget
+              <- fu-solve-budget N F' C' Budget Sub
+              <- fu-result-eliminate I Ins D W Sub Result.
+
+%worlds () (fu-solve-budget _ _ _ _ _) (fu-solve-variable _ _ _ _ _ _ _ _ _ _).
+%total {(N M) (F G)} (fu-solve-budget N F _ _ _) (fu-solve-variable M _ _ G _ _ _ _ _ _).
+
+
+%% Every finite worklist over a given context receives a checked
+%% unification success or failure trace.
+fu-solve : {n : nat} {c : fu-equations n} fu-result c -> type.
+%mode fu-solve +Context +Work -Result.
+
+-at : fu-solve N C Result
+       <- fu-work-budget-build C F Budget
+       <- fu-solve-budget N F C Budget Result.
+
+%worlds () (fu-solve _ _ _).
+%total {} (fu-solve _ _ _).
