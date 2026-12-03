@@ -16,6 +16,8 @@ GELF_SIGNATURES += build/group-runtime-quotient.elf build/group-central-order-p.
 
 GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf build/list-fusion.elf build/vector-slices.elf build/list-windows.elf build/bst-avl-rotation-budget.elf build/list-segment.elf build/list-run-length.elf
 
+GELF_SIGNATURES += build/bst-order-statistics.elf
+
 .PHONY: all check test-gelf smlnj
 GELF_SIGNATURES += build/vector-enumeration.elf build/group-runtime-algebra.elf \
     build/runtime-group-center-count.elf build/runtime-group-cyclic-count.elf build/runtime-group-cyclic-algebra.elf
@@ -99,6 +101,10 @@ build/bst-avl-update-cost.elf: templates/bst-avl-update-cost.gelf templates/bst-
 
 build/bst-avl-rotation-budget.elf: templates/bst-avl-local-budget.gelf templates/bst-avl-delete-rotation-bound.gelf \
     templates/bst-avl-insert-rotation-bound.gelf
+
+build/bst-order-statistics.elf: templates/bst-order-statistics.gelf templates/bst-order-statistic-laws.gelf \
+    templates/bst-rank-count.gelf templates/list-split-laws.gelf templates/list-lookup-laws.gelf \
+    templates/list-reverse-laws.gelf templates/tree-traversal-laws.gelf
 
 build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf templates/tree-traversal.gelf templates/tree-traversal-laws.gelf
 

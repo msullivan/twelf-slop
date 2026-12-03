@@ -235,3 +235,35 @@ height-preserving single-rotation deletion.
 
 Build `build/bst-avl-rotation-budget.elf` and load it after
 `build/bst-avl-update-cost.elf`.
+
+## Order statistics
+
+[Selection and rank](../templates/bst-order-statistics.gelf) take an exact
+tree-size derivation. Its child counts let selection descend to the left
+subtree, return the root, or subtract the size of the left subtree and
+the root position before descending right. Indices start at zero.
+`bst-select-build` is total on in-range indices. `bst-select-query`
+also accepts an arbitrary natural index and returns a proof of
+out-of-range when that index is at least the size.
+
+The [selection laws](../templates/bst-order-statistic-laws.gelf) prove
+that selection and indexed lookup in an inorder traversal agree in
+both directions and determine the same complete key-value pair.
+Selecting and then ranking the selected key in an ordered tree gives
+the original index. Ranking a present key and then selecting gives its
+original binding. Rank also returns the same option as ordinary key
+lookup.
+
+[The rank count](../templates/bst-rank-count.gelf) independently counts
+all nodes whose keys are strictly below the queried key. On ordered
+trees the count equals the path-based rank, including the insertion
+rank of an absent key. The rank is unique and never exceeds the node
+count. A present binding's rank is strictly within range by the
+selection laws.
+
+The checks use an AVL tree with keys 0, 2, and 4. They verify root and
+right-subtree selection, an absent key in a gap, an absent key above
+the maximum, and rejection of an index equal to the tree size.
+Build `build/bst-order-statistics.elf` from the corresponding instance
+and load it after `build/bst-avl-complexity.elf`. The instance also
+reuses the ordinary deletion template's interval weakening lemma.
