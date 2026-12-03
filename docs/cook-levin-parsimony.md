@@ -71,3 +71,15 @@ Its execution witness retains the exact tableau used in that
 run. The emitted-word count theorem uses that retained tableau,
 so its model count is the bounded source occurrence count.
 [Exact count for the native emitted word](../computability/finite-branch-tm-parsimonious-native.elf)
+
+## Unique-extension 3-CNF
+
+At each long-clause split, two binary guards force the fresh bit
+to be the negation of the disjunction of the first two literals.
+The guarded chain preserves satisfiability, determines every
+fresh bit from the original assignment, and recovers the original
+assignment as the exact variable suffix. For an input of S packed
+bits, the guarded normalizer emits at most (16S+1)(2S+2) packed
+bits and every output clause has width at most three.
+[Unique assignment extension](../logic/sat-three-unique-formula.elf)
+[Packed normalization and quadratic size](../logic/sat-three-unique-packed.elf)
