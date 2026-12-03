@@ -4,7 +4,7 @@ TWELF_SERVER ?= $(shell command -v twelf-server 2>/dev/null || printf "%s/.local
 GELF_SIGNATURES := build/lists.elf build/list-structural.elf build/list-combination.elf build/collections.elf build/algebra.elf \
     build/rational-field.elf build/polynomials.elf build/polynomials-rational.elf build/sorting.elf build/merge-sort.elf \
     build/finite-lagrange.elf build/necklace-polya.elf
-GELF_SIGNATURES += build/list-laws.elf build/vector-combination.elf build/galois.elf build/natural-lists.elf
+GELF_SIGNATURES += build/list-laws.elf build/vector-combination.elf build/galois.elf build/natural-lists.elf build/tree-structural.elf
 
 .PHONY: all check test-gelf smlnj
 all: build/gelf
@@ -34,6 +34,8 @@ build/list-structural.elf: templates/list-structural.gelf templates/list-append-
 build/list-combination.elf: templates/pair.gelf templates/list.gelf templates/list-structural.gelf templates/list-zip.gelf templates/list-subsequence.gelf templates/list-map.gelf templates/list-map-length.gelf templates/list-map-compose.gelf
 
 build/vector-combination.elf: templates/vec.gelf templates/vec-map.gelf templates/vec-map-identity.gelf templates/vec-map-compose.gelf templates/vec-zip.gelf
+
+build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf
 
 build/collections.elf: templates/vec.gelf templates/tree.gelf
 
@@ -74,4 +76,4 @@ build/necklace-polya.elf: templates/finite-coset.gelf templates/action-incidence
 build/galois.elf: templates/galois-connection.gelf
 
 build/natural-lists.elf: templates/list.gelf templates/list-structural.gelf \
-    templates/list-membership.gelf templates/list-membership-decision.gelf
+    templates/list-membership.gelf templates/list-membership-decision.gelf templates/list-permutation.gelf
