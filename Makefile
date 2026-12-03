@@ -16,7 +16,7 @@ GELF_SIGNATURES += build/group-runtime-quotient.elf build/group-central-order-p.
 
 GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf build/list-fusion.elf build/vector-slices.elf build/list-windows.elf build/bst-avl-rotation-budget.elf build/list-segment.elf build/list-run-length.elf build/list-group-by.elf build/list-intercalate.elf build/list-chunks.elf build/list-transpose.elf build/list-matrix-append.elf build/list-matrix-delete.elf build/list-matrix-zip.elf build/list-matrix-slice.elf build/list-matrix-update.elf build/list-matrix-product.elf build/list-matrix-dot-distribution.elf build/list-matrix-add.elf build/list-matrix-product-transpose.elf build/list-matrix-block.elf build/list-matrix-kronecker.elf build/list-matrix-kronecker-mixed.elf build/list-matrix-power.elf build/list-matrix-trace.elf build/list-matrix-diagonal.elf
 
-GELF_SIGNATURES += build/bst-order-statistics.elf build/bst-interval.elf build/bst-range.elf build/bst-range-pruned.elf build/bst-avl-cached.elf build/bst-avl-cache-range.elf build/bst-split.elf build/bst-avl-join.elf build/bst-avl-split.elf build/bst-avl-union.elf build/bst-avl-setops.elf build/bst-avl-algebra.elf build/bst-avl-spine-cost.elf build/bst-avl-cache-join-split.elf build/bst-avl-ordinal-split.elf build/bst-avl-ordinal-slice.elf build/bst-avl-splice.elf build/bst-avl-reverse.elf
+GELF_SIGNATURES += build/bst-order-statistics.elf build/bst-interval.elf build/bst-range.elf build/bst-range-pruned.elf build/bst-avl-cached.elf build/bst-avl-cache-range.elf build/bst-split.elf build/bst-avl-join.elf build/bst-avl-split.elf build/bst-avl-union.elf build/bst-avl-setops.elf build/bst-avl-algebra.elf build/bst-avl-spine-cost.elf build/bst-avl-cache-join-split.elf build/bst-avl-ordinal-split.elf build/bst-avl-ordinal-slice.elf build/bst-avl-splice.elf build/bst-avl-reverse.elf build/bst-avl-rotate.elf
 
 .PHONY: all check test-gelf smlnj
 GELF_SIGNATURES += build/vector-gather.elf build/vector-permutations.elf
@@ -169,6 +169,8 @@ build/bst-avl-ordinal-slice.elf: templates/bst-avl-ordinal-slice.gelf templates/
 build/bst-avl-splice.elf: templates/bst-avl-cache-concat.gelf templates/bst-avl-splice.gelf
 
 build/bst-avl-reverse.elf: templates/bst-avl-cache-reverse.gelf
+
+build/bst-avl-rotate.elf: templates/bst-avl-cache-rotate.gelf templates/bst-avl-cache-rotate-laws.gelf
 
 build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf templates/tree-traversal.gelf templates/tree-traversal-laws.gelf
 

@@ -729,3 +729,20 @@ operation and can reverse the key order of a map.
 The asymmetric example checks the reversed values, selection at
 index zero, and the cache round trip. Load `build/bst-avl-reverse.elf`
 after `build/bst-avl-ordinal-split.elf`.
+
+## Cached sequence rotation
+
+[Cached rotation](../templates/bst-avl-cache-rotate.gelf) splits at
+an ordinal from zero through the input size, then concatenates the
+suffix before the prefix. The result is AVL-balanced, preserves
+the exact size, and has the corresponding rotated inorder list.
+
+The [rotation laws](../templates/bst-avl-cache-rotate-laws.gelf)
+show that two cached rotations with complementary cuts recover the
+original inorder sequence. The list composition lemmas give the
+sum of the two cuts before wrapping and the sum minus the source
+length after wrapping. Both composition lemmas construct the
+rotations from an explicit decomposition into three blocks.
+Examples check a cached round trip and both composition formulas.
+Load `build/bst-avl-rotate.elf` after `build/bst-avl-splice.elf`
+and `build/bst-avl-ordinal-slice.elf`.
