@@ -32,3 +32,6 @@ exchanges horizontal and vertical joins and tracks cell origins.
 
 [Indexed row and column deletion](list-matrix-delete.md) checks that
 transpose swaps the deleted axis while preserving the deletion index.
+
+[Rectangular matrix map and zip](list-matrix-map-zip.md) preserve the
+matrix shape and commute with transpose at every cell.
