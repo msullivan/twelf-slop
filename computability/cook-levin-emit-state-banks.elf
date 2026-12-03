@@ -1,6 +1,17 @@
 %% Runtime geometry registers used by a fixed control case
 %% Twelf development contributors
 
+ce-state-copy-certificate : nat -> rl-run P S T -> type.
+ce-state-copy-certificate/by :
+   uc-cost V Steps Ticks -> rg-structured-cost Run Steps Ticks -> ce-state-copy-certificate V Run.
+
+ce-head-counter-certificate : nat -> nat -> nat -> rl-run P S T -> type.
+ce-head-counter-certificate/by :
+   ce-state-copy-certificate Offset CopyOffset -> ce-state-copy-certificate Width Copy1
+ -> ce-state-copy-certificate Width Copy2 -> ce-state-copy-certificate Cells CopyCount
+ -> ce-head-counter-certificate Width Offset Cells
+      (rl-run/seq (rl-run/seq (rl-run/seq CopyCount Copy2) Copy1) CopyOffset).
+
 %abbrev ce-fourteen = nat/s ce-thirteen.
 %abbrev ce-controller-store =
   [o : tm-stack] [i : tm-stack] [s : tm-stack] [t : tm-stack]
@@ -146,6 +157,61 @@ ce-prelude-copy-reg : rl-ones V ce-blank-bank Result -> rl-reg V tm-stack/nil Re
 %% Initialize the head marker to the end of the old row and the scan
 %% countdown to the full cell count. The runtime marker value is the
 %% lower row offset plus two strides.
+ce-state-head-counters-certified :
+   {O : tm-stack} {I : tm-stack} {S : tm-stack} {W : tm-stack} {G : tm-stack}
+   {H : tm-stack} {R : tm-stack} {Z : tm-stack}
+   rl-reg Width JB J -> rl-reg Offset DB D -> rl-reg Cells CB C
+ -> {N : tm-stack} {P : tm-stack} {OldRow : nat} {End : nat}
+    nat-add Width Offset OldRow -> nat-add Width OldRow End
+ -> rl-reg Cells tm-stack/nil N -> rl-reg End tm-stack/nil P
+ -> {Run : rl-run ce-state-head-counters
+     (ce-controller-store O I S tm-stack/nil W G ce-blank-bank ce-blank-bank H J D R C Z)
+     (ce-controller-store O I S tm-stack/nil W G P N H J D R C Z)}
+    ce-head-counter-certificate Width Offset Cells Run -> type.
+%mode ce-state-head-counters-certified +O +I +S +W +G +H +R +Z +Width +Offset +Cells
+                                  -CountBank -MarkerBank -OldRow -End -OldSum -EndSum -Count -Marker -Run -Meter.
+
+- : ce-state-head-counters-certified O I S W G H R Z
+     (Stride : rl-reg Width JB J) (OffsetReg : rl-reg Offset DB D) (CellsReg : rl-reg Cells CB C)
+     N P A End ASum EndSum Count Marker
+     (rl-run/seq (rl-run/seq (rl-run/seq CopyCount CopyStride2) CopyStride1) CopyOffset)
+     (ce-head-counter-certificate/by
+       (ce-state-copy-certificate/by CO EO) (ce-state-copy-certificate/by C1 E1)
+       (ce-state-copy-certificate/by C2 E2) (ce-state-copy-certificate/by CC EC))
+     <- uc-copy-costed
+          (ce-prelude-offset-marker-layout : uc-layout uc-one uc-one uc-one
+            ([s] [d] [t] ce-controller-store O I S t W G d ce-blank-bank H J s R C Z)
+            ce-prelude-offset-marker-edits)
+          ce-prelude-offset-marker-test ce-prelude-scratch-test ce-blank-bank OffsetReg
+          P0 OffsetBits CopyOffset _ _ EO CO
+     <- ce-prelude-copy-reg OffsetBits P0Reg
+     <- uc-copy-costed
+          (ce-prelude-stride-marker-layout : uc-layout uc-one uc-one uc-one
+            ([s] [d] [t] ce-controller-store O I S t W G d ce-blank-bank H s D R C Z)
+            ce-prelude-stride-marker-edits)
+          ce-prelude-stride-marker-test ce-prelude-scratch-test P0 Stride
+          P1 StrideBits1 CopyStride1 _ _ E1 C1
+     <- uc-ones-counter StrideBits1 P0Reg A ASum P1Reg
+     <- uc-copy-costed
+          (ce-prelude-stride-marker-layout : uc-layout uc-one uc-one uc-one
+            ([s] [d] [t] ce-controller-store O I S t W G d ce-blank-bank H s D R C Z)
+            ce-prelude-stride-marker-edits)
+          ce-prelude-stride-marker-test ce-prelude-scratch-test P1 Stride
+          P StrideBits2 CopyStride2 _ _ E2 C2
+     <- uc-ones-counter StrideBits2 P1Reg End EndSum Marker
+     <- uc-copy-costed
+          (ce-prelude-cells-count-layout : uc-layout uc-one uc-one uc-one
+            ([s] [d] [t] ce-controller-store O I S t W G P d H J D R s Z)
+            ce-prelude-cells-count-edits)
+          ce-prelude-cells-count-test ce-prelude-scratch-test ce-blank-bank CellsReg
+          N CountBits CopyCount _ _ EC CC
+     <- ce-prelude-copy-reg CountBits Count.
+
+%worlds () (ce-state-head-counters-certified _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-state-head-counters-certified _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Initialize both live head counters while preserving the contents of other banks.
 ce-state-head-counters-run :
    {O : tm-stack} {I : tm-stack} {S : tm-stack} {W : tm-stack} {G : tm-stack}
    {H : tm-stack} {R : tm-stack} {Z : tm-stack}
@@ -159,38 +225,9 @@ ce-state-head-counters-run :
 %mode ce-state-head-counters-run +O +I +S +W +G +H +R +Z +Width +Offset +Cells
                                   -CountBank -MarkerBank -OldRow -End -OldSum -EndSum -Count -Marker -Run.
 
-- : ce-state-head-counters-run O I S W G H R Z
-     (Stride : rl-reg Width JB J) (OffsetReg : rl-reg Offset DB D) (CellsReg : rl-reg Cells CB C)
-     N P A End ASum EndSum Count Marker
-     (rl-run/seq (rl-run/seq (rl-run/seq CopyCount CopyStride2) CopyStride1) CopyOffset)
-     <- uc-copy-costed
-          (ce-prelude-offset-marker-layout : uc-layout uc-one uc-one uc-one
-            ([s] [d] [t] ce-controller-store O I S t W G d ce-blank-bank H J s R C Z)
-            ce-prelude-offset-marker-edits)
-          ce-prelude-offset-marker-test ce-prelude-scratch-test ce-blank-bank OffsetReg
-          P0 OffsetBits CopyOffset _ _ _ _
-     <- ce-prelude-copy-reg OffsetBits P0Reg
-     <- uc-copy-costed
-          (ce-prelude-stride-marker-layout : uc-layout uc-one uc-one uc-one
-            ([s] [d] [t] ce-controller-store O I S t W G d ce-blank-bank H s D R C Z)
-            ce-prelude-stride-marker-edits)
-          ce-prelude-stride-marker-test ce-prelude-scratch-test P0 Stride
-          P1 StrideBits1 CopyStride1 _ _ _ _
-     <- uc-ones-counter StrideBits1 P0Reg A ASum P1Reg
-     <- uc-copy-costed
-          (ce-prelude-stride-marker-layout : uc-layout uc-one uc-one uc-one
-            ([s] [d] [t] ce-controller-store O I S t W G d ce-blank-bank H s D R C Z)
-            ce-prelude-stride-marker-edits)
-          ce-prelude-stride-marker-test ce-prelude-scratch-test P1 Stride
-          P StrideBits2 CopyStride2 _ _ _ _
-     <- uc-ones-counter StrideBits2 P1Reg End EndSum Marker
-     <- uc-copy-costed
-          (ce-prelude-cells-count-layout : uc-layout uc-one uc-one uc-one
-            ([s] [d] [t] ce-controller-store O I S t W G P d H J D R s Z)
-            ce-prelude-cells-count-edits)
-          ce-prelude-cells-count-test ce-prelude-scratch-test ce-blank-bank CellsReg
-          N CountBits CopyCount _ _ _ _
-     <- ce-prelude-copy-reg CountBits Count.
+- : ce-state-head-counters-run O I S W G H R Z Stride Offset Cells N P A End ASum EndSum Count Marker Run
+     <- ce-state-head-counters-certified O I S W G H R Z Stride Offset Cells
+          N P A End ASum EndSum Count Marker Run _.
 
 %worlds () (ce-state-head-counters-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
 %total {} (ce-state-head-counters-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
@@ -280,8 +317,57 @@ ce-state-guard-align : rl-ones V (tm-stack/cons tm-symbol/blank G) Bank
 %total D (ce-state-guard-align D _).
 
 
+ce-state-guard-certificate : nat -> nat -> nat -> rl-run P S T -> type.
+ce-state-guard-certificate/by :
+   ce-state-guard-add Q Program -> ce-state-copy-certificate Offset CopyOffset
+ -> ce-state-copy-certificate Width CopyStride -> ce-state-guard-certificate Width Offset Q
+      (rl-run/seq (rl-run/seq (rl-run/seq (Add : rl-run Program Before After) CopyStride) CopyOffset)
+        (ce-controller-guard-atom rl-edit-run/push)).
+
+
 %% Initialize the state's guard address to the lower row offset plus
 %% one stride and the fixed state ordinal.
+ce-state-guard-setup-certified :
+   ce-state-guard-add Q Add
+ -> {O : tm-stack} {I : tm-stack} {S : tm-stack} {W : tm-stack} {G : tm-stack}
+    {P : tm-stack} {N : tm-stack} {H : tm-stack} {R : tm-stack} {C : tm-stack} {Z : tm-stack}
+    rl-reg Width JB J -> rl-reg Offset DB D
+ -> {OldRow : nat} {Index : nat} {Guard : tm-stack}
+    nat-add Width Offset OldRow -> nat-add Q OldRow Index -> rl-reg Index G Guard
+ -> {Run : rl-run (ce-state-guard-setup Add) (ce-controller-store O I S tm-stack/nil W G P N H J D R C Z)
+      (ce-controller-store O I S tm-stack/nil W Guard P N H J D R C Z)}
+    ce-state-guard-certificate Width Offset Q Run -> type.
+%mode ce-state-guard-setup-certified +Build +O +I +S +W +G +P +N +H +R +C +Z +Width +Offset
+                               -OldRow -Index -Bank -RowAddress -StateAddress -Register -Run -Certificate.
+
+- : ce-state-guard-setup-certified Build O I S W G P N H R C Z
+     (Stride : rl-reg Width JB J) (Off : rl-reg Offset DB D) OldRow Index Bank Row State Reg
+     (rl-run/seq (rl-run/seq (rl-run/seq Add CopyStride) CopyOffset)
+        (ce-controller-guard-atom rl-edit-run/push))
+     (ce-state-guard-certificate/by Build (ce-state-copy-certificate/by CO EO)
+       (ce-state-copy-certificate/by CJ EJ))
+     <- uc-copy-costed
+          (ce-prelude-offset-guard-layout : uc-layout uc-one uc-one uc-one
+            ([s] [d] [t] ce-controller-store O I S t W d P N H J s R C Z)
+            ce-prelude-offset-guard-edits)
+          ce-prelude-offset-guard-test ce-prelude-scratch-test (tm-stack/cons tm-symbol/blank G) Off
+          G0 OffsetBits CopyOffset _ _ EO CO
+     <- ce-state-guard-align OffsetBits G0Reg
+     <- uc-copy-costed
+          (ce-prelude-stride-guard-layout : uc-layout uc-one uc-one uc-one
+            ([s] [d] [t] ce-controller-store O I S t W d P N H s D R C Z)
+            ce-prelude-stride-guard-edits)
+          ce-prelude-stride-guard-test ce-prelude-scratch-test G0 Stride
+          _ StrideBits CopyStride _ _ EJ CJ
+     <- uc-ones-counter StrideBits G0Reg OldRow Row OldRowReg
+     <- ce-state-guard-add-run Build O I S tm-stack/nil W P N H J D R C Z OldRowReg
+          Index Bank State Reg Add.
+
+%worlds () (ce-state-guard-setup-certified _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-state-guard-setup-certified _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Initialize the state's live guard address from the row and its ordinal.
 ce-state-guard-setup-run :
    ce-state-guard-add Q Add
  -> {O : tm-stack} {I : tm-stack} {S : tm-stack} {W : tm-stack} {G : tm-stack}
@@ -294,26 +380,9 @@ ce-state-guard-setup-run :
 %mode ce-state-guard-setup-run +Build +O +I +S +W +G +P +N +H +R +C +Z +Width +Offset
                                -OldRow -Index -Bank -RowAddress -StateAddress -Register -Run.
 
-- : ce-state-guard-setup-run Build O I S W G P N H R C Z
-     (Stride : rl-reg Width JB J) (Off : rl-reg Offset DB D) OldRow Index Bank Row State Reg
-     (rl-run/seq (rl-run/seq (rl-run/seq Add CopyStride) CopyOffset)
-        (ce-controller-guard-atom rl-edit-run/push))
-     <- uc-copy-costed
-          (ce-prelude-offset-guard-layout : uc-layout uc-one uc-one uc-one
-            ([s] [d] [t] ce-controller-store O I S t W d P N H J s R C Z)
-            ce-prelude-offset-guard-edits)
-          ce-prelude-offset-guard-test ce-prelude-scratch-test (tm-stack/cons tm-symbol/blank G) Off
-          G0 OffsetBits CopyOffset _ _ _ _
-     <- ce-state-guard-align OffsetBits G0Reg
-     <- uc-copy-costed
-          (ce-prelude-stride-guard-layout : uc-layout uc-one uc-one uc-one
-            ([s] [d] [t] ce-controller-store O I S t W d P N H s D R C Z)
-            ce-prelude-stride-guard-edits)
-          ce-prelude-stride-guard-test ce-prelude-scratch-test G0 Stride
-          _ StrideBits CopyStride _ _ _ _
-     <- uc-ones-counter StrideBits G0Reg OldRow Row OldRowReg
-     <- ce-state-guard-add-run Build O I S tm-stack/nil W P N H J D R C Z OldRowReg
-          Index Bank State Reg Add.
+- : ce-state-guard-setup-run Build O I S W G P N H R C Z Stride Off OldRow Index Bank Row State Reg Run
+     <- ce-state-guard-setup-certified Build O I S W G P N H R C Z Stride Off
+          OldRow Index Bank Row State Reg Run _.
 
 %worlds () (ce-state-guard-setup-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
 %total {} (ce-state-guard-setup-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
