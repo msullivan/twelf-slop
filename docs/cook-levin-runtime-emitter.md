@@ -41,6 +41,7 @@ last register empty.
 | `cook-levin-emit-stop-run.elf` | The halted verifier action copies the whole tape using its runtime cell width and endpoints. |
 | `cook-levin-emit-wide-head.elf` | A fixed full-controller packet loads the live marker triple, writes the three guarded action blocks, and releases the triple. |
 | `cook-levin-emit-action-plan.elf` | Compile each verifier state and boundary class to one fixed head packet. Only the verifier table and static symbol and action choices determine this code. |
+| `cook-levin-emit-site.elf`, `cook-levin-emit-action-geometry.elf`, `cook-levin-emit-action-run.elf`, `cook-levin-emit-head-run.elf` | The fixed head code executes all supported boundary paths and verifies its exact guarded candidate formula on runtime geometry and dynamic guards. |
 
 The row loop takes code already compiled for a particular local CNF.
 The fixed-verifier reduction still needs a runtime driver that computes
