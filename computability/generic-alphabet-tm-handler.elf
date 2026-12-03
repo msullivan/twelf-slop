@@ -1,0 +1,206 @@
+%% Restore the guard and execute a decoded source transition
+%% misc-slop contributors
+
+
+%% In-range source states keep their number. Missing rows share a stop.
+
+gat-state : nat -> nat -> nat -> type.
+
+gat-state/empty : gat-state nat/z Q nat/z.
+gat-state/z     : gat-state (nat/s N) nat/z nat/z.
+gat-state/s     : gat-state N Q P -> gat-state (nat/s N) (nat/s Q) (nat/s P).
+
+
+gat-state-build : {N : nat} {Q : nat} {P : nat} gat-state N Q P -> type.
+%mode gat-state-build +Limit +Source -Native -Map.
+
+-empty : gat-state-build nat/z Q nat/z gat-state/empty.
+
+-z : gat-state-build (nat/s N) nat/z nat/z gat-state/z.
+
+-s : gat-state-build (nat/s N) (nat/s Q) (nat/s P) (gat-state/s D)
+      <- gat-state-build N Q P D.
+
+%worlds () (gat-state-build _ _ _ _).
+%total N (gat-state-build N _ _ _).
+
+
+%abbrev gat-stop-row = [R : tm-table]
+  tm-table/row tm-action/stop tm-action/stop tm-action/stop R.
+
+%abbrev gat-restore-row = [Q : nat] [Entry : nat] [R : tm-table]
+  tm-table/row (tm-action/move Entry tm-symbol/zero tm-dir/right)
+    (tm-action/move Q tm-symbol/zero tm-dir/left) tm-action/stop R.
+
+
+gat-handler-layout :
+    nat -> gat-action K -> nat -> nat -> tm-table -> tm-table -> type.
+
+gat-handler-layout/stop :
+    gat-handler-layout N (gat-action/stop : gat-action K) Q (nat/s (nat/s (nat/s Q))) Tail
+      (gat-restore-row Q (nat/s Q)
+        (gat-keep-row tm-dir/left (nat/s (nat/s Q)) (gat-stop-row Tail))).
+
+gat-handler-layout/move :
+    gat-state N P Target -> gat-move-layout K W D (nat/s Q) End Target Tail Entry Rows
+ -> gat-handler-layout N (gat-action/move P W D) Q End Tail (gat-restore-row Q Entry Rows).
+
+
+gat-handler-build :
+    {N : nat} {A : gat-action K} {Q : nat} {Tail : tm-table}
+    {End : nat} {Rows : tm-table} gat-handler-layout N A Q End Tail Rows -> type.
+%mode gat-handler-build +Limit +Action +First +Tail -End -Rows -Layout.
+
+-stop : gat-handler-build N gat-action/stop Q Tail _ _ gat-handler-layout/stop.
+
+-move : gat-handler-build N (gat-action/move P (W : gat-symbol K) D)
+          Q Tail End (gat-restore-row Q Entry Rows) (gat-handler-layout/move Map Layout)
+         <- gat-state-build N P Target Map
+         <- gat-move-build K W D (nat/s Q) Target Tail End Entry Rows Layout.
+
+%worlds () (gat-handler-build _ _ _ _ _ _ _).
+%total {} (gat-handler-build _ _ _ _ _ _ _).
+
+
+gat-cursor-look :
+    tm-link-append P R Q T -> tm-lookup R nat/z X A -> tm-lookup T Q X A -> type.
+%mode gat-cursor-look +Cursor +AtHead -Lookup.
+
+-at : gat-cursor-look (D : tm-link-append P R Q T) At Head
+       <- nat-add-right-zero Q Offset
+       <- tm-link-append-right D Offset At Head.
+
+%worlds () (gat-cursor-look _ _ _).
+%total {} (gat-cursor-look _ _ _).
+
+
+gat-restore-code : tm-table -> nat -> nat -> type.
+
+gat-restore-code/at :
+    tm-lookup T Q tm-symbol/zero (tm-action/move Q tm-symbol/zero tm-dir/left)
+ -> tm-lookup T Q tm-symbol/blank (tm-action/move Entry tm-symbol/zero tm-dir/right)
+ -> gat-restore-code T Q Entry.
+
+
+gat-restore-verify :
+    tm-link-append P (gat-restore-row Q Entry R) Q T -> gat-restore-code T Q Entry
+ -> {P' : tm-table} tm-link-append P' R (nat/s Q) T -> type.
+%mode gat-restore-verify +Cursor -Code -Prefix -Next.
+
+-at : gat-restore-verify Cursor (gat-restore-code/at Zero Blank) _ Rest
+       <- gat-cursor-look Cursor tm-lookup/zero Zero
+       <- gat-cursor-look Cursor tm-lookup/blank Blank
+       <- gat-cursor-peel Cursor _ Rest.
+
+%worlds () (gat-restore-verify _ _ _ _).
+%total {} (gat-restore-verify _ _ _ _).
+
+
+gat-effect-code : nat -> gat-action K -> tm-table -> nat -> type.
+
+gat-effect-code/stop :
+    gat-op-lookup gat-op/keep tm-dir/left T Entry Halt -> tm-lookup T Halt tm-symbol/zero tm-action/stop
+ -> gat-effect-code N (gat-action/stop : gat-action K) T Entry.
+
+gat-effect-code/move :
+    gat-state N P Target -> gat-move-code K W D T Entry Target
+ -> gat-effect-code N (gat-action/move P W D) T Entry.
+
+
+gat-handler-code : nat -> gat-action K -> tm-table -> nat -> type.
+
+gat-handler-code/at :
+    gat-restore-code T Q Entry -> gat-effect-code N A T Entry -> gat-handler-code N A T Q.
+
+
+gat-handler-verify :
+    gat-handler-layout N A Q E Tail Rows -> tm-link-append P Rows Q T
+ -> gat-handler-code N A T Q -> {P' : tm-table} tm-link-append P' Tail E T
+ -> type.
+%mode gat-handler-verify +Layout +Cursor -Code -Prefix -Next.
+
+-stop : gat-handler-verify gat-handler-layout/stop Cursor
+          (gat-handler-code/at Restore (gat-effect-code/stop Return Halt)) _ Done
+         <- gat-restore-verify Cursor Restore _ Aside
+         <- gat-row-verify gat-op-row/keep Aside Return _ StopRow
+         <- gat-cursor-look StopRow tm-lookup/zero Halt
+         <- gat-cursor-peel StopRow _ Done.
+
+-move : gat-handler-verify (gat-handler-layout/move Map Layout) Cursor
+          (gat-handler-code/at Restore (gat-effect-code/move Map Depart)) _ Done
+         <- gat-restore-verify Cursor Restore _ Mid
+         <- gat-move-verify Layout Mid Depart _ Done.
+
+%worlds () (gat-handler-verify _ _ _ _ _).
+%total {} (gat-handler-verify _ _ _ _ _).
+
+
+gat-restore-run :
+    gat-restore-code T Q Entry
+ -> tm-sweep-block tm-symbol/zero N (tm-stack/cons tm-symbol/blank L) Scanned
+ -> tm-sweep-block tm-symbol/zero N R Full
+ -> tm-pop Scanned X S -> tm-pop Full Y Tail
+ -> tm-sweep-path T (tm-sweep-at Q S X R)
+      (tm-sweep-at Entry (tm-stack/cons tm-symbol/zero L) Y Tail) -> type.
+%mode gat-restore-run +Code +Scanned +Full +Here +Begin -Path.
+
+-rewind : gat-restore-run (gat-restore-code/at Loop Restore) A B In Begin Path
+           <- tm-sweep-left Loop A B In tm-pop/cons Swept
+           <- tm-sweep-path-append Swept
+                (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/right Begin)) Restore)
+                  tm-sweep-path/refl) Path.
+
+%worlds () (gat-restore-run _ _ _ _ _ _).
+%total {} (gat-restore-run _ _ _ _ _ _).
+
+
+%% The stop branch restores the exact old tape. A move installs its neighbor.
+
+gat-native-effect : nat -> tm-table -> tm-tape -> tm-config -> gat-outcome K -> type.
+
+gat-native-effect/stop :
+    tm-sweep-path T C (tm-config/at Halt Tape)
+ -> tm-tick T (tm-config/at Halt Tape) tm-outcome/stop
+ -> gat-native-effect N T Tape C (gat-outcome/stop : gat-outcome K).
+
+gat-native-effect/next :
+    gat-state N P Q -> gat-tape-code Tape Native
+ -> tm-sweep-path T C (tm-config/at Q Native)
+ -> gat-native-effect N T Before C (gat-outcome/next (gat-config/at P Tape)).
+
+
+gat-effect-run :
+    gat-effect-code N A T Entry
+ -> gat-tape-code Tape (tm-tape/at L tm-symbol/zero Data)
+ -> gat-act A Tape O -> tm-pop Data X R
+ -> gat-native-effect N T (tm-tape/at L tm-symbol/zero Data)
+      (tm-sweep-at Entry (tm-stack/cons tm-symbol/zero L) X R) O -> type.
+%mode gat-effect-run +Code +Tape +Act +Head -Effect.
+
+-stop : gat-effect-run (gat-effect-code/stop Return Halt) Tape gat-act/stop tm-pop/cons
+          (gat-native-effect/stop
+            (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) Move)
+              tm-sweep-path/refl) (tm-tick/at tm-act/stop Halt))
+         <- gat-op-look Return _ gat-op-write/keep Move.
+
+-move : gat-effect-run (gat-effect-code/move Map Code) Tape (gat-act/move Shift) Pop
+          (gat-native-effect/next Map Encoded Path)
+         <- gat-move-run Code Tape Shift Pop _ Encoded Path.
+
+%worlds () (gat-effect-run _ _ _ _ _).
+%total {} (gat-effect-run _ _ _ _ _).
+
+
+gat-effect-prelude :
+    tm-sweep-path T C Mid -> gat-native-effect N T Before Mid O
+ -> gat-native-effect N T Before C O -> type.
+%mode gat-effect-prelude +Before +Effect -Full.
+
+-stop : gat-effect-prelude A (gat-native-effect/stop B Tick) (gat-native-effect/stop P Tick)
+         <- tm-sweep-path-append A B P.
+
+-next : gat-effect-prelude A (gat-native-effect/next Map Tape B) (gat-native-effect/next Map Tape P)
+         <- tm-sweep-path-append A B P.
+
+%worlds () (gat-effect-prelude _ _ _).
+%total {} (gat-effect-prelude _ _ _).

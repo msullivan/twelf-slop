@@ -1,0 +1,178 @@
+%% Trace one finite-alphabet transition through the native table
+%% misc-slop contributors
+
+
+gat-encode : gat-compiled G T -> gat-config K -> tm-config -> type.
+
+gat-encode/at :
+    gat-state N Q Entry -> gat-tape-code (Tape : gat-tape K) Native
+ -> gat-encode
+      ((gat-compiled/at (Size : gat-table-size G N) Dispatch Pages Stop) : gat-compiled (G : gat-table K) T)
+      (gat-config/at Q Tape) (tm-config/at Entry Native).
+
+
+gat-encode-build :
+    {Code : gat-compiled (G : gat-table K) T} {C : gat-config K} {Native : tm-config}
+    gat-encode Code C Native -> type.
+%mode gat-encode-build +Compiler +Source -Native -Encoding.
+
+-encode : gat-encode-build (gat-compiled/at (Size : gat-table-size G N) _ _ _)
+           (gat-config/at Q Tape) (tm-config/at Entry Native) (gat-encode/at Map Encoded)
+          <- gat-state-build N Q Entry Map
+          <- gat-tape-build Tape Native Encoded.
+
+%worlds () (gat-encode-build _ _ _ _).
+%total {} (gat-encode-build _ _ _ _).
+
+
+gat-final : gat-config K -> tm-config -> type.
+
+gat-final/at :
+    gat-tape-code Tape Native -> gat-final (gat-config/at Q Tape) (tm-config/at Halt Native).
+
+
+gat-route : nat -> tm-table -> nat -> gat-symbol K -> gat-action K -> type.
+
+gat-route/missing : nat-eq Entry Limit -> gat-route Limit T Entry I gat-action/stop.
+
+gat-route/known :
+    nat-eq Entry Start
+ -> tm-lookup T Start tm-symbol/zero (tm-action/move Page tm-symbol/blank tm-dir/right)
+ -> gat-page-code Limit R T Page -> gat-row-get R I A
+ -> gat-route Limit T Entry I A.
+
+
+gat-add-slide : nat-add A (nat/s B) C -> nat-add (nat/s A) B C -> type.
+%mode gat-add-slide +Add -Moved.
+
+-z : gat-add-slide nat-add/z (nat-add/s nat-add/z).
+
+-s : gat-add-slide (nat-add/s D) (nat-add/s E)
+      <- gat-add-slide D E.
+
+%worlds () (gat-add-slide _ _).
+%total D (gat-add-slide D _).
+
+
+gat-route-build :
+    gat-table-size G M -> gat-dispatch-code (A : gat-entries M) T Start Limit
+ -> gat-pages-code Limit G A T
+ -> gat-lookup G Q I Act -> gat-state M Q Relative -> nat-add Start Relative Entry
+ -> gat-route Limit T Entry I Act -> type.
+%mode gat-route-build +Size +Dispatch +Pages +Lookup +State +Address -Route.
+
+-missing : gat-route-build gat-table-size/nil
+            (gat-dispatch-code/nil : gat-dispatch-code _ T Limit Limit) gat-pages-code/nil
+            gat-lookup/nil gat-state/empty Add (gat-route/missing Eq)
+           <- nat-add-right-zero Limit At
+           <- nat-add-unique Add At Eq.
+
+-first : gat-route-build (gat-table-size/row Size)
+          ((gat-dispatch-code/row Jump Dispatch) : gat-dispatch-code _ T Start Limit)
+          (gat-pages-code/row Page Rest) (gat-lookup/z Get) gat-state/z Add
+          (gat-route/known Eq Jump Page Get)
+         <- nat-add-right-zero Start At
+         <- nat-add-unique Add At Eq.
+
+-next : gat-route-build (gat-table-size/row Size) (gat-dispatch-code/row _ Dispatch)
+         (gat-pages-code/row _ Pages) (gat-lookup/s Lookup) (gat-state/s Map) Add Route
+        <- gat-add-slide Add Next
+        <- gat-route-build Size Dispatch Pages Lookup Map Next Route.
+
+%worlds () (gat-route-build _ _ _ _ _ _ _).
+%total D (gat-route-build D _ _ _ _ _ _).
+
+
+gat-stop-align :
+    nat-eq Q Q' -> tm-lookup T Q' tm-symbol/zero tm-action/stop
+ -> tm-lookup T Q tm-symbol/zero tm-action/stop -> type.
+%mode gat-stop-align +Equal +At -Lookup.
+
+-refl : gat-stop-align nat-eq/refl Stop Stop.
+
+%worlds () (gat-stop-align _ _ _).
+%total {} (gat-stop-align _ _ _).
+
+
+gat-dispatch-align :
+    nat-eq Q Q' -> tm-lookup T Q' tm-symbol/zero (tm-action/move P tm-symbol/blank tm-dir/right)
+ -> tm-lookup T Q tm-symbol/zero (tm-action/move P tm-symbol/blank tm-dir/right) -> type.
+%mode gat-dispatch-align +Equal +At -Lookup.
+
+-refl : gat-dispatch-align nat-eq/refl Jump Jump.
+
+%worlds () (gat-dispatch-align _ _ _).
+%total {} (gat-dispatch-align _ _ _).
+
+
+gat-step-code :
+    gat-compiled (G : gat-table K) T -> gat-config K -> tm-config -> gat-outcome K -> type.
+
+gat-step-code/stop :
+    gat-final Source End -> tm-sweep-path T Start End -> tm-tick T End tm-outcome/stop
+ -> gat-step-code (Code : gat-compiled G T) Source Start gat-outcome/stop.
+
+gat-step-code/next :
+    tm-tick T Start (tm-outcome/next Mid) -> tm-sweep-path T Mid End
+ -> gat-encode (Code : gat-compiled G T) SourceNext End
+ -> gat-step-code Code Source Start (gat-outcome/next SourceNext).
+
+
+gat-dispatch-effect :
+    {Size : gat-table-size (G : gat-table K) N}
+    {Dispatch : gat-dispatch-code (A : gat-entries N) T nat/z N}
+    {Pages : gat-pages-code N G A T} {Stop : tm-lookup T N tm-symbol/zero tm-action/stop}
+    {Q : nat} gat-tape-code Tape Native
+ -> tm-tick T Start (tm-outcome/next Mid) -> gat-native-effect N T Native Mid Outcome
+ -> gat-step-code (gat-compiled/at Size Dispatch Pages Stop) (gat-config/at Q Tape) Start Outcome
+ -> type.
+%mode gat-dispatch-effect +Size +Dispatch +Pages +Stop +State +Tape +Tick +Effect -Step.
+
+-stop : gat-dispatch-effect Size Dispatch Pages Stop Q Encoded Tick (gat-native-effect/stop Path Halt)
+         (gat-step-code/stop (gat-final/at Encoded) (tm-sweep-path/step Tick Path) Halt).
+
+-next : gat-dispatch-effect Size Dispatch Pages Stop Q Encoded Tick (gat-native-effect/next Map Tape Path)
+         (gat-step-code/next Tick Path (gat-encode/at Map Tape)).
+
+%worlds () (gat-dispatch-effect _ _ _ _ _ _ _ _ _).
+%total {} (gat-dispatch-effect _ _ _ _ _ _ _ _ _).
+
+
+gat-route-step :
+    {Size : gat-table-size (G : gat-table K) N}
+    {Dispatch : gat-dispatch-code (Entries : gat-entries N) T nat/z N}
+    {Pages : gat-pages-code N G Entries T} {Stop : tm-lookup T N tm-symbol/zero tm-action/stop}
+    {Q : nat} gat-route N T Entry I Act
+ -> gat-act Act (gat-tape/at L I R) O
+ -> gat-tape-code (gat-tape/at L I R) (tm-tape/at NL tm-symbol/zero W)
+ -> gat-step-code (gat-compiled/at Size Dispatch Pages Stop)
+      (gat-config/at Q (gat-tape/at L I R)) (tm-sweep-at Entry NL tm-symbol/zero W) O
+ -> type.
+%mode gat-route-step +Size +Dispatch +Pages +Stop +State +Route +Action +Tape -Step.
+
+-missing : gat-route-step Size Disp Pages Stop Q (gat-route/missing Eq) gat-act/stop Enc
+            (gat-step-code/stop (gat-final/at Enc) tm-sweep-path/refl (tm-tick/at tm-act/stop Lookup))
+           <- gat-stop-align Eq Stop Lookup.
+
+-known : gat-route-step Size Disp Pages Stop Q (gat-route/known Eq Jump Page Get) Act Tape Step
+          <- gat-dispatch-align Eq Jump Enter
+          <- gat-page-run Page Get Act Tape _ _ Pop Effect
+          <- gat-dispatch-effect Size Disp Pages Stop Q Tape
+               (tm-tick/at (tm-act/move (tm-shift/right Pop)) Enter) Effect Step.
+
+%worlds () (gat-route-step _ _ _ _ _ _ _ _ _).
+%total {} (gat-route-step _ _ _ _ _ _ _ _ _).
+
+
+gat-step-simulate :
+    {Code : gat-compiled (G : gat-table K) T} gat-encode Code C Native
+ -> gat-tick G C O -> gat-step-code Code C Native O -> type.
+%mode gat-step-simulate +Compiler +Input +Tick -Simulation.
+
+-tick : gat-step-simulate (gat-compiled/at Size Disp Pages Stop) (gat-encode/at Map Tape)
+         ((gat-tick/at Act Lookup) : gat-tick G (gat-config/at Q _) O) Step
+        <- gat-route-build Size Disp Pages Lookup Map nat-add/z Route
+        <- gat-route-step Size Disp Pages Stop Q Route Act Tape Step.
+
+%worlds () (gat-step-simulate _ _ _ _).
+%total {} (gat-step-simulate _ _ _ _).

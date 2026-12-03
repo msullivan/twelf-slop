@@ -1,0 +1,267 @@
+%% Assemble the decoder and handlers of one source state
+%% misc-slop contributors
+
+
+gat-entries : nat -> type.
+
+gat-entries/nil  : gat-entries nat/z.
+gat-entries/cons : nat -> gat-entries N -> gat-entries (nat/s N).
+
+
+gat-handlers-layout :
+    nat -> gat-row K N -> nat -> nat -> tm-table -> tm-table -> gat-entries N -> type.
+
+gat-handlers-layout/nil :
+    gat-handlers-layout Limit gat-row/nil Q Q Tail Tail gat-entries/nil.
+
+gat-handlers-layout/cons :
+    gat-handler-layout Limit A Q M Mid Rows
+ -> gat-handlers-layout Limit R M E Tail Mid Addresses
+ -> gat-handlers-layout Limit (gat-row/cons A R) Q E Tail Rows (gat-entries/cons Q Addresses).
+
+
+gat-handlers-build :
+    {Limit : nat} {R : gat-row K N} {Q : nat} {Tail : tm-table}
+    {E : nat} {Rows : tm-table} {Addresses : gat-entries N}
+    gat-handlers-layout Limit R Q E Tail Rows Addresses -> type.
+%mode gat-handlers-build +Limit +Row +Start +Tail -End -Rows -Addresses -Layout.
+
+-nil : gat-handlers-build Limit gat-row/nil Q Tail
+        Q Tail gat-entries/nil gat-handlers-layout/nil.
+
+-cons : gat-handlers-build Limit (gat-row/cons A R) Q Tail
+         E Rows (gat-entries/cons Q Addresses) (gat-handlers-layout/cons D Code)
+        <- gat-handler-build Limit A Q tm-table/nil Mid _ Stub
+        <- gat-handlers-build Limit R Mid Tail E After Addresses Code
+        <- gat-handler-retail Stub After Rows D.
+
+%worlds () (gat-handlers-build _ _ _ _ _ _ _ _).
+%total R (gat-handlers-build _ R _ _ _ _ _ _).
+
+
+gat-handlers-retail :
+    gat-handlers-layout Limit R Q E Old Rows Addresses -> {Tail : tm-table} {W : tm-table}
+    gat-handlers-layout Limit R Q E Tail W Addresses -> type.
+%mode gat-handlers-retail +Layout +Tail -Rows -New.
+
+-nil : gat-handlers-retail gat-handlers-layout/nil R R gat-handlers-layout/nil.
+
+-cons : gat-handlers-retail (gat-handlers-layout/cons H T) R Rows
+         (gat-handlers-layout/cons H' T')
+        <- gat-handlers-retail T R Mid T'
+        <- gat-handler-retail H Mid Rows H'.
+
+%worlds () (gat-handlers-retail _ _ _ _).
+%total D (gat-handlers-retail D _ _ _).
+
+
+gat-handlers-code : nat -> gat-row K N -> gat-entries N -> tm-table -> type.
+
+gat-handlers-code/nil : gat-handlers-code Limit gat-row/nil gat-entries/nil T.
+
+gat-handlers-code/cons :
+    gat-handler-code Limit A T Q -> gat-handlers-code Limit R Addresses T
+ -> gat-handlers-code Limit (gat-row/cons A R) (gat-entries/cons Q Addresses) T.
+
+
+gat-handlers-verify :
+    gat-handlers-layout Limit R Q E Tail Rows Addresses -> tm-link-append P Rows Q T
+ -> gat-handlers-code Limit R Addresses T -> {P' : tm-table} tm-link-append P' Tail E T -> type.
+%mode gat-handlers-verify +Layout +Cursor -Code -Prefix -Suffix.
+
+-nil : gat-handlers-verify gat-handlers-layout/nil Cursor gat-handlers-code/nil _ Cursor.
+
+-cons : gat-handlers-verify (gat-handlers-layout/cons D Layout) Cur
+         (gat-handlers-code/cons H Code) _ Done
+        <- gat-handler-verify D Cur H _ Mid
+        <- gat-handlers-verify Layout Mid Code _ Done.
+
+%worlds () (gat-handlers-verify _ _ _ _ _).
+%total D (gat-handlers-verify D _ _ _ _).
+
+
+%abbrev gat-decode-row = [Q : nat] [Handler : nat] [R : tm-table]
+  tm-table/row tm-action/stop
+    (tm-action/move (nat/s Q) tm-symbol/zero tm-dir/right)
+    (tm-action/move Handler tm-symbol/one tm-dir/left) R.
+
+
+gat-decode-layout : gat-entries N -> nat -> nat -> tm-table -> tm-table -> type.
+
+gat-decode-layout/nil : gat-decode-layout gat-entries/nil Q Q Tail Tail.
+
+gat-decode-layout/cons :
+    gat-decode-layout Rest (nat/s Q) E Tail Rows
+ -> gat-decode-layout (gat-entries/cons H Rest) Q E Tail (gat-decode-row Q H Rows).
+
+
+gat-decode-build :
+    {A : gat-entries N} gat-span N Q E -> {Tail : tm-table} {Rows : tm-table}
+    gat-decode-layout A Q E Tail Rows -> type.
+%mode gat-decode-build +Addresses +Span +Tail -Rows -Layout.
+
+-nil : gat-decode-build gat-entries/nil gat-span/z Tail Tail gat-decode-layout/nil.
+
+-cons : gat-decode-build (gat-entries/cons H A) (gat-span/s Span : gat-span _ Q E) Tail
+         (gat-decode-row Q H Rows) (gat-decode-layout/cons D)
+        <- gat-decode-build A Span Tail Rows D.
+
+%worlds () (gat-decode-build _ _ _ _ _).
+%total A (gat-decode-build A _ _ _ _).
+
+
+gat-decode-retail :
+    gat-decode-layout A Q E Old Rows -> {Tail : tm-table} {W : tm-table}
+    gat-decode-layout A Q E Tail W -> type.
+%mode gat-decode-retail +Layout +Tail -Rows -New.
+
+-nil : gat-decode-retail gat-decode-layout/nil R R gat-decode-layout/nil.
+
+-cons : gat-decode-retail (gat-decode-layout/cons D) R _ (gat-decode-layout/cons New)
+         <- gat-decode-retail D R _ New.
+
+%worlds () (gat-decode-retail _ _ _ _).
+%total D (gat-decode-retail D _ _ _).
+
+
+gat-decode-code : gat-entries N -> tm-table -> nat -> type.
+
+gat-decode-code/nil : gat-decode-code gat-entries/nil T Q.
+
+gat-decode-code/cons :
+    tm-lookup T Q tm-symbol/zero (tm-action/move (nat/s Q) tm-symbol/zero tm-dir/right)
+ -> tm-lookup T Q tm-symbol/one (tm-action/move H tm-symbol/one tm-dir/left)
+ -> gat-decode-code A T (nat/s Q)
+ -> gat-decode-code (gat-entries/cons H A) T Q.
+
+
+gat-decode-verify :
+    gat-decode-layout A Q E Tail Rows -> tm-link-append P Rows Q T
+ -> gat-decode-code A T Q -> {P' : tm-table} tm-link-append P' Tail E T -> type.
+%mode gat-decode-verify +Layout +Cursor -Code -Prefix -Suffix.
+
+-nil : gat-decode-verify gat-decode-layout/nil Cur gat-decode-code/nil _ Cur.
+
+-cons : gat-decode-verify (gat-decode-layout/cons D) Cur
+         (gat-decode-code/cons Zero One Code) _ Done
+        <- gat-cursor-look Cur tm-lookup/zero Zero
+        <- gat-cursor-look Cur tm-lookup/one One
+        <- gat-cursor-peel Cur _ Next
+        <- gat-decode-verify D Next Code _ Done.
+
+%worlds () (gat-decode-verify _ _ _ _ _).
+%total D (gat-decode-verify D _ _ _ _).
+
+
+gat-page-layout : nat -> gat-row K (nat/s K) -> nat -> nat -> tm-table -> tm-table -> type.
+
+gat-page-layout/at :
+    gat-decode-layout A Q M More Rows -> gat-handlers-layout Limit R M E Tail More A
+ -> gat-page-layout Limit R Q E Tail Rows.
+
+
+gat-page-build :
+    {Limit : nat} {R : gat-row K (nat/s K)} {Q : nat} {Tail : tm-table}
+    {E : nat} {Rows : tm-table} gat-page-layout Limit R Q E Tail Rows -> type.
+%mode gat-page-build +Limit +Row +Start +Tail -End -Rows -Layout.
+
+-at : gat-page-build Limit (R : gat-row K (nat/s K)) Q Tail E Rows (gat-page-layout/at D H)
+       <- gat-span-build (nat/s K) Q M Span
+       <- gat-handlers-build Limit R M Tail E HandlerRows A H
+       <- gat-decode-build A Span HandlerRows Rows D.
+
+%worlds () (gat-page-build _ _ _ _ _ _ _).
+%total {} (gat-page-build _ _ _ _ _ _ _).
+
+
+gat-page-retail :
+    gat-page-layout Limit R Q E Old Rows -> {Tail : tm-table} {New : tm-table}
+    gat-page-layout Limit R Q E Tail New -> type.
+%mode gat-page-retail +Layout +Tail -Rows -New.
+
+-at : gat-page-retail (gat-page-layout/at D H) Tail W (gat-page-layout/at D' H')
+       <- gat-handlers-retail H Tail Mid H'
+       <- gat-decode-retail D Mid W D'.
+
+%worlds () (gat-page-retail _ _ _ _).
+%total {} (gat-page-retail _ _ _ _).
+
+
+gat-page-code : nat -> gat-row K (nat/s K) -> tm-table -> nat -> type.
+
+gat-page-code/at :
+    gat-decode-code A T Q -> gat-handlers-code Limit R A T -> gat-page-code Limit R T Q.
+
+
+gat-page-verify :
+    gat-page-layout Limit R Q E Tail Rows -> tm-link-append P Rows Q T
+ -> gat-page-code Limit R T Q -> {P' : tm-table} tm-link-append P' Tail E T -> type.
+%mode gat-page-verify +Layout +Cursor -Code -Prefix -Suffix.
+
+-at : gat-page-verify (gat-page-layout/at D H) Cur (gat-page-code/at Decode Handlers) _ Rest
+       <- gat-decode-verify D Cur Decode _ Mid
+       <- gat-handlers-verify H Mid Handlers _ Rest.
+
+%worlds () (gat-page-verify _ _ _ _ _).
+%total {} (gat-page-verify _ _ _ _ _).
+
+
+%% Decoding marks no data cells. The temporary guard is restored on return.
+
+gat-read-run :
+    gat-decode-code A T Q -> gat-handlers-code Limit R A T -> gat-row-get R I Act
+ -> gat-symbol-code I B -> gat-word B Right Word -> tm-pop Word X Tail
+ -> tm-sweep-block tm-symbol/zero N (tm-stack/cons tm-symbol/blank L) Scanned
+ -> tm-sweep-block tm-symbol/zero N Word Original
+ -> {Entry : nat} {Begin : tm-symbol} {Rest : tm-stack} tm-pop Original Begin Rest
+ -> gat-effect-code Limit Act T Entry
+ -> tm-sweep-path T (tm-sweep-at Q Scanned X Tail)
+      (tm-sweep-at Entry (tm-stack/cons tm-symbol/zero L) Begin Rest)
+ -> type.
+%mode gat-read-run +Decode +Handlers +Lookup +Symbol +Block +Here +Scanned +Original
+                     -Entry -Head -Right -Pop -Effect -Path.
+
+-first : gat-read-run (gat-decode-code/cons _ One _) (gat-handlers-code/cons (gat-handler-code/at Restore Code) _)
+           gat-row-get/first (gat-symbol-code/first _) (gat-word/cons _) tm-pop/cons
+           (Scanned : tm-sweep-block tm-symbol/zero _ _ Left)
+           (Block : tm-sweep-block tm-symbol/zero _ _ Original)
+           _ Begin Rest Full Code
+           (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/left Prev)) One) Run)
+          <- tm-sweep-pop Left _ _ Prev
+          <- tm-sweep-pop Original Begin Rest Full
+          <- gat-restore-run Restore Scanned Block Prev Full Run.
+
+-next : gat-read-run (gat-decode-code/cons Zero _ D) (gat-handlers-code/cons _ H)
+          (gat-row-get/next Get) (gat-symbol-code/next Symbol) (gat-word/cons Word) tm-pop/cons
+          Scanned Block Entry Begin Rest Full Code
+          (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/right Pop)) Zero) Run)
+         <- tm-sweep-pop _ _ _ Pop
+         <- tm-sweep-unslide Block Extended
+         <- gat-read-run D H Get Symbol Word Pop (tm-sweep-block/s Scanned) Extended
+              Entry Begin Rest Full Code Run.
+
+%worlds () (gat-read-run _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (gat-read-run D _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+gat-page-run :
+    gat-page-code Limit R T Q -> gat-row-get R I A -> gat-act A (gat-tape/at L I Right) O
+ -> gat-tape-code (gat-tape/at L I Right) (tm-tape/at NL tm-symbol/zero Word)
+ -> {X : tm-symbol} {Tail : tm-stack} tm-pop Word X Tail
+ -> gat-native-effect Limit T (tm-tape/at NL tm-symbol/zero Word)
+      (tm-sweep-at Q (tm-stack/cons tm-symbol/blank NL) X Tail) O
+ -> type.
+%mode gat-page-run +Code +Lookup +Action +Tape -Head -Right -Pop -Effect.
+
+-page : gat-page-run (gat-page-code/at Decode Handlers)
+         Lookup Action
+         ((gat-tape-code/at Left Symbol Right Block) : gat-tape-code _ (tm-tape/at NL tm-symbol/zero Word))
+         X Tail Pop Effect
+        <- tm-sweep-pop Word X Tail Pop
+        <- gat-read-run Decode Handlers Lookup Symbol Block Pop tm-sweep-block/z tm-sweep-block/z
+             _ _ _ AtData Code Read
+        <- gat-effect-run Code (gat-tape-code/at Left Symbol Right Block) Action AtData Body
+        <- gat-effect-prelude Read Body Effect.
+
+%worlds () (gat-page-run _ _ _ _ _ _ _ _).
+%total {} (gat-page-run _ _ _ _ _ _ _ _).

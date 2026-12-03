@@ -40,3 +40,25 @@ coded result tape. The path starts at the current block's first data
 bit with its guard already restored.
 
 Load these three files in that order after the motion lemmas.
+
+[The handler](../computability/generic-alphabet-tm-handler.elf)
+restores the original guard and either stops with exactly the old
+tape or moves to the encoded next source cell. The handler layouts can
+be placed before any suffix without changing their absolute addresses.
+[The decoder](../computability/generic-alphabet-tm-page.elf) temporarily
+replaces the leading guard with native blank, then reads to the one
+bit. Its selected handler restores the guard before executing.
+
+[The compiler](../computability/generic-alphabet-tm-compile.elf) checks
+`gat-compile` for every source table. Valid source states retain their
+numbers as native entry states. An entry stub goes to its decoder
+page. Source states beyond the explicit table enter one shared native
+stop row. [The step theorem](../computability/generic-alphabet-tm-step.elf)
+checks `gat-encode-build` for every configuration and verifies
+`gat-step-simulate` for every source tick. A source move induces a
+nonempty native path to an encoding of the next state and tape. A
+source stop induces a finite native path and a stop on the same coded
+tape.
+
+Load the handler, layout, page, compiler and step files in that order
+after the move compiler.
