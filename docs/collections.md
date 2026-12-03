@@ -40,3 +40,10 @@ absent slots, preserves membership, and gives the same compact
 representation for equivalent sets. Extensional comparison proves
 equivalence or exhibits a key with different membership decisions.
 The original representations still permit trailing default slots.
+
+[Bag normalization](../math/bag-normalize.elf) removes trailing
+zero counts and preserves all multiplicities. Equivalent bags
+normalize to equal compact representations. An extensional
+comparison either proves count-preserving equivalence or supplies
+a key where the counts differ. The boundary examples keep internal
+zeros, discard trailing zeros, and exhibit a later distinguishing key.
