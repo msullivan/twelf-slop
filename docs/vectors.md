@@ -241,3 +241,16 @@ identity criterion in both directions for any vector-power trace.
 identity exponent. Checked examples cover order one for the empty
 permutation, order six for disjoint cycles of lengths three and two,
 and a modular wrap from a nonzero coordinate.
+
+## Cycles of permutation powers
+
+[Cycle quotients](../math/vector-permutation-power-cycle-arith.elf)
+compute the positive gcd `g = gcd(m, k)` and the positive quotient
+`u = m/g` for a positive cycle length `m` and any power exponent
+`k`, including zero. They prove `m | t*k` if and only if `u | t`.
+
+[Exact powered orbit size](../math/vector-permutation-power-orbit-size.elf)
+applies this arithmetic to any position of a duplicate-free original
+cycle. A return under `t` applications of the powered permutation
+occurs exactly when `u` divides `t`. Thus each original point has
+least positive return exponent `u` under the power.
