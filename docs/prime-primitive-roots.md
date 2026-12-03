@@ -174,3 +174,16 @@ prime. Its linear power expansion shows that `1+p` has a unit
 power at exponent `p` modulo `p²`. It is itself a unit and cannot
 have order one, so its exact order is `p`. The checked example
 constructs the order of four modulo nine.
+
+`math/odd-prime-power-lift.elf` proves the precise lifting step for
+an odd prime `p`. When `p` divides `x`, the power `(1+x)^p`
+equals `1+px` plus a multiple of `px²`. The proof reads the first
+three coefficients of a verified Pascal row. At exponent `p^k`,
+the offset of `(1+p)^(p^k)` from one is exactly `p^(k+1)` times
+a coefficient coprime to `p`.
+
+`math/carmichael-odd-prime-power.elf` uses that valuation to prove
+that `1+p` has order `p^k` modulo `p^(k+1)`. Together with the
+primitive-root contribution `p−1`, this gives
+`λ(p^(k+1)) = φ(p^(k+1)) = (p−1)p^k` for every odd prime and
+every natural `k`.
