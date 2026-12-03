@@ -113,3 +113,10 @@ ring operations respecting coefficient equality, a nonzero unit, and the
 existing total coefficient division operation used by long division. The
 proofs do not require a test for general coefficient equality or a
 no-zero-divisors law.
+
+`templates/polynomial-deflate.gelf` inspects the first two digits of the
+linear-division transcript. The first quotient digit equals zero, and the
+second equals the leading dividend coefficient. For nonconstant input with
+a nonzero leading coefficient and a certified root, the result is a
+symbolic factorization whose quotient has one fewer coefficient and still
+has a nonzero leading coefficient.
