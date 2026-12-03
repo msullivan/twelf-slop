@@ -204,3 +204,16 @@ modulo three and extracts the root of one.
 
 Load the injection, enumeration, and converse in that order after
 `math/prime-polynomial-roots.elf` and `math/prime-euler-square.elf`.
+
+## Constructing a nonsquare
+
+[The nonsquare construction](../math/prime-nonsquare.elf) returns
+a positive canonical nonsquare for each prime `P > 2`. A list of
+`H = (P-1)/2` numbers misses at least one of the first `H+1`
+positive naturals. The search deletes a member when its largest
+candidate occurs, and otherwise returns the absent candidate.
+Applied to the list of lower-half squares, it gives a bounded
+candidate with negative Euler sign. The certificate excludes any
+positive canonical square root. A query computes two modulo three.
+
+Load this file after `math/prime-euler-converse.elf`.
