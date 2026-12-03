@@ -1,0 +1,243 @@
+%% Counted structured phases around the native literal-packet pass
+%% Twelf development contributors
+
+ip-seed-code : rl-code cp-six =
+    rl-code/atom (cp-edits (rl-edit/push tm-symbol/zero) cp-keep cp-keep cp-keep cp-unmark cp-keep).
+
+ip-seed-run :
+    rl-run ip-seed-code (cp-banks cp-blank cp-blank cp-blank cp-nil cp-blank cp-nil)
+      (cp-banks ip-terminal-word cp-blank cp-blank cp-nil cp-nil cp-nil)
+ = rl-run/atom (cp-edited rl-edit-run/push rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep).
+
+ip-clean-code : rl-code cp-six =
+    rl-code/atom (cp-edits cp-keep cp-keep cp-keep cp-keep cp-keep cp-unmark).
+
+ip-clean-run :
+    rl-run ip-clean-code (cp-banks Output cp-blank cp-blank cp-nil Packets cp-blank)
+      (cp-banks Output cp-blank cp-blank cp-nil Packets cp-nil)
+ = rl-run/atom (cp-edited rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/pop).
+
+
+%% Given the clock and the row width evaluated on the actual input,
+%% the initial row's starting index and the packed header use the
+%% same arity polynomial (T+1)*J.
+ip-total-arity-eval :
+    red-poly-eval B N Time -> red-poly-eval (cp-row-width K P B) N Width -> nat-mul (nat/s Time) Width Arity
+ -> red-poly-eval (cp-total-arity K P B) N Arity -> type.
+%mode ip-total-arity-eval +Clock +Width +Arity -Polynomial.
+
+-arity : ip-total-arity-eval Clock Width Product
+          (red-poly-eval/mul Product Width
+            (red-poly-eval/add (nat-add/s nat-add/z) Clock red-poly-eval/const)).
+
+%worlds () (ip-total-arity-eval _ _ _ _).
+%total {} (ip-total-arity-eval _ _ _ _).
+
+
+ip-pre-code : {K:nat} red-poly -> red-poly -> sat-assignment K -> rl-code ip-arity -> type.
+
+ip-pre-code/at :
+    ri-program ip-packet-plan ip-seed-code Seed
+ -> cp-packet-counter-code P B Res -> ri-program ip-counters-plan Res Resources
+ -> cp-export-code (cp-total-arity K P B) HeaderCode -> ri-program ip-header-plan HeaderCode Header
+ -> cp-control-code (Bits:sat-assignment K) Control -> ri-program ip-packet-plan (cp-open-prefix-code Control) Prefix
+ -> ip-pre-code K P B Bits (rl-code/seq Seed (rl-code/seq Resources (rl-code/seq Header Prefix))).
+
+
+%% Compile the fixed pre-input stack program. It seeds the formula
+%% terminator, computes all three packet counters and the protected
+%% header arity, then writes the fixed control, left margin and head.
+ip-pre-build :
+    {K:nat} {P:red-poly} {B:red-poly} {Bits:sat-assignment K} {Code:rl-code ip-arity} ip-pre-code K P B Bits Code -> type.
+%mode ip-pre-build +Width +CertificatePolicy +TimePolicy +ControlBits -Code -Compiled.
+
+-build : ip-pre-build K P B Bits (rl-code/seq Seed (rl-code/seq Resources (rl-code/seq Header Prefix)))
+          (ip-pre-code/at S RR RP H HL C CP)
+         <- ri-program-build ip-packet-plan ip-seed-code Seed S
+         <- cp-packet-counter-build P B Rc RR
+         <- ri-program-build ip-counters-plan Rc Resources RP
+         <- cp-export-build (cp-total-arity K P B) Hc H
+         <- ri-program-build ip-header-plan Hc Header HL
+         <- cp-control-code-build Bits Control C
+         <- ri-program-build ip-packet-plan (cp-open-prefix-code Control) Prefix CP.
+
+%worlds () (ip-pre-build _ _ _ _ _ _).
+%total {} (ip-pre-build _ _ _ _ _ _).
+
+
+ip-pre-budget : nat -> red-poly -> red-poly -> red-poly -> type.
+
+ip-pre-budget/at :
+    cp-packet-counter-budget P B R -> cp-policy-budget (cp-total-arity K P B) H
+ -> ip-pre-budget K P B (cp-sequence-cost cp-unit-cost
+      (cp-sequence-cost R (cp-sequence-cost (cp-export-price-poly (cp-total-arity K P B) H) (cp-packet-prefix-budget K B)))).
+
+
+%% Build the fixed polynomial instruction count of the pre-input
+%% program from the prices of its policy and template subprograms.
+ip-pre-budget-build : {K:nat} {P:red-poly} {B:red-poly} {Price:red-poly} ip-pre-budget K P B Price -> type.
+%mode ip-pre-budget-build +Width +CertificatePolicy +TimePolicy -Polynomial -Budget.
+
+-pre-budget : ip-pre-budget-build K P B (cp-sequence-cost cp-unit-cost
+               (cp-sequence-cost R (cp-sequence-cost (cp-export-price-poly (cp-total-arity K P B) H)
+                 (cp-packet-prefix-budget K B)))) (ip-pre-budget/at Res Head)
+              <- cp-packet-counter-budget-build P B R Res
+              <- cp-policy-budget-build (cp-total-arity K P B) H Head.
+
+%worlds () (ip-pre-budget-build _ _ _ _ _).
+%total {} (ip-pre-budget-build _ _ _ _ _).
+
+
+%% A lifted seed atom preserves its unit instruction price when its
+%% final store is identified by the concrete active bank placement.
+ip-seed-align :
+    {N:nat} rl-store-eq A B -> {Run:rl-run P S A} rg-structured-cost Run sv-one sv-n3
+ -> {Aligned:rl-run P S B} cp-price Aligned cp-unit-cost N -> type.
+%mode ip-seed-align +Length +Equal +Run +Count -Aligned -Price.
+
+-seed-align : ip-seed-align N rl-store-eq/refl Run Count Run (cp-price/at red-poly-eval/const Count).
+
+%worlds () (ip-seed-align _ _ _ _ _ _).
+%total {} (ip-seed-align _ _ _ _ _ _).
+
+
+%% Run the pre-input phase. Its packet prefix is nonempty, its
+%% certificate and right-margin counters are live, and the header
+%% arity is saved without altering the geometry counters.
+ip-pre-run :
+    ip-pre-code K P B Bits Code -> ip-pre-budget K P B Budget
+ -> red-poly-eval P N Cert -> red-poly-eval B N Time -> red-poly-eval (cp-total-arity K P B) N Arity
+ -> cp-unary N cp-blank Input -> {J:tm-stack} {O:tm-stack} {T:tm-stack} {Cell:tm-stack}
+    {Witness:tm-stack} cp-unary Cert cp-blank Witness -> {Margin:tm-stack} cp-unary Time cp-blank Margin
+ -> {M:tm-stack} cp-unary Arity cp-blank M
+ -> {Fixed:tm-stack} cp-control-packets Bits cp-nil Fixed -> {Padded:tm-stack} cp-pad-packets Time Fixed Padded
+ -> {Run:rl-run Code
+      (ip-word-store cp-blank cp-blank cp-blank cp-blank cp-nil J O T Cell cp-blank Input)
+      (ip-word-store ip-terminal-word cp-blank Witness (cp-head-cell Padded) Margin J O T Cell M Input)}
+    cp-price Run Budget N -> type.
+%mode ip-pre-run +Compile +Budget +Certificate +Time +Arity +Input +Width +Offset +Countdown +Cells
+                  -CertStack -CertCode -Margin -MarginCode -Header -HeaderCode -FixedPackets -Control -PaddedPackets -MarginPackets -Run -Price.
+
+
+-pre : ip-pre-run (ip-pre-code/at Seed Res PR Header PH Control PL) (ip-pre-budget/at BR BH)
+        Cert Time Arity (Length:cp-unary N cp-blank Input) J O T Cell Witness WP Margin MP M MC Fixed CP Padded Pads
+        (rl-run/seq (rl-run/seq (rl-run/seq Prefix HeaderRun) CounterRun) SeedRun) Price
+       <- ri-program-run Seed (ip-packet-place cp-blank cp-blank cp-blank cp-nil cp-blank cp-nil cp-blank cp-blank cp-nil J O T Cell cp-nil cp-blank Input cp-nil cp-nil cp-nil cp-nil cp-nil)
+            ip-seed-run rg-structured-cost/atom _ SeedEnd TempSeed SeedCost
+       <- ip-packet-end SeedEnd SeedEq
+       <- ip-seed-align N SeedEq TempSeed SeedCost SeedRun SeedPrice
+       <- cp-packet-counter-placed Res BR PR
+            (ip-counters-place ip-terminal-word cp-blank cp-blank cp-nil cp-nil cp-nil cp-blank cp-blank cp-nil J O T Cell cp-nil cp-blank Input cp-nil cp-nil cp-nil cp-nil cp-nil)
+            Length Cert Time L LC Witness WP Margin MP _ ResEnd LocalRes ResPrice
+       <- ip-counters-end ResEnd ResEq
+       <- cp-export-run-align ResEq LocalRes ResPrice CounterRun CountPrice
+       <- cp-export-placed Header BH PH
+            (ip-header-place ip-terminal-word L Witness cp-nil cp-nil Margin cp-blank cp-blank cp-nil J O T Cell cp-nil cp-blank Input cp-nil cp-nil cp-nil cp-nil cp-nil)
+            Arity Length M MC _ HeaderEnd LocalHeader HeaderPrice
+       <- ip-header-end HeaderEnd HeaderEq
+       <- cp-export-run-align HeaderEq LocalHeader HeaderPrice HeaderRun FinalHeaderPrice
+       <- cp-open-prefix-priced Control LC Time ip-terminal-word Witness cp-nil cp-nil Margin Fixed CP Padded Pads D DPrice
+       <- cp-price-program-lift PL
+            (ip-packet-place ip-terminal-word L Witness cp-nil cp-nil Margin cp-blank cp-blank cp-nil J O T Cell cp-nil M Input cp-nil cp-nil cp-nil cp-nil cp-nil)
+            D DPrice _ PrefixEnd LocalPrefix PrefixPrice
+       <- ip-packet-end PrefixEnd PrefixEq
+       <- cp-export-run-align PrefixEq LocalPrefix PrefixPrice Prefix FinalPrefixPrice
+       <- cp-price-sequence FinalHeaderPrice FinalPrefixPrice LastCost
+       <- cp-price-sequence CountPrice LastCost Rest
+       <- cp-price-sequence SeedPrice Rest Price.
+
+%worlds () (ip-pre-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ip-pre-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+ip-post-code : nat -> red-poly -> red-poly -> rl-code ip-arity -> type.
+
+ip-post-code/at :
+    ri-program ip-packet-plan cp-open-suffix-code Suffix -> ri-program ip-packet-plan ip-clean-code Clean
+ -> cp-export-code (cp-total-arity K P B) HighCode -> ri-program ip-high-plan HighCode High
+ -> ip-post-code K P B (rl-code/seq Suffix (rl-code/seq Clean High)).
+
+
+%% Compile the post-input stack program. It finishes the open row,
+%% clears the final right-margin scratch cell, and installs the
+%% initial-row index countdown without altering the saved header.
+ip-post-build :
+    {K:nat} {P:red-poly} {B:red-poly} {Code:rl-code ip-arity} ip-post-code K P B Code -> type.
+%mode ip-post-build +Width +CertificatePolicy +TimePolicy -Code -Compiled.
+
+-build : ip-post-build K P B (rl-code/seq Suffix (rl-code/seq Clean High))
+          (ip-post-code/at S C H E)
+         <- ri-program-build ip-packet-plan cp-open-suffix-code Suffix S
+         <- ri-program-build ip-packet-plan ip-clean-code Clean C
+         <- cp-export-build (cp-total-arity K P B) Hc H
+         <- ri-program-build ip-high-plan Hc High E.
+
+%worlds () (ip-post-build _ _ _ _ _).
+%total {} (ip-post-build _ _ _ _ _).
+
+
+ip-post-budget : nat -> red-poly -> red-poly -> red-poly -> type.
+
+ip-post-budget/at :
+    cp-policy-budget (cp-total-arity K P B) H
+ -> ip-post-budget K P B (cp-sequence-cost (cp-packet-suffix-budget P B)
+      (cp-sequence-cost cp-unit-cost (cp-export-price-poly (cp-total-arity K P B) H))).
+
+
+%% Build the price polynomial of the suffix packet loops, cleanup,
+%% and separately initialized arity countdown.
+ip-post-budget-build :
+    {K:nat} {P:red-poly} {B:red-poly} {Price:red-poly} ip-post-budget K P B Price -> type.
+%mode ip-post-budget-build +Width +CertificatePolicy +TimePolicy -Polynomial -Budget.
+
+-post-budget : ip-post-budget-build K P B
+                (cp-sequence-cost (cp-packet-suffix-budget P B)
+                  (cp-sequence-cost cp-unit-cost (cp-export-price-poly (cp-total-arity K P B) H))) (ip-post-budget/at Head)
+               <- cp-policy-budget-build (cp-total-arity K P B) H Head.
+
+%worlds () (ip-post-budget-build _ _ _ _ _).
+%total {} (ip-post-budget-build _ _ _ _ _).
+
+
+%% After literal packets are appended, run the suffix loops and set
+%% the exact index of the first initial-row reduction step. The
+%% immutable header and all geometry banks are preserved.
+ip-post-run :
+    ip-post-code K P B Code -> ip-post-budget K P B Budget
+ -> red-poly-eval P N Cert -> red-poly-eval B N Time -> red-poly-eval (cp-total-arity K P B) N Arity
+ -> cp-unary N cp-blank Input -> cp-unary Cert cp-blank Witness -> cp-unary Time cp-blank Margin
+ -> {Literal:tm-stack} {J:tm-stack} {O:tm-stack} {T:tm-stack} {Cell:tm-stack} {M:tm-stack}
+    {Fixed:tm-stack} cp-cert-packets Cert (cp-blank-cell Literal) Fixed
+ -> {Packets:tm-stack} cp-pad-packets Time Fixed Packets
+ -> {High:tm-stack} cp-unary Arity cp-blank High
+ -> {Run:rl-run Code
+      (ip-word-store ip-terminal-word cp-blank Witness Literal Margin J O T Cell M Input)
+      (ip-word-store ip-terminal-word High cp-blank Packets cp-nil J O T Cell M Input)}
+    cp-price Run Budget N -> type.
+%mode ip-post-run +Compile +Budget +Certificate +Time +Arity +Input +CertCounter +RightCounter
+                   +LiteralPackets +Width +Offset +Countdown +Cells +SavedArity
+                   -CertPackets -CertProof -CompletePackets -PadProof -RowIndex -RowIndexCode -Run -Price.
+
+
+-post : ip-post-run (ip-post-code/at Suffix Clean Header Lift) (ip-post-budget/at HB)
+         Cert Time Arity (Length:cp-unary N cp-blank Input)
+         (Witness:cp-unary CertLen cp-blank WC) (Margin:cp-unary Ticks cp-blank MC) Literal J O T Cell M
+         Fixed FC Packets PC High HC (rl-run/seq (rl-run/seq HR CR) SR) Price
+        <- cp-open-suffix-priced Witness Margin Cert Time ip-terminal-word cp-blank cp-nil Literal Fixed FC Packets PC Local LC
+        <- cp-price-program-lift Suffix (ip-packet-place ip-terminal-word cp-blank WC cp-nil Literal MC cp-blank cp-blank cp-nil J O T Cell cp-nil M Input cp-nil cp-nil cp-nil cp-nil cp-nil)
+             Local LC _ SuffixEnd TempSuffix SuffixCost
+        <- ip-packet-end SuffixEnd Seq
+        <- cp-export-run-align Seq TempSuffix SuffixCost SR SPrice
+        <- ri-program-run Clean (ip-packet-place ip-terminal-word cp-blank cp-blank cp-nil Packets cp-blank cp-blank cp-blank cp-nil J O T Cell cp-nil M Input cp-nil cp-nil cp-nil cp-nil cp-nil)
+             ip-clean-run rg-structured-cost/atom _ CleanEnd TempClean CleanCost
+        <- ip-packet-end CleanEnd Ceq
+        <- ip-seed-align N Ceq TempClean CleanCost CR CPrice
+        <- cp-export-placed Header HB Lift (ip-high-place ip-terminal-word cp-blank cp-blank cp-nil Packets cp-nil cp-blank cp-blank cp-nil J O T Cell cp-nil M Input cp-nil cp-nil cp-nil cp-nil cp-nil)
+             Arity Length High HC _ HighEnd TempHigh HighCost
+        <- ip-high-end HighEnd Heq
+        <- cp-export-run-align Heq TempHigh HighCost HR HPrice
+        <- cp-price-sequence CPrice HPrice Rest
+        <- cp-price-sequence SPrice Rest Price.
+
+%worlds () (ip-post-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ip-post-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
