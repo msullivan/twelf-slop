@@ -431,3 +431,9 @@ defined value at zero. Any defined value at an actual image
 gives source acceptance. Explicitly refuted source acceptance
 gives an empty-domain certificate for that image.
 [Completeness of nonempty domains](../computability/pr-domain-nonempty-hardness.elf)
+
+No recognizer complete for certified empty domains can require
+even the weaker soundness condition that accepted programs have
+a missing input or refute pointwise totality. The proof reduces
+negative diagonal halting to actually empty specialized gates.
+[Empty domains are unrecognizable](../computability/pr-domain-empty-unrecognizable.elf)
