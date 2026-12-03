@@ -175,3 +175,15 @@ two expressions always return opposite bits.
 
 Load the complement signature after the DFA compiler and state
 elimination.
+
+## Native decisions for binary DFAs
+
+A binary DFA compiles to one fixed ternary single-tape table. Its
+entry row copies the initial DFA state's actions, so any finite
+initial state works with the literal native state-zero convention.
+The machine consumes one input bit per move, writes the final row's
+answer at the word terminator, returns to that cell, and stops. Its
+clock is exactly `n+3` ticks for a word of length `n`. The forward
+and reverse decision theorems identify the scanned native answer
+with the DFA's own acceptance bit.
+[automata-native-decider.elf](../computability/automata-native-decider.elf)

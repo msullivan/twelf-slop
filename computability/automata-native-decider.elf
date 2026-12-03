@@ -1,0 +1,458 @@
+%% Compile every binary DFA to a literal linear-time native decider
+%% Twelf development contributors
+
+dfp-index : dfa-index N -> nat -> type.
+
+dfp-index/first : dfp-index dfa-index/first nat/z.
+
+dfp-index/next : dfp-index I Q -> dfp-index (dfa-index/next I) (nat/s Q).
+
+
+%% Compute the zero-based numerical address of an in-range DFA state.
+dfp-index-build : {I:dfa-index N} {Q:nat} dfp-index I Q -> type.
+%mode dfp-index-build +State -Address -Index.
+
+-first : dfp-index-build dfa-index/first nat/z dfp-index/first.
+
+-next : dfp-index-build (dfa-index/next I) (nat/s Q) (dfp-index/next Index)
+         <- dfp-index-build I Q Index.
+
+%worlds () (dfp-index-build _ _ _).
+%total I (dfp-index-build I _ _).
+
+
+dfp-answer : re-bool -> tm-symbol -> pt-bit -> type.
+
+dfp-answer/no : dfp-answer re-bool/no tm-symbol/zero pt-bit/reject.
+
+dfp-answer/yes : dfp-answer re-bool/yes tm-symbol/one pt-bit/accept.
+
+
+dfp-row : dfa-row N -> nat -> tm-action -> tm-action -> tm-action -> type.
+
+dfp-row/at :
+    dfp-answer B X Bit -> dfp-index I Zero -> dfp-index J One
+ -> dfp-row (dfa-row/define B I J) Turn
+      (tm-action/move Turn X tm-dir/left)
+      (tm-action/move (nat/s Zero) tm-symbol/zero tm-dir/right)
+      (tm-action/move (nat/s One) tm-symbol/one tm-dir/right).
+
+
+%% Compile one DFA row. Bit transitions consume one input cell; the
+%% blank action writes the row's acceptance bit at the terminal cell.
+dfp-row-build :
+    {Row:dfa-row N} {Turn:nat} {Blank:tm-action} {Zero:tm-action} {One:tm-action}
+    dfp-row Row Turn Blank Zero One -> type.
+%mode dfp-row-build +Row +Turn -Blank -Zero -One -Code.
+
+-no : dfp-row-build (dfa-row/define re-bool/no I J) Turn
+         (tm-action/move Turn tm-symbol/zero tm-dir/left)
+         (tm-action/move (nat/s Zero) tm-symbol/zero tm-dir/right)
+         (tm-action/move (nat/s One) tm-symbol/one tm-dir/right)
+         (dfp-row/at dfp-answer/no Z O)
+        <- dfp-index-build I Zero Z
+        <- dfp-index-build J One O.
+
+-yes : dfp-row-build (dfa-row/define re-bool/yes I J) Turn
+          (tm-action/move Turn tm-symbol/one tm-dir/left)
+          (tm-action/move (nat/s Zero) tm-symbol/zero tm-dir/right)
+          (tm-action/move (nat/s One) tm-symbol/one tm-dir/right)
+          (dfp-row/at dfp-answer/yes Z O)
+         <- dfp-index-build I Zero Z
+         <- dfp-index-build J One O.
+
+%worlds () (dfp-row-build _ _ _ _ _ _).
+%total {} (dfp-row-build _ _ _ _ _ _).
+
+
+dfp-rows : dfa-table K N -> nat -> tm-table -> tm-table -> type.
+
+dfp-rows/nil : dfp-rows dfa-table/nil Turn Tail Tail.
+
+dfp-rows/cons :
+    dfp-row Row Turn Blank Zero One -> dfp-rows Rest Turn Tail Body
+ -> dfp-rows (dfa-table/cons Row Rest) Turn Tail (tm-table/row Blank Zero One Body).
+
+
+%% Compile all finite DFA rows in their original order.
+dfp-rows-build :
+    {T:dfa-table K N} {Turn:nat} {Tail:tm-table} {Body:tm-table} dfp-rows T Turn Tail Body -> type.
+%mode dfp-rows-build +DFA +Turn +Suffix -Table -Code.
+
+-nil : dfp-rows-build dfa-table/nil Turn Tail Tail dfp-rows/nil.
+
+-cons : dfp-rows-build (dfa-table/cons Row Rest) Turn Tail (tm-table/row B Z O Body) (dfp-rows/cons Code More)
+         <- dfp-row-build Row Turn B Z O Code
+         <- dfp-rows-build Rest Turn Tail Body More.
+
+%worlds () (dfp-rows-build _ _ _ _ _).
+%total T (dfp-rows-build T _ _ _ _).
+
+
+%abbrev dfp-tail =
+    [turn:nat] pt-keep-bits-row (nat/s turn) tm-dir/right (pt-keep-action (nat/s turn) tm-dir/right tm-symbol/blank)
+      (bmr-stop-row tm-table/nil).
+
+dfp-program : dfa-machine -> tm-table -> type.
+
+dfp-program/at :
+    dfa-lookup T I Start -> dfp-row Start (nat/s N) Blank Zero One
+ -> dfp-rows (T:dfa-table N N) (nat/s N) (dfp-tail (nat/s N)) Body
+ -> dfp-program (dfa-machine/define T I) (tm-table/row Blank Zero One Body).
+
+
+%% Compile a fixed state-zero native entry for an arbitrary initial DFA
+%% state. Its first row uses that state's actions; later states occupy
+%% their numerical addresses shifted by one.
+dfp-program-build : {M:dfa-machine} {Native:tm-table} dfp-program M Native -> type.
+%mode dfp-program-build +DFA -Native -Code.
+
+-build : dfp-program-build (dfa-machine/define (T:dfa-table N N) I) (tm-table/row B Z O Body)
+          (dfp-program/at Initial First Rows)
+        <- red-lookup-build T I _ Initial
+        <- dfp-row-build _ (nat/s N) B Z O First
+        <- dfp-rows-build T (nat/s N) (dfp-tail (nat/s N)) Body Rows.
+
+%worlds () (dfp-program-build _ _ _).
+%total {} (dfp-program-build _ _ _).
+
+
+%% Look up all three native actions for a given compiled DFA row.
+dfp-body-lookup :
+    dfp-rows T Turn Tail Body -> dfa-lookup T I Row -> dfp-index I Q
+ -> {B:tm-action} {Z:tm-action} {O:tm-action} dfp-row Row Turn B Z O
+ -> tm-lookup Body Q tm-symbol/blank B -> tm-lookup Body Q tm-symbol/zero Z
+ -> tm-lookup Body Q tm-symbol/one O -> type.
+%mode dfp-body-lookup +Rows +Lookup +Address -Blank -Zero -One -Code -BlankRow -ZeroRow -OneRow.
+
+-first : dfp-body-lookup (dfp-rows/cons Code _) dfa-lookup/first dfp-index/first
+           _ _ _ Code tm-lookup/blank tm-lookup/zero tm-lookup/one.
+
+-next : dfp-body-lookup (dfp-rows/cons _ Tail) (dfa-lookup/next Row) (dfp-index/next State)
+          B Z O Code (tm-lookup/s LB) (tm-lookup/s LZ) (tm-lookup/s LO)
+         <- dfp-body-lookup Tail Row State B Z O Code LB LZ LO.
+
+%worlds () (dfp-body-lookup _ _ _ _ _ _ _ _ _ _).
+%total D (dfp-body-lookup D _ _ _ _ _ _ _ _ _).
+
+
+dfp-entry : dfa-index N -> dfa-index N -> nat -> type.
+
+dfp-entry/initial : dfp-entry I I nat/z.
+
+dfp-entry/regular : dfp-index J Q -> dfp-entry I J (nat/s Q).
+
+
+%% Align a row compilation with another lookup of the same DFA row.
+dfp-row-align :
+    dfa-row-eq A B -> dfp-row A Turn Blank Zero One -> dfp-row B Turn Blank Zero One -> type.
+%mode dfp-row-align +Equal +Before -After.
+
+-align : dfp-row-align dfa-row-eq/refl Code Code.
+
+%worlds () (dfp-row-align _ _ _).
+%total {} (dfp-row-align _ _ _).
+
+
+%% Read either the state-zero entry row or an ordinary compiled row.
+dfp-native-row :
+    dfp-program (dfa-machine/define (T:dfa-table N N) Initial) Native
+ -> dfp-entry Initial I Q -> dfa-lookup T I Row
+ -> {B:tm-action} {Z:tm-action} {O:tm-action} dfp-row Row (nat/s N) B Z O
+ -> tm-lookup Native Q tm-symbol/blank B -> tm-lookup Native Q tm-symbol/zero Z
+ -> tm-lookup Native Q tm-symbol/one O -> type.
+%mode dfp-native-row +Program +State +DfaLookup -Blank -Zero -One -Code -BlankRow -ZeroRow -OneRow.
+
+-initial : dfp-native-row (dfp-program/at Lookup Initial _) dfp-entry/initial Row
+             B Z O Code tm-lookup/blank tm-lookup/zero tm-lookup/one
+            <- dfa-lookup-unique Lookup Row Same
+            <- dfp-row-align Same Initial Code.
+
+-regular : dfp-native-row (dfp-program/at _ _ Rows) (dfp-entry/regular State) Row
+             B Z O Code (tm-lookup/s LB) (tm-lookup/s LZ) (tm-lookup/s LO)
+            <- dfp-body-lookup Rows Row State B Z O Code LB LZ LO.
+
+%worlds () (dfp-native-row _ _ _ _ _ _ _ _ _ _).
+%total {} (dfp-native-row _ _ _ _ _ _ _ _ _ _).
+
+
+%% The zero action in a compiled row enters the shifted zero target.
+dfp-select-zero :
+    {Initial:dfa-index N} dfp-row (dfa-row/define B J I) Turn Blank Zero One -> tm-lookup T Q tm-symbol/zero Zero
+ -> {Next:nat} dfp-entry Initial J Next
+ -> tm-lookup T Q tm-symbol/zero (tm-action/move Next tm-symbol/zero tm-dir/right) -> type.
+%mode dfp-select-zero +Initial +Code +Lookup -Address -Entry -Action.
+
+-select : dfp-select-zero Initial (dfp-row/at _ Z _) Lookup _ (dfp-entry/regular Z) Lookup.
+
+%worlds () (dfp-select-zero _ _ _ _ _ _).
+%total {} (dfp-select-zero _ _ _ _ _ _).
+
+
+%% The one action in a compiled row enters the shifted one target.
+dfp-select-one :
+    {Initial:dfa-index N} dfp-row (dfa-row/define B I J) Turn Blank Zero One -> tm-lookup T Q tm-symbol/one One
+ -> {Next:nat} dfp-entry Initial J Next
+ -> tm-lookup T Q tm-symbol/one (tm-action/move Next tm-symbol/one tm-dir/right) -> type.
+%mode dfp-select-one +Initial +Code +Lookup -Address -Entry -Action.
+
+-select : dfp-select-one Initial (dfp-row/at _ _ O) Lookup _ (dfp-entry/regular O) Lookup.
+
+%worlds () (dfp-select-one _ _ _ _ _ _).
+%total {} (dfp-select-one _ _ _ _ _ _).
+
+
+%% One DFA transition corresponds to one preserving rightward native tick.
+dfp-step-native :
+    dfp-program (dfa-machine/define T Initial) Native
+ -> dfp-entry Initial I Q -> dfa-step T I Bit J
+ -> {X:tm-symbol} red-symbol Bit X -> {Next:nat} dfp-entry Initial J Next
+ -> tm-lookup Native Q X (tm-action/move Next X tm-dir/right) -> type.
+%mode dfp-step-native +Program +State +Step -Read -Literal -Address -Entry -NativeAction.
+
+-zero : dfp-step-native (Program:dfp-program (dfa-machine/define T Initial) Native) State (dfa-step/zero Row) tm-symbol/zero red-symbol/zero Next Entry Action
+         <- dfp-native-row Program State Row _ _ _ Code _ Lookup _
+         <- dfp-select-zero Initial Code Lookup Next Entry Action.
+
+-one : dfp-step-native (Program:dfp-program (dfa-machine/define T Initial) Native) State (dfa-step/one Row) tm-symbol/one red-symbol/one Next Entry Action
+        <- dfp-native-row Program State Row _ _ _ Code _ _ Lookup
+        <- dfp-select-one Initial Code Lookup Next Entry Action.
+
+%worlds () (dfp-step-native _ _ _ _ _ _ _ _).
+%total {} (dfp-step-native _ _ _ _ _ _ _ _).
+
+
+%% The literal's symbol and the compiled transition select the same cell.
+dfp-literal-lookup :
+    red-symbol Bit X -> red-symbol Bit Y
+ -> tm-lookup T Q Y (tm-action/move P Y tm-dir/right)
+ -> tm-lookup T Q X (tm-action/move P X tm-dir/right) -> type.
+%mode dfp-literal-lookup +Raw +Transition +Action -Aligned.
+
+-zero : dfp-literal-lookup red-symbol/zero red-symbol/zero Action Action.
+
+-one : dfp-literal-lookup red-symbol/one red-symbol/one Action Action.
+
+%worlds () (dfp-literal-lookup _ _ _ _).
+%total {} (dfp-literal-lookup _ _ _ _).
+
+
+%% Scan the literal word in one native moving tick per bit. The
+%% final head rests on the literal's explicit terminal blank.
+dfp-scan :
+    dfp-program (dfa-machine/define T Initial) Native -> dfp-entry Initial I Q
+ -> dfa-path T I W J -> red-word-stack W Stack -> tm-pop Stack X R -> red-length W N -> {L:tm-stack}
+    {End:nat} dfp-entry Initial J End -> {Above:tm-stack}
+    {Run:tm-sweep-path Native (tm-sweep-at Q L X R) (tm-sweep-at End Above tm-symbol/blank tm-stack/nil)}
+    mc-tm-path-time Run N -> type.
+%mode dfp-scan +Program +Entry +Path +Literal +Pop +Length +Left -End -FinalState -FinalLeft -Run -Time.
+
+-empty : dfp-scan Program Entry dfa-path/nil red-word-stack/nil tm-pop/cons red-length/nil L
+           _ Entry L tm-sweep-path/refl mc-tm-path-time/refl.
+
+-bit : dfp-scan Program Entry (dfa-path/cons Rest Step)
+         (red-word-stack/cons (Word:red-word-stack W Raw) Symbol) tm-pop/cons (red-length/cons Length) L
+         End EndState Above (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/right Pop)) Look) Run)
+         (mc-tm-path-time/step Time)
+        <- dfp-step-native Program Entry Step _ Code _ Next Action
+        <- dfp-literal-lookup Symbol Code Action Look
+        <- tm-sweep-pop Raw _ _ Pop
+        <- dfp-scan Program Next Rest Word Pop Length (tm-stack/cons _ L) End EndState Above Run Time.
+
+%worlds () (dfp-scan _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (dfp-scan _ _ D _ _ _ _ _ _ _ _ _).
+
+
+%% Locate the fixed return and stop rows after all compiled DFA rows.
+dfp-body-tail :
+    dfp-rows (T:dfa-table K N) Turn Tail Body
+ -> {Prefix:tm-table} tm-link-append Prefix Tail K Body -> type.
+%mode dfp-body-tail +Rows -Prefix -Tail.
+
+-nil : dfp-body-tail dfp-rows/nil tm-table/nil tm-link-append/nil.
+
+-cons : dfp-body-tail (dfp-rows/cons _ Rest) _ (tm-link-append/row Address)
+         <- dfp-body-tail Rest _ Address.
+
+%worlds () (dfp-body-tail _ _ _).
+%total D (dfp-body-tail D _ _).
+
+
+%% Obtain the actual blank action and its Boolean result.
+dfp-finish-row :
+    dfp-row (dfa-row/define B I J) Turn Blank Zero One -> tm-lookup T Q tm-symbol/blank Blank
+ -> {X:tm-symbol} {Bit:pt-bit} dfp-answer B X Bit
+ -> tm-lookup T Q tm-symbol/blank (tm-action/move Turn X tm-dir/left) -> type.
+%mode dfp-finish-row +Row +Action -Written -Bit -Answer -Lookup.
+
+-row : dfp-finish-row (dfp-row/at Answer _ _) Lookup _ _ Answer Lookup.
+
+%worlds () (dfp-finish-row _ _ _ _ _ _).
+%total {} (dfp-finish-row _ _ _ _ _ _).
+
+
+%% The return row preserves the symbol beside the written answer.
+dfp-return-row :
+    {Turn:nat} {X:tm-symbol}
+    tm-lookup (dfp-tail Turn) nat/z X (pt-keep-action (nat/s Turn) tm-dir/right X) -> type.
+%mode dfp-return-row +Address +Symbol -Lookup.
+
+-blank : dfp-return-row Turn tm-symbol/blank tm-lookup/blank.
+
+-zero : dfp-return-row Turn tm-symbol/zero tm-lookup/zero.
+
+-one : dfp-return-row Turn tm-symbol/one tm-lookup/one.
+
+%worlds () (dfp-return-row _ _ _).
+%total {} (dfp-return-row _ _ _).
+
+
+%% Reading the just-written native answer gives the expected DFA bit.
+dfp-tape-answer :
+    dfp-answer B X Bit -> {Left:tm-stack} {Right:tm-stack}
+    pt-tape-answer (tm-tape/at Left X Right) Bit -> type.
+%mode dfp-tape-answer +DfaBit +Left +Right -TapeBit.
+
+-no : dfp-tape-answer dfp-answer/no Left Right pt-tape-answer/reject.
+
+-yes : dfp-tape-answer dfp-answer/yes Left Right pt-tape-answer/accept.
+
+%worlds () (dfp-tape-answer _ _ _ _).
+%total {} (dfp-tape-answer _ _ _ _).
+
+
+%% At the literal terminator, write the final DFA row's answer and
+%% return to it. Two moves and a stop complete the decision.
+dfp-finish :
+    dfp-program (dfa-machine/define (T:dfa-table N N) Initial) Native
+ -> dfp-entry Initial I Q -> dfa-lookup T I (dfa-row/define B Z O) -> {Left:tm-stack}
+    {X:tm-symbol} {Bit:pt-bit} dfp-answer B X Bit
+ -> {Output:tm-tape} pt-tape-answer Output Bit
+ -> {Halt:tm-halts Native (tm-sweep-at Q Left tm-symbol/blank tm-stack/nil)
+                              (tm-config/at (nat/s (nat/s N)) Output)}
+    tm-halt-time Halt mg-n3 -> type.
+%mode dfp-finish +Program +Entry +FinalRow +Left -Written -Bit -DfaAnswer -Output -Answer -Halt -Time.
+
+-finish : dfp-finish
+            ((dfp-program/at First Start (Rows:dfp-rows (T:dfa-table N N) (nat/s N) (dfp-tail (nat/s N)) Body)):
+              dfp-program (dfa-machine/define T Initial) (tm-table/row EntryBlank EntryZero EntryOne Body))
+            State Row Left X Bit Answer (tm-tape/at (tm-stack/cons Y L) X tm-stack/nil) TapeAnswer
+            (tm-halts/next
+             (tm-halts/next (tm-halts/stop (tm-tick/at tm-act/stop Final))
+               (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) Return))
+             (tm-tick/at (tm-act/move (tm-shift/left Pop)) Write))
+            (tm-halt-time/next (tm-halt-time/next tm-halt-time/stop))
+           <- dfp-native-row (dfp-program/at First Start Rows) State Row _ _ _ Code Blank _ _
+           <- dfp-finish-row Code Blank X Bit Answer Write
+           <- tm-sweep-pop Left Y L Pop
+           <- dfp-body-tail Rows _ Tail
+           <- dfp-return-row (nat/s N) Y LocalReturn
+           <- gat-cursor-look (tm-link-append/row Tail) LocalReturn Return
+           <- gat-cursor-peel (tm-link-append/row Tail) _ AtStop
+           <- bmr-stop-lookup tm-table/nil X LocalStop
+           <- gat-cursor-look AtStop LocalStop Final
+           <- dfp-tape-answer Answer (tm-stack/cons Y L) tm-stack/nil TapeAnswer.
+
+%worlds () (dfp-finish _ _ _ _ _ _ _ _ _ _ _).
+%total {} (dfp-finish _ _ _ _ _ _ _ _ _ _ _).
+
+
+%abbrev dfp-clock = red-poly/add red-poly/input (pt-const mg-n3).
+
+%% The native execution from the ordinary literal word gives exactly
+%% the DFA's own answer, with one tick per input bit and three at end.
+dfp-native-run :
+    dfp-program M Native -> {W:re-word} dfa-accept M W Boolean
+ -> {X:tm-symbol} {Bit:pt-bit} dfp-answer Boolean X Bit
+ -> {Input:tm-tape} red-tape-word W Input
+ -> {Output:tm-tape} pt-tape-answer Output Bit
+ -> {Exit:nat} {Run:tm-halts Native (tm-config/at nat/z Input) (tm-config/at Exit Output)}
+    {N:nat} red-length W N -> {Ticks:nat} nat-add N mg-n3 Ticks -> tm-halt-time Run Ticks -> type.
+%mode dfp-native-run +Program +Word +DfaDecision -Scanned -Bit -Answer -NativeInput -Literal
+                     -NativeOutput -AnswerTape -Exit -Run -InputLength -Length -Ticks -Exact -Count.
+
+-run : dfp-native-run Program W (dfa-accept/eval Row Path) X Bit Answer
+        _ (red-tape-word/at Literal) _ TapeAnswer _ Run N Length Ticks Sum Time
+       <- red-word-stack-build W _ _ Literal
+       <- red-length-build W N Length
+       <- dfp-scan Program dfp-entry/initial Path Literal tm-pop/cons Length tm-stack/nil
+            _ FinalState Left _ Traversed
+       <- dfp-finish Program FinalState Row Left X Bit Answer _ TapeAnswer _ Finished
+       <- mc-tm-path-halts Traversed Finished Ticks Sum Time.
+
+%worlds () (dfp-native-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (dfp-native-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Package a native run with its exact linear polynomial as a
+%% literal single-tape decision witness.
+dfp-decide-run :
+    dfp-program M Native -> {W:re-word} dfa-accept M W Boolean
+ -> {X:tm-symbol} {Bit:pt-bit} dfp-answer Boolean X Bit
+ -> pt-single-episode Native dfp-clock W Bit -> type.
+%mode dfp-decide-run +Program +Word +DfaDecision -Scanned -Bit -Answer -NativeDecision.
+
+-run : dfp-decide-run Program W Dfa X Bit Answer
+        (pt-single-episode/at Literal Run NativeAnswer Time Length
+          (red-poly-eval/add Sum red-poly-eval/const red-poly-eval/input) Fits)
+       <- dfp-native-run Program W Dfa X Bit Answer _ Literal _ NativeAnswer _ Run _ Length Ticks Sum Time
+       <- mc-le-refl Ticks Fits.
+
+%worlds () (dfp-decide-run _ _ _ _ _ _ _).
+%total {} (dfp-decide-run _ _ _ _ _ _ _).
+
+
+%% Compute the DFA decision with an explicit path and final row.
+dfp-dfa-decide :
+    {M:dfa-machine} {W:re-word} {B:re-bool} dfa-accept M W B -> type.
+%mode dfp-dfa-decide +Dfa +Word -Bit -Decision.
+
+-run : dfp-dfa-decide (dfa-machine/define T I) W B (dfa-accept/eval Row Path)
+       <- red-dfa-path-build T I W J Path
+       <- red-lookup-build T J (dfa-row/define B _ _) Row.
+
+%worlds () (dfp-dfa-decide _ _ _ _).
+%total {} (dfp-dfa-decide _ _ _ _).
+
+
+%% Every literal binary input has a native polynomial decision of
+%% the DFA's language at the fixed compiled table.
+dfp-native-decision :
+    dfp-program M Native -> {W:re-word} {B:re-bool} dfa-accept M W B
+ -> {Bit:pt-bit} pt-single-episode Native dfp-clock W Bit -> type.
+%mode dfp-native-decision +Program +Word -DfaBit -DfaDecision -NativeBit -NativeDecision.
+
+-run : dfp-native-decision (Program:dfp-program M Native) W B Dfa Bit Decision
+       <- dfp-dfa-decide M W B Dfa
+       <- dfp-decide-run Program W Dfa _ Bit _ Decision.
+
+%worlds () (dfp-native-decision _ _ _ _ _ _).
+%total {} (dfp-native-decision _ _ _ _ _ _).
+
+
+%% Equal native answers preserve the corresponding DFA decision.
+dfp-answer-align :
+    pnc-bit-eq A B -> dfp-answer Bool X A -> dfp-answer Bool X B -> type.
+%mode dfp-answer-align +Equal +Before -After.
+
+-align : dfp-answer-align pnc-bit-eq/refl Answer Answer.
+
+%worlds () (dfp-answer-align _ _ _).
+%total {} (dfp-answer-align _ _ _).
+
+
+%% Every actual native decision on the literal word agrees with the
+%% DFA's result, by determinism of the native machine.
+dfp-native-reflect :
+    dfp-program M Native -> {W:re-word} pt-single-episode Native P W Bit
+ -> {B:re-bool} dfa-accept M W B -> {X:tm-symbol} dfp-answer B X Bit -> type.
+%mode dfp-native-reflect +Program +Word +Actual -DfaBit -DfaDecision -Scanned -Answer.
+
+-reflect : dfp-native-reflect (Program:dfp-program M Native) W Actual B Dfa X Answer
+            <- dfp-dfa-decide M W B Dfa
+            <- dfp-decide-run Program W Dfa X _ Before Expected
+            <- pnc-decisions-equal Expected Actual Eq
+            <- dfp-answer-align Eq Before Answer.
+
+%worlds () (dfp-native-reflect _ _ _ _ _ _ _).
+%total {} (dfp-native-reflect _ _ _ _ _ _ _).
