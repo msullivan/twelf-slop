@@ -50,3 +50,26 @@ and an implication with a repeated negative literal, the conflict
 obtained by adding a prohibition, an empty clause at arity zero,
 an empty theory at arity one, and detection of a clause with two
 positive literals.
+
+## Dual-Horn CNFs
+
+`dual-horn-solve` decides formulas with at most one negative literal
+occurrence per clause. It complements every literal, calls the Horn
+solver, and complements the returned assignment. Simultaneously
+complementing literals and assignment bits preserves clause and CNF
+truth. Taking set complements reverses inclusion, so the Horn least
+model becomes the greatest satisfying assignment of the original
+formula. `dual-horn-greatest-above` proves that it contains the true
+variables of every satisfying assignment. The Horn addition count
+becomes the number of false variables in this greatest model.
+
+`dual-horn-refutation-sound` yields an ordinary SAT contradiction
+from any satisfying assignment of a refuted formula. A syntax
+rejection exhibits two positive occurrences in a complemented
+clause, which are two negative occurrences of the original clause.
+
+Load `logic/sat-dual-horn-complement.elf`,
+`logic/sat-dual-horn-solve.elf`, and
+`logic/sat-dual-horn-examples.elf` in that order after the Horn CNF
+bridge and `math/finite-powerset-map-forall.elf`. The examples reuse
+the Horn example literals.
