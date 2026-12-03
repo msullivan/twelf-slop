@@ -214,3 +214,15 @@ first prime from a supplied checked factorization, even when factors
 are interleaved. The output records the grouped prime power, the
 remaining factorization, the exact product, their coprimality, and
 the strict decrease to the remaining modulus.
+
+`math/carmichael-factorization-formula.elf` evaluates the
+Carmichael exponent by folding LCM over the grouped prime-power
+formulas. `nat-cf-factorization-compute` takes a checked prime
+factorization, and `nat-cf-factorization-compute-modulus` obtains
+one with the existing factorization algorithm. Both entry points
+use arithmetic and factorization alone. The separate
+`nat-cf-factorization-agree` theorem uses the unit-based
+specification to certify the result, and the uniqueness theorem
+makes the arithmetic value independent of transcript order.
+Checked examples cover the empty factorization of one and the
+interleaved transcript `2,3,2,3,2` for `λ(72)=6`.
