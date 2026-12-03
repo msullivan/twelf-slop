@@ -1,0 +1,266 @@
+%% Count-driven production of the symbolic initial-row packets
+%% Twelf development contributors
+
+cp-push-bit4 : tm-symbol -> rl-code cp-six =
+    [bit] rl-code/atom (cp-edits cp-keep cp-keep cp-keep cp-keep (rl-edit/push bit) cp-keep).
+
+cp-push-bit4-step :
+    {Bit:tm-symbol} rl-run (cp-push-bit4 Bit) (cp-banks A B C D E F) (cp-banks A B C D (tm-stack/cons Bit E) F)
+ = [bit] rl-run/atom
+      (cp-edited rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push rl-edit-run/keep).
+
+cp-push-four4 : tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> rl-code cp-six =
+    [a] [b] [c] [d] rl-code/seq (cp-push-bit4 d) (rl-code/seq (cp-push-bit4 c) (rl-code/seq (cp-push-bit4 b) (cp-push-bit4 a))).
+
+cp-push-four4-step :
+    {W:tm-symbol} {X:tm-symbol} {Y:tm-symbol} {Z:tm-symbol}
+    rl-run (cp-push-four4 W X Y Z) (cp-banks A B C D E F)
+      (cp-banks A B C D (tm-stack/cons W (tm-stack/cons X (tm-stack/cons Y (tm-stack/cons Z E)))) F)
+ = [w] [x] [y] [z] rl-run/seq
+      (rl-run/seq (rl-run/seq (cp-push-bit4-step w) (cp-push-bit4-step x)) (cp-push-bit4-step y))
+      (cp-push-bit4-step z).
+
+cp-push-true : rl-code cp-six =
+    cp-push-four4 tm-symbol/one tm-symbol/one tm-symbol/zero tm-symbol/zero.
+
+cp-push-false : rl-code cp-six =
+    cp-push-four4 tm-symbol/one tm-symbol/zero tm-symbol/one tm-symbol/zero.
+
+cp-push-slot : rl-code cp-six =
+    cp-push-four4 tm-symbol/one tm-symbol/zero tm-symbol/zero tm-symbol/one.
+
+cp-push-true-step : rl-run cp-push-true (cp-banks A B C D E F) (cp-banks A B C D (cp-packet-positive E) F)
+ = cp-push-four4-step tm-symbol/one tm-symbol/one tm-symbol/zero tm-symbol/zero.
+
+cp-push-false-step : rl-run cp-push-false (cp-banks A B C D E F) (cp-banks A B C D (cp-packet-negative E) F)
+ = cp-push-four4-step tm-symbol/one tm-symbol/zero tm-symbol/one tm-symbol/zero.
+
+cp-push-slot-step : rl-run cp-push-slot (cp-banks A B C D E F) (cp-banks A B C D (cp-packet-slot E) F)
+ = cp-push-four4-step tm-symbol/one tm-symbol/zero tm-symbol/zero tm-symbol/one.
+
+
+cp-blank-cell : tm-stack -> tm-stack =
+    [tail] cp-packet-negative (cp-packet-negative (cp-packet-negative tail)).
+
+cp-head-cell : tm-stack -> tm-stack =
+    [tail] cp-packet-negative (cp-packet-negative (cp-packet-positive tail)).
+
+cp-cert-cell : tm-stack -> tm-stack =
+    [tail] cp-packet-slot (cp-packet-negative tail).
+
+cp-push-blank-cell : rl-code cp-six = rl-code/seq cp-push-false (rl-code/seq cp-push-false cp-push-false).
+
+cp-push-head-cell : rl-code cp-six = rl-code/seq cp-push-true (rl-code/seq cp-push-false cp-push-false).
+
+cp-push-cert-cell : rl-code cp-six = rl-code/seq cp-push-false cp-push-slot.
+
+cp-push-blank-cell-step :
+    rl-run cp-push-blank-cell (cp-banks A B C D E F) (cp-banks A B C D (cp-blank-cell E) F)
+ = rl-run/seq (rl-run/seq cp-push-false-step cp-push-false-step) cp-push-false-step.
+
+cp-push-head-cell-step :
+    rl-run cp-push-head-cell (cp-banks A B C D E F) (cp-banks A B C D (cp-head-cell E) F)
+ = rl-run/seq (rl-run/seq cp-push-false-step cp-push-false-step) cp-push-true-step.
+
+cp-push-cert-cell-step :
+    rl-run cp-push-cert-cell (cp-banks A B C D E F) (cp-banks A B C D (cp-cert-cell E) F)
+ = rl-run/seq cp-push-slot-step cp-push-false-step.
+
+
+cp-pad-packets : nat -> tm-stack -> tm-stack -> type.
+
+cp-pad-packets/nil : cp-pad-packets nat/z Tail Tail.
+
+cp-pad-packets/cons :
+    cp-pad-packets N (cp-blank-cell Tail) Out -> cp-pad-packets (nat/s N) Tail Out.
+
+
+cp-cert-packets : nat -> tm-stack -> tm-stack -> type.
+
+cp-cert-packets/nil : cp-cert-packets nat/z Tail Tail.
+
+cp-cert-packets/cons :
+    cp-cert-packets N (cp-cert-cell Tail) Out -> cp-cert-packets (nat/s N) Tail Out.
+
+
+cp-control-packets : sat-assignment K -> tm-stack -> tm-stack -> type.
+
+cp-control-packets/nil : cp-control-packets sat-assignment/nil Tail Tail.
+
+cp-control-packets/true :
+    cp-control-packets Rest (cp-packet-positive Tail) Out
+ -> cp-control-packets (sat-assignment/cons sat-bit/true Rest) Tail Out.
+
+cp-control-packets/false :
+    cp-control-packets Rest (cp-packet-negative Tail) Out
+ -> cp-control-packets (sat-assignment/cons sat-bit/false Rest) Tail Out.
+
+
+cp-control-code : sat-assignment K -> rl-code cp-six -> type.
+
+cp-control-code/nil : cp-control-code sat-assignment/nil rl-code/nop.
+
+cp-control-code/true :
+    cp-control-code Bits Code -> cp-control-code (sat-assignment/cons sat-bit/true Bits) (rl-code/seq cp-push-true Code).
+
+cp-control-code/false :
+    cp-control-code Bits Code -> cp-control-code (sat-assignment/cons sat-bit/false Bits) (rl-code/seq cp-push-false Code).
+
+
+%% Compile the fixed one-hot control encoding to straight-line packet writes.
+cp-control-code-build :
+    {Bits:sat-assignment K} {Code:rl-code cp-six} cp-control-code Bits Code -> type.
+%mode cp-control-code-build +FixedControl -Program -Compile.
+
+-nil-code : cp-control-code-build sat-assignment/nil rl-code/nop cp-control-code/nil.
+
+-true-code : cp-control-code-build (sat-assignment/cons sat-bit/true Tail) (rl-code/seq cp-push-true Code)
+              (cp-control-code/true Compile)
+             <- cp-control-code-build Tail Code Compile.
+
+-false-code : cp-control-code-build (sat-assignment/cons sat-bit/false Tail) (rl-code/seq cp-push-false Code)
+               (cp-control-code/false Compile)
+              <- cp-control-code-build Tail Code Compile.
+
+%worlds () (cp-control-code-build _ _ _).
+%total D (cp-control-code-build D _ _).
+
+
+%% Prepend the fixed control bits in reversed packet order while
+%% preserving every other bank.
+cp-control-code-run :
+    cp-control-code Bits Code -> {A:tm-stack} {B:tm-stack} {C:tm-stack} {D:tm-stack} {E:tm-stack} {F:tm-stack}
+    {Out:tm-stack} cp-control-packets Bits E Out
+ -> rl-run Code (cp-banks A B C D E F) (cp-banks A B C D Out F) -> type.
+%mode cp-control-code-run +Compile +A +B +C +D +Packets +F -Output -Control -Run.
+
+-nil-run : cp-control-code-run cp-control-code/nil A B C D E F E cp-control-packets/nil rl-run/nop.
+
+-true-run : cp-control-code-run (cp-control-code/true Compile) A B C D E F Out (cp-control-packets/true Pack)
+             (rl-run/seq Rest cp-push-true-step)
+            <- cp-control-code-run Compile A B C D (cp-packet-positive E) F Out Pack Rest.
+
+-false-run : cp-control-code-run (cp-control-code/false Compile) A B C D E F Out (cp-control-packets/false Pack)
+              (rl-run/seq Rest cp-push-false-step)
+             <- cp-control-code-run Compile A B C D (cp-packet-negative E) F Out Pack Rest.
+
+%worlds () (cp-control-code-run _ _ _ _ _ _ _ _ _ _).
+%total D (cp-control-code-run D _ _ _ _ _ _ _ _ _).
+cp-head-5 : rl-head cp-six = (rl-head/next (rl-head/next (rl-head/next (rl-head/next (rl-head/next rl-head/here))))).
+
+cp-test-5 : rl-one F Bit -> rl-head-one cp-head-5 (cp-banks A B C D E F) Bit =
+    [d] rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/next
+      (rl-head-one/next (rl-head-one/here d))))).
+
+
+cp-left-packets-code : rl-code cp-six =
+    rl-code/while cp-head-1 (rl-code/seq
+      (rl-code/atom (cp-edits cp-keep cp-drop cp-keep cp-keep cp-keep cp-keep)) cp-push-blank-cell).
+
+
+%% Consume the unary counter in lane 1 and extend the reversed
+%% packet stack with exactly the packets for the left blank margin.
+cp-left-packets-run :
+    cp-unary N cp-blank Count -> {A:tm-stack} {C:tm-stack} {D:tm-stack} {E:tm-stack} {F:tm-stack} {Out:tm-stack} cp-pad-packets N E Out
+ -> rl-run cp-left-packets-code (cp-banks A Count C D E F) (cp-banks A cp-blank C D Out F) -> type.
+%mode cp-left-packets-run +Count +A +C +D +E +F -Output -Packets -Execution.
+
+-left-empty : cp-left-packets-run cp-unary/nil A C D E F E cp-pad-packets/nil (rl-run/exit (cp-test-1 rl-one/blank)).
+
+-left-cell : cp-left-packets-run (cp-unary/one Tail) A C D E F Out (cp-pad-packets/cons Pack)
+               (rl-run/again More (rl-run/seq cp-push-blank-cell-step
+                 (rl-run/atom (cp-edited rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep))) (cp-test-1 rl-one/one))
+              <- cp-left-packets-run Tail A C D (cp-blank-cell E) F Out Pack More.
+
+%worlds () (cp-left-packets-run _ _ _ _ _ _ _ _ _).
+%total D (cp-left-packets-run D _ _ _ _ _ _ _ _).
+
+
+cp-certificate-packets-code : rl-code cp-six =
+    rl-code/while cp-head-2 (rl-code/seq
+      (rl-code/atom (cp-edits cp-keep cp-keep cp-drop cp-keep cp-keep cp-keep)) cp-push-cert-cell).
+
+
+%% Consume the unary counter in lane 2 and extend the reversed
+%% packet stack with exactly the packets for the free certificate cells.
+cp-certificate-packets-run :
+    cp-unary N cp-blank Count -> {A:tm-stack} {B:tm-stack} {D:tm-stack} {E:tm-stack} {F:tm-stack} {Out:tm-stack} cp-cert-packets N E Out
+ -> rl-run cp-certificate-packets-code (cp-banks A B Count D E F) (cp-banks A B cp-blank D Out F) -> type.
+%mode cp-certificate-packets-run +Count +A +B +D +E +F -Output -Packets -Execution.
+
+-certificate-empty : cp-certificate-packets-run cp-unary/nil A B D E F E cp-cert-packets/nil (rl-run/exit (cp-test-2 rl-one/blank)).
+
+-certificate-cell : cp-certificate-packets-run (cp-unary/one Tail) A B D E F Out (cp-cert-packets/cons Pack)
+               (rl-run/again More (rl-run/seq cp-push-cert-cell-step
+                 (rl-run/atom (cp-edited rl-edit-run/keep rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep))) (cp-test-2 rl-one/one))
+              <- cp-certificate-packets-run Tail A B D (cp-cert-cell E) F Out Pack More.
+
+%worlds () (cp-certificate-packets-run _ _ _ _ _ _ _ _ _).
+%total D (cp-certificate-packets-run D _ _ _ _ _ _ _ _).
+
+
+cp-right-packets-code : rl-code cp-six =
+    rl-code/while cp-head-5 (rl-code/seq
+      (rl-code/atom (cp-edits cp-keep cp-keep cp-keep cp-keep cp-keep cp-drop)) cp-push-blank-cell).
+
+
+%% Consume the unary counter in lane 5 and extend the reversed
+%% packet stack with exactly the packets for the right blank margin.
+cp-right-packets-run :
+    cp-unary N cp-blank Count -> {A:tm-stack} {B:tm-stack} {C:tm-stack} {D:tm-stack} {E:tm-stack} {Out:tm-stack} cp-pad-packets N E Out
+ -> rl-run cp-right-packets-code (cp-banks A B C D E Count) (cp-banks A B C D Out cp-blank) -> type.
+%mode cp-right-packets-run +Count +A +B +C +D +E -Output -Packets -Execution.
+
+-right-empty : cp-right-packets-run cp-unary/nil A B C D E E cp-pad-packets/nil (rl-run/exit (cp-test-5 rl-one/blank)).
+
+-right-cell : cp-right-packets-run (cp-unary/one Tail) A B C D E Out (cp-pad-packets/cons Pack)
+               (rl-run/again More (rl-run/seq cp-push-blank-cell-step
+                 (rl-run/atom (cp-edited rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/pop))) (cp-test-5 rl-one/one))
+              <- cp-right-packets-run Tail A B C D (cp-blank-cell E) Out Pack More.
+
+%worlds () (cp-right-packets-run _ _ _ _ _ _ _ _ _).
+%total D (cp-right-packets-run D _ _ _ _ _ _ _ _).
+
+
+cp-open-prefix-code : rl-code cp-six -> rl-code cp-six =
+    [control] rl-code/seq control (rl-code/seq cp-left-packets-code cp-push-head-cell).
+
+cp-open-suffix-code : rl-code cp-six =
+    rl-code/seq cp-push-blank-cell (rl-code/seq cp-certificate-packets-code cp-right-packets-code).
+
+
+%% Prepare fixed control, the left blank margin, and the marked head.
+%% The resulting nonempty packet stack is ready for the native input pass.
+cp-open-prefix-run :
+    cp-control-code Bits Control -> cp-unary Time cp-blank B
+ -> {A:tm-stack} {C:tm-stack} {D:tm-stack} {E:tm-stack} {F:tm-stack}
+    {Fixed:tm-stack} cp-control-packets Bits E Fixed -> {Padded:tm-stack} cp-pad-packets Time Fixed Padded
+ -> rl-run (cp-open-prefix-code Control) (cp-banks A B C D E F) (cp-banks A cp-blank C D (cp-head-cell Padded) F) -> type.
+%mode cp-open-prefix-run +Compile +LeftCount +A +C +D +Packets +F -ControlStack -Control -PaddedStack -Padding -Run.
+
+-run-prefix : cp-open-prefix-run Compile Time A C D E F Fixed Control Padded Pad
+               (rl-run/seq (rl-run/seq cp-push-head-cell-step FillPad) FillControl)
+              <- cp-control-code-run Compile A _ C D E F Fixed Control FillControl
+              <- cp-left-packets-run Time A C D Fixed F Padded Pad FillPad.
+
+%worlds () (cp-open-prefix-run _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cp-open-prefix-run _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% After raw input emission, append the delimiter, free certificate
+%% cells, and right blank margin. The two used counters finish at blank.
+cp-open-suffix-run :
+    cp-unary Cert cp-blank C -> cp-unary Time cp-blank F
+ -> {A:tm-stack} {B:tm-stack} {D:tm-stack} {E:tm-stack}
+    {Middle:tm-stack} cp-cert-packets Cert (cp-blank-cell E) Middle
+ -> {Out:tm-stack} cp-pad-packets Time Middle Out
+ -> rl-run cp-open-suffix-code (cp-banks A B C D E F) (cp-banks A B cp-blank D Out cp-blank) -> type.
+%mode cp-open-suffix-run +CertCount +RightCount +A +B +D +Packets -CertStack -Cert -PaddedStack -Pad -Run.
+
+-run-suffix : cp-open-suffix-run Cert Time A B D E Middle Fill Out Pad
+               (rl-run/seq (rl-run/seq FillPad FillCert) cp-push-blank-cell-step)
+              <- cp-certificate-packets-run Cert A B D (cp-blank-cell E) _ Middle Fill FillCert
+              <- cp-right-packets-run Time A B cp-blank D Middle Out Pad FillPad.
+
+%worlds () (cp-open-suffix-run _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cp-open-suffix-run _ _ _ _ _ _ _ _ _ _ _).
