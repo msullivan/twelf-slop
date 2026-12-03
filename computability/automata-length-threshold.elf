@@ -1,0 +1,172 @@
+%% A countdown DFA for words of at least a fixed length
+%% Twelf development contributors
+
+af-shift : dfa-table K N -> dfa-table K (nat/s N) -> type.
+af-shift/nil : af-shift dfa-table/nil dfa-table/nil.
+af-shift/cons :
+   af-shift T U
+   -> af-shift (dfa-table/cons (dfa-row/define B X Y) T)
+      (dfa-table/cons (dfa-row/define B (dfa-index/next X) (dfa-index/next Y)) U).
+
+
+%% Increment every transition target in a table, preserving its row count.
+af-shift-build :
+   {T : dfa-table K N} {U : dfa-table K (nat/s N)} af-shift T U -> type.
+%mode af-shift-build +Table -Shifted -Evidence.
+
+-nil : af-shift-build dfa-table/nil dfa-table/nil af-shift/nil.
+-cons : af-shift-build
+         (dfa-table/cons (dfa-row/define B X Y) T)
+         (dfa-table/cons (dfa-row/define B (dfa-index/next X) (dfa-index/next Y)) U)
+         (af-shift/cons D)
+         <- af-shift-build T U D.
+
+%worlds () (af-shift-build _ _ _).
+%total T (af-shift-build T _ _).
+
+
+%% Looking up a shifted row preserves the bit and increments both transitions.
+af-shift-lookup :
+   af-shift T U -> dfa-lookup T I (dfa-row/define B X Y)
+   -> dfa-lookup U I (dfa-row/define B (dfa-index/next X) (dfa-index/next Y)) -> type.
+%mode af-shift-lookup +Shift +Lookup -Shifted.
+
+-first : af-shift-lookup (af-shift/cons D) dfa-lookup/first dfa-lookup/first.
+-next : af-shift-lookup (af-shift/cons D) (dfa-lookup/next P) (dfa-lookup/next Q)
+         <- af-shift-lookup D P Q.
+
+%worlds () (af-shift-lookup _ _ _).
+%total P (af-shift-lookup _ P _).
+
+
+%% Prefixing a fresh row and shifting old rows transports every old state-to-state path.
+af-shift-path :
+   af-shift T U -> {New : dfa-row (nat/s N)} dfa-path (T : dfa-table N N) I W J
+   -> dfa-path (dfa-table/cons New U) (dfa-index/next I) W (dfa-index/next J) -> type.
+%mode af-shift-path +Shift +NewRow +Path -Shifted.
+
+-nil : af-shift-path D New dfa-path/nil dfa-path/nil.
+-zero : af-shift-path D New (dfa-path/cons P (dfa-step/zero L))
+         (dfa-path/cons Q (dfa-step/zero (dfa-lookup/next M)))
+         <- af-shift-lookup D L M
+         <- af-shift-path D New P Q.
+-one : af-shift-path D New (dfa-path/cons P (dfa-step/one L))
+        (dfa-path/cons Q (dfa-step/one (dfa-lookup/next M)))
+        <- af-shift-lookup D L M
+        <- af-shift-path D New P Q.
+
+%worlds () (af-shift-path _ _ _ _).
+%total P (af-shift-path _ _ P _).
+
+
+%abbrev af-threshold-zero =
+   dfa-table/cons (dfa-row/define re-bool/yes dfa-index/first dfa-index/first) dfa-table/nil.
+
+%abbrev af-threshold-row =
+   dfa-row/define re-bool/no (dfa-index/next dfa-index/first) (dfa-index/next dfa-index/first).
+
+af-threshold : {N : nat} dfa-table (nat/s N) (nat/s N) -> type.
+af-threshold/z : af-threshold nat/z af-threshold-zero.
+af-threshold/s : af-threshold N T -> af-shift T U
+                  -> af-threshold (nat/s N) (dfa-table/cons af-threshold-row U).
+
+
+%% Build the threshold automaton with one state per countdown value, including zero.
+af-threshold-build :
+   {N : nat} {T : dfa-table (nat/s N) (nat/s N)} af-threshold N T -> type.
+%mode af-threshold-build +Threshold -Table -Evidence.
+
+-z : af-threshold-build nat/z af-threshold-zero af-threshold/z.
+-s : af-threshold-build (nat/s N) (dfa-table/cons af-threshold-row U) (af-threshold/s D Shift)
+      <- af-threshold-build N T D
+      <- af-shift-build T U Shift.
+
+%worlds () (af-threshold-build _ _ _).
+%total N (af-threshold-build N _ _).
+
+
+%% Every run at threshold zero stays in the single accepting state.
+af-threshold-zero-path :
+   {W : re-word} dfa-path af-threshold-zero dfa-index/first W dfa-index/first -> type.
+%mode af-threshold-zero-path +Word -Path.
+
+-nil : af-threshold-zero-path re-word/nil dfa-path/nil.
+-zero : af-threshold-zero-path (re-word/cons re-symbol/zero W)
+         (dfa-path/cons P (dfa-step/zero dfa-lookup/first))
+         <- af-threshold-zero-path W P.
+-one : af-threshold-zero-path (re-word/cons re-symbol/one W)
+        (dfa-path/cons P (dfa-step/one dfa-lookup/first))
+        <- af-threshold-zero-path W P.
+
+%worlds () (af-threshold-zero-path _ _).
+%total W (af-threshold-zero-path W _).
+
+
+%% Adding a countdown state preserves the old acceptance bit after consuming one letter.
+af-threshold-prepend :
+   af-shift T U -> {C : re-symbol}
+   dfa-accept (dfa-machine/define T dfa-index/first) W B
+   -> dfa-accept (dfa-machine/define (dfa-table/cons af-threshold-row U) dfa-index/first)
+      (re-word/cons C W) B -> type.
+%mode af-threshold-prepend +Shift +Letter +Old -New.
+
+-zero : af-threshold-prepend Shift re-symbol/zero (dfa-accept/eval L P)
+         (dfa-accept/eval (dfa-lookup/next M) (dfa-path/cons Q (dfa-step/zero dfa-lookup/first)))
+         <- af-shift-lookup Shift L M
+         <- af-shift-path Shift af-threshold-row P Q.
+-one : af-threshold-prepend Shift re-symbol/one (dfa-accept/eval L P)
+        (dfa-accept/eval (dfa-lookup/next M) (dfa-path/cons Q (dfa-step/one dfa-lookup/first)))
+        <- af-shift-lookup Shift L M
+        <- af-shift-path Shift af-threshold-row P Q.
+
+%worlds () (af-threshold-prepend _ _ _ _).
+%total {} (af-threshold-prepend _ _ _ _).
+
+
+af-length-bit : nat -> nat -> re-bool -> type.
+af-length-bit/z : af-length-bit nat/z L re-bool/yes.
+af-length-bit/short : af-length-bit (nat/s N) nat/z re-bool/no.
+af-length-bit/s : af-length-bit N L B -> af-length-bit (nat/s N) (nat/s L) B.
+
+
+%% Evaluate a threshold machine together with the corresponding word-length comparison.
+af-threshold-eval :
+   af-threshold N T -> de-length W L -> {B : re-bool}
+   dfa-accept (dfa-machine/define T dfa-index/first) W B -> af-length-bit N L B -> type.
+%mode af-threshold-eval +Threshold +Length -Bit -Run -Comparison.
+
+-z : af-threshold-eval af-threshold/z (Len : de-length W L) re-bool/yes
+      (dfa-accept/eval dfa-lookup/first Path) af-length-bit/z
+      <- af-threshold-zero-path W Path.
+-short : af-threshold-eval (af-threshold/s D Shift) de-length/nil re-bool/no
+          (dfa-accept/eval dfa-lookup/first dfa-path/nil) af-length-bit/short.
+-s : af-threshold-eval (af-threshold/s D Shift)
+      ((de-length/cons L) : de-length (re-word/cons C W) (nat/s Len))
+      B Run (af-length-bit/s Compare)
+      <- af-threshold-eval D L B Old Compare
+      <- af-threshold-prepend Shift C Old Run.
+
+%worlds () (af-threshold-eval _ _ _ _ _).
+%total D (af-threshold-eval D _ _ _ _).
+
+
+%% A positive length comparison proves that the threshold is at most the word length.
+af-length-yes : af-length-bit N L re-bool/yes -> nat-le N L -> type.
+%mode af-length-yes +Comparison -Bound.
+
+-z : af-length-yes af-length-bit/z nat-le/z.
+-s : af-length-yes (af-length-bit/s D) (nat-le/s E) <- af-length-yes D E.
+
+%worlds () (af-length-yes _ _).
+%total D (af-length-yes D _).
+
+
+%% A negative length comparison proves that the word length is strictly below the threshold.
+af-length-no : af-length-bit N L re-bool/no -> nat-lt L N -> type.
+%mode af-length-no +Comparison -Bound.
+
+-z : af-length-no af-length-bit/short nat-lt/z.
+-s : af-length-no (af-length-bit/s D) (nat-lt/s E) <- af-length-no D E.
+
+%worlds () (af-length-no _ _).
+%total D (af-length-no D _).
