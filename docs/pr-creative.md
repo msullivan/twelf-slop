@@ -237,3 +237,9 @@ reflects to an exact source evaluation. Once recognition at the
 supplied self-index is witnessed, every successful body run has
 both its scalar input and source witness bounded by one
 recognizer witness independent of the input.
+
+[Finite freeze tables](../computability/pr-rice-shapiro-freeze-scan.elf)
+fix the self-index parameter and enumerate all successful
+bounded scans at inputs below a chosen count. Every point
+recorded by the table carries an actual evaluation of the
+freeze body.
