@@ -1,0 +1,45 @@
+# Binary search tree maps
+
+[The map template](../templates/bst-map.gelf) uses the generic binary tree
+with key-value pairs at its nodes. A supplied certified total key
+comparison chooses one child or the root. Lookups return the same option
+type as the association-list library. Insertion replaces the root value at
+a matching key and otherwise recurses into one child, creating a singleton
+at an empty leaf.
+
+`bst-ordered` records strict lower and upper bounds for each subtree. At a
+node, the left child inherits the lower bound and receives the node's key as
+its upper bound. The right child receives the key as its lower bound and
+inherits the upper bound. `bst-insert-ordered` preserves this invariant for
+an insertion key that satisfies the outer bounds. At the root both outer
+bounds are absent, so every key is eligible.
+
+[The lookup laws](../templates/bst-map-laws.gelf) use transitivity and
+irreflexivity of the strict comparison to establish the following.
+
+- `bst-lookup-unique` equates the entire optional value returned by any two
+  lookup derivations at the same key.
+- `bst-insert-hit` returns the inserted value at the written key.
+  `bst-insert-frame` preserves the previous option at any certified
+  distinct key.
+- `bst-binding-bounds` checks that every structural binding respects both
+  outer bounds, including bindings below the root.
+- `bst-find-binding` finds every structural binding in an ordered tree.
+  Conversely, `bst-lookup-binding` recovers a structural binding from any
+  successful lookup. `bst-miss-no-binding` rules out a structural binding
+  at a key whose lookup in an ordered tree returned absence.
+
+[The association-map bridge](../templates/bst-association.gelf) builds both
+representations from the same history of insertions starting from empty.
+`bst-assoc-invariants` proves that the tree is ordered and the list has
+unique keys. `bst-assoc-read` supplies a common lookup option for every
+query against the two resulting maps. The agreement covers replacements,
+other keys, and absence.
+
+The illustrative instance uses natural keys and bit values. Its checked
+query inserts on both sides of the root, replaces a child binding, and
+checks agreement at the updated key, an untouched key, and a missing key.
+
+Generate `build/bst-maps.elf` from `instances/bst-maps.elf.in`. Load it
+after `build/list-order.elf` and `build/association-map.elf`. The instance
+expands the pair and tree templates before the map and its laws.
