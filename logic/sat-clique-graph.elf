@@ -1,0 +1,175 @@
+%% The finite occurrence graph of a CNF
+%% Twelf development contributors
+
+sl-compatible : sat-literal N -> sat-literal N -> type.
+
+sl-compatible/pos : sl-compatible (sat-literal/positive I) (sat-literal/positive J).
+sl-compatible/neg : sl-compatible (sat-literal/negative I) (sat-literal/negative J).
+sl-compatible/pos-neg : sat-dag-var-neq I J
+                        -> sl-compatible (sat-literal/positive I) (sat-literal/negative J).
+sl-compatible/neg-pos : sat-dag-var-neq I J
+                        -> sl-compatible (sat-literal/negative I) (sat-literal/positive J).
+
+
+sl-conflicting : sat-literal N -> sat-literal N -> type.
+
+sl-conflicting/pos-neg : sl-conflicting (sat-literal/positive I) (sat-literal/negative I).
+sl-conflicting/neg-pos : sl-conflicting (sat-literal/negative I) (sat-literal/positive I).
+
+
+sl-color : pr-index C -> sat-literal N -> pr-index C -> sat-literal N -> es-direction -> type.
+
+sl-color/same : sl-color Tag A Tag B es-direction/down.
+
+sl-color/conflict : sl-conflicting A B -> sl-color I A J B es-direction/down.
+
+sl-color/earlier : ph-distinct I J -> sl-compatible A B -> sl-color I A J B es-direction/up.
+
+sl-color/later : ph-distinct J I -> sl-compatible A B -> sl-color I A J B es-direction/up.
+
+
+sl-polarity-result : sat-literal N -> sat-literal N -> type.
+
+sl-polarity-result/compatible : sl-compatible A B -> sl-polarity-result A B.
+
+sl-polarity-result/conflict : sl-conflicting A B -> sl-polarity-result A B.
+
+
+%% A variable comparison determines whether two opposite-sign literals conflict.
+sl-opposite-compare :
+   sat-dag-var-comparison I J
+   -> sl-polarity-result (sat-literal/positive I) (sat-literal/negative J)
+   -> sl-polarity-result (sat-literal/negative I) (sat-literal/positive J) -> type.
+%mode sl-opposite-compare +Comparison -PositiveNegative -NegativePositive.
+
+-same : sl-opposite-compare sat-dag-var-comparison/same
+         (sl-polarity-result/conflict sl-conflicting/pos-neg)
+         (sl-polarity-result/conflict sl-conflicting/neg-pos).
+
+-different : sl-opposite-compare (sat-dag-var-comparison/different D)
+              (sl-polarity-result/compatible (sl-compatible/pos-neg D))
+              (sl-polarity-result/compatible (sl-compatible/neg-pos D)).
+
+%worlds () (sl-opposite-compare _ _ _).
+%total {} (sl-opposite-compare _ _ _).
+
+
+%% Decide whether two bounded literals can both hold.
+sl-polarity-compare : {A : sat-literal N} {B : sat-literal N} sl-polarity-result A B -> type.
+%mode sl-polarity-compare +First +Second -Comparison.
+
+-pos : sl-polarity-compare (sat-literal/positive _) (sat-literal/positive _)
+        (sl-polarity-result/compatible sl-compatible/pos).
+
+-neg : sl-polarity-compare (sat-literal/negative _) (sat-literal/negative _)
+        (sl-polarity-result/compatible sl-compatible/neg).
+
+-pos-neg : sl-polarity-compare (sat-literal/positive I) (sat-literal/negative J) D
+            <- sat-dag-var-compare I J C
+            <- sl-opposite-compare C D _.
+
+-neg-pos : sl-polarity-compare (sat-literal/negative I) (sat-literal/positive J) D
+            <- sat-dag-var-compare I J C
+            <- sl-opposite-compare C _ D.
+
+%worlds () (sl-polarity-compare _ _ _).
+%total {} (sl-polarity-compare _ _ _).
+
+
+%% A pair is adjacent precisely for distinct clause tags and compatible literals.
+sl-color-choose :
+   ph-index-cmp I J -> sl-polarity-result A B -> {D : es-direction} sl-color I A J B D -> type.
+%mode sl-color-choose +Tags +Polarity -Edge -Evidence.
+
+-same : sl-color-choose ph-index-cmp/same _ es-direction/down sl-color/same.
+
+-earlier-conflict : sl-color-choose (ph-index-cmp/less _) (sl-polarity-result/conflict X)
+                     es-direction/down (sl-color/conflict X).
+
+-later-conflict : sl-color-choose (ph-index-cmp/more _) (sl-polarity-result/conflict X)
+                   es-direction/down (sl-color/conflict X).
+
+-earlier : sl-color-choose (ph-index-cmp/less D) (sl-polarity-result/compatible C)
+            es-direction/up (sl-color/earlier D C).
+
+-later : sl-color-choose (ph-index-cmp/more D) (sl-polarity-result/compatible C)
+          es-direction/up (sl-color/later D C).
+
+%worlds () (sl-color-choose _ _ _ _).
+%total {} (sl-color-choose _ _ _ _).
+
+
+sl-row : pr-index C -> sat-literal Vars -> sl-labels Vars C N -> es-row N -> type.
+
+sl-row/nil : sl-row Tag Lit sl-labels/nil es-row/nil.
+
+sl-row/cons : sl-color I A J B D -> sl-row I A Tail R
+               -> sl-row I A (sl-labels/cons J B Tail) (es-row/cons D R).
+
+
+sl-graph : sl-labels Vars C N -> es-order N -> type.
+
+sl-graph/nil : sl-graph sl-labels/nil es-order/nil.
+
+sl-graph/cons : sl-row Tag Lit Labels Row -> sl-graph Labels Table
+                 -> sl-graph (sl-labels/cons Tag Lit Labels) (es-order/cons Row Table).
+
+
+%% Compute each adjacency bit in a vertex's upper triangular row.
+sl-row-build :
+   {Tag : pr-index C} {Lit : sat-literal Vars} {L : sl-labels Vars C N} {R : es-row N}
+   sl-row Tag Lit L R -> type.
+%mode sl-row-build +Tag +Literal +LaterVertices -Row -Proof.
+
+-nil : sl-row-build I A sl-labels/nil es-row/nil sl-row/nil.
+
+-cons : sl-row-build I A (sl-labels/cons J B L) (es-row/cons D R) (sl-row/cons Edge Rest)
+         <- ph-index-compare I J Tags
+         <- sl-polarity-compare A B Polarity
+         <- sl-color-choose Tags Polarity D Edge
+         <- sl-row-build I A L R Rest.
+
+%worlds () (sl-row-build _ _ _ _ _).
+%total D (sl-row-build _ _ D _ _).
+
+
+%% Build a loop-free undirected graph as a triangular table.
+sl-graph-build : {L : sl-labels Vars C N} {T : es-order N} sl-graph L T -> type.
+%mode sl-graph-build +Vertices -Graph -Proof.
+
+-nil : sl-graph-build sl-labels/nil es-order/nil sl-graph/nil.
+
+-cons : sl-graph-build (sl-labels/cons I A L) (es-order/cons R T) (sl-graph/cons Row Rest)
+         <- sl-row-build I A L R Row
+         <- sl-graph-build L T Rest.
+
+%worlds () (sl-graph-build _ _ _).
+%total D (sl-graph-build D _ _).
+
+
+%% Read a row entry as the exact compatibility test for its labelled pair.
+sl-row-color : sl-row Tag Lit L R -> es-row-at R I D -> sl-at L I J B -> sl-color Tag Lit J B D -> type.
+%mode sl-row-color +Row +Entry +Label -Color.
+
+-first : sl-row-color (sl-row/cons D _) es-row-at/first sl-at/first D.
+
+-next : sl-row-color (sl-row/cons _ R) (es-row-at/next E) (sl-at/next A) D
+         <- sl-row-color R E A D.
+
+%worlds () (sl-row-color _ _ _ _).
+%total E (sl-row-color _ E _ _).
+
+
+%% Every graph entry equals the comparison of its two occurrence labels.
+sl-graph-color : sl-graph L T -> es-edge T D I J -> sl-at L I Tag A -> sl-at L J Other B
+                 -> sl-color Tag A Other B D -> type.
+%mode sl-graph-color +Graph +Entry +First +Second -Color.
+
+-first : sl-graph-color (sl-graph/cons R _) (es-edge/first E) sl-at/first (sl-at/next B) D
+          <- sl-row-color R E B D.
+
+-next : sl-graph-color (sl-graph/cons _ T) (es-edge/next E) (sl-at/next A) (sl-at/next B) D
+         <- sl-graph-color T E A B D.
+
+%worlds () (sl-graph-color _ _ _ _ _).
+%total E (sl-graph-color _ E _ _ _).
