@@ -40,3 +40,25 @@ restricting the tail's codomain. Twelf checks the following.
 The concrete query checks injectivity of `(2, 0, 1)`, exercising removal
 of a value other than the first codomain index. Load
 `math/pigeonhole-injections.elf` after `math/pigeonhole.elf`.
+
+## Finite surjections
+
+[The surjection development](../math/pigeonhole-surjections.elf) scans
+the map once per codomain value and records its selected preimage.
+The resulting right inverse is certified by a vector of lookup
+derivations. A negative result gives a specific absent value and
+evidence that every entry differs from it.
+
+- `ph-surjection-decide` decides surjectivity. `ph-surjection-preimage`
+  obtains a preimage of any requested value, and `ph-surjection-refute`
+  shows that an absent value rules out a surjection.
+- `ph-section-injective` constructs an injection certificate for the
+  right inverse. `ph-surjection-size` then proves `N ≤ M` for any
+  surjection from `M` positions onto `N` values.
+- `ph-surjection-square-inj` shows that a surjection between equal-sized
+  finite sets is injective. Together with
+  `ph-injection-square-onto`, this gives both directions.
+
+The concrete query checks that value one is absent from the map
+`(0, 0)` into two values. Load `math/pigeonhole-surjections.elf`
+after `math/pigeonhole-injections.elf`.
