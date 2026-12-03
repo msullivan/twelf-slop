@@ -1,0 +1,168 @@
+%% Total execution and final-bit lookup for complete real-time pushdown tables
+%% Twelf development contributors
+
+
+%% Every finite control has its cell in a complete control row.
+rt-control-build :
+   {Row : rt-controls C K N P} {Q : dfa-index C} {Cell : rt-cell K N P} rt-control-at Row Q Cell -> type.
+%mode rt-control-build +Row +Control -Cell -Lookup.
+
+-first : rt-control-build (rt-controls/cons Cell Tail) dfa-index/first Cell rt-control-at/first.
+-next : rt-control-build (rt-controls/cons Head Tail) (dfa-index/next Q) Cell (rt-control-at/next Lookup)
+         <- rt-control-build Tail Q Cell Lookup.
+
+%worlds () (rt-control-build _ _ _ _).
+%total D (rt-control-build _ D _ _).
+
+
+%% Every stack symbol has its own complete control row.
+rt-symbol-build :
+   {Rows : rt-symbols C N P} {A : dfa-index C} {Row : rt-controls P rt-kind/symbol N P}
+   rt-symbol-at Rows A Row -> type.
+%mode rt-symbol-build +Rows +Symbol -Row -Lookup.
+
+-first : rt-symbol-build (rt-symbols/cons Row Tail) dfa-index/first Row rt-symbol-at/first.
+-next : rt-symbol-build (rt-symbols/cons Head Tail) (dfa-index/next A) Row (rt-symbol-at/next Lookup)
+         <- rt-symbol-build Tail A Row Lookup.
+
+%worlds () (rt-symbol-build _ _ _ _).
+%total D (rt-symbol-build _ D _ _).
+
+
+rt-selection : rt-table N P -> dfa-index P -> pa-stack N -> type.
+rt-selection/at : rt-selected T S Stack Cell -> rt-selection T S Stack.
+
+
+%% The current control and exposed top select exactly one applicable cell kind.
+rt-select :
+   {T : rt-table N P} {S : dfa-index P} {Stack : pa-stack N} rt-selection T S Stack -> type.
+%mode rt-select +Table +Control +Stack -Selection.
+
+-bottom : rt-select (rt-table/at Bottom Rows) S pa-stack/nil (rt-selection/at (rt-selected/bottom Lookup))
+           <- rt-control-build Bottom S _ Lookup.
+-symbol : rt-select (rt-table/at Bottom Rows) S (pa-stack/cons A Tail)
+           (rt-selection/at (rt-selected/symbol At Lookup))
+           <- rt-symbol-build Rows A Row At
+           <- rt-control-build Row S _ Lookup.
+
+%worlds () (rt-select _ _ _ _).
+%total {} (rt-select _ _ _ _).
+
+
+%% A bit chooses the next control and rewrite from the corresponding field of its cell.
+rt-read-build :
+   {Cell : rt-cell K N P} {C : re-symbol} {Q : dfa-index P} {Write : rt-write K N}
+   rt-read Cell C Q Write -> type.
+%mode rt-read-build +Cell +Bit -Control -Write -Read.
+
+-zero : rt-read-build (rt-cell/at Q X R Y End) re-symbol/zero Q X rt-read/zero.
+-one : rt-read-build (rt-cell/at Q X R Y End) re-symbol/one R Y rt-read/one.
+
+%worlds () (rt-read-build _ _ _ _ _).
+%total {} (rt-read-build _ _ _ _ _).
+
+
+%% The end marker chooses a final control from the cell without changing the logical stack.
+rt-end-build : {Cell : rt-cell K N P} {F : dfa-index P} rt-end Cell F -> type.
+%mode rt-end-build +Cell -Final -End.
+
+-end : rt-end-build (rt-cell/at Q X R Y End) End rt-end/at.
+
+%worlds () (rt-end-build _ _ _).
+%total {} (rt-end-build _ _ _).
+
+
+%% A normalized rewrite determines the visible stack above a given tail.
+rt-edit-build : {W : pa-write N} {Tail : pa-stack N} {Out : pa-stack N} pa-stack-edit W Tail Out -> type.
+%mode rt-edit-build +Write +Tail -Stack -Edit.
+
+-pop : rt-edit-build pa-write/pop Tail Tail pa-stack-edit/pop.
+-one : rt-edit-build (pa-write/one B) Tail (pa-stack/cons B Tail) pa-stack-edit/one.
+-two : rt-edit-build (pa-write/two B C) Tail (pa-stack/cons B (pa-stack/cons C Tail)) pa-stack-edit/two.
+
+%worlds () (rt-edit-build _ _ _ _).
+%total {} (rt-edit-build _ _ _ _).
+
+
+%% A rewrite from a selected cell transforms the actual selected input stack.
+rt-change-build :
+   rt-selected T S In (Cell : rt-cell K N P) -> {Write : rt-write K N}
+   {Out : pa-stack N} rt-change Write In Out -> type.
+%mode rt-change-build +Selection +Write -Stack -Change.
+
+-keep : rt-change-build (rt-selected/bottom D) rt-write/keep-bottom pa-stack/nil rt-change/keep.
+-push : rt-change-build (rt-selected/bottom D) (rt-write/push-bottom A) (pa-stack/cons A pa-stack/nil) rt-change/push.
+-symbol : rt-change-build ((rt-selected/symbol R D) : rt-selected (rt-table/at Bottom Rows) S (pa-stack/cons A Tail) Cell)
+           (rt-write/symbol W) Out (rt-change/symbol Edit)
+          <- rt-edit-build W Tail Out Edit.
+
+%worlds () (rt-change-build _ _ _ _).
+%total {} (rt-change-build _ _ _ _).
+
+
+%% A selected cell executes an ordinary read in exactly one real-time step.
+rt-selected-step :
+   rt-selection T S In -> {C : re-symbol} {Q : dfa-index P} {Out : pa-stack N}
+   rt-step (T : rt-table N P) S In C Q Out -> type.
+%mode rt-selected-step +Selected +Bit -Control -Stack -Step.
+
+-step : rt-selected-step (rt-selection/at (Selection : rt-selected T S In Cell)) C Q Out
+         (rt-step/at Selection Read Change)
+         <- rt-read-build Cell C Q Write Read
+         <- rt-change-build Selection Write Out Change.
+
+%worlds () (rt-selected-step _ _ _ _ _).
+%total {} (rt-selected-step _ _ _ _ _).
+
+
+%% A selected cell determines the state reached by consuming the end marker.
+rt-selected-finish : rt-selection T S In -> {F : dfa-index P} rt-finish (T : rt-table N P) S In F -> type.
+%mode rt-selected-finish +Selection -Final -EndMove.
+
+-end : rt-selected-finish (rt-selection/at (Selection : rt-selected T S In Cell)) F (rt-finish/at Selection End)
+        <- rt-end-build Cell F End.
+
+%worlds () (rt-selected-finish _ _ _).
+%total {} (rt-selected-finish _ _ _).
+
+
+%% Every word has a finite run of one move per bit followed by exactly one end move.
+rt-run-build :
+   {T : rt-table N P} {S : dfa-index P} {In : pa-stack N} {W : re-word}
+   {F : dfa-index P} {Out : pa-stack N} rt-run T S In W F Out -> type.
+%mode rt-run-build +Table +Initial +Stack +Word -Final -FinalStack -Run.
+
+-end : rt-run-build T S In re-word/nil F In (rt-run/end End)
+        <- rt-select T S In Chosen
+        <- rt-selected-finish Chosen F End.
+-read : rt-run-build T S In (re-word/cons C Tail) F Out (rt-run/read Step Rest)
+         <- rt-select T S In Chosen
+         <- rt-selected-step Chosen C Q Mid Step
+         <- rt-run-build T Q Mid Tail F Out Rest.
+
+%worlds () (rt-run-build _ _ _ _ _ _ _).
+%total W (rt-run-build _ _ _ W _ _ _).
+
+
+%% The acceptance bit exists for every final control.
+rt-marked-build : {Bits : rt-bits P} {Q : dfa-index P} {Bit : re-bool} rt-marked Bits Q Bit -> type.
+%mode rt-marked-build +Bits +Control -Bit -Marked.
+
+-head : rt-marked-build (rt-bits/cons Bit Tail) dfa-index/first Bit rt-marked/head.
+-tail : rt-marked-build (rt-bits/cons Head Tail) (dfa-index/next Q) Bit (rt-marked/tail D)
+         <- rt-marked-build Tail Q Bit D.
+
+%worlds () (rt-marked-build _ _ _ _).
+%total D (rt-marked-build _ D _ _).
+
+
+%% Reading a raw word and its implicit end marker computes the machine's state-only acceptance bit.
+rt-eval-build : {M : rt-machine} {W : re-word} {Bit : re-bool} rt-eval M W Bit -> type.
+%mode rt-eval-build +Machine +Word -Bit -Acceptance.
+
+-eval : rt-eval-build (rt-machine/at T S Bits) W Bit (rt-eval/by Run Final)
+         <- rt-run-build T S pa-stack/nil W F _ Run
+         <- rt-marked-build Bits F Bit Final.
+
+%worlds () (rt-eval-build _ _ _ _).
+%total {} (rt-eval-build _ _ _ _).
