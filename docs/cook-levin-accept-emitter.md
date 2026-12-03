@@ -87,3 +87,14 @@ banks. Load `computability/cook-levin-emit-accept-runtime.elf` last.
 unary registers containing the tape endpoint, tape width, and first
 control column. It consumes those registers, preserves their tails,
 and prepends the exact relocated acceptance CNF with its packed bit count.
+
+## Execution metering lemmas
+
+After the runtime files, load `cook-levin-emit-accept-cost-loop.elf` and
+`cook-levin-emit-accept-cost-literal.elf`. The first requires
+`cook-levin-emit-open-meter-literal.elf`. The scan theorem counts exactly
+one loop iteration per leading unary one in the selected bank. Its
+meter bounds the weighted structured ticks by five times the ceiling
+plus five. The literal and guard-literal lemmas meter the corresponding
+fixed writers. These counts measure execution, independently of the
+packed output size certified by the acceptance semantics.
