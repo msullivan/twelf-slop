@@ -95,3 +95,33 @@ and the identity.
 - [Checked greedy span](../math/runtime-group-burnside-span.elf)
 - [Minimum cardinality](../math/runtime-group-burnside-minimal.elf)
 - [Extracting a minimum generating subsequence](../math/runtime-group-burnside-prune.elf)
+
+## Ordered generating tuples
+
+`rbq-tuple-analyze` takes an ordered tuple of ambient labels, allowing
+repeated entries. It constructs the matrix of bounded coefficient
+rows in the Frattini quotient and checks each greedy row decision.
+A discarded row represents an element already in the preceding
+span. A retained row lies outside that span. The span itself is
+the least subgroup containing the tuple and the Frattini subgroup,
+and its quotient membership is invariant under the choice of
+representatives.
+
+The theorem returns the rank (q), the corank (d), and the exact
+equation (q+d=r), where (r) is the Frattini rank. For full rank it
+returns product expressions generating all ambient elements. For a
+rank deficit it returns a proper subgroup containing the tuple and
+an ambient element outside that subgroup. Thus the tuple generates
+the group exactly when the associated quotient vectors have full
+rank.
+
+The one-entry step also has an exact finite count. If the current
+span has order (p^q|Phi(G)|), that many ambient choices preserve
+rank. The remaining (|G|-p^q|Phi(G)|) choices increase rank by one.
+The checker constructs distinct lists for both branches and proves
+the size equations. These are one-entry branching counts.
+
+- [Full-rank generation and exact corank](../math/runtime-group-burnside-tuple-rank.elf)
+- [Coordinate matrix and span semantics](../math/runtime-group-burnside-tuple-span.elf)
+- [Ordered tuple decision](../math/runtime-group-burnside-tuple-decision.elf)
+- [Exact branching counts](../math/runtime-group-burnside-tuple-choices.elf)
