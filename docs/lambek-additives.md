@@ -96,3 +96,21 @@ failure trace against the resulting cut-free proof. The queries
 exercise both outcomes, including unit-left removal, a
 disjunction-left split with a retained prefix, and failure of a
 proof that would need to exchange two antecedent formulas.
+
+## Exact search workload
+
+[Exact counts](../logic/lambek-additives-search-count.elf) measures
+actual evaluator runs. Every sequent call contributes one visit,
+including the root and any zero-fuel call. Every enumerated rule
+candidate inspected contributes one inspection. The evaluator is
+eager, so the counts include unsuccessful branches and both
+premises of binary rules, even when those premises are identical.
+The metric excludes the cost of generating candidates and comparing
+atom labels.
+
+[The fuel recurrence](../logic/lambek-additives-search-envelope.elf)
+uses the same bound as for the multiplicative calculus. If each
+reached sequent enumerates at most B candidates, each exact count
+is at most U(F,B) at fuel F, where U(0,B) = 1 and
+U(F+1,B) = 1 + B(1 + 2U(F,B)). This counts all branches and uses the
+fact that each candidate has at most two premises.
