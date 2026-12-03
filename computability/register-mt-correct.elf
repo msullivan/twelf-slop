@@ -1,0 +1,136 @@
+%% Halting correspondence between stack tables and generic multitape tables
+%% Authors: Twelf development contributors
+
+
+rg-child-proof : {M : rg-map} rg-child M L R -> type.
+%mode rg-child-proof +Map -Children.
+
+-empty : rg-child-proof rg-map/empty rg-child/empty.
+
+-row : rg-child-proof (rg-map/row _ _ _) rg-child/row.
+
+%worlds () (rg-child-proof _ _).
+%total {} (rg-child-proof _ _).
+
+
+rg-region-proof : {M : rg-map} {Label : rl-label} rg-region M Label R -> type.
+%mode rg-region-proof +Map +Label -Region.
+
+-root : rg-region-proof _ rl-label/root rg-region/root.
+
+-left : rg-region-proof M (rl-label/left P) (rg-region/left Child D)
+         <- rg-region-proof M P (D : rg-region M P Parent)
+         <- rg-child-proof Parent Child.
+
+-right : rg-region-proof M (rl-label/right P) (rg-region/right Child D)
+          <- rg-region-proof M P (D : rg-region M P Parent)
+          <- rg-child-proof Parent Child.
+
+%worlds () (rg-region-proof _ _ _).
+%total L (rg-region-proof _ L _).
+
+
+rg-entry-proof : {M : rg-map} rg-entry M Q -> type.
+%mode rg-entry-proof +Region -Entry.
+
+-empty : rg-entry-proof rg-map/empty rg-entry/empty.
+
+-row : rg-entry-proof (rg-map/row _ _ _) rg-entry/row.
+
+%worlds () (rg-entry-proof _ _).
+%total {} (rg-entry-proof _ _).
+
+
+rg-encode-config : {Map : rg-map} {Source : rl-conf} rg-config Map Source Target -> type.
+%mode rg-encode-config +Map +Source -Encoding.
+
+-at : rg-encode-config M (rl-conf/at L S) (rg-config/at Enc (rg-name/at Q D))
+       <- rg-region-proof M L (D : rg-region M L Region)
+       <- rg-entry-proof Region Q
+       <- rg-encode S Enc.
+
+%worlds () (rg-encode-config _ _ _).
+%total {} (rg-encode-config _ _ _).
+
+
+rg-forward : rg-compile Source M T -> rl-halts Source C H -> rg-config M C Start
+               -> rg-config M H End -> mt-halts T Start End -> type.
+%mode rg-forward +Compiler +SourceRun +Encoding -Output -MultitapeRun.
+
+-stop : rg-forward Compiler (rl-halts/stop Lookup)
+         (rg-config/at (Enc : rg-encoded _ W) Name) (rg-config/at Enc Name) (mt-halts/stop Stop)
+         <- rg-compiled-lookup Compiler Lookup Name Block
+         <- rg-stop-row Block Row
+         <- rg-stop-tick Row W Stop.
+
+-next : rg-forward Compiler (rl-halts/next Source (rl-tick/at Act Lookup))
+         (rg-config/at Enc Name) Output Run
+         <- rg-compiled-lookup Compiler Lookup Name Block
+         <- rg-block-forward Block Act Enc Mid Prefix
+         <- rg-forward Compiler Source Mid Output Suffix
+         <- rg-continue Prefix Suffix Run.
+
+%worlds () (rg-forward _ _ _ _ _).
+%total D (rg-forward _ D _ _ _).
+
+
+rg-ready : rl-instruction -> type.
+
+rg-ready/stop : rg-ready rl-instruction/stop.
+rg-ready/next : rg-ready I <- rl-live I.
+
+
+rg-ready-build : {I : rl-instruction} rg-ready I -> type.
+%mode rg-ready-build +Instruction -Ready.
+
+-stop : rg-ready-build rl-instruction/stop rg-ready/stop.
+
+-jump : rg-ready-build (rl-instruction/jump _) (rg-ready/next rl-live/jump).
+
+-edit : rg-ready-build (rl-instruction/edit _ _ _ _) (rg-ready/next rl-live/edit).
+
+-test : rg-ready-build (rl-instruction/test _ _ _) (rg-ready/next rl-live/test).
+
+%worlds () (rg-ready-build _ _).
+%total {} (rg-ready-build _ _).
+
+
+rg-reflect-at : rg-compile Source M T -> rl-lookup Source Label I -> rg-ready I
+                  -> rg-config M (rl-conf/at Label Store) Start
+                  -> mt-halts T Start End -> rl-halts Source (rl-conf/at Label Store) H
+                  -> rg-config M H Final -> rg-config-eq End Final -> type.
+%mode rg-reflect-at +Compiler +Lookup +Ready +Encoding +MultitapeRun -SourceRun -Output -End.
+
+-stop : rg-reflect-at Compiler Lookup rg-ready/stop (rg-config/at (Enc : rg-encoded _ W) Name)
+          Run (rl-halts/stop Lookup) (rg-config/at Enc Name) Eq
+          <- rg-compiled-lookup Compiler Lookup Name Block
+          <- rg-stop-row Block Row
+          <- rg-stop-tick Row W Tick
+          <- rg-finish Tick Run Eq.
+
+-next : rg-reflect-at (Compiler : rg-compile S _ _) Lookup (rg-ready/next Live) (rg-config/at Enc Name)
+          Run (rl-halts/next Rest (rl-tick/at Action Lookup)) Final Eq
+          <- rg-compiled-lookup Compiler Lookup Name Block
+          <- rg-compiled-sink Compiler Sink
+          <- rg-block-reflect Block Live Sink Enc Run
+               (Action : rl-action _ _ (rl-conf/at Next _)) Mid Tail
+          <- rl-source-lookup S Next (NextLookup : rl-lookup S Next I)
+          <- rg-ready-build I Ready
+          <- rg-reflect-at Compiler NextLookup Ready Mid Tail Rest Final Eq.
+
+%worlds () (rg-reflect-at _ _ _ _ _ _ _ _).
+%total D (rg-reflect-at _ _ _ _ D _ _ _).
+
+
+rg-reflect : rg-compile Source M T -> rg-config M C Start -> mt-halts T Start End
+               -> rl-halts Source C H -> rg-config M H Final -> rg-config-eq End Final -> type.
+%mode rg-reflect +Compiler +Encoding +MultitapeRun -SourceRun -Output -End.
+
+-at : rg-reflect (Compiler : rg-compile S _ _) (Encoding : rg-config _ (rl-conf/at Label _) _)
+        Run Source Output Eq
+        <- rl-source-lookup S Label (Lookup : rl-lookup S Label I)
+        <- rg-ready-build I Ready
+        <- rg-reflect-at Compiler Lookup Ready Encoding Run Source Output Eq.
+
+%worlds () (rg-reflect _ _ _ _ _ _).
+%total {} (rg-reflect _ _ _ _ _ _).

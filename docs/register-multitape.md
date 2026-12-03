@@ -35,3 +35,19 @@ The closed-world total `rg-block-reflect` consumes the corresponding
 prefix of a generic halting run and returns the source action and a
 strictly smaller suffix. Its invalid-pop cases use the checked
 `rg-sink-no-halt` proof.
+
+Load `register-mt-correct.elf` and `register-mt-pr.elf` next.
+`rg-encode-config +Map +Source -Encoding` constructs an `rg-config`
+relating a source label and store to a generic multitape configuration.
+The following relations are total in closed worlds.
+
+| Judgment | Inputs | Outputs |
+| --- | --- | --- |
+| `rg-forward` | Compiler, source halting derivation, input encoding | Output encoding and generic halting derivation |
+| `rg-reflect` | Compiler, input encoding, generic halting derivation | Source halting derivation, output encoding, final generic configuration equality |
+| `rg-pr-machine` | Partial-recursive function | State map and `mt-table rg-three` |
+| `rg-pr-forward` | Compiled function, evaluation, input bank, input encoding | Packed result, correct final encoding, generic halting derivation |
+| `rg-pr-reflect` | Compiled function, input bank, input encoding, generic halting derivation | Evaluation, result register, correct final encoding and configuration equality |
+
+The checked `rg-example` query runs successor on zero through the generic
+table and reflects the resulting halt back to the evaluation judgment.
