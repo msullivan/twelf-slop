@@ -62,3 +62,17 @@ the insertion macro on that input.
 Load these signatures after the time signature. The scan signature
 uses the marked-segment scan table, and the insertion signature
 uses the marked-word insertion table.
+
+## Marked representation size
+
+[The word-width proofs](../computability/multitape-cost-word.elf)
+relate the compiler's relative segment encodings to their source
+footprints. With source footprint `S`, arity `N`, and an
+arbitrary encoded suffix of width `T`, the assembled word has
+exact width `S + N + T`. There is one separator per tape. The
+split relation for a traversed segment proves that the width of the
+prefix and the width of the untouched suffix add to the whole.
+
+Load the word-width signature after the scan and insertion
+signatures. It uses the `mw-segments` relation in the verified
+multitape compiler.
