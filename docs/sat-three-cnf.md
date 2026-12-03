@@ -38,3 +38,24 @@ Load `sat-three-packed.elf`, `sat-three-size.elf`, and
 `sat-three-packed-bound.elf` after the tableau codec and bit bounds.
 The final arithmetic uses `graph-finite.elf`,
 `multitape-cost-footprint.elf`, and `poly-reduction-polynomials.elf`.
+
+## Total reducer on raw bitstrings
+
+`sat3-total-build` parses any finite input bitstring. It uses the
+existing bounded SAT parser with a dummy assignment to recover the
+syntax. A complete scan supplies the original encoding witnesses.
+An absent header delimiter, rejected body, or trailing bits yields
+proof that the input has no packed SAT model. In those cases the
+output is a four-bit encoding of a single empty clause at arity zero.
+
+`sat3-total-width` gives the output's header, body, and width
+certificate. `sat3-total-forward` and `sat3-total-back` prove packed SAT
+equivalence on all inputs. `sat3-total-size` gives the common bound
+`(4s + 1)(2s + 2) + 2`, including when the input is empty. Examples
+check the malformed empty bitstring, the valid empty formula, and a
+four-literal clause that introduces one fresh variable.
+
+Load `sat-three-parse-rejection.elf`, `sat-three-parse.elf`, and
+`sat-three-total.elf` after the normalization files and
+`sat-packed-verifier-total-correct.elf` and
+`sat-packed-verifier-evidence.elf`.
