@@ -208,3 +208,9 @@ formula and give the exact odd coefficient three in `5²−1=8·3`.
 formulas using only natural arithmetic. Its separate agreement
 theorem identifies each local result with the Carmichael exponent
 defined by the full unit list.
+
+`math/carmichael-factor-groups.elf` collects all occurrences of the
+first prime from a supplied checked factorization, even when factors
+are interleaved. The output records the grouped prime power, the
+remaining factorization, the exact product, their coprimality, and
+the strict decrease to the remaining modulus.
