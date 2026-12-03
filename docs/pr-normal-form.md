@@ -60,4 +60,26 @@ accepted witness from a terminating numeric trace. The back theorem
 recovers a terminating trace from an accepted witness and identifies
 its result with the witness payload.
 
-Load `pr-normal-form-test.elf` after `pr-normal-form-iteration.elf`.
+[The normal-form theorem](../computability/pr-normal-form.elf)
+constructs a fixed unary primitive-recursive decoder `U` and a fixed
+ternary primitive-recursive test `T`. It certifies both as
+minimization-free. For every source partial-recursive program of
+finite arity, let `c` encode its syntax and let `a` encode an argument
+tuple of that arity. The following binary object program evaluates
+to exactly the source result, including agreement on termination:
+
+```text
+U(least w such that T(w, c, a) = 0)
+```
+
+The least witness exists for every terminating source evaluation.
+The proof uses totality of the primitive-recursive test to turn any
+accepted witness into a successful search from zero. The decoder
+receives only the least witness, and the program uses just one
+unbounded minimization. The universal interpreter and the normal
+form also agree in both directions on arbitrary numeric inputs.
+Agreement with an encoded source function uses program and tuple
+encoding witnesses.
+
+Load `pr-normal-form-test.elf` and `pr-normal-form.elf` after
+`pr-normal-form-iteration.elf`.
