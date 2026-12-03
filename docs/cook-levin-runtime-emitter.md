@@ -18,6 +18,7 @@ last register empty.
 | `cook-levin-emit-guard-reg.elf`, `cook-levin-emit-guard.elf`, `cook-levin-emit-guarded.elf` | The guard program reads the indices in a reverse-packed guard register, adds the guard to the clause body, and restores the register. The guard sign pattern determines the program. |
 | `cook-levin-emit-guarded-copy.elf`, `cook-levin-emit-guarded-frame.elf` | Runtime guarded units, equality packets, and consecutive copy slices emit the corresponding guarded formula. A blocked action emits its guard as a single clause. |
 | `cook-levin-emit-mask-slice.elf` | Separately compiled slices concatenate to the full update formula. Each in-bounds move has a six-column local mask between two copy-only slices. |
+| `cook-levin-emit-local-mask.elf` | A fixed mixed mask compiles once and writes exactly its guarded constant and copy clauses for any runtime row and guard indices. |
 
 The row loop takes code already compiled for a particular local CNF.
 The fixed-verifier reduction still needs a runtime driver that computes
