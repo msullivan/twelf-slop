@@ -228,3 +228,8 @@ remainder and the interpolation of that product are coefficientwise equal.
 These theorems are instantiated over F2 and the rationals. The F2 query
 checks that `x²` reduces to `x` modulo the product of the factors for nodes
 0 and 1 and evaluates at those nodes to the coordinatewise square.
+
+`templates/polynomial-evaluation-constants.gelf` verifies that zero and
+one map to the all-zero and all-one vectors. The unit representative pads
+the constant polynomial one to the required width. The zero-node case uses
+the empty vector and the empty polynomial for both constants.
