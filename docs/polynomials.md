@@ -278,3 +278,12 @@ elements with coprime orders `m` and `n` have product of exact order
 `mn`. The proof uses Bézout certificates to show that every killing
 exponent of the product is divisible by each of `m` and `n`, then by
 their product.
+
+`templates/field-order-divisor.gelf` extracts an element of exact order
+`d` from an element of order `qd` by taking its `q`-th power. It then
+constructs an element whose order is the product of two supplied coprime
+divisors of two known orders. This provides the field-side construction
+for combining primary factors. The general theorem that a finite
+multiplicative subgroup has an element realizing its common least exponent
+still requires the arithmetic and subgroup construction of those
+divisors.
