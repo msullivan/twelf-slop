@@ -85,3 +85,19 @@ Load [the exact stack run count](../computability/register-mt-cost.elf)
 after `register-mt-correct.elf` and `multitape-cost-footprint.elf`.
 Load [the ternary cost transfer](../computability/register-ternary-cost.elf)
 after that signature and `multitape-cost-ternary.elf`.
+
+## Structured programs
+
+`rg-structured-forward` relates an `rl-run` to a compiled table run
+with an arbitrary halting continuation and measures the added
+prefix exactly. Sequence includes its inserted jump. A while test
+counts whether it enters the body or exits. The complete table has
+one additional root jump. `rg-structured-machine` gives this closed
+table cost for any structured run, and `rg-structured-native` composes
+the result with the polynomial single-tape envelope from an encoded
+initial footprint.
+
+Load [the structured clock](../computability/register-structured-cost.elf)
+after `register-mt-cost.elf`, and
+[the direct native transfer](../computability/register-structured-native-cost.elf)
+after the structured clock and `register-ternary-cost.elf`.
