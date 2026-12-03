@@ -161,3 +161,17 @@ between binary regular expressions and binary DFAs.
 The compiler builds a row for all 2^n masks of an n-vertex graph.
 It includes empty and unreachable subsets, and does no minimization.
 Load the DFA compiler after subset correctness and `automata-regex.elf`.
+
+## Complement
+
+[The complement construction](../computability/automata-complement.elf)
+flips the accepting bit of each DFA state. The start and labeled
+transitions are preserved. Twelf checks that the resulting machine
+returns the opposite Boolean on every word. Compiling an expression
+to a DFA, complementing it, and eliminating its states produces an
+ordinary expression for the complement language. The theorem
+`re-complement-correct` checks that the derivative matchers for the
+two expressions always return opposite bits.
+
+Load the complement signature after the DFA compiler and state
+elimination.
