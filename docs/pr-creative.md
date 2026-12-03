@@ -161,3 +161,8 @@ listed result, and returns the remaining payload.
 [Counted traversal](../computability/pr-finite-graph-prefix.elf)
 iterates the cell operation by a supplied count. At the encoding's
 exact count its successful run witnesses every listed point.
+
+[Uniform raw graph checks](../computability/pr-finite-graph-raw-check.elf)
+take the packed graph and numeric source code as ordinary inputs.
+For valid encodings, zero-valued evaluation follows from graph
+containment, and any evaluation proves containment.
