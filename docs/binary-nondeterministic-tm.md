@@ -146,3 +146,11 @@ a prepended blank acceptance lane. The result includes the exact
 native halting clock across all stages and the compiler's marking
 witness for that tape.
 [binary-nondeterministic-single-launch.elf](../computability/binary-nondeterministic-single-launch.elf)
+
+The initializer clock has a fixed polynomial envelope in any common
+bound on the two word lengths. It counts one guarded block per marked
+cell, prices each framed round at the maximum growing prefix width,
+and accounts for the fixed marker and root writes. Substituting the
+certificate policy gives a fixed polynomial in the original data
+length for every permitted certificate.
+[binary-nondeterministic-single-clock-bound.elf](../computability/binary-nondeterministic-single-clock-bound.elf)
