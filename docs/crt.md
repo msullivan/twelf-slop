@@ -85,3 +85,32 @@ negative theorem checks that a nonunit gcd rules out inverses. The
 example queries check that 3 is its own inverse modulo 5, and that
 modulus one gives canonical inverse zero. Load after
 [crt-decision.elf](../math/crt-decision.elf).
+
+## Arbitrary pairs of positive moduli
+
+[math/crt-general.elf](../math/crt-general.elf) applies to all positive
+modulus pairs. The compatibility criterion is that the requested
+residues agree modulo the gcd. `nat-crt-general-compatible` derives
+this condition from any solution. `nat-crt-general-solve` constructs
+a canonical solution from a compatibility certificate.
+
+The construction divides both moduli and both residues by the gcd.
+The reduced moduli are coprime, and the division remainders of the
+residues agree. The two-modulus coprime solver works on the quotients.
+The proof then scales the result by the gcd, adds the common remainder,
+and normalizes modulo the least common multiple.
+
+`nat-crt-lcm-compute` constructs the positive least common multiple
+for any two positive moduli. `nat-crt-lcm-multiples` proves it is a
+common multiple, and `nat-crt-lcm-least` proves it divides every common
+multiple. The file proves uniqueness of solutions modulo this period
+and equality of solutions in the canonical range.
+
+The raw-input theorem `nat-crt-general-compute` calculates both
+remainders modulo the computed gcd. It returns either the canonical
+solution with its congruence and bound certificates or a witness
+that identifies two distinct remainders. The refutation theorem
+`nat-crt-incompatible-refute` proves that the latter case admits no
+solution. The example queries check the solution 9 for the moduli
+4 and 6 with residues 1 and 3, and refute the residues 1 and 2.
+Load after [crt-inverse.elf](../math/crt-inverse.elf).
