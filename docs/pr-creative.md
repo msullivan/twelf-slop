@@ -1,4 +1,27 @@
-# Diagonal halting is creative
+# Numeric unary program index sets
+
+## Checked classifications
+
+The claims below concern valid numeric encodings of unary
+programs. Pair classifications use valid encodings of both
+programs. A positive domain claim supplies actual evaluation
+witnesses. A witnessed gap supplies a scalar and a refutation
+of every evaluation at that scalar.
+
+| Property | Checked result |
+| --- | --- |
+| Nonempty domain | Recognizable and primitive-recursively many-one complete for unary recognizable predicates. [Recognizer](../computability/pr-domain-nonempty.elf), [hardness](../computability/pr-domain-nonempty-hardness.elf) |
+| Empty domain | A recognizer complete for certified empty domains cannot even be sound for missing inputs or refuted totality. [Empty-domain theorem](../computability/pr-domain-empty-unrecognizable.elf) |
+| Pointwise totality | Constructive Pi-2 completeness. [Totality](../computability/pr-totality-pi2.elf) |
+| Witnessed gap | Constructive Sigma-2 completeness. [Gap index set](../computability/pr-gap-sigma2.elf) |
+| Equal graphs | Pi-2 matrix and packed many-one hardness. [Fixed matrix](../computability/pr-extensional-uniform.elf), [hardness](../computability/pr-extensional-pair-hardness.elf) |
+| Witnessed graph disagreement | Sigma-2 matrix and packed many-one hardness for an actual pair missing on one side. [Fixed matrix](../computability/pr-extensional-disagreement.elf), [hardness](../computability/pr-extensional-disagreement-hardness.elf) |
+| Unbounded domain | Constructive Pi-2 completeness and nonrecognizability. [Completeness](../computability/pr-domain-unbounded.elf), [nonrecognizability](../computability/pr-domain-unbounded-unrecognizable.elf) |
+| Bounded domain | Constructive Sigma-2 characterization and a one-sided bounded-prefix reduction. [Characterization](../computability/pr-domain-bounded.elf), [prefix images](../computability/pr-domain-bounded-prefix.elf) |
+| Cofinite domain | Constructive Sigma-3 characterization. [Tail matrix](../computability/pr-domain-cofinite.elf) |
+| Witnessed arbitrarily far gaps | Constructive Pi-3 characterization using the same tail matrix. [Gap witnesses](../computability/pr-domain-coinfinite.elf) |
+
+## Diagonal halting and productivity
 
 [Productivity](../computability/pr-halting-creative.elf) uses the
 primitive-recursive identity map. Given a valid unary code (c)
@@ -513,3 +536,10 @@ every bound the certificate supplies a concrete input above it
 where every proposed witness fails. An upper bound on the domain
 gives such gaps, and positive cofiniteness contradicts them.
 [Witnessed coinfinite-domain matrix](../computability/pr-domain-coinfinite.elf)
+
+The parity program gives a concrete example with both arbitrarily
+far defined values and arbitrarily far certified gaps. At each
+bound it exhibits a larger even input evaluating to zero and the
+following odd input with no evaluation. It refutes either a
+bounded-domain certificate or a cofinite-domain cutoff.
+[Parity example](../computability/pr-domain-parity-example.elf)
