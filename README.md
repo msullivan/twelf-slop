@@ -172,6 +172,7 @@ with additional internal type checks enabled.
 - [Intersection of a CNF grammar and a DFA](docs/cfg-dfa-intersection.md)
 - [CNF emptiness and inclusion in a regular language](docs/cfg-emptiness.md)
 - [Constructive CNF pumping lemma](docs/cfg-pumping.md)
+- [A counterexample to context-freeness of the unary powers-of-two language](docs/cfg-noncontextfree-powers.md)
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
 - [Numeric universal evaluation and fixed-point proofs](docs/pr-universal.md)
