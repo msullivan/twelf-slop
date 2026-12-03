@@ -85,6 +85,8 @@ code to the padded code preserves both membership equivalences.
 Both sides use the same unary primitive-recursive map, and equality
 of two outputs forces equality of the original queries.
 
+## Unary extensional equality
+
 [Unary graph equality and domain normalization](../computability/pr-extensional-zero.elf)
 defines graph inclusion by transfer of input-output evaluations.
 A fixed primitive-recursive code map takes a valid unary program
@@ -128,6 +130,8 @@ makes the reduction's single numeric output a pair of program codes.
 The forward proof produces equality of the two decoded graphs.
 The backward proof accepts any valid decoding of the actual output
 and recovers a source witness from equality of its decoded graphs.
+
+## Effective finite graph predicates
 
 [Finite graph containment](../computability/pr-finite-graph.elf)
 compiles a finite graph specification to a unary partial-recursive
@@ -192,6 +196,8 @@ that stage. A witness from a stage transfers back to the union.
 bounds all listed inputs and their accepting Kleene witness
 numbers by one natural. The bound may be increased, and the
 bounded witnesses recover the original exact containment.
+
+## Constructive converse
 
 [Racing a program and an index recognizer](../computability/pr-rice-shapiro-race.elf)
 builds a binary object program from the two unary programs.
@@ -267,6 +273,8 @@ contradicts the refutation. The theorem refutes absence of finite
 support without extracting a positive witness from double
 negation.
 
+## Numeric realization and canonical enumeration
+
 [Tagged finite graph lookup](../computability/pr-finite-graph-lookup.elf)
 compiles a finite list to a primitive-recursive program. It
 returns zero for a missing key and the successor of the first
@@ -326,6 +334,8 @@ finite realizer with a checked embedding into the queried
 program's graph. Positive upward closure for those embeddings
 turns that certificate into an actual original-property run.
 
+## Recognition equivalences
+
 [Explicit recognition stability](../computability/pr-rice-shapiro-stability.elf)
 identifies the particular freeze code whose recognition cannot
 be refuted. A supplied stability operation that extracts
@@ -343,3 +353,12 @@ both the freeze and finite-extension certificates. With that
 operation and recognition transport across the verified graph
 equalities, the canonical and original recognizers have
 equivalent acceptance at every valid unary code.
+
+Without stability, acceptance in either formulation contradicts
+an explicit refutation of acceptance in the other. The forward
+proof uses the exact finite support of the freeze program to
+turn refuted canonical recognition into a refutation of finite
+support. The backward proof uses the accepted finite realizer's
+graph inclusion. The checked statements are
+`pr-rs-canonical-forward-double-negation` and
+`pr-rs-canonical-double-negation`.
