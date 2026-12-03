@@ -62,3 +62,13 @@ be replaced by one of at most this edge count. The total
 rejection certificate. The layer recurrence still recomputes prefix
 queries. An example shortens a six-edge walk with repeated cycles to
 its two-edge route.
+
+For tabulated searches, load
+[graph-frontier.elf](../math/graph-frontier.elf) after `graph-trails.elf`
+and call `graph-frontier-search`. Each layer stores one exact-length
+result for the source of each edge. Scanning these stored results
+decides which targets are reachable in the next layer. Computing a
+new layer uses only its predecessor and avoids recursive prefix
+search. The output uses the same shortest-path certificate and the
+same linear edge bound, so `graph-shortest-sound` and
+`graph-linear-miss-sound` apply directly.
