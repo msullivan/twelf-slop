@@ -1,4 +1,17 @@
-# Finite-arity Turing machines and marked words
+# Finite-arity to single-tape Turing machine compilation
+
+[The composed compiler](../computability/multitape-to-turing.elf) is total
+on finite transition tables at every tape arity. It produces a finite
+table for the project's ternary, single-head, single-tape model.
+`mp-ternary-encode` constructs the initial native tape for every source
+configuration. `mp-ternary-preserve` and `mp-ternary-reflect` establish
+that halting agrees in both directions and that the native final tape
+encodes the complete source tape vector. Reflection reconstructs the
+source halt state. The native halt address is internal to the compilation.
+The [reverse embedding](multitape-one.md) handles every positive tape
+arity and leaves the inactive tapes exactly unchanged.
+
+## Model and marked-word correspondence
 
 [The multitape model](../computability/multitape.elf) indexes tape
 vectors and actions by the number of tapes, including zero. Each
@@ -36,8 +49,7 @@ Load `nat.elf`, `turing.elf`, `multitape.elf`,
 `multitape-marked.elf`, `multitape-marked-edit.elf`,
 `multitape-marked-unique.elf`, and `multitape-marked-run.elf` in
 that order. The word simulator's scan and edit are macro steps.
-Realizing them as individual steps of a finite single-tape
-transition table requires a further compilation proof.
+The native compiler below realizes them with finite transition tables.
 
 [A finite single-tape reader](../computability/multitape-marked-native-scan.elf)
 realizes a scan of one segment over an indexed alphabet. It starts
@@ -60,8 +72,7 @@ exact endpoint. The query inserts a marked blank before a separator.
 Load `partial-recursive.elf`, `generic-alphabet-tm.elf`, and
 `generic-alphabet-tm-determinism.elf` before
 `multitape-marked-native-scan.elf`, and load the insertion macro
-after the reader. The complete word simulator still needs
-finite-table dispatch and composition of the segment macros.
+after the reader.
 
 [The native segment edit compiler](../computability/multitape-marked-native-edit.elf)
 selects a finite table for each write and head motion. The tables
@@ -75,3 +86,30 @@ The right-edge query writes zero and moves into an implicit blank.
 
 Load `multitape-marked-native-edit-code.elf` and
 `multitape-marked-native-edit.elf` after the insertion macro.
+
+## Single-tape assembly and run correspondence
+
+[`mp-plan`](../computability/multitape-marked-plan.elf) builds a
+finite control graph that reads the scanned symbol of each segment,
+selects the source action, edits each segment, and returns the head
+to the beginning of the encoded word. The
+[control-graph proofs](multitape-plan.md) locate the referenced blocks
+inside the graph. [Assembly](../computability/multitape-marked-assemble.elf)
+assigns native table addresses to the blocks and resolves their jumps.
+The [rewind proof](multitape-rewind.md) returns to the root marker and
+re-enters the correct state with the complete word preserved.
+
+[`mp-tick-forward`](../computability/multitape-marked-tick.elf)
+constructs a nonempty path of native moves for each source move,
+including moves that allocate a new blank. A source stop halts with
+the final word still encoded. The
+[whole-run proof](../computability/multitape-marked-correct.elf) uses
+these paths to prove preservation. Reflection removes the determined
+path prefix from the observed native halt derivation and recurses on
+the strictly smaller remainder.
+
+The assembled machine uses thirteen symbols. The independent
+[finite-alphabet compiler](generic-alphabet-tm.md) encodes its symbols
+in fixed-width blocks and converts the table to a ternary one.
+`sources.cfg` gives the complete checked load order for both stages
+and their composition.

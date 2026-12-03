@@ -122,3 +122,9 @@ The [staged compiler](register-lowering.md) independently preserves and
 reflects halting and results through finite three-stack transition
 tables and physical three-tape machines. It also checks a one-tape
 encoding and native stack-head operations for the intermediate stack model.
+
+The [general multitape development](multitape.md) proves a separate
+theorem for arbitrary finite tape counts. It compiles every multitape
+table to a finite ternary single-tape table and preserves and reflects
+halting with the full final tape vector encoded. The reverse direction
+embeds a single tape in any positive tape count.
