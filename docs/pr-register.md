@@ -37,3 +37,28 @@ Register-to-tape compilation is a separate development.
 Load the core [natural numbers](../math/nat.elf), the
 [partial-recursive model](../computability/partial-recursive.elf),
 the register language, preservation, and reflection in that order.
+
+## Register control machine
+
+[The control machine](../computability/pr-register-control.elf) handles
+compound instructions by pushing typed continuation frames and dispatching
+one instruction or returning through one frame at a time. A frame saves
+a register, an input bank, or a reference to a pending subprogram. For a
+fixed source program, the set of frame tags and referenced subprograms
+is finite. The banks and continuation stack carry the unbounded state.
+
+`rr-run-path` turns a big-step register run into a transition path that
+leaves the caller's continuation intact. The
+[reflection development](../computability/pr-register-control-reflection.elf)
+runs a continuation interpretation backward through a finite path ending
+at halt, reconstructing a big-step run. The composed theorems
+`rr-compile-path` and `rr-compile-path-back` give agreement between
+partial-recursive evaluation and terminating register-machine control
+paths for compiled programs. The control step for copying a register
+uses indexed lookup, and frame transitions treat banks as tuples.
+
+[Determinism](../computability/pr-register-determinism.elf) proves that two
+terminating runs of any structured register program on the same input
+produce the same bank. Load determinism anywhere after the register
+language. Load control and control reflection after the source compiler
+and its preservation and reflection proofs.
