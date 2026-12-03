@@ -71,3 +71,38 @@ the next pair `(u + a*p, v + a*q)`. The initial pairs are `(0, 1)` and
 
 Load the convergent module after `continued-fraction.elf` and
 `crt-general.elf`.
+
+## Exact distances and bracketing
+
+[math/continued-fraction-brackets.elf](../math/continued-fraction-brackets.elf)
+checks the exact distance between consecutive convergents `u/v` and
+`p/q` with positive denominators. `nat-cf-adjacent-distance`
+returns the positive rational `1/(v*q)` and identifies the higher
+endpoint from the determinant sign. A gap certificate records the
+difference of the cross products as its numerator and the product
+of the endpoint denominators as its denominator.
+
+For any proper prefix of length at least two of a canonical finite
+sequence, `nat-cf-prefix-bracket` verifies the positive denominators
+of the two consecutive convergents and the full value `N/D`. It
+constructs the width and the exact positive errors on both sides.
+If the remaining tail evaluates to `X/Y`, the proof first obtains
+`N = X*p + Y*u` and `D = X*q + Y*v`. The error from `u/v` has
+magnitude `X/(v*D)`, and the error from `p/q` has magnitude
+`Y/(q*D)`. Both are strictly smaller than the width by positive
+rational cross-product comparisons. The determinant sign alternates,
+so the newest convergent is the upper endpoint for even prefix lengths
+and the lower endpoint for odd prefix lengths.
+
+`nat-cf-step-nested-window` verifies that any next positive quotient
+places the new convergent strictly inside the old interval and flips
+the determinant sign. The initial integer convergent is below any
+proper continuation by `nat-cf-first-gap`. The final convergent
+equals the full value by `nat-cf-conv-agrees`.
+
+The queries bracket `7/5` between `1` and `3/2`, with the newest
+convergent above the target, and `3/5` between `1/2` and `1`, with
+the newest convergent below it. Each interval has width `1/2` and
+the exact endpoint errors are `2/5` and `1/10` in the corresponding
+order. Load the bracket module after `continued-fraction-convergents.elf`
+and `continued-fraction-rat.elf`.
