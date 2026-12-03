@@ -43,3 +43,30 @@ checks agreement at the updated key, an untouched key, and a missing key.
 Generate `build/bst-maps.elf` from `instances/bst-maps.elf.in`. Load it
 after `build/list-order.elf` and `build/association-map.elf`. The instance
 expands the pair and tree templates before the map and its laws.
+
+## Deletion and optional writes
+
+[Deletion](../templates/bst-delete.gelf) follows the comparison at each
+node. Removing a matching root returns the left subtree if the right
+subtree is empty. Otherwise it extracts the leftmost binding of the right
+subtree and uses that binding as the new root. `bst-extract-min-ordered`
+keeps the extracted key within the original bounds and gives the residual
+tree a strict lower bound at that key. `bst-delete-ordered` preserves the
+tree's original bounds, even when the requested key was absent.
+
+`bst-delete-miss` returns absence at the deleted key. The
+[deletion laws](../templates/bst-delete-laws.gelf) show that every remaining
+binding originated in the input and that every binding at a distinct key
+survives unchanged. `bst-delete-frame` therefore preserves the full
+lookup option at each certified distinct key, including absence.
+
+[Shared write histories](../templates/bst-association-writes.gelf) extend
+the insertion-only bridge. A write of a value inserts or replaces a
+binding, and a write of absence removes one. `bst-assoc-writes-read`
+proves that the ordered tree and unique-key association list agree at
+every key after any shared history of these writes. The checked example
+removes a root with a nontrivial successor extraction, a leaf and an
+already absent key.
+
+Build `build/bst-delete.elf` from `instances/bst-delete.elf.in` and load it
+after `build/bst-maps.elf`.
