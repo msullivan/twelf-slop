@@ -31,3 +31,9 @@ closed derivations.
   [rat-laws-add.elf](../math/rat-laws-add.elf) proves the required
   signed scaling and uniqueness laws and loads between the two files
   `rat-laws-int.elf` and `rat-laws.elf`.
+- [rat-laws-field.elf](../math/rat-laws-field.elf) loads next. It proves
+  both literal identities for addition and multiplication and literal
+  associativity of multiplication. Every nonzero numerator gives a
+  reciprocal. Nonzeroness and reciprocal results are invariant under
+  fraction equality. Coverage proves that a nonzero numerator cannot be
+  equal to zero and that zero and one are distinct.
