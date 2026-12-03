@@ -443,3 +443,10 @@ Möbius sum over that list. A column with `e ∤ n` has no
 contributing rows and evaluates to zero. The query at bound
 six verifies the target coefficient and all proper columns,
 including the nondivisors four and five.
+
+`math/modular-mobius-power-weights.elf` proves that for a
+positive prime power `p^k`, the only possible nonzero
+Möbius weights occur at `p^k` with weight one and at
+`p^(k−1)` with weight minus one. The pointwise lookup theorem
+identifies the weight at any supplied divisor with the arithmetic
+Möbius value of its quotient.
