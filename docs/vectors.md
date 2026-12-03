@@ -109,3 +109,9 @@ Gathering either index vector by the other must give the identity
 indices. [Applying a permutation](../templates/vec-permute.gelf)
 returns both the forward gather and a gather by the inverse that
 recovers the exact input.
+
+`vec-index-permutation-compose` computes the composed forward
+index vector and the reverse-order composition of the inverse
+indices. It certifies both inverse equations. The checked natural
+examples exercise repeated-index gather, permutation by a swap,
+and a three-cycle composed with its inverse.
