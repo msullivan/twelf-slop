@@ -71,3 +71,13 @@ counted ternary halt and the physical acceptance or rejection bit.
 `bma-encoded-run` gives the same bound and observation starting from a
 caller-supplied exact encoding, including encodings with exterior padding.
 The resulting execution is indexed by that starting tape.
+
+The fixed raw controller links the native initializer, marked
+simulator, and marker reader into one ternary table. For every
+literal certificate within the policy's bound, it halts on the
+canonical combined tape and leaves the simulator's binary marker
+beside the final head. Its exact linked clock adds initialization,
+simulation, 24 marker-reader ticks, and four handoff ticks. A physical
+one at any actual halt recovers an accepting replay for those same
+literal words.
+[binary-nondeterministic-raw-controller.elf](../computability/binary-nondeterministic-raw-controller.elf)
