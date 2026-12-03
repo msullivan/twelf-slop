@@ -359,3 +359,37 @@ Then load the following after the existing native reduction.
 2. [Blank padding and the marked cell](../computability/cook-levin-certificate-left.elf)
 3. [Initial verifier layout and certificate recovery](../computability/cook-levin-verifier-layout.elf)
 4. [Free-certificate CNF and correctness](../computability/cook-levin-verifier.elf)
+
+## Polynomial certificate and time policies
+
+`cl-poly-verifier-build` evaluates two natural-coefficient
+polynomials on the fixed input's symbol count using the project
+reduction library. One gives the exact binary certificate length
+`P`, and the other gives the moving-tick bound `T`. The compiler
+emits one standalone SAT word.
+`cl-poly-verifier-forward` and `cl-poly-verifier-back` establish
+satisfiability exactly when there is a successful certificate under
+these policies.
+
+`cl-poly-verifier-word-size` returns the two polynomial evaluation
+proofs, the exact tape geometry `C = input_length + P + 2*T + 2`,
+and a certified bound on written bits. For full row width
+`J = K + 3*C`, the open initial condition contributes at most three
+items per row bit. Thus it adds at most `J` to the weight cap for
+the pinned-input construction. This gives polynomial output size for
+a fixed table and initial state. It also gives the displayed bound
+with variable control width `K` for a variable table.
+
+Load the following after the free-certificate reduction, native
+size signatures and `computability/poly-reduction-polynomials.elf`.
+
+1. [Packed SAT verifier reduction](../computability/cook-levin-verifier-packed.elf)
+2. [Polynomial certificate and clock selection](../computability/cook-levin-verifier-polynomial.elf)
+3. [Structural formula and packed-word bounds](../computability/cook-levin-verifier-size.elf)
+4. [Exact verifier geometry and composed bound](../computability/cook-levin-verifier-geometry.elf)
+
+The current acceptance convention is native halting within the
+chosen time. A compiler for machines with separate accepting and
+rejecting exits would connect a more conventional verifier interface.
+The verified output-size theorem and structured compilation still
+leave the polynomial runtime of a concrete reduction machine open.
