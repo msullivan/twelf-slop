@@ -32,3 +32,12 @@ canonical header at exact cost 5M+6 and drains only the arity
 counter. The four-bank packed-header helper remains distinct from
 the measured six-bank writer.
 [Protected arity and header](../computability/cook-levin-emit-initial-header.elf)
+
+`ce-initial-pipeline-build` compiles three fixed fourteen-bank
+stages and the header as one fifteen-bank program.
+`ce-initial-pipeline-run` takes their meeting metered executions,
+keeps the arity protected across the first three runs, and appends
+the header stage. The returned meter records the sum of the supplied
+stage coefficients plus nine units for header and sequencing.
+The example checks the exact packed bits after three short stages.
+[Four-stage execution](../computability/cook-levin-emit-initial-pipeline.elf)
