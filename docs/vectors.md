@@ -579,3 +579,11 @@ one cycle on `n+1` labels with the factorial rank interval for ordering
 the other `n` labels. Ranking and unranking are checked, along with
 uniqueness in both directions. The examples check the singleton and the
 two possible cycles on three labels, with a round trip at rank zero.
+
+`math/vector-one-cycle-decision.elf` follows the anchor cycle of any
+certified permutation on a nonempty canonical domain. The result gives
+either an exhaustive traversal or a nonempty closed complement.
+`oc-other-refutes` rules out an exhaustive traversal in the latter case.
+`oc-vector-rank-decide` uses this decision to give the cycle rank
+directly for a qualifying permutation. The three-label example checks
+both the identity and a directed three-cycle.
