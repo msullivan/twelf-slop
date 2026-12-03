@@ -151,3 +151,62 @@ The concrete packet `111001110000001000` certifies the formula
 consisting of the two clauses `p` and `¬p`. The examples also check
 the packed three-clause shared proof, the rejection of malformed
 strings, and a well-formed packet with an invalid axiom reference.
+
+## Symbolic workload bounds
+
+Let `F` be the number of bits in the existing tableau encoding of
+the input CNF body, `P` the number of bits in the certificate packet,
+and `B = F + P`. The checked allowance for the complete packed
+checker is
+
+[
+P(P+2)^2 + P + 2 + B + P(B^2 + 7B).
+]
+
+The first three terms bound framing, including malformed packets.
+The remaining terms bound checking a decoded numeric certificate,
+including malformed inferences and an invalid output reference.
+The checker charges only the framing phase when no script decodes.
+
+- Unary fields count exactly their consumed bits, plus the final EOF
+  test on truncation. Clause framing charges the suffix-length pass
+  and the streaming parser's tag, sign, and unary-index inspections.
+  The declared node count is bounded by its unary encoding. Both
+  successful and failed framing obey the resulting bound.
+- Numeric axiom and backward-premise lookups count the visited list
+  cells or the final missing-cell inspection. Pivot deletion counts
+  its visits in the same way. Both are bounded by one plus the
+  corresponding unary position.
+- Each structural node with a valid premise scans the whole claimed
+  clause for every premise literal. For clauses with (m) and (n)
+  literal occurrences, its exact membership-scan count is (m(n+1)).
+  Seven linear slots per node cover lookups, deletions, a pivot test,
+  and reserved scans for append and ordered residual comparison.
+  An append's reservation uses the original premise size, and
+  comparison's reservation uses the claimed clause size.
+
+These are symbolic counters of framing inspections, list visits, and
+literal or pivot comparisons. A literal comparison is one operation
+in this model. The bound excludes the costs of constructing the
+dummy assignment, evaluating unary arithmetic, retaining LF evidence,
+and running a particular machine implementation.
+
+Load these signatures from `logic/` after the bit checker:
+
+1. `sat-resolution-cost-local.elf`
+2. `sat-resolution-cost-size.elf`
+3. `sat-resolution-cost-arith.elf`
+4. `sat-resolution-cost-node.elf`
+5. `sat-resolution-cost-script.elf`
+6. `sat-resolution-cost-bound.elf`
+7. `sat-resolution-cost-frame-clause.elf`
+8. `sat-resolution-cost-frame-fields.elf`
+9. `sat-resolution-cost-frame-node.elf`
+10. `sat-resolution-cost-frame.elf`
+11. `sat-resolution-cost-packed.elf`
+12. `sat-resolution-cost-examples.elf`
+
+`sat-res-packed-check-cost` executes both checker phases and proves
+the allowance for its returned result. The examples check exact
+field and backward-lookup counts and the single EOF inspection on
+an empty malformed packet.

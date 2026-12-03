@@ -1,0 +1,175 @@
+%% Exact symbolic bit inspections for the streaming clause reader
+%% Twelf development contributors
+
+sat-res-var-visits : sv-variable-run A W Result -> nat -> type.
+sat-res-var-visits/empty : sat-res-var-visits sv-variable-run/no-bits sat-wire-one.
+sat-res-var-visits/no-zero : sat-res-var-visits sv-variable-run/no-zero sat-wire-one.
+sat-res-var-visits/no-one : sat-res-var-visits sv-variable-run/no-one sat-wire-one.
+sat-res-var-visits/first : sat-res-var-visits sv-variable-run/first sat-wire-one.
+sat-res-var-visits/next :
+   sat-res-var-visits Tail K -> sat-res-var-visits (sv-variable-run/next More Tail) (nat/s K).
+
+
+%% Count variable reader steps through a unary index, including the
+%% final shape or arity inspection.
+sat-res-var-meter :
+   {Run : sv-variable-run A W Result} tab-length W L
+   -> {C : nat} sat-res-var-visits Run C -> nat-le C (nat/s L) -> type.
+%mode sat-res-var-meter +Run +InputLength -Visits -Count -Bound.
+
+-empty : sat-res-var-meter sv-variable-run/no-bits tab-length/nil sat-wire-one sat-res-var-visits/empty
+           (nat-le/s nat-le/z).
+-no-zero : sat-res-var-meter sv-variable-run/no-zero (tab-length/zero D) sat-wire-one sat-res-var-visits/no-zero
+             (nat-le/s nat-le/z).
+-no-one : sat-res-var-meter sv-variable-run/no-one (tab-length/one D) sat-wire-one sat-res-var-visits/no-one
+            (nat-le/s nat-le/z).
+-first : sat-res-var-meter sv-variable-run/first (tab-length/zero D) sat-wire-one sat-res-var-visits/first
+           (nat-le/s nat-le/z).
+-next : sat-res-var-meter (sv-variable-run/next More Tail) (tab-length/one Length) (nat/s C)
+          (sat-res-var-visits/next D) (nat-le/s Bound)
+          <- sat-res-var-meter Tail Length C D Bound.
+
+%worlds () (sat-res-var-meter _ _ _ _ _).
+%total D (sat-res-var-meter D _ _ _ _).
+
+
+sat-res-literal-visits : sv-literal-run A W Result -> nat -> type.
+sat-res-literal-visits/empty : sat-res-literal-visits sv-literal-run/empty sat-wire-one.
+sat-res-literal-visits/positive :
+   sat-res-var-visits V C -> sat-res-literal-visits (sv-literal-run/positive Done V) (nat/s C).
+sat-res-literal-visits/negative :
+   sat-res-var-visits V C -> sat-res-literal-visits (sv-literal-run/negative Done V) (nat/s C).
+
+
+%% Read a sign then the variable index, charging an empty sign check
+%% when the word has ended.
+sat-res-literal-meter :
+   {Run : sv-literal-run A W Result} tab-length W L
+   -> {C : nat} sat-res-literal-visits Run C -> nat-le C (nat/s L) -> type.
+%mode sat-res-literal-meter +Run +Length -Visits -Count -Bound.
+
+-empty : sat-res-literal-meter sv-literal-run/empty tab-length/nil sat-wire-one sat-res-literal-visits/empty
+           (nat-le/s nat-le/z).
+-positive : sat-res-literal-meter (sv-literal-run/positive Done V) (tab-length/zero Length) (nat/s C)
+              (sat-res-literal-visits/positive D) (nat-le/s Bound)
+              <- sat-res-var-meter V Length C D Bound.
+-negative : sat-res-literal-meter (sv-literal-run/negative Done V) (tab-length/one Length) (nat/s C)
+              (sat-res-literal-visits/negative D) (nat-le/s Bound)
+              <- sat-res-var-meter V Length C D Bound.
+
+%worlds () (sat-res-literal-meter _ _ _ _ _).
+%total {} (sat-res-literal-meter _ _ _ _ _).
+
+
+sat-res-clause-visits : sv-clause-run Fuel A W Result -> nat -> type.
+sat-res-clause-visits/fuel : sat-res-clause-visits sv-clause-run/fuel sat-wire-one.
+sat-res-clause-visits/empty : sat-res-clause-visits sv-clause-run/empty sat-wire-one.
+sat-res-clause-visits/nil : sat-res-clause-visits sv-clause-run/nil sat-wire-one.
+sat-res-clause-visits/bad-literal :
+   sat-res-literal-visits Lit V
+   -> sat-res-clause-visits (sv-clause-run/cons sv-clause-continue/bad Lit) (nat/s V).
+sat-res-clause-visits/continue :
+   sat-res-literal-visits Lit V -> sat-res-clause-visits Tail T -> nat-add (nat/s V) T Cost
+   -> sat-res-clause-visits (sv-clause-run/cons (sv-clause-continue/ok Join Tail) Lit) Cost.
+
+
+%% A failed clause pays one dispatch per recursive step and the literal
+%% scan it attempted. The same count covers successful scans. With a
+%% common available bit budget P, the bound is 1 + Fuel*(P+2).
+sat-res-clause-meter :
+   {P : nat} {Run : sv-clause-run Fuel A W Result} tab-length W L -> nat-le L P
+   -> nat-mul Fuel (nat/s (nat/s P)) Q
+   -> {C : nat} sat-res-clause-visits Run C -> nat-le C (nat/s Q) -> type.
+%mode sat-res-clause-meter +Limit +Run +Length +BitsFit +Frames -Cost -Count -Bound.
+
+-fuel : sat-res-clause-meter P sv-clause-run/fuel Length Fits nat-mul/z sat-wire-one sat-res-clause-visits/fuel
+          (nat-le/s nat-le/z).
+-empty : sat-res-clause-meter P sv-clause-run/empty Length Fits Product sat-wire-one sat-res-clause-visits/empty
+           (nat-le/s nat-le/z).
+-nil : sat-res-clause-meter P sv-clause-run/nil Length Fits Product sat-wire-one sat-res-clause-visits/nil
+         (nat-le/s nat-le/z).
+-bad-literal : sat-res-clause-meter P (sv-clause-run/cons sv-clause-continue/bad Lit)
+                 (tab-length/one Length) Fits (nat-mul/s Add Product) (nat/s C)
+                 (sat-res-clause-visits/bad-literal Count) Bound
+                 <- sat-res-literal-meter Lit Length C Count LitFits
+                 <- sat-res-node-span-raise-one Fits LenFits
+                 <- graph-le-trans (nat-le/s LitFits) (nat-le/s (nat-le/s LenFits)) Slot
+                 <- graph-le-add Add Added
+                 <- graph-le-trans Slot Added Below
+                 <- graph-le-raise Below Bound.
+-continue : sat-res-clause-meter P (sv-clause-run/cons (sv-clause-continue/ok Join Tail)
+                  (Lit : sv-literal-run A W (sv-literal-result/ok Scan)))
+              (tab-length/one Length) Fits (nat-mul/s Add Product) C
+              (sat-res-clause-visits/continue HeadCount TailCount Total) Bound
+              <- sat-res-literal-meter Lit Length V HeadCount HeadFits
+              <- sat-res-node-span-raise-one Fits LenFits
+              <- sv-literal-tail Scan Length _ Suffix Shorter
+              <- graph-le-trans Shorter LenFits SuffixFits
+              <- sat-res-clause-meter P Tail Suffix SuffixFits Product T TailCount TailFits
+              <- graph-le-trans (nat-le/s HeadFits) (nat-le/s (nat-le/s LenFits)) Slot
+              <- nat-add-right-succ Add Limit
+              <- sat-res-charge-add (nat/s V) T Slot TailFits Limit C Total Bound.
+
+%worlds () (sat-res-clause-meter _ _ _ _ _ _ _ _).
+%total D (sat-res-clause-meter _ D _ _ _ _ _ _).
+
+
+sat-res-clause-read-work : sat-wire-clause-result N W -> nat -> type.
+sat-res-clause-read-work/yes :
+   tab-length W L -> sat-res-clause-visits (Run : sv-clause-run L A W
+        (sv-clause-result/ok (Scan : sv-clause (A : sat-assignment N) W C Rest V T))) Parse
+   -> nat-add L Parse Full
+   -> sat-res-clause-read-work (sat-wire-clause-result/yes (Code : tab-code-clause C Rest W Bits)) Full.
+sat-res-clause-read-work/no :
+   sat-res-clause-visits Run Parse -> nat-add L Parse Full
+   -> sat-res-clause-read-work
+        (sat-wire-clause-result/no (sat-wire-bad-clause/by A (Len : tab-length W L) Run)) Full.
+
+
+%% Transfer an input length bound across equality of measured lengths.
+sat-res-clause-length-align : nat-eq A B -> nat-le A P -> nat-le B P -> type.
+%mode sat-res-clause-length-align +Lengths +Bound -Aligned.
+
+- : sat-res-clause-length-align nat-eq/refl D D.
+
+%worlds () (sat-res-clause-length-align _ _ _).
+%total {} (sat-res-clause-length-align _ _ _).
+
+
+%% Charge the suffix-length pass and the exact streaming scan. This
+%% applies both to a valid clause and a malformed clause.
+sat-res-clause-read-meter :
+   {P : nat} tab-length W L -> nat-le L P
+   -> nat-mul P (nat/s (nat/s P)) Product -> nat-add P (nat/s Product) Limit
+   -> {Result : sat-wire-clause-result N W}
+   {C : nat} sat-res-clause-read-work Result C -> nat-le C Limit -> type.
+%mode sat-res-clause-read-meter +Limit +Length +Fits +Product +TotalBound +Result -Cost -Work -Bound.
+
+-yes : sat-res-clause-read-meter P (Length : tab-length W L) Fits Product Limit
+         (sat-wire-clause-result/yes (Code : tab-code-clause (C : sat-clause N) Tail W Size)) Visits
+         (sat-res-clause-read-work/yes Length Scan Sum) Bound
+         <- sat-wire-dummy-assignment N A
+         <- sat-clause-build C A _ Value
+         <- sv-clause-complete Code Value _ Parse
+         <- graph-le-refl L Enough
+         <- sv-clause-run-complete Parse L Length Enough Run
+         <- nat-mul-witness L (nat/s (nat/s P)) _ Actual
+         <- sat-res-clause-meter P Run Length Fits Actual Count Scan Below
+         <- graph-le-refl (nat/s (nat/s P)) Same
+         <- sat-res-product-bound Fits Same Actual Product More
+         <- graph-le-trans Below (nat-le/s More) ScanFits
+         <- sat-res-charge-add L Count Fits ScanFits Limit Visits Sum Bound.
+-no : sat-res-clause-read-meter P (Length : tab-length W L) Fits Product Limit
+        (sat-wire-clause-result/no (sat-wire-bad-clause/by A (Original : tab-length W Old) Run)) Visits
+        (sat-res-clause-read-work/no Scan Sum) Bound
+        <- sv-length-unique Length Original Eq
+        <- sat-res-clause-length-align Eq Fits Aligned
+        <- nat-mul-witness Old (nat/s (nat/s P)) _ Actual
+        <- sat-res-clause-meter P Run Original Aligned Actual Count Scan Below
+        <- graph-le-refl (nat/s (nat/s P)) Same
+        <- sat-res-product-bound Aligned Same Actual Product More
+        <- graph-le-trans Below (nat-le/s More) ScanFits
+        <- sat-res-charge-add Old Count Aligned ScanFits Limit Visits Sum Bound.
+
+%worlds () (sat-res-clause-read-meter _ _ _ _ _ _ _ _ _).
+%total {} (sat-res-clause-read-meter _ _ _ _ _ _ _ _ _).

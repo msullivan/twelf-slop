@@ -1,0 +1,186 @@
+%% Count exact framing scans and bound them uniformly by packet length
+%% Twelf development contributors
+
+sat-res-script-read-work : sat-wire-script-result F K W -> nat -> type.
+sat-res-script-read-work/nil : sat-res-script-read-work (sat-wire-script-result/yes sat-wire-script-code/nil) nat/z.
+sat-res-script-read-work/snoc :
+   sat-res-node-read-work (sat-wire-node-result/yes H) A -> sat-res-script-read-work (sat-wire-script-result/yes T) B
+   -> nat-add A B C -> sat-res-script-read-work (sat-wire-script-result/yes (sat-wire-script-code/snoc H T)) C.
+sat-res-script-read-work/bad-node :
+   sat-res-node-read-work (sat-wire-node-result/no E : sat-wire-node-result F W) C
+   -> sat-res-script-read-work (sat-wire-script-result/no (sat-wire-bad-script/node E) :
+         sat-wire-script-result F (nat/s K) W) C.
+sat-res-script-read-work/bad-tail :
+   sat-res-node-read-work (sat-wire-node-result/yes H) A -> sat-res-script-read-work (sat-wire-script-result/no T) B
+   -> nat-add A B C -> sat-res-script-read-work (sat-wire-script-result/no (sat-wire-bad-script/tail H T)) C.
+
+
+%% A successful script visits exactly its counted nodes, each within the packet allowance.
+sat-res-script-read-good :
+   {P : nat} tab-length W L -> nat-le L P
+   -> nat-mul P (nat/s (nat/s P)) Product -> nat-add P (nat/s Product) ClauseCap
+   -> nat-add (nat/s P) ClauseCap BodyCap -> nat-mul K (nat/s (nat/s BodyCap)) Nodes
+   -> {Code : sat-wire-script-code (S : sat-num-script F) K Tail W}
+   {C : nat} sat-res-script-read-work (sat-wire-script-result/yes Code) C -> nat-le C Nodes -> type.
+%mode sat-res-script-read-good +PacketLength +Length +Fits +Product +ClauseCap +BodyCap +NodeCap
+    +Code -Cost -Work -Bound.
+
+-nil : sat-res-script-read-good P Length Fits Product ClauseCap BodyCap nat-mul/z sat-wire-script-code/nil
+         nat/z sat-res-script-read-work/nil nat-le/z.
+-snoc : sat-res-script-read-good P Length Fits Product ClauseCap BodyCap (nat-mul/s Add Rest)
+          (sat-wire-script-code/snoc H T) C (sat-res-script-read-work/snoc HeadWork TailWork Sum) Bound
+          <- sat-res-node-read-meter P Length Fits Product ClauseCap BodyCap (sat-wire-node-result/yes H)
+               HeadCost HeadWork HeadFits
+          <- sat-res-node-span H Length Fits _ Suffix Shrink _
+          <- sat-res-node-span-raise-one Shrink Weak
+          <- graph-le-trans Weak Fits SuffixFits
+          <- sat-res-script-read-good P Suffix SuffixFits Product ClauseCap BodyCap Rest T TailCost TailWork TailFits
+          <- sat-res-charge-add HeadCost TailCost HeadFits TailFits Add C Sum Bound.
+
+%worlds () (sat-res-script-read-good _ _ _ _ _ _ _ _ _ _ _).
+%total D (sat-res-script-read-good _ _ _ _ _ _ _ D _ _ _).
+
+
+%% A malformed script visits no more than its counted nodes, stopping at the failed node.
+sat-res-script-read-bad :
+   {P : nat} tab-length W L -> nat-le L P
+   -> nat-mul P (nat/s (nat/s P)) Product -> nat-add P (nat/s Product) ClauseCap
+   -> nat-add (nat/s P) ClauseCap BodyCap -> nat-mul K (nat/s (nat/s BodyCap)) Nodes
+   -> {Bad : sat-wire-bad-script F K W}
+   {C : nat} sat-res-script-read-work (sat-wire-script-result/no Bad) C -> nat-le C Nodes -> type.
+%mode sat-res-script-read-bad +PacketLength +Length +Fits +Product +ClauseCap +BodyCap +NodeCap
+    +Failure -Cost -Work -Bound.
+
+-node : sat-res-script-read-bad P Length Fits Product ClauseCap BodyCap (nat-mul/s Add Tail)
+          (sat-wire-bad-script/node E : sat-wire-bad-script F (nat/s K) W)
+          C (sat-res-script-read-work/bad-node Work) Bound
+          <- sat-res-node-read-meter P Length Fits Product ClauseCap BodyCap
+               (sat-wire-node-result/no E : sat-wire-node-result F W) C Work Local
+          <- graph-le-add Add First
+          <- graph-le-trans Local First Bound.
+-tail : sat-res-script-read-bad P Length Fits Product ClauseCap BodyCap (nat-mul/s Add Rest)
+          (sat-wire-bad-script/tail H T) C (sat-res-script-read-work/bad-tail HeadWork TailWork Sum) Bound
+          <- sat-res-node-read-meter P Length Fits Product ClauseCap BodyCap (sat-wire-node-result/yes H)
+               HeadCost HeadWork HeadFits
+          <- sat-res-node-span H Length Fits _ Suffix Shrink _
+          <- sat-res-node-span-raise-one Shrink Weak
+          <- graph-le-trans Weak Fits SuffixFits
+          <- sat-res-script-read-bad P Suffix SuffixFits Product ClauseCap BodyCap Rest T TailCost TailWork TailFits
+          <- sat-res-charge-add HeadCost TailCost HeadFits TailFits Add C Sum Bound.
+
+%worlds () (sat-res-script-read-bad _ _ _ _ _ _ _ _ _ _ _).
+%total D (sat-res-script-read-bad _ _ _ _ _ _ _ D _ _ _).
+
+
+sat-res-decode-cap : nat -> nat -> type.
+sat-res-decode-cap/by :
+   nat-mul P (nat/s (nat/s P)) Scan -> nat-add P (nat/s Scan) ClauseCap
+   -> nat-add (nat/s P) ClauseCap BodyCap -> nat-mul P (nat/s (nat/s BodyCap)) Nodes
+   -> nat-add (nat/s P) Nodes Full -> sat-res-decode-cap P (nat/s Full).
+
+
+%% Build a cubic framing allowance, including one final end-of-input test.
+sat-res-decode-cap-build : {P : nat} {C : nat} sat-res-decode-cap P C -> type.
+%mode sat-res-decode-cap-build +PacketLength -Limit -Polynomial.
+
+- : sat-res-decode-cap-build P (nat/s Full) (sat-res-decode-cap/by Scan Clauses Body Nodes Add)
+     <- nat-mul-witness P (nat/s (nat/s P)) Parse Scan
+     <- nat-add-witness P (nat/s Parse) ClauseCap Clauses
+     <- nat-add-witness (nat/s P) ClauseCap BodyCap Body
+     <- nat-mul-witness P (nat/s (nat/s BodyCap)) Total Nodes
+     <- nat-add-witness (nat/s P) Total Full Add.
+
+%worlds () (sat-res-decode-cap-build _ _ _).
+%total {} (sat-res-decode-cap-build _ _ _).
+
+
+sat-res-frame-work : sat-wire-frame-result F W -> nat -> type.
+sat-res-frame-work/header :
+   sat-res-bad-fields-visits E C -> sat-res-frame-work (sat-wire-frame-result/no (sat-wire-bad-frame/header E)) C.
+sat-res-frame-work/script :
+   sat-res-fields-visits H A -> sat-res-script-read-work (sat-wire-script-result/no E) B -> nat-add A B C
+   -> sat-res-frame-work (sat-wire-frame-result/no (sat-wire-bad-frame/script H E)) C.
+sat-res-frame-work/trailing :
+   sat-res-fields-visits H A -> sat-res-script-read-work (sat-wire-script-result/yes D) B -> nat-add A B C
+   -> sat-res-frame-work (sat-wire-frame-result/no (sat-wire-bad-frame/trailing (H : sat-wire-fields-code (sat-wire-pair K I) Bits W) D Tail)) (nat/s C).
+sat-res-frame-work/yes :
+   sat-res-fields-visits H A -> sat-res-script-read-work (sat-wire-script-result/yes D) B -> nat-add A B C
+   -> sat-res-frame-work (sat-wire-frame-result/yes (sat-wire-frame/by (H : sat-wire-fields-code (sat-wire-pair K I) Bits W) D)) (nat/s C).
+
+
+%% The unary node-count field bounds even a malformed script prefix.
+sat-res-meter-frame-header :
+   {H : sat-wire-fields-code (sat-wire-pair K I) Tail W} tab-length W P
+   -> {C : nat} sat-res-fields-visits H C -> nat-le C (nat/s P)
+   -> {L : nat} tab-length Tail L -> nat-le L P -> nat-le K P -> type.
+%mode sat-res-meter-frame-header +Header +Length -Visits -Count -Bound -SuffixLength -Suffix -SuffixFits -Nodes.
+
+- : sat-res-meter-frame-header (H : sat-wire-fields-code (sat-wire-pair K I) Tail W)
+     (Length : tab-length W P) C Count Bound L Suffix SuffixFits Nodes
+     <- graph-le-refl P Same
+     <- sat-res-fields-meter-limit H Length Same L Suffix SuffixFits C Count Bound
+     <- sat-res-fields-span H Length _ _ _ (sat-res-fields-budget/cons Header _)
+     <- sat-res-node-span-raise-one Header Nodes.
+
+%worlds () (sat-res-meter-frame-header _ _ _ _ _ _ _ _ _).
+%total {} (sat-res-meter-frame-header _ _ _ _ _ _ _ _ _).
+
+
+%% Raise a proof of a local script product to the full packet product.
+sat-res-framing-raise :
+   nat-le K P -> nat-mul K (nat/s (nat/s B)) Local -> nat-mul P (nat/s (nat/s B)) Packet
+   -> nat-le C Local -> nat-le C Packet -> type.
+%mode sat-res-framing-raise +Count +LocalProduct +GlobalProduct +LocalBound -Bound.
+
+- : sat-res-framing-raise Count Local (Packet : nat-mul P (nat/s (nat/s B)) All) Before After
+     <- graph-le-refl (nat/s (nat/s B)) Same
+     <- sat-res-product-bound Count Same Local Packet Larger
+     <- graph-le-trans Before Larger After.
+
+%worlds () (sat-res-framing-raise _ _ _ _ _).
+%total {} (sat-res-framing-raise _ _ _ _ _).
+
+
+%% Every exact or malformed frame fits the cubic framing allowance.
+sat-res-frame-meter :
+   tab-length W P -> sat-res-decode-cap P Cap -> {Result : sat-wire-frame-result F W}
+   {C : nat} sat-res-frame-work Result C -> nat-le C Cap -> type.
+%mode sat-res-frame-meter +PacketLength +Polynomial +DecoderResult -Cost -Work -Bound.
+
+-header : sat-res-frame-meter Length (sat-res-decode-cap/by Scan Clause Body Nodes Total)
+            (sat-wire-frame-result/no (sat-wire-bad-frame/header E)) C (sat-res-frame-work/header Work) Bound
+            <- sat-res-bad-fields-meter E Length C Work Local
+            <- graph-le-add Total Limit
+            <- graph-le-trans Local Limit Before
+            <- graph-le-raise Before Bound.
+
+-script : sat-res-frame-meter (Length : tab-length W P)
+           (sat-res-decode-cap/by Scan Clause (Body : nat-add (nat/s P) ClauseCap BodyCap) Nodes Total)
+           (sat-wire-frame-result/no (sat-wire-bad-frame/script (H : sat-wire-fields-code (sat-wire-pair K I) Bits W) D)) C (sat-res-frame-work/script Header Script Add) Bound
+           <- sat-res-meter-frame-header H Length HCost Header HFits _ Suffix SuffixFits KFits
+           <- nat-mul-witness K (nat/s (nat/s BodyCap)) _ Local
+           <- sat-res-script-read-bad P Suffix SuffixFits Scan Clause Body Local D DCost Script DFits
+           <- sat-res-framing-raise KFits Local Nodes DFits Work
+           <- sat-res-charge-add HCost DCost HFits Work Total C Add Before
+           <- graph-le-raise Before Bound.
+
+-trailing : sat-res-frame-meter (Length : tab-length W P)
+           (sat-res-decode-cap/by Scan Clause (Body : nat-add (nat/s P) ClauseCap BodyCap) Nodes Total)
+           (sat-wire-frame-result/no (sat-wire-bad-frame/trailing (H : sat-wire-fields-code (sat-wire-pair K I) Bits W) D Tail)) (nat/s C) (sat-res-frame-work/trailing Header Script Add) (nat-le/s Bound)
+           <- sat-res-meter-frame-header H Length HCost Header HFits _ Suffix SuffixFits KFits
+           <- nat-mul-witness K (nat/s (nat/s BodyCap)) _ Local
+           <- sat-res-script-read-good P Suffix SuffixFits Scan Clause Body Local D DCost Script DFits
+           <- sat-res-framing-raise KFits Local Nodes DFits Work
+           <- sat-res-charge-add HCost DCost HFits Work Total C Add Bound.
+
+-yes : sat-res-frame-meter (Length : tab-length W P)
+           (sat-res-decode-cap/by Scan Clause (Body : nat-add (nat/s P) ClauseCap BodyCap) Nodes Total)
+           (sat-wire-frame-result/yes (sat-wire-frame/by (H : sat-wire-fields-code (sat-wire-pair K I) Bits W) D)) (nat/s C) (sat-res-frame-work/yes Header Script Add) (nat-le/s Bound)
+           <- sat-res-meter-frame-header H Length HCost Header HFits _ Suffix SuffixFits KFits
+           <- nat-mul-witness K (nat/s (nat/s BodyCap)) _ Local
+           <- sat-res-script-read-good P Suffix SuffixFits Scan Clause Body Local D DCost Script DFits
+           <- sat-res-framing-raise KFits Local Nodes DFits Work
+           <- sat-res-charge-add HCost DCost HFits Work Total C Add Bound.
+
+%worlds () (sat-res-frame-meter _ _ _ _ _ _).
+%total {} (sat-res-frame-meter _ _ _ _ _ _).
