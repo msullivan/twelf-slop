@@ -1,0 +1,158 @@
+%% Counting sequent visits and generated branch candidates in MALL search
+%% Twelf development contributors
+
+
+%% Charge one per sequent call, including the fuel-zero call, and
+%% one per generated branch candidate that the eager scan visits.
+
+ll-work-search-count : ll-search N P Phase G Result -> nat -> type.
+
+ll-work-branches-count : ll-search-branches N P Phase Bs Result -> nat -> type.
+
+ll-work-goals-count : ll-search-goals N P Phase Goals Result -> nat -> type.
+
+
+ll-work-search-count/zero : ll-work-search-count (ll-search/zero : ll-search nat/z nat/z ll-sequent-phase/at G (ll-search-result/no ll-search-failure/zero))
+                              (nat/s nat/z).
+
+ll-work-search-count/step :
+    ll-work-branches-count Run C -> ll-work-search-count (ll-search/step Finish Run Enumerate) (nat/s C).
+
+
+ll-work-branches-count/nil : ll-work-branches-count
+  (ll-search-branches/nil : ll-search-branches N (nat/s (nat/s nat/z)) ll-branch-phase/at (ll-branches/nil : ll-branches G) (ll-branch-result/no ll-branch-failures/nil))
+  nat/z.
+
+ll-work-branches-count/cons :
+    ll-work-goals-count First A -> ll-work-branches-count Tail B -> nat-add A B C
+ -> ll-work-branches-count (ll-search-branches/cons Combine Tail First) (nat/s C).
+
+
+ll-work-goals-count/nil : ll-work-goals-count ll-search-goals/nil nat/z.
+
+ll-work-goals-count/cons :
+    ll-work-search-count First A -> ll-work-goals-count Tail B -> nat-add A B C
+ -> ll-work-goals-count (ll-search-goals/cons Combine Tail First) C.
+
+
+
+%% U(B,0) = 1. U(B,F+1) = 1 + B * (1 + 2 * U(B,F)).
+
+ll-work-budget : nat -> nat -> nat -> type.
+
+ll-work-budget/zero : ll-work-budget B nat/z (nat/s nat/z).
+
+ll-work-budget/succ :
+    ll-work-budget B F Prev -> nat-mul (nat/s (nat/s nat/z)) Prev Twice
+ -> nat-mul B (nat/s Twice) Body -> ll-work-budget B (nat/s F) (nat/s Body).
+
+
+%% A branch cap and a fuel value determine a work envelope by the search recurrence.
+
+ll-work-budget-build : {B : nat} {F : nat} {U : nat} ll-work-budget B F U -> type.
+%mode ll-work-budget-build +BranchCap +Fuel -WorkCap -Budget.
+
+-zero : ll-work-budget-build B nat/z (nat/s nat/z) ll-work-budget/zero.
+
+-succ : ll-work-budget-build B (nat/s F) (nat/s Body) (ll-work-budget/succ D T Mul)
+         <- ll-work-budget-build B F Prev D
+         <- nat-mul-witness (nat/s (nat/s nat/z)) Prev Twice T
+         <- nat-mul-witness B (nat/s Twice) Body Mul.
+
+%worlds () (ll-work-budget-build _ _ _ _).
+%total F (ll-work-budget-build _ F _ _).
+
+
+
+ll-work-goal-arity : ll-goals -> type.
+
+ll-work-goal-arity/zero : ll-work-goal-arity ll-goals/nil.
+ll-work-goal-arity/one  : ll-work-goal-arity (ll-goals/one G).
+ll-work-goal-arity/two  : ll-work-goal-arity (ll-goals/two G H).
+
+
+%% A last-rule choice has zero, one, or two premises.
+
+ll-work-choice-arity : ll-choice G S -> ll-work-goal-arity S -> type.
+%mode ll-work-choice-arity +Choice -Arity.
+
+-ax : ll-work-choice-arity (ll-choice/at D (ll-option/ax _)) ll-work-goal-arity/zero.
+
+-one : ll-work-choice-arity (ll-choice/at D (ll-option/one _)) ll-work-goal-arity/zero.
+
+-top : ll-work-choice-arity (ll-choice/at D ll-option/top) ll-work-goal-arity/zero.
+
+-tensor : ll-work-choice-arity (ll-choice/at D (ll-option/tensor _)) ll-work-goal-arity/two.
+
+-par : ll-work-choice-arity (ll-choice/at D ll-option/par) ll-work-goal-arity/one.
+
+-bot : ll-work-choice-arity (ll-choice/at D ll-option/bot) ll-work-goal-arity/one.
+
+-with : ll-work-choice-arity (ll-choice/at D ll-option/with) ll-work-goal-arity/two.
+
+-plus-l : ll-work-choice-arity (ll-choice/at D ll-option/plus-l) ll-work-goal-arity/one.
+
+-plus-r : ll-work-choice-arity (ll-choice/at D ll-option/plus-r) ll-work-goal-arity/one.
+
+%worlds () (ll-work-choice-arity _ _).
+%total {} (ll-work-choice-arity _ _).
+
+
+ll-work-goal-weights : ll-goals -> nat -> nat -> type.
+
+ll-work-goal-weights/nil : ll-work-goal-weights ll-goals/nil W nat/z.
+
+ll-work-goal-weights/cons :
+    ll-weight G N -> nat-le N W -> ll-work-goal-weights Tail W K
+ -> ll-work-goal-weights (ll-goals/cons G Tail) W (nat/s K).
+
+
+%% Dropping a successor from the smaller side preserves a weak inequality.
+
+ll-work-bound-drop : nat-le (nat/s A) B -> nat-le A B -> type.
+%mode ll-work-bound-drop +Bound -Weakened.
+
+-drop : ll-work-bound-drop (nat-le/s D) Out
+         <- ll-work-weaken D Out.
+
+%worlds () (ll-work-bound-drop _ _).
+%total {} (ll-work-bound-drop _ _).
+
+
+%% Every immediate premise retains the enclosing global context-weight bound.
+
+ll-work-premise-weight :
+    ll-choice G S -> ll-goal-member H S -> ll-weight G N -> nat-le N W
+ -> {M : nat} ll-weight H M -> nat-le M W -> type.
+%mode ll-work-premise-weight +Choice +Premise +ContextWeight +GlobalBound -PremiseWeight -Weight -PremiseBound.
+
+-weight : ll-work-premise-weight Choice Member Weight Bound M Wt Out
+           <- ll-choice-decrease Choice Member Weight M Wt Strict
+           <- ll-work-bound-drop Strict Weak
+           <- ll-bound-trans Weak Bound Out.
+
+%worlds () (ll-work-premise-weight _ _ _ _ _ _ _).
+%total {} (ll-work-premise-weight _ _ _ _ _ _ _).
+
+
+%% A branch's premise list has at most two entries, each inside the common weight bound.
+
+ll-work-choice-weights :
+    ll-choice G S -> ll-work-goal-arity S -> ll-weight G N -> nat-le N W
+ -> {Count : nat} ll-work-goal-weights S W Count -> nat-le Count (nat/s (nat/s nat/z)) -> type.
+%mode ll-work-choice-weights +Choice +Arity +ContextWeight +WeightBound -PremiseCount -PremiseWeights -CountBound.
+
+-zero : ll-work-choice-weights C ll-work-goal-arity/zero D L nat/z ll-work-goal-weights/nil nat-le/z.
+
+-one : ll-work-choice-weights C ll-work-goal-arity/one D L (nat/s nat/z)
+        (ll-work-goal-weights/cons H B ll-work-goal-weights/nil) (nat-le/s nat-le/z)
+        <- ll-work-premise-weight C ll-goal-member/here D L _ H B.
+
+-two : ll-work-choice-weights C ll-work-goal-arity/two D L (nat/s (nat/s nat/z))
+        (ll-work-goal-weights/cons H B (ll-work-goal-weights/cons K E ll-work-goal-weights/nil))
+        (nat-le/s (nat-le/s nat-le/z))
+        <- ll-work-premise-weight C ll-goal-member/here D L _ H B
+        <- ll-work-premise-weight C (ll-goal-member/there ll-goal-member/here) D L _ K E.
+
+%worlds () (ll-work-choice-weights _ _ _ _ _ _ _).
+%total {} (ll-work-choice-weights _ _ _ _ _ _ _).
