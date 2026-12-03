@@ -35,3 +35,23 @@ Load the four signatures in the order `finite-ramsey-subsets.elf`,
 `finite-ramsey.elf` after the triangular coloring interface.
 [Recursive bound](../math/finite-ramsey-bound.elf) ·
 [Ramsey solver and examples](../math/finite-ramsey.elf)
+
+## The exact triangle Ramsey number
+
+`finite-ramsey-triangles.elf` checks an obstruction certificate for
+two-colorings. At each successive vertex, its later red neighbors
+have only blue edges between them, and its later blue neighbors
+have only red edges between them. A proposed monochromatic triangle
+contradicts the certificate at its earliest vertex.
+
+`finite-ramsey-three.elf` supplies that certificate for a red
+five-cycle and its blue complement. `ra-five-no-red` and
+`ra-five-no-blue` rule out either triangle. For each size at most
+five, `ra-smaller-coloring` constructs an induced counterexample
+and `ra-smaller-no-triangle` rules out a triangle in it.
+`ra-six-triangle` constructs one of the two triangles in every
+six-vertex coloring. These witnesses give (R(3,3)=6).
+
+Load the two files after `finite-ramsey.elf`.
+[Triangle obstruction certificates](../math/finite-ramsey-triangles.elf) ·
+[Sharp five-cycle bound](../math/finite-ramsey-three.elf)
