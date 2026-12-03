@@ -81,3 +81,17 @@ handoff. The splitter uses `2n+3k+7` moves and the verifier uses `k`
 moves for a successful `k`-bit choice word.
 [multitape-blank-padding.elf](../computability/multitape-blank-padding.elf)
 [binary-nondeterministic-split-handoff.elf](../computability/binary-nondeterministic-split-handoff.elf)
+
+The single-tape front end can also locate the separator and the right
+boundary directly from the canonical combined launch. It leaves the
+data and certificate untouched and reaches the right boundary in
+exactly `n+k+2` moving ticks, including when either segment is empty.
+The resulting tape positions are inputs to a potential in-place
+encoder.
+[binary-nondeterministic-single-front.elf](../computability/binary-nondeterministic-single-front.elf)
+
+The framed binary writer executes the existing variable-length native
+encoding loop with an arbitrary suffix beyond its raw delimiter.
+Its output records the new marked context, one erased blank per
+consumed bit, and the unchanged suffix. It uses the original exact
+loop budget. This is a writer subroutine for the combined launch.
