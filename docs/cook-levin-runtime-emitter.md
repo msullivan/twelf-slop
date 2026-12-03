@@ -40,6 +40,7 @@ last register empty.
 | `cook-levin-emit-control-run.elf` | A fixed control mask runs at the current row offsets, writes exactly its guarded formula, and restores its transient counters. |
 | `cook-levin-emit-stop-run.elf` | The halted verifier action copies the whole tape using its runtime cell width and endpoints. |
 | `cook-levin-emit-wide-head.elf` | A fixed full-controller packet loads the live marker triple, writes the three guarded action blocks, and releases the triple. |
+| `cook-levin-emit-action-plan.elf` | Compile each verifier state and boundary class to one fixed head packet. Only the verifier table and static symbol and action choices determine this code. |
 
 The row loop takes code already compiled for a particular local CNF.
 The fixed-verifier reduction still needs a runtime driver that computes
