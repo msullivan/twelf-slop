@@ -21,10 +21,9 @@ by their constructors. [Pair trees](../computability/pr-code-check-tree.elf),
 [tag-index decisions](../computability/pr-code-check-basic.elf),
 [tagged encodings](../computability/pr-code-check-tagged.elf)
 
-This procedure is a total Twelf relation on numeric input.
-The checked results concern the syntax and scope of encoded
-programs. The running behavior of those programs is covered
-by the universal evaluator and its graph theorems.
+The LF decoder and the object checker concern the syntax
+and scope of encoded programs. The universal evaluator
+covers the running behavior of those programs.
 [Universal evaluation](pr-universal.md)
 
 Successful validations of the same input agree on program
@@ -41,3 +40,17 @@ cell and every grammar dependency. A smaller code can pay
 for an increase of up to two in arity. Composition instead
 uses the argument tuple's inferred width, which is bounded
 by the tuple code. [Table capacity](../computability/pr-code-check-bounds.elf)
+
+The object-level checker is itself primitive recursive.
+It computes the entire bounded numeric table, stores both
+results in each cell, and reads the requested code and arity.
+`pr-code-program-valid` returns one for valid programs and
+zero for invalid ones. `pr-code-tuple-width` returns the exact
+width plus one for a valid tuple and zero for an invalid tuple.
+Totality constructs an actual object run for each input.
+The correctness theorems recover the precise encoding or
+rejection from any actual run. The current table represents
+all cells explicitly as packed numeric histories.
+[Object checker](../computability/pr-code-check-numeric.elf),
+[cell correctness](../computability/pr-code-check-table-correct.elf),
+[numeric histories](pr-course-values.md)
