@@ -283,3 +283,11 @@ therefore refer to the same three copied elements. Each cycle closes
 by connecting its final inactive edge to its first vertex. Empty
 source columns receive a separate six-vertex block and no real
 element incidences.
+
+`logic/exact-three-cover-semantics.elf` defines ordinary exact cover
+for the emitted list of triples. It decides element membership by
+comparing the actual tagged identifiers, counts occurrences among
+selected triples, and requires count one for every universe element.
+`logic/exact-three-cover-count-unique.elf` checks determinism of these
+counts. `logic/exact-three-cover-selection.elf` links the seven
+selection slots in a cycle group to the actual emitted triple list.
