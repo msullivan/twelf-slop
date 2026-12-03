@@ -146,3 +146,12 @@ The pointwise decision theorem works from a total checked source
 decider, and reflection identifies every actual complemented decision
 at the same word with the opposite source answer.
 [poly-time-complement.elf](../computability/poly-time-complement.elf)
+
+Literal polynomial-time deciders are closed under deterministic
+polynomial-time reduction preimages. One fixed native table runs
+the transducer and then decides its actual intermediate word. It
+preserves the target decision even for an empty intermediate word
+and carries the standard composed clock plus one handoff tick.
+The reverse theorem recovers the exact emitted intermediate word
+and the matching target decision from any actual combined answer.
+[poly-time-reduction-preimage.elf](../computability/poly-time-reduction-preimage.elf)
