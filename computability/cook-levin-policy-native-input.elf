@@ -1,0 +1,323 @@
+%% Count a literal binary native input and restore its head
+%% Twelf development contributors
+
+cp-scan-counter : tm-symbol -> type.
+
+cp-scan-counter/blank : cp-scan-counter tm-symbol/blank.
+cp-scan-counter/one   : cp-scan-counter tm-symbol/one.
+
+cp-input-scan-row : tm-symbol -> mt-row sv-two sv-one =
+    [x] sv-native-guess-row
+      (sv-native-move sv-one x tm-symbol/one sv-east sv-east)
+      mt-action/stop
+      (sv-native-move sv-one x tm-symbol/one sv-east sv-east).
+
+cp-input-count-row : tm-symbol -> mt-row sv-two sv-one =
+    [x] sv-native-guess-row
+      (sv-native-move nat/z x tm-symbol/one sv-stay sv-east)
+      mt-action/stop mt-action/stop.
+
+cp-input-end-row : mt-row sv-two sv-one =
+    sv-native-guess-row
+      (sv-native-move sv-two tm-symbol/blank tm-symbol/one sv-west sv-stay)
+      mt-action/stop
+      (sv-native-move sv-two tm-symbol/blank tm-symbol/one sv-west sv-stay).
+
+cp-input-return-row : nat -> mt-motion -> tm-symbol -> mt-row sv-two sv-one =
+    [q] [dir] [x] sv-native-guess-row mt-action/stop mt-action/stop
+      (sv-native-move q x tm-symbol/one dir sv-stay).
+
+cp-native-length-table : mt-table sv-two =
+    mt-table/row (mt-row/branch cp-input-end-row (cp-input-scan-row tm-symbol/zero) (cp-input-scan-row tm-symbol/one))
+      (mt-table/row (mt-row/branch (cp-input-count-row tm-symbol/blank)
+        (cp-input-count-row tm-symbol/zero) (cp-input-count-row tm-symbol/one))
+        (mt-table/row (mt-row/branch (cp-input-return-row sv-n3 sv-east tm-symbol/blank)
+          (cp-input-return-row sv-two sv-west tm-symbol/zero) (cp-input-return-row sv-two sv-west tm-symbol/one))
+          mt-table/nil)).
+
+
+%% At either physical counter marker the same table column action can
+%% be selected from the duplicated blank and one entries.
+cp-counter-select :
+    {A:mt-action sv-two} cp-scan-counter Y
+ -> mt-select (sv-native-guess-row A mt-action/stop A) (mt-symbols/cons Y mt-symbols/nil) A -> type.
+%mode cp-counter-select +Action +Marker -Select.
+
+-select-blank : cp-counter-select A cp-scan-counter/blank (mt-select/blank mt-select/leaf).
+
+-select-one : cp-counter-select A cp-scan-counter/one (mt-select/one mt-select/leaf).
+
+%worlds () (cp-counter-select _ _ _).
+%total {} (cp-counter-select _ _ _).
+
+
+%% Scanning a literal input bit advances the input and writes the
+%% first cell for a unary stack element.
+cp-length-forward-lookup :
+    sv-native-bit B X -> cp-scan-counter Y
+ -> mt-lookup cp-native-length-table nat/z (sv-pair-symbols X Y)
+      (sv-native-move sv-one X tm-symbol/one sv-east sv-east) -> type.
+%mode cp-length-forward-lookup +Bit +Marker -Lookup.
+
+-forward-zero : cp-length-forward-lookup sv-native-bit/false Marker (mt-lookup/z (mt-select/zero S))
+                 <- cp-counter-select (sv-native-move sv-one tm-symbol/zero tm-symbol/one sv-east sv-east) Marker S.
+
+-forward-one : cp-length-forward-lookup sv-native-bit/true Marker (mt-lookup/z (mt-select/one S))
+                <- cp-counter-select (sv-native-move sv-one tm-symbol/one tm-symbol/one sv-east sv-east) Marker S.
+
+%worlds () (cp-length-forward-lookup _ _ _).
+%total {} (cp-length-forward-lookup _ _ _).
+
+
+%% Write the second physical cell for a unary stack element while
+%% keeping the new input head fixed.
+cp-length-repeat-lookup :
+    {X:tm-symbol} mt-lookup cp-native-length-table sv-one (sv-pair-symbols X tm-symbol/blank)
+      (sv-native-move nat/z X tm-symbol/one sv-stay sv-east) -> type.
+%mode cp-length-repeat-lookup +Input -Lookup.
+
+-repeat-blank : cp-length-repeat-lookup tm-symbol/blank (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf)))).
+
+-repeat-zero : cp-length-repeat-lookup tm-symbol/zero (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))).
+
+-repeat-one : cp-length-repeat-lookup tm-symbol/one (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf)))).
+
+%worlds () (cp-length-repeat-lookup _ _).
+%total {} (cp-length-repeat-lookup _ _).
+
+
+%% At the input delimiter finalize the unary stack's marker and turn
+%% the input head back toward its initial blank anchor.
+cp-length-end-lookup :
+    cp-scan-counter Y -> mt-lookup cp-native-length-table nat/z (sv-pair-symbols tm-symbol/blank Y)
+      (sv-native-move sv-two tm-symbol/blank tm-symbol/one sv-west sv-stay) -> type.
+%mode cp-length-end-lookup +Marker -Lookup.
+
+-end : cp-length-end-lookup Marker (mt-lookup/z (mt-select/blank Selection))
+        <- cp-counter-select (sv-native-move sv-two tm-symbol/blank tm-symbol/one sv-west sv-stay) Marker Selection.
+
+%worlds () (cp-length-end-lookup _ _).
+%total {} (cp-length-end-lookup _ _).
+
+
+%% Leave the unary stack unchanged while rewinding a literal input bit.
+cp-length-return-lookup :
+    sv-native-bit B X -> mt-lookup cp-native-length-table sv-two (sv-pair-symbols X tm-symbol/one)
+      (sv-native-move sv-two X tm-symbol/one sv-west sv-stay) -> type.
+%mode cp-length-return-lookup +Bit -Lookup.
+
+-return-zero : cp-length-return-lookup sv-native-bit/false (mt-lookup/s (mt-lookup/s
+                (mt-lookup/z (mt-select/zero (mt-select/one mt-select/leaf))))).
+
+-return-one : cp-length-return-lookup sv-native-bit/true (mt-lookup/s (mt-lookup/s
+               (mt-lookup/z (mt-select/one (mt-select/one mt-select/leaf))))).
+
+%worlds () (cp-length-return-lookup _ _).
+%total {} (cp-length-return-lookup _ _).
+
+
+%% Instantiate a two-tape transition whose action may rewrite the
+%% scanned symbols independently before moving the heads.
+cp-length-move :
+    mt-lookup cp-native-length-table Q (sv-pair-symbols X Y) (sv-native-move Dest A B DA DB)
+ -> mt-move DA A (tm-tape/at LA X RA) First -> mt-move DB B (tm-tape/at LB Y RB) Second
+ -> mt-tick cp-native-length-table
+      (sv-pair-config Q (tm-tape/at LA X RA) (tm-tape/at LB Y RB))
+      (mt-outcome/next (sv-pair-config Dest First Second)) -> type.
+%mode cp-length-move +Lookup +FirstMove +SecondMove -Tick.
+
+-move : cp-length-move Lookup First Second
+         (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons mt-edit/nil Second) First))
+           Lookup (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+%worlds () (cp-length-move _ _ _ _).
+%total {} (cp-length-move _ _ _ _).
+
+
+%% Every serialized input suffix has a present cell, counting the explicit
+%% terminal blank as the cell of the empty word.
+cp-length-present :
+    sv-native-word W Stack -> {X:tm-symbol} {R:tm-stack} tm-pop Stack X R
+ -> sv-present-cell Stack X R -> type.
+%mode cp-length-present +Word -Symbol -Tail -Pop -Present.
+
+-end : cp-length-present sv-native-word/nil tm-symbol/blank tm-stack/nil tm-pop/cons sv-present-cell/at.
+
+-zero : cp-length-present (sv-native-word/zero (D:sv-native-word W Rest)) tm-symbol/zero Rest tm-pop/cons sv-present-cell/at.
+
+-one : cp-length-present (sv-native-word/one (D:sv-native-word W Rest)) tm-symbol/one Rest tm-pop/cons sv-present-cell/at.
+
+%worlds () (cp-length-present _ _ _ _ _).
+%total {} (cp-length-present _ _ _ _ _).
+
+
+%% The right stack restored by the rewind of a serialized cell is the
+%% original encoded stack, since its first cell was explicit.
+cp-length-rewind-align :
+    sv-present-cell Stack X Rest -> sv-native-path Table Start
+      (sv-pair-config sv-two (tm-tape/at FL Y (tm-stack/cons X Rest)) Counter) Time
+ -> sv-native-path Table Start (sv-pair-config sv-two (tm-tape/at FL Y Stack) Counter) Time -> type.
+%mode cp-length-rewind-align +Cell +Path -Aligned.
+
+-align : cp-length-rewind-align sv-present-cell/at D D.
+
+%worlds () (cp-length-rewind-align _ _ _).
+%total {} (cp-length-rewind-align _ _ _).
+
+
+%% One raw bit moves the input head one cell and writes the two stack
+%% cells for a unary increment. These ticks are shared by both raw bits.
+cp-length-round :
+    sv-native-bit B X -> cp-scan-counter Y -> {FL:tm-stack} {CL:tm-stack}
+    {X':tm-symbol} {FR':tm-stack} tm-pop FR X' FR'
+ -> mt-tick cp-native-length-table
+      (sv-pair-config nat/z (tm-tape/at FL X FR) (tm-tape/at CL Y tm-stack/nil))
+      (mt-outcome/next
+        (sv-pair-config sv-one (tm-tape/at (tm-stack/cons X FL) X' FR') (tm-tape/at (tm-stack/cons tm-symbol/one CL) tm-symbol/blank tm-stack/nil)))
+ -> mt-tick cp-native-length-table
+      (sv-pair-config sv-one (tm-tape/at (tm-stack/cons X FL) X' FR') (tm-tape/at (tm-stack/cons tm-symbol/one CL) tm-symbol/blank tm-stack/nil))
+      (mt-outcome/next
+        (sv-pair-config nat/z (tm-tape/at (tm-stack/cons X FL) X' FR')
+          (tm-tape/at (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one CL)) tm-symbol/blank tm-stack/nil))) -> type.
+%mode cp-length-round +Bit +Marker +InputLeft +CounterLeft +NewInputSymbol +NewRight +NewHead -First -Second.
+
+-round : cp-length-round Bit Marker FL CL X' FR' Pop First Second
+          <- cp-length-forward-lookup Bit Marker Step
+          <- cp-length-move Step (mt-move/shift (tm-shift/right Pop)) (mt-move/shift (tm-shift/right tm-pop/nil)) First
+          <- cp-length-repeat-lookup X' Complete
+          <- cp-length-move Complete mt-move/stay (mt-move/shift (tm-shift/right tm-pop/nil)) Second.
+
+%worlds () (cp-length-round _ _ _ _ _ _ _ _ _).
+%total {} (cp-length-round _ _ _ _ _ _ _ _ _).
+
+
+%% Reading and rewinding a binary suffix extends the existing encoded
+%% unary counter by its length. The input head is returned one position
+%% to the left of the start of the suffix. Each bit adds exactly three moves.
+cp-length-scan :
+    sv-native-word W Raw -> tm-pop Raw X FR -> {FL:tm-stack} {Previous:tm-symbol} {LL:tm-stack} tm-pop FL Previous LL
+ -> rg-spine Count CL tm-symbol/one -> cp-scan-counter Marker
+ -> {N:nat} tab-length W N -> {Total:tm-stack} cp-unary N Count Total
+ -> {Done:tm-stack} rg-spine Total Done tm-symbol/one
+ -> {Moves:nat} nat-mul N sv-n3 Moves
+ -> sv-native-path cp-native-length-table
+      (sv-pair-config nat/z (tm-tape/at FL X FR) (tm-tape/at CL Marker tm-stack/nil))
+      (sv-pair-config sv-two (tm-tape/at LL Previous (tm-stack/cons X FR)) (tm-tape/at Done tm-symbol/one tm-stack/nil))
+      (nat/s Moves) -> type.
+%mode cp-length-scan +Word +Head +Left +Previous +LeftTail +LeftPop +Counter +Marker
+                     -Length -Measure -Count -Extra -FinalLeft -FinalCounter -Moves -Product -Path.
+
+-empty : cp-length-scan sv-native-word/nil tm-pop/cons FL Prev LL Previous Counter Marker
+          nat/z tab-length/nil _ cp-unary/nil _ Counter nat/z nat-mul/z (sv-native-path/step Turn sv-native-path/empty)
+         <- cp-length-end-lookup Marker Lookup
+         <- cp-length-move Lookup (mt-move/shift (tm-shift/left Previous)) mt-move/stay Turn.
+
+-zero : cp-length-scan (sv-native-word/zero Raw) tm-pop/cons FL Prev LL Previous
+         (Counter:rg-spine Count CL tm-symbol/one) Marker (nat/s N) (tab-length/zero Len) Total Added Done Final
+         (nat/s (nat/s (nat/s Moves))) (nat-mul/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))) Triple)
+         (sv-native-path/step First (sv-native-path/step Second Match))
+        <- cp-length-present Raw X' FR' Pop Present
+        <- cp-length-round sv-native-bit/false Marker FL CL X' FR' Pop First Second
+        <- cp-length-scan Raw Pop (tm-stack/cons tm-symbol/zero FL) tm-symbol/zero FL tm-pop/cons
+             (rg-spine/cons Counter) cp-scan-counter/blank N Len Total Inner Done Final Moves Triple Around
+        <- cp-length-rewind-align Present Around Restored
+        <- cp-length-return-lookup sv-native-bit/false Lookup
+        <- cp-length-move Lookup (mt-move/shift (tm-shift/left Previous)) mt-move/stay Last
+        <- sv-native-path-snoc Restored Last Match
+        <- cp-unary-right-step Inner Added.
+
+-one : cp-length-scan (sv-native-word/one Raw) tm-pop/cons FL Prev LL Previous
+        (Counter:rg-spine Count CL tm-symbol/one) Marker (nat/s N) (tab-length/one Len) Total Added Done Final
+        (nat/s (nat/s (nat/s Moves))) (nat-mul/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))) Triple)
+        (sv-native-path/step First (sv-native-path/step Second Match))
+       <- cp-length-present Raw X' FR' Pop Present
+       <- cp-length-round sv-native-bit/true Marker FL CL X' FR' Pop First Second
+       <- cp-length-scan Raw Pop (tm-stack/cons tm-symbol/one FL) tm-symbol/one FL tm-pop/cons
+            (rg-spine/cons Counter) cp-scan-counter/blank N Len Total Inner Done Final Moves Triple Around
+       <- cp-length-rewind-align Present Around Restored
+       <- cp-length-return-lookup sv-native-bit/true Lookup
+       <- cp-length-move Lookup (mt-move/shift (tm-shift/left Previous)) mt-move/stay Last
+       <- sv-native-path-snoc Restored Last Match
+       <- cp-unary-right-step Inner Added.
+
+%worlds () (cp-length-scan _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cp-length-scan D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+cp-length-home-lookup :
+    mt-lookup cp-native-length-table sv-two (sv-pair-symbols tm-symbol/blank tm-symbol/one)
+      (sv-native-move sv-n3 tm-symbol/blank tm-symbol/one sv-east sv-stay)
+ = mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/one mt-select/leaf)))).
+
+
+%% On literal binary input, count its bits in the register machine's
+%% unary stack representation and restore the input head and contents.
+%% The complete native machine uses 3*n+3 ticks including its final stop.
+cp-native-input-length :
+    sv-native-word W Raw -> {X:tm-symbol} {FR:tm-stack} sv-present-cell Raw X FR
+ -> {N:nat} tab-length W N -> {Total:tm-stack} cp-unary N cp-blank Total
+ -> {Done:tm-stack} rg-zip Total (tm-tape/at Done tm-symbol/one tm-stack/nil)
+ -> {Moves:nat} nat-mul N sv-n3 Moves
+ -> {Run:mt-halts cp-native-length-table
+      (sv-pair-config nat/z (tm-tape/at cp-blank X FR)
+        (tm-tape/at (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/zero cp-blank)) tm-symbol/one tm-stack/nil))
+      (sv-pair-config sv-n3 (tm-tape/at cp-blank X FR) (tm-tape/at Done tm-symbol/one tm-stack/nil))}
+    mc-halt-moves Run (nat/s (nat/s Moves)) -> type.
+%mode cp-native-input-length +Input +Symbol +Right +Head -Length -Measure -Stack -Unary -CounterLeft
+                             -CounterEncoding -Moves -Product -Halt -Count.
+
+-length : cp-native-input-length Raw X FR sv-present-cell/at N Length Total Unary Done
+           (rg-zip/at rl-tape-padding/nil Native) Moves Product Run Count
+          <- cp-length-scan Raw tm-pop/cons cp-blank tm-symbol/blank tm-stack/nil tm-pop/cons
+               (rg-spine/cons rg-spine/nil) cp-scan-counter/one N Length Total Unary Done Native Moves Product Scan
+          <- cp-length-move cp-length-home-lookup (mt-move/shift (tm-shift/right tm-pop/cons)) mt-move/stay Home
+          <- sv-native-path-snoc Scan Home Full
+          <- sv-native-path-halt Full (mt-tick/at mt-act/stop
+               (mt-lookup/s (mt-lookup/s (mt-lookup/s mt-lookup/nil)))
+               (mt-scan/cons (mt-scan/cons mt-scan/nil))) Run Count.
+
+%worlds () (cp-native-input-length _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cp-native-input-length _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The binary word and the verifier's native input use the same symbols.
+%% The binary representation omits the blank delimiter added by the verifier layout.
+cp-binary-input : tab-bits -> tm-stack -> type.
+
+cp-binary-input/nil : cp-binary-input tab-bits/nil tm-stack/nil.
+
+cp-binary-input/zero :
+    cp-binary-input W Tail -> cp-binary-input (tab-bits/zero W) (tm-stack/cons tm-symbol/zero Tail).
+
+cp-binary-input/one :
+    cp-binary-input W Tail -> cp-binary-input (tab-bits/one W) (tm-stack/cons tm-symbol/one Tail).
+
+
+%% The length found by the native input pass is the same length used
+%% by the Cook--Levin source verifier's polynomial certificate and time policies.
+cp-input-policy-length :
+    cp-binary-input W Input -> tab-length W N -> cl-stack-length Input N -> type.
+%mode cp-input-policy-length +Binary +Length -SourceLength.
+
+-empty-input : cp-input-policy-length cp-binary-input/nil tab-length/nil cl-stack-length/nil.
+
+-zero-input : cp-input-policy-length (cp-binary-input/zero D) (tab-length/zero Len) (cl-stack-length/cons Native)
+               <- cp-input-policy-length D Len Native.
+
+-one-input : cp-input-policy-length (cp-binary-input/one D) (tab-length/one Len) (cl-stack-length/cons Native)
+              <- cp-input-policy-length D Len Native.
+
+%worlds () (cp-input-policy-length _ _ _).
+%total D (cp-input-policy-length D _ _).
+
+
+%% Count raw input 01 and restore its original head in eight moves
+%% plus the final stop tick.
+cp-native-length-example : type.
+
+-example : cp-native-length-example
+           <- cp-native-input-length (sv-native-word/zero (sv-native-word/one sv-native-word/nil))
+                tm-symbol/zero _ sv-present-cell/at sv-two _
+                _ (cp-unary/one (cp-unary/one cp-unary/nil)) _ _ cp-six _ _ _.
+
+%query 1 1 cp-native-length-example.

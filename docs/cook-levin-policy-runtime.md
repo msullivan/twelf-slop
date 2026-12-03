@@ -1,0 +1,31 @@
+# Executable Cook–Levin input preparation
+
+The fixed stack programs in `cook-levin-policy-eval.elf` evaluate any
+fixed natural-coefficient polynomial on a unary input length. The
+program syntax depends on the polynomial and is independent of the
+runtime input. `cp-policy-run` proves that evaluation pushes the
+number-theoretic result and preserves the input counter.
+
+`cook-levin-policy-geometry.elf` applies this evaluator to the
+tableau geometry. `cp-width-eval` uses the existing source-layout
+equations to identify the width polynomial. `cp-geometry-run`
+initializes six banks with the row offset `T*J`, row width `J`,
+and countdown `T`, each in blank-terminated unary notation. The
+same file defines the total arity polynomial `(T+1)*J`.
+
+`cook-levin-policy-native-input.elf` gives a fixed native two-tape
+machine that computes the unary length directly on binary input.
+It restores the input tape and head and writes the length in the
+stack compiler's tape representation. Its exact cost is `3n+3`
+ticks including stop.
+
+`cook-levin-policy-native-packets.elf` uses a second fixed native
+two-tape machine to translate literal input cells into three reversed
+pin packets per input bit, appending the packets to a supplied
+nonempty encoded stack. It restores the literal tape and head and
+uses exactly `27n+3` ticks including stop. Both native routines
+use a blank anchor to the left and an explicit terminal blank.
+
+The exact step counts here cover the two native passes. The
+polynomial arithmetic and geometry theorems establish execution
+and results in the structured stack semantics.

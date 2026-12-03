@@ -1,0 +1,652 @@
+%% Native emission of the literal-input portion of a reversed initial row
+%% Twelf development contributors
+
+cp-packet-positive : tm-stack -> tm-stack =
+    [r] tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one
+      (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/zero r))).
+
+cp-packet-negative : tm-stack -> tm-stack =
+    [r] tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/zero
+      (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/zero r))).
+
+cp-packet-slot : tm-stack -> tm-stack =
+    [r] tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/zero
+      (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/one r))).
+
+cp-packet-write-positive : tm-stack -> tm-stack =
+    [r] tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/zero
+      (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one r))).
+
+cp-packet-write-negative : tm-stack -> tm-stack =
+    [r] tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/one
+      (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/one r))).
+
+cp-packet-write-zero : tm-stack =
+    cp-packet-write-negative (cp-packet-write-positive (cp-packet-write-negative tm-stack/nil)).
+
+cp-packet-write-one : tm-stack =
+    cp-packet-write-negative (cp-packet-write-negative (cp-packet-write-positive tm-stack/nil)).
+
+
+cp-packet-cell-row : nat -> tm-symbol -> mt-motion -> tm-symbol -> mt-row sv-two sv-one =
+    [dest] [write] [motion] [x] sv-native-guess-row
+      (sv-native-move dest x write sv-stay motion) mt-action/stop
+      (sv-native-move dest x write sv-stay motion).
+
+cp-packet-row : nat -> tm-symbol -> mt-motion -> mt-row sv-two sv-two =
+    [dest] [write] [motion] mt-row/branch
+      (cp-packet-cell-row dest write motion tm-symbol/blank)
+      (cp-packet-cell-row dest write motion tm-symbol/zero)
+      (cp-packet-cell-row dest write motion tm-symbol/one).
+
+cp-packet-writes : tm-stack -> nat -> nat -> mt-table sv-two -> mt-table sv-two -> type.
+
+cp-packet-writes/done :
+    cp-packet-writes tm-stack/nil From Exit Tail (mt-table/row (cp-packet-row Exit tm-symbol/one sv-stay) Tail).
+
+cp-packet-writes/push :
+    cp-packet-writes Rest (nat/s (nat/s From)) Exit Tail Body
+ -> cp-packet-writes (tm-stack/cons X Rest) From Exit Tail
+      (mt-table/row (cp-packet-row (nat/s From) tm-symbol/one sv-east)
+        (mt-table/row (cp-packet-row (nat/s (nat/s From)) X sv-east) Body)).
+
+
+%% Compile a fixed short sequence of stack pushes to contiguous native
+%% rows, including one final return to the caller.
+cp-packet-write-build :
+    {Stream:tm-stack} {From:nat} {Exit:nat} {Tail:mt-table sv-two} {Code:mt-table sv-two}
+    cp-packet-writes Stream From Exit Tail Code -> type.
+%mode cp-packet-write-build +Stream +Entry +Exit +Suffix -Program -Compile.
+
+-stop : cp-packet-write-build tm-stack/nil From Exit Tail
+         (mt-table/row (cp-packet-row Exit tm-symbol/one sv-stay) Tail) cp-packet-writes/done.
+
+-push : cp-packet-write-build (tm-stack/cons X Rest) From Exit Tail
+         (mt-table/row (cp-packet-row (nat/s From) tm-symbol/one sv-east)
+           (mt-table/row (cp-packet-row (nat/s (nat/s From)) X sv-east) Body)) (cp-packet-writes/push D)
+        <- cp-packet-write-build Rest (nat/s (nat/s From)) Exit Tail Body D.
+
+%worlds () (cp-packet-write-build _ _ _ _ _ _).
+%total Stream (cp-packet-write-build Stream _ _ _ _ _).
+
+
+cp-packet-region : mt-table sv-two -> nat -> mt-table sv-two -> type.
+
+cp-packet-region/here : cp-packet-region T nat/z T.
+
+cp-packet-region/tail : cp-packet-region T Q Body -> cp-packet-region (mt-table/row Row T) (nat/s Q) Body.
+
+
+%% The first remaining row of a selected region is at its entry address.
+cp-packet-region-row :
+    cp-packet-region T Q (mt-table/row Row Rest) -> sv-native-row-at T Q Row -> type.
+%mode cp-packet-region-row +Region -Row.
+
+-here : cp-packet-region-row cp-packet-region/here sv-native-row-at/first.
+
+-tail : cp-packet-region-row (cp-packet-region/tail D) (sv-native-row-at/next E)
+         <- cp-packet-region-row D E.
+
+%worlds () (cp-packet-region-row _ _).
+%total D (cp-packet-region-row D _).
+
+
+%% Moving one row past a located code region advances the address by one.
+cp-packet-region-next :
+    cp-packet-region T Q (mt-table/row Row Rest) -> cp-packet-region T (nat/s Q) Rest -> type.
+%mode cp-packet-region-next +Region -Next.
+
+-start : cp-packet-region-next cp-packet-region/here (cp-packet-region/tail cp-packet-region/here).
+
+-later : cp-packet-region-next (cp-packet-region/tail D) (cp-packet-region/tail E)
+          <- cp-packet-region-next D E.
+
+%worlds () (cp-packet-region-next _ _).
+%total D (cp-packet-region-next D _).
+
+
+%% Each generated writer row leaves the input cursor fixed and performs
+%% its programmed write and motion on either possible packet marker.
+cp-packet-write-lookup :
+    sv-native-row-at T Q (cp-packet-row Dest W Motion) -> {X:tm-symbol} cp-scan-counter Y
+ -> mt-lookup T Q (sv-pair-symbols X Y) (sv-native-move Dest X W sv-stay Motion) -> type.
+%mode cp-packet-write-lookup +Row +Input +Counter -Lookup.
+
+-blank : cp-packet-write-lookup
+          (Row:sv-native-row-at T Q (cp-packet-row Dest W Motion)) tm-symbol/blank Marker Lookup
+         <- cp-counter-select (sv-native-move Dest tm-symbol/blank W sv-stay Motion) Marker Selection
+         <- sv-native-row-lookup Row (mt-select/blank Selection) Lookup.
+
+-zero : cp-packet-write-lookup
+         (Row:sv-native-row-at T Q (cp-packet-row Dest W Motion)) tm-symbol/zero Marker Lookup
+        <- cp-counter-select (sv-native-move Dest tm-symbol/zero W sv-stay Motion) Marker Selection
+        <- sv-native-row-lookup Row (mt-select/zero Selection) Lookup.
+
+-one : cp-packet-write-lookup
+        (Row:sv-native-row-at T Q (cp-packet-row Dest W Motion)) tm-symbol/one Marker Lookup
+       <- cp-counter-select (sv-native-move Dest tm-symbol/one W sv-stay Motion) Marker Selection
+       <- sv-native-row-lookup Row (mt-select/one Selection) Lookup.
+
+%worlds () (cp-packet-write-lookup _ _ _ _).
+%total {} (cp-packet-write-lookup _ _ _ _).
+
+
+%% Realize a selected pair of native writes and motions as a machine tick.
+cp-packet-tick :
+    mt-lookup T Q (sv-pair-symbols X Y) (sv-native-move Dest A B DA DB)
+ -> mt-move DA A (tm-tape/at LA X RA) First -> mt-move DB B (tm-tape/at LB Y RB) Second
+ -> mt-tick T (sv-pair-config Q (tm-tape/at LA X RA) (tm-tape/at LB Y RB))
+      (mt-outcome/next (sv-pair-config Dest First Second)) -> type.
+%mode cp-packet-tick +Lookup +FirstMove +SecondMove -Tick.
+
+-tick : cp-packet-tick Lookup First Second
+         (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons mt-edit/nil Second) First))
+           Lookup (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+%worlds () (cp-packet-tick _ _ _ _).
+%total {} (cp-packet-tick _ _ _ _).
+
+
+cp-packet-pushed : tm-stack -> tm-stack -> tm-stack -> type.
+
+cp-packet-pushed/nil : cp-packet-pushed tm-stack/nil Tail Tail.
+
+cp-packet-pushed/cons :
+    cp-packet-pushed Stream (tm-stack/cons X Tail) Out -> cp-packet-pushed (tm-stack/cons X Stream) Tail Out.
+
+
+%% A generated writer pushes its symbols in execution order onto the
+%% encoded stack and preserves the input tape. It uses two moves per
+%% syntax symbol plus one moving return tick.
+cp-packet-write-run :
+    cp-packet-writes Stream Entry Exit Rest Code -> cp-packet-region Table Entry Code
+ -> rg-spine Tail L tm-symbol/one -> cp-scan-counter Marker -> {FL:tm-stack} {X:tm-symbol} {FR:tm-stack}
+    {Out:tm-stack} cp-packet-pushed Stream Tail Out -> {LL:tm-stack} rg-spine Out LL tm-symbol/one
+ -> {N:nat} mc-stack-size Stream N -> {Moves:nat} nat-mul N sv-two Moves
+ -> sv-native-path Table
+      (sv-pair-config Entry (tm-tape/at FL X FR) (tm-tape/at L Marker tm-stack/nil))
+      (sv-pair-config Exit (tm-tape/at FL X FR) (tm-tape/at LL tm-symbol/one tm-stack/nil)) (nat/s Moves) -> type.
+%mode cp-packet-write-run +Build +Region +Stack +Marker +Left +Input +Right
+                          -Output -Pushed -OutLeft -Encoding -Length -Size -Moves -Product -Path.
+
+-done : cp-packet-write-run cp-packet-writes/done Region Stack Marker FL X FR _ cp-packet-pushed/nil
+         _ Stack nat/z mc-stack-size/nil nat/z nat-mul/z (sv-native-path/step Tick sv-native-path/empty)
+        <- cp-packet-region-row Region Row
+        <- cp-packet-write-lookup Row X Marker Lookup
+        <- cp-packet-tick Lookup mt-move/stay mt-move/stay Tick.
+
+-push : cp-packet-write-run (cp-packet-writes/push Build) Region Stack Marker FL X FR Out (cp-packet-pushed/cons Push)
+         LL Encoding (nat/s N) (mc-stack-size/cons Size) (nat/s (nat/s Moves))
+         (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product)
+         (sv-native-path/step Mark (sv-native-path/step Write Rest))
+        <- cp-packet-region-row Region MarkRow
+        <- cp-packet-write-lookup MarkRow X Marker MarkLookup
+        <- cp-packet-tick MarkLookup mt-move/stay (mt-move/shift (tm-shift/right tm-pop/nil)) Mark
+        <- cp-packet-region-next Region One
+        <- cp-packet-region-row One WriteRow
+        <- cp-packet-write-lookup WriteRow X cp-scan-counter/blank WriteLookup
+        <- cp-packet-tick WriteLookup mt-move/stay (mt-move/shift (tm-shift/right tm-pop/nil)) Write
+        <- cp-packet-region-next One Two
+        <- cp-packet-write-run Build Two (rg-spine/cons Stack) cp-scan-counter/blank FL X FR
+             Out Push LL Encoding N Size Moves Product Rest.
+
+%worlds () (cp-packet-write-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cp-packet-write-run D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+cp-packet-push-rows : nat -> tm-symbol -> mt-table sv-two -> mt-table sv-two =
+    [q] [x] [tail] mt-table/row (cp-packet-row (nat/s q) tm-symbol/one sv-east)
+      (mt-table/row (cp-packet-row (nat/s (nat/s q)) x sv-east) tail).
+
+cp-packet-four-rows :
+    nat -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> mt-table sv-two -> mt-table sv-two =
+    [q] [x] [y] [z] [w] [tail]
+    cp-packet-push-rows q x
+      (cp-packet-push-rows (nat/s (nat/s q)) y
+        (cp-packet-push-rows (nat/s (nat/s (nat/s (nat/s q)))) z
+          (cp-packet-push-rows (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s q)))))) w tail))).
+
+cp-packet-eight : nat -> nat =
+    [q] nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s q))))))).
+
+cp-packet-zero-entry : nat = sv-n3.
+cp-packet-one-entry : nat =
+    nat/s (cp-packet-eight (cp-packet-eight (cp-packet-eight cp-packet-zero-entry))).
+
+cp-packet-pos-rows : nat -> mt-table sv-two -> mt-table sv-two =
+    [q] cp-packet-four-rows q tm-symbol/zero tm-symbol/zero tm-symbol/one tm-symbol/one.
+
+cp-packet-neg-rows : nat -> mt-table sv-two -> mt-table sv-two =
+    [q] cp-packet-four-rows q tm-symbol/zero tm-symbol/one tm-symbol/zero tm-symbol/one.
+
+cp-packet-back-to-scan :
+    mt-table sv-two -> mt-table sv-two =
+    [tail] mt-table/row (cp-packet-row nat/z tm-symbol/one sv-stay) tail.
+
+cp-packet-one-code : mt-table sv-two =
+    cp-packet-neg-rows cp-packet-one-entry
+      (cp-packet-neg-rows (cp-packet-eight cp-packet-one-entry)
+        (cp-packet-pos-rows (cp-packet-eight (cp-packet-eight cp-packet-one-entry))
+          (cp-packet-back-to-scan mt-table/nil))).
+
+cp-packet-zero-code : mt-table sv-two =
+    cp-packet-neg-rows cp-packet-zero-entry
+      (cp-packet-pos-rows (cp-packet-eight cp-packet-zero-entry)
+        (cp-packet-neg-rows (cp-packet-eight (cp-packet-eight cp-packet-zero-entry))
+          (cp-packet-back-to-scan cp-packet-one-code))).
+
+cp-packet-stop-row : mt-row sv-two sv-two =
+    mt-row/branch
+      (sv-native-guess-row mt-action/stop mt-action/stop mt-action/stop)
+      (sv-native-guess-row mt-action/stop mt-action/stop mt-action/stop)
+      (sv-native-guess-row mt-action/stop mt-action/stop mt-action/stop).
+
+cp-packet-jump : nat -> tm-symbol -> mt-motion -> mt-row sv-two sv-one =
+    [target] [x] [dir] sv-native-guess-row mt-action/stop mt-action/stop
+      (sv-native-move target x tm-symbol/one dir sv-stay).
+
+cp-packet-input-table : mt-table sv-two =
+    mt-table/row (mt-row/branch
+      (cp-packet-jump sv-one tm-symbol/blank sv-west)
+      (cp-packet-jump cp-packet-zero-entry tm-symbol/zero sv-east)
+      (cp-packet-jump cp-packet-one-entry tm-symbol/one sv-east))
+      (mt-table/row (mt-row/branch
+        (cp-packet-jump sv-two tm-symbol/blank sv-east)
+        (cp-packet-jump sv-one tm-symbol/zero sv-west)
+        (cp-packet-jump sv-one tm-symbol/one sv-west))
+        (mt-table/row cp-packet-stop-row cp-packet-zero-code)).
+
+
+cp-packet-raw-cell : tm-symbol -> tm-stack -> tm-stack -> type.
+
+cp-packet-raw-cell/zero :
+    cp-packet-raw-cell tm-symbol/zero Tail (cp-packet-negative (cp-packet-positive (cp-packet-negative Tail))).
+
+cp-packet-raw-cell/one :
+    cp-packet-raw-cell tm-symbol/one Tail (cp-packet-positive (cp-packet-negative (cp-packet-negative Tail))).
+
+
+%% Two executions of the same sequence of pushes on the same tail
+%% produce identical stacks.
+cp-packet-pushed-unique :
+    cp-packet-pushed Stream Tail X -> cp-packet-pushed Stream Tail Y -> rl-stack-eq X Y -> type.
+%mode cp-packet-pushed-unique +First +Second -Equal.
+
+-same-empty : cp-packet-pushed-unique cp-packet-pushed/nil cp-packet-pushed/nil rl-stack-eq/refl.
+
+-same-push : cp-packet-pushed-unique (cp-packet-pushed/cons D) (cp-packet-pushed/cons E) Eq
+              <- cp-packet-pushed-unique D E Eq.
+
+%worlds () (cp-packet-pushed-unique _ _ _).
+%total D (cp-packet-pushed-unique D _ _).
+
+
+%% A stack equality transports the push writer's final spine witness.
+cp-packet-spine-align : rl-stack-eq A B -> rg-spine A L M -> rg-spine B L M -> type.
+%mode cp-packet-spine-align +Equality +Old -New.
+
+-spine-align : cp-packet-spine-align rl-stack-eq/refl D D.
+
+%worlds () (cp-packet-spine-align _ _ _).
+%total {} (cp-packet-spine-align _ _ _).
+
+
+cp-packet-zero-compile :
+    cp-packet-writes cp-packet-write-zero cp-packet-zero-entry nat/z cp-packet-one-code cp-packet-zero-code
+ = (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push cp-packet-writes/done)))))))))))).
+
+cp-packet-zero-region :
+    cp-packet-region cp-packet-input-table cp-packet-zero-entry cp-packet-zero-code
+ = (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail cp-packet-region/here))).
+
+cp-packet-one-compile :
+    cp-packet-writes cp-packet-write-one cp-packet-one-entry nat/z mt-table/nil cp-packet-one-code
+ = (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push (cp-packet-writes/push cp-packet-writes/done)))))))))))).
+
+cp-packet-one-region :
+    cp-packet-region cp-packet-input-table cp-packet-one-entry cp-packet-one-code
+ = (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail (cp-packet-region/tail cp-packet-region/here)))))))))))))))))))))))))))).
+
+cp-packet-twelve : nat = cp-packet-eight sv-n4.
+cp-packet-twenty-four : nat = cp-packet-eight (cp-packet-eight (cp-packet-eight nat/z)).
+cp-packet-twenty-seven : nat = nat/s (nat/s (nat/s cp-packet-twenty-four)).
+
+cp-packet-size-zero : mc-stack-size cp-packet-write-zero cp-packet-twelve
+ = (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons mc-stack-size/nil)))))))))))).
+
+cp-packet-size-one : mc-stack-size cp-packet-write-one cp-packet-twelve
+ = (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons (mc-stack-size/cons mc-stack-size/nil)))))))))))).
+
+cp-packet-written-moves : nat-mul cp-packet-twelve sv-two cp-packet-twenty-four
+ = (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) nat-mul/z)))))))))))).
+
+
+%% Successors of equal natural numbers remain equal.
+cp-packet-succ-eq : nat-eq N M -> nat-eq (nat/s N) (nat/s M) -> type.
+%mode cp-packet-succ-eq +Equal -Next.
+
+-successor-equal : cp-packet-succ-eq nat-eq/refl nat-eq/refl.
+
+%worlds () (cp-packet-succ-eq _ _).
+%total {} (cp-packet-succ-eq _ _).
+
+
+%% Two stack size derivations count the same number of cells.
+cp-packet-size-unique : mc-stack-size Stack N -> mc-stack-size Stack M -> nat-eq N M -> type.
+%mode cp-packet-size-unique +First +Second -Equal.
+
+-size-empty : cp-packet-size-unique mc-stack-size/nil mc-stack-size/nil nat-eq/refl.
+
+-size-cons : cp-packet-size-unique (mc-stack-size/cons D) (mc-stack-size/cons E) Eq
+              <- cp-packet-size-unique D E Inner
+              <- cp-packet-succ-eq Inner Eq.
+
+%worlds () (cp-packet-size-unique _ _ _).
+%total D (cp-packet-size-unique D _ _).
+
+
+%% Transport the number of rows in the writer's multiplication proof.
+cp-packet-product-align : nat-eq A B -> nat-mul A sv-two M -> nat-mul B sv-two M -> type.
+%mode cp-packet-product-align +Equal +Product -Aligned.
+
+-align-product : cp-packet-product-align nat-eq/refl D D.
+
+%worlds () (cp-packet-product-align _ _ _).
+%total {} (cp-packet-product-align _ _ _).
+
+
+%% Transport the path count to the known equal static writer length.
+cp-packet-time-align :
+    nat-eq A B -> sv-native-path T Start End (nat/s A) -> sv-native-path T Start End (nat/s B) -> type.
+%mode cp-packet-time-align +Equal +Path -Aligned.
+
+-align-time : cp-packet-time-align nat-eq/refl D D.
+
+%worlds () (cp-packet-time-align _ _ _).
+%total {} (cp-packet-time-align _ _ _).
+
+
+cp-packet-entry : sat-bit -> nat -> type.
+
+cp-packet-entry/zero : cp-packet-entry sat-bit/false cp-packet-zero-entry.
+
+cp-packet-entry/one : cp-packet-entry sat-bit/true cp-packet-one-entry.
+
+
+%% Interpret the fixed native writer of one binary symbol as the three
+%% reversed input-cell pin packets, using exactly 25 writer moves.
+cp-packet-cell-write :
+    sv-native-bit B RawBit -> rg-spine Tail L tm-symbol/one
+ -> {FL:tm-stack} {X:tm-symbol} {FR:tm-stack}
+    {Entry:nat} cp-packet-entry B Entry -> {Out:tm-stack} cp-packet-raw-cell RawBit Tail Out
+ -> {LL:tm-stack} rg-spine Out LL tm-symbol/one
+ -> sv-native-path cp-packet-input-table
+      (sv-pair-config Entry (tm-tape/at FL X FR) (tm-tape/at L tm-symbol/one tm-stack/nil))
+      (sv-pair-config nat/z (tm-tape/at FL X FR) (tm-tape/at LL tm-symbol/one tm-stack/nil))
+      (nat/s cp-packet-twenty-four) -> type.
+%mode cp-packet-cell-write +Bit +Stack +Left +Cursor +Right -Entry -Location -Output -Cell -OutLeft -Spine -Path.
+
+-zero-packet : cp-packet-cell-write sv-native-bit/false Stack FL X FR cp-packet-zero-entry cp-packet-entry/zero _ cp-packet-raw-cell/zero LL Spine Path
+                <- cp-packet-write-run cp-packet-zero-compile cp-packet-zero-region Stack cp-scan-counter/one FL X FR
+                     _ Pushed LL Actual _ Size _ Product Read
+                <- cp-packet-size-unique Size cp-packet-size-zero SameSize
+                <- cp-packet-product-align SameSize Product SameProduct
+                <- nat-mul-unique SameProduct cp-packet-written-moves SameTime
+                <- cp-packet-time-align SameTime Read Path
+
+                <- cp-packet-pushed-unique Pushed
+                     (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons cp-packet-pushed/nil)))))))))))) Eq
+                <- cp-packet-spine-align Eq Actual Spine.
+
+-one-packet : cp-packet-cell-write sv-native-bit/true Stack FL X FR cp-packet-one-entry cp-packet-entry/one _ cp-packet-raw-cell/one LL Spine Path
+                <- cp-packet-write-run cp-packet-one-compile cp-packet-one-region Stack cp-scan-counter/one FL X FR
+                     _ Pushed LL Actual _ Size _ Product Read
+                <- cp-packet-size-unique Size cp-packet-size-one SameSize
+                <- cp-packet-product-align SameSize Product SameProduct
+                <- nat-mul-unique SameProduct cp-packet-written-moves SameTime
+                <- cp-packet-time-align SameTime Read Path
+
+                <- cp-packet-pushed-unique Pushed
+                     (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons (cp-packet-pushed/cons cp-packet-pushed/nil)))))))))))) Eq
+                <- cp-packet-spine-align Eq Actual Spine.
+
+%worlds () (cp-packet-cell-write _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cp-packet-cell-write _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+cp-packet-raw-prefix : tab-bits -> tm-stack -> tm-stack -> type.
+
+cp-packet-raw-prefix/nil : cp-packet-raw-prefix tab-bits/nil Tail Tail.
+
+cp-packet-raw-prefix/zero :
+    cp-packet-raw-prefix W (cp-packet-negative (cp-packet-positive (cp-packet-negative Tail))) Out
+ -> cp-packet-raw-prefix (tab-bits/zero W) Tail Out.
+
+cp-packet-raw-prefix/one :
+    cp-packet-raw-prefix W (cp-packet-positive (cp-packet-negative (cp-packet-negative Tail))) Out
+ -> cp-packet-raw-prefix (tab-bits/one W) Tail Out.
+
+
+%% A zero input bit enters the zero pin writer and a one bit enters
+%% the one pin writer, advancing the raw input by one cell in either case.
+cp-packet-start-lookup :
+    cp-packet-entry B Entry -> sv-native-bit B X
+ -> mt-lookup cp-packet-input-table nat/z (sv-pair-symbols X tm-symbol/one)
+      (sv-native-move Entry X tm-symbol/one sv-east sv-stay) -> type.
+%mode cp-packet-start-lookup +Entry +Bit -Lookup.
+
+-start-zero : cp-packet-start-lookup cp-packet-entry/zero sv-native-bit/false
+               (mt-lookup/z (mt-select/zero (mt-select/one mt-select/leaf))).
+
+-start-one : cp-packet-start-lookup cp-packet-entry/one sv-native-bit/true
+              (mt-lookup/z (mt-select/one (mt-select/one mt-select/leaf))).
+
+%worlds () (cp-packet-start-lookup _ _ _).
+%total {} (cp-packet-start-lookup _ _ _).
+
+
+%% During rewind, each visited bit is preserved and the native head
+%% moves left while the reversed packets remain untouched.
+cp-packet-back-lookup :
+    sv-native-bit B X -> mt-lookup cp-packet-input-table sv-one (sv-pair-symbols X tm-symbol/one)
+      (sv-native-move sv-one X tm-symbol/one sv-west sv-stay) -> type.
+%mode cp-packet-back-lookup +Bit -Lookup.
+
+-back-zero : cp-packet-back-lookup sv-native-bit/false
+              (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/one mt-select/leaf)))).
+
+-back-one : cp-packet-back-lookup sv-native-bit/true
+             (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/one mt-select/leaf)))).
+
+%worlds () (cp-packet-back-lookup _ _).
+%total {} (cp-packet-back-lookup _ _).
+
+
+cp-packet-turn :
+    mt-lookup cp-packet-input-table nat/z (sv-pair-symbols tm-symbol/blank tm-symbol/one)
+      (sv-native-move sv-one tm-symbol/blank tm-symbol/one sv-west sv-stay)
+ = mt-lookup/z (mt-select/blank (mt-select/one mt-select/leaf)).
+
+
+%% A rewind through an explicit serialized cell recovers the exact
+%% original right suffix, including its terminal blank.
+cp-packet-rewind-align :
+    sv-present-cell Stack X Rest -> sv-native-path cp-packet-input-table Start
+      (sv-pair-config sv-one (tm-tape/at FL Y (tm-stack/cons X Rest)) Counter) Time
+ -> sv-native-path cp-packet-input-table Start (sv-pair-config sv-one (tm-tape/at FL Y Stack) Counter) Time -> type.
+%mode cp-packet-rewind-align +Cell +Path -Aligned.
+
+-align-path : cp-packet-rewind-align sv-present-cell/at D D.
+
+%worlds () (cp-packet-rewind-align _ _ _).
+%total {} (cp-packet-rewind-align _ _ _).
+
+cp-packet-shift-25 : nat -> nat = [n] nat/s (cp-packet-eight (cp-packet-eight (cp-packet-eight n))).
+cp-packet-shift-27 : nat -> nat = [n] nat/s (nat/s (cp-packet-shift-25 n)).
+
+cp-packet-add-25 : nat-add (nat/s cp-packet-twenty-four) N (cp-packet-shift-25 N)
+ = (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))))))))))))))))))))))))).
+
+cp-packet-add-27 : nat-add cp-packet-twenty-seven N (cp-packet-shift-27 N)
+ = nat-add/s (nat-add/s cp-packet-add-25).
+
+
+%% Combine two measured paths at their common endpoint with a supplied
+%% addition proof, keeping the exact arithmetic expression for the result.
+cp-packet-path-join :
+    sv-native-path T A B L -> sv-native-path T B C R -> nat-add L R N
+ -> sv-native-path T A C N -> type.
+%mode cp-packet-path-join +First +Second +Sum -Joined.
+
+-empty-prefix : cp-packet-path-join sv-native-path/empty D nat-add/z D.
+
+-step-prefix : cp-packet-path-join (sv-native-path/step Tick Tail) D (nat-add/s Sum) (sv-native-path/step Tick Rest)
+                <- cp-packet-path-join Tail D Sum Rest.
+
+%worlds () (cp-packet-path-join _ _ _ _).
+%total D (cp-packet-path-join D _ _ _).
+
+
+%% Identify the emitted stack for a zero input cell as its prescribed
+%% three reversed pin packets and retain the machine encoding.
+cp-packet-zero-spine :
+    cp-packet-raw-cell tm-symbol/zero Tail Out -> rg-spine Out L tm-symbol/one
+ -> rg-spine (cp-packet-negative (cp-packet-positive (cp-packet-negative Tail))) L tm-symbol/one -> type.
+%mode cp-packet-zero-spine +Cell +Encoding -Aligned.
+
+-zero-spine : cp-packet-zero-spine cp-packet-raw-cell/zero D D.
+
+%worlds () (cp-packet-zero-spine _ _ _).
+%total {} (cp-packet-zero-spine _ _ _).
+
+
+%% Identify the emitted stack for a one input cell as its prescribed
+%% three reversed pin packets and retain the machine encoding.
+cp-packet-one-spine :
+    cp-packet-raw-cell tm-symbol/one Tail Out -> rg-spine Out L tm-symbol/one
+ -> rg-spine (cp-packet-positive (cp-packet-negative (cp-packet-negative Tail))) L tm-symbol/one -> type.
+%mode cp-packet-one-spine +Cell +Encoding -Aligned.
+
+-one-spine : cp-packet-one-spine cp-packet-raw-cell/one D D.
+
+%worlds () (cp-packet-one-spine _ _ _).
+%total {} (cp-packet-one-spine _ _ _).
+
+
+%% On a raw suffix, write its pin packets onto the supplied prior
+%% packet stack and rewind one cell before the starting cursor. Each
+%% source bit takes 27 moving ticks plus a single end turn for the word.
+cp-packet-word-run :
+    sv-native-word W Raw -> tm-pop Raw X FR -> {FL:tm-stack} {Previous:tm-symbol} {LL:tm-stack} tm-pop FL Previous LL
+ -> rg-spine Tail PL tm-symbol/one -> {N:nat} tab-length W N
+ -> {Out:tm-stack} cp-packet-raw-prefix W Tail Out -> {NL:tm-stack} rg-spine Out NL tm-symbol/one
+ -> {Moves:nat} nat-mul N cp-packet-twenty-seven Moves
+ -> sv-native-path cp-packet-input-table
+      (sv-pair-config nat/z (tm-tape/at FL X FR) (tm-tape/at PL tm-symbol/one tm-stack/nil))
+      (sv-pair-config sv-one (tm-tape/at LL Previous (tm-stack/cons X FR)) (tm-tape/at NL tm-symbol/one tm-stack/nil))
+      (nat/s Moves) -> type.
+%mode cp-packet-word-run +Word +Head +Left +LeftSymbol +LeftTail +LeftPop +PacketStack
+                         -Length -Measure -Output -Packets -PacketLeft -Encoding -Moves -Product -Path.
+
+-empty : cp-packet-word-run sv-native-word/nil tm-pop/cons FL Prev LL Pop Packet nat/z tab-length/nil
+          _ cp-packet-raw-prefix/nil _ Packet nat/z nat-mul/z (sv-native-path/step Turn sv-native-path/empty)
+         <- cp-packet-tick cp-packet-turn (mt-move/shift (tm-shift/left Pop)) mt-move/stay Turn.
+
+-zero-word : cp-packet-word-run (sv-native-word/zero Raw) tm-pop/cons FL Previous LL Pop Packet
+              (nat/s N) (tab-length/zero Len) Out (cp-packet-raw-prefix/zero Produced) NL Final
+              (cp-packet-shift-27 Moves) (nat-mul/s cp-packet-add-27 Product) (sv-native-path/step Enter Round)
+             <- cp-length-present Raw X' FR' Next Present
+             <- cp-packet-cell-write sv-native-bit/false Packet (tm-stack/cons tm-symbol/zero FL) X' FR'
+                  _ Position _ Cell _ PacketCode Write
+             <- cp-packet-zero-spine Cell PacketCode Mid
+             <- cp-packet-start-lookup Position sv-native-bit/false Entry
+             <- cp-packet-tick Entry (mt-move/shift (tm-shift/right Next)) mt-move/stay Enter
+             <- cp-packet-word-run Raw Next (tm-stack/cons tm-symbol/zero FL) tm-symbol/zero FL tm-pop/cons
+                  Mid N Len Out Produced NL Final Moves Product Read
+             <- cp-packet-rewind-align Present Read At
+             <- cp-packet-back-lookup sv-native-bit/false Lookup
+             <- cp-packet-tick Lookup (mt-move/shift (tm-shift/left Pop)) mt-move/stay Rewind
+             <- cp-packet-path-join Write At cp-packet-add-25 First
+             <- sv-native-path-snoc First Rewind Round.
+
+-one-word : cp-packet-word-run (sv-native-word/one Raw) tm-pop/cons FL Previous LL Pop Packet
+              (nat/s N) (tab-length/one Len) Out (cp-packet-raw-prefix/one Produced) NL Final
+              (cp-packet-shift-27 Moves) (nat-mul/s cp-packet-add-27 Product) (sv-native-path/step Enter Round)
+             <- cp-length-present Raw X' FR' Next Present
+             <- cp-packet-cell-write sv-native-bit/true Packet (tm-stack/cons tm-symbol/one FL) X' FR'
+                  _ Position _ Cell _ PacketCode Write
+             <- cp-packet-one-spine Cell PacketCode Mid
+             <- cp-packet-start-lookup Position sv-native-bit/true Entry
+             <- cp-packet-tick Entry (mt-move/shift (tm-shift/right Next)) mt-move/stay Enter
+             <- cp-packet-word-run Raw Next (tm-stack/cons tm-symbol/one FL) tm-symbol/one FL tm-pop/cons
+                  Mid N Len Out Produced NL Final Moves Product Read
+             <- cp-packet-rewind-align Present Read At
+             <- cp-packet-back-lookup sv-native-bit/true Lookup
+             <- cp-packet-tick Lookup (mt-move/shift (tm-shift/left Pop)) mt-move/stay Rewind
+             <- cp-packet-path-join Write At cp-packet-add-25 First
+             <- sv-native-path-snoc First Rewind Round.
+
+%worlds () (cp-packet-word-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cp-packet-word-run D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+cp-packet-home :
+    mt-lookup cp-packet-input-table sv-one (sv-pair-symbols tm-symbol/blank tm-symbol/one)
+      (sv-native-move sv-two tm-symbol/blank tm-symbol/one sv-east sv-stay)
+ = mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/one mt-select/leaf))).
+
+
+%% The final state stops on every possible restored input symbol.
+cp-packet-stop :
+    {X:tm-symbol} mt-lookup cp-packet-input-table sv-two (sv-pair-symbols X tm-symbol/one) mt-action/stop -> type.
+%mode cp-packet-stop +Input -Lookup.
+
+-stop-blank : cp-packet-stop tm-symbol/blank
+               (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/one mt-select/leaf))))).
+
+-stop-zero : cp-packet-stop tm-symbol/zero
+              (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/one mt-select/leaf))))).
+
+-stop-one : cp-packet-stop tm-symbol/one
+             (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/one mt-select/leaf))))).
+
+%worlds () (cp-packet-stop _ _).
+%total {} (cp-packet-stop _ _).
+
+
+%% Run the fixed native input packet writer on a literal binary tape.
+%% It preserves the entire input and extends a nonempty initial packet
+%% stack by the reversed fixed-cell packets in exactly 27*n+3 ticks.
+cp-native-input-packets :
+    sv-native-word W Raw -> {X:tm-symbol} {FR:tm-stack} sv-present-cell Raw X FR
+ -> rg-spine Tail PL tm-symbol/one -> {N:nat} tab-length W N
+ -> {Out:tm-stack} cp-packet-raw-prefix W Tail Out -> {NL:tm-stack} rg-spine Out NL tm-symbol/one
+ -> {Moves:nat} nat-mul N cp-packet-twenty-seven Moves
+ -> {Run:mt-halts cp-packet-input-table
+      (sv-pair-config nat/z (tm-tape/at cp-blank X FR) (tm-tape/at PL tm-symbol/one tm-stack/nil))
+      (sv-pair-config sv-two (tm-tape/at cp-blank X FR) (tm-tape/at NL tm-symbol/one tm-stack/nil))}
+    mc-halt-moves Run (nat/s (nat/s Moves)) -> type.
+%mode cp-native-input-packets +Word +Symbol +Right +Head +InitialSpine -Length -Measure -Output -Packets
+                              -NewLeft -FinalSpine -Moves -Product -Halt -Count.
+
+-run : cp-native-input-packets Raw X FR sv-present-cell/at Packet N Length Out Produced NL Final Moves Product Run Count
+        <- cp-packet-word-run Raw tm-pop/cons cp-blank tm-symbol/blank tm-stack/nil tm-pop/cons
+             Packet N Length Out Produced NL Final Moves Product Scan
+        <- cp-packet-tick cp-packet-home (mt-move/shift (tm-shift/right tm-pop/cons)) mt-move/stay Home
+        <- sv-native-path-snoc Scan Home Full
+        <- cp-packet-stop X Stop
+        <- sv-native-path-halt Full (mt-tick/at mt-act/stop Stop (mt-scan/cons (mt-scan/cons mt-scan/nil))) Run Count.
+
+%worlds () (cp-native-input-packets _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cp-native-input-packets _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A raw zero produces the three known reversed pin packets and rewinds.
+cp-native-packets-example : type.
+
+-example : cp-native-packets-example
+           <- cp-native-input-packets (sv-native-word/zero sv-native-word/nil) tm-symbol/zero _ sv-present-cell/at
+                (rg-spine/cons rg-spine/nil) (nat/s nat/z) _ _ (cp-packet-raw-prefix/zero cp-packet-raw-prefix/nil)
+                _ _ cp-packet-twenty-seven _ _ _.
+
+%query 1 1 cp-native-packets-example.

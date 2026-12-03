@@ -1,0 +1,110 @@
+%% Initializing the six stack counters of the dynamic tableau writer
+%% Twelf development contributors
+
+cp-one-poly : red-poly = red-poly/const (nat/s nat/z).
+cp-three-poly : red-poly = red-poly/const (nat/s (nat/s (nat/s nat/z))).
+
+cp-cells : red-poly -> red-poly -> red-poly =
+    [cert] [time] red-poly/add time (red-poly/add cp-one-poly
+      (red-poly/add red-poly/input (red-poly/add cp-one-poly (red-poly/add cert time)))).
+
+cp-row-width : nat -> red-poly -> red-poly -> red-poly =
+    [control] [cert] [time] red-poly/add (red-poly/const control)
+      (red-poly/mul (cp-cells cert time) cp-three-poly).
+
+cp-initial-offset : nat -> red-poly -> red-poly -> red-poly =
+    [control] [cert] [time] red-poly/mul time (cp-row-width control cert time).
+
+cp-total-arity : nat -> red-poly -> red-poly -> red-poly =
+    [control] [cert] [time] red-poly/mul (red-poly/add cp-one-poly time) (cp-row-width control cert time).
+
+
+%% Assemble the evaluated row-width polynomial using the same
+%% summands and tape geometry as the certified Cook--Levin compiler.
+cp-width-eval :
+    red-poly-eval P L Cert -> red-poly-eval B L Time
+ -> nat-add Cert Time Tail -> nat-add L (nat/s Tail) Right -> nat-add Time (nat/s Right) Cells
+ -> nat-mul Cells (nat/s (nat/s (nat/s nat/z))) TapeBits -> nat-add K TapeBits Width
+ -> red-poly-eval (cp-row-width K P B) L Width -> type.
+%mode cp-width-eval +Certificate +Time +CertificateMargin +Right +Cells +TapeBits +RowSum -Value.
+
+-width : cp-width-eval Cert Time Tail Right Cells Tape Row
+          (red-poly-eval/add Row
+            (red-poly-eval/mul Tape red-poly-eval/const
+              (red-poly-eval/add Cells
+                (red-poly-eval/add (nat-add/s nat-add/z)
+                  (red-poly-eval/add Right
+                    (red-poly-eval/add (nat-add/s nat-add/z) (red-poly-eval/add Tail Time Cert) red-poly-eval/const)
+                    red-poly-eval/input)
+                  red-poly-eval/const)
+                Time))
+            red-poly-eval/const).
+
+%worlds () (cp-width-eval _ _ _ _ _ _ _ _).
+%total {} (cp-width-eval _ _ _ _ _ _ _ _).
+
+
+cp-tag-offset : rl-code cp-six =
+    rl-code/atom (cp-edits cp-keep cp-keep cp-mark cp-keep cp-keep cp-keep).
+
+cp-tag-offset-step :
+    rl-run cp-tag-offset (cp-banks A B C D E F) (cp-banks A B (cp-barrier C) D E F)
+ = rl-run/atom (cp-edited rl-edit-run/keep rl-edit-run/keep rl-edit-run/push rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep).
+
+cp-geometry-code : nat -> red-poly -> red-poly -> rl-code cp-six -> type.
+
+cp-geometry-code/at :
+    cp-policy-code (cp-row-width K P B) Width -> cp-policy-code B Count
+ -> cp-policy-code (cp-initial-offset K P B) Offset
+ -> cp-geometry-code K P B
+      (rl-code/seq Width (rl-code/seq cp-write-width (rl-code/seq cp-untag-expr
+        (rl-code/seq Count (rl-code/seq cp-write-count (rl-code/seq cp-untag-expr
+          (rl-code/seq Offset (rl-code/seq cp-tag-offset (rl-code/seq cp-expr-stage (rl-code/seq cp-erase-length cp-untag-acc)))))))))).
+
+
+%% Generate one fixed geometry-initialization program using the
+%% verifier's fixed control width and two polynomial policies.
+cp-geometry-build :
+    {K:nat} {P:red-poly} {B:red-poly} {Code:rl-code cp-six} cp-geometry-code K P B Code -> type.
+%mode cp-geometry-build +ControlWidth +CertificatePolicy +TimePolicy -Program -Compile.
+
+-build : cp-geometry-build K P B
+          (rl-code/seq Width (rl-code/seq cp-write-width (rl-code/seq cp-untag-expr
+            (rl-code/seq Count (rl-code/seq cp-write-count (rl-code/seq cp-untag-expr
+              (rl-code/seq Offset (rl-code/seq cp-tag-offset (rl-code/seq cp-expr-stage (rl-code/seq cp-erase-length cp-untag-acc))))))))))
+          (cp-geometry-code/at GW GC GO)
+         <- cp-policy-build (cp-row-width K P B) Width GW
+         <- cp-policy-build B Count GC
+         <- cp-policy-build (cp-initial-offset K P B) Offset GO.
+
+%worlds () (cp-geometry-build _ _ _ _ _).
+%total {} (cp-geometry-build _ _ _ _ _).
+
+
+%% Given the unary length, initialize blank-terminated counters for
+%% offset T*J, width J, and countdown T. Leave the output and scratch
+%% stacks empty and install the blank delimiter on the local-index stack.
+cp-geometry-run :
+    cp-geometry-code K P B Code -> cp-unary L cp-blank Input
+ -> red-poly-eval B L Time -> red-poly-eval (cp-row-width K P B) L Width -> nat-mul Time Width Offset
+ -> {StartOffset:tm-stack} cp-unary Offset cp-blank StartOffset
+ -> {RowWidth:tm-stack} cp-unary Width cp-blank RowWidth
+ -> {Remaining:tm-stack} cp-unary Time cp-blank Remaining
+ -> rl-run Code (cp-banks Input cp-nil cp-nil cp-nil cp-blank cp-blank)
+      (cp-banks cp-nil cp-blank StartOffset cp-nil RowWidth Remaining) -> type.
+%mode cp-geometry-run +Compile +Input +Time +Width +Offset -OffsetBank -OffsetCode -WidthBank -WidthCode -TimeBank -TimeCode -Run.
+
+-run : cp-geometry-run (cp-geometry-code/at GW GC GO) Input Time Width Offset O CO J CJ T CT
+        (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq
+          (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq cp-untag-acc-step Finish) MoveO) cp-tag-offset-step) RunO) cp-untag-expr-step) MoveT)
+          RunT) cp-untag-expr-step) MoveJ) RunJ)
+       <- cp-policy-run GW Width Input cp-nil cp-blank cp-blank _ UW RunJ
+       <- cp-write-width-run UW rl-one/blank _ cp-nil cp-nil cp-blank cp-blank J CJ MoveJ
+       <- cp-policy-run GC Time Input cp-nil J cp-blank _ UT RunT
+       <- cp-write-count-run UT rl-one/blank _ cp-nil cp-nil J cp-blank T CT MoveT
+       <- cp-policy-run GO (red-poly-eval/mul Offset Width Time) Input cp-nil J T _ UO RunO
+       <- cp-expr-stage-run UO rl-one/blank _ cp-blank cp-nil J T O CO MoveO
+       <- cp-erase-length-run Input rl-one/blank cp-blank O cp-nil J T Finish.
+
+%worlds () (cp-geometry-run _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cp-geometry-run _ _ _ _ _ _ _ _ _ _ _ _).
