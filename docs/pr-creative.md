@@ -543,3 +543,11 @@ bound it exhibits a larger even input evaluating to zero and the
 following odd input with no evaluation. It refutes either a
 bounded-domain certificate or a cofinite-domain cutoff.
 [Parity example](../computability/pr-domain-parity-example.elf)
+
+## Unions and intersections of unary domains
+
+Strict composition implements domain intersection, and a
+binary dovetail implements domain union. Each operation has both
+operational directions checked. A successful union evaluation
+identifies the source branch and its actual evaluation.
+[Boolean domain operations](../computability/pr-domain-boolean.elf)
