@@ -1,0 +1,29 @@
+# Erdős–Szekeres for finite sequences
+
+Given N entries with a direction for each pair of distinct positions
+and N > A·B, the solver constructs a chronological path of length
+A+1 with increasing comparisons, or one of length B+1 with decreasing
+comparisons. A comparison table can be supplied for any ordered
+carrier. The natural-number interface verifies the comparisons and
+returns the chosen values.
+
+`erdos-szekeres-order.elf` defines triangular comparison tables and
+chronological paths. `erdos-szekeres-ranks.elf` computes the longest
+path starting at each position in each direction, gives a path of
+each computed length, and proves that a comparison makes the starting
+rank strictly decrease along its direction.
+[Orders and paths](../math/erdos-szekeres-order.elf) ·
+[Starting ranks](../math/erdos-szekeres-ranks.elf)
+
+`erdos-szekeres-product.elf` constructs an injective encoding of
+pairs of finite positions. `erdos-szekeres-pairs.elf` either finds a
+rank exceeding the corresponding threshold and truncates its path to
+the target length, or encodes all pairs into a range of size A·B.
+`erdos-szekeres-collisions.elf` rules out equal codes at distinct
+positions, since their comparison changes one of the two ranks.
+`es-solve` applies the finite pigeonhole principle to the bounded
+case, leaving the witnessed path.
+[Pair encoding](../math/erdos-szekeres-product.elf) ·
+[Bounded ranks](../math/erdos-szekeres-pairs.elf) ·
+[Collision exclusion](../math/erdos-szekeres-collisions.elf) ·
+[Theorem](../math/erdos-szekeres.elf)

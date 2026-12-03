@@ -1,0 +1,189 @@
+%% Longest monotone subsequence ranks by suffix recursion
+%% Twelf development contributors
+
+
+es-ranks : es-order N -> es-direction -> type.
+
+es-scan : es-row N -> es-ranks (O : es-order N) D -> nat -> type.
+
+es-ranks/nil : es-ranks es-order/nil D.
+
+es-ranks/cons : es-ranks (es-order/cons R O) D
+                  <- es-scan R (Tail : es-ranks O D) Best.
+
+es-scan/nil : es-scan es-row/nil es-ranks/nil nat/z.
+
+es-scan/take : es-scan (es-row/cons D R) (es-ranks/cons (Head : es-scan First Tail K)) Max
+                  <- es-scan R (Tail : es-ranks O D) Best
+                  <- dm-max (nat/s K) Best Max.
+
+es-scan/skip-up : es-scan (es-row/cons es-direction/up R)
+                     (es-ranks/cons (Head : es-scan First (Tail : es-ranks O es-direction/down) K)) Best
+                     <- es-scan R Tail Best.
+
+es-scan/skip-down : es-scan (es-row/cons es-direction/down R)
+                       (es-ranks/cons (Head : es-scan First (Tail : es-ranks O es-direction/up) K)) Best
+                       <- es-scan R Tail Best.
+
+
+%% Find the maximum suffix rank among later positions with the same direction.
+es-scan-build : {R : es-row N} {dir : es-direction} {Ranks : es-ranks (O : es-order N) dir} {Max : nat} es-scan R Ranks Max -> type.
+%mode es-scan-build +Row +Direction +SuffixRanks -Maximum -Scan.
+
+-nil : es-scan-build es-row/nil _ es-ranks/nil nat/z es-scan/nil.
+
+-up : es-scan-build (es-row/cons es-direction/up R) es-direction/up
+        (es-ranks/cons (Head : es-scan First (Tail : es-ranks O es-direction/up) K))
+        Max (es-scan/take Witness Rest)
+        <- es-scan-build R es-direction/up Tail Best Rest
+        <- dm-max-build (nat/s K) Best Max Witness.
+
+-down : es-scan-build (es-row/cons es-direction/down R) es-direction/down
+          (es-ranks/cons (Head : es-scan First (Tail : es-ranks O es-direction/down) K))
+          Max (es-scan/take Witness Rest)
+          <- es-scan-build R es-direction/down Tail Best Rest
+          <- dm-max-build (nat/s K) Best Max Witness.
+
+-skip-up : es-scan-build (es-row/cons es-direction/up R) es-direction/down
+             (es-ranks/cons (Head : es-scan First (Tail : es-ranks O es-direction/down) K))
+             Max (es-scan/skip-up Rest)
+             <- es-scan-build R es-direction/down Tail Max Rest.
+
+-skip-down : es-scan-build (es-row/cons es-direction/down R) es-direction/up
+               (es-ranks/cons (Head : es-scan First (Tail : es-ranks O es-direction/up) K))
+               Max (es-scan/skip-down Rest)
+               <- es-scan-build R es-direction/up Tail Max Rest.
+
+%worlds () (es-scan-build _ _ _ _ _).
+%total R (es-scan-build R _ _ _ _).
+
+
+%% Build a table of starting ranks for each position in either direction.
+es-ranks-build :
+   {O : es-order N} {D : es-direction} es-ranks O D -> type.
+%mode es-ranks-build +Order +Direction -Ranks.
+
+-nil : es-ranks-build es-order/nil _ es-ranks/nil.
+
+-cons : es-ranks-build (es-order/cons Row O) D (es-ranks/cons Scan)
+          <- es-ranks-build O D Tail
+          <- es-scan-build Row D Tail _ Scan.
+
+%worlds () (es-ranks-build _ _ _).
+%total O (es-ranks-build O _ _).
+
+
+es-rank-at : es-ranks (O : es-order N) D -> pr-index N -> nat -> type.
+
+es-rank-at/first : es-rank-at (es-ranks/cons (Scan : es-scan R Tail K)) pr-index/first (nat/s K).
+
+es-rank-at/next : es-rank-at (es-ranks/cons (Scan : es-scan R Tail K)) (pr-index/next I) H
+                     <- es-rank-at Tail I H.
+
+
+%% Read the positive starting rank at any position of a closed rank table.
+es-rank-read :
+   {Ranks : es-ranks (O : es-order N) D} {I : pr-index N}
+   {K : nat} es-rank-at Ranks I (nat/s K) -> type.
+%mode es-rank-read +Ranks +Position -RankTail -Rank.
+
+-first : es-rank-read (es-ranks/cons (Scan : es-scan R Tail K)) pr-index/first K es-rank-at/first.
+
+-next : es-rank-read (es-ranks/cons (Scan : es-scan R Tail K)) (pr-index/next I) M
+          (es-rank-at/next A)
+          <- es-rank-read Tail I M A.
+
+%worlds () (es-rank-read _ _ _ _).
+%total I (es-rank-read _ I _ _).
+
+
+%% A comparison in the chosen direction makes the corresponding suffix
+%% rank at most the maximum recorded by the scan.
+es-scan-upper :
+   es-scan R (Ranks : es-ranks O D) Best -> es-row-at R I D
+   -> es-rank-at Ranks I H -> nat-le H Best -> type.
+%mode es-scan-upper +Scan +Comparison +Rank -Bound.
+
+-first : es-scan-upper (es-scan/take Max _) es-row-at/first es-rank-at/first Bound
+           <- dm-max-bounds Max Bound _.
+
+-take : es-scan-upper (es-scan/take Max Rest) (es-row-at/next Edge) (es-rank-at/next At) Bound
+          <- es-scan-upper Rest Edge At Old
+          <- dm-max-bounds Max _ Tail
+          <- graph-le-trans Old Tail Bound.
+
+-skip-up : es-scan-upper (es-scan/skip-up Rest) (es-row-at/next Edge) (es-rank-at/next At) Bound
+             <- es-scan-upper Rest Edge At Bound.
+
+-skip-down : es-scan-upper (es-scan/skip-down Rest) (es-row-at/next Edge) (es-rank-at/next At) Bound
+               <- es-scan-upper Rest Edge At Bound.
+
+%worlds () (es-scan-upper _ _ _ _).
+%total S (es-scan-upper S _ _ _).
+
+
+%% The rank at the earlier endpoint of an edge strictly exceeds the
+%% rank at the later endpoint in that same direction.
+es-rank-edge :
+   es-edge O D I J -> es-rank-at (Ranks : es-ranks O D) I A
+   -> es-rank-at Ranks J B -> nat-lt B A -> type.
+%mode es-rank-edge +Edge +Earlier +Later -Strict.
+
+-first : es-rank-edge (es-edge/first E)
+           (es-rank-at/first : es-rank-at (es-ranks/cons Scan) _ _)
+           (es-rank-at/next L) Strict
+           <- es-scan-upper Scan E L Bound
+           <- graph-le-lt Bound Strict.
+
+-next : es-rank-edge (es-edge/next E) (es-rank-at/next A) (es-rank-at/next B) Strict
+          <- es-rank-edge E A B Strict.
+
+%worlds () (es-rank-edge _ _ _ _).
+%total E (es-rank-edge E _ _ _).
+
+
+%% A nonzero scan maximum occurs at a later position of the correct direction.
+es-scan-attains :
+   es-scan R (Ranks : es-ranks (O : es-order N) D) (nat/s K)
+   -> {I : pr-index N} es-row-at R I D -> es-rank-at Ranks I (nat/s K) -> type.
+%mode es-scan-attains +PositiveMaximum -Position -Comparison -Rank.
+
+-first : es-scan-attains (es-scan/take (dm-max/left _) _) pr-index/first
+           es-row-at/first es-rank-at/first.
+
+-take : es-scan-attains (es-scan/take (dm-max/right _) Rest) (pr-index/next I)
+          (es-row-at/next C) (es-rank-at/next A)
+          <- es-scan-attains Rest I C A.
+
+-skip-up : es-scan-attains (es-scan/skip-up Rest) (pr-index/next I)
+             (es-row-at/next C) (es-rank-at/next A)
+             <- es-scan-attains Rest I C A.
+
+-skip-down : es-scan-attains (es-scan/skip-down Rest) (pr-index/next I)
+               (es-row-at/next C) (es-rank-at/next A)
+               <- es-scan-attains Rest I C A.
+
+%worlds () (es-scan-attains _ _ _ _).
+%total S (es-scan-attains S _ _ _).
+
+
+%% Each starting rank is realized by a chronological subsequence
+%% of that length in the selected direction.
+es-rank-path :
+   {Ranks : es-ranks O D} es-rank-at Ranks I Size -> es-path O D I Size -> type.
+%mode es-rank-path +Ranks +Rank -Subsequence.
+
+-one : es-rank-path (es-ranks/cons (Scan : es-scan R Tail nat/z)) es-rank-at/first es-path/one.
+
+-first : es-rank-path (es-ranks/cons (Scan : es-scan R Tail (nat/s K))) es-rank-at/first
+           (es-path/step (es-edge/first Comparison) Shifted)
+           <- es-scan-attains Scan _ Comparison Attained
+           <- es-rank-path Tail Attained Path
+           <- es-path-shift R Path Shifted.
+
+-next : es-rank-path (es-ranks/cons (Scan : es-scan R Tail K)) (es-rank-at/next At) Shifted
+          <- es-rank-path Tail At Path
+          <- es-path-shift R Path Shifted.
+
+%worlds () (es-rank-path _ _ _).
+%total R (es-rank-path R _ _).
