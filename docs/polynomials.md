@@ -245,3 +245,12 @@ distinct-root bound. No group closure is needed for this lemma.
 It applies in particular to an enumeration of a finite multiplicative
 subgroup with a certified common exponent. The executable F2 query attains the
 bound for exponent one.
+
+`templates/field-exponent-generator.gelf` proves a sufficient condition
+for generation. Suppose the powers `g^0, …, g^(e−1)` are pairwise apart
+and all have `e`-th power equal to one. Then any field element with
+`e`-th power equal to one is equal to one of those powers. The proof
+searches the explicit power window. An element apart from the whole
+window would produce `e + 1` distinct roots of the degree-`e` binomial.
+The list-level theorem returns a power representation for every element
+of an enumeration with the same common exponent.

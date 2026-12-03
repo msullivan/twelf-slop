@@ -104,7 +104,7 @@ build/polynomials.elf build/polynomials-rational.elf: \
     templates/polynomial-lagrange-interpolate.gelf templates/polynomial-lagrange-unique.gelf \
     templates/polynomial-identity-test.gelf \
     templates/polynomial-evaluation-isomorphism.gelf templates/polynomial-evaluation-product.gelf templates/polynomial-node-modulus.gelf templates/polynomial-modular-product.gelf templates/polynomial-evaluation-constants.gelf \
-    templates/field-exponent-root-bound.gelf \
+    templates/field-exponent-root-bound.gelf templates/field-exponent-generator.gelf \
     templates/gaussian.gelf templates/gaussian-symbolic.gelf templates/gaussian-solve.gelf
 
 test-gelf: build/gelf
