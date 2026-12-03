@@ -334,3 +334,12 @@ accepted finite subgraph. With recognition preserved across
 the generated-realizer equality, this also gives an actual
 canonical recognition run. The stability operation is a
 hypothesis of the positive result.
+
+Generated finite realizers now supply ordinary checked graph
+inclusions. Therefore a canonical recognition run contradicts
+any explicit refutation of original recognition under
+extensionality. The same explicit stability operation handles
+both the freeze and finite-extension certificates. With that
+operation and recognition transport across the verified graph
+equalities, the canonical and original recognizers have
+equivalent acceptance at every valid unary code.
