@@ -1,0 +1,131 @@
+%% Sum the actual checked script prefix and the final output lookup
+%% Twelf development contributors
+
+%% Successful nodes preserve the common size budget for every stored clause.
+sat-res-valid-output-budget :
+   sat-res-node-budget (Node : sat-num-node F) B -> sat-res-env-budget F B
+   -> sat-num-valid Node Env C -> sat-res-clause-budget C B -> type.
+%mode sat-res-valid-output-budget +Node +Formula +Valid -Output.
+
+-axiom : sat-res-valid-output-budget (sat-res-node-budget/axiom _) Formula (sat-num-valid/axiom D) Bound
+           <- sat-res-env-index Formula D Bound.
+-structural : sat-res-valid-output-budget (sat-res-node-budget/structural _ Claim) Formula
+                (sat-num-valid/structural _ _) Claim.
+-resolve : sat-res-valid-output-budget (sat-res-node-budget/resolve _ Claim) Formula
+             (sat-num-valid/resolve _ _ _) Claim.
+
+%worlds () (sat-res-valid-output-budget _ _ _ _).
+%total {} (sat-res-valid-output-budget _ _ _ _).
+
+
+sat-res-trace-work : sat-num-trace S Env -> nat -> type.
+sat-res-trace-work/nil : sat-res-trace-work sat-num-trace/nil nat/z.
+sat-res-trace-work/snoc :
+   sat-res-trace-work Earlier Cost -> sat-res-node-work Node Env Linear Structural
+   -> nat-add Structural Linear H -> nat-add H Cost Total
+   -> sat-res-trace-work (sat-num-trace/snoc Earlier (Valid : sat-num-valid Node Env C)) Total.
+
+sat-res-rejected-work : sat-num-bad-script S -> nat -> type.
+sat-res-rejected-work/prior :
+   sat-res-rejected-work Bad Cost -> sat-res-rejected-work (sat-num-bad-script/prior Node Bad) Cost.
+sat-res-rejected-work/node :
+   sat-res-trace-work Earlier Cost -> sat-res-node-work Node Env Linear Structural
+   -> nat-add Structural Linear H -> nat-add H Cost Total
+   -> sat-res-rejected-work (sat-num-bad-script/node Earlier (Bad : sat-num-invalid Node Env)) Total.
+
+
+%% Cost every successfully checked node and maintain a bound on each
+%% stored clause. The total is at most count times the per-node cap.
+sat-res-meter-trace :
+   {B : nat} {F : sat-cnf N} sat-res-env-budget F B -> sat-res-node-cap B Square Cap
+   -> {S : sat-num-script F} sat-res-script-budget S K B -> nat-mul K Cap Upper
+   -> {Trace : sat-num-trace (S : sat-num-script F) Env}
+   {C : nat} sat-res-trace-work Trace C -> sat-res-env-budget Env B -> nat-le C Upper -> type.
+%mode sat-res-meter-trace +Limit +Formula +FormulaBudget +Polynomial +Script +ScriptBudget +ScriptCap +Trace
+    -Cost -Work -Environment -Bound.
+
+-nil : sat-res-meter-trace B F Formula Poly sat-num-script/nil sat-res-script-budget/nil nat-mul/z sat-num-trace/nil
+         nat/z sat-res-trace-work/nil sat-res-env-budget/nil nat-le/z.
+-snoc : sat-res-meter-trace B F Formula Poly (sat-num-script/snoc S Op) (sat-res-script-budget/snoc Old Head) (nat-mul/s Add Product)
+          (sat-num-trace/snoc (Earlier : sat-num-trace S Env) Valid) C
+          (sat-res-trace-work/snoc Work Node Sum Total) (sat-res-env-budget/cons Clause Environment) Bound
+          <- sat-res-meter-trace B F Formula Poly S Old Product Earlier Tail Work Environment TailFits
+          <- sat-res-meter-node B F _ Env Head Environment Poly New _ _ Sum Node NewFits
+          <- sat-res-valid-output-budget Head Formula Valid Clause
+          <- sat-res-charge-add New Tail NewFits TailFits Add C Total Bound.
+
+%worlds () (sat-res-meter-trace _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (sat-res-meter-trace _ _ _ _ _ _ _ D _ _ _ _).
+
+
+%% A rejected script is charged only through its first failure.
+sat-res-meter-rejected :
+   {B : nat} {F : sat-cnf N} sat-res-env-budget F B -> sat-res-node-cap B Square Cap
+   -> {S : sat-num-script F} sat-res-script-budget S K B -> nat-mul K Cap Upper
+   -> {Rejected : sat-num-bad-script (S : sat-num-script F)}
+   {C : nat} sat-res-rejected-work Rejected C -> nat-le C Upper -> type.
+%mode sat-res-meter-rejected +Limit +Formula +FormulaBudget +Polynomial +Script +ScriptBudget +ScriptCap +Rejection
+    -Cost -Work -Bound.
+
+-prior : sat-res-meter-rejected B F Formula Poly (sat-num-script/snoc S Op) (sat-res-script-budget/snoc Old Head)
+           (nat-mul/s Add Product) (sat-num-bad-script/prior Op Bad) C
+           (sat-res-rejected-work/prior Work) Bound
+           <- sat-res-meter-rejected B F Formula Poly S Old Product Bad C Work Earlier
+           <- sat-res-product-raise Product (nat-mul/s Add Product) Earlier Bound.
+-node : sat-res-meter-rejected B F Formula Poly (sat-num-script/snoc S Op) (sat-res-script-budget/snoc Old Head)
+          (nat-mul/s Add Product) (sat-num-bad-script/node (Earlier : sat-num-trace S Env) Bad) C
+          (sat-res-rejected-work/node Work Node Sum Total) Bound
+          <- sat-res-meter-trace B F Formula Poly S Old Product Earlier Tail Work Environment TailFits
+          <- sat-res-meter-node B F _ Env Head Environment Poly New _ _ Sum Node NewFits
+          <- sat-res-charge-add New Tail NewFits TailFits Add C Total Bound.
+
+%worlds () (sat-res-meter-rejected _ _ _ _ _ _ _ _ _ _ _).
+%total D (sat-res-meter-rejected _ _ _ _ _ _ _ D _ _ _).
+
+
+sat-res-refutation-work : sat-num-refutation-result S I -> nat -> type.
+sat-res-refutation-work/yes :
+   sat-res-trace-work T C -> sat-res-cost-lookup (sat-dag-index-result/found (D : sat-dag-index I Env sat-clause/nil)) V
+   -> nat-add V C Total -> sat-res-refutation-work (sat-num-refutation-result/yes (sat-num-refutation/proof T D)) Total.
+sat-res-refutation-work/bad-output :
+   sat-res-trace-work T C -> sat-res-cost-lookup (D : sat-dag-index-result I Env) V -> nat-add V C Total
+   -> sat-res-refutation-work (sat-num-refutation-result/no (sat-num-bad-refutation/output T Bad)) Total.
+sat-res-refutation-work/bad-script :
+   sat-res-rejected-work Bad C
+   -> sat-res-refutation-work (sat-num-refutation-result/no (sat-num-bad-refutation/script Bad)) C.
+
+
+%% Charge the final output lookup only when all nodes checked. The
+%% output lookup fits the encoded unary output reference.
+sat-res-meter-refutation :
+   {B : nat} {F : sat-cnf N} sat-res-env-budget F B -> sat-res-node-cap B Square Cap
+   -> {S : sat-num-script F} sat-res-script-budget S K B -> nat-mul K Cap Upper -> {I : nat} nat-le (nat/s I) B
+   -> nat-add B Upper Limit -> {Result : sat-num-refutation-result (S : sat-num-script F) I}
+   {C : nat} sat-res-refutation-work Result C -> nat-le C Limit -> type.
+%mode sat-res-meter-refutation +Limit +Formula +FormulaBudget +Polynomial +Script +ScriptBudget +ScriptCap
+    +Output +OutputBound +TotalCap +Result -Cost -Work -Bound.
+
+-yes : sat-res-meter-refutation B F Formula Poly S Budget Product I Output Limit
+         (sat-num-refutation-result/yes (sat-num-refutation/proof Trace Index))
+         C (sat-res-refutation-work/yes Work Visit Sum) Bound
+         <- sat-res-meter-trace B F Formula Poly S Budget Product Trace Prior Work _ Earlier
+         <- sat-res-cost-lookup-build I (sat-dag-index-result/found Index) V Visit
+         <- sat-res-cost-lookup-position Visit Unary
+         <- graph-le-trans Unary Output Fits
+         <- sat-res-charge-add V Prior Fits Earlier Limit C Sum Bound.
+-bad-output : sat-res-meter-refutation B F Formula Poly S Budget Product I Output Limit
+                (sat-num-refutation-result/no (sat-num-bad-refutation/output (Trace : sat-num-trace S Env) Bad))
+                C (sat-res-refutation-work/bad-output Work Visit Sum) Bound
+                <- sat-res-meter-trace B F Formula Poly S Budget Product Trace Prior Work _ Earlier
+                <- sat-res-meter-lookup I Env Output _ V Visit Fits
+                <- sat-res-charge-add V Prior Fits Earlier Limit C Sum Bound.
+-bad-script : sat-res-meter-refutation B F Formula Poly S Budget Product I Output Limit
+                (sat-num-refutation-result/no (sat-num-bad-refutation/script Bad))
+                C (sat-res-refutation-work/bad-script Work) Bound
+                <- sat-res-meter-rejected B F Formula Poly S Budget Product Bad C Work Earlier
+                <- nat-add-comm Limit Swap
+                <- graph-le-add Swap Above
+                <- graph-le-trans Earlier Above Bound.
+
+%worlds () (sat-res-meter-refutation _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sat-res-meter-refutation _ _ _ _ _ _ _ _ _ _ _ _ _ _).
