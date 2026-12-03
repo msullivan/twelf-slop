@@ -41,3 +41,23 @@ an offset below ten. For (qge n), the entry address is outside the
 binary table and both symbols stop there. This covers source programs that
 deliberately jump to a missing row. See
 [the table-size and address proofs](../computability/binary-single-tape-size.elf).
+
+## Linking binary phases
+
+The binary linker appends a right table and relocates its jump targets by
+the length of the left table. It preserves the tapes and exact clocks of
+the relocated right-hand runs, including their implicit stops at missing
+rows. It also preserves every moving prefix whose starting states stay
+within the left segment. See
+[table relocation and linking](../computability/binary-single-tape-link.elf).
+
+The sequential linker replaces a selected two-stop row of the first
+machine with a one-cell move right and inserts one restore row before
+the relocated second machine. The restore row moves left to the second
+entry. The two-move handoff leaves the tape unchanged when the right
+neighbor is explicit. If the neighbor was implicit, the handoff makes
+one zero explicit. The linked time is the sum of the standalone halting
+times plus one tick, since the two handoff moves replace the first stopping
+tick. The halt slot at (10q+9) of any present compiled ternary state
+can serve as the selected row. See
+[sequential linking and the checked example](../computability/binary-single-tape-sequence.elf).
