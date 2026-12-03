@@ -1,0 +1,132 @@
+%% Runtime row-width subtraction on unary stack banks
+%% Twelf development contributors
+
+%abbrev ce-six = nat/s (nat/s ce-four).
+
+%% The width and count banks follow the four banks of the literal writer.
+%abbrev ce-store6 = [o : tm-stack] [i : tm-stack] [s : tm-stack]
+  [t : tm-stack] [w : tm-stack] [c : tm-stack]
+  rl-store/cons o (rl-store/cons i (rl-store/cons s (rl-store/cons t
+    (rl-store/cons w (rl-store/cons c rl-store/nil))))).
+
+%abbrev ce-atom6 = [o : rl-edit] [i : rl-edit] [s : rl-edit]
+  [t : rl-edit] [w : rl-edit] [c : rl-edit]
+  rl-code/atom (rl-edits/cons o (rl-edits/cons i (rl-edits/cons s (rl-edits/cons t
+    (rl-edits/cons w (rl-edits/cons c rl-edits/nil)))))).
+
+%abbrev ce-atom-run6 =
+  [c : rl-edit-run EC C C'] [w : rl-edit-run EW W W']
+  [t : rl-edit-run ET T T'] [s : rl-edit-run ES S S']
+  [i : rl-edit-run EI I I'] [o : rl-edit-run EO O O']
+  rl-run/atom (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons
+    (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons rl-edits-run/nil c) w) t) s) i) o).
+
+%abbrev ce-width-head = rl-head/next (rl-head/next (rl-head/next (rl-head/next rl-head/here)))
+  : rl-head ce-six.
+%abbrev ce-loop-head = rl-head/next (rl-head/next (rl-head/next (rl-head/next (rl-head/next rl-head/here))))
+  : rl-head ce-six.
+%abbrev ce-temp-head6 = rl-head/next (rl-head/next (rl-head/next rl-head/here)) : rl-head ce-six.
+
+%abbrev ce-width-test = [d : rl-one W B]
+  rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/here d))))
+  : rl-head-one ce-width-head (ce-store6 O I S T W C) B.
+
+%abbrev ce-loop-test = [d : rl-one C B]
+  rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/next
+    (rl-head-one/next (rl-head-one/here d)))))
+  : rl-head-one ce-loop-head (ce-store6 O I S T W C) B.
+
+%abbrev ce-temp-test6 = [d : rl-one T B]
+  rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/here d)))
+  : rl-head-one ce-temp-head6 (ce-store6 O I S T W C) B.
+
+
+ce-offset-drain = rl-code/while ce-width-head
+   (ce-atom6 rl-edit/keep rl-edit/keep (rl-edit/pop tm-symbol/one)
+     (rl-edit/push tm-symbol/one) (rl-edit/pop tm-symbol/one) rl-edit/keep).
+
+ce-width-restore = rl-code/while ce-temp-head6
+   (ce-atom6 rl-edit/keep rl-edit/keep rl-edit/keep
+     (rl-edit/pop tm-symbol/one) (rl-edit/push tm-symbol/one) rl-edit/keep).
+
+ce-offset-sub = rl-code/seq ce-offset-drain ce-width-restore.
+
+
+%% Given Width + Reduced = Offset, expose the first Width ones
+%% of the offset bank and the remaining unary number.
+ce-offset-strip : nat-add W R S -> rl-reg S Base Offset -> {New : tm-stack}
+                   rl-reg R Base New -> rl-ones W New Offset -> type.
+%mode ce-offset-strip +Sum +Register -New -Counter -Removed.
+
+-zero : ce-offset-strip nat-add/z (D : rl-reg R Base Offset) Offset D rl-ones/z.
+
+-next : ce-offset-strip (nat-add/s Add) (rl-reg/s D) New Reduced (rl-ones/s Prefix)
+         <- ce-offset-strip Add D New Reduced Prefix.
+
+%worlds () (ce-offset-strip _ _ _ _ _).
+%total Add (ce-offset-strip Add _ _ _ _).
+
+
+%% Transfer the width counter to scratch, removing one offset cell for each width cell.
+ce-offset-drain-run : {Out : tm-stack} {Index : tm-stack} {Count : tm-stack}
+                        rl-reg N Base Width -> rl-ones N Reduced Offset -> rl-ones N Temp Temp'
+                        -> rl-run ce-offset-drain (ce-store6 Out Index Offset Temp Width Count)
+                             (ce-store6 Out Index Reduced Temp' (tm-stack/cons tm-symbol/blank Base) Count) -> type.
+%mode ce-offset-drain-run +Output +Index +Count +Width +Offset +Scratch -Run.
+
+-zero : ce-offset-drain-run Out Index Count rl-reg/z rl-ones/z rl-ones/z
+         (rl-run/exit (ce-width-test rl-one/blank)).
+
+-next : ce-offset-drain-run Out Index Count (rl-reg/s R) (rl-ones/s O) Temp
+         (rl-run/again Tail
+           (ce-atom-run6 rl-edit-run/keep rl-edit-run/pop rl-edit-run/push
+             rl-edit-run/pop rl-edit-run/keep rl-edit-run/keep)
+           (ce-width-test rl-one/one))
+         <- rl-ones-shift Temp More
+         <- ce-offset-drain-run Out Index Count R O More Tail.
+
+%worlds () (ce-offset-drain-run _ _ _ _ _ _ _).
+%total Width (ce-offset-drain-run _ _ _ Width _ _ _).
+
+
+%% Restore the width counter from scratch without altering the reduced offset.
+ce-width-restore-run : {Out : tm-stack} {Index : tm-stack} {Offset : tm-stack} {Count : tm-stack}
+                        rl-ones N tm-stack/nil Temp -> rl-ones N Base Width
+                        -> rl-run ce-width-restore (ce-store6 Out Index Offset Temp Base Count)
+                             (ce-store6 Out Index Offset tm-stack/nil Width Count) -> type.
+%mode ce-width-restore-run +Output +Index +Offset +Count +Scratch +Width -Run.
+
+-zero : ce-width-restore-run Out Index Offset Count rl-ones/z rl-ones/z
+         (rl-run/exit (ce-temp-test6 rl-one/nil)).
+
+-next : ce-width-restore-run Out Index Offset Count (rl-ones/s R) Width
+         (rl-run/again Tail
+           (ce-atom-run6 rl-edit-run/keep rl-edit-run/push rl-edit-run/pop
+             rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep)
+           (ce-temp-test6 rl-one/one))
+         <- rl-ones-shift Width More
+         <- ce-width-restore-run Out Index Offset Count R More Tail.
+
+%worlds () (ce-width-restore-run _ _ _ _ _ _ _).
+%total Scratch (ce-width-restore-run _ _ _ _ Scratch _ _).
+
+
+%% Subtract the runtime width from the runtime offset, preserving width
+%% and row count and restoring the scratch bank to empty.
+ce-offset-sub-run : {Out : tm-stack} {Index : tm-stack} {Count : tm-stack}
+                      nat-add J R S -> rl-reg J WB Width -> rl-reg S OB Offset
+                      -> {New : tm-stack} rl-reg R OB New
+                      -> rl-run ce-offset-sub (ce-store6 Out Index Offset tm-stack/nil Width Count)
+                           (ce-store6 Out Index New tm-stack/nil Width Count) -> type.
+%mode ce-offset-sub-run +Output +Index +Count +Sum +Width +Offset -NewOffset -Register -Run.
+
+- : ce-offset-sub-run Out Index Count Add (W : rl-reg J WB Width) O New Reg
+     (rl-run/seq Restore Drain)
+     <- ce-offset-strip Add O New Reg Removed
+     <- ce-ones-build J tm-stack/nil _ Temp
+     <- ce-offset-drain-run Out Index Count W Removed Temp Drain
+     <- rl-reg-ones W Original
+     <- ce-width-restore-run Out Index New Count Temp Original Restore.
+
+%worlds () (ce-offset-sub-run _ _ _ _ _ _ _ _ _).
+%total {} (ce-offset-sub-run _ _ _ _ _ _ _ _ _).
