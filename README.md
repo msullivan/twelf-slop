@@ -32,3 +32,4 @@ with additional internal type checks enabled.
 - [Algorithmic type synthesis for System F](docs/typecheck.md)
 - [Greatest common divisors](docs/gcd.md)
 - [Numeric coding for the Turing machine translation](docs/tm-to-pr.md)
+- [Rational equality and arithmetic laws](docs/rational-laws.md)
