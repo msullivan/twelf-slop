@@ -34,6 +34,7 @@ last register empty.
 | `cook-levin-emit-wide-scan.elf` | The head loop accepts a fixed packet that can read additional trailing geometry banks, while preserving those banks across the scan. |
 | `cook-levin-emit-motion-banks.elf` | The fixed action prelude initializes destination and source endpoints from runtime stride and offset. |
 | `cook-levin-emit-motion-widths.elf` | Pack runtime prefix and suffix cell counts as tripled bit widths. Both original counts and the other banks are preserved. |
+| `cook-levin-emit-motion-counts.elf` | Compute the packed copy widths from the live candidate countdown and cell count, including the two-cell update and each boundary adjustment. |
 
 The row loop takes code already compiled for a particular local CNF.
 The fixed-verifier reduction still needs a runtime driver that computes
