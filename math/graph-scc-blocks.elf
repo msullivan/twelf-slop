@@ -1,0 +1,245 @@
+%% Listing the vertices of every strongly connected component
+%% Twelf development contributors
+
+scc-filter : scc-labels G V Todo -> nat -> ts-vertices -> type.
+
+scc-filter/nil : scc-filter scc-labels/nil R ts-vertices/nil.
+
+scc-filter/keep : scc-filter Rest R Members
+                   -> scc-filter (scc-labels/cons R (A : scc-label G V X R) Rest)
+                        R (ts-vertices/cons X Members).
+
+scc-filter/drop : graph-neq S R -> scc-filter Rest R Members
+                   -> scc-filter (scc-labels/cons S A Rest) R Members.
+
+
+%% A comparison tells whether to include the vertex at the head of the table.
+scc-filter-use : {A : scc-label G V X S} graph-compare-result S R
+                  -> {Members : ts-vertices} scc-filter Rest R Members
+                  -> {Out : ts-vertices} scc-filter (scc-labels/cons S A Rest) R Out -> type.
+%mode scc-filter-use +A +Cmp +Members +Tail -Out -D.
+
+-keep : scc-filter-use (A : scc-label G V X R) graph-compare-result/equal
+         Members Tail (ts-vertices/cons X Members) (scc-filter/keep Tail).
+
+-drop : scc-filter-use A (graph-compare-result/different Neq)
+         Members Tail Members (scc-filter/drop Neq Tail).
+
+%worlds () (scc-filter-use _ _ _ _ _ _).
+%total {} (scc-filter-use _ _ _ _ _ _).
+
+
+%% Filtering the table by a component label yields a list of its vertices.
+scc-filter-build : {D : scc-labels G V Todo} {R : nat} {Out : ts-vertices}
+                    scc-filter D R Out -> type.
+%mode scc-filter-build +Labels +R -Out -Filter.
+
+-nil : scc-filter-build scc-labels/nil R ts-vertices/nil scc-filter/nil.
+
+-cons : scc-filter-build (scc-labels/cons S A Rest) R Out D
+         <- scc-filter-build Rest R Members Tail
+         <- graph-compare S R Cmp
+         <- scc-filter-use A Cmp Members Tail Out D.
+
+%worlds () (scc-filter-build _ _ _ _).
+%total D (scc-filter-build D _ _ _).
+
+
+%% A vertex in the filtered list occurs in the input and has the selected label.
+scc-filter-sound : scc-filter (D : scc-labels G V Todo) R Members
+                    -> ts-member X Members -> ts-member X Todo
+                    -> scc-label G V X R -> type.
+%mode scc-filter-sound +D +In -Original -Label.
+
+-keep-here : scc-filter-sound
+              (scc-filter/keep _ : scc-filter (scc-labels/cons R A _) R _)
+              ts-member/here ts-member/here A.
+
+-keep-skip : scc-filter-sound (scc-filter/keep D) (ts-member/skip M) (ts-member/skip P) A
+              <- scc-filter-sound D M P A.
+
+-drop : scc-filter-sound (scc-filter/drop _ D) M (ts-member/skip P) A
+         <- scc-filter-sound D M P A.
+
+%worlds () (scc-filter-sound _ _ _ _).
+%total D (scc-filter-sound D _ _ _).
+
+
+%% Contradiction yields a membership witness for any specified label and list.
+scc-member-absurd : graph-impossible -> {X : nat} {V : ts-vertices} ts-member X V -> type.
+%mode scc-member-absurd +F +X +V -M.
+
+%worlds () (scc-member-absurd _ _ _ _).
+%total {} (scc-member-absurd _ _ _ _).
+
+
+%% A source vertex with the selected label survives filtering.
+scc-filter-complete : scc-filter (D : scc-labels G V Todo) R Members
+                       -> ts-member X Todo -> scc-label G V X R
+                       -> ts-member X Members -> type.
+%mode scc-filter-complete +D +In +Label -M.
+
+-keep-here : scc-filter-complete (scc-filter/keep _) ts-member/here A ts-member/here.
+
+-keep-skip : scc-filter-complete (scc-filter/keep D) (ts-member/skip M) A (ts-member/skip P)
+              <- scc-filter-complete D M A P.
+
+-drop-here : scc-filter-complete
+              (scc-filter/drop Neq _ : scc-filter (scc-labels/cons S B _) R Members)
+              ts-member/here (A : scc-label G V X R) P
+              <- scc-label-complete B A (scc-mutual/by (scc-reaches/by graph-path/zero)
+                                                     (scc-reaches/by graph-path/zero)) Eq
+              <- scc-neq-conflict Neq Eq F
+              <- scc-member-absurd F X Members P.
+
+-drop-skip : scc-filter-complete (scc-filter/drop _ D) (ts-member/skip M) A P
+              <- scc-filter-complete D M A P.
+
+%worlds () (scc-filter-complete _ _ _ _).
+%total D (scc-filter-complete D _ _ _).
+
+
+scc-block : scc-labels G V V -> nat -> ts-vertices -> type.
+
+scc-block/by : scc-filter D R Raw -> ts-arrangement Raw Members
+                -> ts-ordered graph-edges/nil Members -> scc-block D R Members.
+
+
+%% Filtering and removing duplicate occurrences computes a component's vertex set.
+scc-block-build : {D : scc-labels G V V} {R : nat} {Members : ts-vertices}
+                   scc-block D R Members -> type.
+%mode scc-block-build +Labels +R -Members -B.
+
+- : scc-block-build D R Members (scc-block/by Filter Arrangement Unique)
+     <- scc-filter-build D R Raw Filter
+     <- ts-sort-vertices graph-edges/nil Raw ts-no-return/nil Members Unique Arrangement.
+
+%worlds () (scc-block-build _ _ _ _).
+%total {} (scc-block-build _ _ _ _).
+
+
+%% Each member of an explicit block has the block's component label.
+scc-block-sound : scc-block (D : scc-labels G V V) R Members
+                   -> ts-member X Members -> ts-member X V -> scc-label G V X R -> type.
+%mode scc-block-sound +B +In -X -Label.
+
+- : scc-block-sound (scc-block/by D Arrangement _) M P A
+     <- ts-arrangement-sound Arrangement M Raw
+     <- scc-filter-sound D Raw P A.
+
+%worlds () (scc-block-sound _ _ _ _).
+%total {} (scc-block-sound _ _ _ _).
+
+
+%% Each enumerated vertex with the block's label belongs to that block.
+scc-block-complete : scc-block (D : scc-labels G V V) R Members
+                      -> ts-member X V -> scc-label G V X R -> ts-member X Members -> type.
+%mode scc-block-complete +B +In +Label -X.
+
+- : scc-block-complete (scc-block/by D Arrangement _) P A M
+     <- scc-filter-complete D P A Raw
+     <- ts-arrangement-covers Arrangement Raw M.
+
+%worlds () (scc-block-complete _ _ _ _).
+%total {} (scc-block-complete _ _ _ _).
+
+
+scc-blocks : scc-labels G V V -> ts-vertices -> type.
+
+scc-blocks/nil : scc-blocks D ts-vertices/nil.
+
+scc-blocks/cons : {Members : ts-vertices} scc-block D R Members -> scc-blocks D Rs
+                   -> scc-blocks D (ts-vertices/cons R Rs).
+
+
+%% For each supplied component label, compute an explicit duplicate-free block.
+scc-blocks-build : {D : scc-labels G V V} {Rs : ts-vertices} scc-blocks D Rs -> type.
+%mode scc-blocks-build +Labels +Rs -Blocks.
+
+-nil : scc-blocks-build D ts-vertices/nil scc-blocks/nil.
+
+-cons : scc-blocks-build D (ts-vertices/cons R Rs) (scc-blocks/cons Members Block Tail)
+         <- scc-block-build D R Members Block
+         <- scc-blocks-build D Rs Tail.
+
+%worlds () (scc-blocks-build _ _ _).
+%total Rs (scc-blocks-build _ Rs _).
+
+
+%% An occurrence of a label in the supplied list retrieves its explicit block.
+scc-blocks-get : scc-blocks (D : scc-labels G V V) Rs -> ts-member R Rs
+                  -> {Members : ts-vertices} scc-block D R Members -> type.
+%mode scc-blocks-get +Blocks +In -Members -Block.
+
+-here : scc-blocks-get (scc-blocks/cons Members B _) ts-member/here Members B.
+
+-skip : scc-blocks-get (scc-blocks/cons _ _ Tail) (ts-member/skip P) Members B
+         <- scc-blocks-get Tail P Members B.
+
+%worlds () (scc-blocks-get _ _ _ _).
+%total In (scc-blocks-get _ In _ _).
+
+
+%% Compute the SCC partition, condensation, and explicit vertex blocks in topological order.
+scc-component-blocks : {G : graph-edges} {Extra : ts-vertices} {V : ts-vertices}
+                        ts-enumeration G Extra V -> {Labels : scc-labels G V V}
+                        {H : graph-edges} scc-condensation G V G H
+                        -> {Rs : ts-vertices} scc-representatives Labels Rs
+                        -> {O : ts-vertices} scc-order H Rs O -> scc-blocks Labels O -> type.
+%mode scc-component-blocks +G +Extra -V -Enum -Labels -H -D -Rs -Reps -O -Order -Blocks.
+
+- : scc-component-blocks G Extra V Enum Labels H D Rs Reps O Order Blocks
+     <- scc-components G Extra V Enum Labels H D Rs Reps O Order
+     <- scc-blocks-build Labels O Blocks.
+
+%worlds () (scc-component-blocks _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (scc-component-blocks _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Every enumerated vertex occurs in the block carrying its canonical label.
+scc-block-partition-cover : scc-representatives (D : scc-labels G V V) Rs
+                             -> scc-order H Rs O -> scc-blocks D O -> ts-member X V
+                             -> {R : nat} ts-member R O -> {Members : ts-vertices}
+                             scc-block D R Members -> ts-member X Members -> type.
+%mode scc-block-partition-cover +Reps +Order +Blocks +X -R -Label -Members -Block -In.
+
+- : scc-block-partition-cover Reps (scc-order/by _ Arrangement _) Blocks X R Label Members B In
+     <- scc-representatives-get Reps X R Canonical P
+     <- ts-arrangement-covers Arrangement P Label
+     <- scc-blocks-get Blocks Label Members B
+     <- scc-block-complete B X Canonical In.
+
+%worlds () (scc-block-partition-cover _ _ _ _ _ _ _ _ _).
+%total {} (scc-block-partition-cover _ _ _ _ _ _ _ _ _).
+
+
+%% Every emitted block contains an original vertex with its label.
+scc-block-partition-nonempty : scc-representatives (D : scc-labels G V V) Rs
+                                -> scc-order H Rs O -> scc-blocks D O -> ts-member R O
+                                -> {Members : ts-vertices} scc-block D R Members
+                                -> {X : nat} ts-member X Members -> type.
+%mode scc-block-partition-nonempty +Reps +Order +Blocks +R -Members -Block -X -In.
+
+- : scc-block-partition-nonempty Reps (scc-order/by _ Arrangement _) Blocks R Members B X In
+     <- ts-arrangement-sound Arrangement R P
+     <- scc-representatives-origin Reps P X Original Canonical
+     <- scc-blocks-get Blocks R Members B
+     <- scc-block-complete B Original Canonical In.
+
+%worlds () (scc-block-partition-nonempty _ _ _ _ _ _ _ _).
+%total {} (scc-block-partition-nonempty _ _ _ _ _ _ _ _).
+
+
+%% A vertex appearing in two blocks forces their canonical labels to agree.
+scc-block-partition-disjoint : scc-block D R A -> scc-block D S B
+                                -> ts-member X A -> ts-member X B -> nat-eq R S -> type.
+%mode scc-block-partition-disjoint +First +Second +InFirst +InSecond -Eq.
+
+- : scc-block-partition-disjoint A B P Q E
+     <- scc-block-sound A P _ LabelA
+     <- scc-block-sound B Q _ LabelB
+     <- scc-label-complete LabelA LabelB (scc-mutual/by (scc-reaches/by graph-path/zero)
+                                                       (scc-reaches/by graph-path/zero)) E.
+
+%worlds () (scc-block-partition-disjoint _ _ _ _ _).
+%total {} (scc-block-partition-disjoint _ _ _ _ _).
