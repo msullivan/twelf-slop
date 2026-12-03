@@ -162,3 +162,34 @@ the length is odd. Queries check that `1/4` and `3/4` occur at
 indices 1 and 5 in `F4`, and that `1/2` has indices 1 and 3 in
 `F2` and `F4`, respectively. Load the two symmetry modules in the
 order linked above, after `farey-successor.elf` and `farey-length.elf`.
+
+## Counting inside a Stern–Brocot interval
+
+For an ascending pair `u/v < p/q` of determinant one, with both
+denominators at most `B`, the number of reduced fractions strictly
+inside the bounded interval is exactly the number of positive coprime
+pairs `(a,b)` satisfying `a*q + b*v <= B`. The corresponding fraction
+is `(a*p + b*u)/(a*q + b*v)`.
+
+[math/farey-interval-ranks.elf](../math/farey-interval-ranks.elf) gives
+finite ranks for just the interior vertices of a certified frontier.
+It proves that the full frontier size is the interior count plus two.
+[math/farey-interval-coefficients.elf](../math/farey-interval-coefficients.elf)
+verifies that the two cross differences recover the coordinate pair,
+and that coprimality of the coordinates is equivalent to coprimality
+of the resulting numerator and denominator.
+
+[math/farey-interval-count.elf](../math/farey-interval-count.elf) constructs
+the bounded frontier and certifies its exact count.
+`nat-sb-coefficient-decode` turns each interior rank into a weighted
+coprime pair. `nat-sb-coefficient-encode` finds the exact rank of
+each such pair, using the bounded Stern–Brocot search on the
+corresponding fraction. The checked functionality and injectivity
+lemmas make the correspondence a bijection.
+
+At bound eight the interval `(1/3, 1/2)` has three interior terms.
+The queries recover `(1,2)`, `(1,1)`, and `(2,1)` in frontier
+order, corresponding to `3/8`, `2/5`, and `3/7`. At bound four the
+same open interval is empty. Load the three interval modules in the
+order linked above, after `farey-length-fibers.elf`, `farey-length.elf`,
+and `farey-symmetry-index.elf`.
