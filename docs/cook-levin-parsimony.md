@@ -214,3 +214,10 @@ same checked exact-one evaluator, including complements and anchors.
 The proven pairing gives a bijection on census indices, so the two
 numeric counts agree. The packed theorem ties the monotone census to
 the serialized target formula.
+
+`computability/sat-exact-one-monotone-packed-compose.elf` applies the
+monotone compiler to the exact signed word retained by the previous
+stage. Its result proves positivity, distinctness, the independent
+model count, and the exact monotone arity and clause count. The packed
+census constructors explicitly tie their target census to the same
+formula that the encoder serialized.
