@@ -45,8 +45,20 @@ on the first cell, reads the marked symbol, and exits immediately
 after the separator. The selected exit identifies the symbol.
 `mg-segment-run` constructs the halting execution and identifies
 both the untouched remainder and the cells passed by the head.
-The checked query reads a marked one after a plain blank.
+`mg-segment-reflect` identifies the exact endpoint of every
+terminating run on that encoded segment. The checked query reads
+a marked one after a plain blank.
 
-Load `partial-recursive.elf` and `generic-alphabet-tm.elf` before
-`multitape-marked-native-scan.elf`. The complete word simulator
-still needs finite-table dispatch and native segment edits.
+[An insertion macro](../computability/multitape-marked-native-insert.elf)
+opens a cell anywhere before an encoded suffix. It carries each
+overwritten symbol to the right, writes the last symbol against the
+exterior blank, then rewinds to a temporary anchor. It restores
+the anchor and exits at the inserted cell with the suffix intact.
+`mg-insert-run` checks halting and `mg-insert-reflect` identifies the
+exact endpoint. The query inserts a marked blank before a separator.
+
+Load `partial-recursive.elf`, `generic-alphabet-tm.elf`, and
+`generic-alphabet-tm-determinism.elf` before
+`multitape-marked-native-scan.elf`, and load the insertion macro
+after the reader. The complete word simulator still needs
+finite-table dispatch and composition of native segment edits.
