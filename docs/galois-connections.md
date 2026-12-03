@@ -19,3 +19,10 @@ property. The example query checks that five truncates to four.
 Generate `build/galois.elf` with `make build/galois.elf`. Load
 `math/galois-nat.elf` after `math/nat.elf`, and load the generated
 signature once the order lemmas in `math/graph-finite.elf` are available.
+
+The left adjoint's image is kernel-fixed up to order, and the right
+adjoint's image is closure-fixed up to order. Each adjoint reflects
+order on the corresponding fixed points. Any choice of round trip
+on a fixed point returns an order-equivalent element. Together these
+theorems describe the order correspondence between the closed lower
+and kernel-fixed upper elements.
