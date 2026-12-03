@@ -177,3 +177,12 @@ The selected store needs a packed word first and an empty last
 bank. The other banks may contain any stacks. Load
 [the store projection](../computability/cook-levin-readout-projection.elf)
 after the runtime lift and native SAT word signature.
+
+`cl-stack-phase` compiles an arbitrary-arity structured stack
+program to a native table with a fixed entry. Given an encoded
+initial store and a structured execution, `cl-stack-phase-run`
+produces the native halt, final store encoding, and explicit stop
+row. The moving count is exactly the structured weight plus one
+for the root jump. Load
+[the structured phase interface](../computability/cook-levin-structured-phase.elf)
+after `register-structured-cost.elf` and the runtime lift.
