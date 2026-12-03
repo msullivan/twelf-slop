@@ -25,3 +25,18 @@ language. The example queries accept `0101` and reject `010` for
 `(01)*`.
 
 Load `regex.elf`, followed by `regex-correct.elf`.
+
+## Deterministic finite automata
+
+[The automaton signature](../computability/automata.elf) encodes a DFA
+as an arity-indexed table of rows. Every row gives an acceptance bit
+and one target for each symbol. The table length indexes all targets
+and the starting state. A machine therefore always has a starting
+state and can read either symbol from any state.
+
+Twelf checks that lookup, symbol transitions, word paths, and acceptance
+are total and that each has a unique result. Example queries check a
+two-state machine that accepts precisely when the number of ones is even
+on two sample words.
+
+Load `automata.elf` after `math/nat.elf` and `regex.elf`.
