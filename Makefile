@@ -14,7 +14,7 @@ GELF_SIGNATURES += build/sylow-containment.elf build/sylow-p-fixed.elf build/syl
 
 GELF_SIGNATURES += build/group-runtime-quotient.elf build/group-central-order-p.elf build/group-exact-order.elf build/group-power-subgroup.elf build/group-prime-square.elf build/group-central-quotient.elf build/group-central-cyclic.elf build/group-prime-cyclic.elf build/bst-maps.elf build/sylow-normalizer.elf build/sylow-subgroup-product.elf build/sylow-normalizer-product.elf build/sylow-count.elf build/sylow-congruence.elf build/bst-delete.elf build/bst-rotation.elf build/bst-avl.elf build/bst-avl-delete.elf
 
-GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf build/list-fusion.elf
+GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf build/list-fusion.elf build/vector-slices.elf
 
 .PHONY: all check test-gelf smlnj
 all: build/gelf
@@ -97,6 +97,8 @@ build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf temp
 build/tree-folds.elf: templates/tree-fold.gelf templates/tree-fold-mirror.gelf templates/tree-fold-fusion.gelf
 
 build/collections.elf: templates/vec.gelf templates/tree.gelf
+
+build/vector-slices.elf: templates/vec-slice.gelf
 
 build/algebra.elf: \
     templates/monoid.gelf templates/group.gelf templates/ring.gelf \

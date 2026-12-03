@@ -47,6 +47,7 @@ with additional internal type checks enabled.
 - [Indexed vector operations and laws](docs/vectors.md)
 - [Generic vector map and zip](docs/vector-combination.md)
 - [Generic list membership, permutations, folds, scans, and filtering](docs/list-laws.md)
+- [Stable filter fusion, map commutation, and fold simulation](docs/list-fusion.md)
 - [Generic structural list operations and laws](docs/list-structural.md)
 - [Generic zip and unzip](docs/list-zip.md)
 - [Generic algebra and lattices](docs/algebra.md)
