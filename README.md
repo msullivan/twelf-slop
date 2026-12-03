@@ -77,6 +77,7 @@ with additional internal type checks enabled.
 - [Cyclicity of prime-order groups and abelianness at prime-square order](docs/prime-order-groups.md)
 - [The conjugation class equation and the center of a finite p-group](docs/finite-p-group-center.md)
 - [Central normal subgroups of prime order](docs/central-subgroup-order-p.md)
+- [Runtime quotients of finite groups](docs/runtime-group-quotients.md)
 - [Prime-period finite orbits and fixed-point counts](docs/cyclic-orbits.md)
 - [Prime-modular binomial counts for Sylow existence](docs/sylow-binomial.md)
 - [Constructive Sylow subgroup existence](docs/sylow.md)
@@ -89,6 +90,7 @@ with additional internal type checks enabled.
 - [Binomial coefficients and fixed-weight subsets](docs/binomial.md)
 - [Vandermonde’s identity](docs/vandermonde.md)
 - [Verified stable sorting](docs/sorting.md)
+- [The comparison-sorting lower bound](docs/comparison-sorting.md)
 - [Stable merge sort and comparison bound](docs/merge-sort.md)
 - [Adaptive stable merge sort by natural runs](docs/natural-merge-sort.md)
 - [Natural merge sort with both run directions](docs/natural-descending-sort.md)
@@ -216,6 +218,7 @@ with additional internal type checks enabled.
 - [Constructive Σ₂ completeness of witnessed unary gaps](docs/pr-gap-sigma2.md)
 - [Creative halting and recursive inseparability](docs/pr-creative.md)
 - [Primitive-recursive Schröder–Bernstein for growing injections](docs/pr-cb.md)
+- [Numeric compilation of primitive-recursive prefix weakening](docs/pr-code-weakening.md)
 - [Deciding validity of numeric program codes](docs/pr-code-validation.md)
 
 ## Formalization backlog

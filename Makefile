@@ -190,7 +190,8 @@ build/group-central-order-p.elf: templates/group-central-order-p.gelf
 
 build/group-runtime-quotient.elf: templates/group-runtime-quotient-congruence.gelf \
     templates/finite-runtime-variable-transversal.gelf templates/group-runtime-quotient.gelf \
-    templates/group-runtime-quotient-laws.gelf
+    templates/group-runtime-quotient-laws.gelf templates/group-runtime-quotient-bounded.gelf \
+    templates/group-runtime-quotient-center.gelf
 
 build/sylow-fixed-coset.elf: templates/sylow-fixed-coset.gelf templates/sylow-coset-space.gelf templates/sylow-conjugacy.gelf
 
