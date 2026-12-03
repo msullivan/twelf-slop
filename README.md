@@ -71,6 +71,7 @@ with additional internal type checks enabled.
 - [Constructive finite-color Ramsey theorem for triples](docs/triple-ramsey.md)
 - [Multinomial counting by exact word ranking](docs/multinomial.md)
 - [Stirling numbers by exact set-partition ranking](docs/stirling.md)
+- [Catalan reflection and full binary-tree ranks](docs/catalan.md)
 - [Finite-group Lagrange and orbit–stabilizer theorems](docs/finite-lagrange.md)
 - [Constructive Cauchy theorem for finite groups](docs/group-cauchy.md)
 - [The conjugation class equation and the center of a finite p-group](docs/finite-p-group-center.md)
@@ -229,7 +230,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Linear logic | MALL proof search modulo exchange with an eager-tree bound on sequent visits and candidate enumeration, plus associative Lambek L* cut elimination and certified ordered proof search with an explicit workload bound | Verify additional ordered calculi |
 | SAT | Proof-producing DPLL, shared resolution with numeric and bit-string checking and pack–check round trips, 2-SAT via strongly connected components, least-model Horn, greatest-model dual-Horn, and signed XOR-SAT via Gaussian elimination | Verify a native machine for checking packed resolution proofs |
 | Graph optimization | Maximum flow, minimum cuts, bipartite matching and Hall, König, Dilworth and Mirsky dualities, Sperner and LYM, Erdős–Szekeres with ties, topological sorting, and all-pairs longest paths in DAGs | Verify further finite graph algorithms |
-| Finite counting | Fixed-weight and multinomial word ranking, binomial expansion, Vandermonde’s identity, canonical Stirling and Bell ranking, and the traditional Stirling recurrence | Verify additional incidence and enumeration identities |
+| Finite counting | Fixed-weight and multinomial word ranking, binomial expansion, Vandermonde’s identity, canonical Stirling and Bell ranking, the traditional Stirling recurrence, and exact Catalan path and tree ranks | Verify additional incidence and enumeration identities |
 | Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, quadratic extensions over prime fields, and isomorphisms between odd-prime nonsquare presentations, additive trace and multiplicative norm, and Frobenius as conjugation | Verify trace and norm for more general finite extensions |
 | Computability theory | Numeric universality and specialization, Kleene recursion and normal form, Rice undecidability, effective inseparability, and constructive hierarchy results for unary-domain and graph index sets | Extend constructive effective isomorphism results |
 | Complexity classes | Cook–Levin on one ternary tape for exact or polynomially bounded certificates, and for bounded binary nondeterministic acceptance, with ordinary packed SAT output and a checked polynomial native clock, plus native P⊆NP | Verify closure and alternative native verifier models |
