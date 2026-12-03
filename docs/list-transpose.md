@@ -29,3 +29,6 @@ the round trip between a zero-by-three matrix and three empty rows.
 
 [Rectangular matrix append](list-matrix-append.md) checks that transpose
 exchanges horizontal and vertical joins and tracks cell origins.
+
+[Indexed row and column deletion](list-matrix-delete.md) checks that
+transpose swaps the deleted axis while preserving the deletion index.
