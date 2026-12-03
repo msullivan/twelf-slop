@@ -57,3 +57,45 @@ Load these signatures after
 7. [`sat-resolution-dag-pack.elf`](../logic/sat-resolution-dag-pack.elf)
 8. [`sat-resolution-dag-count.elf`](../logic/sat-resolution-dag-count.elf)
 9. [`sat-resolution-dag-examples.elf`](../logic/sat-resolution-dag-examples.elf)
+
+## Proof-free numeric certificates
+
+The numeric checker takes a finite script of rule tags, natural-number
+references, and ordered clauses over the bounded variables of the input
+formula. An axiom carries its position in the original CNF. A structural
+node carries one backward premise reference and its claimed conclusion.
+A resolution node carries two backward premise references, two
+zero-based literal positions, and its claimed conclusion. The left
+occurrence must be positive and the right occurrence negative, with
+equal variables. The checker deletes those exact occurrences and
+compares the concatenated residuals to the claim. The caller designates
+the output by its backward reference at the end of the script.
+
+`sat-num-refutation-check` either certifies the script and empty output,
+or locates the first invalid node or output. Node rejections distinguish
+an invalid premise or axiom position, a missing structural literal, an
+invalid pivot position, incompatible pivot polarities or variables, and
+an incorrect ordered residual clause. Output rejections distinguish
+a missing position and a nonempty clause. The rejection witnesses are
+incompatible with certification of the same input.
+
+`sat-num-refutation-elaborate` reconstructs the proof-bearing shared DAG
+certificate. `sat-num-refutation-sound` proves that any accepted script
+refutes its input CNF. `sat-num-pack-check` reuses the proof packer on an
+ordinary factored resolution tree, strips the local proof terms, executes
+the numeric checker, and proves it accepts the result.
+
+After the shared DAG signatures, load these signatures from `logic/`
+in order:
+
+1. `sat-resolution-numeric-local.elf`
+2. `sat-resolution-numeric-pivot.elf`
+3. `sat-resolution-numeric-node.elf`
+4. `sat-resolution-numeric-check.elf`
+5. `sat-resolution-numeric-roundtrip.elf`
+6. `sat-resolution-numeric-examples.elf`
+
+The example signature checks the exact six-node numeric encoding of
+the shared proof above, several distinct rejection cases, and the
+ordered residues obtained by choosing different occurrences of a
+repeated literal.
