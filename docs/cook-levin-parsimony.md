@@ -137,3 +137,14 @@ of satisfying assignments for ordinary CNF, including 3-CNF, and
 its compiled signed exact-one formula.
 `logic/sat-exact-one-syntax.elf` checks that every emitted clause
 contains exactly three literals.
+
+`logic/sat-exact-one-size.elf` certifies the exact structural size.
+An empty source clause contributes three variables and two clauses.
+For a source clause of length \(w>0\), the OR stages contribute
+\(4(w-1)\) variables and \(3(w-1)\) clauses, and the pin adds three
+of each. The whole-formula certificate sums these budgets and counts
+the clauses on the actual output. Hence a source with width at most
+three adds at most eleven variables and nine clauses per input clause.
+`logic/sat-exact-one-packed.elf` serializes the checked compiler result
+using the ordinary packed syntax, with its header updated for the new
+variable arity. The emitted clauses use exact-one semantics.
