@@ -115,3 +115,12 @@ Writes at distinct keys commute extensionally on unique-key maps:
 the two write orders have the same lookup at every key. This includes
 two insertions, two removals, or an insertion and a removal. The
 checked natural-key, bit-value example inserts two keys in both orders.
+
+[Left-biased union](../templates/association-union.gelf) takes each
+key's left value if present and otherwise takes its right value. It
+preserves unique keys when the right map has unique keys. Union is
+associative on lookup results, with the empty map as identity on both
+sides. [Key restriction](../templates/association-restrict.gelf) filters
+bindings using a certified decidable predicate. An accepted key keeps
+its original lookup result, a rejected key is absent, and a unique-key
+input produces a unique-key output.
