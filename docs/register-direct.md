@@ -126,3 +126,19 @@ including arbitrary nesting, through `rrtm-framed-correct`. The proof
 recurs on the smaller compiled subprograms and on the remaining
 iterations of the source evaluation. Load the segment and until
 files in that order after the local file and before the framed compiler.
+
+## Reading runs of linked modules
+
+[register-to-tm-reflect-segment.elf](../computability/register-to-tm-reflect-segment.elf)
+splits a halting execution at the boundary of a leading table.
+It reconstructs the native execution of the leading table and a
+remaining execution in the linked table. It also removes the offset
+from an execution of a relocated final table. These operations are
+checked for arbitrary native tables and finite halting runs.
+The path-following lemma returns the remaining halting derivation
+after any specified path, using determinism to identify each move.
+Twelf verifies that following a single tick strictly decreases the
+size of the remaining derivation.
+
+Load this file after `register-to-tm-segment.elf` and
+`turing-determinism.elf`.
