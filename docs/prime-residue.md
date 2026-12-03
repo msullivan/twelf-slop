@@ -129,3 +129,29 @@ is a separate theorem.
 
 Load the half-power proof and then the square case after
 `math/fermat-little.elf`.
+
+## Wilson's theorem
+
+[Wilson's theorem](../math/wilson.elf) proves that `(P-1)!`
+is congruent to negative one for every prime `P`, and
+therefore that `P` divides `(P-1)!+1`. The converse reconstructs
+a primality witness from the divisibility assertion for any
+`P ≥ 2`. A proper trial divisor would divide both the factorial
+and its successor and hence would divide one.
+
+For the forward direction, [the range](../math/wilson-range.elf)
+enumerates each residue from two through `P-2` exactly once.
+[The interior lemmas](../math/wilson-interior.elf) show that inverses
+stay in that range and that none of these residues is its own
+inverse. [List deletion](../math/wilson-pairing.elf) and
+[closure preservation](../math/wilson-closure.elf) allow an inverse
+pair to be removed without losing the inverse of any remaining
+element. [The product proof](../math/wilson-product.elf) removes
+these pairs recursively to obtain product one. Including the two
+endpoint units leaves negative one. The prime two is handled
+directly. A query checks that five divides `4!+1`.
+
+After `math/prime-euler-sign.elf`, load `math/wilson-pairing.elf`,
+`math/wilson-closure.elf`, `math/wilson-interior.elf`,
+`math/wilson-product.elf`, `math/wilson-range.elf`, and
+`math/wilson.elf` in that order.
