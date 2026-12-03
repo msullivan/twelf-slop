@@ -1,0 +1,264 @@
+%% Finite one-hot Boolean control for ternary machines
+%% Twelf development contributors
+
+cl-zeros : sat-assignment K -> type.
+
+cl-zeros/nil : cl-zeros sat-assignment/nil.
+
+cl-zeros/cons : cl-zeros A -> cl-zeros (sat-assignment/cons sat-bit/false A).
+
+
+cl-control : nat -> sat-assignment K -> type.
+
+cl-control/zero : cl-zeros A -> cl-control nat/z (sat-assignment/cons sat-bit/true A).
+
+cl-control/succ : cl-control Q A -> cl-control (nat/s Q) (sat-assignment/cons sat-bit/false A).
+
+
+%% Given an arity, construct the all-zero bit vector of that width.
+cl-zeros-build : {K : nat} {A : sat-assignment K} cl-zeros A -> type.
+%mode cl-zeros-build +Width -Bits -Zeros.
+
+-nil : cl-zeros-build nat/z sat-assignment/nil cl-zeros/nil.
+
+-cons : cl-zeros-build (nat/s K) (sat-assignment/cons sat-bit/false A) (cl-zeros/cons Z)
+         <- cl-zeros-build K A Z.
+
+%worlds () (cl-zeros-build _ _ _).
+%total K (cl-zeros-build K _ _).
+
+
+%% A state below the control width has a one-hot encoding at that width.
+cl-control-build : {K : nat} {Q : nat} nat-lt Q K
+                     -> {A : sat-assignment K} cl-control Q A -> type.
+%mode cl-control-build +Width +State +Bound -Bits -Code.
+
+-zero : cl-control-build (nat/s K) nat/z nat-lt/z
+         (sat-assignment/cons sat-bit/true A) (cl-control/zero Z)
+         <- cl-zeros-build K A Z.
+
+-succ : cl-control-build (nat/s K) (nat/s Q) (nat-lt/s Bound)
+         (sat-assignment/cons sat-bit/false B) (cl-control/succ Code)
+         <- cl-control-build K Q Bound B Code.
+
+%worlds () (cl-control-build _ _ _ _ _).
+%total Q (cl-control-build _ Q _ _ _).
+
+
+%% Every one-hot control encoding certifies that its state fits the arity.
+cl-control-fits : cl-control Q (A : sat-assignment K) -> nat-lt Q K -> type.
+%mode cl-control-fits +Code -Bound.
+
+-zero : cl-control-fits (cl-control/zero _) nat-lt/z.
+
+-succ : cl-control-fits (cl-control/succ D) (nat-lt/s Bound)
+         <- cl-control-fits D Bound.
+
+%worlds () (cl-control-fits _ _).
+%total D (cl-control-fits D _).
+
+
+%% Two control encodings with the same bits represent the same state.
+cl-control-unique : cl-control Q A -> cl-control R A -> nat-eq Q R -> type.
+%mode cl-control-unique +First +Second -Equal.
+
+-zero : cl-control-unique (cl-control/zero _) (cl-control/zero _) nat-eq/refl.
+
+-succ : cl-control-unique (cl-control/succ D) (cl-control/succ E) Eq
+         <- cl-control-unique D E Tail
+         <- nat-eq-succ Tail Eq.
+
+%worlds () (cl-control-unique _ _ _).
+%total D (cl-control-unique D _ _).
+
+
+cl-action-fits : nat -> tm-action -> type.
+
+cl-action-fits/stop : cl-action-fits K tm-action/stop.
+
+cl-action-fits/move : nat-lt Q K -> cl-action-fits K (tm-action/move Q W Dir).
+
+
+cl-table-fits : nat -> tm-table -> type.
+
+cl-table-fits/nil : cl-table-fits K tm-table/nil.
+
+cl-table-fits/row : cl-action-fits K A -> cl-action-fits K B -> cl-action-fits K C
+                    -> cl-table-fits K T -> cl-table-fits K (tm-table/row A B C T).
+
+
+%% An action selected from a bounded table has a destination within
+%% its control width or is a stop.
+cl-lookup-fits : cl-table-fits K T -> tm-lookup T Q X Action -> cl-action-fits K Action -> type.
+%mode cl-lookup-fits +Table +Lookup -Bound.
+
+-nil : cl-lookup-fits cl-table-fits/nil tm-lookup/nil cl-action-fits/stop.
+
+-blank : cl-lookup-fits (cl-table-fits/row A B C F) tm-lookup/blank A.
+
+-zero : cl-lookup-fits (cl-table-fits/row A B C F) tm-lookup/zero B.
+
+-one : cl-lookup-fits (cl-table-fits/row A B C F) tm-lookup/one C.
+
+-succ : cl-lookup-fits (cl-table-fits/row A B C F) (tm-lookup/s D) Bound
+         <- cl-lookup-fits F D Bound.
+
+%worlds () (cl-lookup-fits _ _ _).
+%total D (cl-lookup-fits _ D _).
+
+
+%% From a moving action's boundedness, recover its destination bound.
+cl-expose-move-bound : cl-action-fits K (tm-action/move Q W Dir) -> nat-lt Q K -> type.
+%mode cl-expose-move-bound +Action -Destination.
+
+- : cl-expose-move-bound (cl-action-fits/move D) D.
+
+%worlds () (cl-expose-move-bound _ _).
+%total {} (cl-expose-move-bound _ _).
+
+
+%% A Boolean tape tick preserves the control bound of a bounded table
+%% from a state that already fits the control arity.
+cl-boolean-tick-fits : cl-table-fits K T -> nat-lt Q K
+                       -> cl-boolean-tick T Q A Q' B -> nat-lt Q' K -> type.
+%mode cl-boolean-tick-fits +Table +Before +Tick -After.
+
+-move : cl-boolean-tick-fits F Before (cl-boolean-tick/move Scan Seen Lookup Write Move) Out
+         <- cl-lookup-fits F Lookup Bound
+         <- cl-expose-move-bound Bound Out.
+
+-stop : cl-boolean-tick-fits F Before (cl-boolean-tick/stay Scan Seen Lookup) Before.
+
+%worlds () (cl-boolean-tick-fits _ _ _ _).
+%total {} (cl-boolean-tick-fits _ _ _ _).
+
+
+
+
+%% Every finite table admits such a control width.
+
+%% Compose two weak inequalities.
+cl-control-le-chain : nat-le A B -> nat-le B C -> nat-le A C -> type.
+%mode cl-control-le-chain +First +Second -Bound.
+
+-zero : cl-control-le-chain nat-le/z D nat-le/z.
+
+-succ : cl-control-le-chain (nat-le/s D) (nat-le/s E) (nat-le/s Out)
+         <- cl-control-le-chain D E Out.
+
+%worlds () (cl-control-le-chain _ _ _).
+%total D (cl-control-le-chain D _ _).
+
+
+%% Increasing the control width preserves a strict bound on a state.
+cl-control-lt-chain : nat-lt Q K -> nat-le K M -> nat-lt Q M -> type.
+%mode cl-control-lt-chain +First +Second -Bound.
+
+-zero : cl-control-lt-chain nat-lt/z (nat-le/s D) nat-lt/z.
+
+-succ : cl-control-lt-chain (nat-lt/s D) (nat-le/s E) (nat-lt/s Out)
+         <- cl-control-lt-chain D E Out.
+
+%worlds () (cl-control-lt-chain _ _ _).
+%total D (cl-control-lt-chain D _ _).
+
+
+%% Moving to a greater width preserves an individual instruction bound.
+cl-action-widen : nat-le K M -> cl-action-fits K A -> cl-action-fits M A -> type.
+%mode cl-action-widen +Order +Before -After.
+
+-stop : cl-action-widen LE cl-action-fits/stop cl-action-fits/stop.
+
+-move : cl-action-widen LE (cl-action-fits/move A) (cl-action-fits/move B)
+         <- cl-control-lt-chain A LE B.
+
+%worlds () (cl-action-widen _ _ _).
+%total {} (cl-action-widen _ _ _).
+
+
+%% Expand an existing width by Q + 1, retaining the old bound and fitting state Q.
+cl-room-for-state : {Q : nat} {K : nat} {M : nat} nat-add (nat/s Q) K M
+                      -> nat-le K M -> nat-lt Q M -> type.
+%mode cl-room-for-state +State +Width -NewWidth -Sum -Order -StateFits.
+
+-zero : cl-room-for-state nat/z K (nat/s K) (nat-add/s nat-add/z) LE nat-lt/z
+         <- cl-le-refl K Old
+         <- cl-le-upper Old LE.
+
+-succ : cl-room-for-state (nat/s Q) K (nat/s M) (nat-add/s Sum) LE (nat-lt/s Fit)
+         <- cl-room-for-state Q K M Sum Old Fit
+         <- cl-le-upper Old LE.
+
+%worlds () (cl-room-for-state _ _ _ _ _ _).
+%total Q (cl-room-for-state Q _ _ _ _ _).
+
+
+%% Increase a proposed width enough to fit an instruction's destination.
+cl-room-for-action : {A : tm-action} {K : nat} {M : nat}
+                       nat-le K M -> cl-action-fits M A -> type.
+%mode cl-room-for-action +Action +Width -NewWidth -Order -Fit.
+
+-stop : cl-room-for-action tm-action/stop K K LE cl-action-fits/stop
+         <- cl-le-refl K LE.
+
+-move : cl-room-for-action (tm-action/move Q W Dir) K M LE (cl-action-fits/move Fit)
+         <- cl-room-for-state Q K M Sum LE Fit.
+
+%worlds () (cl-room-for-action _ _ _ _ _).
+%total {} (cl-room-for-action _ _ _ _ _).
+
+
+%% Starting with any minimum width, produce a width large enough for
+%% every target state in the table.
+cl-room-for-table : {T : tm-table} {K : nat} {M : nat} nat-le K M
+                      -> cl-table-fits M T -> type.
+%mode cl-room-for-table +Table +Minimum -Width -Order -Fit.
+
+-nil : cl-room-for-table tm-table/nil K K Order cl-table-fits/nil
+        <- cl-le-refl K Order.
+
+-row : cl-room-for-table (tm-table/row A B C T) K M Order
+        (cl-table-fits/row AF BF CF Tail)
+        <- cl-room-for-action A K KA OA A1
+        <- cl-room-for-action B KA KB OB B1
+        <- cl-room-for-action C KB KC OC C1
+        <- cl-room-for-table T KC M OT Tail
+        <- cl-control-le-chain OA OB OAB
+        <- cl-control-le-chain OAB OC OABC
+        <- cl-control-le-chain OABC OT Order
+        <- cl-control-le-chain OC OT OCT
+        <- cl-control-le-chain OB OCT OBCT
+        <- cl-action-widen OBCT A1 AF
+        <- cl-action-widen OCT B1 BF
+        <- cl-action-widen OT C1 CF.
+
+%worlds () (cl-room-for-table _ _ _ _ _).
+%total T (cl-room-for-table T _ _ _ _).
+
+
+%% A state's immediate successor is a strict upper bound.
+cl-state-successor : {Q : nat} nat-lt Q (nat/s Q) -> type.
+%mode cl-state-successor +State -Bound.
+
+-zero : cl-state-successor nat/z nat-lt/z.
+
+-succ : cl-state-successor (nat/s Q) (nat-lt/s D)
+         <- cl-state-successor Q D.
+
+%worlds () (cl-state-successor _ _).
+%total Q (cl-state-successor Q _).
+
+
+%% From a table and an initial state, construct a shared width that
+%% fits both the initial state and every move destination.
+cl-control-width : {T : tm-table} {Q : nat} {K : nat}
+                     cl-table-fits K T -> nat-lt Q K -> type.
+%mode cl-control-width +Table +Initial -Width -TableFits -StateFits.
+
+- : cl-control-width T Q K Fits Bound
+     <- cl-room-for-table T (nat/s Q) K Order Fits
+     <- cl-state-successor Q Initial
+     <- cl-control-lt-chain Initial Order Bound.
+
+%worlds () (cl-control-width _ _ _ _ _).
+%total {} (cl-control-width _ _ _ _ _).

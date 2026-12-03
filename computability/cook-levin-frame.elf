@@ -1,0 +1,168 @@
+%% Complete Boolean rows for ternary machines
+%% Twelf development contributors
+
+%{ The layout places a fixed-width one-hot control vector before the
+   encoded tape. A Boolean step relates assignments of the same width. }%
+
+cl-frame : tab-shape K M J -> nat -> sat-assignment M -> sat-assignment J -> type.
+
+cl-frame/at : cl-control Q Control -> tab-join Shape Control Tape All -> cl-frame Shape Q Tape All.
+
+
+%% Given a control bound and tape bits, construct the packed row and its split witness.
+cl-frame-build :
+   {K : nat} {Shape : tab-shape K M J} {Q : nat} nat-lt Q K
+   -> {Tape : sat-assignment M} {All : sat-assignment J} cl-frame Shape Q Tape All -> type.
+%mode cl-frame-build +ControlWidth +Layout +State +Bound +Tape -Frame -Aligned.
+
+- : cl-frame-build K Shape Q Bound Tape All (cl-frame/at Code Join)
+     <- cl-control-build K Q Bound Control Code
+     <- tab-join-build Shape Control Tape All Join.
+
+%worlds () (cl-frame-build _ _ _ _ _ _ _).
+%total {} (cl-frame-build _ _ _ _ _ _ _).
+
+
+cl-join-eq : sat-assignment K -> sat-assignment M -> sat-assignment K -> sat-assignment M -> type.
+
+cl-join-eq/refl : cl-join-eq A B A B.
+
+
+%% Two equal splits remain equal after adding the same leading bit.
+cl-join-eq-cons :
+   {X : sat-bit} cl-join-eq A B C D
+   -> cl-join-eq (sat-assignment/cons X A) B (sat-assignment/cons X C) D -> type.
+%mode cl-join-eq-cons +Bit +Equality -Extended.
+
+- : cl-join-eq-cons X cl-join-eq/refl cl-join-eq/refl.
+
+%worlds () (cl-join-eq-cons _ _ _).
+%total {} (cl-join-eq-cons _ _ _).
+
+
+%% At a fixed shape, the same assignment cannot have two distinct splits.
+cl-frame-split-unique : tab-join Shape A B Out -> tab-join Shape C D Out
+                        -> cl-join-eq A B C D -> type.
+%mode cl-frame-split-unique +First +Second -Equal.
+
+-zero : cl-frame-split-unique tab-join/zero tab-join/zero cl-join-eq/refl.
+
+-succ : cl-frame-split-unique
+         (tab-join/succ D : tab-join (tab-shape/succ Shape) (sat-assignment/cons X A) B (sat-assignment/cons X Out))
+         (tab-join/succ E) Bound
+         <- cl-frame-split-unique D E Eq
+         <- cl-join-eq-cons X Eq Bound.
+
+%worlds () (cl-frame-split-unique _ _ _).
+%total D (cl-frame-split-unique D _ _).
+
+
+cl-frame-eq : nat -> sat-assignment M -> nat -> sat-assignment M -> type.
+
+cl-frame-eq/refl : cl-frame-eq Q A Q A.
+
+
+%% Equal control states and tape bits give equal frame contents.
+cl-frame-eq-intro : {A : sat-assignment M} nat-eq Q R -> cl-frame-eq Q A R A -> type.
+%mode cl-frame-eq-intro +Tape +Equal -Contents.
+
+- : cl-frame-eq-intro A nat-eq/refl cl-frame-eq/refl.
+
+%worlds () (cl-frame-eq-intro _ _ _).
+%total {} (cl-frame-eq-intro _ _ _).
+
+
+%% Equal component splits force two parsed frames to have the same state and tape.
+cl-frame-eq-split : cl-join-eq Q A R B -> cl-control I Q -> cl-control J R
+                     -> cl-frame-eq I A J B -> type.
+%mode cl-frame-eq-split +Split +First +Second -Equal.
+
+- : cl-frame-eq-split (cl-join-eq/refl : cl-join-eq Q A Q A) C D Eq
+     <- cl-control-unique C D StateEq
+     <- cl-frame-eq-intro A StateEq Eq.
+
+%worlds () (cl-frame-eq-split _ _ _ _).
+%total {} (cl-frame-eq-split _ _ _ _).
+
+
+%% A full Boolean row at a fixed layout determines its state and tape bits uniquely.
+cl-frame-unique : cl-frame Shape Q A Out -> cl-frame Shape R B Out -> cl-frame-eq Q A R B -> type.
+%mode cl-frame-unique +First +Second -Equal.
+
+- : cl-frame-unique (cl-frame/at C D) (cl-frame/at E F) Eq
+     <- cl-frame-split-unique D F Split
+     <- cl-frame-eq-split Split C E Eq.
+
+%worlds () (cl-frame-unique _ _ _).
+%total {} (cl-frame-unique _ _ _).
+
+
+
+
+%% Pairwise semantics on full Boolean configurations.
+
+cl-frame-tick : tm-table -> tab-shape K M J -> sat-assignment J -> sat-assignment J -> type.
+
+cl-frame-tick/intro :
+   {Q : nat} {A : sat-assignment M} {Q' : nat} {B : sat-assignment M}
+   cl-frame Shape Q A Old -> cl-boolean-tick T Q A Q' B
+   -> cl-frame Shape Q' B New -> cl-frame-tick T Shape Old New.
+
+
+%% Decode a control bound from a packed row representation.
+cl-frame-fits : cl-frame (S : tab-shape K M J) Q A Full -> nat-lt Q K -> type.
+%mode cl-frame-fits +Aligned -Bound.
+
+- : cl-frame-fits (cl-frame/at Code Join) Bound
+     <- cl-control-fits Code Bound.
+
+%worlds () (cl-frame-fits _ _).
+%total {} (cl-frame-fits _ _).
+
+
+%% A Boolean tape tick and an existing frame give a full Boolean tick
+%% and next frame when the instruction table fits the control width.
+cl-frame-tick-forward :
+   {K : nat} {Shape : tab-shape K M J} {Q : nat} {A : sat-assignment M}
+   {Q' : nat} {B : sat-assignment M} cl-table-fits K T
+   -> cl-frame Shape Q A Old -> cl-boolean-tick T Q A Q' B
+   -> {New : sat-assignment J} cl-frame Shape Q' B New -> cl-frame-tick T Shape Old New -> type.
+%mode cl-frame-tick-forward +Width +Layout +OldState +OldTape +NewState +NewTape
+                             +Table +OldFrame +Tick -NextFrame -Aligned -FramedTick.
+
+- : cl-frame-tick-forward K S Q A Q' B Fits Before Tick Out After
+     (cl-frame-tick/intro Q A Q' B Before Tick After)
+     <- cl-frame-fits Before Bound
+     <- cl-boolean-tick-fits Fits Bound Tick Next
+     <- cl-frame-build K S Q' Next B Out After.
+
+%worlds () (cl-frame-tick-forward _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-frame-tick-forward _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A Boolean tape tick is unchanged by replacing the source with equal frame contents.
+cl-frame-tick-align : cl-frame-eq Q A R B -> cl-boolean-tick T R B U C
+                       -> cl-boolean-tick T Q A U C -> type.
+%mode cl-frame-tick-align +Equal +Tick -Aligned.
+
+- : cl-frame-tick-align cl-frame-eq/refl D D.
+
+%worlds () (cl-frame-tick-align _ _ _).
+%total {} (cl-frame-tick-align _ _ _).
+
+
+%% A full Boolean tick from an existing frame yields the underlying
+%% Boolean tape transition and next frame.
+cl-frame-tick-back :
+   cl-frame Shape Q A Old -> cl-frame-tick T Shape Old New
+   -> {Q' : nat} {B : sat-assignment M} cl-boolean-tick T Q A Q' B
+   -> cl-frame Shape Q' B New -> type.
+%mode cl-frame-tick-back +OldFrame +FramedTick -NextState -NextTape -BooleanTick -NextFrame.
+
+- : cl-frame-tick-back Before (cl-frame-tick/intro R C Q' B Another Tick After)
+     Q' B Aligned After
+     <- cl-frame-unique Before Another Eq
+     <- cl-frame-tick-align Eq Tick Aligned.
+
+%worlds () (cl-frame-tick-back _ _ _ _ _ _).
+%total {} (cl-frame-tick-back _ _ _ _ _ _).

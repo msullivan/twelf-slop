@@ -159,3 +159,25 @@ It preserves and reflects guarded satisfaction. When the escape
 clause evaluates to false, every clause of the instruction body is
 forced. Load it after `logic/sat-resolution.elf`. It provides one of
 the building blocks for expressing the Boolean tick as a CNF.
+
+## Full Boolean machine traces
+
+The full row places a one-hot control vector before the Boolean tape
+bits. `cl-control-width` constructs a common width that fits both the
+initial state and every instruction destination. Control states and tape
+payloads are uniquely determined by any row with a valid split.
+
+`cl-boolean-start-build` constructs the initial Boolean row and its
+fixed layout from the native table, input configuration and time bound.
+The layout has one bit per control slot and three bits per tape cell.
+`cl-halt-to-boolean` converts a native halting derivation within the
+moving-tick bound into an accepting full Boolean trace.
+`cl-halt-from-boolean` reconstructs a native halting derivation with
+the same bound from any accepting full Boolean trace starting at that row.
+
+After the Boolean tape signatures and `logic/sat-tableau-rows.elf`, load
+[one-hot control](../computability/cook-levin-control.elf),
+[Boolean configuration packing](../computability/cook-levin-frame.elf),
+and [bounded Boolean traces](../computability/cook-levin-bit-trace.elf)
+in that order. The Boolean step and acceptance predicates are still
+relations on assignments. Uniformly compiling them to CNF remains open.
