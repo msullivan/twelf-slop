@@ -117,3 +117,8 @@ The final native polynomial bound includes this boot and handoff.
 transition compiler's first fourteen tapes from the initialized
 host. It supplies the four geometry stacks and a placement proof
 preserving the seven later tapes.
+
+`cp-packet-counter-placed` fills the three initial-template
+counters with `T`, `P`, and `T` from the retained unary source
+length. It initializes the formerly empty right-margin bank,
+preserves all other banks, and returns the exact structured cost.
