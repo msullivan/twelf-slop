@@ -112,9 +112,10 @@ closure of zero, successor, and projections. It also includes a
 verified unary addition program. Every partial-recursive program
 compiles to the [register language](pr-register.md) with agreement on
 termination and results. The [staged compiler](register-lowering.md)
-also preserves and reflects halting and results when it lowers to
-finite three-stack transition tables. The [direct tape development](register-direct.md)
-handles arbitrary indexed copies, straight-line composition, nested
-local frames, and unbounded `until` loops with a suffix-preserving
-unary tape representation. The detailed development notes give the
-scope of correctness in each model.
+preserves and reflects halting and results through finite three-stack
+transition tables and physical three-tape machines. It also checks
+a one-tape encoding and native stack-head inspection. The
+[direct tape development](register-direct.md) proves halting and result
+agreement for arbitrary indexed copies, straight-line composition,
+nested local frames, and unbounded `until` loops with a
+suffix-preserving unary tape representation.
