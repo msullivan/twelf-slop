@@ -309,3 +309,11 @@ for the fold. The total theorem `field-*-finite-subgroup-cyclic` therefore
 constructs a member, its exact positive order, and a power representation
 of each enumerated element from the finite subgroup data alone. The
 multiplicative group of F2 is checked by an executable query.
+
+`templates/field-subgroup-cardinality.gelf` proves that the generator's
+exact order equals the subgroup cardinality. No member can have order
+greater than the cardinality, since pigeonhole would identify two of its
+distinct powers below that order. The root bound gives the opposite
+inequality for a realized common exponent. The strengthened theorem
+`field-*-finite-subgroup-generator` returns the equality certificate
+alongside generation.

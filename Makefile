@@ -119,6 +119,7 @@ build/polynomials.elf build/polynomials-rational.elf: \
     templates/field-exponent-root-bound.gelf templates/field-exponent-generator.gelf \
     templates/field-power-laws.gelf templates/field-primitive-window.gelf templates/field-multiplicative-order.gelf \
     templates/field-order-coprime.gelf templates/field-order-divisor.gelf templates/field-least-exponent.gelf templates/field-finite-subgroup.gelf templates/field-subgroup-exponent.gelf templates/field-subgroup-pigeonhole.gelf \
+    templates/field-subgroup-cardinality.gelf \
     templates/gaussian.gelf templates/gaussian-symbolic.gelf templates/gaussian-solve.gelf
 
 test-gelf: build/gelf
