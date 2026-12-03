@@ -25,3 +25,33 @@ membership and track a witness through singleton concatenation.
 [Membership](../templates/list-membership.gelf) ·
 [Membership decision](../templates/list-membership-decision.gelf) ·
 [Permutations](../templates/list-permutation.gelf)
+
+`list-fold.gelf` constructs left and right folds using a supplied
+total accumulator step. The append laws compose folds of both inputs
+and recover the intermediate state from a fold of their concatenation.
+A bit-list accumulator that prepends each value reverses the input
+when folded from the left and reproduces it when folded from the right.
+
+`list-fold-permutation.gelf` adds a separate condition on the step.
+When two consecutive actions can commute while preserving the same
+initial and final state, a fold certificate in either direction can be
+transported through any list permutation. A parity accumulator checks
+this law while the order-sensitive accumulator illustrates the general
+fold interface.
+[Fold operations and append laws](../templates/list-fold.gelf) ·
+[Folds with commuting actions](../templates/list-fold-permutation.gelf)
+
+`list-filter.gelf` takes a total predicate decider with evidence for
+both outcomes. It returns accepted and rejected lists, and a member
+of either output has the corresponding predicate evidence and an
+occurrence in the source. Each source occurrence is found in one
+output. The template also gives an append law and proofs that the
+accepted list can be accepted again in full and the rejected list
+can be rejected again in full.
+
+`list-filter-permutation.gelf` proves both outputs are subsequences
+in source order, and that concatenating them gives a permutation
+of the original list. The bit example retains both copies of one,
+rejects the intervening zero, and checks occurrence preservation.
+[Stable filtering](../templates/list-filter.gelf) ·
+[Subsequences and occurrence preservation](../templates/list-filter-permutation.gelf)

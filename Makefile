@@ -25,7 +25,9 @@ $(GELF_SIGNATURES): build/%.elf: instances/%.elf.in build/gelf
 	build/gelf "$<" > "$$temporary" && mv "$$temporary" "$@"
 
 build/lists.elf: templates/list.gelf templates/list-map.gelf
-build/list-laws.elf: templates/list-membership.gelf templates/list-membership-decision.gelf templates/list-permutation.gelf
+build/list-laws.elf: templates/list-membership.gelf templates/list-membership-decision.gelf \
+    templates/list-permutation.gelf templates/list-fold.gelf templates/list-fold-permutation.gelf \
+    templates/list-filter.gelf templates/list-filter-permutation.gelf
 
 build/list-structural.elf: templates/list-structural.gelf templates/list-append-laws.gelf templates/list-reverse-laws.gelf templates/list-split-laws.gelf templates/list-lookup-laws.gelf
 
