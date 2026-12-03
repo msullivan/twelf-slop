@@ -112,7 +112,7 @@ with additional internal type checks enabled.
 - [STLC and System F safety](docs/languages.md)
 - [STLC call-by-value normalization](docs/stlc-normalization.md)
 - [Bidirectional elaboration into explicit System F](docs/system-f-elaboration.md)
-- [Decidable beta conversion for closed Fω constructor codes](docs/fomega-beta-decision.md)
+- [Decidable beta conversion for open and closed Fω constructors](docs/fomega-beta-decision.md)
 - [Full STLC reduction and accessibility certificates](docs/stlc-full-reduction.md)
 - [Decidable full STLC conversion](docs/stlc-conversion.md)
 - [STLC with mutable references](docs/stlc-ref.md)
@@ -211,4 +211,4 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, recognizer–enumerator equivalence, constructive Π₂ completeness of unary totality, and Σ₂ completeness of witnessed unary gaps | Check effective inseparability of diagonal output sets |
 | Complexity classes | Cook–Levin for polynomially bounded native verification with designated accepting exits. A fixed native transducer writes packed SAT in polynomial time | Recover ordinary packed output from the single-tape simulation |
 | Context-free languages | Certified CYK with a cubic candidate bound and normalization for arbitrary finite binary grammars, and exact intersection with binary DFAs | Extend the grammar pipeline to arbitrary finite terminal alphabets |
-| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with principal fixed-environment typings after fresh extension, plus strong normalization, confluence, and decidable conversion for full STLC and annotated elaboration for System F and Fω with explicit Fω conversion evidence, and a conversion decision for closed kinded Fω codes | Extend the conversion decision to open constructors |
+| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with principal fixed-environment typings after fresh extension, plus strong normalization, confluence, and decidable conversion for full STLC and annotated elaboration for System F and Fω with explicit Fω conversion evidence, and conversion decisions for well-kinded open and closed Fω constructors | Use the Fω conversion decision in elaboration |
