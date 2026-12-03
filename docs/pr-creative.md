@@ -243,3 +243,10 @@ fix the self-index parameter and enumerate all successful
 bounded scans at inputs below a chosen count. Every point
 recorded by the table carries an actual evaluation of the
 freeze body.
+
+[Exact finite support after self-recognition](../computability/pr-rice-shapiro-freeze-exact.elf)
+builds the freeze fixed point and extracts a finite list from any
+accepting run of the recognizer on that point's own code. The
+list contains only actual evaluations, and every evaluation of the
+fixed point occurs in the list. The fixed point's graph is always
+included in the original graph.
