@@ -83,3 +83,10 @@ bits, the guarded normalizer emits at most (16S+1)(2S+2) packed
 bits and every output clause has width at most three.
 [Unique assignment extension](../logic/sat-three-unique-formula.elf)
 [Packed normalization and quadratic size](../logic/sat-three-unique-packed.elf)
+
+The original and normalized assignments have independently
+computed exhaustive census ranks. Their index map is injective
+because restriction is unique and surjective because every
+model extends and every normalized model restricts. The checked
+finite cardinality argument equates the two numeric census counts.
+[Equal exhaustive model counts](../computability/sat-three-unique-census.elf)
