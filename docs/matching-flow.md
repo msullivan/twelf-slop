@@ -42,3 +42,22 @@ equivalent to a middle-layer selection. The sum of that selection's
 right loads equals its cardinality.
 [Row tally](../math/matching-flow-scatter.elf) ·
 [Source ledger](../math/matching-flow-ledger.elf)
+
+Load `matching-flow-tallies.elf`, `matching-flow-layout.elf`, and
+`matching-flow-reduction.elf` next. The total tally theorem computes
+the source and sink totals and separates the internal vertices
+into their left and right blocks. Uniqueness of general flow
+tallies makes those computed blocks agree with any supplied
+feasibility derivation.
+[Compiled tallies](../math/matching-flow-tallies.elf) ·
+[Canonical vertex blocks](../math/matching-flow-layout.elf)
+
+The closed-world total `bf-network-extract` takes a compiled
+network and a feasible integral flow. It returns a middle-layer
+selection whose size equals the flow value and whose right loads
+are binary. The closed-world total `bf-network-embed` constructs a
+feasible integral flow of the same value from a matching selection
+with binary loads. In one direction conservation equates both
+blocks. In the other direction the matching selection supplies
+that equality and the matching source and sink totals.
+[Flow conservation in both directions](../math/matching-flow-reduction.elf)
