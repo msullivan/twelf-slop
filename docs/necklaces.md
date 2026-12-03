@@ -69,6 +69,14 @@ natural codes of exactly the fixed colorings. The translation is
 injective and functional. `math/necklace-fixed-images.elf` uses it to
 enumerate a duplicate-free list of all fixed codes.
 
+`math/necklace-fixed-incidence.elf` builds the actual indicator row
+for every cyclic offset. On entries carry a self-rotation witness.
+Off entries carry a rotation witness and a distinct result code.
+The proof matches the row count to the size of the duplicate-free
+fixed image. `math/necklace-fixed-matrix.elf` combines these into the
+full rectangular matrix for all canonical offsets and point codes,
+with checked row weights and their sum.
+
 ## Three-position cycle index
 
 `instances/necklace-polya.elf.in` instantiates the finite-action
