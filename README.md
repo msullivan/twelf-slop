@@ -116,4 +116,4 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Computability theory | Effective finite-prefix specialization on Gödel codes and a Rice diagonal | A checked numeric universal evaluator and fixed-point theorem |
 | Complexity classes | Polynomial bound composition and a costed native parity reduction | Native composition overhead and a costed reduction to SAT |
 | Context-free languages | Certified parsing for finite indexed grammars in Chomsky normal form | Tabulate certified CYK chart cells and prove a bound on attempted rules and splits |
-| Language metatheory | STLC, System F, and System Fω type safety | Verify safety for a call-by-value language with references and an explicit well-typed store |
+| Language metatheory | STLC, System F, System Fω, and explicit-store reference safety | Verify a typed call-by-value CPS translation |
