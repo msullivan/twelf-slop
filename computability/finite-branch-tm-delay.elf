@@ -1,0 +1,162 @@
+%% Exact native no-change delays for uniform finite-menu slots
+%% Twelf development contributors
+
+fnb-delay-code : nat -> nat -> nat -> tm-table -> tm-table -> tm-table -> tm-table -> type.
+
+fnb-delay-code/nil : fnb-delay-code nat/z Start Start TL TR TL TR.
+
+fnb-delay-code/cons :
+    fnb-delay-code K (fnb-next-dispatch Start) End TL TR L R
+ -> fnb-delay-code (nat/s K) Start End TL TR
+      (fnb-dispatch-rows Start (fnb-next-dispatch Start) (fnb-next-dispatch Start) (fnb-next-dispatch Start) L)
+      (fnb-dispatch-rows Start (fnb-next-dispatch Start) (fnb-next-dispatch Start) (fnb-next-dispatch Start) R).
+
+
+%% Build K adjacent dispatch blocks with identical destinations
+%% for all scanned symbols, retaining their shared exit and both arms.
+fnb-delay-build :
+    {K:nat} {Start:nat} {TL:tm-table} {TR:tm-table}
+    {End:nat} {L:tm-table} {R:tm-table} fnb-delay-code K Start End TL TR L R -> type.
+%mode fnb-delay-build +Pairs +Start +ZeroSuffix +OneSuffix -Exit -ZeroBody -OneBody -Code.
+
+-nil : fnb-delay-build nat/z Start TL TR Start TL TR fnb-delay-code/nil.
+
+-cons : fnb-delay-build (nat/s K) Start TL TR End
+         (fnb-dispatch-rows Start (fnb-next-dispatch Start) (fnb-next-dispatch Start) (fnb-next-dispatch Start) L)
+         (fnb-dispatch-rows Start (fnb-next-dispatch Start) (fnb-next-dispatch Start) (fnb-next-dispatch Start) R)
+         (fnb-delay-code/cons Code)
+       <- fnb-delay-build K (fnb-next-dispatch Start) TL TR End L R Code.
+
+%worlds () (fnb-delay-build _ _ _ _ _ _ _ _).
+%total D (fnb-delay-build D _ _ _ _ _ _ _).
+
+
+%% If all three dispatcher destinations agree, every scan takes
+%% that destination with the appropriate local bounce address.
+fnb-delay-route :
+    {Start:nat} {X:tm-symbol} {End:nat} {Bounce:nat}
+    fnb-dispatch-target Start X End End End End Bounce -> type.
+%mode fnb-delay-route +Start +Scan +Exit -Bounce -Route.
+
+-blank : fnb-delay-route Start tm-symbol/blank End (nat/s Start) fnb-dispatch-target/blank.
+
+-zero : fnb-delay-route Start tm-symbol/zero End (nat/s (nat/s Start)) fnb-dispatch-target/zero.
+
+-one : fnb-delay-route Start tm-symbol/one End (nat/s (nat/s (nat/s Start))) fnb-dispatch-target/one.
+
+%worlds () (fnb-delay-route _ _ _ _ _).
+%total {} (fnb-delay-route _ _ _ _ _).
+
+
+%% Peel one four-row dispatcher block to the next physical block.
+fnb-delay-cursor-next :
+    tm-link-append P (fnb-dispatch-rows Start B Z O Tail) Start Full
+ -> tm-link-append P' Tail (fnb-next-dispatch Start) Full -> type.
+%mode fnb-delay-cursor-next +Cursor -Next.
+
+-at : fnb-delay-cursor-next Cursor Next
+     <- gat-cursor-peel Cursor _ First
+     <- gat-cursor-peel First _ Second
+     <- gat-cursor-peel Second _ Third
+     <- gat-cursor-peel Third _ Next.
+
+%worlds () (fnb-delay-cursor-next _ _).
+%total {} (fnb-delay-cursor-next _ _).
+
+
+%% A built delay visits the exact linked suffix cursors after
+%% four native rows per pair. Its row count is independent of tape.
+fnb-delay-placement :
+    fnb-delay-code K Start End TL TR L R
+ -> tm-link-append PL L Start Zero -> tm-link-append PR R Start One
+ -> tm-link-append QL TL End Zero -> tm-link-append QR TR End One -> type.
+%mode fnb-delay-placement +Code +Zero +One -ZeroAfter -OneAfter.
+
+-nil : fnb-delay-placement fnb-delay-code/nil Zero One Zero One.
+
+-cons : fnb-delay-placement (fnb-delay-code/cons Rest) Zero One EndZero EndOne
+       <- fnb-delay-cursor-next Zero NextZero
+       <- fnb-delay-cursor-next One NextOne
+       <- fnb-delay-placement Rest NextZero NextOne EndZero EndOne.
+
+%worlds () (fnb-delay-placement _ _ _ _ _).
+%total D (fnb-delay-placement D _ _ _ _).
+
+
+%% Execute the delay in exactly 2K moving native ticks. Its exit
+%% tape retains the scanned cell and differs only by exterior blanks.
+fnb-delay-forward :
+    fnb-delay-code K Start End TL TR L R
+ -> tm-link-append PL L Start Zero -> tm-link-append PR R Start One
+ -> {Left:tm-stack} {X:tm-symbol} {Right:tm-stack} {R':tm-stack} {Moves:nat}
+    nat-mul K red-two Moves
+ -> cn-tape-pad (tm-tape/at Left X Right) (tm-tape/at Left X R')
+ -> fnb-native-path (bn-machine/at Zero One)
+      (tm-sweep-at Start Left X Right) (tm-sweep-at End Left X R') Moves -> type.
+%mode fnb-delay-forward +Code +Zero +One +Left +Scan +Right -ExitRight -Moves -Clock -Padding -Path.
+
+-nil : fnb-delay-forward fnb-delay-code/nil Zero One Left X Right Right nat/z
+        nat-mul/z Pad fnb-native-path/done
+      <- pt-tape-padding-refl (tm-tape/at Left X Right) Pad.
+
+-cons : fnb-delay-forward
+         (fnb-delay-code/cons Rest:fnb-delay-code (nat/s K) Start End TL TR
+           (fnb-dispatch-rows Start (fnb-next-dispatch Start) (fnb-next-dispatch Start) (fnb-next-dispatch Start) L)
+           (fnb-dispatch-rows Start (fnb-next-dispatch Start) (fnb-next-dispatch Start) (fnb-next-dispatch Start) R))
+         Zero One Left X Right R' (nat/s (nat/s TailMoves))
+         (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Times) Pad Path
+       <- fnb-delay-route Start X (fnb-next-dispatch Start) _ Route
+       <- fnb-dispatch-forward Route Zero One Left Right Middle FirstPad First
+       <- fnb-delay-cursor-next Zero NextZero
+       <- fnb-delay-cursor-next One NextOne
+       <- fnb-delay-forward Rest NextZero NextOne Left X Middle R' TailMoves Times RestPad RestPath
+       <- pt-tape-padding-compose FirstPad RestPad Pad
+       <- fnb-native-path-prepend-skip First RestPath Path.
+
+%worlds () (fnb-delay-forward _ _ _ _ _ _ _ _ _ _ _).
+%total D (fnb-delay-forward D _ _ _ _ _ _ _ _ _ _).
+
+
+%% Transport a clock sum across equality of its total.
+fnb-delay-count-align :
+    nat-eq A B -> nat-add K Rest A -> nat-add K Rest B -> type.
+%mode fnb-delay-count-align +Equal +Sum -Aligned.
+
+-refl : fnb-delay-count-align nat-eq/refl Sum Sum.
+
+%worlds () (fnb-delay-count-align _ _ _).
+%total {} (fnb-delay-count-align _ _ _).
+
+
+%% Every halting run entering the delay factors through precisely
+%% 2K moving ticks to the padded exit, independent of branch choices.
+fnb-delay-reflect :
+    fnb-delay-code K Start End TL TR L R
+ -> tm-link-append PL L Start Zero -> tm-link-append PR R Start One
+ -> bn-halts (bn-machine/at Zero One) (tm-sweep-at Start Left X Right) Final Moves
+ -> {R':tm-stack} {Delay:nat} {Remaining:nat} nat-mul K red-two Delay
+ -> nat-add Delay Remaining Moves
+ -> cn-tape-pad (tm-tape/at Left X Right) (tm-tape/at Left X R')
+ -> bn-halts (bn-machine/at Zero One) (tm-sweep-at End Left X R') Final Remaining
+ -> type.
+%mode fnb-delay-reflect +Code +Zero +One +Run -ExitRight -Delay -Remaining -Product -Sum -Padding -Tail.
+
+-nil : fnb-delay-reflect fnb-delay-code/nil Zero One
+        (Run:bn-halts _ (tm-sweep-at Start Left X Right) Final Moves)
+        Right nat/z Moves nat-mul/z nat-add/z Pad Run
+      <- pt-tape-padding-refl (tm-tape/at Left X Right) Pad.
+
+-cons : fnb-delay-reflect (fnb-delay-code/cons Rest) Zero One
+         (Run:bn-halts _ (tm-sweep-at Start Left X Right) Final Moves)
+         R' (nat/s (nat/s Delay)) Remaining (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Times)
+         Sum Pad Tail
+       <- fnb-delay-route Start X (fnb-next-dispatch Start) _ Route
+       <- fnb-dispatch-reflect Route Zero One Run Middle _ FirstPad Interim FirstCount
+       <- fnb-delay-cursor-next Zero NextZero
+       <- fnb-delay-cursor-next One NextOne
+       <- fnb-delay-reflect Rest NextZero NextOne Interim R' Delay Remaining Times RestCount RestPad Tail
+       <- fnb-delay-count-align FirstCount (nat-add/s (nat-add/s RestCount)) Sum
+       <- pt-tape-padding-compose FirstPad RestPad Pad.
+
+%worlds () (fnb-delay-reflect _ _ _ _ _ _ _ _ _ _ _).
+%total D (fnb-delay-reflect D _ _ _ _ _ _ _ _ _ _).

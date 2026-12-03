@@ -109,3 +109,11 @@ The two directions therefore certify polynomial overhead and a
 sound reverse clock bound. Because selector costs vary by choice,
 they do not assert equality of the two languages at a rescaled cutoff.
 [finite-branch-tm-controller-clock.elf](../computability/finite-branch-tm-controller-clock.elf)
+
+The reusable delay compiler builds a chain of shared dispatch
+blocks with one common destination per block. For a delay of
+`K` pairs, the forward execution takes exactly `2K` moving
+ticks. Any native halt from the same entry factors through the
+same padded exit and has an exact `2K`-tick prefix, regardless
+of the binary choices made during the delay.
+[finite-branch-tm-delay.elf](../computability/finite-branch-tm-delay.elf)
