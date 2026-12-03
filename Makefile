@@ -65,7 +65,7 @@ build/list-matrix-slice.elf: templates/list-segment.gelf templates/list-segment-
 build/list-matrix-update.elf: templates/list-update.gelf templates/list-matrix-update.gelf templates/list-matrix-update-frame.gelf templates/list-matrix-update-transpose.gelf
 build/list-matrix-product.elf: templates/list-matrix-product.gelf templates/list-matrix-product-lookup.gelf templates/list-matrix-identity.gelf templates/list-matrix-identity-laws.gelf templates/list-matrix-product-unique.gelf templates/list-matrix-identity-unique.gelf
 build/list-matrix-dot-distribution.elf: templates/list-matrix-dot-distribution.gelf templates/list-matrix-dot-compose.gelf templates/list-matrix-assoc.gelf
-build/list-matrix-add.elf: templates/list-matrix-add.gelf templates/list-matrix-distribute.gelf templates/list-matrix-zero.gelf templates/list-matrix-absorption.gelf templates/list-matrix-add-unique.gelf
+build/list-matrix-add.elf: templates/list-matrix-add.gelf templates/list-matrix-distribute.gelf templates/list-matrix-zero.gelf templates/list-matrix-absorption.gelf templates/list-matrix-add-unique.gelf templates/list-matrix-add-laws.gelf
 build/list-matrix-product-transpose.elf: templates/list-matrix-product-transpose.gelf
 
 build/list-dedup.elf: templates/list-dedup.gelf

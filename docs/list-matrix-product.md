@@ -107,3 +107,21 @@ that column. The exact equality theorem compares the transposed
 result with any independently computed reversed product.
 A Boolean query checks the result for a two-by-two matrix
 multiplied by a two-by-three matrix.
+
+## Square matrix semiring
+
+For a fixed `N`, use matrices with a
+`list-matrix-rect-EL M N N` shape certificate. The builders for
+addition and multiplication return this same shape. The zero
+builder at `N, N` supplies the additive identity, and the
+identity builder at `N` supplies the multiplicative identity.
+
+`templates/list-matrix-add-laws.gelf` supplies the additive
+monoid laws. Its commutativity and identity theorems produce sum
+derivations with the original result, and its associativity
+theorem equates independently computed sums. The preceding
+templates supply multiplication associativity, identity,
+distributivity, and absorption. These laws also hold at size
+zero. The square semiring laws use the original scalar semiring
+assumptions, including associativity of scalar multiplication.
+Scalar commutativity for the transpose law is a separate input.
