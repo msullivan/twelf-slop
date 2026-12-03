@@ -95,3 +95,33 @@ Load these signatures after the previous eight.
 The remaining Cook–Levin work includes compiling native machine
 instructions to row predicates, bounding the compiler's machine
 runtime, and connecting the reduction to a definition of NP.
+
+## Native ternary traces in a finite window
+
+A window records the native state and scanned symbol. Each side is
+a fixed finite stack that extends the corresponding native stack with
+explicit blanks. Internal moves pop an explicit cell and push the cell
+just written. Window ticks preserve total width. At a native stop the
+configuration stays fixed, so traces can be padded to any later bound.
+
+- `cl-build-initial` constructs a window from any native configuration
+  by adding the requested number of blanks on each side.
+- `cl-path-forward` embeds an exact `N`-step native trace when the
+  initial window has at least `N` cells on both sides. `cl-path-back`
+  recovers a native trace from any in-window trace and initial alignment.
+- `cl-accept-forward` embeds a native halt within `N` moving ticks
+  as an accepting window path of exactly `N` steps.
+  `cl-accept-back` reflects an accepting path into a native halt and
+  proves that its moving tick count is at most `N`.
+
+If the initial native stacks contain `L` and `R` explicit cells,
+padding both by `N` gives a window of width `L + R + 2*N + 1`,
+including the scanned cell. This is the tape footprint of the finite
+simulation. A Boolean row encoding must additionally represent the
+state, symbols, and head location.
+
+Load [the window relations](../computability/cook-levin-window.elf)
+and [the trace theorems](../computability/cook-levin-trace.elf) in that
+order after `computability/turing.elf`. The remaining bridge is a
+uniform Boolean encoding of the window transition and acceptance
+predicates.
