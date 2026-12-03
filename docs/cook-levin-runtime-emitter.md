@@ -30,6 +30,7 @@ last register empty.
 | `cook-levin-emit-state-schedule.elf` | A static sequence of control-state packets executes in reverse order and writes exactly the standard transition formula in state order. |
 | `cook-levin-emit-runtime-rows.elf` | A fixed thirteen-bank loop executes the stride reduction and transition program for each runtime row. Its output satisfies the exact shifted row sequence. |
 | `cook-levin-emit-row-reduce.elf` | The fixed offset reduction copies the runtime stride, subtracts it, restores both scratch banks, and preserves every other bank. |
+| `cook-levin-emit-state-banks.elf` | The fixed control-case prelude initializes head count, old row cursor, and guard address from runtime row geometry and a static state ordinal. |
 
 The row loop takes code already compiled for a particular local CNF.
 The fixed-verifier reduction still needs a runtime driver that computes
