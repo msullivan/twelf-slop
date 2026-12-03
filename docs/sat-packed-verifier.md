@@ -32,6 +32,21 @@ certificate 1 and rejects certificate 0 in nine visits.
 literal decoders. They distinguish malformed input from valid
 decodings and are complete on the corresponding scan proofs.
 
-The count here is for the explicit streaming traversal. Compilation
-to a native Turing table and a bound for arbitrary malformed words
-are separate obligations.
+The total raw evaluator in `logic/sat-packed-verifier-total.elf`
+rejects malformed words, wrong certificate lengths, out-of-range
+variables, trailing input, and false assignments. Its clause and
+formula parsers use the body length as a depth bound.
+`sv-judge-complete` proves this bound cannot run out on an accepting
+traversal, and `sv-judge-sound` derives satisfiability from a true
+result. The checked examples include a missing arity delimiter and
+both shorter and longer certificates.
+
+`logic/sat-packed-verifier-runtime-input.elf`,
+`logic/sat-packed-verifier-runtime.elf`, and
+`logic/sat-packed-verifier-polynomial.elf` count the raw evaluator's
+cursor moves, tag dispatches, and body-length pass even on a rejecting
+execution. `sv-judge-runtime` bounds total work by the fixed cubic
+polynomial `sv-judge-poly` in the packed word length alone.
+`sv-packed-clocked-witness` gives a short accepting certificate for
+every model together with that bound. Native Turing table ticks have
+a separate cost model.

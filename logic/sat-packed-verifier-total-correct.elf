@@ -1,0 +1,191 @@
+%% A packed verifier cannot run out of depth fuel on a valid word
+%% Twelf development contributors
+
+%% The raw bit length has a unique value.
+sv-length-unique : tab-length W L -> tab-length W M -> nat-eq L M -> type.
+%mode sv-length-unique +First +Second -Equal.
+
+-nil : sv-length-unique tab-length/nil tab-length/nil nat-eq/refl.
+
+-zero : sv-length-unique (tab-length/zero A) (tab-length/zero B) Equal
+         <- sv-length-unique A B Eq
+         <- nat-eq-succ Eq Equal.
+
+-one : sv-length-unique (tab-length/one A) (tab-length/one B) Equal
+        <- sv-length-unique A B Eq
+        <- nat-eq-succ Eq Equal.
+
+%worlds () (sv-length-unique _ _ _).
+%total D (sv-length-unique D _ _).
+
+
+%% Transport an upper bound along equality of its ceiling.
+sv-ceiling-align : nat-eq A B -> nat-le M A -> nat-le M B -> type.
+%mode sv-ceiling-align +Equal +Before -After.
+
+-refl : sv-ceiling-align nat-eq/refl D D.
+
+%worlds () (sv-ceiling-align _ _ _).
+%total {} (sv-ceiling-align _ _ _).
+
+
+%% A literal consumes a prefix, leaving a suffix no longer than its input.
+sv-literal-tail :
+    sv-literal A W L Rest V T -> tab-length W N
+ -> {M:nat} tab-length Rest M -> nat-le M N -> type.
+%mode sv-literal-tail +Scan +InputLength -TailLength -Measure -Bound.
+
+-tail : sv-literal-tail (D:sv-literal A W L Rest V T) Len M TailLen Fits
+         <- sv-literal-sound D Bits Code _
+         <- sv-length-build Rest M TailLen
+         <- nat-add-witness Bits M _ Sum
+         <- tab-lit-length Code TailLen Sum OutLen
+         <- sv-length-unique OutLen Len Equal
+         <- nat-add-comm Sum Swap
+         <- graph-le-add Swap Smaller
+         <- sv-ceiling-align Equal Smaller Fits.
+
+%worlds () (sv-literal-tail _ _ _ _ _).
+%total {} (sv-literal-tail _ _ _ _ _).
+
+
+%% A clause consumes a prefix, leaving a suffix no longer than its input.
+sv-clause-tail :
+    sv-clause A W C Rest V T -> tab-length W N
+ -> {M:nat} tab-length Rest M -> nat-le M N -> type.
+%mode sv-clause-tail +Scan +InputLength -TailLength -Measure -Bound.
+
+-tail : sv-clause-tail (D:sv-clause A W C Rest V T) Len M TailLen Fits
+         <- sv-clause-sound D Bits Code _
+         <- sv-length-build Rest M TailLen
+         <- nat-add-witness Bits M _ Sum
+         <- tab-clause-length Code TailLen Sum OutLen
+         <- sv-length-unique OutLen Len Equal
+         <- nat-add-comm Sum Swap
+         <- graph-le-add Swap Smaller
+         <- sv-ceiling-align Equal Smaller Fits.
+
+%worlds () (sv-clause-tail _ _ _ _ _).
+%total {} (sv-clause-tail _ _ _ _ _).
+
+
+%% The finite-control disjunction builder can reproduce the given proof.
+sv-or-capture : {D:sat-or X Y V} sv-exact-or X Y V D -> type.
+%mode sv-or-capture +Disjunction -Construction.
+
+-false : sv-or-capture sat-or/false sv-exact-or/false.
+-true : sv-or-capture sat-or/true sv-exact-or/true.
+
+%worlds () (sv-or-capture _ _).
+%total {} (sv-or-capture _ _).
+
+
+%% The finite-control conjunction builder can reproduce the given proof.
+sv-and-capture : {D:sat-and X Y V} sv-exact-and X Y V D -> type.
+%mode sv-and-capture +Conjunction -Construction.
+
+-false : sv-and-capture sat-and/false sv-exact-and/false.
+-true : sv-and-capture sat-and/true sv-exact-and/true.
+
+%worlds () (sv-and-capture _ _).
+%total {} (sv-and-capture _ _).
+
+
+%% The arithmetic builder can reproduce the given time-sum proof.
+sv-add-capture : {D:nat-add X Y T} sv-exact-add X Y T D -> type.
+%mode sv-add-capture +Sum -Construction.
+
+-zero : sv-add-capture nat-add/z sv-exact-add/zero.
+
+-next : sv-add-capture (nat-add/s D) (sv-exact-add/next Proof)
+         <- sv-add-capture D Proof.
+
+%worlds () (sv-add-capture _ _).
+%total D (sv-add-capture D _).
+
+
+%% With fuel at least its input length, the total clause parser returns
+%% the given valid streaming run.
+sv-clause-run-complete :
+    {D:sv-clause A W C Rest V T} {Fuel:nat} tab-length W N -> nat-le N Fuel
+ -> sv-clause-run Fuel A W (sv-clause-result/ok D) -> type.
+%mode sv-clause-run-complete +Scan +Fuel +Length +Budget -Execution.
+
+-nil : sv-clause-run-complete sv-clause/nil (nat/s N) (tab-length/zero _) (nat-le/s _) sv-clause-run/nil.
+
+-cons : sv-clause-run-complete (sv-clause/cons Add Or More First) (nat/s N)
+         (tab-length/one Len) (nat-le/s Fits)
+         (sv-clause-run/cons (sv-clause-continue/ok (sv-clause-combine/ok Added Disjunct) Rest) Lit)
+        <- sv-literal-run-complete First Lit
+        <- sv-literal-tail First Len _ TailLen Smaller
+        <- graph-le-trans Smaller Fits TailFits
+        <- sv-clause-run-complete More N TailLen TailFits Rest
+        <- sv-or-capture Or Disjunct
+        <- sv-add-capture Add Added.
+
+%worlds () (sv-clause-run-complete _ _ _ _ _).
+%total D (sv-clause-run-complete D _ _ _ _).
+
+
+%% With fuel at least its input length, the total formula parser returns
+%% the given valid streaming run.
+sv-formula-run-complete :
+    {D:sv-formula A W F Rest V T} {Fuel:nat} tab-length W N -> nat-le N Fuel
+ -> sv-formula-run Fuel A W (sv-formula-result/ok D) -> type.
+%mode sv-formula-run-complete +Scan +Fuel +Length +Budget -Execution.
+
+-nil : sv-formula-run-complete sv-formula/nil (nat/s N) (tab-length/zero _) (nat-le/s _) sv-formula-run/nil.
+
+-cons : sv-formula-run-complete (sv-formula/cons Add And More First) (nat/s N)
+         (tab-length/one Len) (nat-le/s Fits)
+         (sv-formula-run/cons (sv-formula-continue/ok (sv-formula-combine/ok Added Conjunct) Rest) Clause)
+        <- sv-clause-run-complete First N Len Fits Clause
+        <- sv-clause-tail First Len _ TailLen Smaller
+        <- graph-le-trans Smaller Fits TailFits
+        <- sv-formula-run-complete More N TailLen TailFits Rest
+        <- sv-and-capture And Conjunct
+        <- sv-add-capture Add Added.
+
+%worlds () (sv-formula-run-complete _ _ _ _ _).
+%total D (sv-formula-run-complete D _ _ _ _).
+
+
+%% Choosing the actual body length as fuel preserves every accepting traversal.
+sv-judge-complete :
+    {D:sv-verification W G sat-bit/true T} sv-judge W G sat-bit/true (sv-decision/accept D) -> type.
+%mode sv-judge-complete +Scan -Execution.
+
+-run : sv-judge-complete (sv-verification/at Sum
+        (Eval:sv-formula A Body F tab-bits/nil sat-bit/true T) (Header:sv-header W G A Body H))
+        (sv-judge/run (sv-judge-header/ok (sv-judge-finish/true SumProof) Formula Len) Head)
+       <- sv-header-run-complete Header Head
+       <- sv-length-build Body N Len
+       <- tab-reflexive-le N Fits
+       <- sv-formula-run-complete Eval N Len Fits Formula
+       <- sv-add-capture Sum SumProof.
+
+%worlds () (sv-judge-complete _ _).
+%total {} (sv-judge-complete _ _).
+
+
+%% A packed model is accepted by the total evaluator on a linear-length certificate.
+sv-packed-judge-complete :
+    tab-packed-sat W -> {Guess:tab-bits} {D:sv-decision W Guess sat-bit/true}
+    sv-judge W Guess sat-bit/true D
+ -> {N:nat} tab-length W N -> {M:nat} tab-length Guess M -> nat-le M N -> type.
+%mode sv-packed-judge-complete +SAT -Guess -Accept -Execution -InputLen -InputSize
+                               -GuessLen -GuessSize -Bound.
+
+-accept : sv-packed-judge-complete Model Guess (sv-decision/accept Run) Exec N Input M Size Fits
+           <- sv-packed-np-witness Model Guess _ Run N Input M Size Fits _ _ _
+           <- sv-judge-complete Run Exec.
+
+%worlds () (sv-packed-judge-complete _ _ _ _ _ _ _ _ _).
+%total {} (sv-packed-judge-complete _ _ _ _ _ _ _ _ _).
+
+
+%query 1 1 sv-judge sv-test-one (tab-bits/one tab-bits/nil) sat-bit/true OK.
+%query 1 1 sv-judge sv-test-one (tab-bits/zero tab-bits/nil) sat-bit/false sv-decision/reject.
+%query 1 1 sv-judge sv-test-one tab-bits/nil sat-bit/false sv-decision/reject.
+%query 1 1 sv-judge sv-test-one (tab-bits/one (tab-bits/zero tab-bits/nil)) sat-bit/false sv-decision/reject.
+%query 1 1 sv-judge (tab-bits/one tab-bits/nil) (tab-bits/one tab-bits/nil) sat-bit/false sv-decision/reject.
