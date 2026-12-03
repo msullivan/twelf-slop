@@ -153,3 +153,11 @@ accepts a valid source code exactly when an emitted graph is
 contained in the source graph. The reverse direction returns the
 actual enumeration evaluation and finite graph witnesses. The
 enumerator may diverge at some or all ranks.
+
+[Raw finite graph cells](../computability/pr-finite-graph-raw.elf)
+use nested numeric pairs for points and the remaining graph.
+The checked object operation reads one cell, requires the exact
+listed result, and returns the remaining payload.
+[Counted traversal](../computability/pr-finite-graph-prefix.elf)
+iterates the cell operation by a supplied count. At the encoding's
+exact count its successful run witnesses every listed point.
