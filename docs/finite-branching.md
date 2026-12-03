@@ -19,3 +19,15 @@ by the fixed polynomial `D(P(n)+1)`. A bounded replay also carries
 the original moving-time bound and recovers the same accepting
 computation.
 [finite-branch-tm-certificate-bound.elf](../computability/finite-branch-tm-certificate-bound.elf)
+
+The table, configuration, and selector word determine a unique
+native step, consumed length, and remaining suffix.
+[finite-branch-tm-selector-unique.elf](../computability/finite-branch-tm-selector-unique.elf)
+
+Zipping the two arms of a binary machine gives a finite-menu
+machine with at most two options per scanned symbol. Missing rows
+in either arm contribute their usual stopping action. The two
+models agree on bounded literal acceptance with the same moving-time
+polynomial, and both directions preserve the exact endpoint and
+moving count.
+[finite-branch-tm-binary.elf](../computability/finite-branch-tm-binary.elf)
