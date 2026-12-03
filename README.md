@@ -114,8 +114,8 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | SAT | Proof-producing DPLL and complete factored resolution | Verify a compact resolution certificate checker with shared derivation nodes |
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, and constructive Hall’s theorem | Verify a capacity-independent bound for shortest-path augmentation |
 | Finite counting | Fixed-weight ranking, the binomial expansion, and Vandermonde’s identity | Verify multinomial counting by ranking words with prescribed letter counts |
-| Prime fields | Canonical residue fields for arbitrary primes, signed normalization, Frobenius, and Fermat’s little theorem | Verify signed reduction as a ring homomorphism and develop finite field extensions |
+| Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, and Fermat’s little theorem | Verify Euler’s criterion and develop finite field extensions |
 | Computability theory | Effective specialization, an object-level numeric universal evaluator, and Kleene’s recursion theorem | Derive numeric-code halting undecidability and Rice’s theorem from the interpreter |
 | Complexity classes | Polynomial bound composition and a costed native parity reduction | Native composition overhead and a costed reduction to SAT |
 | Context-free languages | Certified parsing and bottom-up CYK chart construction with a cubic bound on enumerated candidates | Certify a conversion to Chomsky normal form |
-| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, and typing preservation for call-by-value CPS | Prove that the CPS translation simulates evaluation |
+| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, and typing and finite evaluation simulation for call-by-value CPS | Verify finite-type unification and STLC weak normalization |
