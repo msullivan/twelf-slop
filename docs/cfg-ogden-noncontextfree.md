@@ -19,3 +19,4 @@ Load after `cfg-ogden-general.elf`.
 - `cfg-ogden-example-counterproof.elf` shows that preserving membership would make both updates harmless.
 - `cfg-ogden-example-sample.elf` builds a marked sample for any threshold.
 - `cfg-ogden-example-noncontextfree.elf` combines the results into the constructive disagreement theorem.
+- `cfg-ogden-example-check.elf` checks a concrete disagreement with a one-state CNF grammar for all nonempty binary words. The sample has one zero in the first block and three zeros in each later block. The pumped disagreement has four zeros in the final block.
