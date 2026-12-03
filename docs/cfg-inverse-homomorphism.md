@@ -20,3 +20,25 @@ Load after `regex-homomorphism.elf`, `cfg-star-joins.elf`, and `cfg-general-lang
 8. `computability/cfg-inverse-homomorphism-semantics-examples.elf` after `cfg-reverse-examples.elf`
 
 The closed tests use the erasing image `h(0) = ε` and the two-letter image `h(1) = 01`. They recover a source derivation of `01` from `010`, check an entirely erased word, and check the three-state inventory.
+
+## Generated quiet and single-output grammar
+
+`ib-base-build` generates an ordinary general CFG containing quiet and single-output items. A dense finite label encodes the item tag and its start and end cursor indices. For an idle quiet item, the two read productions consume a letter and continue at the corresponding image. An eligible quiet item receives an epsilon production precisely when its two pending words agree. A single-output item has one production per matching emission cursor, joining the quiet prefix and quiet suffix.
+
+`ib-quiet-complete` and `ib-quiet-sound` translate between silent transducer paths and actual derivations in this generated grammar. `ib-one-output-complete` and `ib-one-output-sound` give the corresponding two directions for single-output paths. The compiled base grammar does not yet include the source CFG's binary product rules or the inverse language's start rule.
+
+Load these sources after the transducer support above, `automata-product-index.elf`, `automata-canonical-strict.elf`, and `cfg-star-joins.elf`.
+
+1. `computability/cfg-full-row-append.elf`
+2. `computability/cfg-inverse-base-labels.elf`
+3. `computability/cfg-inverse-base-rows.elf`
+4. `computability/cfg-inverse-base-table.elf`
+5. `computability/cfg-inverse-base-seeds.elf`
+6. `computability/cfg-inverse-base-seed-table.elf`
+7. `computability/cfg-inverse-base.elf`
+8. `computability/cfg-inverse-base-quiet.elf`
+9. `computability/cfg-inverse-base-emission-members.elf`
+10. `computability/cfg-inverse-base-one-output.elf`
+11. `computability/cfg-inverse-base-examples.elf`
+
+The examples compile actual grammar tables for `h(0) = ε` and `h(1) = 01`. They round-trip a two-letter erased input and a single emission that leaves the second image symbol pending.
