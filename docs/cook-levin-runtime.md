@@ -250,3 +250,17 @@ protected trailing banks. `cl-ro-host-place-extended` connects the
 extended placement directly to the actual final emitter store.
 Load [the emitter-host projection](../computability/cook-levin-readout-host.elf)
 after the readout projection and initial/header host signatures.
+
+`cl-fixed-transducer-build` compiles the concrete 15-bank writer,
+seven protected lanes, the fixed initializer supplied by its table
+and entry, and the native reader into one fixed 22-tape controller.
+`cl-fixed-assembled-run` gives its actual run from native
+initialization and priced structured writer executions, retaining
+the packed word and fixed-width polynomial clock. `cl-fixed-result-build`
+turns that run into a fuel-bounded native halt. The forward and back
+theorems on this result give native SAT acceptance exactly when the
+original source reaches its accepting exit with a valid certificate.
+
+Load [the fixed transducer](../computability/cook-levin-fixed-transducer.elf)
+after the native correctness interface, 22-bank emitter lift,
+and emitter-host readout projection.
