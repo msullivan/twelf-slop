@@ -149,3 +149,10 @@ write derivation. Empty lookups and writes compare no keys. Both
 costs are bounded by the original map size, and a missing key makes
 each cost exactly that size. The model counts calls to the key
 comparator, independent of the comparator's internal running time.
+
+[Union comparison costs](../templates/association-union-cost.gelf)
+sum the comparisons of the actual writes in the union derivation.
+For input binding counts `m` and `n`, the result has at most `m + n`
+bindings and the cost is at most `m * (m + n)`. The checked example
+unites disjoint maps of sizes two and one, making three comparisons
+within the budget of six.
