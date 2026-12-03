@@ -53,7 +53,7 @@ with additional internal type checks enabled.
 - [Constructive LYM inequality](docs/lym.md)
 - [Finite-group Lagrange and orbit–stabilizer theorems](docs/finite-lagrange.md)
 - [Finite action counting and Burnside’s formula](docs/burnside.md)
-- [Cyclic rotations and the three-position necklace cycle index](docs/necklaces.md)
+- [Binary necklace counting for all positive lengths](docs/necklaces.md)
 - [Constructive max-flow and min-cut](docs/max-flow.md)
 - [Bottleneck flow augmentation](docs/edmonds-karp.md)
 - [Binomial coefficients and fixed-weight subsets](docs/binomial.md)
@@ -89,6 +89,7 @@ with additional internal type checks enabled.
 - [STLC and System F safety](docs/languages.md)
 - [STLC call-by-value normalization](docs/stlc-normalization.md)
 - [Full STLC reduction and accessibility certificates](docs/stlc-full-reduction.md)
+- [Decidable full STLC conversion](docs/stlc-conversion.md)
 - [STLC with mutable references](docs/stlc-ref.md)
 - [Typed call-by-value CPS translation](docs/stlc-cps.md)
 - [Finite-type substitutions and unification](docs/unification.md)
@@ -160,7 +161,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Finite sets and bags | Checked membership, multiplicity lookup, and insertion | Verify deletion, union and intersection with extensional membership or multiplicity laws |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
 | Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, and an exponential DFA state lower bound | Construct a DFA from a finite right-congruence presentation |
-| Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, and Burnside’s lemma for finite actions | Count binary necklaces through cyclic rotations |
+| Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, Burnside’s lemma for finite actions, and exact binary necklace counts | Extend cyclic coloring counts to arbitrary finite alphabets |
 | Linear logic | MALL proof search modulo exchange with an eager-tree bound on sequent visits and candidate enumeration, and cut elimination for associative Lambek L* | Extend ordered proof search to Lambek L* |
 | SAT | Proof-producing DPLL, shared resolution certificates, and 2-SAT via strongly connected components | Verify a numeric proof format with a checker that reconstructs local inference evidence |
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, the Edmonds–Karp solver count bound, matching via unit-capacity flow, König duality, Dilworth and Mirsky dualities, Sperner’s theorem, and the LYM inequality | Prove constructive Erdős–Szekeres for finite sequences |
@@ -169,4 +170,4 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, recognizer–enumerator equivalence, constructive Π₂ completeness of unary totality, and Σ₂ completeness of witnessed unary gaps | Check effective inseparability of diagonal output sets |
 | Complexity classes | Polynomially bounded native verification with designated accepting exits reduces to packed SAT with polynomial output size. Packed SAT has a clocked native two-tape verifier | Prove polynomial runtime for a concrete reduction machine |
 | Context-free languages | Certified CYK with a cubic candidate bound and normalization for arbitrary finite binary grammars | Extend the grammar pipeline to arbitrary finite terminal alphabets |
-| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with principal fixed-environment typings after fresh extension strong normalization, and confluence for open STLC terms under full beta and Boolean reduction | Decide STLC convertibility |
+| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with principal fixed-environment typings after fresh extension strong normalization, confluence, and decidable conversion for full STLC | Verify a certified elaborator for annotated polymorphic terms |
