@@ -347,3 +347,12 @@ the literal suffix of the actual selection. This theorem allows
 arbitrary choices in later blocks. The coverage projection theorem
 can then remove an earlier set block when restricting to later
 private elements.
+
+`logic/exact-three-cover-empty.elf` verifies the actual empty-column
+block by counting incidences in its emitted four triples. It recovers
+one of the two exact choices from any cover. The whole-family
+`x3-back-selection` theorem in `logic/exact-three-cover-back.elf`
+now extracts the coherent source selection from any actual exact
+cover of the compiled universe. It checks each block against the
+projected private coverage and preserves the literal suffix of the
+target selection through each step.
