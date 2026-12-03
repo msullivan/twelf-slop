@@ -21,3 +21,10 @@ and checks that its input length agrees with the length used to
 evaluate the policies. Both return `ce-controller-cap` together with
 the polynomial evaluation so the acceptance price can be combined
 with other structured controller stages.
+
+Load `cook-levin-emit-controller-place-cost.elf` after the controller
+cost, structured lane placement, and acceptance loop cost signatures.
+Its generic `ce-controller-cap-place` preserves both exact counts and
+the cap under an ordered placement with arbitrary inert banks.
+`ce-controller-cap-place-known` transports the same cap to an
+already-constructed lifted run from the same placed input store.
