@@ -1,0 +1,269 @@
+%% Composing epsilon elimination and unit elimination into CNF
+%% Twelf development contributors
+
+
+cfg-eps-machine : type.
+
+cfg-eps-machine/define :
+    cfg-grammar N N -> cfg-unit-indices K N -> dfa-index N -> cfg-eps-machine.
+
+
+cfg-eps-language : cfg-eps-machine -> re-word -> type.
+
+cfg-eps-language/empty :
+    cfg-eps-derive G Seeds I cfg-eps-yield/empty
+ -> cfg-eps-language (cfg-eps-machine/define G Seeds I) re-word/nil.
+
+cfg-eps-language/nonempty :
+    cfg-nonempty Head Tail W -> cfg-eps-derive G Seeds I (cfg-eps-yield/nonempty W)
+ -> cfg-eps-language (cfg-eps-machine/define G Seeds I) (re-word/cons Head Tail).
+
+
+cfg-eps-start : cfg-grammar N N -> cfg-unit-indices K N -> dfa-index N -> re-bool -> type.
+
+cfg-eps-start/yes : cfg-null G Seeds I -> cfg-eps-start G Seeds I re-bool/yes.
+
+cfg-eps-start/no :
+    cfg-null-certificate (Cache : cfg-null-cache G Seeds) -> cfg-null-blocked Cache I
+ -> cfg-eps-start G Seeds I re-bool/no.
+
+
+%% Deciding nullability of the start symbol gives the root-only epsilon flag.
+
+cfg-eps-start-from-decision :
+    cfg-null-decision G Seeds I -> {E : re-bool} cfg-eps-start G Seeds I E -> type.
+%mode cfg-eps-start-from-decision +Decision -EpsilonFlag -FlagWitness.
+
+-yes : cfg-eps-start-from-decision (cfg-null-decision/yes D) re-bool/yes (cfg-eps-start/yes D).
+
+-no : cfg-eps-start-from-decision (cfg-null-decision/no C D) re-bool/no (cfg-eps-start/no C D).
+
+%worlds () (cfg-eps-start-from-decision _ _ _).
+%total {} (cfg-eps-start-from-decision _ _ _).
+
+
+cfg-eps-language-normal : cfg-eps-machine -> cfg-unit-machine -> type.
+
+cfg-eps-language-normal/at :
+    cfg-eps-normal G Seeds U -> cfg-eps-start G Seeds I E
+ -> cfg-eps-language-normal (cfg-eps-machine/define G Seeds I)
+      (cfg-unit-machine/define G (Net : cfg-unit-network N U) I E).
+
+
+%% The saturation certificate of the normalized graph also calculates the start flag.
+
+cfg-eps-normal-start :
+    cfg-eps-normal (G : cfg-grammar N N) Seeds U -> {I : dfa-index N}
+    {E : re-bool} cfg-eps-start G Seeds I E -> type.
+%mode cfg-eps-normal-start +Normalization +Start -Flag -FlagWitness.
+
+-start : cfg-eps-normal-start (cfg-eps-normal/at Cert _ _ _) I E D
+          <- cfg-null-classify Cert I Class
+          <- cfg-null-class-decision Cert Class Decision
+          <- cfg-eps-start-from-decision Decision E D.
+
+%worlds () (cfg-eps-normal-start _ _ _ _).
+%total {} (cfg-eps-normal-start _ _ _ _).
+
+
+%% A source machine compiles to a unit grammar with the start flag calculated from nullability.
+
+cfg-eps-language-build :
+    {M : cfg-eps-machine} {Unit : cfg-unit-machine} cfg-eps-language-normal M Unit -> type.
+%mode cfg-eps-language-build +Source -UnitGrammar -Normalization.
+
+-build : cfg-eps-language-build (cfg-eps-machine/define (G : cfg-grammar N N) Seeds I)
+          (cfg-unit-machine/define G Net I Flag)
+          (cfg-eps-language-normal/at Normal Start)
+          <- cfg-eps-normalize N G Seeds _ Net Normal
+          <- cfg-eps-normal-start Normal I Flag Start.
+
+%worlds () (cfg-eps-language-build _ _ _).
+%total {} (cfg-eps-language-build _ _ _).
+
+
+%% A contradiction discharges an impossible empty-word membership goal.
+
+cfg-eps-unit-empty-impossible :
+    {M : cfg-unit-machine} graph-impossible -> cfg-unit-language M re-word/nil -> type.
+%mode cfg-eps-unit-empty-impossible +Machine +Contradiction -EmptyMembership.
+
+%worlds () (cfg-eps-unit-empty-impossible _ _ _).
+%total {} (cfg-eps-unit-empty-impossible _ _ _).
+
+
+%% Epsilon elimination preserves every source word, including the empty word accepted at the start.
+
+cfg-eps-language-preserve : cfg-eps-language-normal M Unit -> cfg-eps-language M W -> cfg-unit-language Unit W -> type.
+%mode cfg-eps-language-preserve +Normalization +Source -UnitMembership.
+
+-empty : cfg-eps-language-preserve (cfg-eps-language-normal/at _ (cfg-eps-start/yes _))
+          (cfg-eps-language/empty _) cfg-unit-language/empty.
+
+-empty-impossible : cfg-eps-language-preserve
+                     (cfg-eps-language-normal/at _ (cfg-eps-start/no C Blocked) : cfg-eps-language-normal
+                       (cfg-eps-machine/define G Seeds I) (cfg-unit-machine/define G Net I re-bool/no))
+                     (cfg-eps-language/empty D) Out
+                     <- cfg-eps-empty-null D Nullable
+                     <- cfg-null-refute C Blocked Nullable Absurd
+                     <- cfg-eps-unit-empty-impossible (cfg-unit-machine/define G Net I re-bool/no) Absurd Out.
+
+-nonempty : cfg-eps-language-preserve (cfg-eps-language-normal/at E _) (cfg-eps-language/nonempty C D)
+             (cfg-unit-language/nonempty C R)
+             <- cfg-eps-preserve E D R.
+
+%worlds () (cfg-eps-language-preserve _ _ _).
+%total {} (cfg-eps-language-preserve _ _ _).
+
+
+%% Each word of the emitted unit grammar reflects to a parse in the epsilon source.
+
+cfg-eps-language-reflect : cfg-eps-language-normal M Unit -> cfg-unit-language Unit W -> cfg-eps-language M W -> type.
+%mode cfg-eps-language-reflect +Normalization +UnitMembership -Source.
+
+-empty : cfg-eps-language-reflect (cfg-eps-language-normal/at _ (cfg-eps-start/yes C)) cfg-unit-language/empty
+          (cfg-eps-language/empty D)
+          <- cfg-eps-null-empty C D.
+
+-nonempty : cfg-eps-language-reflect (cfg-eps-language-normal/at E _) (cfg-unit-language/nonempty C D)
+             (cfg-eps-language/nonempty C R)
+             <- cfg-eps-reflect E D R.
+
+%worlds () (cfg-eps-language-reflect _ _ _).
+%total {} (cfg-eps-language-reflect _ _ _).
+
+
+
+cfg-eps-cnf : cfg-eps-machine -> cfg-machine -> type.
+
+cfg-eps-cnf/compose : cfg-eps-language-normal M Unit -> cfg-unit-language-normal Unit Target -> cfg-eps-cnf M Target.
+
+
+%% Epsilon elimination followed by unit elimination gives a CNF machine.
+
+cfg-eps-cnf-build : {M : cfg-eps-machine} {Target : cfg-machine} cfg-eps-cnf M Target -> type.
+%mode cfg-eps-cnf-build +Source -CNF -Certificate.
+
+-compile : cfg-eps-cnf-build M Target (cfg-eps-cnf/compose E U)
+            <- cfg-eps-language-build M Unit E
+            <- cfg-unit-compile Unit Target U.
+
+%worlds () (cfg-eps-cnf-build _ _ _).
+%total {} (cfg-eps-cnf-build _ _ _).
+
+
+%% Every source word parses in the CNF image.
+
+cfg-eps-cnf-preserve : cfg-eps-cnf M Target -> cfg-eps-language M W -> cfg-language Target W -> type.
+%mode cfg-eps-cnf-preserve +Normalization +SourceMembership -TargetMembership.
+
+-preserve : cfg-eps-cnf-preserve (cfg-eps-cnf/compose E U) D Out
+             <- cfg-eps-language-preserve E D Middle
+             <- cfg-unit-language-preserve U Middle Out.
+
+%worlds () (cfg-eps-cnf-preserve _ _ _).
+%total {} (cfg-eps-cnf-preserve _ _ _).
+
+
+%% Every word that parses in the CNF image has a source parse.
+
+cfg-eps-cnf-reflect : cfg-eps-cnf M Target -> cfg-language Target W -> cfg-eps-language M W -> type.
+%mode cfg-eps-cnf-reflect +Normalization +TargetMembership -SourceMembership.
+
+-reflect : cfg-eps-cnf-reflect (cfg-eps-cnf/compose E U) D Out
+            <- cfg-unit-language-reflect U D Middle
+            <- cfg-eps-language-reflect E Middle Out.
+
+%worlds () (cfg-eps-cnf-reflect _ _ _).
+%total {} (cfg-eps-cnf-reflect _ _ _).
+
+
+
+cfg-eps-result : cfg-eps-machine -> re-word -> type.
+
+cfg-eps-result/yes : cfg-eps-language M W -> cfg-eps-result M W.
+
+cfg-eps-result/no : cfg-eps-cnf M Target -> cfg-language-reject Target W -> cfg-eps-result M W.
+
+
+%% A CNF parse reflects to the epsilon source, or its rejection certifies the source's rejection.
+
+cfg-eps-result-reflect : cfg-eps-cnf M Target -> cfg-language-result Target W -> cfg-eps-result M W -> type.
+%mode cfg-eps-result-reflect +Normalization +TargetResult -SourceResult.
+
+-yes : cfg-eps-result-reflect E (cfg-language-result/yes D) (cfg-eps-result/yes Out)
+        <- cfg-eps-cnf-reflect E D Out.
+
+-no : cfg-eps-result-reflect E (cfg-language-result/no D) (cfg-eps-result/no E D).
+
+%worlds () (cfg-eps-result-reflect _ _ _).
+%total {} (cfg-eps-result-reflect _ _ _).
+
+
+%% Compiling and running the CNF parser decides every source word for the epsilon grammar.
+
+cfg-eps-parse : {M : cfg-eps-machine} {W : re-word} cfg-eps-result M W -> type.
+%mode cfg-eps-parse +Machine +Word -Result.
+
+-parse : cfg-eps-parse M W Out
+          <- cfg-eps-cnf-build M Target E
+          <- cfg-language-parse Target W R
+          <- cfg-eps-result-reflect E R Out.
+
+%worlds () (cfg-eps-parse _ _ _).
+%total {} (cfg-eps-parse _ _ _).
+
+
+%% A source parse cannot coexist with a rejection by its CNF image.
+
+cfg-eps-result-conflict :
+    cfg-eps-cnf M Target -> cfg-language-reject Target W -> cfg-eps-language M W -> cfg-contradiction
+ -> type.
+%mode cfg-eps-result-conflict +Normalization +TargetRejection +SourceMembership -Impossible.
+
+-conflict : cfg-eps-result-conflict E No Yes Absurd
+             <- cfg-eps-cnf-preserve E Yes D
+             <- cfg-language-conflict No D Absurd.
+
+%worlds () (cfg-eps-result-conflict _ _ _ _).
+%total {} (cfg-eps-result-conflict _ _ _ _).
+
+
+
+%% A -> BC, B -> epsilon, and C -> 1. Giving C its own epsilon rule
+%% additionally makes the start symbol nullable.
+
+%abbrev cfg-eps-example-b = dfa-index/next dfa-index/first.
+%abbrev cfg-eps-example-c = dfa-index/next cfg-eps-example-b.
+
+%abbrev cfg-eps-example-g = cfg-grammar/cons
+  (cfg-row/cons (cfg-production/binary cfg-eps-example-b cfg-eps-example-c) cfg-row/nil)
+  (cfg-grammar/cons cfg-row/nil
+    (cfg-grammar/cons (cfg-row/cons (cfg-production/terminal re-symbol/one) cfg-row/nil) cfg-grammar/nil)).
+
+%abbrev cfg-eps-example-seeds = cfg-unit-indices/cons cfg-eps-example-b cfg-unit-indices/nil.
+
+cfg-eps-example-m : cfg-eps-machine =
+  cfg-eps-machine/define cfg-eps-example-g cfg-eps-example-seeds dfa-index/first.
+
+cfg-eps-example-nullable-m : cfg-eps-machine =
+  cfg-eps-machine/define cfg-eps-example-g (cfg-unit-indices/cons cfg-eps-example-c cfg-eps-example-seeds)
+    dfa-index/first.
+
+%query 1 1 cfg-eps-normalize (nat/s (nat/s (nat/s nat/z))) cfg-eps-example-g cfg-eps-example-seeds
+  (graph-edges/cons nat/z (nat/s (nat/s nat/z)) graph-edges/nil) Network Normalization.
+
+%query 1 1 cfg-eps-parse cfg-eps-example-m (re-word/cons re-symbol/one re-word/nil)
+  (cfg-eps-result/yes (cfg-eps-language/nonempty Code
+    (cfg-eps-derive/binary At M cfg-eps-join/left-empty
+      (cfg-eps-derive/empty Epsilon) (cfg-eps-derive/terminal At' M')))).
+
+%query 1 1 cfg-eps-parse cfg-eps-example-m re-word/nil
+  (cfg-eps-result/no Normalization cfg-language-reject/empty).
+
+%query 1 1 cfg-eps-parse cfg-eps-example-nullable-m re-word/nil
+  (cfg-eps-result/yes (cfg-eps-language/empty
+    (cfg-eps-derive/binary At M cfg-eps-join/empty Left Right))).
+
+%query 1 1 cfg-eps-parse cfg-eps-example-nullable-m (re-word/cons re-symbol/zero re-word/nil)
+  (cfg-eps-result/no Normalization Rejection).
