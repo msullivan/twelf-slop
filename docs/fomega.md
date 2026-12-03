@@ -82,3 +82,37 @@ a wrong kind or a missing conversion annotation.
 Load algorithmic kinding after the Fω core, elaboration after
 algorithmic kinding, and the elaboration examples after both
 elaboration and `fomega-example.elf`.
+
+## Scoped code annotations
+
+The coded surface uses de Bruijn indices for type and term variables.
+Type arguments, ascriptions, and the two endpoints of a conversion
+annotation are scoped constructor codes. A conversion annotation gives
+the source code and the target code. The source code must denote exactly
+the type the argument synthesizes, up to LF equality. Intermediate
+synthesized types elsewhere in the term use the original elaborator's
+representation.
+
+A terminating planning pass computes conversion certificates before
+introducing LF variables. It closes each pair of codes by abstracting
+the shared type scope, including all declared binder kinds, then runs
+the checked closed conversion decision. The total translation pass
+specializes the resulting proof at the actual shared variables and
+constructs the original surface's explicit conversion annotation.
+[`fomega-code-conversion.elf`](../pl/fomega-code-conversion.elf)
+
+`fo-coded-elaborate-infer` and `fo-coded-elaborate-check` run the
+whole pipeline on closed terms. A prepared plan can also be run under
+shared open type and term environments by the corresponding `-with`
+judgment. These open judgments use the original elaborator's paired
+kind and term-variable assumptions. Soundness proves that the output
+has both an original declarative surface typing and a typing for its
+exact emitted Fω core term. The checked examples exercise a conversion
+under both kinds of binders, a conversion in a genuinely free context,
+a mismatch between the declared source code and the inferred type,
+and rejection of two distinct abstract type variables.
+[`fomega-coded-elaboration.elf`](../pl/fomega-coded-elaboration.elf)
+
+Load the code conversion bridge after `fomega-beta-code-input.elf`
+and `fomega-congruence.elf`. Load the coded elaborator after the
+bridge and `fomega-elaboration.elf`.
