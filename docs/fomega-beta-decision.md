@@ -57,3 +57,16 @@ inconvertibility of two distinct free variables.
 
 Load [the open decision](../pl/fomega-beta-open-decision.elf) after the
 closed decision and `stlc-full-open-normalization.elf`.
+
+## Closed input codes
+
+`fo-beta-conversion-decide-codes` takes two first-order codes. Its
+terminating input reader reconstructs their constructors, scoped
+denotation proofs, and kinding proofs before invoking the closed
+decision. Malformed constructor codes and ill-kinded denotations
+fail input reconstruction. Inconvertibility is a separate decision
+result for valid inputs. The decoder's completeness proof covers
+every closed denotation with a valid kinding derivation.
+
+Load [the closed input decoder](../pl/fomega-beta-code-input.elf) after
+the closed decision and `fomega-algorithmic-kinding.elf`.
