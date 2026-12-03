@@ -194,3 +194,10 @@ the offset of an odd base raised to `2^(k+1)` from one is a
 multiple of `2^(k+3)`. For the base five, the proof gives the exact
 valuation: the offset of `5^(2^k)` is `2^(k+2)` times an odd
 coefficient.
+
+`math/carmichael-two-powers.elf` proves that five has exact order
+`2^k` modulo `2^(k+2)`. Combining this witness with the common
+power bound for all odd bases gives `λ(2^k)=2^(k−2)` for every
+`k ≥ 3`. The builder uses this smaller exponent to certify the
+bounded unit list. Checked examples construct `λ(8)=2` by this
+formula and give the exact odd coefficient three in `5²−1=8·3`.
