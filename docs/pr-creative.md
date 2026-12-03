@@ -451,3 +451,12 @@ a unary code and bound. An actual evaluation above the bound
 supplies an accepted candidate, and an accepted candidate gives
 a concrete input strictly above the bound and its source
 evaluation. [Unbounded-domain witness matrix](../computability/pr-domain-unbounded-membership.elf)
+
+At valid unary codes, a universal supply of accepted matrix
+candidates certifies actual unboundedness, and actual
+unboundedness produces a candidate for each bound. The
+primitive-recursive hardness map compiles the source
+minimization program and specializes the prefix checker at its
+numeric code. An unbounded image gives a genuine accepting
+witness of the original test at every queried scalar.
+[Pi-2 completeness of unbounded domains](../computability/pr-domain-unbounded.elf)
