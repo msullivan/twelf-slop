@@ -47,3 +47,10 @@ normalize to equal compact representations. An extensional
 comparison either proves count-preserving equivalence or supplies
 a key where the counts differ. The boundary examples keep internal
 zeros, discard trailing zeros, and exhibit a later distinguishing key.
+
+[Set cardinality](../math/finite-set-cardinality.elf) counts present
+slots and is invariant under extensional equivalence. Insertion adds
+one exactly for an absent key, and removal subtracts one exactly for
+a present key. The checker proves the inclusion–exclusion equation
+`|A ∪ B| + |A ∩ B| = |A| + |B|` for the existing union and intersection
+operations. These laws apply to compact sets and padded representatives.
