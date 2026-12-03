@@ -133,3 +133,15 @@ the doubling and squaring formulas on the embedded base field, trace
 additivity, norm multiplicativity, and that norm zero occurs only at
 zero.
 [Characteristic-two trace, norm, and Frobenius](../math/field-four-trace-norm.elf)
+
+## Quadratic powers and binomial evaluation
+
+`fp2-power-build` computes powers by repeated quadratic multiplication.
+The binomial evaluator interprets symbolic semiring expressions in the
+quadratic pair ring, including Horner and monomial evaluations of
+coefficient rows. `qf-eq-sound` proves that symbolic semiring equations
+evaluate to equal pairs for canonical atom values and any modulus at
+least two.
+[Quadratic powers](../math/quadratic-field-power.elf) ·
+[Binomial evaluation](../math/quadratic-field-binomial-eval.elf) ·
+[Soundness](../math/quadratic-field-binomial-sound.elf)
