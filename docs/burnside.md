@@ -77,3 +77,40 @@ certificates as inputs.
 
 Add `templates/burnside.gelf` to the prerequisites of
 `build/finite-lagrange.elf`.
+
+## Computing the numerical certificates
+
+[Runtime action fibers](../templates/action-runtime-fiber.gelf)
+enumerate all elements with a specified image. For a fixed base
+point, their lengths are the multiplicities of the image labels.
+[Fiber bijections](../templates/action-fiber-bijection.gelf) prove
+that every nonempty image fiber has the stabilizer's cardinality:
+left translation is the forward direction, and multiplying by
+the inverse representative computes a stabilizer preimage.
+
+[The runtime orbit–stabilizer proof](../templates/action-orbit-cardinality.gelf)
+forms a second incidence matrix. Its rows are group-element image
+labels and its columns are the distinct orbit points. Each row has
+exactly one on entry, and every column counts a fiber of stabilizer
+size. The double count proves the orbit–stabilizer product for any
+runtime base point. The output includes an actual fixed-element
+column certifying the stabilizer count. The second point in the
+cyclic group example also checks this runtime theorem.
+
+[The full Burnside theorem](../templates/action-burnside.gelf)
+constructs all numerical orbit weights from the action alone.
+A reachable point has the same complete orbit list with its base
+changed. Thus its orbit–stabilizer product has the same positive
+orbit-size factor as the representative's product. Cancellation
+gives equal stabilizer counts. Position-aligned count inclusions
+carry these equalities through the successive orbit cuts. The
+theorem computes the fixed-point totals and orbit partition and
+returns their equality as a multiplication witness. No local
+orbit-weight certificates are inputs to this final theorem. In the
+example, it computes total four and one orbit.
+
+Load `math/finite-incidence-match.elf` and
+`math/finite-count-inclusion.elf` after the incidence lookup and
+weighted partition files. The generated signature also requires
+`action-runtime-fiber.gelf`, `action-fiber-bijection.gelf`,
+`action-orbit-cardinality.gelf`, and `action-burnside.gelf`.
