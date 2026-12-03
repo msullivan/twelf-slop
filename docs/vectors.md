@@ -65,3 +65,12 @@ returns a slice or certifies that the offset exceeds the vector
 length or that the requested width exceeds the remaining length.
 `vec-slice-reject-refutes` turns either rejection into a
 contradiction with any purported slice of that offset and width.
+
+## Pointwise equality
+
+[The pointwise template](../templates/vec-pointwise.gelf) gives a
+finite certificate that the elements of two same-length vectors
+agree at each position. It is equivalent to vector equality and
+equates the results of any two bounded lookups at a matching index.
+`vec-lookup-extensional` also derives vector equality directly
+from an LF premise that equates every pair of such lookups.
