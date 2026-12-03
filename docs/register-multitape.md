@@ -1,65 +1,63 @@
-# Three-stack compilation to generic multitape tables
+# Compiling indexed stack tables to multitape machines
 
-The staged register compiler emits a generic `mt-table` at arity three.
-Load `computability/register-mt-rows.elf` and then
-`computability/register-mt-compile.elf` after
-`computability/register-lower-table.elf`,
-`computability/register-lower-tape-common.elf`, and
-`computability/multitape.elf`.
+For every arity `N`, the closed-world total judgment
+`rg-compile +Arity +Source -Map -Table` takes an `rl-table N` and
+produces a map from source labels to states and an ordinary `mt-table N`.
+Source rows receive three consecutive states in preorder to hold the
+phases of their instructions. State zero loops on an invalid pop, and
+state one halts at an absent source address. Every emitted row is a
+complete ternary decision tree with one level per tape and ordinary
+`mt-action/stop` or `mt-action/go` leaves.
 
-The closed-world total relation `rg-compile +Source -Map -Table` takes a
-finite `rl-table` and produces a map from source labels to numeric states
-and a finite `mt-table rg-three`. Stack-table rows receive three
-consecutive states in preorder. State zero loops on a failed pop.
-State one stops at a missing source address. The compiler materializes a
-complete ternary decision tree for every row. Each leaf is an ordinary
-`mt-action/stop` or `mt-action/go` with a vector of three edits.
+`rg-encode` takes an `rl-store N` and produces an `rg-encoded`
+derivation for an `mt-tapes N` vector. Each tape stores one stack as
+interleaved markers and payloads to the left of the head, with blank
+padding to its right. The markers distinguish an empty stack from a
+stack whose top symbol is blank. `rg-encode-config` adds the numeric
+state associated with the source label.
 
-Load `register-mt-lookup.elf` and `register-mt-tapes.elf` next.
-The closed-world total `rg-compiled-lookup +Compiler +Source +State
--Block` connects a source lookup and its mapped numeric state to
-the corresponding ordinary table rows. The closed-world total
-`rg-encode +Store -Encoding` constructs an `rg-encoded` proof for
-an `mt-tapes rg-three` vector. The encoding relates each stack to a
-marker-and-payload tape with a blank-padded right side. The
-closed-world total `rg-cell-forward` and `rg-cell-reflect` verify
-the three component edits under that encoding using `mt-move`.
-
-Load `register-mt-ticks.elf`, `register-mt-tests.elf`, and
-`register-mt-blocks.elf` in that order. Their earlier prerequisites
-include `multitape-one.elf`, `multitape-marked-run.elf`, and
-`register-lower-table-proof.elf`.
-The closed-world total `rg-block-forward` builds a nonempty
-`rg-path` of ordinary `mt-tick` steps for any live source action.
-The closed-world total `rg-block-reflect` consumes the corresponding
-prefix of a generic halting run and returns the source action and a
-strictly smaller suffix. Its invalid-pop cases use the checked
-`rg-sink-no-halt` proof.
-
-Load `register-mt-correct.elf` and `register-mt-pr.elf` next.
-`rg-encode-config +Map +Source -Encoding` constructs an `rg-config`
-relating a source label and store to a generic multitape configuration.
-The following relations are total in closed worlds.
-
-| Judgment | Inputs | Outputs |
+| Closed-world total judgment | Inputs | Outputs |
 | --- | --- | --- |
-| `rg-forward` | Compiler, source halting derivation, input encoding | Output encoding and generic halting derivation |
-| `rg-reflect` | Compiler, input encoding, generic halting derivation | Source halting derivation, output encoding, final generic configuration equality |
-| `rg-pr-machine` | Partial-recursive function | State map and `mt-table rg-three` |
-| `rg-pr-forward` | Compiled function, evaluation, input bank, input encoding | Packed result, correct final encoding, generic halting derivation |
-| `rg-pr-reflect` | Compiled function, input bank, input encoding, generic halting derivation | Evaluation, result register, correct final encoding and configuration equality |
+| `rg-compiled-lookup` | Compiler, source lookup, mapped state | The emitted instruction block |
+| `rg-cells-forward` | Edit vector compilation, source edits, tape encoding | Three vectors of tape moves and the resulting tape encoding |
+| `rg-cells-reflect` | Edit vector compilation, tape encoding, three vectors of tape moves | Source edits and resulting tape encoding |
+| `rg-block-forward` | Emitted block, source action, tape encoding | Nonempty path of multitape ticks and final configuration encoding |
+| `rg-block-reflect` | Emitted block, live instruction, sink row, tape encoding, multitape halting run | Source action, final configuration encoding for the block, strictly shorter halting suffix |
+| `rg-sink-no-halt` | Emitted sink row, purported halting run from the sink | An inhabitant of the empty `rg-stuck` family |
+| `rg-forward` | Compiler, source halting run, initial encoding | Final encoding and multitape halting run |
+| `rg-reflect` | Compiler, initial encoding, multitape halting run | Source halting run, final encoding, equality with the observed multitape endpoint |
 
-The checked `rg-example` query runs successor on zero through the generic
-table and reflects the resulting halt back to the evaluation judgment.
+Load `register-mt-rows.elf`, `register-mt-compile.elf`,
+`register-mt-lookup.elf`, `register-mt-tapes.elf`,
+`register-mt-ticks.elf`, `register-mt-tests.elf`,
+`register-mt-blocks.elf`, and `register-mt-correct.elf` in that order
+after `register-lower-table-proof.elf`, `register-lower-tape-common.elf`,
+`multitape.elf`, `multitape-marked-run.elf`, and `multitape-one.elf`.
+The checked `rg-empty-roundtrip` and `rg-four-roundtrip` queries use
+both halting directions for a zero-stack edit and a four-stack program.
+The latter branches on the fourth stack and pushes and pops a blank
+payload on the second stack.
 
-Load `register-mt-to-turing.elf` after both `register-mt-pr.elf` and
-`multitape-to-turing.elf`. It composes the staged compiler with the
-arbitrary-arity compiler at arity three using the closed-world total
-`rg-ternary-machine +Function -Table`. The target is the existing
-`tm-table`. The closed-world total `rg-ternary-encode` builds an
-initial `tm-config` from the staged compiler witness and source store.
-`rg-ternary-preserve` turns an evaluation on a packed input into an
-encoded result and a `tm-halts` derivation. `rg-ternary-reflect` turns
-any `tm-halts` derivation from that input encoding into an evaluation,
-a result register, and a final configuration encoding for the result.
+## Partial-recursive composition
+
+Load `register-mt-pr.elf` after the stack-to-tape proof and
+`register-lower-table-pr.elf`. The partial-recursive compiler uses the
+general compiler at `rl-three`, the arity chosen by the register
+lowering. The `rg-example` query runs successor on zero and reflects
+the result back to evaluation.
+
+| Closed-world total judgment | Inputs | Outputs |
+| --- | --- | --- |
+| `rg-pr-machine` | Partial-recursive function | State map and `mt-table rl-three` |
+| `rg-pr-forward` | Compiled function, evaluation, input bank, input encoding | Packed result, final encoding, multitape halting run |
+| `rg-pr-reflect` | Compiled function, input bank, input encoding, multitape halting run | Evaluation, result register, final encoding, endpoint equality |
+
+Load `register-mt-to-turing.elf` after `register-mt-pr.elf` and
+`multitape-to-turing.elf` to compose both compiler stages. The
+closed-world total `rg-ternary-machine` constructs the resulting
+ordinary single-tape `tm-table`. The closed-world total
+`rg-ternary-encode` encodes the input stack store for that machine.
+`rg-ternary-preserve` constructs a halting run from a packed input and
+evaluation derivation. `rg-ternary-reflect` recovers an evaluation,
+result register, and final configuration encoding from a halting run.
 Both directions are total in closed worlds.
