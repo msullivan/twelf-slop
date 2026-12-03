@@ -127,3 +127,22 @@ preserves all other banks, and returns the exact structured cost.
 blank right padding on the input packet stack, as supplied by a
 prior compiled stack phase. It checks the same reversed packet
 sequence and preserves the same `27n+3` tick count.
+
+The initial-row packet initializer uses 22 native lanes. The
+geometry front end retains an anchored copy of the literal in lane
+15 and its unary length in lane 16. It leaves geometry in lanes
+9–12 and reserves lane 14 for the packed header's arity.
+
+`ip-pre-run` begins the formula output with its terminating
+zero bit and prepares the fixed control, left margin and head
+packets on lane 4. It fills the certificate and right-margin
+counters and computes the protected header arity `(T+1)*J`.
+The native reversed copy uses the packet lane before the raw
+input lane. `ip-packet-native-run` preserves the raw literal and
+all other lanes and counts exactly `27n+2` moves.
+
+`ip-post-run` appends the certificate slots and right margin,
+clears the right-margin scratch lane and leaves another unary
+copy of `(T+1)*J` on lane 1 for the initial-row writer. These
+structured programs each supply a checked polynomial bound on
+their structured step count.
