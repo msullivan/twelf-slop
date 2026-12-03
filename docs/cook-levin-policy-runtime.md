@@ -90,3 +90,11 @@ length followed by the reusable workspace. Its returned polynomial
 bounds the complete execution including the two phase handoffs,
 compiler overhead, and final stop. Compilation takes the checked
 structured-to-native table witness for the fixed arithmetic program.
+
+The fixed relocation controller `cf-launch-run` moves a canonical
+binary literal from the first tape to a fresh second tape and
+initializes the first as an encoded blank output register. The
+copy has the original nil-left representation, including the
+terminal blank. Clearing the source may leave explicit blank right
+padding, which the output register encoding allows. The linked
+controller uses exactly `2n+7` ticks including its handoff and stop.

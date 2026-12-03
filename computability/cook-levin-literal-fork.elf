@@ -1,0 +1,490 @@
+%% Move a canonical literal input to a fresh native tape
+%% Twelf development contributors
+
+cf-five : nat = nat/s sv-n4.
+
+cf-lane : tm-symbol -> nat -> nat -> type.
+
+cf-lane/zero : cf-lane tm-symbol/zero sv-one sv-n3.
+cf-lane/one  : cf-lane tm-symbol/one sv-two sv-n4.
+
+cf-only-blank : mt-action sv-two -> mt-row sv-two sv-one =
+    [a] sv-native-guess-row a mt-action/stop mt-action/stop.
+
+cf-scan-row : nat -> nat -> mt-row sv-two sv-two =
+    [scan] [back] mt-row/branch
+      (cf-only-blank (sv-native-move back tm-symbol/blank tm-symbol/blank sv-west sv-west))
+      (cf-only-blank (sv-native-move scan tm-symbol/blank tm-symbol/zero sv-east sv-east))
+      (cf-only-blank (sv-native-move scan tm-symbol/blank tm-symbol/one sv-east sv-east)).
+
+cf-back-row : nat -> tm-symbol -> mt-row sv-two sv-two =
+    [back] [saved] mt-row/branch
+      (sv-native-guess-row
+        (sv-native-move cf-five tm-symbol/blank saved sv-stay sv-stay)
+        (sv-native-move back tm-symbol/blank tm-symbol/zero sv-west sv-west)
+        (sv-native-move back tm-symbol/blank tm-symbol/one sv-west sv-west))
+      (cf-only-blank mt-action/stop) (cf-only-blank mt-action/stop).
+
+cf-stop-row : mt-row sv-two sv-two =
+    mt-row/branch (cf-only-blank mt-action/stop) (cf-only-blank mt-action/stop) (cf-only-blank mt-action/stop).
+
+cf-table : mt-table sv-two =
+    mt-table/row (mt-row/branch
+        (cf-only-blank (sv-native-move cf-five tm-symbol/blank tm-symbol/blank sv-stay sv-stay))
+        (cf-only-blank (sv-native-move sv-one tm-symbol/blank tm-symbol/blank sv-east sv-east))
+        (cf-only-blank (sv-native-move sv-two tm-symbol/blank tm-symbol/blank sv-east sv-east)))
+      (mt-table/row (cf-scan-row sv-one sv-n3)
+        (mt-table/row (cf-scan-row sv-two sv-n4)
+          (mt-table/row (cf-back-row sv-n3 tm-symbol/zero)
+            (mt-table/row (cf-back-row sv-n4 tm-symbol/one)
+              (mt-table/row cf-stop-row mt-table/nil))))).
+
+
+%% Locate the copy row selected by the saved initial bit.
+cf-scan-at :
+    cf-lane X Scan Back -> rg-prefix cf-table Scan (mt-table/row (cf-scan-row Scan Back) Tail) -> type.
+%mode cf-scan-at +Lane -Row.
+
+-scan-zero : cf-scan-at cf-lane/zero (rg-prefix/s rg-prefix/z).
+
+-scan-one : cf-scan-at cf-lane/one (rg-prefix/s (rg-prefix/s rg-prefix/z)).
+
+%worlds () (cf-scan-at _ _).
+%total {} (cf-scan-at _ _).
+
+
+%% Locate the rewind row with its saved bit and final write action.
+cf-back-at :
+    cf-lane X Scan Back -> rg-prefix cf-table Back (mt-table/row (cf-back-row Back X) Tail) -> type.
+%mode cf-back-at +Lane -Row.
+
+-back-zero : cf-back-at cf-lane/zero (rg-prefix/s (rg-prefix/s (rg-prefix/s rg-prefix/z))).
+
+-back-one : cf-back-at cf-lane/one (rg-prefix/s (rg-prefix/s (rg-prefix/s (rg-prefix/s rg-prefix/z)))).
+
+%worlds () (cf-back-at _ _).
+%total {} (cf-back-at _ _).
+
+
+%% The scan phase copies each binary bit and erases it on the first
+%% tape, preserving a blank sentinel at the start of the destination.
+cf-copy-lookup :
+    cf-lane Saved Scan Back -> red-symbol Bit X
+ -> mt-lookup cf-table Scan (sv-pair-symbols X tm-symbol/blank)
+      (sv-native-move Scan tm-symbol/blank X sv-east sv-east) -> type.
+%mode cf-copy-lookup +Lane +Bit -Lookup.
+
+-copy-zero : cf-copy-lookup Lane red-symbol/zero D
+              <- cf-scan-at Lane Row
+              <- rg-prefix-lookup Row (mt-select/zero (mt-select/blank mt-select/leaf)) D.
+
+-copy-one : cf-copy-lookup Lane red-symbol/one D
+             <- cf-scan-at Lane Row
+             <- rg-prefix-lookup Row (mt-select/one (mt-select/blank mt-select/leaf)) D.
+
+%worlds () (cf-copy-lookup _ _ _).
+%total {} (cf-copy-lookup _ _ _).
+
+
+%% At the literal delimiter, both heads turn left to rewind.
+cf-turn-lookup :
+    cf-lane Saved Scan Back -> mt-lookup cf-table Scan (sv-pair-symbols tm-symbol/blank tm-symbol/blank)
+      (sv-native-move Back tm-symbol/blank tm-symbol/blank sv-west sv-west) -> type.
+%mode cf-turn-lookup +Lane -Lookup.
+
+-turn : cf-turn-lookup Lane D
+         <- cf-scan-at Lane Row
+         <- rg-prefix-lookup Row (mt-select/blank (mt-select/blank mt-select/leaf)) D.
+
+%worlds () (cf-turn-lookup _ _).
+%total {} (cf-turn-lookup _ _).
+
+
+%% While rewinding, preserve every copied tail bit and the first
+%% tape's now blank cells.
+cf-back-lookup :
+    cf-lane Saved Scan Back -> red-symbol Bit X
+ -> mt-lookup cf-table Back (sv-pair-symbols tm-symbol/blank X)
+      (sv-native-move Back tm-symbol/blank X sv-west sv-west) -> type.
+%mode cf-back-lookup +Lane +Bit -Lookup.
+
+-rewind-zero : cf-back-lookup Lane red-symbol/zero D
+                <- cf-back-at Lane Row
+                <- rg-prefix-lookup Row (mt-select/blank (mt-select/zero mt-select/leaf)) D.
+
+-rewind-one : cf-back-lookup Lane red-symbol/one D
+               <- cf-back-at Lane Row
+               <- rg-prefix-lookup Row (mt-select/blank (mt-select/one mt-select/leaf)) D.
+
+%worlds () (cf-back-lookup _ _ _).
+%total {} (cf-back-lookup _ _ _).
+
+
+%% Remember the initial input bit in the finite control and start the
+%% two passes one cell to the right of it.
+cf-first-lookup :
+    red-symbol Bit X -> {Scan:nat} {Back:nat} cf-lane X Scan Back
+ -> mt-lookup cf-table nat/z (sv-pair-symbols X tm-symbol/blank)
+      (sv-native-move Scan tm-symbol/blank tm-symbol/blank sv-east sv-east) -> type.
+%mode cf-first-lookup +Bit -Scan -Rewind -Lane -Lookup.
+
+-first-zero : cf-first-lookup red-symbol/zero sv-one sv-n3 cf-lane/zero
+               (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))).
+
+-first-one : cf-first-lookup red-symbol/one sv-two sv-n4 cf-lane/one
+              (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))).
+
+%worlds () (cf-first-lookup _ _ _ _ _).
+%total {} (cf-first-lookup _ _ _ _ _).
+
+
+%% The rewind found the initially blank first cell. Restore the
+%% remembered bit without adding a left-stack cell to the copy.
+cf-finish-lookup :
+    cf-lane Saved Scan Back -> mt-lookup cf-table Back (sv-pair-symbols tm-symbol/blank tm-symbol/blank)
+      (sv-native-move cf-five tm-symbol/blank Saved sv-stay sv-stay) -> type.
+%mode cf-finish-lookup +Lane -Lookup.
+
+-finish : cf-finish-lookup Lane D
+           <- cf-back-at Lane Row
+           <- rg-prefix-lookup Row (mt-select/blank (mt-select/blank mt-select/leaf)) D.
+
+%worlds () (cf-finish-lookup _ _).
+%total {} (cf-finish-lookup _ _).
+
+
+cf-stop-prefix : rg-prefix cf-table cf-five (mt-table/row cf-stop-row mt-table/nil)
+ = rg-prefix/s (rg-prefix/s (rg-prefix/s (rg-prefix/s (rg-prefix/s rg-prefix/z)))).
+
+
+%% At the explicit stop the just copied tape starts with the saved
+%% first bit or is the canonical empty tape.
+cf-stop-lookup :
+    {X:tm-symbol} mt-lookup cf-table cf-five (sv-pair-symbols tm-symbol/blank X) mt-action/stop -> type.
+%mode cf-stop-lookup +Symbol -Lookup.
+
+-stop-blank : cf-stop-lookup tm-symbol/blank D
+               <- rg-prefix-lookup cf-stop-prefix (mt-select/blank (mt-select/blank mt-select/leaf)) D.
+
+-stop-zero : cf-stop-lookup tm-symbol/zero D
+              <- rg-prefix-lookup cf-stop-prefix (mt-select/blank (mt-select/zero mt-select/leaf)) D.
+
+-stop-one : cf-stop-lookup tm-symbol/one D
+             <- rg-prefix-lookup cf-stop-prefix (mt-select/blank (mt-select/one mt-select/leaf)) D.
+
+%worlds () (cf-stop-lookup _ _).
+%total {} (cf-stop-lookup _ _).
+
+
+%% Every canonical input suffix contains an explicit first cell.
+cf-present :
+    red-word-stack W Raw -> {X:tm-symbol} {R:tm-stack} tm-pop Raw X R -> sv-present-cell Raw X R -> type.
+%mode cf-present +Word -Symbol -Right -Head -Present.
+
+-end : cf-present red-word-stack/nil tm-symbol/blank tm-stack/nil tm-pop/cons sv-present-cell/at.
+
+-cell : cf-present (red-word-stack/cons (Rest:red-word-stack W R) (Bit:red-symbol C X))
+         X R tm-pop/cons sv-present-cell/at.
+
+%worlds () (cf-present _ _ _ _ _).
+%total {} (cf-present _ _ _ _ _).
+
+
+%% Align the destination's rewind with the original explicit suffix.
+cf-rewind-align :
+    sv-present-cell Raw X R -> sv-native-path cf-table Start
+      (sv-pair-config Back First (tm-tape/at L Y (tm-stack/cons X R))) Moves
+ -> sv-native-path cf-table Start (sv-pair-config Back First (tm-tape/at L Y Raw)) Moves -> type.
+%mode cf-rewind-align +Present +Path -Aligned.
+
+-align : cf-rewind-align sv-present-cell/at D D.
+
+%worlds () (cf-rewind-align _ _ _).
+%total {} (cf-rewind-align _ _ _).
+
+
+%% Copy and erase a literal suffix, returning both heads to the cells
+%% directly before it. The cleared input has only blank padding on the
+%% right and the destination has the exact original suffix, including
+%% its terminal blank. The pass uses two moves per bit and one turn.
+cf-suffix-run :
+    cf-lane Saved Scan Back -> red-word-stack W Raw -> tm-pop Raw X R
+ -> {Left:tm-stack} {DestLeft:tm-stack} {Previous:tm-symbol} {N:nat} red-length W N
+ -> {Padded:tm-stack} rl-tape-padding Padded -> {Moves:nat} nat-mul N sv-two Moves
+ -> sv-native-path cf-table
+      (sv-pair-config Scan (tm-tape/at (tm-stack/cons tm-symbol/blank Left) X R)
+        (tm-tape/at (tm-stack/cons Previous DestLeft) tm-symbol/blank tm-stack/nil))
+      (sv-pair-config Back (tm-tape/at Left tm-symbol/blank Padded)
+        (tm-tape/at DestLeft Previous (tm-stack/cons X R))) (nat/s Moves) -> type.
+%mode cf-suffix-run +Lane +Word +Head +SourceLeft +TargetLeft +TargetPrevious -Length -Measure
+                     -ClearedPad -PadEncoding -Moves -Product -Path.
+
+-empty : cf-suffix-run Lane red-word-stack/nil tm-pop/cons L D X nat/z red-length/nil
+          cp-blank (rl-tape-padding/cons rl-tape-padding/nil) nat/z nat-mul/z (sv-native-path/step Turn sv-native-path/empty)
+         <- cf-turn-lookup Lane Look
+         <- cp-packet-tick Look (mt-move/shift (tm-shift/left tm-pop/cons))
+              (mt-move/shift (tm-shift/left tm-pop/cons)) Turn.
+
+-cons : cf-suffix-run Lane (red-word-stack/cons Rest (Bit:red-symbol B X)) tm-pop/cons L D Prev
+         (nat/s N) (red-length/cons Len) (tm-stack/cons tm-symbol/blank Pad) (rl-tape-padding/cons Pads)
+         (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product)
+         (sv-native-path/step First Path)
+        <- cf-present Rest X' R' Pop Present
+        <- cf-copy-lookup Lane Bit Copy
+        <- cp-packet-tick Copy (mt-move/shift (tm-shift/right Pop)) (mt-move/shift (tm-shift/right tm-pop/nil)) First
+        <- cf-suffix-run Lane Rest Pop (tm-stack/cons tm-symbol/blank L) (tm-stack/cons Prev D) X
+             N Len Pad Pads Moves Product Scan
+        <- cf-rewind-align Present Scan Ready
+        <- cf-back-lookup Lane Bit Back
+        <- cp-packet-tick Back (mt-move/shift (tm-shift/left tm-pop/cons)) (mt-move/shift (tm-shift/left tm-pop/cons)) Rewind
+        <- sv-native-path-snoc Ready Rewind Path.
+
+%worlds () (cf-suffix-run _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cf-suffix-run _ D _ _ _ _ _ _ _ _ _ _ _).
+
+
+cf-stop :
+    {X:tm-symbol} {R:tm-stack} {Pad:tm-stack}
+    mt-tick cf-table (sv-pair-config cf-five (tm-tape/at cp-nil tm-symbol/blank Pad) (tm-tape/at cp-nil X R))
+      mt-outcome/stop -> type.
+%mode cf-stop +Head +Right +SourcePadding -Stop.
+
+-stopping : cf-stop X R Pad (mt-tick/at mt-act/stop Lookup (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+             <- cf-stop-lookup X Lookup.
+
+%worlds () (cf-stop _ _ _ _).
+%total {} (cf-stop _ _ _ _).
+
+
+cf-empty-move :
+    mt-tick cf-table (sv-pair-config nat/z cb-physical-blank cb-physical-blank)
+      (mt-outcome/next (sv-pair-config cf-five cb-physical-blank cb-physical-blank))
+ = mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) mt-move/stay))
+     (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf))) (mt-scan/cons (mt-scan/cons mt-scan/nil)).
+
+
+%% Move the literal input to a fresh destination tape, restoring the
+%% exact nil-left raw-input representation of the copied word. Erase
+%% the first tape and return to its original position on blank
+%% padding. All inputs use exactly 2*n+2 native ticks including stop.
+cf-literal-fork :
+    {Raw:tm-tape} red-tape-word W Raw -> {N:nat} red-length W N
+ -> {Copy:tm-tape} red-tape-word W Copy
+ -> {Padding:tm-stack} rl-tape-padding Padding
+ -> {Moves:nat} nat-mul N sv-two Moves
+ -> {Run:mt-halts cf-table (sv-pair-config nat/z Raw cb-physical-blank)
+      (sv-pair-config cf-five (tm-tape/at cp-nil tm-symbol/blank Padding) Copy)}
+    mc-halt-moves Run (nat/s Moves)
+ -> rg-prefix cf-table cf-five (mt-table/row cf-stop-row mt-table/nil) -> type.
+%mode cf-literal-fork +Raw +Literal -Length -Measure -CopyTape -Copy -Pad -ClearedPadding
+                       -Moves -Product -Halt -MoveCount -Explicit.
+
+-empty : cf-literal-fork cb-physical-blank (red-tape-word/at red-word-stack/nil)
+          nat/z red-length/nil cb-physical-blank (red-tape-word/at red-word-stack/nil)
+          cp-nil rl-tape-padding/nil nat/z nat-mul/z
+          (mt-halts/next (mt-halts/stop Stop) cf-empty-move) (mc-halt-moves/next mc-halt-moves/stop) cf-stop-prefix
+         <- cf-stop tm-symbol/blank cp-nil cp-nil Stop.
+
+-word : cf-literal-fork (tm-tape/at tm-stack/nil X Rest)
+         (red-tape-word/at (red-word-stack/cons Word (Bit:red-symbol B X))) (nat/s N) (red-length/cons Count)
+         (tm-tape/at tm-stack/nil X Rest) (red-tape-word/at (red-word-stack/cons Word Bit))
+         Pad Padded (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product)
+         Run Clock cf-stop-prefix
+        <- cf-present Word X' R' Pop Present
+        <- cf-first-lookup Bit _ _ Lane Start
+        <- cp-packet-tick Start (mt-move/shift (tm-shift/right Pop)) (mt-move/shift (tm-shift/right tm-pop/nil)) First
+        <- cf-suffix-run Lane Word Pop tm-stack/nil tm-stack/nil tm-symbol/blank N Count Pad Padded Moves Product Read
+        <- cf-rewind-align Present Read Restored
+        <- cf-finish-lookup Lane Write
+        <- cp-packet-tick Write mt-move/stay mt-move/stay Close
+        <- sv-native-path-snoc Restored Close Tail
+        <- cf-stop X Rest Pad Stop
+        <- sv-native-path-halt (sv-native-path/step First Tail) Stop Run Clock.
+
+%worlds () (cf-literal-fork _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cf-literal-fork _ D _ _ _ _ _ _ _ _ _ _ _).
+
+
+cf-tick-poly : red-poly =
+    red-poly/add (red-poly/const sv-two) (red-poly/mul red-poly/input (red-poly/const sv-two)).
+
+
+%% The exact native copy-and-clear count is the affine polynomial 2*n+2.
+cf-poly-exact :
+    nat-mul N sv-two Moves -> red-poly-eval cf-tick-poly N (nat/s (nat/s Moves)) -> type.
+%mode cf-poly-exact +Product -Polynomial.
+
+-price : cf-poly-exact Mul
+           (red-poly-eval/add (nat-add/s (nat-add/s nat-add/z))
+             (red-poly-eval/mul Mul red-poly-eval/const red-poly-eval/input) red-poly-eval/const).
+
+%worlds () (cf-poly-exact _ _).
+%total {} (cf-poly-exact _ _).
+
+
+%% Extend a blank output stack on the erased tape even when the erased
+%% input left explicitly represented blank cells on its right.
+cf-output-boot-shift :
+    rl-tape-padding R -> {X:tm-symbol} {L:tm-stack}
+    mt-lookup cl-boot-blank-table Q (mt-symbols/cons tm-symbol/blank mt-symbols/nil)
+      (mt-action/go Next (mt-edits/cons X (mt-motion/shift tm-dir/right) mt-edits/nil))
+ -> {Tail:tm-stack} rl-tape-padding Tail
+ -> mt-tick cl-boot-blank-table (cl-anchor-config Q (tm-tape/at L tm-symbol/blank R))
+      (mt-outcome/next (cl-anchor-config Next (tm-tape/at (tm-stack/cons X L) tm-symbol/blank Tail))) -> type.
+%mode cf-output-boot-shift +RightPadding +Write +Left +Lookup -NewRight -NewPadding -Move.
+
+-shift : cf-output-boot-shift Pad X L Lookup Tail Rest
+          (mt-tick/at (mt-act/go (mt-edit/cons mt-edit/nil (mt-move/shift (tm-shift/right Pop))))
+            Lookup cl-anchor-scan)
+         <- rl-tape-padding-pop Pad Pop Rest.
+
+%worlds () (cf-output-boot-shift _ _ _ _ _ _ _).
+%total {} (cf-output-boot-shift _ _ _ _ _ _ _).
+
+
+%% Use the ordinary blank-stack bootstrap to initialize bank zero
+%% after input transfer. Three right moves consume only blank padding,
+%% and the encoded output terminator is ready after the fourth move.
+cf-output-boot-run :
+    rl-tape-padding R -> {Tail:tm-stack}
+    rg-zip cp-blank (tm-tape/at
+      (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/zero cp-blank)) tm-symbol/one Tail)
+ -> {Run:mt-halts cl-boot-blank-table (cl-anchor-config nat/z (tm-tape/at cp-nil tm-symbol/blank R))
+      (cl-anchor-config sv-n4 (tm-tape/at
+        (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/zero cp-blank)) tm-symbol/one Tail))}
+    mc-halt-moves Run sv-n4
+ -> rg-prefix cl-boot-blank-table sv-n4 (mt-table/row cl-anchor-stop mt-table/nil) -> type.
+%mode cf-output-boot-run +Padding -Remaining -Encoding -Halt -Count -Explicit.
+
+-output-boot : cf-output-boot-run Padding Tail (rg-zip/at EndPadding (rg-spine/cons rg-spine/nil))
+                (mt-halts/next (mt-halts/next (mt-halts/next (mt-halts/next
+                  (mt-halts/stop (mt-tick/at mt-act/stop
+                    (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z
+                      (mt-select/one mt-select/leaf)))))) cl-anchor-scan))
+                  (mt-tick/at (mt-act/go (mt-edit/cons mt-edit/nil mt-move/stay))
+                    (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z
+                      (mt-select/blank mt-select/leaf))))) cl-anchor-scan))
+                   Payload) Base) Anchor)
+                (mc-halt-moves/next (mc-halt-moves/next (mc-halt-moves/next (mc-halt-moves/next mc-halt-moves/stop))))
+                (rg-prefix/s (rg-prefix/s (rg-prefix/s (rg-prefix/s rg-prefix/z))))
+               <- cf-output-boot-shift Padding tm-symbol/blank cp-nil
+                    (mt-lookup/z (mt-select/blank mt-select/leaf)) _ Pad1 Anchor
+               <- cf-output-boot-shift Pad1 tm-symbol/zero cp-blank
+                    (mt-lookup/s (mt-lookup/z (mt-select/blank mt-select/leaf))) _ Pad2 Base
+               <- cf-output-boot-shift Pad2 tm-symbol/blank (tm-stack/cons tm-symbol/zero cp-blank)
+                    (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/blank mt-select/leaf)))) Tail EndPadding Payload.
+
+%worlds () (cf-output-boot-run _ _ _ _ _ _).
+%total {} (cf-output-boot-run _ _ _ _ _ _).
+
+
+cf-output-boot-plan : mi-plan sv-one sv-two =
+    mi-plan/insert (mi-slot/next mi-slot/here) mi-plan/same.
+
+cf-output-boot-placement :
+    {First:tm-tape} {Second:tm-tape} {Q:nat} mi-placement cf-output-boot-plan (mi-extra/insert Second mi-extra/same)
+      (cl-anchor-config Q First) (sv-pair-config Q First Second)
+ = [first] [second] [q] mi-placement/insert (mi-config/at (mi-tapes/next mi-tapes/here)) mi-placement/same.
+
+
+%% Inserting the copied tape after the output bootstrap bank fixes
+%% the final vector to the newly encoded output and that copy.
+cf-output-boot-final :
+    mi-placement cf-output-boot-plan (mi-extra/insert Second mi-extra/same)
+      (cl-anchor-config Q First) Actual -> mi-config-eq Actual (sv-pair-config Q First Second) -> type.
+%mode cf-output-boot-final +Placement -Equal.
+
+-boot-final : cf-output-boot-final
+               (mi-placement/insert (mi-config/at (mi-tapes/next mi-tapes/here)) mi-placement/same)
+               mi-config-eq/refl.
+
+%worlds () (cf-output-boot-final _ _).
+%total {} (cf-output-boot-final _ _).
+
+
+cf-launch-phases : mt-table sv-two -> ml-phases sv-two =
+    [boot] ml-phases/next cf-table nat/z (ml-phases/last boot nat/z).
+
+cf-launch : mt-table sv-two -> nat -> type.
+
+cf-launch/at :
+    mi-program cf-output-boot-plan cl-boot-blank-table Boot -> ml-chain (cf-launch-phases Boot) Table Entry
+ -> cf-launch Table Entry.
+
+
+%% Link the literal-input relocation and first-output-bank bootstrap
+%% into one fixed two-tape controller.
+cf-launch-build : {Table:mt-table sv-two} {Entry:nat} cf-launch Table Entry -> type.
+%mode cf-launch-build -Table -Entry -Compile.
+
+-build : cf-launch-build Table Entry (cf-launch/at Boot Chain)
+          <- mi-program-build cf-output-boot-plan cl-boot-blank-table BootTable Boot
+          <- ml-chain-build (cf-launch-phases BootTable) Table Entry Chain.
+
+%worlds () (cf-launch-build _ _ _).
+%total {} (cf-launch-build _ _ _).
+
+
+cf-plus-six : nat -> nat =
+    [a] nat/s (nat/s (nat/s (nat/s (nat/s (nat/s a))))).
+
+cf-launch-tick-poly : red-poly =
+    red-poly/add (red-poly/const (nat/s (cf-plus-six nat/z)))
+      (red-poly/mul red-poly/input (red-poly/const sv-two)).
+
+
+%% The two handoff moves preceding the four-step output bootstrap
+%% contribute six moving ticks to the input-length dependent count.
+cf-launch-sum : {Work:nat} nat-add (nat/s (nat/s Work)) sv-n4 (cf-plus-six Work) -> type.
+%mode cf-launch-sum +Work -Sum.
+
+-sum : cf-launch-sum A (nat-add/s (nat-add/s Add))
+        <- nat-add-comm (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z)))) Add.
+
+%worlds () (cf-launch-sum _ _).
+%total {} (cf-launch-sum _ _).
+
+
+%% The complete relocation and output-bank initialization runs in
+%% exactly 2*n+7 ticks including the final stop.
+cf-launch-poly-exact :
+    nat-mul N sv-two Work -> red-poly-eval cf-launch-tick-poly N (nat/s (cf-plus-six Work)) -> type.
+%mode cf-launch-poly-exact +CopyProduct -Polynomial.
+
+-launch-price : cf-launch-poly-exact Mul
+                 (red-poly-eval/add (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z)))))))
+                   (red-poly-eval/mul Mul red-poly-eval/const red-poly-eval/input) red-poly-eval/const).
+
+%worlds () (cf-launch-poly-exact _ _).
+%total {} (cf-launch-poly-exact _ _).
+
+
+%% The linked two-stage controller relocates the exact raw input to the
+%% second tape and prepares the first as an encoded blank output stack.
+cf-launch-run :
+    cf-launch Table Entry -> {Raw:tm-tape} red-tape-word W Raw
+ -> {N:nat} red-length W N -> {Copy:tm-tape} red-tape-word W Copy
+ -> {Output:tm-tape} rg-zip cp-blank Output -> {Work:nat} nat-mul N sv-two Work
+ -> {Run:mt-halts Table (sv-pair-config Entry Raw cb-physical-blank) (sv-pair-config sv-n4 Output Copy)}
+    mc-halt-moves Run (cf-plus-six Work)
+ -> {Row:mt-row sv-two sv-two} {Tail:mt-table sv-two} rg-prefix Table sv-n4 (mt-table/row Row Tail) -> type.
+%mode cf-launch-run +Compile +Raw +Literal -Length -Measure -CopyTape -Copy -OutputTape -OutputEncoding
+                     -Work -WorkProduct -Run -NativeCount -StopRow -TableTail -Explicit.
+
+-run-launch : cf-launch-run (cf-launch/at Boot Chain) Raw D N Len Copy Word
+               (tm-tape/at (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/zero cp-blank)) tm-symbol/one TailPad)
+               Encoded Work Product Run Exact Row Tail Stop
+              <- cf-literal-fork Raw D N Len Copy Word Pad Padded Work Product First CountFirst FirstStop
+              <- cf-output-boot-run Padded TailPad Encoded Second CountSecond SecondStop
+              <- mi-program-halt Boot (cf-output-boot-placement (tm-tape/at cp-nil tm-symbol/blank Pad) Copy nat/z)
+                   Second CountSecond _ Placed Lifted LiftedCost
+              <- cf-output-boot-final Placed Eq
+              <- mi-halt-end-align Eq Lifted LiftedCost Last CountLast
+              <- mi-program-row Boot SecondStop _ _ LastStop
+              <- cf-launch-sum Work Sum
+              <- ml-chain-run Chain
+                   (ml-chain-runs/next First CountFirst FirstStop (ml-chain-runs/last Last CountLast LastStop) Sum)
+                   Run Exact Row Tail Stop.
+
+%worlds () (cf-launch-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cf-launch-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
