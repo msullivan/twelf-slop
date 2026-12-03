@@ -1,0 +1,125 @@
+%% Enumerate all grammar alternatives for one pushdown rule
+%% Twelf development contributors
+
+
+pg-choices : pa-write N -> dfa-index P -> dfa-index P -> type.
+pg-choices/nil : pg-choices Write Init F.
+pg-choices/cons : pg-branch Write Init F -> pg-choices Write Init F -> pg-choices Write Init F.
+
+pg-picked : pg-choices Write Init F -> pg-branch Write Init F -> type.
+pg-picked/head : pg-picked (pg-choices/cons Branch Tail) Branch.
+pg-picked/tail : pg-picked Tail Branch -> pg-picked (pg-choices/cons Other Tail) Branch.
+
+
+pg-mids :
+   {B : dfa-index N} {C : dfa-index N} {Init : dfa-index P} {F : dfa-index P}
+   de-indices P -> pg-choices (pa-write/two B C) Init F -> type.
+pg-mids/nil : pg-mids B C Init F de-indices/nil pg-choices/nil.
+pg-mids/cons : pg-mids B C Init F Tail Choices
+   -> pg-mids B C Init F (de-indices/cons Mid Tail) (pg-choices/cons (pg-branch/two Mid) Choices).
+
+
+%% Generate one alternative for each possible intermediate state of a two-symbol push.
+pg-mids-build :
+   {B : dfa-index N} {C : dfa-index N} {Init : dfa-index P} {F : dfa-index P}
+   {L : de-indices P} {Picks : pg-choices (pa-write/two B C) Init F} pg-mids B C Init F L Picks -> type.
+%mode pg-mids-build +First +Second +Initial +Final +States -Choices -Evidence.
+
+-nil : pg-mids-build B C Init F de-indices/nil pg-choices/nil pg-mids/nil.
+-cons : pg-mids-build B C Init F (de-indices/cons Mid L) (pg-choices/cons (pg-branch/two Mid) Choices) (pg-mids/cons D)
+         <- pg-mids-build B C Init F L Choices D.
+
+%worlds () (pg-mids-build _ _ _ _ _ _ _).
+%total D (pg-mids-build _ _ _ _ D _ _).
+
+
+%% An enumerated control state appears at the same position in the branch choices.
+pg-mids-pick :
+   pg-mids B C Init F L Picks -> mn-index-position L I Mid -> pg-picked Picks (pg-branch/two Mid) -> type.
+%mode pg-mids-pick +Choices +Position -Selected.
+
+-head : pg-mids-pick (pg-mids/cons D) mn-index-position/first pg-picked/head.
+-tail : pg-mids-pick (pg-mids/cons D) (mn-index-position/next P) (pg-picked/tail Pick)
+         <- pg-mids-pick D P Pick.
+
+%worlds () (pg-mids-pick _ _ _).
+%total D (pg-mids-pick _ D _).
+
+
+pg-all-choices : pg-choices Write Init F -> type.
+pg-all-choices/pop : pg-all-choices (pg-choices/cons pg-branch/pop pg-choices/nil).
+pg-all-choices/apart : dm-index-neq Init F -> pg-all-choices (pg-choices/nil : pg-choices pa-write/pop Init F).
+pg-all-choices/one : pg-all-choices (pg-choices/cons pg-branch/one pg-choices/nil).
+pg-all-choices/two : de-enumerate P L
+   -> pg-mids B C (Init : dfa-index P) F L Picks -> pg-all-choices Picks.
+
+
+%% A pop contributes a rule exactly when its target control equals the required final control.
+pg-pop-choices : {N : nat} dm-index-comparison Init F -> {Picks : pg-choices (pa-write/pop : pa-write N) Init F}
+   pg-all-choices Picks -> type.
+%mode pg-pop-choices +Alphabet +Comparison -Choices -Evidence.
+
+-equal : pg-pop-choices N dm-index-comparison/equal
+          (pg-choices/cons pg-branch/pop pg-choices/nil) pg-all-choices/pop.
+-apart : pg-pop-choices N (dm-index-comparison/apart D) pg-choices/nil (pg-all-choices/apart D).
+
+%worlds () (pg-pop-choices _ _ _ _).
+%total {} (pg-pop-choices _ _ _ _).
+
+
+%% The grammar branch alternatives are finite and exhaustive for a given stack rewrite.
+pg-all-choices-build :
+   {Write : pa-write N} {Init : dfa-index P} {F : dfa-index P} {Picks : pg-choices Write Init F}
+   pg-all-choices Picks -> type.
+%mode pg-all-choices-build +Rewrite +Initial +Final -Choices -Evidence.
+
+-pop : pg-all-choices-build (pa-write/pop : pa-write N) Init F Picks D
+        <- dm-index-compare Init F Order
+        <- pg-pop-choices N Order Picks D.
+-one : pg-all-choices-build (pa-write/one B) Init F
+        (pg-choices/cons pg-branch/one pg-choices/nil) pg-all-choices/one.
+-two : pg-all-choices-build (pa-write/two B C) (Init : dfa-index P) F Picks (pg-all-choices/two Enum D)
+        <- de-enumerate-build P L Enum
+        <- pg-mids-build B C Init F L Picks D.
+
+%worlds () (pg-all-choices-build _ _ _ _ _).
+%total {} (pg-all-choices-build _ _ _ _ _).
+
+
+%% An index cannot have a difference witness from itself.
+pg-index-apart-self : dm-index-neq I I -> cfg-contradiction -> type.
+%mode pg-index-apart-self +Apart -Impossible.
+
+-next : pg-index-apart-self (dm-index-neq/next D) Impossible <- pg-index-apart-self D Impossible.
+
+%worlds () (pg-index-apart-self _ _).
+%total D (pg-index-apart-self D _).
+
+
+%% Contradiction supplies a choice occurrence in the requested list.
+pg-picked-absurd :
+   cfg-contradiction -> {Picks : pg-choices Write Init F} {Branch : pg-branch Write Init F}
+   pg-picked Picks Branch -> type.
+%mode pg-picked-absurd +Impossible +Choices +Branch -Selected.
+
+%worlds () (pg-picked-absurd _ _ _ _).
+%total {} (pg-picked-absurd _ _ _ _).
+
+
+%% Every legal branch occurs in the finite choice list.
+pg-all-choices-pick :
+   pg-all-choices Picks -> {Branch : pg-branch Write Init F}
+   pg-picked (Picks : pg-choices Write Init F) Branch -> type.
+%mode pg-all-choices-pick +Complete +Branch -Selected.
+
+-pop : pg-all-choices-pick pg-all-choices/pop pg-branch/pop pg-picked/head.
+-apart : pg-all-choices-pick (pg-all-choices/apart D) pg-branch/pop Selected
+          <- pg-index-apart-self D Impossible
+          <- pg-picked-absurd Impossible pg-choices/nil pg-branch/pop Selected.
+-one : pg-all-choices-pick pg-all-choices/one pg-branch/one pg-picked/head.
+-two : pg-all-choices-pick (pg-all-choices/two Enum D) (pg-branch/two Mid) Selected
+        <- mn-index-position-enumerate Enum Mid Position
+        <- pg-mids-pick D Position Selected.
+
+%worlds () (pg-all-choices-pick _ _ _).
+%total {} (pg-all-choices-pick _ _ _).

@@ -1,0 +1,148 @@
+%% Flatten the bounded pushdown state triples into a finite general CFG
+%% Twelf development contributors
+
+
+%% Look up the native command row of a stack symbol.
+pg-lookup-build : {T : pa-table K N P} {A : dfa-index K} {R : pa-row N P} pa-lookup T A R -> type.
+%mode pg-lookup-build +Table +Symbol -Row -Lookup.
+
+-first : pg-lookup-build (pa-table/cons R T) dfa-index/first R pa-lookup/first.
+-next : pg-lookup-build (pa-table/cons R T) (dfa-index/next A) Row (pa-lookup/next Found)
+         <- pg-lookup-build T A Row Found.
+
+%worlds () (pg-lookup-build _ _ _ _).
+%total D (pg-lookup-build _ D _ _).
+
+
+pg-source :
+   ci-shape N P K -> pa-table N N P -> dfa-index N -> dfa-index P -> dfa-index P
+   -> cfg-full-row (nat/s (nat/s K)) -> type.
+pg-source/at :
+   pa-lookup T A R -> pg-row Shape S F R Row -> pg-source Shape T A S F Row.
+
+pg-entry :
+   ci-shape N P K -> pa-table N N P -> dfa-index K -> cfg-full-row (nat/s (nat/s K)) -> type.
+pg-entry/at : ci-label Shape A S F Code -> pg-source Shape T A S F Row -> pg-entry Shape T Code Row.
+
+
+%% The decoded grammar symbol gives its source pop row and its required control boundaries.
+pg-entry-build :
+   ci-label-decoding (Shape : ci-shape N P K) Code -> {T : pa-table N N P}
+   {R : cfg-full-row (nat/s (nat/s K))} pg-entry Shape T Code R -> type.
+%mode pg-entry-build +Decoded +Table -Row -Certificate.
+
+-entry : pg-entry-build (ci-label-decoding/by (Code : ci-label Shape A S F C)) T R
+          (pg-entry/at Code (pg-source/at Lookup Row))
+         <- pg-lookup-build T A _ Lookup
+         <- pg-row-build Shape S F _ R Row.
+
+%worlds () (pg-entry-build _ _ _ _).
+%total {} (pg-entry-build _ _ _ _).
+
+
+pg-table :
+   ci-shape N P K -> pa-table N N P -> de-indices K -> cfg-full-grammar L (nat/s (nat/s K)) -> type.
+pg-table/nil : pg-table Shape T de-indices/nil cfg-full-grammar/nil.
+pg-table/cons :
+   pg-entry Shape T Code R -> pg-table Shape T Codes Rows
+   -> pg-table Shape T (de-indices/cons Code Codes) (cfg-full-grammar/cons R Rows).
+
+
+%% Compile a grammar row for each code in the supplied flat label enumeration.
+pg-table-build :
+   {Shape : ci-shape N P K} {T : pa-table N N P} {Codes : de-indices K} mn-index-length Codes L
+   -> {Rows : cfg-full-grammar L (nat/s (nat/s K))} pg-table Shape T Codes Rows -> type.
+%mode pg-table-build +Shape +Table +Codes +Length -Rows -Certificate.
+
+-nil : pg-table-build Shape T de-indices/nil mn-index-length/nil cfg-full-grammar/nil pg-table/nil.
+-cons : pg-table-build Shape T (de-indices/cons C Codes) (mn-index-length/cons Len)
+          (cfg-full-grammar/cons R Rows) (pg-table/cons Entry Rest)
+         <- ci-label-decode Shape C Decoded
+         <- pg-entry-build Decoded T R Entry
+         <- pg-table-build Shape T Codes Len Rows Rest.
+
+%worlds () (pg-table-build _ _ _ _ _ _).
+%total D (pg-table-build _ _ D _ _ _).
+
+
+pg-seeds : {K : nat} re-bool -> dfa-index P -> dfa-index P
+   -> cfg-unit-indices E (nat/s (nat/s K)) -> type.
+pg-seeds/no : pg-seeds K re-bool/no S F (cfg-unit-indices/cons (pg-epsilon K) cfg-unit-indices/nil).
+pg-seeds/different : dm-index-neq S F
+   -> pg-seeds K re-bool/yes S F (cfg-unit-indices/cons (pg-epsilon K) cfg-unit-indices/nil).
+pg-seeds/yes : pg-seeds K re-bool/yes S S
+   (cfg-unit-indices/cons (pg-epsilon K) (cfg-unit-indices/cons dfa-index/first cfg-unit-indices/nil)).
+
+
+pg-seed-list : {K : nat} re-bool -> dfa-index P -> dfa-index P -> type.
+pg-seed-list/at : pg-seeds K Flag S F Seeds -> pg-seed-list K Flag S F.
+
+
+%% An optional empty start is accepted exactly when both designated control states agree.
+pg-seeds-compare : {K : nat} dm-index-comparison S F -> pg-seed-list K re-bool/yes S F -> type.
+%mode pg-seeds-compare +Labels +Comparison -SeedList.
+
+-equal : pg-seeds-compare K dm-index-comparison/equal (pg-seed-list/at pg-seeds/yes).
+-apart : pg-seeds-compare K (dm-index-comparison/apart D) (pg-seed-list/at (pg-seeds/different D)).
+
+%worlds () (pg-seeds-compare _ _ _).
+%total {} (pg-seeds-compare _ _ _).
+
+
+%% Generate the silent-marker seed and exactly the enabled empty start seed.
+pg-seeds-build : {K : nat} {Flag : re-bool} {S : dfa-index P} {F : dfa-index P} pg-seed-list K Flag S F -> type.
+%mode pg-seeds-build +Labels +Flag +Initial +Final -Seeds.
+
+-no : pg-seeds-build K re-bool/no S F (pg-seed-list/at pg-seeds/no).
+-yes : pg-seeds-build K re-bool/yes S F List
+        <- dm-index-compare S F Comparison
+        <- pg-seeds-compare K Comparison List.
+
+%worlds () (pg-seeds-build _ _ _ _ _).
+%total {} (pg-seeds-build _ _ _ _ _).
+
+
+%abbrev pg-root-row = [Code : dfa-index K] cfg-full-row/cons (pg-one Code) cfg-full-row/nil.
+%abbrev pg-full-rows = [Start : dfa-index K] [Rows : cfg-full-grammar K (nat/s (nat/s K))]
+   cfg-full-grammar/cons (pg-root-row Start) (cfg-full-grammar/cons cfg-full-row/nil Rows).
+
+pg-compiler : pa-machine -> cfg-full-machine -> type.
+pg-compiler/at :
+   ci-label Shape A S F Start -> de-enumerate K Codes
+   -> pg-table (Shape : ci-shape N P K) T Codes (Rows : cfg-full-grammar K (nat/s (nat/s K)))
+   -> pg-seeds K Flag S F Seeds
+   -> pg-compiler (pa-machine/define T S A F Flag)
+        (cfg-full-machine/define (pg-full-rows Start Rows) Seeds dfa-index/first).
+
+
+%% Assemble the finite triple grammar with a separate start and a silent leaf.
+pg-assemble :
+   {T : pa-table N N P} {A : dfa-index N} {Shape : ci-shape N P K} pg-seed-list K Flag Initial Final
+   -> {Out : cfg-full-machine} pg-compiler (pa-machine/define T Initial A Final Flag) Out -> type.
+%mode pg-assemble +Table +Top +Shape +Seeds -Grammar -Compiler.
+
+-assemble : pg-assemble
+             (T : pa-table N N P) A (Shape : ci-shape N P K)
+             (pg-seed-list/at Seed)
+             (cfg-full-machine/define (pg-full-rows Start Rows) Seeds dfa-index/first)
+             (pg-compiler/at Code Enum Table Seed)
+            <- ci-label-build Shape A Initial Final Start Code
+            <- de-enumerate-build K Codes Enum
+            <- mn-index-length-enumerate Enum Len
+            <- pg-table-build Shape T Codes Len Rows Table.
+
+%worlds () (pg-assemble _ _ _ _ _ _).
+%total {} (pg-assemble _ _ _ _ _ _).
+
+
+%% Compile any normalized finite binary pushdown machine to a finite CFG.
+pg-compile : {Machine : pa-machine} {Out : cfg-full-machine} pg-compiler Machine Out -> type.
+%mode pg-compile +Machine -Grammar -Compiler.
+
+-compile : pg-compile (pa-machine/define (T : pa-table N N P) S A F Flag) Out Evidence
+            <- ci-shape-build N P K Shape
+            <- pg-seeds-build K Flag S F Seed
+            <- pg-assemble T A Shape Seed Out Evidence.
+
+%worlds () (pg-compile _ _ _).
+%total {} (pg-compile _ _ _).

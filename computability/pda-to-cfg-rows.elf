@@ -1,0 +1,139 @@
+%% Compile source pushdown rows to exact finite grammar rows
+%% Twelf development contributors
+
+
+pg-generated : ci-shape N P K -> pa-token -> pg-choices W Init F -> cfg-full-row (nat/s (nat/s K)) -> type.
+pg-generated/nil : pg-generated Shape Tok pg-choices/nil cfg-full-row/nil.
+pg-generated/cons :
+    pg-production Shape Tok W Init F Branch R -> pg-generated Shape Tok Tail Rows
+    -> pg-generated Shape Tok (pg-choices/cons Branch Tail) (cfg-full-row/cons R Rows).
+
+
+%% Generate one corresponding production for each listed branch.
+pg-generated-build :
+   {Shape : ci-shape N P K} {Tok : pa-token} {Choices : pg-choices (W : pa-write N) (Init : dfa-index P) F}
+   {Row : cfg-full-row (nat/s (nat/s K))} pg-generated Shape Tok Choices Row -> type.
+%mode pg-generated-build +Shape +Token +Choices -Row -Evidence.
+
+-nil : pg-generated-build Shape Tok pg-choices/nil cfg-full-row/nil pg-generated/nil.
+-cons : pg-generated-build Shape Tok ((pg-choices/cons Branch Tail) : pg-choices W Init F)
+          (cfg-full-row/cons R Rows) (pg-generated/cons Production Rest)
+         <- pg-production-build Shape Tok W Init F Branch R Production
+         <- pg-generated-build Shape Tok Tail Rows Rest.
+
+%worlds () (pg-generated-build _ _ _ _ _).
+%total D (pg-generated-build _ _ D _ _).
+
+
+pg-made :
+   ci-shape N P K -> pa-token -> pg-branch (W : pa-write N) (Init : dfa-index P) F
+   -> cfg-full-row (nat/s (nat/s K)) -> type.
+pg-made/at : cfg-full-member R Row -> pg-production Shape Tok W Init F Branch R
+   -> pg-made Shape Tok Branch Row.
+
+
+%% Prepending a generated production leaves an earlier membership in the tail.
+pg-made-lift :
+   pg-production Shape Tok W Init F Other R -> pg-made Shape Tok Branch Tail
+   -> pg-made Shape Tok Branch (cfg-full-row/cons R Tail) -> type.
+%mode pg-made-lift +Head +Original -Lifted.
+
+-lift : pg-made-lift Head (pg-made/at Where Prod) (pg-made/at (cfg-full-member/tail Where) Prod).
+
+%worlds () (pg-made-lift _ _ _).
+%total {} (pg-made-lift _ _ _).
+
+
+%% The selected branch has its actual production at the corresponding generated position.
+pg-generated-forward :
+   pg-generated Shape Tok Choices Row -> pg-picked Choices Branch -> pg-made Shape Tok Branch Row -> type.
+%mode pg-generated-forward +Generation +Choice -Production.
+
+-head : pg-generated-forward (pg-generated/cons Prod Tail) pg-picked/head (pg-made/at cfg-full-member/head Prod).
+-tail : pg-generated-forward (pg-generated/cons Prod Tail) (pg-picked/tail Pick) Result
+         <- pg-generated-forward Tail Pick Earlier
+         <- pg-made-lift Prod Earlier Result.
+
+%worlds () (pg-generated-forward _ _ _).
+%total D (pg-generated-forward _ D _).
+
+
+pg-produced : ci-shape N P K -> pa-token -> pa-write N -> dfa-index P -> dfa-index P
+   -> cfg-full-rhs (nat/s (nat/s K)) -> type.
+pg-produced/at : pg-production Shape Tok W Init F Branch R -> pg-produced Shape Tok W Init F R.
+
+
+%% A generated production occurrence reconstructs its actual stack rewrite and branch choice.
+pg-generated-back :
+   pg-generated Shape Tok (Choices : pg-choices W Init F) Row -> cfg-full-member R Row
+   -> pg-produced Shape Tok W Init F R -> type.
+%mode pg-generated-back +Generation +Membership -Origin.
+
+-head : pg-generated-back (pg-generated/cons Prod Tail) cfg-full-member/head (pg-produced/at Prod).
+-tail : pg-generated-back (pg-generated/cons Prod Tail) (cfg-full-member/tail D) Origin
+         <- pg-generated-back Tail D Origin.
+
+%worlds () (pg-generated-back _ _ _).
+%total D (pg-generated-back _ D _).
+
+
+pg-piece : ci-shape N P K -> dfa-index P -> dfa-index P -> pa-rule N P
+   -> cfg-full-row (nat/s (nat/s K)) -> type.
+pg-piece/keep : pg-all-choices Choices -> pg-generated Shape Tok (Choices : pg-choices W Init F) Row
+   -> pg-piece Shape S F (pa-rule/at S Tok Init W) Row.
+pg-piece/skip : dm-index-neq S Actual
+   -> pg-piece Shape S F (pa-rule/at Actual Tok Init W) cfg-full-row/nil.
+
+
+%% Retain alternatives exactly for transitions whose source matches the grammar label's initial state.
+pg-piece-compare :
+   {Shape : ci-shape N P K} {F : dfa-index P} {Tok : pa-token} {Init : dfa-index P} {W : pa-write N}
+   dm-index-comparison S Actual -> {Row : cfg-full-row (nat/s (nat/s K))}
+   pg-piece Shape S F (pa-rule/at Actual Tok Init W) Row -> type.
+%mode pg-piece-compare +Shape +Final +Token +After +Rewrite +Comparison -Row -Certificate.
+
+-keep : pg-piece-compare Shape F Tok Init W dm-index-comparison/equal Row (pg-piece/keep Complete Generated)
+         <- pg-all-choices-build W Init F Choices Complete
+         <- pg-generated-build Shape Tok Choices Row Generated.
+-skip : pg-piece-compare Shape F Tok Init W (dm-index-comparison/apart Apart)
+         cfg-full-row/nil (pg-piece/skip Apart).
+
+%worlds () (pg-piece-compare _ _ _ _ _ _ _ _).
+%total {} (pg-piece-compare _ _ _ _ _ _ _ _).
+
+
+%% Compile the row fragment associated with a single native transition.
+pg-piece-build :
+   {Shape : ci-shape N P K} {S : dfa-index P} {F : dfa-index P} {Rule : pa-rule N P}
+   {Row : cfg-full-row (nat/s (nat/s K))} pg-piece Shape S F Rule Row -> type.
+%mode pg-piece-build +Shape +Initial +Final +Rule -Row -Certificate.
+
+-piece : pg-piece-build Shape S F (pa-rule/at Actual Tok Init W) Row Piece
+          <- dm-index-compare S Actual Comparison
+          <- pg-piece-compare Shape F Tok Init W Comparison Row Piece.
+
+%worlds () (pg-piece-build _ _ _ _ _ _).
+%total {} (pg-piece-build _ _ _ _ _ _).
+
+
+pg-row : ci-shape N P K -> dfa-index P -> dfa-index P -> pa-row N P -> cfg-full-row (nat/s (nat/s K)) -> type.
+pg-row/nil : pg-row Shape S F pa-row/nil cfg-full-row/nil.
+pg-row/cons :
+   pg-piece Shape S F Rule Head -> pg-row Shape S F Tail Rest -> cfg-full-row-append Head Rest Out
+   -> pg-row Shape S F (pa-row/cons Rule Tail) Out.
+
+
+%% Compile all the source pop-symbol rules at given control boundaries.
+pg-row-build :
+   {Shape : ci-shape N P K} {S : dfa-index P} {F : dfa-index P} {Source : pa-row N P}
+   {Row : cfg-full-row (nat/s (nat/s K))} pg-row Shape S F Source Row -> type.
+%mode pg-row-build +Shape +Initial +Final +Source -Row -Evidence.
+
+-nil : pg-row-build Shape S F pa-row/nil cfg-full-row/nil pg-row/nil.
+-cons : pg-row-build Shape S F (pa-row/cons Rule Tail) Out (pg-row/cons Head Rest Append)
+         <- pg-piece-build Shape S F Rule First Head
+         <- pg-row-build Shape S F Tail Last Rest
+         <- cfg-full-row-append-build First Last Out Append.
+
+%worlds () (pg-row-build _ _ _ _ _ _).
+%total D (pg-row-build _ _ _ D _ _).
