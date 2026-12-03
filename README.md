@@ -47,6 +47,7 @@ with additional internal type checks enabled.
 - [Bipartite matching and Hall’s condition](docs/matching.md)
 - [Bipartite matching via integral flow](docs/matching-flow.md)
 - [König duality for bipartite matchings](docs/konig.md)
+- [Constructive Dilworth duality](docs/dilworth.md)
 - [Finite-group Lagrange and orbit–stabilizer theorems](docs/finite-lagrange.md)
 - [Finite action counting and Burnside’s formula](docs/burnside.md)
 - [Constructive max-flow and min-cut](docs/max-flow.md)
@@ -63,6 +64,7 @@ with additional internal type checks enabled.
 - [Linear logic and cut elimination](docs/linear-logic.md)
 - [Constructive MALL proof search](docs/linear-search.md)
 - [MALL search work and branch enumeration](docs/linear-search-cost.md)
+- [Associative Lambek calculus and cut elimination](docs/lambek.md)
 - [Verified SAT certificates](docs/sat.md)
 - [Packed SAT and its native certificate verifier](docs/sat-packed-verifier.md)
 - [Cook–Levin tableau construction](docs/cook-levin.md)
@@ -150,9 +152,9 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
 | Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, and an exponential DFA state lower bound | Construct a DFA from a finite right-congruence presentation |
 | Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, and Burnside’s lemma for finite actions | Count binary necklaces through cyclic rotations |
-| Linear logic | MALL proof search modulo exchange with an eager-tree bound on sequent visits and candidate enumeration | Verify cut elimination for the noncommutative Lambek calculus |
+| Linear logic | MALL proof search modulo exchange with an eager-tree bound on sequent visits and candidate enumeration, and cut elimination for associative Lambek L* | Extend ordered proof search to Lambek L* |
 | SAT | Proof-producing DPLL, shared resolution certificates, and 2-SAT via strongly connected components | Verify a numeric proof format with a checker that reconstructs local inference evidence |
-| Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, the Edmonds–Karp solver count bound, matching via unit-capacity flow, and König duality | Derive Dilworth’s theorem for finite partial orders |
+| Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, the Edmonds–Karp solver count bound, matching via unit-capacity flow, König duality, and Dilworth duality | Derive Mirsky’s theorem for finite partial orders |
 | Finite counting | Fixed-weight ranking, the binomial expansion, and Vandermonde’s identity | Verify multinomial counting by ranking words with prescribed letter counts |
 | Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, quadratic extensions over prime fields, and isomorphisms between odd-prime nonsquare presentations | Formalize trace and norm properties of extensions |
 | Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, recognizer–enumerator equivalence, constructive Π₂ completeness of unary totality, and Σ₂ completeness of witnessed unary gaps | Check effective inseparability of diagonal output sets |
