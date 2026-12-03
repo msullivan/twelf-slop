@@ -4,7 +4,7 @@ TWELF_SERVER ?= $(shell command -v twelf-server 2>/dev/null || printf "%s/.local
 GELF_SIGNATURES := build/lists.elf build/list-structural.elf build/list-combination.elf build/collections.elf build/algebra.elf \
     build/rational-field.elf build/polynomials.elf build/polynomials-rational.elf build/sorting.elf build/merge-sort.elf \
     build/finite-lagrange.elf build/necklace-polya.elf
-GELF_SIGNATURES += build/list-laws.elf build/vector-combination.elf
+GELF_SIGNATURES += build/list-laws.elf build/vector-combination.elf build/galois.elf build/natural-lists.elf
 
 .PHONY: all check test-gelf smlnj
 all: build/gelf
@@ -69,3 +69,9 @@ build/necklace-polya.elf: templates/finite-coset.gelf templates/action-incidence
     templates/burnside.gelf templates/action-runtime-fiber.gelf \
     templates/action-fiber-bijection.gelf templates/action-orbit-cardinality.gelf \
     templates/action-burnside.gelf
+
+
+build/galois.elf: templates/galois-connection.gelf
+
+build/natural-lists.elf: templates/list.gelf templates/list-structural.gelf \
+    templates/list-membership.gelf templates/list-membership-decision.gelf
