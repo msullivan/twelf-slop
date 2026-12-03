@@ -173,3 +173,15 @@ augmentations equals the number of charges, so it is bounded
 by the initial sum of budgets.
 [Rank histories](../math/edmonds-karp-rank-history.elf) ·
 [Capacity-independent bound](../math/edmonds-karp-bound.elf)
+
+Load `edmonds-karp-solve-bound.elf` after the solver. The closed-world
+total `ek-solve-loop-trace` reads a solver derivation and reconstructs
+its shortest bottleneck augmentation trace at exactly the reported
+count, ending at the feasible assignment in the returned solution.
+Uniqueness of exact residual constructions aligns the independently
+rebuilt residual graph at each iteration. The closed-world total
+`ek-solve-count-bound` applies the **2EV** theorem to that actual
+solver trace. The solver's termination fuel still comes from the
+fixed cut, while the checked count bound depends only on the network
+shape.
+[Bound on solver derivations](../math/edmonds-karp-solve-bound.elf)

@@ -100,3 +100,10 @@ number of unit augmentations is bounded by that cut's capacity.
 The solver queries verify a result of two on the three-vertex network
 and zero on a network with no arcs.
 [Path annotation proof](../math/max-flow-annotate.elf) · [Solver and examples](../math/max-flow-solve.elf)
+
+## Bottleneck augmentation and the Edmonds–Karp bound
+
+The companion development checks a shortest-path bottleneck solver
+and proves that its reported augmentation count is at most twice the
+original directed arc count times the vertex count.
+[Bottleneck solver and capacity-independent bound](edmonds-karp.md)
