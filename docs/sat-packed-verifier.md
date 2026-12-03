@@ -93,5 +93,9 @@ including trailing input and complete false evaluations.
 native halting to show that any native accepting run on raw formula
 and certificate tapes yields a model. These results give a verifier
 with the linear acceptance deadline and a certificate no longer than
-the packed word. Unclocked rejection runtimes have a separate cubic
-bound in the abstract cursor evaluator.
+the packed word. The paired theorems `sv-native-clocked-complete` and
+`sv-native-clocked-sound` identify the resulting native language with
+standalone packed satisfiability. Soundness runs the proof-producing
+evaluator in `logic/sat-packed-verifier-evidence.elf` internally, so
+callers provide only the clocked acceptance witness. The cubic bound
+for every raw evaluator execution counts abstract cursor work.
