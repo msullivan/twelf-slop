@@ -24,3 +24,11 @@ Load `computability/pr-primitive.elf`,
 `computability/pr-bounded-minimum.elf`, and
 `computability/pr-primitive-pair.elf` in that order. All theorems
 use the empty LF context.
+
+[The tick compiler](../computability/pr-primitive-tick.elf) rewrites the
+total numeric expression grammar by substituting the bounded pair
+projections. The rewrite produces a primitive-recursive syntax
+certificate and preserves the result on all inputs, including
+malformed state codes. Applying it to the universal interpreter's
+tick yields a checked primitive-recursive tick for the continuation
+machine. Load this signature after `pr-primitive-pair.elf`.
