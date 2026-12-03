@@ -36,3 +36,42 @@ evaluation of the bounded program at that fuel value.
 
 Load `pr-totality-reduction.elf` after
 `pr-recognizer-preimage.elf`.
+
+## Semantic classification
+
+[The certificates](../computability/pr-totality-certificates.elf)
+describe evaluation, totality, witnessed gaps, and refutations of
+pointwise totality. A gap names an input and refutes all its
+evaluations. A refutation of pointwise totality consumes a
+proposed family of terminating evaluations and gives an empty
+type. Each derived gap and totality certificate has a checked
+interpretation.
+
+[Classification of the reduction images](../computability/pr-totality-classify.elf)
+proves these directions at every fixed numeral:
+
+| Specialized program | From a terminating diagonal application | From a refutation of diagonal halting |
+| --- | --- | --- |
+| Gate | Totality | A concrete gap at zero |
+| Bounded witness scan | A concrete gap at a witness-dependent fuel value | Totality |
+
+Each positive diagonal-halting direction reflects back. Gate
+totality gives a terminating diagonal application by evaluating
+the gate at zero. A concrete bounded-program gap also gives a
+terminating diagonal application, since the scan there must
+have found an accepted witness. The other two reflection results
+produce refutations of diagonal halting. Gate gaps and bounded
+totality each contradict any proposed diagonal evaluation.
+
+[The negative-halting proof](../computability/pr-totality-negative.elf)
+checks disjointness of diagonal halting from both proposed
+preimage recognizers. It can use partiality soundness in either
+form: an explicit gap, or a refutation of pointwise totality.
+It constructs negative-halting evidence at a fixed-point code
+using only that disjointness. A proposed positive evaluation
+itself supplies the witness needed to run the dovetail and
+obtain the contradiction.
+
+Load `pr-totality-certificates.elf`, `pr-totality-negative.elf`,
+and `pr-totality-classify.elf` after
+`pr-totality-reduction.elf`, in the listed order.
