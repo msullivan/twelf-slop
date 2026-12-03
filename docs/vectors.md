@@ -454,3 +454,20 @@ represents the remaining labels by a mask in the original domain order.
 `it-factor-build` gives the selected support of size twice the number of
 pairs and a perfect matching on it. `it-factor-invert` reconstructs the
 whole matching by restoring fixed points at the unselected labels.
+
+`math/vector-involution-support-unique.elf` proves that a matching
+determines its selected support and pairing uniquely. It also proves that
+the selected support and pairing determine a unique whole matching.
+`math/vector-involution-transposition-rank.elf` ranks the support mask
+in the binomial interval and the pairing in the perfect-matching interval,
+then packs the two ranks. The exact count is
+`binom(n, 2k) × (2k−1)!!`, using empty product one. It is zero when the
+support size exceeds `n`.
+
+`math/vector-involution-transpositions.elf` lifts the rank and unrank
+theorems, functionality, and injectivity to concrete index vectors.
+The transposition-count certificate counts the paired cases of the
+vector's matching on the canonical domain. The examples check the six
+single transpositions on four points, including a round trip for the
+swap of zero and one, and the zero count for two transpositions on
+three points.
