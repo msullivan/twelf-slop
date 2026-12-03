@@ -26,3 +26,10 @@ substitution or separate theorem about equation-system solutions yet.
 includes a rank-two example where the first pivot is in the second row.
 Load its generated signature after `math/nat.elf` and
 `build/algebra.elf`.
+
+The [rational field instance](../instances/polynomials-rational.elf.in)
+uses the same template with equality by cross multiplication. It includes
+a query for rows `[2, 1]` and `[1, 1]`, where subtracting half the pivot
+row leaves the second pivot `1/2`. Load the generated signature after
+`math/rat-laws-distribute.elf` and `build/rational-field.elf` along
+with their dependencies.

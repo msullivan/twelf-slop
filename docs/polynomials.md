@@ -49,3 +49,14 @@ termination it returns the normalization of the last dividend. Its
 instance checks that the algorithm returns `X + 1` on inputs
 `X³ + 1` and `X² + 1`. An internal proof of the universal divisibility
 property and a Bézout coefficient computation remain open.
+
+## Rational coefficients
+
+[The rational instance](../instances/polynomials-rational.elf.in)
+instantiates both templates with the field of fractions. Its subtraction
+and division adapters use the checked rational laws and return an
+equality witness between fraction representatives. A query certifies
+division of `2X + 4` by `2`; it accepts the unreduced quotients
+`2/2` and `4/2`. Load the generated rational signature after
+`math/rat-laws-distribute.elf` and `build/rational-field.elf` along
+with their dependencies.
