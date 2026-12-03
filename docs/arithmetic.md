@@ -75,3 +75,21 @@ produces a closed `P`, a derivation of `nat-prime P`, and a derivation of
 Examples find 2 above 0, 7 above 3, and 5 above 4. These queries exercise the
 witness-producing proof. The universal statement is checked by Twelf's
 coverage and termination analysis.
+
+## The arithmetic Möbius function
+
+[math/mobius.elf](../math/mobius.elf) defines the integer-valued
+Möbius function by its divisor recurrence. The value at 1 is 1.
+At a larger positive integer, the value is the negative of the
+sum over its proper positive divisors. The prefix certificate
+tests each candidate by Euclidean division. It includes a
+divisibility proof at each retained candidate and a nonzero
+remainder at each skipped candidate.
+
+`nat-mobius-witness` constructs the value for every positive
+integer, and `nat-mobius-unique` proves its uniqueness.
+`nat-mobius-full-sum` constructs the full divisor sum with
+value 1 at dividend 1 and 0 at every larger dividend.
+`nat-mobius-full-sum-characterize` proves this identity for
+any certified full sum. The queries check the values at 1, 2,
+4, and 6 and the full sum at 6.
