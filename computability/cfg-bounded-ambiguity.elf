@@ -1,0 +1,115 @@
+%% Decide whether any word below a given bound has two distinct CNF parse trees
+%% Twelf development contributors
+
+ck-bound-all : cfg-machine -> re-word -> nat -> type.
+ck-bound-all/z : ck-bound-all M P nat/z.
+ck-bound-all/s :
+   ck-root-unambiguous M P -> de-word-push P re-symbol/zero PZ -> ck-bound-all M PZ K
+   -> de-word-push P re-symbol/one PO -> ck-bound-all M PO K -> ck-bound-all M P (nat/s K).
+
+ck-bound-witness : cfg-machine -> re-word -> nat -> type.
+ck-bound-witness/by :
+   {Suffix : re-word} {W : re-word} re-append P Suffix W -> de-length Suffix L
+   -> nat-lt L K -> ck-root-ambiguous M W -> ck-bound-witness M P K.
+
+ck-bound-result : cfg-machine -> re-word -> nat -> type.
+ck-bound-result/no : ck-bound-all M P K -> ck-bound-result M P K.
+ck-bound-result/yes : ck-bound-witness M P K -> ck-bound-result M P K.
+
+
+%% Move the last letter of an extended prefix back to the front of the appended suffix.
+ck-prefix-unabsorb :
+   de-word-push P C PC -> re-append PC S W -> re-append P (re-word/cons C S) W -> type.
+%mode ck-prefix-unabsorb +Push +Append -Result.
+
+-nil : ck-prefix-unabsorb de-word-push/nil (re-append/cons re-append/nil) re-append/nil.
+-cons : ck-prefix-unabsorb (de-word-push/cons Push) (re-append/cons Append) (re-append/cons Result)
+         <- ck-prefix-unabsorb Push Append Result.
+
+%worlds () (ck-prefix-unabsorb _ _ _).
+%total D (ck-prefix-unabsorb D _ _).
+
+
+%% An ambiguity below a child prefix gives a bounded witness below its parent prefix.
+ck-bound-up : de-word-push P C PC -> ck-bound-witness M PC K -> ck-bound-witness M P (nat/s K) -> type.
+%mode ck-bound-up +Push +Child -Witness.
+
+- : ck-bound-up (Push : de-word-push P C PC) (ck-bound-witness/by S W Append Length Bound Ambiguous)
+     (ck-bound-witness/by (re-word/cons C S) W NewAppend (de-length/cons Length) (nat-lt/s Bound) Ambiguous)
+     <- ck-prefix-unabsorb Push Append NewAppend.
+
+%worlds () (ck-bound-up _ _ _).
+%total {} (ck-bound-up _ _ _).
+
+
+%% Combine ambiguity decisions for a prefix and its two extension subtrees.
+ck-bound-node :
+   ck-root-ambiguity M P -> de-word-push P re-symbol/zero PZ -> ck-bound-result M PZ K
+   -> de-word-push P re-symbol/one PO -> ck-bound-result M PO K -> ck-bound-result M P (nat/s K) -> type.
+%mode ck-bound-node +Here +ZeroPush +Zero +OnePush +One -Result.
+
+-here : ck-bound-node (ck-root-ambiguity/yes (D : ck-root-ambiguous M P)) PZ L PO R
+         (ck-bound-result/yes (ck-bound-witness/by re-word/nil P Append de-length/nil nat-lt/z D))
+         <- th-append-right-nil P Append.
+-left : ck-bound-node (ck-root-ambiguity/no Here) PZ (ck-bound-result/yes D) PO R (ck-bound-result/yes Witness)
+         <- ck-bound-up PZ D Witness.
+-right : ck-bound-node (ck-root-ambiguity/no Here) PZ (ck-bound-result/no L) PO (ck-bound-result/yes D)
+          (ck-bound-result/yes Witness)
+          <- ck-bound-up PO D Witness.
+-none : ck-bound-node (ck-root-ambiguity/no Here) PZ (ck-bound-result/no L) PO (ck-bound-result/no R)
+         (ck-bound-result/no (ck-bound-all/s Here PZ L PO R)).
+
+%worlds () (ck-bound-node _ _ _ _ _ _).
+%total {} (ck-bound-node _ _ _ _ _ _).
+
+
+%% Decide ambiguity among all extensions of the prefix whose additional length is below the cutoff.
+ck-bounded-ambiguity-decide :
+   {M : cfg-machine} {P : re-word} {K : nat} ck-bound-result M P K -> type.
+%mode ck-bounded-ambiguity-decide +Grammar +Prefix +Cutoff -Decision.
+
+-z : ck-bounded-ambiguity-decide M P nat/z (ck-bound-result/no ck-bound-all/z).
+-s : ck-bounded-ambiguity-decide M P (nat/s K) Result
+      <- ck-root-ambiguity-decide M P Here
+      <- de-word-push-build P re-symbol/zero PZ PushZ
+      <- de-word-push-build P re-symbol/one PO PushO
+      <- ck-bounded-ambiguity-decide M PZ K Zero
+      <- ck-bounded-ambiguity-decide M PO K One
+      <- ck-bound-node Here PushZ Zero PushO One Result.
+
+%worlds () (ck-bounded-ambiguity-decide _ _ _ _).
+%total K (ck-bounded-ambiguity-decide _ _ K _).
+
+
+%% Equal words transport a local unambiguity certificate.
+ck-unambiguous-word-align :
+   dc-word-eq P W -> ck-root-unambiguous M P -> ck-root-unambiguous M W -> type.
+%mode ck-unambiguous-word-align +Equal +Certificate -Aligned.
+
+- : ck-unambiguous-word-align dc-word-eq/refl D D.
+
+%worlds () (ck-unambiguous-word-align _ _ _).
+%total {} (ck-unambiguous-word-align _ _ _).
+
+
+%% The exhaustive bounded certificate covers every word in its prefix range.
+ck-bound-all-at :
+   ck-bound-all M P K -> de-length S L -> nat-lt L K -> re-append P S W -> ck-root-unambiguous M W -> type.
+%mode ck-bound-all-at +All +Length +Short +Prefix -Unambiguous.
+
+-here : ck-bound-all-at (ck-bound-all/s Here PZ L PO R) de-length/nil nat-lt/z Append Result
+         <- mn-append-empty-eq Append Equal
+         <- ck-unambiguous-word-align Equal Here Result.
+-zero : ck-bound-all-at (ck-bound-all/s Here Push Left Other Right)
+         ((de-length/cons Length) : de-length (re-word/cons re-symbol/zero S) (nat/s L))
+         (nat-lt/s Smaller) Append Result
+         <- mn-prefix-absorb Push Append Shifted
+         <- ck-bound-all-at Left Length Smaller Shifted Result.
+-one : ck-bound-all-at (ck-bound-all/s Here Other Left Push Right)
+        ((de-length/cons Length) : de-length (re-word/cons re-symbol/one S) (nat/s L))
+        (nat-lt/s Smaller) Append Result
+        <- mn-prefix-absorb Push Append Shifted
+        <- ck-bound-all-at Right Length Smaller Shifted Result.
+
+%worlds () (ck-bound-all-at _ _ _ _ _).
+%total D (ck-bound-all-at D _ _ _ _).
