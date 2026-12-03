@@ -26,9 +26,14 @@ iteration `k` equals the source recursion at `k`, with original fixed
 inputs preserved. Search preservation consumes the source proof that
 each skipped candidate terminates at a positive result. Twelf checks
 compiler totality and preservation for every construct, including
-unbounded minimization. The register-to-tape backend and reflection
-from target termination are separate obligations.
+unbounded minimization. The checked
+[reflection theorem](../computability/pr-register-reflection.elf) reconstructs
+a source evaluation from any terminating compiled execution, including both
+loop constructs. Together the two directions give agreement on whether
+evaluation terminates and on its result. A query compiles a minimization
+that skips zero and returns one, then checks preservation and reflection.
+Register-to-tape compilation is a separate development.
 
 Load the core [natural numbers](../math/nat.elf), the
 [partial-recursive model](../computability/partial-recursive.elf),
-the register language, and the correctness proof in that order.
+the register language, preservation, and reflection in that order.
