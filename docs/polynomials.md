@@ -192,3 +192,11 @@ apart evaluations of the original inputs. Both tests are instantiated over
 F2 and the rationals. The examples check a nonzero value reached after a
 zero at an earlier node, separation of two polynomials, and equality of the
 rational constants 1/1 and 2/2.
+
+`poly-*-bounded-equality-test` also accepts two inputs of different widths
+within one common bound. It adds only leading zero slots, certifies the
+padding equations, and runs the same-width test. A positive result proves a
+symbolic equation between the original inputs. A negative result carries
+apart evaluations of those original inputs at a listed node. The F2
+examples check both results with inputs of different widths, including
+comparison with the empty zero polynomial.
