@@ -634,3 +634,34 @@ exercise a double rotation in a join and a split, use cached rank or
 selection afterward, and check the count and lookup at an absent
 pivot. Load `build/bst-avl-cache-join-split.elf` after
 `build/bst-avl-union.elf`.
+
+## Cached ordinal AVL split
+
+[Ordinal splitting](../templates/bst-avl-ordinal-split.gelf)
+takes a cut `i` from zero through the cached size. It uses the
+stored left size to select one child and adjusts the ordinal on
+right descents. Cached join rebuilds the other partition at each
+ancestor. Both outputs are balanced and have exact subtree caches,
+and neither exceeds the input height.
+
+The [inorder theorem](../templates/bst-avl-ordinal-split-laws.gelf)
+identifies the exact first `i` bindings and remaining suffix.
+The strict ordering bounds are preserved, the first cached count
+equals `i`, and the two counts sum to the original count. The
+examples cover cuts at zero, in the interior, and at the full size.
+
+The [cost theorem](../templates/bst-avl-ordinal-split-cost.gelf)
+reads the checked execution. Each positive-cut search node accounts
+for one cached size read, one ordinal classification, and one
+rebuilding join. For input height `h`, there are at most `h`
+such search nodes and at most `2h` join descents. Reusing the
+split height charges bounds the combined ordinal classifications
+and join height comparisons by `4h` and bounds individual rotations
+by `4h` separately. The earlier AVL logarithmic budget applies to
+both counts. The size reads have their own bound of `h`.
+The metric treats ordinal classification as an abstract operation
+including its local offset calculation. An example checks the exact
+work for a split with a double rotation. Load
+`build/bst-avl-ordinal-split.elf` after
+`build/bst-avl-cache-join-split.elf` and
+`build/bst-avl-spine-cost.elf`.
