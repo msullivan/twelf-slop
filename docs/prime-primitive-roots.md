@@ -244,3 +244,17 @@ principal unit `1+p` combines the coprime orders `p−1` and
 `φ(p^(k+1))` and a unit certificate. Checked examples recover two
 as a primitive root modulo three and construct eight as the order-two
 component modulo nine.
+
+## Bounded powers and primitive residues
+
+`math/modular-power-injective.elf` proves that two congruent
+powers below an exact order have equal exponents. If the exponents
+differed, cancellation would make the positive difference a
+smaller unit exponent.
+
+`math/modular-power-bijection.elf` tabulates the canonical powers
+of a base whose exact order is the totient. It indexes the powers
+by bounded exponents and their images by the existing bounded unit
+ranks. The table is square and injective, so it has a certified
+inverse lookup. `nat-modular-unit-log` returns the unique bounded
+exponent for any bounded unit. Examples cover moduli four and one.
