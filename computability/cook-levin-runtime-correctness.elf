@@ -1,0 +1,188 @@
+%% Conditional native correctness of the packed Cook--Levin reduction
+%% Twelf development contributors
+
+cl-nr-program : mt-table N -> nat -> mi-plan ro-seven N -> rl-code N
+                -> mt-table N -> nat -> type.
+
+cl-nr-program/at :
+   cl-er-controller Plan Code Emit EntryEmit
+   -> ml-link Init Emit EntryEmit Native Off -> nat-add Off EntryInit Entry
+   -> cl-nr-program Init EntryInit Plan Code Native Entry.
+
+
+%% Link a fixed initializer with the emitter and readout. All state
+%% addresses are determined before any raw input is supplied.
+cl-nr-build :
+   {Init : mt-table N} {EntryInit : nat} {Plan : mi-plan ro-seven N}
+   {Code : rl-code N} {Emit : mt-table N} {EntryEmit : nat}
+   cl-er-controller Plan Code Emit EntryEmit
+   -> {Native : mt-table N} {Entry : nat} cl-nr-program Init EntryInit Plan Code Native Entry -> type.
+%mode cl-nr-build +Init +InitEntry +Placement +Code +Emitter +EmitterEntry +Compiled
+                   -Controller -Entry -Link.
+
+- : cl-nr-build Init EntryInit Plan Code Emit EntryEmit Program Native Entry
+     (cl-nr-program/at Program Link Shift)
+     <- ml-link-build Init Emit EntryEmit Native Off Link
+     <- nat-add-witness Off EntryInit Entry Shift.
+
+%worlds () (cl-nr-build _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-nr-build _ _ _ _ _ _ _ _ _ _).
+
+
+cl-nr-input : re-word -> tm-stack -> nat -> mt-tapes (nat/s N) -> type.
+
+cl-nr-input/at :
+   pt-source-input Literal (mt-conf/at nat/z Start)
+   -> cp-binary-input Bits SourceWord -> red-length Literal N
+   -> cl-stack-length SourceWord N -> cl-nr-input Literal SourceWord N Start.
+
+
+%% A canonical raw input with blank work tapes has the same bits and
+%% length as the source verifier's unpadded input stack.
+cl-nr-input-build :
+   pt-source-input Literal (mt-conf/at nat/z Start)
+   -> {SourceWord : tm-stack} {N : nat} cl-nr-input Literal SourceWord N Start -> type.
+%mode cl-nr-input-build +Literal -InputStack -Length -InputRepresentation.
+
+- : cl-nr-input-build (pt-source-input/at (red-tape-word/at Raw) Blanks)
+     Source N (cl-nr-input/at (pt-source-input/at (red-tape-word/at Raw) Blanks) Binary LiteralCount SourceCount)
+     <- cl-anchor-literal-stack Raw Bits Source N _ Binary LiteralCount SourceCount _.
+
+%worlds () (cl-nr-input-build _ _ _ _).
+%total {} (cl-nr-input-build _ _ _ _).
+
+
+%% The exact step and weight counts of one structured run are unique.
+cl-nr-cost-unique :
+   rg-structured-cost D S W -> rg-structured-cost D S' W' -> nat-eq S S' -> nat-eq W W' -> type.
+%mode cl-nr-cost-unique +First +Second -Steps -Weight.
+
+-nop : cl-nr-cost-unique rg-structured-cost/nop rg-structured-cost/nop nat-eq/refl nat-eq/refl.
+
+-atom : cl-nr-cost-unique rg-structured-cost/atom rg-structured-cost/atom nat-eq/refl nat-eq/refl.
+
+-exit : cl-nr-cost-unique rg-structured-cost/exit rg-structured-cost/exit nat-eq/refl nat-eq/refl.
+
+-seq : cl-nr-cost-unique (rg-structured-cost/seq A B S W) (rg-structured-cost/seq C D T Z) Steps Weight
+        <- cl-nr-cost-unique A C LS LW
+        <- cl-nr-cost-unique B D RS RW
+        <- ro-cost-sum-unique LS RS S T StepSum
+        <- ro-cost-sum-unique LW RW W Z WeightSum
+        <- nat-eq-succ StepSum Steps
+        <- nat-eq-succ WeightSum Weight.
+
+-again : cl-nr-cost-unique (rg-structured-cost/again A B S W) (rg-structured-cost/again C D T Z) Steps Weight
+          <- cl-nr-cost-unique A C LS LW
+          <- cl-nr-cost-unique B D RS RW
+          <- ro-cost-sum-unique LS RS S T StepSum
+          <- ro-cost-sum-unique LW RW W Z WeightSum
+          <- nat-eq-succ StepSum Steps
+          <- nat-eq-succ WeightSum First
+          <- nat-eq-succ First Weight.
+
+%worlds () (cl-nr-cost-unique _ _ _ _).
+%total D (cl-nr-cost-unique D _ _ _).
+
+
+%% Given an emitter's polynomial bound, a root jump adds one to both
+%% its structured weight and its polynomial cap.
+cl-nr-emitter-cost :
+   rg-structured-cost D S Actual -> rg-structured-cost D S' Expected -> nat-le Expected Cap
+   -> red-poly-eval P N Cap
+   -> nat-le (nat/s Actual) (nat/s Cap)
+   -> red-poly-eval (cl-rp-next P) N (nat/s Cap) -> type.
+%mode cl-nr-emitter-cost +Observed +Budgeted +Bound +Poly -NativeBound -NativePoly.
+
+- : cl-nr-emitter-cost Observed Budgeted Bound Poly (nat-le/s Aligned) Next
+     <- cl-nr-cost-unique Budgeted Observed _ Eq
+     <- mc-le-align-left Eq Bound Aligned
+     <- cl-rp-eval-next Poly Next.
+
+%worlds () (cl-nr-emitter-cost _ _ _ _ _ _).
+%total {} (cl-nr-emitter-cost _ _ _ _ _ _).
+
+
+%% Given a raw-input initializer and a structured emitter execution,
+%% run the linked native reduction on those literal tapes. The actual
+%% output is the packed word of the designated-exit reduction, and the
+%% native clock is bounded by an explicit polynomial at the same input length.
+cl-nr-run :
+   {N : nat} {Initializing : mt-table (nat/s N)} {Native : mt-table (nat/s N)}
+   {Plan : mi-plan ro-seven (nat/s N)} {Code : rl-code (nat/s N)}
+   cl-nr-program Initializing InitEntry Plan Code Native Entry
+   -> {Original : mt-tapes (nat/s N)} cl-nr-input Literal SourceWord Len Original
+   -> {Ready : mt-tapes (nat/s N)} {RunInit : mt-halts Initializing (mt-conf/at InitEntry Original) (mt-conf/at InitExit Ready)}
+   mc-halt-moves RunInit InitMoves -> {InitRow : mt-row (nat/s N) (nat/s N)} {InitTail : mt-table (nat/s N)}
+   rg-prefix Initializing InitExit (mt-table/row InitRow InitTail)
+   -> {Start : rl-store (nat/s N)} {Finish : rl-store (nat/s N)} rg-encoded Start Ready
+   -> {Action : rl-run Code Start Finish} rg-structured-cost Action GivenSteps GivenWeight
+   -> cl-ro-store-place Plan Small Finish -> {W : tab-bits} cl-ro-ready W Small
+   -> cl-exit-sat-reduce V Q Accept Certificate Clock SourceWord W
+   -> red-poly-eval InitPolicy Len InitCap -> nat-le InitMoves InitCap
+   -> red-poly-eval EmitPolicy Len EmitCap -> nat-le GivenWeight EmitCap
+   -> {Output : mt-tapes (nat/s N)} {Lane : nat} cl-runtime-word-tape Lane W Output
+   -> {Run : mt-halts Native (mt-conf/at Entry Original) (mt-conf/at ro-three Output)}
+   {Moves : nat} mc-halt-moves Run Moves
+   -> {K : nat} {Budget : nat}
+   red-poly-eval (cl-rp-moving-budget K Certificate Clock InitPolicy (cl-rp-next EmitPolicy)) Len Budget
+   -> nat-le Moves Budget
+   -> {R : mt-row (nat/s N) (nat/s N)} {T : mt-table (nat/s N)}
+   rg-prefix Native ro-three (mt-table/row R T) -> type.
+%mode cl-nr-run +Arity +InitTable +Native +Placement +Code +Program +RawTapes +LiteralInput
+       +PreparedTapes +InitRun +InitMoves +InitRow +InitTail +InitStop +InitialStore +FinalStore +EncodedInit +EmitRun +EmitterCost
+       +SelectedBanks +Word +PackedOutput +Correctness +InitPolicy +InitBound +EmitPolicy +EmitBound
+       -Tapes -OutputLane -WordTape -Halt -Moves -ExactCount -ControlWidth -Cap -Polynomial -TimeBound
+       -StopRow -Suffix -ExplicitStop.
+
+- : cl-nr-run N Initializing Native Plan Code
+     (cl-nr-program/at (Emitter : cl-er-controller Plan Code Emit EmitEntry) (ml-link/intro Patch Append) Shift)
+     Original (cl-nr-input/at Literal Binary RedLen (SourceLen : cl-stack-length SourceWord Len))
+     Ready RunInit InitMoves InitRow InitTail InitStop Start Finish Encoded Action Given Places W Packed Reduction
+     InitPolicy InitBound EmitPolicy EmitBound Output Lane Word Run Moves Exact K Budget Poly Bound
+     StopRow Tail Stop
+     <- cl-er-run (nat/s N) Code Emit Plan Emitter Start Finish Action Ready Encoded Places Packed Output Lane Word
+          EmitRun Steps Weight Cost Bits Triple Count Product EmitMoves EmitSum EmitCost StopRow _ EmitStop
+     <- ml-link-halts (ml-link/intro Patch Append) RunInit InitMoves InitStop EmitRun EmitCost EmitStop
+          Observed ActualShift Linked Moves BothSum LinkedCost
+     <- nat-add-unique ActualShift Shift Eq
+     <- cl-runtime-align-run Eq Linked LinkedCost Run Exact
+     <- ml-append-stop-row Append EmitStop Tail Stop
+     <- cl-runtime-packed-bound W Reduction _ _ _ _ Geometry
+     <- cl-nr-emitter-cost Cost Given EmitBound EmitPolicy NativeEmitBound NativeEmitPolicy
+     <- cl-rp-compose Geometry Len SourceLen InitPolicy NativeEmitPolicy InitBound NativeEmitBound
+          Count Product EmitSum BothSum K Budget Poly Bound.
+
+%worlds () (cl-nr-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+              _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-nr-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+             _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+cl-nr-single-word : tm-table -> red-poly -> re-word -> tab-bits -> type.
+
+cl-nr-single-word/at :
+   cl-runtime-word-tape Lane W Output
+   -> cls-execution Native P Literal (mt-conf/at Stop Output)
+   -> cl-nr-single-word Native P Literal W.
+
+
+%% A polynomially bounded packed-output native reduction also runs in
+%% polynomial time on a literal-input single tape. The result carries
+%% the whole packed word in the compiler's final tape encoding.
+cl-nr-single :
+   {N : nat} {Source : mt-table (nat/s N)} {Entry : nat}
+   cls-program Source Entry InitPoly Factor Native
+   -> {Tapes : mt-tapes (nat/s N)} cl-nr-input Literal SourceWord Len Tapes
+   -> {Output : mt-tapes (nat/s N)} {Stop : nat} cl-runtime-word-tape Lane W Output
+   -> {Run : mt-halts Source (mt-conf/at Entry Tapes) (mt-conf/at Stop Output)}
+   mc-halt-moves Run Moves -> red-poly-eval P Len Cap -> nat-le Moves Cap
+   -> cl-nr-single-word Native (cls-poly (nat/s N) InitPoly P Factor) Literal W -> type.
+%mode cl-nr-single +Arity +Source +Entry +Compiler +Tapes +LiteralInput +Output +Stop +Word
+                    +NativeRun +Moves +Poly +Bound -EncodedExecution.
+
+- : cl-nr-single N Source Entry Program Tapes (cl-nr-input/at Input Binary Length SourceLength)
+     Output Stop Word Run Moves Budget Bound (cl-nr-single-word/at Word Execution)
+     <- cls-run N Source Entry (mt-conf/at Stop Output) Program Tapes Input Run Moves Length Budget Bound Execution.
+
+%worlds () (cl-nr-single _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-nr-single _ _ _ _ _ _ _ _ _ _ _ _ _ _).

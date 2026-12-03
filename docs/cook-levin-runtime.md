@@ -198,3 +198,23 @@ designated packed word and preserving an empty destination bank.
 
 Load [the emitter phase](../computability/cook-levin-emitter-phase.elf)
 after the stack phase interface and readout projection.
+
+## Linked reduction correctness
+
+`cl-nr-build` links the initializer with the compiled emitter and
+literal readout. `cl-nr-run` starts that fixed native table on
+canonical raw input and blank work tapes. Given a bounded native
+initializer run and a bounded structured emitter run, it obtains the
+actual literal output tape and a polynomial evaluation bounding native
+moving ticks. The word on the output tape is the same word certified
+by the designated-exit SAT reduction, so its satisfiability corresponds
+to the original verifier reaching its accepting exit.
+
+`cl-nr-single` transfers a timed packed-output reduction to a
+literal-input single tape with its final tapes in the compiler's
+encoding. The direct multitape theorem supplies the ordinary packed
+output. The single-tape theorem supplies the full encoded output.
+
+Load [the correctness interface](../computability/cook-levin-runtime-correctness.elf)
+after the native emitter phase, runtime polynomials, input bootstrap,
+and single-tape simulation.
