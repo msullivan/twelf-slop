@@ -62,3 +62,14 @@ modulus has the same coprime positions as its base prime. The proof
 counts those positions using the division countdown, which records one
 excluded multiple per complete block of `p` residues. A query checks
 `φ(8) = 4`.
+
+## Chinese remainder bijection on units
+
+`math/totient-crt-units.elf` formalizes the restriction of Chinese
+remaindering to coprime residues. Given positive coprime moduli,
+`nat-tc-unit-project` takes a bounded unit of their product to its two
+canonical factor residues, and `nat-tc-unit-lift` constructs a bounded
+product unit from any pair of bounded factor units. The two uniqueness
+theorems make the shared `nat-tc-unit-triple` relation bijective on
+these bounded residues. Modulus one is included, with zero as its only
+canonical representative.
