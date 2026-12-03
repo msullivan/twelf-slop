@@ -64,3 +64,20 @@ whose full signal assignment is exactly the given formula model.
 
 Load `logic/sat-gates.elf`, `logic/sat-circuit-clauses.elf`, and
 `logic/sat-circuit.elf` after the verifier.
+
+The [size proof](../logic/sat-circuit-size.elf) constructs a certificate
+that a circuit with `g` gates produces at most `3g + 1` clauses,
+each of width at most three. The count comes from three available
+clauses per gate and one for the output. The proof measures clause
+count and width. In particular it leaves the bit cost of encoding
+indices and the runtime cost of repeated index shifts separate.
+
+The [composed solver](../logic/sat-circuit-decision.elf) either returns
+a true circuit run or produces a compile derivation and a CNF
+refutation. `sat-circuit-no-true` turns any purported true circuit run
+into a contradiction with such a refutation. Queries cover a four-gate
+exclusive-or circuit with two inputs and a constant-false circuit
+with zero inputs.
+
+Load `logic/sat-circuit-size.elf` and `logic/sat-circuit-decision.elf`
+after the search and circuit signatures.
