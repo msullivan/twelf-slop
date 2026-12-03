@@ -1,0 +1,86 @@
+%% Translate the final-state PDA into an empty-stack native PDA
+%% Twelf development contributors
+
+
+pm-lifted-rule : pa-rule N P -> pa-rule (nat/s N) (nat/s (nat/s P)) -> type.
+pm-lifted-rule/at :
+   rb-write (rt-write/symbol W) Native
+   -> pm-lifted-rule (pa-rule/at S Tok Q W) (pa-rule/at (pm-control S) Tok (pm-control Q) Native).
+
+
+%% Shift control and stack-symbol indices in a source command without changing its input label.
+pm-lifted-rule-build :
+   {Source : pa-rule N P} {Target : pa-rule (nat/s N) (nat/s (nat/s P))} pm-lifted-rule Source Target -> type.
+%mode pm-lifted-rule-build +Source -Target -Certificate.
+
+-rule : pm-lifted-rule-build (pa-rule/at S Tok Q W)
+         (pa-rule/at (pm-control S) Tok (pm-control Q) Native) (pm-lifted-rule/at Code)
+        <- rb-write-build (rt-write/symbol W) Native Code.
+
+%worlds () (pm-lifted-rule-build _ _ _).
+%total {} (pm-lifted-rule-build _ _ _).
+
+
+pm-row : pa-row N P -> pa-row (nat/s N) (nat/s (nat/s P)) -> pa-row (nat/s N) (nat/s (nat/s P)) -> type.
+pm-row/nil : pm-row pa-row/nil Tail Tail.
+pm-row/cons : pm-lifted-rule R P -> pm-row Rows Tail Rest
+   -> pm-row (pa-row/cons R Rows) Tail (pa-row/cons P Rest).
+
+
+%% Prepend all shifted source commands to the common drain commands.
+pm-row-build :
+   {Row : pa-row N P} {Tail : pa-row (nat/s N) (nat/s (nat/s P))}
+   {Out : pa-row (nat/s N) (nat/s (nat/s P))} pm-row Row Tail Out -> type.
+%mode pm-row-build +Source +Tail -Native -Certificate.
+
+-nil : pm-row-build pa-row/nil Tail Tail pm-row/nil.
+-cons : pm-row-build (pa-row/cons Head Row) Tail (pa-row/cons R Rest) (pm-row/cons Rule Rows)
+         <- pm-lifted-rule-build Head R Rule
+         <- pm-row-build Row Tail Rest Rows.
+
+%worlds () (pm-row-build _ _ _ _).
+%total D (pm-row-build D _ _ _).
+
+
+pm-symbols : pa-table C N P -> pa-row (nat/s N) (nat/s (nat/s P)) -> pa-table C (nat/s N) (nat/s (nat/s P)) -> type.
+pm-symbols/nil : pm-symbols pa-table/nil Tail pa-table/nil.
+pm-symbols/cons : pm-row R Tail Row -> pm-symbols Source Tail Rest
+   -> pm-symbols (pa-table/cons R Source) Tail (pa-table/cons Row Rest).
+
+
+%% Translate ordinary symbol rows with the same common drain suffix at every symbol.
+pm-symbols-build :
+   {Source : pa-table C N P} {Tail : pa-row (nat/s N) (nat/s (nat/s P))}
+   {Out : pa-table C (nat/s N) (nat/s (nat/s P))} pm-symbols Source Tail Out -> type.
+%mode pm-symbols-build +Source +Tail -Native -Certificate.
+
+-nil : pm-symbols-build pa-table/nil Tail pa-table/nil pm-symbols/nil.
+-cons : pm-symbols-build (pa-table/cons H Source) Tail (pa-table/cons R Rest) (pm-symbols/cons Row Rows)
+         <- pm-row-build H Tail R Row
+         <- pm-symbols-build Source Tail Rest Rows.
+
+%worlds () (pm-symbols-build _ _ _ _).
+%total D (pm-symbols-build D _ _ _).
+
+
+pm-normalize : pm-machine -> pa-machine -> type.
+pm-normalize/at :
+   pm-common Bits Tail -> pm-symbols (Source : pa-table N N P) Tail Rest
+   -> pm-normalize (pm-machine/at Source S A Bits)
+        (pa-machine/define (pa-table/cons (pa-row/cons (pm-boot-rule A S) Tail) Rest)
+          (pm-boot P) (rb-bottom N) (pm-drain P) re-bool/no).
+
+
+%% Build a finite normalized empty-stack machine with a boot entry and a silent drain phase.
+pm-normalize-build : {Original : pm-machine} {Native : pa-machine} pm-normalize Original Native -> type.
+%mode pm-normalize-build +Original -Native -Certificate.
+
+-build : pm-normalize-build (pm-machine/at (Source : pa-table N N P) S A Bits)
+          (pa-machine/define (pa-table/cons (pa-row/cons (pm-boot-rule A S) Tail) Rest)
+            (pm-boot P) (rb-bottom N) (pm-drain P) re-bool/no)
+          (pm-normalize/at Common Rows)
+         <- pm-common-build Bits N Tail Common
+         <- pm-symbols-build Source Tail Rest Rows.
+
+%worlds () (pm-normalize-build _ _ _).
+%total {} (pm-normalize-build _ _ _).

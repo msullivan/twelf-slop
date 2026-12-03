@@ -1,0 +1,83 @@
+%% A final-state accepting run follows the native boot, simulation, and drain phases
+%% Twelf development contributors
+
+
+%% The native drain control silently empties any remaining encoded stack.
+pm-drain-run :
+   pm-map (Source : pa-table N N P) Bits Initial Start Native -> {Stack : pa-stack (nat/s N)}
+   pa-run Native (pm-drain P) Stack (pm-drain P) pa-stack/nil re-word/nil -> type.
+%mode pm-drain-run +Compiled +Stack -Run.
+
+-empty : pm-drain-run Map pa-stack/nil pa-run/nil.
+-pop : pm-drain-run Map (pa-stack/cons A Tail) (pa-run/step Step pa-stack-edit/pop Rest pa-front/quiet)
+        <- pm-drain-step Map A Step
+        <- pm-drain-run Map Tail Rest.
+
+%worlds () (pm-drain-run _ _ _).
+%total D (pm-drain-run _ D _).
+
+
+%% An accepting original control enters and completes native drain with no additional input.
+pm-finish :
+   pm-map (Source : pa-table N N P) Bits Initial Start Native -> rb-stack Stack Enc -> rt-marked Bits F re-bool/yes
+   -> pa-run Native (pm-control F) Enc (pm-drain P) pa-stack/nil re-word/nil -> type.
+%mode pm-finish +Compiled +Encoding +FinalBit -DrainRun.
+
+-finish : pm-finish Map Enc Accepted Out
+           <- rb-stack-top Enc A Tail Equal Exposed
+           <- pm-end-step Map A Accepted Step
+           <- pm-drain-run Map Tail Rest
+           <- rb-run-stack-align Equal (pa-run/step Step pa-stack-edit/pop Rest pa-front/quiet) Out.
+
+%worlds () (pm-finish _ _ _ _).
+%total {} (pm-finish _ _ _ _).
+
+
+%% A shifted source transition gives the exact native rewrite and the encoding of the new stack.
+pm-step-edit :
+   pm-step Native S A Tok Q W -> rb-stack Tail Enc -> pa-stack-edit W Tail Out
+   -> {Encoded : pa-stack (nat/s N)} rb-stack (Out : pa-stack N) Encoded
+   -> pa-transition (Native : pa-table (nat/s N) (nat/s N) (nat/s (nat/s P)))
+        (pm-control S) (rb-shift A) Tok (pm-control Q) NativeW
+   -> pa-stack-edit NativeW Enc Encoded -> type.
+%mode pm-step-edit +SourceStep +TailEncoding +SourceEdit -Result -Encoding -NativeStep -NativeEdit.
+
+-step : pm-step-edit (pm-step/at Code Step) Enc Edit End Result Step Change
+         <- pm-edit-forward Code Enc Edit End Change Result.
+
+%worlds () (pm-step-edit _ _ _ _ _ _ _).
+%total {} (pm-step-edit _ _ _ _ _ _ _).
+
+
+%% Translate a source run ending in a marked state, then silently drain its remaining native stack.
+pm-run-forward :
+   pm-map (Source : pa-table N N P) Bits Initial Start Native -> rb-stack In Enc
+   -> pa-run Source S In F Out W -> rt-marked Bits F re-bool/yes
+   -> pa-run Native (pm-control S) Enc (pm-drain P) pa-stack/nil W -> type.
+%mode pm-run-forward +Compiled +Stack +SourceRun +FinalBit -NativeRun.
+
+-finish : pm-run-forward Map Enc pa-run/nil Accepted Out
+           <- pm-finish Map Enc Accepted Out.
+-step : pm-run-forward Map (rb-stack/symbol Tail) (pa-run/step Step Edit Rest Front) Accepted
+         (pa-run/step NativeStep Change NativeRest Front)
+        <- pm-step-forward Map Step Shifted
+        <- pm-step-edit Shifted Tail Edit _ End NativeStep Change
+        <- pm-run-forward Map End Rest Accepted NativeRest.
+
+%worlds () (pm-run-forward _ _ _ _ _).
+%total D (pm-run-forward _ _ D _ _).
+
+
+%% Every final-state acceptance becomes a normalized native empty-stack acceptance.
+pm-language-preserve :
+   pm-normalize Original Native -> pm-language Original W -> pa-language Native W -> type.
+%mode pm-language-preserve +Compiler +OriginalAcceptance -NativeAcceptance.
+
+-preserve : pm-language-preserve (pm-normalize/at Common Rows) (pm-language/by Run Accepted)
+             (pa-language/at pa-entry/start
+               (pa-run/step (pa-transition/at pa-lookup/first pa-member/head)
+                 pa-stack-edit/two Simulation pa-front/quiet))
+            <- pm-run-forward (pm-map/at Common Rows) (rb-stack/symbol rb-stack/bottom) Run Accepted Simulation.
+
+%worlds () (pm-language-preserve _ _ _).
+%total {} (pm-language-preserve _ _ _).
