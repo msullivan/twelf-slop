@@ -183,3 +183,8 @@ computes the list of positive cycle lengths, the cycle count `c`, and
 the sum `e` of the lengths minus one per cycle. It certifies the exact
 equation `n = c + e`. The tally queries cover one three-cycle and the
 three singleton cycles of the identity.
+
+[Inversion and conjugation](../math/vector-permutation-conjugation-parity.elf)
+preserve inversion parity. The conjugation procedure computes the
+relabeled permutation, its inverse, both composition gathers, and
+matching parity witnesses for the original and conjugate.
