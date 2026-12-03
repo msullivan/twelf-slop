@@ -55,3 +55,11 @@ of the original list. The bit example retains both copies of one,
 rejects the intervening zero, and checks occurrence preservation.
 [Stable filtering](../templates/list-filter.gelf) ·
 [Subsequences and occurrence preservation](../templates/list-filter-permutation.gelf)
+
+[The combined partition certificate](../templates/list-partition-laws.gelf)
+uses the same one-pass filter. It proves both outputs are subsequences
+in the shared list deletion relation, that every accepted element passes
+and every rejected element fails, and that the two lengths add to the
+source length. Concatenating the accepted side before the rejected side
+gives a permutation of the source. The bit example checks the partition
+of `[1, 0, 1]` into `[1, 1]` and `[0]` with all these witnesses.
