@@ -33,3 +33,19 @@ signs, and taking the reciprocal twice returns the original fraction.
 Fractions are kept unreduced. The development still needs transitivity of
 cross-product equality and compatibility of equality with arithmetic before
 it can be used as a verified field instance.
+
+## Division and primality
+
+[math/prime.elf](../math/prime.elf) computes quotient and remainder by a
+positive divisor. A countdown records how many successor steps remain
+before the remainder reaches the divisor's predecessor. Twelf checks
+totality and verifies two invariants of every division derivation.
+`nat-divmod-range` proves that the remainder plus the countdown is the
+divisor's predecessor. `nat-divmod-value` proves that the quotient times
+the divisor plus the remainder is the dividend.
+
+`nat-divides` and `nat-nondivides` use zero and positive remainder,
+respectively. `nat-prime` checks that a candidate is at least two and
+that division by each natural from two through its predecessor has
+positive remainder. Exact-solution queries serve as certificates for
+2, 3, and 5. The infinitude of primes remains open in this development.
