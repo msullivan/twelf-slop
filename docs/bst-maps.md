@@ -568,3 +568,20 @@ conflicting keys are covered. The examples exercise retention and
 removal at the root, concatenation of two nonempty partitions, and
 empty-right cases. Load `build/bst-avl-setops.elf` after
 `build/bst-avl-union.elf`.
+
+## AVL map algebra
+
+[Lookup-level algebra](../templates/bst-avl-algebra.gelf) proves these
+identities for maps ordered under the same outer bounds. Equality
+means identical optional values at every query.
+
+- Left-biased union is associative.
+- `A ∩ (B ∪ C) = (A ∩ B) ∪ (A ∩ C)`, with values from `A`.
+- `A \ (B ∪ C) = (A \ B) \ C`.
+- `(A ∩ B) ∪ (A \ B) = A`.
+
+The proofs use the exact lookup laws and
+[optional-value algebra](../templates/bst-avl-option-algebra.gelf).
+The examples build the maps on both sides and check the values at
+conflicting keys and a missing key. Load `build/bst-avl-algebra.elf`
+after `build/bst-avl-setops.elf`.

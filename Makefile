@@ -16,7 +16,7 @@ GELF_SIGNATURES += build/group-runtime-quotient.elf build/group-central-order-p.
 
 GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf build/list-fusion.elf build/vector-slices.elf build/list-windows.elf build/bst-avl-rotation-budget.elf build/list-segment.elf build/list-run-length.elf build/list-group-by.elf build/list-intercalate.elf build/list-chunks.elf build/list-transpose.elf build/list-matrix-append.elf build/list-matrix-delete.elf build/list-matrix-zip.elf build/list-matrix-slice.elf build/list-matrix-update.elf build/list-matrix-product.elf build/list-matrix-dot-distribution.elf build/list-matrix-add.elf build/list-matrix-product-transpose.elf
 
-GELF_SIGNATURES += build/bst-order-statistics.elf build/bst-interval.elf build/bst-range.elf build/bst-range-pruned.elf build/bst-avl-cached.elf build/bst-avl-cache-range.elf build/bst-split.elf build/bst-avl-join.elf build/bst-avl-split.elf build/bst-avl-union.elf build/bst-avl-setops.elf
+GELF_SIGNATURES += build/bst-order-statistics.elf build/bst-interval.elf build/bst-range.elf build/bst-range-pruned.elf build/bst-avl-cached.elf build/bst-avl-cache-range.elf build/bst-split.elf build/bst-avl-join.elf build/bst-avl-split.elf build/bst-avl-union.elf build/bst-avl-setops.elf build/bst-avl-algebra.elf
 
 .PHONY: all check test-gelf smlnj
 GELF_SIGNATURES += build/vector-gather.elf build/vector-permutations.elf
@@ -147,6 +147,8 @@ build/bst-avl-union.elf: templates/bst-avl-union.gelf templates/bst-avl-union-lo
 
 build/bst-avl-setops.elf: templates/bst-avl-concat.gelf templates/bst-avl-concat-lookup.gelf \
     templates/bst-avl-setops.gelf templates/bst-avl-setops-lookup.gelf
+
+build/bst-avl-algebra.elf: templates/bst-avl-algebra.gelf templates/bst-avl-option-algebra.gelf
 
 build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf templates/tree-traversal.gelf templates/tree-traversal-laws.gelf
 
