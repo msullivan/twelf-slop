@@ -22,3 +22,16 @@ such a solution. The completeness proof fills the fresh slots
 with the parameter and application result types from the given
 declarative derivation. The internal theorems also account
 for substituting into a nonempty variable environment.
+
+`pl/ml-inference-principal.elf` runs the unification solver
+on the generated constraints. `mi-infer` produces either a
+declaratively typed result or a rejection trace for every
+closed expression. `mi-principal` proves that every
+alternative declarative type is an instance of the inferred
+type, and `mi-instance-typing` proves that every instance is
+a declarative type. `mi-rejected-refutes` shows that any
+purported typing of a rejected expression gives a contradiction.
+
+Load `pl/ml-inference-examples.elf` last. Its queries check the
+principal type of the identity function, its specialization
+to Bool, application to true, and rejection of self-application.
