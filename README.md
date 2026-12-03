@@ -30,3 +30,4 @@ with additional internal type checks enabled.
 - [Vectors, finite sets, bags, and trees](docs/collections.md)
 - [Generic algebra and lattices](docs/algebra.md)
 - [Algorithmic type synthesis for System F](docs/typecheck.md)
+- [Greatest common divisors](docs/gcd.md)
