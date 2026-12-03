@@ -25,7 +25,7 @@ $(GELF_SIGNATURES): build/%.elf: instances/%.elf.in build/gelf
 
 build/lists.elf: templates/list.gelf templates/list-map.gelf
 
-build/list-structural.elf: templates/list-structural.gelf
+build/list-structural.elf: templates/list-structural.gelf templates/list-append-laws.gelf templates/list-reverse-laws.gelf
 
 build/collections.elf: templates/vec.gelf templates/tree.gelf
 
