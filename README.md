@@ -146,6 +146,7 @@ with additional internal type checks enabled.
 - [Regular homomorphic images and inverse images](docs/automata-homomorphism.md)
 - [Fixed-word left, right, and two-sided DFA quotients](docs/automata-word-quotients.md)
 - [Boolean products of DFAs](docs/automata-product.md)
+- [DFA emptiness and right quotients by regular languages](docs/automata-regular-quotient.md)
 - [Certified context-free parsing](docs/cfg.md)
 - [Certified bottom-up CYK charts](docs/cfg-chart.md)
 - [Eliminating unit productions before CYK](docs/cfg-unit-normal.md)
@@ -179,7 +180,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Indexed vectors | Append, indexed lookup and update, split round trips, reverse involution, lookup laws for concatenation and reverse, indexed map, exact zip and unzip, and length-preserving list conversions | Relate list and vector filtering |
 | Finite sets and bags | Pointwise operations, canonical normalization, extensional decisions, cardinality, inclusion–exclusion, exact list conversions, and stable deduplication | Verify further collection complexity bounds |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
-| Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, an exponential DFA state lower bound, the Myhill–Nerode correspondence, closure under erasing homomorphisms, fixed-word quotients, and Boolean DFA products | Verify right quotients by arbitrary regular languages |
+| Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, an exponential DFA state lower bound, the Myhill–Nerode correspondence, closure under erasing homomorphisms, fixed-word quotients, Boolean DFA products, emptiness, and regular right quotients | Verify regular left quotients |
 | Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, Burnside’s lemma for finite actions, and exact binary necklace counts | Extend cyclic coloring counts to arbitrary finite alphabets |
 | Linear logic | MALL proof search modulo exchange with an eager-tree bound on sequent visits and candidate enumeration, and cut elimination for associative Lambek L* | Extend ordered proof search to Lambek L* |
 | SAT | Proof-producing DPLL, shared resolution certificates, and 2-SAT via strongly connected components | Verify a numeric proof format with a checker that reconstructs local inference evidence |
