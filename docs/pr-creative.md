@@ -389,3 +389,21 @@ exact realization certificates. A positive result transfers
 evaluations in both directions. A disagreement carries one
 actual unary evaluation and a refutation of that exact
 input-output evaluation in the other program.
+
+## Witnessed graph disagreement
+
+A disagreement consists of an actual evaluation on one side
+and a refutation of the exact input-output pair on the other.
+The fixed primitive-recursive inclusion matrix characterizes
+an oriented disagreement by an existential scalar and source
+witness for which every proposed target witness gives a positive
+result. This witnessed notion implies refuted equality. The
+development does not identify refuted equality with witnessed
+disagreement. [Witnessed graph disagreement](../computability/pr-extensional-disagreement.elf)
+
+The same primitive-recursive reduction into packed graph pairs
+used for equality also gives Sigma-2 hardness for witnessed
+disagreement. A scalar with rejected witnesses yields a missing
+point against the zero graph. In reverse, a disagreement at any
+valid decoding of an actual image yields a scalar and a checked
+refutation of every proposed source witness. [Disagreement hardness](../computability/pr-extensional-disagreement-hardness.elf)
