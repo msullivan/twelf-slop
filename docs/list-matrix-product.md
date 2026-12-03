@@ -241,3 +241,22 @@ the factors swapped in the sum for `BA`. The total-sum law in
 the terms by columns instead of rows. The Boolean queries
 check products of different square sizes and check both orders
 when one factor has zero rows.
+
+## Diagonal matrices
+
+`templates/list-matrix-diagonal.gelf` builds a square matrix
+from its diagonal list and proves it transposes to itself.
+Its trace is exactly the sum of the list. The trace and list
+sum derivations can be converted in either direction.
+
+`templates/list-matrix-diagonal-product.gelf` proves that the
+product of two equal-size diagonal matrices is diagonal, with
+the corresponding entries multiplied in their original order.
+`templates/list-matrix-diagonal-power.gelf` proves that
+taking any natural power raises each diagonal entry to the same
+scalar exponent. The zeroth power gives a diagonal of ones.
+The lookup theorems return the exact indexed scalar product or
+power, and classify every off-diagonal cell as zero. These
+results do not require commutative multiplication. Boolean
+examples check a product of disjoint diagonals, a square, a
+zeroth power and its diagonal behavior, and a trace.
