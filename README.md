@@ -27,3 +27,4 @@ loads [the full configuration](sources.cfg) in a fresh Twelf server.
 - [Programming languages and safety](docs/languages.md)
 - [Computability models](docs/computability.md)
 - [Vectors, finite sets, bags, and trees](docs/collections.md)
+- [Generic algebra and lattices](docs/algebra.md)

@@ -23,8 +23,14 @@ build/collections.elf: instances/collections.elf.in templates/vec.gelf templates
 	build/gelf $< > $@.tmp
 	mv $@.tmp $@
 
+build/algebra.elf: instances/algebra.elf.in build/gelf \
+    templates/monoid.gelf templates/group.gelf templates/ring.gelf \
+    templates/field.gelf templates/lattice.gelf templates/lattice-duality.gelf
+	build/gelf $< > $@.tmp
+	mv $@.tmp $@
+
 test-gelf: build/gelf
 	sh scripts/test-gelf.sh "$(CURDIR)/build/gelf"
 
-check: test-gelf build/lists.elf build/collections.elf
+check: test-gelf build/lists.elf build/collections.elf build/algebra.elf
 	sh scripts/check-twelf.sh "$(TWELF_SERVER)" sources.cfg
