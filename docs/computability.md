@@ -107,15 +107,18 @@ of a program to a Scott numeral returns a canonical Scott numeral, the
 specialized unary partial-recursive evaluator agrees on termination and
 the decoded Peano result.
 
-The [direct Turing compiler](pr-to-tm.md) handles the composition
-closure of zero, successor, and projections. It also includes a
-verified unary addition program. Every partial-recursive program
-compiles to the [register language](pr-register.md) with agreement on
-termination and results. The [staged compiler](register-lowering.md)
-preserves and reflects halting and results through finite three-stack
-transition tables and physical three-tape machines. It also checks
-a one-tape encoding and native stack-head inspection. The
-[direct tape development](register-direct.md) proves halting and result
-agreement for arbitrary indexed copies, straight-line composition,
-nested local frames, and unbounded `until` loops with a
-suffix-preserving unary tape representation.
+Every partial-recursive program compiles to the [register language](pr-register.md)
+with agreement on termination and results. The
+[native single-tape backend](register-direct.md) compiles every register
+program to a finite transition table. The composed compiler
+`rrtm-pr-native-build` accepts every partial-recursive code. On a
+canonical unary-bank input, `rrtm-pr-native-preserve` and
+`rrtm-pr-native-reflect` establish halting and result agreement in
+both directions, including primitive recursion and minimization.
+The [earlier small compiler](pr-to-tm.md) also contains independently
+verified composition and unary addition examples.
+
+The [staged compiler](register-lowering.md) independently preserves and
+reflects halting and results through finite three-stack transition
+tables and physical three-tape machines. It also checks a one-tape
+encoding and native stack-head operations for the intermediate stack model.
