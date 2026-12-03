@@ -380,3 +380,18 @@ a natural multiplication witness for
 multiplicity product, this gives `n! / ∏ₘ m^{aₘ} aₘ!` for the class
 size, where `aₘ` counts the cycles of length `m`. Queries check
 `2 × 3 = 6` for a three-cycle and `1 × 1 = 1` for the empty permutation.
+
+### Involutions
+
+`math/vector-permutation-involutions.elf` defines an involution by
+`iv-square`. It supplies both an identity vector and a gather witness
+that applying the same index vector twice yields that identity.
+`iv-square-permutation` extracts the resulting permutation certificate
+with the index vector itself as inverse.
+
+For any supplied certified canonical cycle decomposition of a finite
+index permutation, `iv-involution-short` proves that an involution has
+only cycles of length one or two. Conversely, `iv-short-involution`
+constructs the square-to-identity witness from a certificate that every
+length in that decomposition is one or two. The empty permutation is
+included, with the empty length sequence.
