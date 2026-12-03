@@ -79,3 +79,17 @@ bijection with finite ordinals of the size recorded by the totient
 judgment. Its ranks enumerate the retained representatives in descending
 order. The checked ranking and unranking judgments are total and unique
 on their respective domains.
+
+`math/totient-crt-product.elf` identifies a pair of factor ordinals
+with one ordinal of their product size. This independent construction
+splits the product ordinal into equal-size blocks with the right
+component varying inside each block.
+
+`math/totient-crt-cardinality.elf` composes the residue ranks, CRT,
+and the product ordinals into a bijection. It tabulates the forward
+map and checks injectivity and surjectivity using the pointwise
+inverse. `nat-euler-totient-multiplicative` proves
+`φ(ab) = φ(a)φ(b)` for any positive coprime `a` and `b`. Its
+`-build` variant computes the product and all three totients from
+the factors and coprimality evidence. Checked examples cover
+`φ(12) = φ(3)φ(4) = 4` and the factor one.
