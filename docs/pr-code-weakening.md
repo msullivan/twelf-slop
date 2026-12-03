@@ -21,3 +21,10 @@ only ambient arities at least \(N\). If the raw source is invalid
 there, the result has no admissible arity.
 [Validity reflection](../computability/pr-code-weak-validity.elf),
 [Exact arity classification](../computability/pr-code-weak-arity.elf)
+
+The guarded universal evaluator has the same correspondence
+on raw inputs. Any returning run of a weakened code recovers
+a valid source, the complete packed argument list, its split
+at the specified source arity, and the source evaluation on
+the prefix.
+[Raw universal execution](../computability/pr-code-weak-universal.elf)
