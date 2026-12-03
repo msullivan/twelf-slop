@@ -83,6 +83,7 @@ with additional internal type checks enabled.
 
 - [STLC and System F safety](docs/languages.md)
 - [STLC call-by-value normalization](docs/stlc-normalization.md)
+- [Full STLC reduction and accessibility certificates](docs/stlc-full-reduction.md)
 - [STLC with mutable references](docs/stlc-ref.md)
 - [Typed call-by-value CPS translation](docs/stlc-cps.md)
 - [Finite-type substitutions and unification](docs/unification.md)
