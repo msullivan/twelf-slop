@@ -65,6 +65,7 @@ with additional internal type checks enabled.
 - [Packed SAT and its native certificate verifier](docs/sat-packed-verifier.md)
 - [Cook–Levin tableau construction](docs/cook-levin.md)
 - [Cook–Levin outputs and native SAT acceptance](docs/cook-levin-native-sat-interface.md)
+- [Concrete runtime components for the SAT compiler](docs/cook-levin-runtime.md)
 - [Proof-producing DPLL](docs/sat-dpll.md)
 - [DPLL refutations in factored resolution](docs/dpll-resolution.md)
 - [Shared resolution certificates](docs/resolution-dag.md)
@@ -130,6 +131,7 @@ with additional internal type checks enabled.
 - [Constructive nonrecognizability of totality and its complement](docs/pr-totality.md)
 - [Constructive Π₂ completeness of unary totality](docs/pr-totality-pi2.md)
 - [Constructive Σ₂ completeness of witnessed unary gaps](docs/pr-gap-sigma2.md)
+- [Creative halting and recursive inseparability](docs/pr-creative.md)
 
 ## Formalization backlog
 
