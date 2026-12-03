@@ -17,3 +17,16 @@ interface, without a requirement that every input code be valid.
 Load `computability/pr-enumeration.elf` after
 `computability/pr-normal-form.elf`. The checked theorems use
 the empty LF context.
+
+[The reverse construction](../computability/pr-enumeration-recognize.elf)
+applies to any primitive-recursive optional stage program. Its
+recognizer searches for the first stage that returns (x+1).
+The forward theorem proves that an emitted number is recognized.
+The back theorem extracts a genuine emission at the stage that the
+recognizer returns.
+
+The dedicated empty-set theorems apply when every recognizer
+evaluation can be refuted, including for the everywhere-undefined
+program. Every constructed stage then evaluates to zero, with no
+dummy member emitted. Load `pr-enumeration-recognize.elf` after
+`pr-enumeration.elf`.
