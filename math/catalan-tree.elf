@@ -1,0 +1,630 @@
+%% Full binary trees and balanced parenthesis words
+%% Twelf development contributors
+
+dy-tree : type.
+dy-tree/leaf : dy-tree.
+dy-tree/node : dy-tree -> dy-tree -> dy-tree.
+
+%% A forest stores a tree for each pending closing parenthesis and one last tree.
+dy-forest : nat -> type.
+dy-forest/final : dy-tree -> dy-forest nat/z.
+dy-forest/pending : dy-tree -> dy-forest H -> dy-forest (nat/s H).
+
+dy-ending : nat -> bc-word N K -> type.
+dy-ending/nil : dy-ending nat/z bc-word/nil.
+dy-ending/up : dy-ending (nat/s H) W -> dy-ending H (bc-word/one W).
+dy-ending/down : dy-ending H W -> dy-ending (nat/s H) (bc-word/zero W).
+
+%% A valid word whose closes balance its opens plus initial height ends at zero.
+dy-ending-build :
+  dy-valid H (W : bc-word N K) -> mw-zeros W R -> nat-add H K R
+  -> dy-ending H W -> type.
+%mode dy-ending-build +Valid +Closes +Balance -Ending.
+- : dy-ending-build dy-valid/nil mw-zeros/nil nat-add/z dy-ending/nil.
+- : dy-ending-build (dy-valid/up Valid) (mw-zeros/one Closes) Balance (dy-ending/up D)
+     <- dy-add-transfer Balance Inner
+     <- dy-ending-build Valid Closes Inner D.
+- : dy-ending-build (dy-valid/down Valid) (mw-zeros/zero Closes)
+     (nat-add/s Balance) (dy-ending/down D)
+     <- dy-ending-build Valid Closes Balance D.
+%worlds () (dy-ending-build _ _ _ _).
+%total D (dy-ending-build D _ _ _).
+
+%% Move one successor from the height summand to the opens summand.
+dy-height-transfer : nat-add (nat/s H) K R -> nat-add H (nat/s K) R -> type.
+%mode dy-height-transfer +Sum -Shifted.
+- : dy-height-transfer (nat-add/s Sum) Shifted
+     <- nat-add-right-succ Sum Shifted.
+%worlds () (dy-height-transfer _ _).
+%total {} (dy-height-transfer _ _).
+
+%% A word ending at zero is valid and closes its opens plus its initial height.
+dy-ending-count :
+  dy-ending H (W : bc-word N K) -> dy-valid H W
+  -> {R : nat} mw-zeros W R -> nat-add H K R -> type.
+%mode dy-ending-count +Ending -Valid -CloseCount -Closes -Balance.
+- : dy-ending-count dy-ending/nil dy-valid/nil nat/z mw-zeros/nil nat-add/z.
+- : dy-ending-count (dy-ending/up D) (dy-valid/up Valid)
+     R (mw-zeros/one Closes) Balance
+     <- dy-ending-count D Valid R Closes Inner
+     <- dy-height-transfer Inner Balance.
+- : dy-ending-count (dy-ending/down D) (dy-valid/down Valid)
+     (nat/s R) (mw-zeros/zero Closes) (nat-add/s Balance)
+     <- dy-ending-count D Valid R Closes Balance.
+%worlds () (dy-ending-count _ _ _ _ _).
+%total D (dy-ending-count D _ _ _ _).
+
+%% Starting at zero, validity and length 2K force the height to end at zero.
+dy-balanced-ending :
+   {W : bc-word N K} nat-add K K N -> dy-valid nat/z W -> dy-ending nat/z W -> type.
+%mode dy-balanced-ending +Word +Balance +Valid -Ending.
+- : dy-balanced-ending W Balance Valid Ending
+     <- mw-mask-count W R Closes Measured
+     <- mw-add-cancel Measured Balance Eq
+     <- mw-zeros-cast Eq Closes Closed
+     <- dy-ending-build Valid Closed nat-add/z Ending.
+%worlds () (dy-balanced-ending _ _ _ _).
+%total {} (dy-balanced-ending _ _ _ _).
+
+%% Prefixing a tree writes (left)right for a node and nothing for a leaf.
+dy-tree-write : dy-tree -> bc-word N K -> bc-word M J -> type.
+dy-tree-write/leaf : dy-tree-write dy-tree/leaf W W.
+dy-tree-write/node :
+  dy-tree-write B W Tail -> dy-tree-write A (bc-word/zero Tail) Middle
+  -> dy-tree-write (dy-tree/node A B) W (bc-word/one Middle).
+
+dy-forest-code : dy-forest H -> bc-word N K -> type.
+dy-forest-code/final :
+   dy-tree-write T bc-word/nil W -> dy-forest-code (dy-forest/final T) W.
+dy-forest-code/pending :
+   dy-tree-write T (bc-word/zero V) W -> dy-forest-code Fs V
+   -> dy-forest-code (dy-forest/pending T Fs) W.
+
+%% An opening becomes a node whose left subtree ends at the first return.
+dy-forest-join :
+   dy-tree -> dy-forest H -> dy-forest H -> type.
+dy-forest-join/final :
+   dy-forest-join A (dy-forest/final B) (dy-forest/final (dy-tree/node A B)).
+dy-forest-join/pending :
+   dy-forest-join A (dy-forest/pending B Rest)
+     (dy-forest/pending (dy-tree/node A B) Rest).
+
+%% Join a tree to the first tree in a forest, retaining the tail of the forest.
+dy-forest-join-build :
+    {A : dy-tree} {F : dy-forest H} {Joined : dy-forest H} dy-forest-join A F Joined -> type.
+%mode dy-forest-join-build +A +F -Joined -Join.
+- : dy-forest-join-build A (dy-forest/final B) (dy-forest/final (dy-tree/node A B))
+     dy-forest-join/final.
+- : dy-forest-join-build A (dy-forest/pending B Rest)
+     (dy-forest/pending (dy-tree/node A B) Rest) dy-forest-join/pending.
+%worlds () (dy-forest-join-build _ _ _ _).
+%total {} (dy-forest-join-build _ _ _ _).
+
+dy-tree-parse : dy-ending H W -> dy-forest H -> type.
+dy-tree-parse/nil : dy-tree-parse dy-ending/nil (dy-forest/final dy-tree/leaf).
+dy-tree-parse/close : dy-tree-parse Ending F
+   -> dy-tree-parse (dy-ending/down Ending) (dy-forest/pending dy-tree/leaf F).
+dy-tree-parse/open : dy-tree-parse Ending (dy-forest/pending A F)
+   -> dy-forest-join A F Joined -> dy-tree-parse (dy-ending/up Ending) Joined.
+
+%% Opening a parenthesis merges the pending subtree with the rest of the forest.
+dy-tree-parse-open :
+   dy-tree-parse (Ending : dy-ending (nat/s H) W) F
+   -> {Joined : dy-forest H} dy-tree-parse (dy-ending/up Ending) Joined -> type.
+%mode dy-tree-parse-open +Parse -Joined -Result.
+- : dy-tree-parse-open (Parse : dy-tree-parse Ending (dy-forest/pending A F))
+     Joined (dy-tree-parse/open Parse Join)
+     <- dy-forest-join-build A F Joined Join.
+%worlds () (dy-tree-parse-open _ _ _).
+%total {} (dy-tree-parse-open _ _ _).
+
+%% A word certified to end at zero parses into a forest at its starting height.
+dy-tree-parse-build :
+   {Ending : dy-ending H W} {F : dy-forest H} dy-tree-parse Ending F -> type.
+%mode dy-tree-parse-build +Ending -Forest -Parse.
+- : dy-tree-parse-build dy-ending/nil (dy-forest/final dy-tree/leaf) dy-tree-parse/nil.
+- : dy-tree-parse-build (dy-ending/down D) (dy-forest/pending dy-tree/leaf F)
+     (dy-tree-parse/close Parse)
+     <- dy-tree-parse-build D F Parse.
+- : dy-tree-parse-build (dy-ending/up D) F Parse
+     <- dy-tree-parse-build D Pending Inner
+     <- dy-tree-parse-open Inner F Parse.
+%worlds () (dy-tree-parse-build _ _ _).
+%total D (dy-tree-parse-build D _ _).
+
+%% The code for a joined forest puts the first return around the left subtree.
+dy-forest-join-code :
+   dy-forest-code (dy-forest/pending A F) W -> dy-forest-join A F Joined
+   -> dy-forest-code Joined (bc-word/one W) -> type.
+%mode dy-forest-join-code +Before +Join -After.
+- : dy-forest-join-code (dy-forest-code/pending Left (dy-forest-code/final Right))
+     dy-forest-join/final (dy-forest-code/final (dy-tree-write/node Right Left)).
+- : dy-forest-join-code (dy-forest-code/pending Left (dy-forest-code/pending Right Tail))
+     dy-forest-join/pending (dy-forest-code/pending (dy-tree-write/node Right Left) Tail).
+%worlds () (dy-forest-join-code _ _ _).
+%total {} (dy-forest-join-code _ _ _).
+
+%% The forest returned by parsing encodes exactly the original input word.
+dy-tree-parse-code :
+   dy-tree-parse (Ending : dy-ending H W) F -> dy-forest-code F W -> type.
+%mode dy-tree-parse-code +Parse -Code.
+- : dy-tree-parse-code dy-tree-parse/nil (dy-forest-code/final dy-tree-write/leaf).
+- : dy-tree-parse-code (dy-tree-parse/close Parse)
+     (dy-forest-code/pending dy-tree-write/leaf Tail)
+     <- dy-tree-parse-code Parse Tail.
+- : dy-tree-parse-code (dy-tree-parse/open Parse Join) Code
+     <- dy-tree-parse-code Parse Tail
+     <- dy-forest-join-code Tail Join Code.
+%worlds () (dy-tree-parse-code _ _).
+%total R (dy-tree-parse-code R _).
+
+dy-tree-eq : dy-tree -> dy-tree -> type.
+dy-tree-eq/refl : dy-tree-eq T T.
+
+dy-forest-eq : dy-forest H -> dy-forest H -> type.
+dy-forest-eq/refl : dy-forest-eq F F.
+
+%% Equal trees remain equal when placed to the right of the same left subtree.
+dy-tree-node-cong :
+  {A : dy-tree} dy-tree-eq B B' -> dy-tree-eq (dy-tree/node A B) (dy-tree/node A B') -> type.
+%mode dy-tree-node-cong +Left +Eq -NodeEq.
+- : dy-tree-node-cong A dy-tree-eq/refl dy-tree-eq/refl.
+%worlds () (dy-tree-node-cong _ _ _).
+%total {} (dy-tree-node-cong _ _ _).
+
+dy-graft : dy-tree -> dy-tree -> dy-tree -> type.
+dy-graft/leaf : dy-graft dy-tree/leaf B B.
+dy-graft/node : dy-graft B C D -> dy-graft (dy-tree/node A B) C (dy-tree/node A D).
+
+dy-forest-graft : dy-tree -> dy-forest H -> dy-forest H -> type.
+dy-forest-graft/final : dy-graft A B C
+  -> dy-forest-graft A (dy-forest/final B) (dy-forest/final C).
+dy-forest-graft/pending : dy-graft A B C
+  -> dy-forest-graft A (dy-forest/pending B Tail) (dy-forest/pending C Tail).
+
+%% Grafting a tree onto a leaf returns the original tree.
+dy-graft-unit : dy-graft A dy-tree/leaf B -> dy-tree-eq A B -> type.
+%mode dy-graft-unit +Graft -Eq.
+- : dy-graft-unit dy-graft/leaf dy-tree-eq/refl.
+- : dy-graft-unit (dy-graft/node Inner : dy-graft (dy-tree/node A B)
+       dy-tree/leaf (dy-tree/node A C)) Eq
+     <- dy-graft-unit Inner ChildEq
+     <- dy-tree-node-cong A ChildEq Eq.
+%worlds () (dy-graft-unit _ _).
+%total D (dy-graft-unit D _).
+
+%% A leaf prepends the empty code, so it leaves the forest unchanged.
+dy-forest-graft-unit : {F : dy-forest H} dy-forest-graft dy-tree/leaf F F -> type.
+%mode dy-forest-graft-unit +Forest -Graft.
+- : dy-forest-graft-unit (dy-forest/final B) (dy-forest-graft/final dy-graft/leaf).
+- : dy-forest-graft-unit (dy-forest/pending B Rest) (dy-forest-graft/pending dy-graft/leaf).
+%worlds () (dy-forest-graft-unit _ _).
+%total {} (dy-forest-graft-unit _ _).
+
+%% After grafting the right child, joining the left child grafts the whole node.
+dy-graft-step :
+  {A : dy-tree} dy-forest-graft B F Right
+  -> {G : dy-forest H} dy-forest-join A (Right : dy-forest H) G
+      -> dy-forest-graft (dy-tree/node A B) F G -> type.
+%mode dy-graft-step +Left +RightGraft -Out -Join -Graft.
+- : dy-graft-step A (dy-forest-graft/final D : dy-forest-graft B
+       (dy-forest/final Original) (dy-forest/final R))
+     (dy-forest/final (dy-tree/node A R)) dy-forest-join/final
+     (dy-forest-graft/final (dy-graft/node D)).
+- : dy-graft-step A (dy-forest-graft/pending D : dy-forest-graft B
+       (dy-forest/pending Original Rest) (dy-forest/pending R Rest))
+     (dy-forest/pending (dy-tree/node A R) Rest) dy-forest-join/pending
+     (dy-forest-graft/pending (dy-graft/node D)).
+%worlds () (dy-graft-step _ _ _ _ _).
+%total {} (dy-graft-step _ _ _ _ _).
+
+%% The parsed left subtree equals the tree placed inside the opening pair.
+dy-write-parse-open-align :
+  dy-tree-eq A L -> dy-forest-graft B (F : dy-forest H) Right
+  -> dy-tree-parse (Ending : dy-ending (nat/s H) W) (dy-forest/pending L Right)
+  -> {Joined : dy-forest H} dy-tree-parse (dy-ending/up Ending) Joined
+  -> dy-forest-graft (dy-tree/node A B) F Joined -> type.
+%mode dy-write-parse-open-align +Eq +RightGraft +Parse -Joined -ParseOut -Graft.
+- : dy-write-parse-open-align (dy-tree-eq/refl : dy-tree-eq A A)
+     Right Parse Joined (dy-tree-parse/open Parse Join) Graft
+     <- dy-graft-step A Right Joined Join Graft.
+%worlds () (dy-write-parse-open-align _ _ _ _ _ _).
+%total {} (dy-write-parse-open-align _ _ _ _ _ _).
+
+%% Close and reopen the prefix around its left subtree, grafting the resulting node.
+dy-write-parse-open :
+  dy-forest-graft B (F : dy-forest H) Right
+  -> dy-forest-graft A (dy-forest/pending dy-tree/leaf Right) Left
+  -> dy-tree-parse (Ending : dy-ending (nat/s H) W) Left
+  -> {Joined : dy-forest H} dy-tree-parse (dy-ending/up Ending) Joined
+  -> dy-forest-graft (dy-tree/node A B) F Joined -> type.
+%mode dy-write-parse-open +RightGraft +LeftGraft +Parse -Joined -ParseOut -Graft.
+- : dy-write-parse-open Right (dy-forest-graft/pending (D : dy-graft A dy-tree/leaf L))
+     Parse Joined Out Graft
+     <- dy-graft-unit D Eq
+     <- dy-write-parse-open-align Eq Right Parse Joined Out Graft.
+%worlds () (dy-write-parse-open _ _ _ _ _ _).
+%total {} (dy-write-parse-open _ _ _ _ _ _).
+
+%% Parsing a written prefix grafts its tree onto the forest for the untouched suffix.
+dy-write-parse :
+  dy-tree-write T W V -> dy-tree-parse (Old : dy-ending H W) F
+  -> {New : dy-ending H V} {G : dy-forest H} dy-tree-parse New G
+  -> dy-forest-graft T F G -> type.
+%mode dy-write-parse +Write +Parse -Ending -Forest -ParseOut -Graft.
+- : dy-write-parse dy-tree-write/leaf (Parse : dy-tree-parse Old F)
+     Old F Parse Graft
+     <- dy-forest-graft-unit F Graft.
+- : dy-write-parse (dy-tree-write/node Right Left) Parse (dy-ending/up B)
+     G Out Graft
+     <- dy-write-parse Right Parse A Mid RightGraft RightCode
+     <- dy-write-parse Left (dy-tree-parse/close RightGraft) B LeftForest LeftParse LeftCode
+     <- dy-write-parse-open RightCode LeftCode LeftParse G Out Graft.
+%worlds () (dy-write-parse _ _ _ _ _ _).
+%total D (dy-write-parse D _ _ _ _ _).
+
+%% Identical pending forests and joins have identical outputs.
+dy-forest-join-unique :
+  dy-forest-eq (dy-forest/pending A F) (dy-forest/pending A' F')
+  -> dy-forest-join A F G -> dy-forest-join A' F' G'
+  -> dy-forest-eq G G' -> type.
+%mode dy-forest-join-unique +Eq +D +E -Out.
+- : dy-forest-join-unique dy-forest-eq/refl dy-forest-join/final dy-forest-join/final
+     dy-forest-eq/refl.
+- : dy-forest-join-unique dy-forest-eq/refl dy-forest-join/pending dy-forest-join/pending
+     dy-forest-eq/refl.
+%worlds () (dy-forest-join-unique _ _ _ _).
+%total {} (dy-forest-join-unique _ _ _ _).
+
+%% Equal suffix forests give equal forests after adding an empty pending tree.
+dy-forest-pending-cong :
+  dy-forest-eq F F'
+  -> dy-forest-eq (dy-forest/pending dy-tree/leaf F) (dy-forest/pending dy-tree/leaf F') -> type.
+%mode dy-forest-pending-cong +Eq -Cong.
+- : dy-forest-pending-cong dy-forest-eq/refl dy-forest-eq/refl.
+%worlds () (dy-forest-pending-cong _ _).
+%total {} (dy-forest-pending-cong _ _).
+
+%% Any two parses of the same word and starting height return the same forest.
+dy-tree-parse-unique :
+   dy-tree-parse (D : dy-ending H W) F -> dy-tree-parse (E : dy-ending H W) G
+   -> dy-forest-eq F G -> type.
+%mode dy-tree-parse-unique +D +E -Eq.
+- : dy-tree-parse-unique dy-tree-parse/nil dy-tree-parse/nil dy-forest-eq/refl.
+- : dy-tree-parse-unique (dy-tree-parse/close D) (dy-tree-parse/close E) Eq
+     <- dy-tree-parse-unique D E Tail
+     <- dy-forest-pending-cong Tail Eq.
+- : dy-tree-parse-unique (dy-tree-parse/open D J) (dy-tree-parse/open E K) Eq
+     <- dy-tree-parse-unique D E Tail
+     <- dy-forest-join-unique Tail J K Eq.
+%worlds () (dy-tree-parse-unique _ _ _).
+%total D (dy-tree-parse-unique D _ _).
+
+%% Equal final trees give the same parse witness.
+dy-parse-final-align :
+  dy-tree-eq T U -> dy-tree-parse D (dy-forest/final U)
+  -> dy-tree-parse D (dy-forest/final T) -> type.
+%mode dy-parse-final-align +Eq +Parse -Exact.
+- : dy-parse-final-align dy-tree-eq/refl Parse Parse.
+%worlds () (dy-parse-final-align _ _ _).
+%total {} (dy-parse-final-align _ _ _).
+
+%% Identify the tree parsed over the initially empty forest.
+dy-write-parse-unit :
+  dy-forest-graft T (dy-forest/final dy-tree/leaf) F
+  -> dy-tree-parse (Ending : dy-ending nat/z W) F
+  -> dy-tree-parse Ending (dy-forest/final T) -> type.
+%mode dy-write-parse-unit +Graft +Parse -Exact.
+- : dy-write-parse-unit (dy-forest-graft/final Graft) Parse Exact
+     <- dy-graft-unit Graft Eq
+     <- dy-parse-final-align Eq Parse Exact.
+%worlds () (dy-write-parse-unit _ _ _).
+%total {} (dy-write-parse-unit _ _ _).
+
+%% Writing a tree over the empty tail gives a word that parses back to the tree.
+dy-tree-write-roundtrip :
+  dy-tree-write T bc-word/nil W -> {D : dy-ending nat/z W}
+  dy-tree-parse D (dy-forest/final T) -> type.
+%mode dy-tree-write-roundtrip +Write -Ending -Parse.
+- : dy-tree-write-roundtrip Write Ending Parsed
+     <- dy-write-parse Write dy-tree-parse/nil Ending Forest Parse Graft
+     <- dy-write-parse-unit Graft Parse Parsed.
+%worlds () (dy-tree-write-roundtrip _ _ _).
+%total {} (dy-tree-write-roundtrip _ _ _).
+
+%% A balanced valid word yields a tree whose encoding is exactly that word.
+dy-word-tree :
+  {W : bc-word N K} nat-add K K N -> dy-valid nat/z W
+  -> {T : dy-tree} dy-tree-write T bc-word/nil W -> type.
+%mode dy-word-tree +Word +Length +Valid -Tree -Write.
+- : dy-word-tree W Balance Valid T Write
+     <- dy-balanced-ending W Balance Valid Ending
+     <- dy-tree-parse-build Ending (dy-forest/final T) Parsed
+     <- dy-tree-parse-code Parsed (dy-forest-code/final Write).
+%worlds () (dy-word-tree _ _ _ _ _).
+%total {} (dy-word-tree _ _ _ _ _).
+
+%% The trees stored in equal final forests are equal.
+dy-forest-final-equal : dy-forest-eq (dy-forest/final T) (dy-forest/final U)
+                       -> dy-tree-eq T U -> type.
+%mode dy-forest-final-equal +Eq -TreeEq.
+- : dy-forest-final-equal dy-forest-eq/refl dy-tree-eq/refl.
+%worlds () (dy-forest-final-equal _ _).
+%total {} (dy-forest-final-equal _ _).
+
+%% A parenthesis word encodes at most one full binary tree.
+dy-tree-code-injective :
+  dy-tree-write T bc-word/nil W -> dy-tree-write U bc-word/nil W
+  -> dy-tree-eq T U -> type.
+%mode dy-tree-code-injective +D +E -Eq.
+- : dy-tree-code-injective D E Eq
+     <- dy-tree-write-roundtrip D ED PD
+     <- dy-tree-write-roundtrip E EE PE
+     <- dy-tree-parse-unique PD PE FE
+     <- dy-forest-final-equal FE Eq.
+%worlds () (dy-tree-code-injective _ _ _).
+%total {} (dy-tree-code-injective _ _ _).
+
+%% Every tree can be written before any suffix.
+dy-tree-write-build :
+  {T : dy-tree} {W : bc-word N K} {V : bc-word M J}
+  dy-tree-write T W V -> type.
+%mode dy-tree-write-build +Tree +Suffix -Word -Write.
+- : dy-tree-write-build dy-tree/leaf W W dy-tree-write/leaf.
+- : dy-tree-write-build (dy-tree/node A B) W (bc-word/one Mid) (dy-tree-write/node Right Left)
+     <- dy-tree-write-build B W Tail Right
+     <- dy-tree-write-build A (bc-word/zero Tail) Mid Left.
+%worlds () (dy-tree-write-build _ _ _ _).
+%total T (dy-tree-write-build T _ _ _).
+
+dy-tree-size : dy-tree -> nat -> type.
+dy-tree-size/leaf : dy-tree-size dy-tree/leaf nat/z.
+dy-tree-size/node :
+   dy-tree-size A L -> dy-tree-size B R -> nat-add L R C
+   -> dy-tree-size (dy-tree/node A B) (nat/s C).
+
+%% If A+B=C, then adding K to C matches first adding K to B.
+dy-tree-add-unassoc :
+  nat-add A B C -> nat-add B K Q -> nat-add A Q J -> nat-add C K J -> type.
+%mode dy-tree-add-unassoc +Left +Right +Outer -Reassociated.
+- : dy-tree-add-unassoc nat-add/z Right nat-add/z Right.
+- : dy-tree-add-unassoc (nat-add/s Left) Right (nat-add/s Outer) (nat-add/s Out)
+     <- dy-tree-add-unassoc Left Right Outer Out.
+%worlds () (dy-tree-add-unassoc _ _ _ _).
+%total D (dy-tree-add-unassoc D _ _ _).
+
+%% Writing a tree adds exactly one open per internal node to the suffix weight.
+dy-tree-write-size :
+  dy-tree-write T (W : bc-word N K) (V : bc-word M J)
+  -> {Size : nat} dy-tree-size T Size -> nat-add Size K J -> type.
+%mode dy-tree-write-size +Write -Size -SizeEvidence -Weight.
+- : dy-tree-write-size dy-tree-write/leaf nat/z dy-tree-size/leaf nat-add/z.
+- : dy-tree-write-size (dy-tree-write/node Right Left) (nat/s C)
+     (dy-tree-size/node SizeL SizeR Combined) (nat-add/s Shift)
+     <- dy-tree-write-size Right R SizeR AddedR
+     <- dy-tree-write-size Left L SizeL AddedL
+     <- bc-add-build L R (Combined : nat-add L R C)
+     <- dy-tree-add-unassoc Combined AddedR AddedL Shift.
+%worlds () (dy-tree-write-size _ _ _ _).
+%total D (dy-tree-write-size D _ _ _).
+
+%% Equal natural sizes support the same tree-size witness.
+dy-tree-size-cast : nat-eq S K -> dy-tree-size T S -> dy-tree-size T K -> type.
+%mode dy-tree-size-cast +Eq +Size -Aligned.
+- : dy-tree-size-cast nat-eq/refl Size Size.
+%worlds () (dy-tree-size-cast _ _ _).
+%total {} (dy-tree-size-cast _ _ _).
+
+%% Adding zero leaves the size unchanged, so the certified node count is the weight.
+dy-tree-size-align :
+  nat-add S nat/z K -> dy-tree-size T S -> dy-tree-size T K -> type.
+%mode dy-tree-size-align +Sum +Size -Aligned.
+- : dy-tree-size-align (Weight : nat-add S nat/z K) Size Aligned
+     <- nat-add-right-zero S Zero
+     <- nat-add-unique Zero Weight Eq
+     <- dy-tree-size-cast Eq Size Aligned.
+%worlds () (dy-tree-size-align _ _ _).
+%total {} (dy-tree-size-align _ _ _).
+
+%% At height zero the equality K=R aligns the close counter with the open count.
+dy-close-align : nat-add nat/z K R -> mw-zeros W R -> mw-zeros W K -> type.
+%mode dy-close-align +Count +Closes -Aligned.
+- : dy-close-align nat-add/z Closes Closes.
+%worlds () (dy-close-align _ _ _).
+%total {} (dy-close-align _ _ _).
+
+%% Two close counters for the same word are equal.
+dy-word-zeros-unique : mw-zeros W A -> mw-zeros W B -> nat-eq A B -> type.
+%mode dy-word-zeros-unique +D +E -Eq.
+- : dy-word-zeros-unique mw-zeros/nil mw-zeros/nil nat-eq/refl.
+- : dy-word-zeros-unique (mw-zeros/one D) (mw-zeros/one E) Eq
+     <- dy-word-zeros-unique D E Eq.
+- : dy-word-zeros-unique (mw-zeros/zero D) (mw-zeros/zero E) Eq
+     <- dy-word-zeros-unique D E Tail
+     <- nat-eq-succ Tail Eq.
+%worlds () (dy-word-zeros-unique _ _ _).
+%total D (dy-word-zeros-unique D _ _).
+
+%% Transport a balance sum across equality of the second summands.
+dy-tree-balance-cast : nat-eq K R -> nat-add K R N -> nat-add K K N -> type.
+%mode dy-tree-balance-cast +Eq +Sum -Balance.
+- : dy-tree-balance-cast nat-eq/refl Sum Sum.
+%worlds () (dy-tree-balance-cast _ _ _).
+%total {} (dy-tree-balance-cast _ _ _).
+
+%% From height zero, a word ending at zero has equal opens and closes.
+dy-ending-balanced :
+  {W : bc-word N K} dy-ending nat/z W -> dy-valid nat/z W -> nat-add K K N -> type.
+%mode dy-ending-balanced +Word +Ending -Valid -Balance.
+- : dy-ending-balanced W Ending Valid Balance
+     <- dy-ending-count Ending Valid R Closes Count
+     <- dy-close-align Count Closes Closed
+     <- mw-mask-count W S Closes' Measured
+     <- dy-word-zeros-unique Closed Closes' Eq
+     <- dy-tree-balance-cast Eq Measured Balance.
+%worlds () (dy-ending-balanced _ _ _ _).
+%total {} (dy-ending-balanced _ _ _ _).
+
+%% Every binary tree has a valid balanced code whose opening count is its node count.
+dy-tree-word :
+  {T : dy-tree} {K : nat} {W : bc-word N K} dy-tree-write T bc-word/nil W
+  -> dy-tree-size T K -> dy-valid nat/z W -> nat-add K K N -> type.
+%mode dy-tree-word +Tree -Size -Word -Write -Nodes -Valid -Balance.
+- : dy-tree-word T K W Write Nodes Valid Balance
+     <- dy-tree-write-build T bc-word/nil (W : bc-word N K) Write
+     <- dy-tree-write-roundtrip Write Ending _
+     <- dy-ending-balanced W Ending Valid Balance
+     <- dy-tree-write-size Write Computed Size Weight
+     <- dy-tree-size-align Weight Size Nodes.
+%worlds () (dy-tree-word _ _ _ _ _ _ _).
+%total {} (dy-tree-word _ _ _ _ _ _ _).
+
+%% Word identity can compare codes before their computed lengths and weights align.
+dy-same-word : bc-word N K -> bc-word M J -> type.
+dy-same-word/refl : dy-same-word W W.
+
+%% Equal words remain equal when prefixed with the same close.
+dy-same-word-zero : dy-same-word W V -> dy-same-word (bc-word/zero W) (bc-word/zero V) -> type.
+%mode dy-same-word-zero +Eq -Out.
+- : dy-same-word-zero dy-same-word/refl dy-same-word/refl.
+%worlds () (dy-same-word-zero _ _).
+%total {} (dy-same-word-zero _ _).
+
+%% Equal words remain equal when prefixed with the same open.
+dy-same-word-one : dy-same-word W V -> dy-same-word (bc-word/one W) (bc-word/one V) -> type.
+%mode dy-same-word-one +Eq -Out.
+- : dy-same-word-one dy-same-word/refl dy-same-word/refl.
+%worlds () (dy-same-word-one _ _).
+%total {} (dy-same-word-one _ _).
+
+%% Writing the same tree before equal suffixes produces equal words.
+dy-tree-write-functional :
+   dy-tree-write T Tail W -> dy-tree-write T Tail' V
+   -> dy-same-word Tail Tail' -> dy-same-word W V -> type.
+%mode dy-tree-write-functional +D +E +SuffixEq -WordEq.
+- : dy-tree-write-functional dy-tree-write/leaf dy-tree-write/leaf Eq Eq.
+- : dy-tree-write-functional (dy-tree-write/node Right Left) (dy-tree-write/node Right' Left') Eq Out
+     <- dy-tree-write-functional Right Right' Eq Rest
+     <- dy-same-word-zero Rest Closed
+     <- dy-tree-write-functional Left Left' Closed Inner
+     <- dy-same-word-one Inner Out.
+%worlds () (dy-tree-write-functional _ _ _ _).
+%total D (dy-tree-write-functional D _ _ _).
+
+%% Two node counts for the same full binary tree are equal.
+dy-tree-size-unique : dy-tree-size T K -> dy-tree-size T J -> nat-eq K J -> type.
+%mode dy-tree-size-unique +D +E -Eq.
+- : dy-tree-size-unique dy-tree-size/leaf dy-tree-size/leaf nat-eq/refl.
+- : dy-tree-size-unique (dy-tree-size/node A B Sum) (dy-tree-size/node A' B' Sum') Eq
+     <- dy-tree-size-unique A A' Left
+     <- dy-tree-size-unique B B' Right
+     <- bc-count-add-transport Left Right Sum' Moved
+     <- nat-add-unique Sum Moved Total
+     <- nat-eq-succ Total Eq.
+%worlds () (dy-tree-size-unique _ _ _).
+%total D (dy-tree-size-unique D _ _).
+
+%% Given equal length and weight indices, reuse the same tree code and validity.
+dy-tree-word-cast :
+   nat-eq N M -> nat-eq K J -> dy-tree-write T bc-word/nil (W : bc-word N K)
+   -> dy-valid nat/z W -> {V : bc-word M J} dy-tree-write T bc-word/nil V
+   -> dy-valid nat/z V -> type.
+%mode dy-tree-word-cast +Length +Weight +Write +Validity -Word -WriteOut -ValidityOut.
+- : dy-tree-word-cast nat-eq/refl nat-eq/refl (D : dy-tree-write T bc-word/nil W)
+     Valid W D Valid.
+%worlds () (dy-tree-word-cast _ _ _ _ _ _ _).
+%total {} (dy-tree-word-cast _ _ _ _ _ _ _).
+
+%% Choose the encoding at the length and weight supplied by a node count.
+dy-sized-tree-word :
+  {T : dy-tree} dy-tree-size T K -> nat-add K K N
+  -> {W : bc-word N K} dy-tree-write T bc-word/nil W -> dy-valid nat/z W -> type.
+%mode dy-sized-tree-word +Tree +Size +Length -Word -Write -Valid.
+- : dy-sized-tree-word T Given Length W Write Valid
+     <- dy-tree-word T J Raw Original Computed RawValid RawLength
+     <- dy-tree-size-unique Computed Given Weight
+     <- bc-count-add-transport Weight Weight Length Aligned
+     <- nat-add-unique RawLength Aligned Len
+     <- dy-tree-word-cast Len Weight Original RawValid W Write Valid.
+%worlds () (dy-sized-tree-word _ _ _ _ _ _).
+%total {} (dy-sized-tree-word _ _ _ _ _ _).
+
+dy-tree-rank : dy-count N K nat/z C -> dy-tree -> bc-index C -> type.
+dy-tree-rank/at :
+  dy-tree-write T bc-word/nil W -> dy-rank Count W I -> dy-tree-rank Count T I.
+
+%% A tree of K nodes has a Catalan rank among the length-2K paths.
+dy-tree-rank-build :
+  {Count : dy-count N K nat/z C} nat-add K K N
+  -> {T : dy-tree} dy-tree-size T K -> {I : bc-index C} dy-tree-rank Count T I -> type.
+%mode dy-tree-rank-build +Count +Length +Tree +Size -Index -Rank.
+- : dy-tree-rank-build Count Length T Size I (dy-tree-rank/at Write Rank)
+     <- dy-sized-tree-word T Size Length W Write Valid
+     <- dy-rank-build Count W Valid I Rank.
+%worlds () (dy-tree-rank-build _ _ _ _ _ _).
+%total {} (dy-tree-rank-build _ _ _ _ _ _).
+
+%% Each Catalan rank decodes to a full binary tree with K internal nodes.
+dy-tree-unrank :
+  {Count : dy-count N K nat/z C} nat-add K K N -> {I : bc-index C}
+  {T : dy-tree} dy-tree-size T K -> dy-tree-rank Count T I -> type.
+%mode dy-tree-unrank +Count +Length +Index -Tree -Size -Rank.
+- : dy-tree-unrank Count Length I T Nodes (dy-tree-rank/at Write Rank)
+     <- dy-unrank Count I W Valid Rank
+     <- dy-word-tree W Length Valid T Write
+     <- dy-tree-write-size Write Computed Size Weight
+     <- dy-tree-size-align Weight Size Nodes.
+%worlds () (dy-tree-unrank _ _ _ _ _ _).
+%total {} (dy-tree-unrank _ _ _ _ _ _).
+
+%% Equal words have equal Dyck ranks in a common indexed count.
+dy-tree-rank-word-align :
+  dy-same-word W V -> dy-rank Count W I -> dy-rank Count V J -> bc-index-eq I J -> type.
+%mode dy-tree-rank-word-align +WordEq +D +E -IndexEq.
+- : dy-tree-rank-word-align dy-same-word/refl D E Eq
+     <- dy-rank-functional D E Eq.
+%worlds () (dy-tree-rank-word-align _ _ _ _).
+%total {} (dy-tree-rank-word-align _ _ _ _).
+
+%% Two certificates for the same tree agree on its rank.
+dy-tree-rank-functional :
+  dy-tree-rank Count T I -> dy-tree-rank Count T J -> bc-index-eq I J -> type.
+%mode dy-tree-rank-functional +D +E -Eq.
+- : dy-tree-rank-functional (dy-tree-rank/at Write Rank) (dy-tree-rank/at Write' Rank') Eq
+     <- dy-tree-write-functional Write Write' dy-same-word/refl Word
+     <- dy-tree-rank-word-align Word Rank Rank' Eq.
+%worlds () (dy-tree-rank-functional _ _ _).
+%total {} (dy-tree-rank-functional _ _ _).
+
+%% Trees encoding equal words over the empty tail are equal.
+dy-tree-code-align :
+  bc-word-eq W V -> dy-tree-write T bc-word/nil W -> dy-tree-write U bc-word/nil V
+  -> dy-tree-eq T U -> type.
+%mode dy-tree-code-align +WordEq +D +E -TreeEq.
+- : dy-tree-code-align bc-word-eq/refl D E Eq
+     <- dy-tree-code-injective D E Eq.
+%worlds () (dy-tree-code-align _ _ _ _).
+%total {} (dy-tree-code-align _ _ _ _).
+%% Two certificates for the same rank agree on its tree.
+dy-tree-rank-injective :
+  dy-tree-rank Count T I -> dy-tree-rank Count U I -> dy-tree-eq T U -> type.
+%mode dy-tree-rank-injective +D +E -Eq.
+- : dy-tree-rank-injective (dy-tree-rank/at Write Rank) (dy-tree-rank/at Write' Rank') Eq
+     <- dy-rank-injective Rank Rank' Word
+     <- dy-tree-code-align Word Write Write' Eq.
+%worlds () (dy-tree-rank-injective _ _ _).
+%total {} (dy-tree-rank-injective _ _ _).
+
+
+%abbrev dy-comb-three = dy-tree/node dy-tree/leaf
+  (dy-tree/node dy-tree/leaf (dy-tree/node dy-tree/leaf dy-tree/leaf)).
+
+%% The three-node right comb is the first Catalan rank and encodes ()()().
+dy-tree-rank-example : type.
+- : dy-tree-rank-example
+     <- dy-tree-word dy-comb-three dy-three dy-101010 _ Size _ Length
+     <- dy-count-build bc-six dy-three nat/z dy-five Count
+     <- dy-tree-rank-build Count Length dy-comb-three Size bc-index/z Rank
+     <- dy-tree-unrank Count Length bc-index/z dy-comb-three _ Unranked
+     <- dy-tree-rank-injective Rank Unranked dy-tree-eq/refl.
+%query 1 1 dy-tree-rank-example.

@@ -32,3 +32,13 @@ the exact natural-number identity. Its theorem `dy-catalan-binomial`
 says that the Dyck count plus the binomial coefficient at weight
 (K+1) equals the binomial coefficient at weight (K), both at length
 (2K). For example, at (K=3) these counts are (5+15=20).
+
+`math/catalan-tree.elf` proves the bijection between these paths and
+full binary trees. A leaf writes the empty word and a node writes its
+left subtree inside an opening and closing pair followed by its right
+subtree. The parser uses the first return to the starting height to
+separate the two subtrees. Each internal node contributes exactly one
+opening parenthesis. `dy-tree-rank-build` and `dy-tree-unrank` give
+the resulting ranks for trees with a fixed number of internal nodes,
+and Twelf checks uniqueness in both directions. The first rank at
+three nodes is the right comb, whose word is `()()()`.
