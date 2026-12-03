@@ -122,3 +122,8 @@ preserving the seven later tapes.
 counters with `T`, `P`, and `T` from the retained unary source
 length. It initializes the formerly empty right-margin bank,
 preserves all other banks, and returns the exact structured cost.
+
+`cp-native-input-packets-padded` also accepts arbitrary explicit
+blank right padding on the input packet stack, as supplied by a
+prior compiled stack phase. It checks the same reversed packet
+sequence and preserves the same `27n+3` tick count.
