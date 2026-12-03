@@ -69,3 +69,11 @@ three-vertex directed cycle. It extracts a length-three path
 from the first diagonal of the cycle's closure. Load the
 transitive and example signatures in that order after
 `math/boolean-matrix-closure-path.elf`.
+
+`math/boolean-matrix-transitive-laws.elf` proves that the closure
+contains the original matrix, contains its own Boolean square, and
+is included in every transitive extension. It also proves closure
+idempotence by exact matrix equality. `bm-positive-path-shorten`
+constructively replaces an arbitrary positive path with a positive
+path between the same vertices of length at most the dimension.
+Load this signature after `math/boolean-matrix-transitive.elf`.
