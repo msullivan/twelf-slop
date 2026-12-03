@@ -1,0 +1,247 @@
+%% Actual priced runs of runtime tape-motion and halted copy packets
+%% Twelf development contributors
+
+
+%% The destination, stride, and row offset are within the source-end
+%% ceiling supplied by the tableau geometry.
+ce-motion-endpoint-bounds :
+    nat-add J O D -> nat-add J D S -> nat-le S M
+ -> nat-le J M -> nat-le O M -> nat-le D M -> type.
+%mode ce-motion-endpoint-bounds +Destination +Source +SourceBound -Stride -Offset -DestinationBound.
+
+-at : ce-motion-endpoint-bounds Dest Source SourceBound J O D
+       <- graph-le-add Source J0
+       <- graph-le-trans J0 SourceBound J
+       <- nat-add-comm Source Source'
+       <- graph-le-add Source' D0
+       <- graph-le-trans D0 SourceBound D
+       <- nat-add-comm Dest Dest'
+       <- graph-le-add Dest' O0
+       <- graph-le-trans O0 D O.
+
+%worlds () (ce-motion-endpoint-bounds _ _ _ _ _ _).
+%total {} (ce-motion-endpoint-bounds _ _ _ _ _ _).
+
+
+%% Each slice of a three-way tape partition fits the bound on the
+%% entire tape width, so it may use the common stride-based cap.
+ce-motion-window-bounds :
+    ce-mask-slice (First : tab-shape L Tail W) Mask Left Rest
+ -> ce-mask-slice (Second : tab-shape K R Tail) Rest Center Right -> nat-le W J
+ -> nat-le L J -> nat-le K J -> nat-le R J -> type.
+%mode ce-motion-window-bounds +First +Second +Whole -Left -Center -Right.
+
+-at : ce-motion-window-bounds (A : ce-mask-slice First Mask LeftMask Rest)
+       (B : ce-mask-slice Second Rest Core RightMask) Bound L K R
+       <- tab-shape-add First Outer
+       <- tab-shape-add Second Inner
+       <- graph-le-add Outer Left
+       <- graph-le-trans Left Bound L
+       <- nat-add-comm Outer Outer'
+       <- graph-le-add Outer' Remainder
+       <- graph-le-trans Remainder Bound Tail
+       <- graph-le-add Inner Center
+       <- graph-le-trans Center Tail K
+       <- nat-add-comm Inner Inner'
+       <- graph-le-add Inner' Right
+       <- graph-le-trans Right Tail R.
+
+%worlds () (ce-motion-window-bounds _ _ _ _ _ _).
+%total {} (ce-motion-window-bounds _ _ _ _ _ _).
+
+
+%% The guard price factor is chosen solely from its static budget.
+%% Its cap is the fixed affine polynomial in the evaluated SAT arity.
+ce-motion-guard-cap-value :
+    {EU : nat} {RU : nat} red-poly-eval Arity Raw M
+ -> {Factor : nat} {Cap : nat} ce-guarded-copy-budget M EU RU Cap
+ -> red-poly-eval (ce-budget-affine Factor Arity) Raw Cap -> type.
+%mode ce-motion-guard-cap-value +Emit +Restore +Arity -Coefficient -Cap -Budget -Value.
+
+-at : ce-motion-guard-cap-value EU RU (Arity : red-poly-eval AP Raw M)
+       (nat/s Pair) Cap (ce-guarded-copy-budget/at Sum Both Product)
+       (red-poly-eval/mul Product (red-poly-eval/add rg-add-one Arity red-poly-eval/const) red-poly-eval/const)
+       <- nat-add-witness EU RU Guard Sum
+       <- nat-add-witness (ce-body-plus-57 Guard) (ce-body-plus-57 Guard) Pair Both
+       <- nat-mul-witness (nat/s Pair) (nat/s M) Cap Product.
+
+%worlds () (ce-motion-guard-cap-value _ _ _ _ _ _ _).
+%total {} (ce-motion-guard-cap-value _ _ _ _ _ _ _).
+
+
+%% Three nonnegative slice lengths leave every lower endpoint
+%% at or below the bound on the end of the complete tape.
+ce-motion-endpoint-lower :
+    nat-add L A B -> nat-add K B C -> nat-add R C E -> nat-le E M -> nat-le A M -> type.
+%mode ce-motion-endpoint-lower +Left +Center +Right +EndBound -Lower.
+
+-at : ce-motion-endpoint-lower Left Center Right Bound Lower
+       <- nat-add-comm Right Right'
+       <- graph-le-add Right' C0
+       <- graph-le-trans C0 Bound C
+       <- nat-add-comm Center Center'
+       <- graph-le-add Center' B0
+       <- graph-le-trans B0 C B
+       <- nat-add-comm Left Left'
+       <- graph-le-add Left' A0
+       <- graph-le-trans A0 B Lower.
+
+%worlds () (ce-motion-endpoint-lower _ _ _ _ _).
+%total {} (ce-motion-endpoint-lower _ _ _ _ _).
+
+
+%% For an in-bounds move, compute both copy widths and row endpoints at
+%% runtime, emit the guarded standard tape formula, and clear the work
+%% banks. The fixed code depends on the local mask, guard sign pattern,
+%% and boundary adjustment. The actual run is capped by the fixed
+%% composition of the arity, stride, and guarded-column polynomials.
+ce-motion-window-priced :
+   ce-motion-prefix-choice Remaining PrefixCells Adjust
+ -> nat-add PrefixCells (nat/s (nat/s SuffixCells)) Cells
+ -> nat-mul PrefixCells cl-three L -> nat-mul SuffixCells cl-three RWidth
+ -> nat-add Stride Offset DestEnd -> nat-add Stride DestEnd SourceEnd
+ -> ce-motion-window-views Whole Center SView DView L RWidth SourceEnd DestEnd
+ -> ce-guarded-copy-plan Signs Copy -> ce-local-mask-plan (Center : tab-mask K) Signs CenterCode -> ce-pair-sub K Delta
+ -> ce-controller-lift (ce-window-writer Copy CenterCode Delta) Window
+ -> ce-guards-reverse (Guard : sat-clause M) Signs GB G
+ -> ce-guard-budget Signs EU RU -> ce-guarded-copy-budget M EU RU PacketCap
+ -> red-poly-eval Arity RawLength M -> red-poly-eval RowWidth RawLength Stride
+ -> red-poly-eval PacketBound RawLength PacketCap
+ -> nat-le W Stride -> nat-le Remaining M -> nat-le Cells M -> nat-le SourceEnd M
+ -> {P : tm-stack} {R : tm-stack} {Z : tm-stack}
+    rl-reg Remaining NB N -> rl-reg Cells CB C -> rl-reg Stride JB J -> rl-reg Offset DB D
+ -> {Raw : tm-stack} sv-native-word Tail Raw
+ -> {Local : sat-cnf M} tab-mask-compile (Whole : tab-mask W) (SView : tab-vars W M) DView Local
+ -> {F : sat-cnf M} tab-guard-compile Guard Local F
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code F Tail Bits Cost
+ -> {Out : tm-stack} sv-native-word Bits Out
+ -> {Run : rl-run (ce-motion-window-code Adjust Window)
+      (ce-controller-store Raw ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank G P N tm-stack/nil J D R C Z)
+      (ce-controller-store Out ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank G P N tm-stack/nil J D R C Z)}
+    {Limit : nat}
+    red-poly-eval (ce-budget-tape ce-motion-ready-factor Arity (ce-budget-window RowWidth PacketBound)) RawLength Limit
+ -> ce-controller-cap Run Limit -> type.
+%mode ce-motion-window-priced +Adjust +Extent +PMul +SMul +DestSum +SourceSum +Views +Copy +Center +Delta +Lift +Guard +StaticBudget +PacketBudget +Arity +StrideValue +PacketValue
+                           +TapeBound +RemainingBound +CellBound +IndexBound
+                           +Marker +Time +Scratch +Count +Cells +Stride +Offset +Raw +Native
+                           -Local -Compile -F -Guarded -Bits -Cost -Code -Stack -NativeOut -Run -Bound -Polynomial -Cost.
+
+- : ce-motion-window-priced Adjust Extent PMul SMul DestAdd SourceAdd
+     (ce-motion-window-views/by LM MR AC CC SLS DLS SMS DMS
+       (SLI : ce-vars-indexed SL S0) (DLI : ce-vars-indexed DL D0)
+       (SMI : ce-vars-indexed SM S1) (DMI : ce-vars-indexed DM D1)
+       (SRI : ce-vars-indexed SR S2) (DRI : ce-vars-indexed DR D2)
+       LS LD MS MD RS RD)
+     Copy Center Delta Lift (Guard : ce-guards-reverse (G : sat-clause M) Signs GB Packed)
+     Budget CopyCap Arity RowWidth PacketBound TapeBound CountBound CellsBound EndBound
+     P R Z (Count : rl-reg Remaining NB N) (Cells : rl-reg CellCount CB C)
+     (Stride : rl-reg JWidth JB J) (Offset : rl-reg Addr DB D) Raw Native
+     Local Compile F Guarded Bits Cost Code Out NativeOut
+     (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq ClearSource ClearDest) Emit) Ends) Widths)
+     Limit Poly Costed
+     <- ce-motion-endpoint-bounds DestAdd SourceAdd EndBound StrideBound OffsetBound DestBound
+     <- ce-motion-window-bounds LM MR TapeBound LeftBound CenterBound RightBound
+     <- ce-budget-window-build RowWidth PacketBound _ WindowBudget WindowPoly
+     <- ce-motion-ready-width-metered Adjust Extent Raw Packed P tm-stack/nil J D R Z Count Cells M CountBound CellsBound
+          _ _ _ Width AP AS PR WR Widths WidthCost
+     <- nat-mul-unique AP PMul PEq
+     <- nat-mul-unique AS SMul SEq
+     <- ce-motion-counter-cast PEq PR PR'
+     <- ce-motion-counter-cast SEq WR WR'
+     <- ce-motion-endpoints-metered Raw Width Packed P N tm-stack/nil R C Z Stride Offset
+          M StrideBound OffsetBound DestAdd DestBound _ _ _ _ DA SA DR0 SR0 Ends EndsCost
+     <- nat-add-unique DA DestAdd DEq
+     <- ce-motion-counter-cast DEq DR0 DR'
+     <- ce-motion-source-align DEq SA SourceAdd SEq2
+     <- ce-motion-counter-cast SEq2 SR0 SR'
+     <- ce-window-writer-metered Copy Center Delta Guard Budget CopyCap WindowBudget
+          LeftBound CenterBound RightBound LM MR AC CC SL DL SM DM SR DR
+          SLS DLS SMS DMS SLI DLI SMI DMI SRI DRI LS LD MS MD RS RD SR' DR' PR' WR'
+          Raw Native Local Compile F Guarded Bits Cost Code Out NativeOut SFinal _ SReg DReg Open WindowCost
+     <- ce-controller-lift-cap Lift P N J D R C Z WindowCost Emit EmitCost
+     <- ce-motion-clear-prefix-run Out SFinal ce-blank-bank Packed P N tm-stack/nil J D R C Z DReg ClearDest
+     <- ce-motion-clear-suffix-run Out ce-blank-bank ce-blank-bank Packed P N tm-stack/nil J D R C Z SReg ClearSource
+     <- ce-motion-endpoint-lower LS MS RS EndBound SrcLow
+     <- ce-motion-endpoint-lower LD MD RD DestBound DstLow
+     <- ce-motion-prefix-clear-meter DReg M DstLow ClearDest DestClearCost
+     <- ce-motion-suffix-clear-meter SReg M SrcLow ClearSource SourceClearCost
+     <- ce-budget-tape-run ce-motion-ready-factor Arity WidthCost EndsCost
+          WindowPoly EmitCost DestClearCost SourceClearCost Limit Poly Costed.
+
+%worlds () (ce-motion-window-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-motion-window-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A halted action copies the entire tape at the runtime endpoints.
+%% The emitted formula is exactly the guarded copy mask, and the
+%% working address and width registers finish at zero. Its fixed
+%% polynomial cap uses the common stride bound for the single copy slice.
+ce-stop-tape-priced :
+   ce-guarded-copy-plan Signs Packet -> ce-controller-lift (ce-guarded-frame Packet) Copy
+ -> ce-guards-reverse (Guard : sat-clause M) Signs GB G
+ -> ce-guard-budget Signs EU RU -> ce-guarded-copy-budget M EU RU PacketCap
+ -> red-poly-eval Arity RawLength M -> red-poly-eval RowWidth RawLength JWidth
+ -> red-poly-eval PacketBound RawLength PacketCap
+ -> nat-le Width JWidth -> nat-le Cells M -> nat-le SE M
+ -> cl-copy-all Mask
+ -> {Source : tab-vars Width M} {Dest : tab-vars Width M}
+    ce-vars-indexed Source SB -> ce-vars-indexed Dest DB
+ -> nat-add Width SB SE -> nat-add Width DB DE
+ -> nat-mul Cells cl-three Width -> nat-add JWidth Offset DE -> nat-add JWidth DE SE
+ -> {P : tm-stack} {N : tm-stack} {R : tm-stack} {Z : tm-stack}
+    rl-reg Cells CB C -> rl-reg JWidth JB J -> rl-reg Offset OB O
+ -> {Raw : tm-stack} sv-native-word Tail Raw
+ -> {Local : sat-cnf M} tab-mask-compile Mask Source Dest Local
+ -> {F : sat-cnf M} tab-guard-compile Guard Local F
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code F Tail Bits Cost
+ -> {Out : tm-stack} sv-native-word Bits Out
+ -> {Run : rl-run (ce-stop-tape Copy)
+      (ce-controller-store Raw ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank G P N tm-stack/nil J O R C Z)
+      (ce-controller-store Out ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank G P N tm-stack/nil J O R C Z)}
+    {Limit : nat}
+    red-poly-eval (ce-budget-tape ce-stop-width-factor Arity (ce-budget-frame RowWidth PacketBound)) RawLength Limit
+ -> ce-controller-cap Run Limit -> type.
+%mode ce-stop-tape-priced +Plan +Lift +Guard +StaticBudget +PacketBudget +Arity +StrideValue +PacketValue
+                       +TapeBound +CellBound +IndexBound +CopyMask +Source +Dest +SrcIndex +DstIndex +SrcEnd +DstEnd
+                       +Triples +DestSum +SourceSum +Marker +Count +Time +Scratch +Cells +Stride +Offset
+                       +Raw +Native -Local -Compiled -F -Guarded -Bits -Cost -Code -Stack -NativeOut -Run -Bound -Polynomial -Cost.
+
+- : ce-stop-tape-priced Plan Lift (Guard : ce-guards-reverse (G : sat-clause M) Signs GB Packed)
+     Budget CopyCap Arity (RowWidth : red-poly-eval JP RawLength JWidth)
+     (PacketBound : red-poly-eval PP RawLength PacketCap) TapeBound CellsBound EndBound Mask Source Dest SI DI SA DA Triples DE SE
+     P N R Z (Cells : rl-reg CCount CB C) (Stride : rl-reg JWidth JB J) (Offset : rl-reg Addr OB O)
+     Raw Native Local Compiled F Guarded Bits Cost Code Out NativeOut
+     (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq ClearSource ClearDest) Emit) Ends) Width)
+     Limit Poly Costed
+     <- ce-motion-endpoint-bounds DE SE EndBound StrideBound OffsetBound DestBound
+     <- nat-mul-witness JWidth (ce-window-plus-six PacketCap) _ FrameUpper
+     <- ce-budget-frame-value RowWidth PacketBound FrameUpper FramePoly
+     <- ce-stop-width-metered Raw ce-blank-bank Packed P N tm-stack/nil J O R Z Cells M CellsBound _ WB Product WR Width WidthCost
+     <- nat-mul-unique Product Triples WEq
+     <- ce-motion-counter-cast WEq WR WReg
+     <- ce-motion-endpoints-metered Raw WB Packed P N tm-stack/nil R C Z Stride Offset
+          M StrideBound OffsetBound DE DestBound _ _ _ _ DT ST DR SR Ends EndsCost
+     <- nat-add-unique DT DE DEq
+     <- ce-motion-counter-cast DEq DR DR'
+     <- ce-motion-source-align DEq ST SE SEq
+     <- ce-motion-counter-cast SEq SR SR'
+     <- ce-guarded-copy-slice-metered Plan Guard Budget CopyCap Mask Source Dest SI DI SA DA SR' DR' WReg Raw Native
+          Local Compiled F Guarded Bits Cost Code Out NativeOut SFinal _ SReg DReg Narrow _ FrameProduct NarrowCost
+     <- ce-open-mul-monotone TapeBound FrameProduct FrameUpper FrameBound
+     <- ce-window-cap-raise NarrowCost (nat-le/s (nat-le/s FrameBound)) FrameCost
+     <- ce-controller-lift-cap Lift P N J O R C Z FrameCost Emit EmitCost
+     <- ce-motion-clear-prefix-run Out SFinal ce-blank-bank Packed P N tm-stack/nil J O R C Z DReg ClearDest
+     <- ce-motion-clear-suffix-run Out ce-blank-bank ce-blank-bank Packed P N tm-stack/nil J O R C Z SReg ClearSource
+     <- nat-add-comm SA SA'
+     <- graph-le-add SA' SrcLow0
+     <- graph-le-trans SrcLow0 EndBound SrcLow
+     <- nat-add-comm DA DA'
+     <- graph-le-add DA' DstLow0
+     <- graph-le-trans DstLow0 DestBound DstLow
+     <- ce-motion-prefix-clear-meter DReg M DstLow ClearDest DestClearCost
+     <- ce-motion-suffix-clear-meter SReg M SrcLow ClearSource SourceClearCost
+     <- ce-budget-tape-run ce-stop-width-factor Arity WidthCost EndsCost
+          FramePoly EmitCost DestClearCost SourceClearCost Limit Poly Costed.
+
+%worlds () (ce-stop-tape-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-stop-tape-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

@@ -1,0 +1,140 @@
+%% Preserve exact costs through the full controller layout
+%% Twelf development contributors
+
+
+%% Inserting an inert bank preserves both counts of every source run.
+ce-insert-run-cost :
+    ce-insert-code K P Q -> rg-structured-cost (D : rl-run P S T) Steps Ticks
+ -> ce-insert-store K S X SS
+ -> {TT : rl-store (nat/s N)} ce-insert-store (K : ce-slot N) T X TT
+ -> {Run : rl-run Q SS TT} rg-structured-cost Run Steps Ticks -> type.
+%mode ce-insert-run-cost +Code +Cost +Input -Store -Placement -Run -Cost.
+
+-nop : ce-insert-run-cost ce-insert-code/nop rg-structured-cost/nop
+        (I : ce-insert-store K S X SS) SS I rl-run/nop rg-structured-cost/nop.
+
+-atom : ce-insert-run-cost (ce-insert-code/atom D)
+         (rg-structured-cost/atom : rg-structured-cost (rl-run/atom R) _ _)
+         In TT End (rl-run/atom S) rg-structured-cost/atom
+         <- ce-insert-edits-run D R In TT End S.
+
+-seq : ce-insert-run-cost (ce-insert-code/seq P Q) (rg-structured-cost/seq A B AS AT)
+        In TT End (rl-run/seq BB AA) (rg-structured-cost/seq A' B' AS AT)
+        <- ce-insert-run-cost P A In _ Middle AA A'
+        <- ce-insert-run-cost Q B Middle TT End BB B'.
+
+-exit : ce-insert-run-cost (ce-insert-code/while H P)
+         (rg-structured-cost/exit : rg-structured-cost (rl-run/exit T) _ _)
+         (I : ce-insert-store K S X SS) SS I (rl-run/exit TT) rg-structured-cost/exit
+         <- ce-insert-test H T I TT.
+
+-again : ce-insert-run-cost (ce-insert-code/while H P)
+          (rg-structured-cost/again A B AS AT : rg-structured-cost (rl-run/again More Body Test) _ _)
+          In TT End (rl-run/again MM BB T') (rg-structured-cost/again A' B' AS AT)
+          <- ce-insert-test H Test In T'
+          <- ce-insert-run-cost P A In _ Mid BB A'
+          <- ce-insert-run-cost (ce-insert-code/while H P) B Mid TT End MM B'.
+
+%worlds () (ce-insert-run-cost _ _ _ _ _ _ _).
+%total D (ce-insert-run-cost _ D _ _ _ _ _).
+
+
+%% If the extended endpoints are known, construct the exact lifted
+%% cost while retaining their specified layout.
+ce-insert-run-cost-known :
+    ce-insert-code K P Q -> rg-structured-cost (D : rl-run P S T) Steps Ticks
+ -> ce-insert-store K S X SS -> ce-insert-store K T X TT
+ -> {Run : rl-run Q SS TT} rg-structured-cost Run Steps Ticks -> type.
+%mode ce-insert-run-cost-known +Code +Cost +Initial +Final -Run -Cost.
+
+-at : ce-insert-run-cost-known Code Cost Start End Run Lifted
+       <- ce-insert-run-cost Code Cost Start _ Actual _ Measured
+       <- ce-insert-unique Actual End Equal
+       <- ce-row-cost-cast Equal Measured Run Lifted.
+
+%worlds () (ce-insert-run-cost-known _ _ _ _ _ _).
+%total {} (ce-insert-run-cost-known _ _ _ _ _ _).
+
+
+%% Run a seven-bank packet inside the head scan, preserving the marker
+%% and count registers and both exact execution counts.
+ce-scan-weaken-cost :
+   ce-scan-weaken P Q -> {Mark : tm-stack} {Count : tm-stack}
+   rg-structured-cost (BodyRun : rl-run P (ce-store7 O I S T W G H) (ce-store7 O' I' S' T' W' G' H')) Steps Ticks
+ -> {Run : rl-run Q (ce-scan-store O I S T W G Mark Count H)
+      (ce-scan-store O' I' S' T' W' G' Mark Count H')} rg-structured-cost Run Steps Ticks -> type.
+%mode ce-scan-weaken-cost +Code +Marker +Count +Cost -Lifted -Cost.
+
+- : ce-scan-weaken-cost (ce-scan-weaken/by A B) Mark Count
+     (Cost : rg-structured-cost (BodyRun : rl-run P (ce-store7 O I S T W G H) (ce-store7 O' I' S' T' W' G' H')) Steps Ticks) R Exact
+     <- ce-insert-run-cost-known A Cost
+          (ce-insert-six : ce-insert-store ce-slot6 (ce-store7 O I S T W G H) Count
+            (ce-store8 O I S T W G Count H))
+          (ce-insert-six : ce-insert-store ce-slot6 (ce-store7 O' I' S' T' W' G' H') Count
+            (ce-store8 O' I' S' T' W' G' Count H'))
+          Mid MidCost
+     <- ce-insert-run-cost-known B MidCost
+          (ce-insert-six : ce-insert-store ce-slot6 (ce-store8 O I S T W G Count H) Mark
+            (ce-scan-store O I S T W G Mark Count H))
+          (ce-insert-six : ce-insert-store ce-slot6 (ce-store8 O' I' S' T' W' G' Count H') Mark
+            (ce-scan-store O' I' S' T' W' G' Mark Count H'))
+          R Exact.
+
+%worlds () (ce-scan-weaken-cost _ _ _ _ _ _).
+%total {} (ce-scan-weaken-cost _ _ _ _ _ _).
+
+
+%% Five fixed trailing geometry banks give the displayed controller store.
+ce-controller-lift-align :
+    ce-store-suffix (ce-scan-store O I S T W G Mark Count H)
+      (rl-store/cons J (rl-store/cons D (rl-store/cons R (rl-store/cons C (rl-store/cons Z rl-store/nil))))) End
+ -> rl-store-eq End (ce-controller-store O I S T W G Mark Count H J D R C Z) -> type.
+%mode ce-controller-lift-align +Placement -Equality.
+
+-at : ce-controller-lift-align ce-controller-suffix rl-store-eq/refl.
+
+%worlds () (ce-controller-lift-align _ _).
+%total {} (ce-controller-lift-align _ _).
+
+
+%% Embedded 14-bank writers preserve both head counters, every
+%% geometry bank, and both exact source execution counts.
+ce-controller-lift-cost :
+   ce-controller-lift P Q -> {Mark : tm-stack} {Count : tm-stack}
+   {J : tm-stack} {D : tm-stack} {R : tm-stack} {C : tm-stack} {Z : tm-stack}
+   rg-structured-cost (BodyRun : rl-run P (ce-store7 O I S T W G H) (ce-store7 O' I' S' T' W' G' H')) Steps Ticks
+ -> {Run : rl-run Q (ce-controller-store O I S T W G Mark Count H J D R C Z)
+      (ce-controller-store O' I' S' T' W' G' Mark Count H' J D R C Z)} rg-structured-cost Run Steps Ticks -> type.
+%mode ce-controller-lift-cost +Plan +Mark +Count +Stride +Offset +Time +Cells +Scratch +Cost -Extended -Cost.
+
+- : ce-controller-lift-cost (ce-controller-lift/by Scan Pad) Mark Count J D R C Z
+     (Cost : rg-structured-cost (Run : rl-run P (ce-store7 O I S T W G H) (ce-store7 O' I' S' T' W' G' H')) Steps Ticks) Lifted Exact
+     <- ce-scan-weaken-cost Scan Mark Count Cost Mid MidCost
+     <- ce-pad-many-cost Pad MidCost
+          (ce-controller-suffix : ce-store-suffix (ce-scan-store O I S T W G Mark Count H)
+            (rl-store/cons J (rl-store/cons D (rl-store/cons R (rl-store/cons C (rl-store/cons Z rl-store/nil)))))
+            (ce-controller-store O I S T W G Mark Count H J D R C Z))
+          End Placement RawRun RawCost
+     <- ce-controller-lift-align Placement Equal
+     <- ce-row-cost-cast Equal RawCost Lifted Exact.
+
+%worlds () (ce-controller-lift-cost _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-controller-lift-cost _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The full controller embedding preserves any established tick cap.
+ce-controller-lift-cap :
+    ce-controller-lift P Q -> {Mark : tm-stack} {Count : tm-stack}
+    {J : tm-stack} {D : tm-stack} {R : tm-stack} {C : tm-stack} {Z : tm-stack}
+    ce-controller-cap (Source : rl-run P (ce-store7 O I S T W G H) (ce-store7 O' I' S' T' W' G' H')) Cap
+ -> {Run : rl-run Q (ce-controller-store O I S T W G Mark Count H J D R C Z)
+      (ce-controller-store O' I' S' T' W' G' Mark Count H' J D R C Z)}
+    ce-controller-cap Run Cap -> type.
+%mode ce-controller-lift-cap +Plan +Mark +Count +Stride +Offset +Time +Cells +Scratch +Cost -Run -Cost.
+
+-at : ce-controller-lift-cap Plan Mark Count J D R C Z (ce-controller-cap/at Cost Cap)
+       Run (ce-controller-cap/at Exact Cap)
+       <- ce-controller-lift-cost Plan Mark Count J D R C Z Cost Run Exact.
+
+%worlds () (ce-controller-lift-cap _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-controller-lift-cap _ _ _ _ _ _ _ _ _ _ _).
