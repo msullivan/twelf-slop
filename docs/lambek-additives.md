@@ -38,3 +38,22 @@ each cut. `la-include` embeds a cut-free proof into the original
 derivation judgment. The queries exercise all multiplicative principal
 reductions, both selections for each binary additive, and a unit cut
 that commutes through both disjoint disjunction-left premises.
+
+## Conservativity over L*
+
+Load [Conservativity](../logic/lambek-additives-conservative.elf) after
+both the original [L* cut elimination](../logic/lambek-eliminate.elf)
+and extended cut elimination.
+
+The correspondences `la-old-form` and `la-old-context` preserve atom
+labels, product, both residuals, antecedent tree structure, and empty
+contexts. They have exactly one corresponding extended image per
+legacy formula or context. On corresponding sequents,
+`la-old-derivation-back` converts an extended derivation into a
+cut-free L* proof, and `la-old-derivation-forward` converts an L*
+derivation into a cut-free extended proof. The backward theorem covers
+extended derivations that use units or additives as intermediate cut
+formulas. In a cut-free proof of a corresponding sequent, the formulas
+remain in the old language via rule inversion at each context
+replacement. The checked example removes a cut on an additive
+conjunction from a derivation with an atomic antecedent and succedent.
