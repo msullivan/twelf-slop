@@ -39,3 +39,9 @@ For valid unary program codes, the same lower bound follows
 directly from the padded syntax certificate. Both proofs use
 the strict coordinate bounds for the numeric pair encoding.
 [Padding growth](../computability/pr-cb-padding-growth.elf)
+
+A primitive-recursive map into valid unary codes becomes
+strictly growing and injective when its output is padded
+with the original numerical input. The padded program
+computes the same partial function as the original output
+program. [Padded maps](../computability/pr-cb-padded-map.elf)
