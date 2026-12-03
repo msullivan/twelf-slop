@@ -41,3 +41,17 @@ equation by the coefficient of `R` and adds the resulting quotient term to
 both sides of the recursive identity. `nat-bezout-witness` combines the gcd
 algorithm and coefficient construction to produce both witnesses on all
 closed inputs. Load this file after [gcd.elf](../math/gcd.elf).
+
+## Euclid's lemma
+
+[math/prime-product.elf](../math/prime-product.elf) extends the gcd and
+Bézout development. `nat-prime-factor` proves that every divisor of a
+prime is either one or the prime itself. A trial-division certificate
+rules out proper factors of size at least two.
+
+`nat-prime-product` proves that if a prime `P` divides `A * B`, then
+`P` divides `A` or `P` divides `B`, returning the corresponding
+multiplication witness. The gcd of `A` and `P` is either `P` or one.
+In the latter case, scaling the Bézout equation for `A` and `P` by
+`B` expresses `B` as the difference of two multiples of `P`. Load
+this file after [bezout.elf](../math/bezout.elf).
