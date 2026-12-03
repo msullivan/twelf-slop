@@ -20,6 +20,7 @@ GELF_SIGNATURES += build/bst-order-statistics.elf build/bst-interval.elf build/b
 
 .PHONY: all check test-gelf smlnj
 GELF_SIGNATURES += build/vector-gather.elf build/vector-permutations.elf
+GELF_SIGNATURES += build/runtime-frattini-cosets.elf
 GELF_SIGNATURES += build/vector-enumeration.elf build/group-runtime-algebra.elf \
     build/runtime-group-center-count.elf build/runtime-group-cyclic-count.elf build/runtime-group-cyclic-algebra.elf
 all: build/gelf
@@ -252,6 +253,7 @@ build/group-runtime-algebra.elf: templates/group-runtime-algebra-quotient-table.
     templates/group-runtime-algebra-p-step.gelf
 
 build/runtime-group-center-count.elf: templates/finite-runtime-variable-classes.gelf
+build/runtime-frattini-cosets.elf: templates/finite-runtime-variable-classes.gelf templates/finite-runtime-variable-transversal.gelf
 
 build/runtime-group-cyclic-count.elf: templates/finite-runtime-variable-classes.gelf \
     templates/finite-runtime-variable-transversal.gelf
