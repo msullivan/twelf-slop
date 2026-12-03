@@ -42,6 +42,10 @@ Executing that action produces the original stop or the original
 successor up to exterior blank padding. Skipping every entry reaches
 both arm suffixes at the shared address `base + 2 * width` in exactly
 `2 * width` native moves. A zero-arm stop row there gives an explicit
-exhaustion halt. This is a local compiler theorem. It supplies no global state layout or accepting-path
-reflection for compiled finite-menu tables.
+exhaustion halt. In the reverse direction, any halting native run
+entering this block either selects a listed action with its actual
+execution and remaining run, or exhausts the block with the remaining
+run at the paired suffixes. The reflected steps retain the native
+count and padding incurred during skips. A global state layout and
+the whole-machine acceptance theorem remain outside this local result.
 [finite-branch-tm-local-compilation.elf](../computability/finite-branch-tm-local-compilation.elf)
