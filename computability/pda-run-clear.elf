@@ -1,0 +1,109 @@
+%% Small steps and compositional complete stack drains in a pushdown machine
+%% Twelf development contributors
+
+
+%% A transition's optional input symbol can be removed before its run's untouched suffix.
+pa-front-strip : pa-front Tok U V -> re-append V Rest W
+   -> {Body : re-word} re-append U Rest Body -> pa-front Tok Body W -> type.
+%mode pa-front-strip +Front +Append -Body -Unprefixed -RestFront.
+
+-quiet : pa-front-strip pa-front/quiet (D : re-append U R Body) Body D pa-front/quiet.
+-read : pa-front-strip pa-front/read (re-append/cons (D : re-append U R Body)) Body D pa-front/read.
+
+%worlds () (pa-front-strip _ _ _ _ _).
+%total {} (pa-front-strip _ _ _ _ _).
+
+
+%% Prefixing a decomposed run's transition label leaves its untouched suffix in place.
+pa-front-push : pa-front Tok Full W -> re-append U Rest Full
+   -> {Before : re-word} pa-front Tok U Before -> re-append Before Rest W -> type.
+%mode pa-front-push +Front +Append -Prefix -PrefixFront -NewAppend.
+
+-quiet : pa-front-push pa-front/quiet (D : re-append U R W) U pa-front/quiet D.
+-read : pa-front-push (pa-front/read : pa-front (pa-token/read C) Full (re-word/cons C Full))
+         (D : re-append U R Full) (re-word/cons C U) pa-front/read (re-append/cons D).
+
+%worlds () (pa-front-push _ _ _ _ _).
+%total {} (pa-front-push _ _ _ _ _).
+
+
+%% Appending an empty first factor transports the same continuation run to the resulting word.
+pa-empty-append : re-append re-word/nil V W -> pa-run T S In F Out V -> pa-run T S In F Out W -> type.
+%mode pa-empty-append +Append +Run -Transported.
+
+-empty : pa-empty-append re-append/nil D D.
+
+%worlds () (pa-empty-append _ _ _).
+%total {} (pa-empty-append _ _ _).
+
+
+%% A one-symbol clear derivation can run above any stack tail and then continue an arbitrary supplied run.
+pa-clear-run :
+   pa-clear T S A Mid U -> pa-run T Mid Tail F Out V -> re-append U V W
+   -> pa-run T S (pa-stack/cons A Tail) F Out W -> type.
+%mode pa-clear-run +Clear +Continuation +Append -Run.
+
+-pop : pa-clear-run (pa-clear/pop Trans Front) Cont Append
+        (pa-run/step Trans pa-stack-edit/pop Aligned Prefix)
+        <- pa-front-strip Front Append _ Empty Prefix
+        <- pa-empty-append Empty Cont Aligned.
+-one : pa-clear-run (pa-clear/one Trans Child Front) Cont Append
+        (pa-run/step Trans pa-stack-edit/one Next Prefix)
+        <- pa-front-strip Front Append _ Body Prefix
+        <- pa-clear-run Child Cont Body Next.
+-two : pa-clear-run (pa-clear/two Trans L R Join Front) Cont Append
+        (pa-run/step Trans pa-stack-edit/two Next Prefix)
+        <- pa-front-strip Front Append _ Body Prefix
+        <- rh-append-assoc Join Body _ Right Left
+        <- pa-clear-run R Cont Right AfterLeft
+        <- pa-clear-run L AfterLeft Left Next.
+
+%worlds () (pa-clear-run _ _ _ _).
+%total D (pa-clear-run D _ _ _).
+
+
+%% A complete drain gives a small-step run ending at the empty stack.
+pa-drain-run : pa-drain T S Stack F W -> pa-run T S Stack F pa-stack/nil W -> type.
+%mode pa-drain-run +Drain -Run.
+
+-nil : pa-drain-run pa-drain/nil pa-run/nil.
+-cons : pa-drain-run (pa-drain/cons Head Tail Append) Whole
+         <- pa-drain-run Tail Cont
+         <- pa-clear-run Head Cont Append Whole.
+
+%worlds () (pa-drain-run _ _).
+%total D (pa-drain-run D _).
+
+
+%% A small step followed by a complete drain can be factored into clearing the original top and its tail.
+pa-drain-step :
+   pa-transition T S A Tok Mid Rewrite -> pa-stack-edit Rewrite Tail Next
+   -> pa-drain T Mid Next F Body -> pa-front Tok Body W
+   -> pa-drain T S (pa-stack/cons A Tail) F W -> type.
+%mode pa-drain-step +Transition +Rewrite +Continuation +Front -Drain.
+
+-pop : pa-drain-step Trans pa-stack-edit/pop Tail Front (pa-drain/cons (pa-clear/pop Trans Label) Tail Append)
+        <- pa-front-push Front re-append/nil _ Label Append.
+-one : pa-drain-step Trans pa-stack-edit/one (pa-drain/cons Child Tail Join) Front
+        (pa-drain/cons (pa-clear/one Trans Child Label) Tail Append)
+        <- pa-front-push Front Join _ Label Append.
+-two : pa-drain-step Trans pa-stack-edit/two (pa-drain/cons Left (pa-drain/cons Right Tail Rest) Join) Front
+        (pa-drain/cons (pa-clear/two Trans Left Right ChildJoin Label) Tail Append)
+        <- rs-append-reassociate Join Rest _ ChildJoin BodyJoin
+        <- pa-front-push Front BodyJoin _ Label Append.
+
+%worlds () (pa-drain-step _ _ _ _ _).
+%total {} (pa-drain-step _ _ _ _ _).
+
+
+%% Every terminating small-step run to the empty stack decomposes into exact one-symbol clear derivations.
+pa-run-drain : pa-run T S Stack F pa-stack/nil W -> pa-drain T S Stack F W -> type.
+%mode pa-run-drain +Run -Drain.
+
+-nil : pa-run-drain pa-run/nil pa-drain/nil.
+-step : pa-run-drain (pa-run/step Trans Edit Next Front) Drain
+         <- pa-run-drain Next Cont
+         <- pa-drain-step Trans Edit Cont Front Drain.
+
+%worlds () (pa-run-drain _ _).
+%total D (pa-run-drain D _).
