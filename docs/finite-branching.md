@@ -39,7 +39,9 @@ next option, preserving the scanned cell and materializing an exterior
 blank only if needed. For each valid menu choice, the checked path
 reaches the matching zero-arm action in at most twice the menu width.
 Executing that action produces the original stop or the original
-successor up to exterior blank padding. This is a local compiler
-theorem. It supplies no global state layout or accepting-path
+successor up to exterior blank padding. Skipping every entry reaches
+both arm suffixes at the shared address `base + 2 * width` in exactly
+`2 * width` native moves. A zero-arm stop row there gives an explicit
+exhaustion halt. This is a local compiler theorem. It supplies no global state layout or accepting-path
 reflection for compiled finite-menu tables.
 [finite-branch-tm-local-compilation.elf](../computability/finite-branch-tm-local-compilation.elf)
