@@ -47,3 +47,20 @@ before `cook-levin-emit-open-loop.elf`, then load
 compiles the same loop into the shared writer layout. Its exact
 run preserves banks five and six, including an initially empty
 last bank. Load it after `cook-levin-emit-open-row.elf`.
+
+## Structured execution cost
+
+[The meter](../computability/cook-levin-emit-open-meter.elf) records
+both exact structured counts and a bound on multitape ticks.
+Appending an unused bank preserves both exact counts.
+[Literal accounting](../computability/cook-levin-emit-open-meter-literal.elf)
+counts the unary drain and restore iterations. With index
+at most \(N\), the zero-offset literal program takes at most
+\(25(N+1)\) ticks. [Packet accounting](../computability/cook-levin-emit-open-meter-packets.elf)
+constructs runs with the same exact encodings as the packet
+proofs, using at most \(41(N+1)\) ticks for a unit or
+\(159(N+1)\) ticks for a complete XOR slot.
+
+Load the meter, literal-meter, and packet-meter signatures in
+that order after `register-structured-cost.elf` and
+`cook-levin-emit-open-link.elf`.
