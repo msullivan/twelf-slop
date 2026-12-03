@@ -11,3 +11,25 @@ a terminating recognizer application on the same candidate.
 Load `computability/pr-decidable-witness.elf` after the normal-form
 and enumeration signatures. All checked theorems use the empty
 LF context.
+
+## Dovetailing complementary recognizers
+
+[The numeric dovetailer](../computability/pr-decidable-dovetail.elf)
+tests both primitive-recursive witness predicates at each
+candidate witness number. Unbounded minimization chooses the
+first number accepted by either test. The resulting object
+program returns one for the first recognizer and zero for the
+second, and the corresponding answer certificate contains a
+terminating evaluation of that source recognizer.
+
+The exhaustiveness certificate supplies a terminating
+application of at least one recognizer at every input.
+It gives totality of the compiled decider. The disjointness
+certificate refutes the existence of two terminating
+applications on the same input. It makes a yes answer
+exclude the second recognizer and a no answer exclude the
+first. The two certificates give the constructive content
+of taking the recognizable sets to be complements.
+
+Load `pr-decidable-dovetail.elf` after
+`pr-decidable-witness.elf`.
