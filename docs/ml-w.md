@@ -196,3 +196,15 @@ application. `pl/ml-w-recursive-application-examples.elf`
 checks a let in each operand and a rejected nonfunction
 application. Conditionals are still available in let-free
 leaves.
+
+Load `pl/ml-w-conditional.elf` before
+`pl/ml-w-recursive.elf` for recursive conditionals. The
+guard and both branches are inferred in sequence, propagating
+type refinements, then the checked unifier enforces a Boolean
+guard and equal branch types.
+`pl/ml-w-recursive-conditional-examples.elf` checks lets
+in all three positions and rejection of incompatible branch
+types. The recursive grammar permits every arrangement of
+lambda, application, conditional, and let nodes. Principal
+pairs and definitive failure are checked relative to the
+staged declarative rules above.
