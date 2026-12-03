@@ -159,3 +159,30 @@ arbitrary lengths.
 - [Reading a tuple through its tree](../math/runtime-group-burnside-census-path.elf)
 - [Complete census and exact generation count](../math/runtime-group-burnside-census.elf)
 - [Minimum-length product formula](../math/runtime-group-burnside-census-product.elf)
+
+## Closed count at arbitrary length
+
+`rbx-p-group-generating-product` proves that the census counts
+[
+|Phi(G)|^sprod_{i=0}^{r-1}(p^s-p^i)
+]
+ordered generating tuples when (sge r), and zero when (s<r).
+It proves the formula directly from the checked rank recurrence.
+For a current span of size (w) and quotient corank (d), it factors
+out (w^s) and reduces the recurrence to
+[
+F(px,d+1)=F(x,d+1)+(p^{d+1}-1)xF(x,d),
+qquad
+F(x,d)=prod_{i=0}^{d-1}(x-p^i).
+]
+The proof uses exact natural differences. At the first insufficient
+length, the last difference is zero. At shorter lengths the
+unreachable-rank theorem gives zero.
+
+`rbx-product-evaluate` computes the count directly from
+(p,|Phi(G)|,s,r). `rbx-generating-formula-unique` proves its result
+equals the formula certified by the exhaustive census.
+
+- [Factor shift and recurrence identity](../math/runtime-group-burnside-power-product.elf)
+- [Normalization arithmetic](../math/runtime-group-burnside-product-arithmetic.elf)
+- [Closed count and direct evaluator](../math/runtime-group-burnside-closed-count.elf)
