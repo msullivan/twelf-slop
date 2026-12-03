@@ -112,3 +112,8 @@ parallel moves. The canonical input starts on bank zero, the
 initialized output stays on bank zero, (J,TJ,T,C) occupy 9–12, and
 the anchored raw input is on bank 14 with unary length on bank 15.
 The final native polynomial bound includes this boot and handoff.
+
+`ct-transition-entry` extracts the exact register encoding of the
+transition compiler's first fourteen tapes from the initialized
+host. It supplies the four geometry stacks and a placement proof
+preserving the seven later tapes.
