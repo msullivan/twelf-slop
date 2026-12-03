@@ -68,3 +68,19 @@ for the same neighbor.
 Load `matching-subsets.elf` and `matching-maximum.elf` after
 `matching-decide.elf`. The maximum proof also uses order lemmas
 from `gcd.elf`.
+
+## Constructive check of Hall's inequalities
+
+[The Hall checker](../math/matching-hall-test.elf) enumerates all left
+subsets, computes their exact neighborhoods, and compares their
+cardinalities. A negative answer carries a subset with strictly fewer
+neighbors than vertices. `bm-deficient-refute` uses such a certificate
+to contradict any purported full matching. A positive answer carries
+an inequality for every subset in the enumeration, and
+`bm-hall-satisfied-cover` derives the inequality for any supplied left
+subset and covering right set. The negative query identifies both
+competing left vertices and their singleton neighborhood.
+
+Load `matching-hall-test.elf` after the subset enumeration. This
+certificate system decides Hall's condition separately from the
+matching search.
