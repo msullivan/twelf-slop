@@ -1,0 +1,22 @@
+# Product-one tuples in a finite group
+
+The checked finite group interface uses a finite enumeration of natural
+identifiers, an identity, and closed, functional multiplication.
+The tuple proof also uses the two identity laws, associativity, inverse
+construction, and cancellation. The Gelf parameters specify the exact
+totality contracts used by the proof.
+
+Every valid prefix has a unique completing letter that makes the
+product of the full tuple the identity. The construction computes the
+prefix product and appends its inverse. Removing the final letter from
+a valid tuple gives a valid prefix and a group member.
+
+Moving the first letter to the end preserves the product-one condition
+and group membership. A tuple is fixed under this step exactly when all
+its entries are equal. A fixed product-one tuple of length `n` therefore
+gives a group member with `n`-th power the identity. The first checked
+example completes `[1]` to `[1,3]` in the cyclic group of order four and
+rotates it to `[3,1]`.
+[Tuple operations](../math/group-tuple.elf) ·
+[Group proofs](../templates/group-cauchy-tuples.gelf) ·
+[Checked instance](../instances/group-cauchy.elf.in)
