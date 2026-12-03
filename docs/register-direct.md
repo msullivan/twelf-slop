@@ -175,3 +175,18 @@ register-bank adapters turn that statement into preservation of all
 values in a live register prefix.
 
 Load this file after `register-to-tm-clone.elf`.
+
+## Saving the first register
+
+[register-to-tm-dip.elf](../computability/register-to-tm-dip.elf)
+verifies the entry and exit of `dip`. Entry clones only the input
+of the body while retaining the complete caller bank. Exit retags
+the frame delimiter as a unary register, copies the saved first
+register to the front of the body result, and restores the delimiter.
+The compactor then places the restored result at the caller's original
+sentinel, with the original suffix. The framed compiler and its
+preservation and reflection theorems cover arbitrary nested `dip`
+instructions.
+
+Load the dip file after compaction and local frame entry, then load
+the framed compiler and reflection.
