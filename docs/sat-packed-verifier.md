@@ -65,5 +65,23 @@ abstract scan, followed by its stop tick.
 native two-tape arity scanner with the same two additional ticks. It
 leaves the formula head on the body and restores the certificate
 head. Both native scanners use an explicit blank to the left of the
-certificate. Composition into a single native table for the complete
-verifier remains open.
+certificate.
+
+## Native verifier table
+
+`computability/sat-packed-native-control.elf` defines a fixed
+two-tape controller with arity checking, indexed assignment reads,
+Boolean accumulators for clauses and formulas, and distinct accepting
+and rejecting terminal states. The lookup, scans, and formula files
+link individual controller transitions to the native table.
+
+`sv-controller-run` in `computability/sat-packed-native-verifier.elf`
+realizes every completed streaming traversal in that table and proves
+a tick bound of four times the packed word length plus two, including
+the final stop tick. The final state records the Boolean value, and the
+certificate tape returns to its original contents and head position.
+`sv-native-packed-witness` constructs a binary certificate and an
+accepting native run for every model of the standalone packed word.
+The checker runs the singleton positive-literal example through the
+native table. Native rejection on malformed inputs is not covered by
+this traversal theorem.
