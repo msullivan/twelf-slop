@@ -1,0 +1,120 @@
+%% Structured register programs with explicit arities
+%% Authors: Twelf development contributors
+
+%{ A program transforms a register bank represented by a tuple of unary
+   naturals. The input and output arities are part of a program's type.
+   Register positions are counted from the front of the bank. }%
+
+
+rr-code : nat -> nat -> type.
+
+rr-code/empty  : rr-code N nat/z.
+rr-code/clear  : rr-code N (nat/s N).
+rr-code/copy   : pr-index N -> rr-code N (nat/s N).
+rr-code/drop   : rr-code (nat/s N) N.
+rr-code/inc    : rr-code (nat/s N) (nat/s N).
+rr-code/seq    : rr-code N M -> rr-code M L -> rr-code N L.
+rr-code/dip    : rr-code N M -> rr-code (nat/s N) (nat/s M).
+rr-code/local  : rr-code N (nat/s nat/z) -> rr-code N (nat/s N).
+rr-code/repeat : rr-code (nat/s N) N -> rr-code (nat/s N) N.
+rr-code/until  : rr-code N (nat/s nat/z) -> rr-code N N -> rr-code N N.
+
+
+%% Execution. Local code runs on a copy of the bank. Dip saves the first
+%% register, runs its operand on the rest, and restores the saved register.
+%% Repeat consumes the first register and supplies the current iteration
+%% index, starting at zero, to each execution of its body.
+%% Until evaluates its test in a local frame and exits at zero.
+
+rr-run : rr-code N M -> pr-args N -> pr-args M -> type.
+
+rr-run/empty    : rr-run rr-code/empty A pr-args/nil.
+
+rr-run/clear    : rr-run rr-code/clear A (pr-args/cons nat/z A).
+
+rr-run/copy     : rr-run (rr-code/copy I) A (pr-args/cons X A)
+                   <- pr-get I A X.
+
+rr-run/drop     : rr-run rr-code/drop (pr-args/cons _ A) A.
+
+rr-run/inc      : rr-run rr-code/inc (pr-args/cons X A) (pr-args/cons (nat/s X) A).
+
+rr-run/seq      : rr-run (rr-code/seq P Q) A C
+                   <- rr-run P A B
+                   <- rr-run Q B C.
+
+rr-run/dip      : rr-run (rr-code/dip P) (pr-args/cons X A) (pr-args/cons X B)
+                   <- rr-run P A B.
+
+rr-run/local    : rr-run (rr-code/local P) A (pr-args/cons X A)
+                   <- rr-run P A (pr-args/cons X pr-args/nil).
+
+rr-run/repeat-z : rr-run (rr-code/repeat P) (pr-args/cons nat/z A) A.
+
+rr-run/repeat-s : rr-run (rr-code/repeat P) (pr-args/cons (nat/s K) A) C
+                   <- rr-run (rr-code/repeat P) (pr-args/cons K A) B
+                   <- rr-run P (pr-args/cons K B) C.
+
+rr-run/until-z  : rr-run (rr-code/until P Q) A A
+                   <- rr-run P A (pr-args/cons nat/z pr-args/nil).
+
+rr-run/until-s  : rr-run (rr-code/until P Q) A C
+                   <- rr-run P A (pr-args/cons (nat/s X) pr-args/nil)
+                   <- rr-run Q A B
+                   <- rr-run (rr-code/until P Q) B C.
+
+
+
+%% A scalar result is kept at the head, and its scratch bank is discarded.
+
+rr-trim = rr-code/dip rr-code/empty.
+
+
+%% The step subroutine computes the new accumulator, then the caller
+%% discards both the iteration index and the previous accumulator.
+
+rr-step-code = [q] rr-code/seq (rr-code/local q)
+                       (rr-code/dip (rr-code/seq rr-code/drop rr-code/drop)).
+
+rr-rec-code = [p] [q] rr-code/seq (rr-code/dip (rr-code/local p))
+                       (rr-code/seq (rr-code/repeat (rr-step-code q)) rr-trim).
+
+rr-search-code = [p] rr-code/until p rr-code/inc.
+
+rr-mu-code = [p] rr-code/seq rr-code/clear (rr-code/seq (rr-search-code p) rr-trim).
+
+
+%% The compiler sends source functions to one-result programs. Function
+%% lists use local frames so that each subprogram sees the same arguments.
+
+rr-compile : pr-fn N -> rr-code N (nat/s nat/z) -> type.
+rr-compile-list : pr-fns N M -> rr-code N M -> type.
+%mode rr-compile +Source -Program.
+%mode rr-compile-list +Sources -Program.
+
+rr-compile/zero : rr-compile pr-fn/zero (rr-code/seq rr-code/empty rr-code/clear).
+
+rr-compile/succ : rr-compile pr-fn/succ rr-code/inc.
+
+rr-compile/proj : rr-compile (pr-fn/proj I) (rr-code/seq (rr-code/copy I) rr-trim).
+
+rr-compile/comp : rr-compile (pr-fn/comp F G) (rr-code/seq Q P)
+                   <- rr-compile F P
+                   <- rr-compile-list G Q.
+
+rr-compile/rec  : rr-compile (pr-fn/rec F G) (rr-rec-code P Q)
+                   <- rr-compile F P
+                   <- rr-compile G Q.
+
+rr-compile/mu   : rr-compile (pr-fn/mu F) (rr-mu-code P)
+                   <- rr-compile F P.
+
+rr-compile-list/nil  : rr-compile-list pr-fns/nil rr-code/empty.
+
+rr-compile-list/cons : rr-compile-list (pr-fns/cons F G)
+                        (rr-code/seq (rr-code/local P) (rr-code/dip Q))
+                         <- rr-compile F P
+                         <- rr-compile-list G Q.
+
+%worlds () (rr-compile _ _) (rr-compile-list _ _).
+%total (F G) (rr-compile F _) (rr-compile-list G _).
