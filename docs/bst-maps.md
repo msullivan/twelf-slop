@@ -355,3 +355,32 @@ visits exactly two nodes and agrees with indexed selection. For
 `[1,4)` it checks one visit in each excluded fringe and one emitted
 binding. Build
 `build/bst-range-pruned.elf` and load it after `build/bst-range.elf`.
+
+## Maintained subtree sizes
+
+[Cached AVL maps](../templates/bst-avl-cache.gelf) attach a size to
+every nonempty node. A cache view identifies the underlying tree and
+carries its exact structural size proof. Every node's count is one
+plus the two child counts. The initial annotation traverses a bare tree
+once. Reading the root of a validated cache exposes its count directly.
+
+[Cached updates](../templates/bst-avl-cache-update.gelf) reuse the
+checked AVL insertion and deletion derivations, including successor
+extraction and rotations. The replay shares untouched child caches.
+It sums child counts when rebuilding a node, and a root value
+replacement reuses the existing size proof. Both operations return an
+exact view and the new AVL balance witness. The original AVL update
+proof supplies the corresponding map semantics and ordering laws.
+
+[Cached rank and select](../templates/bst-avl-cache-query.gelf) use
+the retained size proof directly. Rank returns the corresponding
+lookup option and its exact key-comparison count. Selection returns the
+binding at an in-range index and its exact node-visit count. Both
+counts are bounded by AVL height. The bounds count comparisons or
+visits. Arithmetic on Peano counts is outside those measures.
+
+The examples insert keys in orders that trigger single and double
+rotations, replace a value, delete a root by extracting its successor,
+and run rank and select on the result. Load
+`build/bst-avl-cached.elf` after `build/bst-avl-delete.elf` and
+`build/bst-interval.elf`.

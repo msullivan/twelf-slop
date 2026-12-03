@@ -16,7 +16,7 @@ GELF_SIGNATURES += build/group-runtime-quotient.elf build/group-central-order-p.
 
 GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf build/list-fusion.elf build/vector-slices.elf build/list-windows.elf build/bst-avl-rotation-budget.elf build/list-segment.elf build/list-run-length.elf build/list-group-by.elf build/list-intercalate.elf build/list-chunks.elf
 
-GELF_SIGNATURES += build/bst-order-statistics.elf build/bst-interval.elf build/bst-range.elf build/bst-range-pruned.elf
+GELF_SIGNATURES += build/bst-order-statistics.elf build/bst-interval.elf build/bst-range.elf build/bst-range-pruned.elf build/bst-avl-cached.elf
 
 .PHONY: all check test-gelf smlnj
 GELF_SIGNATURES += build/vector-gather.elf build/vector-permutations.elf
@@ -117,6 +117,8 @@ build/bst-range.elf: templates/bst-range.gelf templates/bst-range-membership.gel
 build/bst-range-pruned.elf: templates/bst-range-pruned.gelf templates/bst-range-pruned-laws.gelf \
     templates/bst-range-order.gelf templates/bst-range-pruned-equality.gelf templates/bst-range-pruned-cost.gelf \
     templates/bst-range-pruned-fringe.gelf
+
+build/bst-avl-cached.elf: templates/bst-avl-cache.gelf templates/bst-avl-cache-update.gelf templates/bst-avl-cache-query.gelf
 
 build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf templates/tree-traversal.gelf templates/tree-traversal-laws.gelf
 
