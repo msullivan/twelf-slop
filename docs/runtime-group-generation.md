@@ -30,3 +30,18 @@ in the finite ambient group supplies the inverse as the preceding
 power, which remains in the subgroup. This makes the constructed
 maximal proper overgroup usable by the normality and index theorems.
 See [runtime-group-subgroup-inverses.elf](../math/runtime-group-subgroup-inverses.elf).
+
+## Relative Frattini criterion
+
+`rfg-generation-decide` takes a subgroup and an outside element.
+It returns either generation witnesses for the whole group or a
+maximal proper subgroup containing both the original subgroup and
+the element. When adjoining the element does generate the whole
+group and the original subgroup is proper, `rfg-generator-separates`
+finds a maximal proper overgroup of the original subgroup that
+excludes the element. Conversely, `rfg-maximal-omission-generates`
+recovers generation witnesses from membership of the element in
+the complement of a maximal proper subgroup. These statements
+apply to every finite runtime group, including finite (p)-groups.
+
+See [runtime-group-frattini-criterion.elf](../math/runtime-group-frattini-criterion.elf).
