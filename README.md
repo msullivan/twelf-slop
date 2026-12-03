@@ -74,7 +74,7 @@ with additional internal type checks enabled.
 - [Catalan reflection and full binary-tree ranks](docs/catalan.md)
 - [Finite-group Lagrange and orbit–stabilizer theorems](docs/finite-lagrange.md)
 - [Constructive Cauchy theorem for finite groups](docs/group-cauchy.md)
-- [Cyclicity of groups of prime order](docs/prime-order-groups.md)
+- [Cyclicity of prime-order groups and abelianness at prime-square order](docs/prime-order-groups.md)
 - [The conjugation class equation and the center of a finite p-group](docs/finite-p-group-center.md)
 - [Prime-period finite orbits and fixed-point counts](docs/cyclic-orbits.md)
 - [Prime-modular binomial counts for Sylow existence](docs/sylow-binomial.md)
@@ -227,7 +227,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Generic lists | Structural operations, indexed lookup and update, map, folds and scans, filtering and stable partition, first-occurrence deduplication, permutations and subsequences, zip and unzip, lex and shortlex order, flatten and flat-map, stable sorting, and natural-list conversions to sets and bags | Verify more filter and fold compositions |
 | Indexed vectors | Append, indexed lookup and update, split round trips, reverse involution, lookup laws for concatenation and reverse, indexed map, exact zip and unzip, and length-preserving list conversions | Relate list and vector filtering |
 | Finite sets and bags | Pointwise operations, canonical normalization, extensional decisions, cardinality, inclusion–exclusion, and exact list conversions | Verify further collection complexity bounds |
-| Finite maps | Generic lookup and writes, left-biased union, key restriction, extensional equality with counterexamples, domain and cardinality laws, explicit comparison bounds, and pointwise agreement with ordered tree insertion and removal, and total AVL insertion | Verify balanced deletion |
+| Finite maps | Generic lookup and writes, left-biased union, key restriction, extensional equality with counterexamples, domain and cardinality laws, explicit comparison bounds, and pointwise agreement with ordered tree insertion and removal, and total AVL insertion and deletion | Verify search complexity under AVL balance |
 | Sorting | Stable insertion and merge sort, including adaptive natural merge sort with a run-sensitive comparison bound | Verify additional stable run policies |
 | Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, an exponential DFA state lower bound, the Myhill–Nerode correspondence, closure under erasing homomorphisms, fixed-word quotients, Boolean DFA products, emptiness, and regular left, right, and two-sided quotients | Verify additional closure and decision results |
 | Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, Burnside’s lemma for finite actions, Cauchy’s theorem, nontrivial centers of nontrivial finite p-groups, exact necklace counts for arbitrary finite alphabets and prescribed content, and constructive Sylow existence, containment, conjugacy, and counting | Verify additional finite group structure |
