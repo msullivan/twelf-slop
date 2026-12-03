@@ -18,3 +18,21 @@ derivations. The reducer is total on all numeric inputs.
 Load `pr-halting-co-undefined.elf` and
 `pr-recognizer-preimage.elf` after
 `pr-halting-diagonal-complete.elf`.
+
+## Primitive-recursive code transformers
+
+[The reduction code](../computability/pr-totality-reduction.elf)
+uses numeric specialization to fix the first input of a binary
+body and return a valid unary code. The transformer is
+primitive-recursive for every binary body.
+
+The gate first evaluates diagonal halting at its fixed index
+and then returns zero. Its remaining argument is ignored.
+The bounded program treats its remaining argument as fuel for
+a scan of the primitive-recursive witness test for diagonal
+halting. It returns zero when the scan returns zero. A positive
+scan exposes an accepted witness and rules out every terminating
+evaluation of the bounded program at that fuel value.
+
+Load `pr-totality-reduction.elf` after
+`pr-recognizer-preimage.elf`.
