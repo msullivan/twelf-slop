@@ -1,7 +1,7 @@
 MLTON ?= mlton
 SML ?= sml
 TWELF_SERVER ?= $(shell command -v twelf-server 2>/dev/null || printf "%s/.local/bin/twelf-server" "$$HOME")
-GELF_SIGNATURES := build/lists.elf build/collections.elf build/algebra.elf \
+GELF_SIGNATURES := build/lists.elf build/list-structural.elf build/collections.elf build/algebra.elf \
     build/rational-field.elf build/polynomials.elf build/polynomials-rational.elf build/sorting.elf build/merge-sort.elf \
     build/finite-lagrange.elf build/necklace-polya.elf
 
@@ -24,6 +24,8 @@ $(GELF_SIGNATURES): build/%.elf: instances/%.elf.in build/gelf
 	build/gelf "$<" > "$$temporary" && mv "$$temporary" "$@"
 
 build/lists.elf: templates/list.gelf templates/list-map.gelf
+
+build/list-structural.elf: templates/list-structural.gelf
 
 build/collections.elf: templates/vec.gelf templates/tree.gelf
 
