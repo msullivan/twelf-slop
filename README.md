@@ -123,4 +123,4 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem, and numeric halting and Rice undecidability | Certify primitive-recursive coding operations and Kleene normal form |
 | Complexity classes | Polynomial bound composition and a costed native parity reduction | Native composition overhead and a costed reduction to SAT |
 | Context-free languages | Certified parsing and bottom-up CYK chart construction with a cubic bound on enumerated candidates | Certify a conversion to Chomsky normal form |
-| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, and typing and finite evaluation simulation for call-by-value CPS | Verify finite-type unification and STLC weak normalization |
+| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, and most-general unification | Verify rank-one type inference and STLC weak normalization |
