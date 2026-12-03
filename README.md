@@ -193,7 +193,7 @@ with additional internal type checks enabled.
 - [Counting distinct labeled CNF parse trees](docs/cfg-parse-tree-count.md)
 - [Arithmetic and chart counts of CNF derivations](docs/cfg-derivation-count.md)
 - [Exact production-occurrence ranks for CNF derivations](docs/cfg-occurrence-rank.md)
-- [Productive cycles in general CFG derivations](docs/cfg-productive-cycles.md)
+- [Finite versus unbounded derivations in general CFGs](docs/cfg-productive-cycles.md)
 - [A counterexample to context-freeness of the unary powers-of-two language](docs/cfg-noncontextfree-powers.md)
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
@@ -222,7 +222,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Generic lists | Structural operations, indexed lookup and update, map, folds and scans, filtering and stable partition, first-occurrence deduplication, permutations and subsequences, zip and unzip, lex and shortlex order, flatten and flat-map, stable sorting, and natural-list conversions to sets and bags | Verify more filter and fold compositions |
 | Indexed vectors | Append, indexed lookup and update, split round trips, reverse involution, lookup laws for concatenation and reverse, indexed map, exact zip and unzip, and length-preserving list conversions | Relate list and vector filtering |
 | Finite sets and bags | Pointwise operations, canonical normalization, extensional decisions, cardinality, inclusion–exclusion, and exact list conversions | Verify further collection complexity bounds |
-| Finite maps | Generic lookup and writes, left-biased union, key restriction, extensional equality with counterexamples, domain and cardinality laws, explicit comparison bounds, and pointwise agreement with ordered tree insertion | Verify balanced search trees |
+| Finite maps | Generic lookup and writes, left-biased union, key restriction, extensional equality with counterexamples, domain and cardinality laws, explicit comparison bounds, and pointwise agreement with ordered tree insertion and removal | Verify balanced search trees |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
 | Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, an exponential DFA state lower bound, the Myhill–Nerode correspondence, closure under erasing homomorphisms, fixed-word quotients, Boolean DFA products, emptiness, and regular left, right, and two-sided quotients | Verify additional closure and decision results |
 | Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, Burnside’s lemma for finite actions, Cauchy’s theorem, nontrivial centers of nontrivial finite p-groups, exact necklace counts for arbitrary finite alphabets and prescribed content, and constructive Sylow existence, containment, and conjugacy | Verify Sylow subgroup counts and congruence |
