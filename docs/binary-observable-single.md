@@ -54,3 +54,17 @@ native phase, retaining its start address and adding 25 ticks in total.
 The linked lemma takes the simulator's actual halt and its observed
 physical bit, so it can be used with a front end that prepares the exact
 split launch.
+
+## Clock for every bounded certificate
+
+Load `computability/binary-nondeterministic-marker-total-clock.elf` after
+the split run proof and the native verifier's stopping cases.
+`bma-native-run` simulates every finite literal replay, including exhaustion
+and early stops with unused choices. The two-tape run takes at most one
+moving tick per supplied choice. `bma-split-run` allows one more moving tick
+for the marker, then applies the same ternary clock `bms-split-clock P F` to
+every certificate of length at most `P(n)+1`. Its result provides an actual
+counted ternary halt and the physical acceptance or rejection bit.
+`bma-encoded-run` gives the same bound and observation starting from a
+caller-supplied exact encoding, including encodings with exterior padding.
+The resulting execution is indexed by that starting tape.
