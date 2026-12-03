@@ -37,6 +37,7 @@ with additional internal type checks enabled.
 - [Generic algebra and lattices](docs/algebra.md)
 - [Chinese remainder theorem](docs/crt.md)
 - [Finite graph search and shortest paths](docs/graphs.md)
+- [Constructive finite combinatorics](docs/combinatorics.md)
 - [Generic polynomial arithmetic](docs/polynomials.md)
 - [Generic Gaussian elimination](docs/gaussian.md)
 
