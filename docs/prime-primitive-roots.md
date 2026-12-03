@@ -226,3 +226,10 @@ specification to certify the result, and the uniqueness theorem
 makes the arithmetic value independent of transcript order.
 Checked examples cover the empty factorization of one and the
 interleaved transcript `2,3,2,3,2` for `λ(72)=6`.
+
+## Primitive roots at odd prime powers
+
+`math/modular-order-product.elf` extends the coprime-order product
+law to every positive modulus. It also proves that exact order is
+preserved by congruence and gives an inverse certificate, hence
+coprimality, from a positive power congruent to one.
