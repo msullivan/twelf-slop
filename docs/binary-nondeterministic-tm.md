@@ -138,3 +138,11 @@ launch, followed by the unchanged raw input and erased certificate
 buffer. The clock includes its bootstrap, stream writer and framed
 loop.
 [binary-nondeterministic-single-cert-stage.elf](../computability/binary-nondeterministic-single-cert-stage.elf)
+
+The linked initializer runs as one fixed ternary single-tape machine
+from the canonical combined launch. It encodes the two original
+literal words as separate tapes in the simulator representation, with
+a prepended blank acceptance lane. The result includes the exact
+native halting clock across all stages and the compiler's marking
+witness for that tape.
+[binary-nondeterministic-single-launch.elf](../computability/binary-nondeterministic-single-launch.elf)
