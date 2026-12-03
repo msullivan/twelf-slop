@@ -43,3 +43,9 @@ tracks the original and rotated order as two concatenations. At each
 step, it moves the first element of the remaining suffix to the
 processed prefix. A single rotation is functional and injective.
 [Rotation cycles](../math/group-tuple-cycle.elf)
+
+The finite-action bridge tabulates rotation on the exact ranked tuple
+universe. Every table lookup denotes a rotation of the tuple at that
+ordinal. The table is injective, and the checked global period is the
+tuple length. These certificates use finite endomap powers.
+[Finite-action bridge](../templates/group-cauchy-action.gelf)

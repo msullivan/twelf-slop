@@ -3,7 +3,7 @@ SML ?= sml
 TWELF_SERVER ?= $(shell command -v twelf-server 2>/dev/null || printf "%s/.local/bin/twelf-server" "$$HOME")
 GELF_SIGNATURES := build/lists.elf build/list-structural.elf build/list-combination.elf build/collections.elf build/algebra.elf \
     build/rational-field.elf build/polynomials.elf build/polynomials-rational.elf build/sorting.elf build/merge-sort.elf \
-    build/finite-lagrange.elf build/necklace-polya.elf build/group-cauchy.elf
+    build/finite-lagrange.elf build/necklace-polya.elf build/group-cauchy.elf build/group-cauchy-action.elf
 GELF_SIGNATURES += build/association-map-cost.elf build/association-map-domain.elf build/association-map-equality.elf build/association-map-operations.elf build/association-map.elf build/list-order.elf build/automata-monoid.elf build/list-update.elf build/list-flatten.elf build/list-scan.elf build/list-dedup.elf build/vector-list.elf build/list-partition.elf build/list-laws.elf build/vector-combination.elf build/galois.elf build/natural-lists.elf build/tree-structural.elf build/finite-iteration.elf build/tree-folds.elf build/tree-balanced.elf build/automata-nerode.elf
 
 .PHONY: all check test-gelf smlnj
@@ -115,3 +115,5 @@ build/tree-balanced.elf: templates/tree-traversal.gelf templates/tree-balanced.g
 build/automata-nerode.elf: templates/nerode.gelf
 
 build/group-cauchy.elf: templates/group-cauchy-tuples.gelf templates/group-cauchy-tuple-rank.gelf templates/group-cauchy-order.gelf
+
+build/group-cauchy-action.elf: templates/group-cauchy-action.gelf
