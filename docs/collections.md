@@ -102,3 +102,11 @@ Membership is preserved in both directions, the result is
 duplicate-free, and a second pass keeps the result intact. Its
 length equals the cardinality of the original list's compact set.
 The checked example maps `[1, 0, 1, 2, 0]` to `[1, 0, 2]`.
+
+[Generic association maps](../templates/association-map.gelf) use a
+supplied key-equality decider and support arbitrary value types.
+Lookup finds the first matching binding or returns an absence witness.
+Insertion replaces a matching binding or adds a fresh key. Removal
+deletes the matching binding or leaves an absent key unchanged. Both
+writes preserve unique keys, make lookup at the written key match
+the supplied option, and preserve lookups at all other keys.
