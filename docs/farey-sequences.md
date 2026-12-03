@@ -43,3 +43,31 @@ Queries check `F1 = [0/1, 1/1]` and
 `F4 = [0/1, 1/4, 1/3, 1/2, 2/3, 3/4, 1/1]`. A search query
 finds the exact pair for `3/4` in `F4`. Load the four modules in the
 order linked above, after `continued-fraction-farey.elf`.
+
+## Exact length
+
+[math/farey-length-fibers.elf](../math/farey-length-fibers.elf) computes
+`S = phi(1) + ... + phi(B)` from the existing totient certificates.
+It partitions the finite ranks of size `S` into denominator blocks.
+For a denominator `d > 1`, that block uses the existing bounded
+coprime-residue ranks to represent the reduced numerators. At `d = 1`,
+the sole residue is zero and its rank represents `1/1`. A separate rank
+represents `0/1`. The rank conversions are total in both directions,
+and each rank identifies one pair of coordinates. Each coordinate pair
+has at most one rank.
+
+[math/farey-length.elf](../math/farey-length.elf) ranks the vertices of
+the ordered frontier by their positions. Strict increase proves that
+two separate positions cannot represent the same pair. Farey soundness
+and completeness then identify the frontier ranks with the denominator
+ranks by exact numerator and denominator. Twelf checks the forward and
+inverse rank constructions, as well as functionality and injectivity.
+Tabulating the map supplies finite injection and surjection certificates,
+so the two sizes are equal.
+
+`nat-sb-farey-length` proves that the enumerated list has exactly
+`1 + phi(1) + ... + phi(B)` entries for any positive `B`.
+`nat-sb-enumerate-length` constructs the list, sum certificate, and
+length witness together. The queries check lengths 2 and 7 at bounds
+1 and 4. Load the two length modules in the order linked above, after
+`totient-crt-cardinality.elf` and `stern-brocot-farey.elf`.
