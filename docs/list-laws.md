@@ -102,3 +102,18 @@ translate successful updates both ways and identify out-of-range list
 indices with indices at least as large as the corresponding vector
 length. The natural-list example checks index one succeeding on a
 two-element list and index two failing.
+
+[Lexicographic comparison](../templates/list-lex.gelf) lifts a supplied
+certified strict total element order. It returns a strict comparison
+in one direction or equality. Strict lexicographic order is transitive,
+irreflexive, and asymmetric. A proper prefix is smaller than the full
+list, and adding or removing a common prefix preserves comparison.
+
+[Shortlex comparison](../templates/list-shortlex.gelf) compares length
+first and uses lexicographic comparison on ties. Its length decisions
+agree with the numeric length witnesses. Shortlex is transitive,
+irreflexive, and asymmetric, and adding a shared prefix or suffix
+preserves strict shortlex order. The lexicographic suffix law applies
+when the original lengths are equal. The natural-number examples
+exercise comparisons where lexicographic order and shortlex differ,
+including one where a shared suffix reverses lexicographic order.
