@@ -55,3 +55,26 @@ six-vertex coloring. These witnesses give (R(3,3)=6).
 Load the two files after `finite-ramsey.elf`.
 [Triangle obstruction certificates](../math/finite-ramsey-triangles.elf) ·
 [Sharp five-cycle bound](../math/finite-ramsey-three.elf)
+
+## Cliques and independent sets in finite graphs
+
+`gr-ramsey` accepts a square `bm-graph` with a proof that its
+vertex count meets the same recursive bound. It returns an ambient
+`bm-mask` selecting either a clique of size A or an independent
+set of size B. Its image certificate relates the mask to the actual
+vertices selected by the Ramsey solver.
+
+An unordered pair is adjacent if the matrix contains an edge in
+either orientation. Every selected pair can be queried with
+`gr-selected-pair`. In the clique case the result contains an
+original matrix edge; in the independent case it contains proofs
+of absence in both orientations. For a symmetric matrix,
+`gr-symmetric-edge` gives both original edge orientations.
+These pair judgments apply to distinct ambient vertices.
+
+The examples check a two-element clique witnessed by its reverse
+arc and retrieve the nonconsecutive independent vertices 0, 2, 4
+of a six-cycle, including the nonedge evidence for 0 and 2.
+Load the two signatures after the finite Ramsey theorem.
+[Graph coloring interface](../math/finite-ramsey-graph-coloring.elf) ·
+[Ambient clique and independent set](../math/finite-ramsey-graph.elf)
