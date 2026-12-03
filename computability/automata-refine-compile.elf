@@ -1,0 +1,134 @@
+%% Compiling stable refinement blocks to a reachable quotient DFA
+%% Twelf development contributors
+
+dr-cover : dr-tests -> dm-reps (T : dfa-table N N) I M -> type.
+
+dr-cover/by : de-enumerate N S -> dr-select Tests S (R : dm-reps T I M) -> dr-cover Tests R.
+
+
+%% Reveal the bounded position and proof of test agreement carried by a match.
+dr-match-unpack : dr-match Tests J (R : dm-reps T I M)
+                    -> {L : dfa-index M} {K : dfa-index N} dm-at R L K
+                    -> dr-agree T Tests J K -> type.
+%mode dr-match-unpack +Found -L -K -At -Agreement.
+
+- : dr-match-unpack (dr-match/by L (At : dm-at R L K) E) L K At E.
+
+%worlds () (dr-match-unpack _ _ _ _ _).
+%total {} (dr-match-unpack _ _ _ _ _).
+
+
+%% A reachable input state resolves to an in-range representative with the same test answers.
+dr-cover-at : dr-cover Tests (R : dm-reps T I M) -> {J : dfa-index N} dm-reachable T I J
+               -> {L : dfa-index M} {K : dfa-index N} dm-at R L K -> dr-agree T Tests J K -> type.
+%mode dr-cover-at +Cover +J +Reach -L -K -At -Agreement.
+
+- : dr-cover-at (dr-cover/by E S) J Reach L K At A
+     <- de-enumerate-member E J Member
+     <- dr-select-cover S Member Reach Match
+     <- dr-match-unpack Match L K At A.
+
+%worlds () (dr-cover-at _ _ _ _ _ _ _).
+%total {} (dr-cover-at _ _ _ _ _ _ _).
+
+
+dr-row : dr-tests -> dm-reps (T : dfa-table N N) I M -> dfa-index N -> dfa-row M -> type.
+
+dr-row/by : dfa-lookup T J (dfa-row/define B Z O)
+             -> dm-at R L K -> dr-agree T Tests Z K
+             -> dm-at R M H -> dr-agree T Tests O H
+             -> dr-row Tests (R : dm-reps T I Size) J (dfa-row/define B L M).
+
+
+%% Keep the representative's acceptance bit and map both successors to their blocks.
+dr-row-use : dr-cover Tests (R : dm-reps T I M) -> dm-reachable T I J
+              -> dfa-lookup T J S -> {Row : dfa-row M} dr-row Tests R J Row -> type.
+%mode dr-row-use +Cover +Reach +Lookup -Row -D.
+
+- : dr-row-use Cover Reach (Lookup : dfa-lookup T J (dfa-row/define B Z O))
+     (dfa-row/define B L M) (dr-row/by Lookup ZAt ZEq OAt OEq)
+     <- dm-reach-step Reach (dfa-step/zero Lookup) ZReach
+     <- dm-reach-step Reach (dfa-step/one Lookup) OReach
+     <- dr-cover-at Cover Z ZReach L _ ZAt ZEq
+     <- dr-cover-at Cover O OReach M _ OAt OEq.
+
+%worlds () (dr-row-use _ _ _ _ _).
+%total {} (dr-row-use _ _ _ _ _).
+
+
+%% Produce a bounded quotient row for a reachable representative.
+dr-row-build : dr-cover Tests (R : dm-reps T I M) -> {J : dfa-index N}
+                dm-reachable (T : dfa-table N N) I J
+                -> {Row : dfa-row M} dr-row Tests R J Row -> type.
+%mode dr-row-build +Cover +J +Reach -Row -D.
+
+- : dr-row-build (Cover : dr-cover Tests (R : dm-reps T I M)) J Reach Row D
+     <- de-lookup-build T J _ Lookup
+     <- dr-row-use Cover Reach Lookup Row D.
+
+%worlds () (dr-row-build _ _ _ _ _).
+%total {} (dr-row-build _ _ _ _ _).
+
+
+dr-rows : dr-tests -> dm-reps (T : dfa-table N N) I M -> dm-reps T I K
+           -> dfa-table K M -> type.
+
+dr-rows/nil : dr-rows Tests R dm-reps/nil dfa-table/nil.
+
+dr-rows/cons : dr-row Tests R J Row -> dr-rows Tests R Rest Rows
+                -> dr-rows Tests R (dm-reps/cons J Rest _ _) (dfa-table/cons Row Rows).
+
+
+%% Compile all selected representatives with every target in the full representative list.
+dr-rows-build : dr-cover Tests (R : dm-reps T I M) -> {Todo : dm-reps T I K}
+                 {Rows : dfa-table K M} dr-rows Tests R Todo Rows -> type.
+%mode dr-rows-build +Cover +Todo -Rows -D.
+
+-nil : dr-rows-build Cover dm-reps/nil dfa-table/nil dr-rows/nil.
+
+-cons : dr-rows-build Cover (dm-reps/cons J Rs Reach Apart)
+         (dfa-table/cons Row Rows) (dr-rows/cons D Ds)
+         <- dr-row-build Cover J Reach Row D
+         <- dr-rows-build Cover Rs Rows Ds.
+
+%worlds () (dr-rows-build _ _ _ _).
+%total Todo (dr-rows-build _ Todo _ _).
+
+
+dr-quotient : dfa-machine -> dfa-machine -> type.
+
+dr-quotient/by : dr-stable T Tests -> dr-cover Tests (R : dm-reps T I M)
+                  -> dr-rows Tests R R U -> dm-at R L J -> dr-agree T Tests I J
+                  -> dr-quotient (dfa-machine/define T I) (dfa-machine/define U L).
+
+
+%% Given a stable partition, select reachable representatives and compile their quotient.
+dr-minimize-use : {T : dfa-table N N} {I : dfa-index N} dr-refined T Initial
+                   -> {B : dfa-machine} dr-quotient (dfa-machine/define T I) B -> type.
+%mode dr-minimize-use +T +I +Refinement -B -D.
+
+- : dr-minimize-use (T : dfa-table N N) I (dr-refined/by Tests _ Stable)
+     (dfa-machine/define U L)
+     (dr-quotient/by Stable (dr-cover/by Enum Scan) Rows Start Eq)
+     <- de-product-build T T _ Product
+     <- de-enumerate-build N S Enum
+     <- dr-select-build Product Tests I S _ R Scan
+     <- dr-cover-at (dr-cover/by Enum Scan) I (dm-reachable/by re-word/nil dfa-path/nil)
+          L _ Start Eq
+     <- dr-rows-build (dr-cover/by Enum Scan) R U Rows.
+
+%worlds () (dr-minimize-use _ _ _ _ _).
+%total {} (dr-minimize-use _ _ _ _ _).
+
+
+%% Minimize a closed binary DFA by repeated partition splitting and
+%% compilation of the reachable stable blocks.
+dr-minimize : {A : dfa-machine} {B : dfa-machine} dr-quotient A B -> type.
+%mode dr-minimize +A -B -D.
+
+- : dr-minimize (dfa-machine/define T I) B D
+     <- dr-refine T Partition
+     <- dr-minimize-use T I Partition B D.
+
+%worlds () (dr-minimize _ _ _).
+%total {} (dr-minimize _ _ _).
