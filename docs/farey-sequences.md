@@ -222,3 +222,30 @@ In `F4`, the queries give ranks 0 for `0/1`, 1 for `1/5`,
 `1/5` and `3/5` are absent from that sequence and receive
 their insertion positions. Load the cutoff modules in the order
 linked above, after `farey-interval-count.elf`.
+
+## Raising the Farey bound by one
+
+For each positive bound `B`, the refinement from `F_B` to
+`F_(B+1)` preserves the old fractions in order. Between adjacent
+old fractions `u/v` and `p/q`, it inserts their mediant
+`(u+p)/(v+q)` exactly when `v+q=B+1`. Every reduced fraction in
+`[0,1]` with denominator `B+1` occurs as such an insertion,
+and no insertion was present at bound `B`.
+
+- [math/farey-refine.elf](../math/farey-refine.elf) constructs the
+  refinement of the Stern–Brocot subdivision and transfers it
+  to its ordered frontier. Each new split produces two terminal
+  edges at the raised bound.
+- [math/farey-refine-members.elf](../math/farey-refine-members.elf)
+  proves member preservation, classifies every member of the new
+  frontier, and identifies the exact numerator and denominator
+  of each insertion.
+- [math/farey-refine-sequence.elf](../math/farey-refine-sequence.elf)
+  lifts the classification to the certified Farey sequences.
+  Its insertion trace relates the two emitted lists element by
+  element. It proves that the number of insertions is
+  `φ(B+1)` and that this equals the increase in sequence length.
+
+Load these modules in order after `farey-length.elf`. The
+enumeration queries check the insertion of `1/2` from `F1` to
+`F2` and the four insertions from `F4` to `F5`.
