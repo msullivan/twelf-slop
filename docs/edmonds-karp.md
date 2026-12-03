@@ -90,8 +90,7 @@ between those graphs and a later graph, the closed-world total
 `ek-critical-growth` proves that any later path from the source
 to `U` has length at least the initial distance to `U` plus two.
 The capacity-independent augmentation count still needs a checked
-assignment of each augmentation to a saturated positional arc and
-a charge trace instantiating the rank-budget theorem.
+charge trace instantiating the rank-budget theorem.
 [Chain and distance growth](../math/edmonds-karp-critical.elf)
 
 The closed-world total `ek-rank-charge-bound` proves the finite
@@ -132,3 +131,13 @@ direction. Its target could not have been visited by the earlier
 prefix, so the selected entry's room was exact when consumed.
 This witness refers to the flow immediately after that move.
 [Exactness and saturation within replay](../math/edmonds-karp-exactness.elf)
+
+Load `edmonds-karp-certificate.elf` after the exactness proof. The
+closed-world total `ek-bottleneck-critical` takes the actual
+augmentation derivation used by the solver. It returns an original
+oriented arc position with positive room in the starting flow and no
+room in the final flow, plus a shortest-prefix witness in the starting
+residual graph. Freshness of the selected step's target preserves the
+initial availability before the step. Freshness of subsequent targets
+preserves its saturation after it.
+[Critical-position certificate](../math/edmonds-karp-certificate.elf)
