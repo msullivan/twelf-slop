@@ -128,3 +128,10 @@ subsets for its Hall checks.
 Load [the sparse-graph cases](../math/matching-hall-sufficient-sparse.elf),
 [the edge count](../math/matching-hall-sufficient-count.elf), and
 `matching-hall-sufficient.elf` in that order after the edge deletion lemma.
+
+## Reduction to maximum flow
+
+The unit-capacity network reduction embeds and extracts partial
+matchings without changing cardinality, and the integral flow solver
+constructs a matching with a checked maximum-size certificate.
+[Matching through flow](matching-flow.md)

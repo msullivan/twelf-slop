@@ -61,3 +61,21 @@ with binary loads. In one direction conservation equates both
 blocks. In the other direction the matching selection supplies
 that equality and the matching source and sink totals.
 [Flow conservation in both directions](../math/matching-flow-reduction.elf)
+
+## Maximum cardinality
+
+Load `matching-flow-maximum.elf` last. The closed-world total
+`bf-solve` compiles the graph, runs the existing integral
+`mf-solve` algorithm, and returns the matching extracted from
+that flow with the matching max-flow/min-cut certificate.
+`bf-solved-maximal` bounds the size of every competing partial
+matching by the result. `bf-maximum-value` proves equality of this
+flow value with the cardinality certified by the separate
+`bm-maximum` matching computation. It does so by embedding that
+matching and extracting a match from the certified flow, giving the
+two opposing inequalities.
+
+The queries check that two left vertices competing for one right
+neighbor yield one matching edge and that the empty graph yields
+the empty matching.
+[Solver, optimality, and queries](../math/matching-flow-maximum.elf)

@@ -1,0 +1,148 @@
+%% Maximum bipartite matching from the integral max-flow solver
+%% Twelf development contributors
+
+
+%% A feasible integral flow of value V on the compiled network yields
+%% a partial matching of cardinality V.
+bf-flow-matching :
+   bf-network G Net -> mf-feasible (Flow : mf-flow Net) Value -> bm-best G Value -> type.
+%mode bf-flow-matching +Compilation +Feasible -Matching.
+
+-at : bf-flow-matching Compilation Feasible Match
+       <- bf-network-extract Compilation Feasible _ Selection Cap
+       <- bf-selection-matching Selection Cap Match.
+
+%worlds () (bf-flow-matching _ _ _).
+%total {} (bf-flow-matching _ _ _).
+
+
+%% Every partial matching embeds into its compiled network as a feasible
+%% integral flow of the same value.
+bf-matching-flow :
+   bf-network G Net -> bm-best G Value -> {Flow : mf-flow Net} mf-feasible Flow Value -> type.
+%mode bf-matching-flow +Compilation +Matching -Assignment -Feasible.
+
+-at : bf-matching-flow
+       ((bf-network/at (Size : nat-add L R N) Left Right Sinks Rows) : bf-network G Net)
+       Match Flow Feasible
+       <- mf-zeroes-build R _ Zeroes
+       <- bf-matching-selection Zeroes Match _ Selection Cap
+       <- bf-network-embed (bf-network/at Size Left Right Sinks Rows) Selection Cap Flow Feasible.
+
+%worlds () (bf-matching-flow _ _ _ _).
+%total {} (bf-matching-flow _ _ _ _).
+
+
+%% A certified maximum flow yields a partial matching of its value.
+bf-optimum-matching :
+   bf-network G Net -> mf-optimal (Flow : mf-flow Net) Side Value -> bm-best G Value -> type.
+%mode bf-optimum-matching +Compilation +MaximumFlow -Matching.
+
+-at : bf-optimum-matching Compilation (mf-optimal/at Cut Feasible) Matching
+       <- bf-flow-matching Compilation Feasible Matching.
+
+%worlds () (bf-optimum-matching _ _ _).
+%total {} (bf-optimum-matching _ _ _).
+
+
+%% The value of a certified maximum flow on the compiled graph bounds
+%% every competing partial matching.
+bf-optimum-bounds-matching :
+   bf-network G Net -> mf-optimal (Flow : mf-flow Net) Side Value
+   -> bm-best G Candidate -> nat-le Candidate Value -> type.
+%mode bf-optimum-bounds-matching +Compilation +MaximumFlow +Candidate -Bound.
+
+-at : bf-optimum-bounds-matching Compilation Optimum Candidate Bound
+       <- bf-matching-flow Compilation Candidate _ Feasible
+       <- mf-optimal-max Optimum Feasible Bound.
+
+%worlds () (bf-optimum-bounds-matching _ _ _ _).
+%total {} (bf-optimum-bounds-matching _ _ _ _).
+
+
+%% Two natural numbers bounding each other are equal.
+bf-mutual-bounds : nat-le A B -> nat-le B A -> nat-eq A B -> type.
+%mode bf-mutual-bounds +First +Second -Equality.
+
+-zero : bf-mutual-bounds nat-le/z nat-le/z nat-eq/refl.
+
+-succ : bf-mutual-bounds (nat-le/s A) (nat-le/s B) Eq
+         <- bf-mutual-bounds A B Tail
+         <- nat-eq-succ Tail Eq.
+
+%worlds () (bf-mutual-bounds _ _ _).
+%total D (bf-mutual-bounds D _ _).
+
+
+%% The matching solver's maximum certificate bounds any partial
+%% matching of the same graph.
+bf-bm-maximum-bound : {B : nat} bm-maximum G B -> bm-best G A -> nat-le A B -> type.
+%mode bf-bm-maximum-bound +MaximumSize +Maximum +Candidate -Bound.
+
+-at : bf-bm-maximum-bound B Maximum (bm-best/at Subgraph Match) Bound
+       <- bm-maximum-optimal B Maximum Subgraph Match Bound.
+
+%worlds () (bf-bm-maximum-bound _ _ _ _).
+%total {} (bf-bm-maximum-bound _ _ _ _).
+
+
+%% The existing maximum-matching solver's cardinality equals the value
+%% of a certified maximum flow on the compiled network.
+bf-maximum-value :
+   bf-network G Net -> mf-optimal (Flow : mf-flow Net) Side Value
+   -> bm-maximum G Cardinality -> nat-eq Cardinality Value -> type.
+%mode bf-maximum-value +Compilation +MaximumFlow +MaximumMatching -Equality.
+
+-at : bf-maximum-value Compilation Flow (Maximum : bm-maximum G Cardinality) Eq
+       <- bf-optimum-matching Compilation Flow Extracted
+       <- bf-bm-maximum-bound Cardinality Maximum Extracted ValueLeCardinality
+       <- bm-maximum-witness Maximum Witness
+       <- bf-optimum-bounds-matching Compilation Flow Witness CardinalityLeValue
+       <- bf-mutual-bounds CardinalityLeValue ValueLeCardinality Eq.
+
+%worlds () (bf-maximum-value _ _ _ _).
+%total {} (bf-maximum-value _ _ _ _).
+
+
+bf-solved : bm-graph L R -> nat -> type.
+
+bf-solved/at : bf-solved G Value
+                 <- bf-network G Net
+                 <- mf-optimal (Flow : mf-flow Net) Side Value
+                 <- bm-best G Value.
+
+
+%% Compile the graph, solve the integral max-flow/min-cut problem, and
+%% return the matching extracted from that solver result.
+bf-solve : {L : nat} {R : nat} {Graph : bm-graph L R} {Value : nat} bf-solved Graph Value -> type.
+%mode bf-solve +LeftSize +RightSize +Graph -Value -Solution.
+
+-at : bf-solve L R Graph Value (bf-solved/at Match Optimum Compilation)
+       <- bf-network-build L R Graph N Network Compilation
+       <- mf-solve N Network (mf-solution/at (Optimum : mf-optimal _ _ Value))
+       <- bf-optimum-matching Compilation Optimum Match.
+
+%worlds () (bf-solve _ _ _ _ _).
+%total {} (bf-solve _ _ _ _ _).
+
+
+%% A matching obtained through the compiled-network solver bounds every
+%% competing partial matching of the same graph.
+bf-solved-maximal : bf-solved G Value -> bm-best G Candidate -> nat-le Candidate Value -> type.
+%mode bf-solved-maximal +Solution +Candidate -Bound.
+
+-at : bf-solved-maximal (bf-solved/at _ Optimum Compilation) Candidate Bound
+       <- bf-optimum-bounds-matching Compilation Optimum Candidate Bound.
+
+%worlds () (bf-solved-maximal _ _ _).
+%total {} (bf-solved-maximal _ _ _).
+
+
+%% Both left vertices compete for the same right endpoint. The flow
+%% solver extracts one matching edge.
+
+%query 1 1 bf-solve bm-demo-two bm-demo-two bm-demo-competing mf-one _.
+
+%% The empty graph has a zero-valued flow and an empty matching.
+
+%query 1 1 bf-solve nat/z nat/z bm-graph/nil nat/z _.
