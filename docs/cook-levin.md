@@ -29,6 +29,34 @@ prerequisites, in this order.
 2. [Constraint renaming and truth preservation](../logic/sat-tableau-rename.elf)
 3. [Compilation and correctness](../logic/sat-tableau.elf)
 
-Connecting native machine instructions to the row predicates, bounding
-the compiler's machine runtime, and proving NP-completeness require
-further theorems.
+## Formula size and bit serialization
+
+If the row width is `K` and the step bound is `T`, the formula has
+declared arity `M = (T + 1) * K`. Each clause and each literal
+occurrence contributes one item. The exact item count is
+`W = AcceptWeight + T * StepWeight + InitWeight`. These formulas
+also apply to empty rows, empty formulas, and zero steps.
+
+The bit encoding uses a one-bit list tag for each clause and literal
+list. Each literal has a sign bit and a unary zero-based variable index
+terminated by a zero. The decoder's variable arity is supplied by the
+surrounding interface. `tab-serialized` constructs the CNF, its
+serialization, and proof of its exact bit length and the bound
+`1 + W * (M + 2)`. The bound measures bits emitted. The LF checker
+does not measure runtime on a tape machine.
+
+Load these additional signatures after the preceding three, alongside
+the arithmetic prerequisites in `math/euclid.elf` and
+`math/graph-finite.elf`.
+
+4. [Exact arity and formula item count](../logic/sat-tableau-size.elf)
+5. [Bit serialization](../logic/sat-tableau-bits.elf)
+6. [Exact output lengths and polynomial bound](../logic/sat-tableau-bit-bound.elf)
+7. [End-to-end size theorem and one-bit examples](../logic/sat-tableau-bounded.elf)
+
+The examples check that the one-bit flip system admits an accepting
+one-step run and that its zero-step formula rejects both assignments.
+
+The remaining Cook–Levin work includes compiling native machine
+instructions to row predicates, bounding the compiler's machine
+runtime, and connecting the reduction to a definition of NP.
