@@ -22,6 +22,9 @@ between words of each length and the natural indices below that count.
 `math/necklace-uniform.elf` proves that a positive-length coloring
 fixed by the one-position rotation has the same bit at every position.
 Conversely, every uniform coloring is fixed by every rotation.
+`math/necklace-coprime.elf` extends the characterization to every positive
+offset coprime to the word length. Multiplying a fixing offset by its
+modular inverse shows that the unit rotation fixes the word.
 
 ## Three-position cycle index
 
