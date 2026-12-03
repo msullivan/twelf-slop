@@ -254,3 +254,13 @@ searches the explicit power window. An element apart from the whole
 window would produce `e + 1` distinct roots of the degree-`e` binomial.
 The list-level theorem returns a power representation for every element
 of an enumeration with the same common exponent.
+
+`templates/field-power-laws.gelf` verifies the addition and multiplication
+laws for field powers, preservation of a common exponent by taking powers,
+and nonvanishing of powers of nonzero elements. In
+`templates/field-primitive-window.gelf`, a certificate that `g` has exact
+order `e` gives a window of `e` pairwise apart powers, each killed by `e`.
+Equality of two powers with indices below `e` would give a smaller
+positive unit power by cancellation, contradicting exact order.
+`field-*-exact-order-generates` therefore proves generation whenever an
+element's certified order equals the list's supplied common exponent.
