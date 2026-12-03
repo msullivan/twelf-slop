@@ -24,3 +24,18 @@ theorem then identifies their entire assignments. Thus each
 certificate has at most one satisfying extension for that fixed
 verifier compilation.
 [Full assignment uniqueness per certificate](../computability/cook-levin-tableau-certificate-unique.elf)
+
+For the fixed verifier table, initial state, input, and bounds, an
+exact-length binary certificate is accepted when its native run
+halts within the supplied moving-time limit. The forward theorem
+carries that same certificate into its satisfying assignment. The
+reverse theorem carries the decoded certificate into an actual
+bounded native halt. Reading the same assignment twice recovers
+the same certificate.
+[Exact native certificate and CNF assignment](../computability/cook-levin-tableau-bijection.elf)
+
+The packed interface composes this correspondence with exact native
+SAT certificate verification. Accepted source certificates and
+accepted literal SAT assignment words are in bijection for the fixed
+packed compilation. This counts distinct words across the two stages.
+[Packed certificate bijection](../computability/cook-levin-packed-bijection.elf)
