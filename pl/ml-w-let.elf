@@ -1,10 +1,10 @@
-%% Inference for closed-right-hand-side polymorphic lets
+%% Inference for polymorphic lets over closed schemes
 %% Twelf development contributors
 
-%{ Each let right-hand side is closed in the term-variable namespace.
-   It can itself contain lets. The body's scope contains the previous
-   bindings and the newly generalized closed scheme. A let-free body
-   may use these schemes inside its lambdas and applications. }%
+%{ Let right-hand sides can use the preceding closed schemes and
+   contain further lets. The body also receives the newly generalized
+   scheme. A let-free expression may use these schemes inside its
+   lambdas and applications. }%
 
 
 %%%%% Syntax and declarative typing
@@ -13,7 +13,7 @@ mw-program : nat -> type.
 
 mw-program/body : mi-exp G -> mw-program G.
 mw-program/pure : mi-exp nat/z -> mw-program G.
-mw-program/let  : mw-program nat/z -> mw-program (nat/s G) -> mw-program G.
+mw-program/let  : mw-program G -> mw-program (nat/s G) -> mw-program G.
 
 
 mw-program-of : mw-static (Shape : mw-shape G) -> mw-program G -> fu-term N -> type.
@@ -26,11 +26,12 @@ mw-program-of/pure : mw-program-of Desc (mw-program/pure E) T
 
 mw-program-of/let  : mw-program-of Desc (mw-program/let Bound Body) T
                         <- mw-program-of (mw-static/cons Scheme Desc) Body T
-                        <- mw-program-of mw-static/nil Bound Scheme.
+                        <- mw-program-of Desc Bound Scheme.
 
 
 %% A program typing survives widening the enclosing schemes.
-%% Closed right-hand sides keep the same typing and generalized scheme.
+%% The right-hand side retains its type when widened, so the selected
+%% generalized scheme can also be kept for the body.
 mw-program-of-wide : mw-static-wide A B -> mw-program-of A E T -> mw-program-of B E T -> type.
 %mode mw-program-of-wide +Widening +Typing -Typing'.
 
@@ -40,8 +41,9 @@ mw-program-of-wide : mw-static-wide A B -> mw-program-of A E T -> mw-program-of 
 -pure : mw-program-of-wide W (mw-program-of/pure D) (mw-program-of/pure D).
 
 -let : mw-program-of-wide W
-         (mw-program-of/let (D : mw-program-of mw-static/nil Bound (Scheme : fu-term N)) B)
-         (mw-program-of/let D B')
+         (mw-program-of/let (D : mw-program-of A Bound (Scheme : fu-term N)) B)
+         (mw-program-of/let D' B')
+        <- mw-program-of-wide W D D'
         <- fu-identity-build N _ I
         <- fu-sub-id I Scheme S
         <- mw-program-of-wide (mw-static-wide/cons S W) B B'.
@@ -62,7 +64,7 @@ mw-program-inferred/pure : mw-program-inferred Desc (mw-program/pure E) T
 
 mw-program-inferred/let  : mw-program-inferred Desc (mw-program/let Bound Body) T
                               <- mw-program-inferred (mw-static/cons Scheme Desc) Body T
-                              <- mw-program-inferred mw-static/nil Bound Scheme.
+                              <- mw-program-inferred Desc Bound Scheme.
 
 
 mw-program-rejected : mw-static (Shape : mw-shape G) -> mw-program G -> type.
@@ -74,11 +76,11 @@ mw-program-rejected/pure  : mw-program-rejected Desc (mw-program/pure E)
                                <- mi-rejected E.
 
 mw-program-rejected/bound : mw-program-rejected Desc (mw-program/let Bound Body)
-                               <- mw-program-rejected mw-static/nil Bound.
+                               <- mw-program-rejected Desc Bound.
 
 mw-program-rejected/let   : mw-program-rejected Desc (mw-program/let Bound Body)
                                <- mw-program-rejected (mw-static/cons Scheme Desc) Body
-                               <- mw-program-inferred mw-static/nil Bound Scheme.
+                               <- mw-program-inferred Desc Bound Scheme.
 
 
 mw-program-result : mw-static (Shape : mw-shape G) -> mw-program G -> type.
@@ -114,7 +116,7 @@ mw-program-pure-result : {desc : mw-static Shape} mi-result E
 
 %% Given an inferred binding and a body outcome under its generalized
 %% scheme, construct the corresponding outcome for the entire let.
-mw-program-join : mw-program-inferred mw-static/nil Bound Scheme
+mw-program-join : mw-program-inferred Desc Bound Scheme
                      -> mw-program-result (mw-static/cons Scheme Desc) Body
                      -> mw-program-result Desc (mw-program/let Bound Body) -> type.
 %mode mw-program-join +Binding +Body -Let.
@@ -127,16 +129,16 @@ mw-program-join : mw-program-inferred mw-static/nil Bound Scheme
 %total {} (mw-program-join _ _ _).
 
 
-%% For any program in the closed-RHS fragment, construct a typed
+%% For any program in the closed-scheme fragment, construct a typed
 %% inference outcome or a rejection trace.
 mw-program-infer : {desc : mw-static (Shape : mw-shape G)} {e : mw-program G}
                        mw-program-result desc e -> type.
 %mode mw-program-infer +Schemes +Program -Outcome.
 
 %% Check the let body with the inferred binding's generalized scheme,
-%% or propagate rejection of the closed binding.
+%% or propagate rejection of the binding.
 mw-program-after-binding : {desc : mw-static (Shape : mw-shape G)} {body : mw-program (nat/s G)}
-                              mw-program-result mw-static/nil Bound
+                              mw-program-result desc Bound
                               -> mw-program-result desc (mw-program/let Bound body) -> type.
 %mode mw-program-after-binding +Schemes +Body +Binding -Outcome.
 
@@ -149,11 +151,11 @@ mw-program-after-binding : {desc : mw-static (Shape : mw-shape G)} {body : mw-pr
          <- mw-program-pure-result Desc D R.
 
 -let : mw-program-infer Desc (mw-program/let Bound Body) R
-        <- mw-program-infer mw-static/nil Bound D
+        <- mw-program-infer Desc Bound D
         <- mw-program-after-binding Desc Body D R.
 
 -yes : mw-program-after-binding Desc Body
-         (mw-program-result/yes (D : mw-program-inferred mw-static/nil Bound Scheme)) R
+         (mw-program-result/yes (D : mw-program-inferred Desc Bound Scheme)) R
         <- mw-program-infer (mw-static/cons Scheme Desc) Body B
         <- mw-program-join D B R.
 
