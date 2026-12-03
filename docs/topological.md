@@ -45,7 +45,10 @@ occurs. The total entry point `ts-topological-all` constructs this
 witness by collecting the edge endpoints and appending a caller's
 list of additional labels, such as isolated vertices. The queries
 check a DAG with a duplicate edge and an isolated vertex, and a
-self-loop.
+self-loop. The theorem `ts-order-excludes-cycle` refutes any
+positive closed walk directly from the order and edge certificates.
+Its last edge requires its source before its target, while the
+preceding path would go back from the target to that source.
 
 After `topological-cycle.elf`, load
 [order certificates](../math/topological-order.elf),
