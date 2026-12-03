@@ -42,3 +42,27 @@ ambient (p)-th powers are checked in
 [runtime-group-frattini-representative-laws.elf](../math/runtime-group-frattini-representative-laws.elf).
 The transversal and projection are in
 [runtime-group-frattini-representatives.elf](../math/runtime-group-frattini-representatives.elf).
+
+## A finite quotient basis
+
+`rfb-frattini-basis` constructs an ordered list of quotient basis
+generators. Starting at the Frattini subgroup, it repeatedly adjoins
+an outside element. Each strict adjoining gives a subgroup of exactly
+(p) times the previous order. The proof constructs all right
+translates by the new generator's powers from (0) to (p-1) and
+checks that their product labels are distinct and exhaust the enlarged
+subgroup.
+
+A flag of (r) such steps has exact index (p^r) over Frattini.
+`rfb-eval-build` evaluates any word of (r) digits in
+({0,ldots,p-1}) as a product of the chosen powers.
+`rfb-coset-expand` constructs such a word for any quotient coset.
+`rfb-coset-expand-unique` proves that two words evaluating to the same
+coset agree at every digit. `rfb-eval-transport` also proves that the
+evaluation respects the choice of base representative. These laws
+give the basis in the elementary abelian quotient by explicit
+existence and uniqueness of the bounded coefficient expansion.
+
+- [Exact one-generator extension](../math/runtime-group-frattini-extension.elf)
+- [Greedy flag and exact rank](../math/runtime-group-frattini-rank.elf)
+- [Basis construction and unique coordinates](../math/runtime-group-frattini-coordinates.elf)
