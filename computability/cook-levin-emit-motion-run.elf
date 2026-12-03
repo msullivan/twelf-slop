@@ -1,0 +1,133 @@
+%% Execute a full runtime-width tape update for a ready move
+%% Twelf development contributors
+
+ce-motion-clear-prefix =
+   rl-code/while (rl-head/next rl-head/here)
+     (ce-motion-prefix-edit (rl-edit/pop tm-symbol/one)).
+
+
+%% Clear the destination endpoint counter after the window writer.
+ce-motion-clear-prefix-run :
+   {O : tm-stack} {S : tm-stack} {W : tm-stack} {G : tm-stack} {P : tm-stack} {N : tm-stack}
+   {H : tm-stack} {J : tm-stack} {D : tm-stack} {R : tm-stack} {C : tm-stack} {Z : tm-stack}
+   rl-reg Value IB I
+ -> rl-run ce-motion-clear-prefix (ce-controller-store O I S tm-stack/nil W G P N H J D R C Z)
+      (ce-controller-store O (tm-stack/cons tm-symbol/blank IB) S tm-stack/nil W G P N H J D R C Z) -> type.
+%mode ce-motion-clear-prefix-run +O +S +W +G +P +N +H +J +D +R +C +Z +Value -Run.
+
+-zero : ce-motion-clear-prefix-run O S W G P N H J D R C Z rl-reg/z
+         (rl-run/exit (ce-motion-prefix-test rl-one/blank)).
+-next : ce-motion-clear-prefix-run O S W G P N H J D R C Z (rl-reg/s V)
+         (rl-run/again More (ce-motion-prefix-atom rl-edit-run/pop) (ce-motion-prefix-test rl-one/one))
+         <- ce-motion-clear-prefix-run O S W G P N H J D R C Z V More.
+
+%worlds () (ce-motion-clear-prefix-run _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (ce-motion-clear-prefix-run _ _ _ _ _ _ _ _ _ _ _ _ D _).
+
+
+%% Rewrite a numeric register's value along a natural-number equality.
+ce-motion-counter-cast : nat-eq V W -> rl-reg V B P -> rl-reg W B P -> type.
+%mode ce-motion-counter-cast +Equal +Original -Rewritten.
+
+- : ce-motion-counter-cast nat-eq/refl R R.
+
+%worlds () (ce-motion-counter-cast _ _ _).
+%total {} (ce-motion-counter-cast _ _ _).
+
+
+%% Equal lower endpoints make the upper endpoints equal as well.
+ce-motion-source-align : nat-eq A B -> nat-add J A X -> nat-add J B Y -> nat-eq X Y -> type.
+%mode ce-motion-source-align +Base +First +Second -Same.
+
+- : ce-motion-source-align nat-eq/refl A B Eq
+     <- nat-add-unique A B Eq.
+
+%worlds () (ce-motion-source-align _ _ _ _).
+%total {} (ce-motion-source-align _ _ _ _).
+
+
+ce-motion-window-code : rl-code ce-fourteen -> rl-code ce-fourteen -> rl-code ce-fourteen =
+   [Adjust] [Window] rl-code/seq (ce-motion-width-setup Adjust)
+     (rl-code/seq ce-motion-endpoints
+       (rl-code/seq Window (rl-code/seq ce-motion-clear-prefix ce-motion-clear-suffix))).
+
+
+ce-motion-window-views :
+   tab-mask W -> tab-mask K -> tab-vars W M -> tab-vars W M
+ -> nat -> nat -> nat -> nat -> type.
+
+ce-motion-window-views/by :
+   ce-mask-slice (LM : tab-shape L Rest W) Whole A Tail
+ -> ce-mask-slice (MR : tab-shape K R Rest) Tail Center C
+ -> cl-copy-all A -> cl-copy-all C
+ -> tab-vars-slice LM S SL ST -> tab-vars-slice LM D DL DT
+ -> tab-vars-slice MR ST SM SR -> tab-vars-slice MR DT DM DR
+ -> ce-vars-indexed SL S0 -> ce-vars-indexed DL D0
+ -> ce-vars-indexed SM S1 -> ce-vars-indexed DM D1
+ -> ce-vars-indexed SR S2 -> ce-vars-indexed DR D2
+ -> nat-add L S0 S1 -> nat-add L D0 D1
+ -> nat-add K S1 S2 -> nat-add K D1 D2
+ -> nat-add R S2 S3 -> nat-add R D2 D3
+ -> ce-motion-window-views Whole Center S D L R S3 D3.
+
+
+%% For an in-bounds move, compute both copy widths and row endpoints at
+%% runtime, emit the guarded standard tape formula, and clear the work
+%% banks. The fixed code depends on the local mask, guard sign pattern,
+%% and boundary adjustment, while the indices and widths are registers.
+ce-motion-window-run :
+   ce-motion-prefix-choice Remaining PrefixCells Adjust
+ -> nat-add PrefixCells (nat/s (nat/s SuffixCells)) Cells
+ -> nat-mul PrefixCells cl-three L -> nat-mul SuffixCells cl-three RWidth
+ -> nat-add Stride Offset DestEnd -> nat-add Stride DestEnd SourceEnd
+ -> ce-motion-window-views Whole Center SView DView L RWidth SourceEnd DestEnd
+ -> ce-guarded-copy-plan Signs Copy -> ce-local-mask-plan (Center : tab-mask K) Signs CenterCode -> ce-pair-sub K Delta
+ -> ce-controller-lift (ce-window-writer Copy CenterCode Delta) Window
+ -> ce-guards-reverse Guard Signs GB G
+ -> {P : tm-stack} {R : tm-stack} {Z : tm-stack}
+    rl-reg Remaining NB N -> rl-reg Cells CB C -> rl-reg Stride JB J -> rl-reg Offset DB D
+ -> {Raw : tm-stack} sv-native-word Tail Raw
+ -> {Local : sat-cnf M} tab-mask-compile (Whole : tab-mask W) (SView : tab-vars W M) DView Local
+ -> {F : sat-cnf M} tab-guard-compile Guard Local F
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code F Tail Bits Cost
+ -> {Out : tm-stack} sv-native-word Bits Out
+ -> rl-run (ce-motion-window-code Adjust Window)
+      (ce-controller-store Raw ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank G P N tm-stack/nil J D R C Z)
+      (ce-controller-store Out ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank G P N tm-stack/nil J D R C Z)
+ -> type.
+%mode ce-motion-window-run +Adjust +Extent +PMul +SMul +DestSum +SourceSum +Views +Copy +Center +Delta +Lift +Guard
+                           +Marker +Time +Scratch +Count +Cells +Stride +Offset +Raw +Native
+                           -Local -Compile -F -Guarded -Bits -Cost -Code -Stack -NativeOut -Run.
+
+- : ce-motion-window-run Adjust Extent PMul SMul DestAdd SourceAdd
+     (ce-motion-window-views/by LM MR AC CC SLS DLS SMS DMS
+       (SLI : ce-vars-indexed SL S0) (DLI : ce-vars-indexed DL D0)
+       (SMI : ce-vars-indexed SM S1) (DMI : ce-vars-indexed DM D1)
+       (SRI : ce-vars-indexed SR S2) (DRI : ce-vars-indexed DR D2)
+       LS LD MS MD RS RD)
+     Copy Center Delta Lift (Guard : ce-guards-reverse G Signs GB Packed)
+     P R Z (Count : rl-reg Remaining NB N) (Cells : rl-reg CellCount CB C)
+     (Stride : rl-reg JWidth JB J) (Offset : rl-reg Addr DB D) Raw Native
+     Local Compile F Guarded Bits Cost Code Out NativeOut
+     (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq ClearSource ClearDest) Emit) Ends) Widths)
+     <- ce-motion-width-setup-run Adjust Extent Raw Packed P tm-stack/nil J D R Z Count Cells
+          _ _ _ Width AP AS PR WR Widths
+     <- nat-mul-unique AP PMul PEq
+     <- nat-mul-unique AS SMul SEq
+     <- ce-motion-counter-cast PEq PR PR'
+     <- ce-motion-counter-cast SEq WR WR'
+     <- ce-motion-endpoints-run Raw Width Packed P N tm-stack/nil R C Z Stride Offset
+          _ _ _ _ DA SA DR0 SR0 Ends
+     <- nat-add-unique DA DestAdd DEq
+     <- ce-motion-counter-cast DEq DR0 DR'
+     <- ce-motion-source-align DEq SA SourceAdd SEq2
+     <- ce-motion-counter-cast SEq2 SR0 SR'
+     <- ce-window-writer-run Copy Center Delta Guard LM MR AC CC SL DL SM DM SR DR
+          SLS DLS SMS DMS SLI DLI SMI DMI SRI DRI LS LD MS MD RS RD SR' DR' PR' WR'
+          Raw Native Local Compile F Guarded Bits Cost Code Out NativeOut SFinal _ SReg DReg Open
+     <- ce-controller-lift-run Lift P N J D R C Z Open Emit
+     <- ce-motion-clear-prefix-run Out SFinal ce-blank-bank Packed P N tm-stack/nil J D R C Z DReg ClearDest
+     <- ce-motion-clear-suffix-run Out ce-blank-bank ce-blank-bank Packed P N tm-stack/nil J D R C Z SReg ClearSource.
+
+%worlds () (ce-motion-window-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-motion-window-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
