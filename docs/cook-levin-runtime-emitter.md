@@ -29,6 +29,7 @@ last register empty.
 | `cook-levin-emit-tape-schedule.elf` | A schedule of guarded candidate executions gives the exact standard tape-case formula under the control-state guard and executes as the fixed counted scan. |
 | `cook-levin-emit-state-schedule.elf` | A static sequence of control-state packets executes in reverse order and writes exactly the standard transition formula in state order. |
 | `cook-levin-emit-runtime-rows.elf` | A fixed thirteen-bank loop executes the stride reduction and transition program for each runtime row. Its output satisfies the exact shifted row sequence. |
+| `cook-levin-emit-row-reduce.elf` | The fixed offset reduction copies the runtime stride, subtracts it, restores both scratch banks, and preserves every other bank. |
 
 The row loop takes code already compiled for a particular local CNF.
 The fixed-verifier reduction still needs a runtime driver that computes
