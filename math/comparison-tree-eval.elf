@@ -1,0 +1,207 @@
+%% Comparison tree semantics on assignments of distinct ordinal keys
+%% Twelf development contributors
+
+cs-direction : ph-map N N -> pr-index N -> pr-index N -> type.
+cs-direction/left :
+   ph-lookup F A X -> ph-lookup F B Y -> ph-distinct A B -> cs-direction F X Y.
+cs-direction/right-equal :
+   ph-lookup F A X -> ph-lookup F A Y -> cs-direction F X Y.
+cs-direction/right-greater :
+   ph-lookup F A X -> ph-lookup F B Y -> ph-distinct B A -> cs-direction F X Y.
+
+%% Comparing the two key ranks selects the branch for the queried positions.
+cs-direction-select :
+   ph-lookup F A X -> ph-lookup F B Y -> ph-index-cmp A B -> cs-direction F X Y -> type.
+%mode cs-direction-select +First +Second +Comparison -Direction.
+
+-less : cs-direction-select A B (ph-index-cmp/less P) (cs-direction/left A B P).
+
+-equal : cs-direction-select A B ph-index-cmp/same (cs-direction/right-equal A B).
+
+-greater : cs-direction-select A B (ph-index-cmp/more P) (cs-direction/right-greater A B P).
+
+%worlds () (cs-direction-select _ _ _ _).
+%total {} (cs-direction-select _ _ _ _).
+
+%% Since the layout is bijective, both queried positions have key ranks to compare.
+cs-direction-build :
+   ph-injection (F : ph-map N N) -> {X : pr-index N} {Y : pr-index N}
+   cs-direction F X Y -> type.
+%mode cs-direction-build +Layout +LeftPosition +RightPosition -Direction.
+
+-at : cs-direction-build Injection X Y Choice
+      <- ph-injection-square-onto Injection X A First
+      <- ph-injection-square-onto Injection Y B Second
+      <- ph-index-compare A B Compare
+      <- cs-direction-select First Second Compare Choice.
+
+%worlds () (cs-direction-build _ _ _ _).
+%total {} (cs-direction-build _ _ _ _).
+
+cs-eval : cs-tree N L -> ph-map N N -> bc-index L -> ph-map N N -> type.
+cs-eval/leaf : cs-eval (cs-tree/leaf Out) F bc-index/z Out.
+cs-eval/left :
+   ph-lookup F A X -> ph-lookup F B Y -> ph-distinct A B -> cs-eval Left F I Out
+   -> bc-join Add (bc-side/left I) J -> cs-eval (cs-tree/fork X Y Left Right Add) F J Out.
+cs-eval/right-equal :
+   ph-lookup F A X -> ph-lookup F A Y -> cs-eval Right F I Out
+   -> bc-join Add (bc-side/right I) J -> cs-eval (cs-tree/fork X Y Left Right Add) F J Out.
+cs-eval/right-greater :
+   ph-lookup F A X -> ph-lookup F B Y -> ph-distinct B A -> cs-eval Right F I Out
+   -> bc-join Add (bc-side/right I) J -> cs-eval (cs-tree/fork X Y Left Right Add) F J Out.
+
+cs-eval-job : cs-tree N L -> ph-map N N -> nat -> type.
+cs-eval-job/start : cs-eval-job T F (nat/s nat/z).
+cs-eval-job/choose :
+   cs-direction F X Y -> cs-eval-job (cs-tree/fork X Y Left Right Add) F nat/z.
+
+%% Evaluate only the chosen subtree, returning the visited leaf ordinal and payload.
+cs-eval-at :
+   {T : cs-tree N L} {Phase : nat} ph-injection (F : ph-map N N) -> cs-eval-job T F Phase
+   -> {J : bc-index L} {Out : ph-map N N} cs-eval T F J Out -> type.
+%mode cs-eval-at +Tree +Phase +Layout +Job -Leaf -Output -Eval.
+
+-leaf : cs-eval-at (cs-tree/leaf Out) (nat/s nat/z) Injection cs-eval-job/start
+        bc-index/z Out cs-eval/leaf.
+
+-fork : cs-eval-at (cs-tree/fork X Y Left Right Add) (nat/s nat/z) Injection cs-eval-job/start
+        J Out Eval
+        <- cs-direction-build Injection X Y Choice
+        <- cs-eval-at (cs-tree/fork X Y Left Right Add) nat/z Injection (cs-eval-job/choose Choice) J Out Eval.
+
+-left : cs-eval-at (cs-tree/fork X Y Left Right Add) nat/z Injection
+        (cs-eval-job/choose (cs-direction/left A B Less)) J Out (cs-eval/left A B Less Eval Join)
+        <- cs-eval-at Left (nat/s nat/z) Injection cs-eval-job/start I Out Eval
+        <- bc-join-build Add (bc-side/left I) J Join.
+
+-equal : cs-eval-at (cs-tree/fork X Y Left Right Add) nat/z Injection
+         (cs-eval-job/choose (cs-direction/right-equal A B)) J Out (cs-eval/right-equal A B Eval Join)
+         <- cs-eval-at Right (nat/s nat/z) Injection cs-eval-job/start I Out Eval
+         <- bc-join-build Add (bc-side/right I) J Join.
+
+-greater : cs-eval-at (cs-tree/fork X Y Left Right Add) nat/z Injection
+           (cs-eval-job/choose (cs-direction/right-greater A B Greater)) J Out
+           (cs-eval/right-greater A B Greater Eval Join)
+           <- cs-eval-at Right (nat/s nat/z) Injection cs-eval-job/start I Out Eval
+           <- bc-join-build Add (bc-side/right I) J Join.
+
+%worlds () (cs-eval-at _ _ _ _ _ _ _).
+%total {T Phase} (cs-eval-at T Phase _ _ _ _ _).
+
+%% Evaluating any comparison tree on a bijective layout reaches a leaf.
+cs-eval-build :
+   {T : cs-tree N L} ph-injection (F : ph-map N N)
+   -> {J : bc-index L} {Out : ph-map N N} cs-eval T F J Out -> type.
+%mode cs-eval-build +Tree +Layout -Leaf -Output -Eval.
+
+-at : cs-eval-build T Injection J Out Eval
+      <- cs-eval-at T (nat/s nat/z) Injection cs-eval-job/start J Out Eval.
+
+%worlds () (cs-eval-build _ _ _ _ _).
+%total {} (cs-eval-build _ _ _ _ _).
+
+cs-output-at : cs-tree N L -> bc-index L -> ph-map N N -> type.
+cs-output-at/leaf : cs-output-at (cs-tree/leaf Out) bc-index/z Out.
+cs-output-at/left :
+   cs-output-at Left I Out -> bc-join Add (bc-side/left I) J
+   -> cs-output-at (cs-tree/fork X Y Left Right Add) J Out.
+cs-output-at/right :
+   cs-output-at Right I Out -> bc-join Add (bc-side/right I) J
+   -> cs-output-at (cs-tree/fork X Y Left Right Add) J Out.
+
+%% An evaluation's leaf ordinal identifies its returned position vector.
+cs-eval-output : cs-eval Tree F J Out -> cs-output-at Tree J Out -> type.
+%mode cs-eval-output +Eval -Output.
+
+-leaf : cs-eval-output cs-eval/leaf cs-output-at/leaf.
+
+-left : cs-eval-output (cs-eval/left _ _ _ Eval Join) (cs-output-at/left Output Join)
+        <- cs-eval-output Eval Output.
+
+-right-equal : cs-eval-output (cs-eval/right-equal _ _ Eval Join) (cs-output-at/right Output Join)
+               <- cs-eval-output Eval Output.
+
+-right-greater : cs-eval-output (cs-eval/right-greater _ _ _ Eval Join) (cs-output-at/right Output Join)
+                 <- cs-eval-output Eval Output.
+
+%worlds () (cs-eval-output _ _).
+%total D (cs-eval-output D _).
+
+%% Equal left tags identify equal ordinals in the left subtree.
+cs-output-left-eq :
+   bc-side-eq (bc-side/left I : bc-side A B) (bc-side/left J) -> bc-index-eq I J -> type.
+%mode cs-output-left-eq +Eq -IndexEq.
+
+-at : cs-output-left-eq bc-side-eq/refl bc-index-eq/refl.
+
+%worlds () (cs-output-left-eq _ _).
+%total {} (cs-output-left-eq _ _).
+
+%% Equal right tags identify equal ordinals in the right subtree.
+cs-output-right-eq :
+   bc-side-eq (bc-side/right I : bc-side A B) (bc-side/right J) -> bc-index-eq I J -> type.
+%mode cs-output-right-eq +Eq -IndexEq.
+
+-at : cs-output-right-eq bc-side-eq/refl bc-index-eq/refl.
+
+%worlds () (cs-output-right-eq _ _).
+%total {} (cs-output-right-eq _ _).
+
+%% Equal tags can be reversed.
+cs-output-side-sym : bc-side-eq S T -> bc-side-eq T S -> type.
+%mode cs-output-side-sym +Eq -Sym.
+
+-at : cs-output-side-sym bc-side-eq/refl bc-side-eq/refl.
+
+%worlds () (cs-output-side-sym _ _).
+%total {} (cs-output-side-sym _ _).
+
+%% The left and right subtrees have disjoint leaf ordinal intervals.
+cs-output-cross-impossible :
+   bc-side-eq (bc-side/left I : bc-side A B) (bc-side/right J)
+   -> {F : ph-map N N} {G : ph-map N N} cs-map-eq F G -> type.
+%mode cs-output-cross-impossible +Impossible +First +Second -Eq.
+%worlds () (cs-output-cross-impossible _ _ _ _).
+%total {} (cs-output-cross-impossible _ _ _ _).
+
+%% A leaf lookup transports across equality of its leaf ordinal.
+cs-output-align :
+   bc-index-eq I J -> cs-output-at T J Out -> cs-output-at T I Out -> type.
+%mode cs-output-align +Eq +Lookup -Aligned.
+
+-at : cs-output-align bc-index-eq/refl Lookup Lookup.
+
+%worlds () (cs-output-align _ _ _).
+%total {} (cs-output-align _ _ _).
+
+%% A common leaf ordinal in a fixed tree determines its payload uniquely.
+cs-output-unique : cs-output-at T J F -> cs-output-at T J G -> cs-map-eq F G -> type.
+%mode cs-output-unique +First +Second -Eq.
+
+-leaf : cs-output-unique cs-output-at/leaf cs-output-at/leaf cs-map-eq/refl.
+
+-left : cs-output-unique (cs-output-at/left A Join) (cs-output-at/left B Join') Eq
+        <- bc-join-injective Join Join' Tags
+        <- cs-output-left-eq Tags Index
+        <- cs-output-align Index B Aligned
+        <- cs-output-unique A Aligned Eq.
+
+-right : cs-output-unique (cs-output-at/right A Join) (cs-output-at/right B Join') Eq
+         <- bc-join-injective Join Join' Tags
+         <- cs-output-right-eq Tags Index
+         <- cs-output-align Index B Aligned
+         <- cs-output-unique A Aligned Eq.
+
+-left-right : cs-output-unique (cs-output-at/left (A : cs-output-at Left I F) Join)
+              (cs-output-at/right (B : cs-output-at Right J G) Join') Eq
+              <- bc-join-injective Join Join' Tags
+              <- cs-output-cross-impossible Tags F G Eq.
+
+-right-left : cs-output-unique (cs-output-at/right (A : cs-output-at Right I F) Join)
+              (cs-output-at/left (B : cs-output-at Left J G) Join') Eq
+              <- bc-join-injective Join Join' Tags
+              <- cs-output-side-sym Tags Reverse
+              <- cs-output-cross-impossible Reverse F G Eq.
+
+%worlds () (cs-output-unique _ _ _).
+%total D (cs-output-unique D _ _).
