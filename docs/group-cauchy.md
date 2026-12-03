@@ -57,3 +57,22 @@ prime-order certificate. An example checks the extraction of
 the element two of order two in the cyclic group of order four.
 [Identity fixed point](../templates/group-cauchy-identity.gelf) ·
 [Prime-order extraction](../templates/group-cauchy-extract.gelf)
+
+## Constructive Cauchy theorem
+
+`group-cauchy` takes primality and divisibility of the group order and
+returns an enumerated group member of exact prime order. For prime
+`p`, the rotation action has a universe of `|G|^(p−1)` product-one
+tuples, so its universe size is divisible by `p`. The prime-period
+orbit proof partitions the universe into singleton fixed points and
+orbits of length `p`. It counts both kinds, then finds a fixed point
+distinct from the all-identity tuple. The resulting constant letter is
+nonidentity, its `p`-th power is the identity, and the prime-order
+certificate rules out every smaller positive exponent.
+
+The end-to-end order-four example takes only primality of two and a
+divisibility witness for four, then returns the element two of exact
+order two.
+[Prime-period orbit counting](../math/cyclic-orbit-fixed.elf) ·
+[Cauchy theorem](../templates/group-cauchy-theorem.gelf) ·
+[End-to-end example](../instances/group-cauchy-theorem.elf.in)
