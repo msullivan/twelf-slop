@@ -88,3 +88,10 @@ templates.
 the number of occurrences of each natural key. The proof transfers
 occurrence counts across adjacent swaps and their compositions, so
 permuted lists have equal compact bag representations.
+
+[The permutation converse](../math/list-bag-permutation-converse.elf)
+constructs an adjacent-swap permutation whenever two natural lists
+have equal canonical bags. It moves one matching occurrence to the
+front and cancels that insertion before recursing on the remaining
+lists. The example reconstructs a permutation of two lists with a
+repeated key.
