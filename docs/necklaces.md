@@ -77,6 +77,12 @@ fixed image. `math/necklace-fixed-matrix.elf` combines these into the
 full rectangular matrix for all canonical offsets and point codes,
 with checked row weights and their sum.
 
+`math/necklace-fibers.elf` proves the two directions of the map
+between stabilizer offsets of a point and offsets taking that point
+to a reachable target. Add a chosen reaching offset to translate
+into the fiber, and subtract it to recover a stabilizer offset.
+The inverse calculation preserves the original offset exactly.
+
 ## Three-position cycle index
 
 `instances/necklace-polya.elf.in` instantiates the finite-action
