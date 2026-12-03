@@ -31,6 +31,18 @@ when rotation by the gcd of the offset and the length fixes it. The
 forward proof follows Euclid's algorithm on fixing offsets. For the
 reverse direction, the offset is a multiple of the gcd.
 
+`math/necklace-periodic.elf` and `math/necklace-periodic-prefix.elf`
+identify the colorings fixed by a block-length rotation with the
+colorings obtained by repeating a block of that length. The block
+length must be a positive divisor of the full length. The first block
+of the repeated coloring recovers the input block.
+
+`math/necklace-fixed-count.elf` gives an exact fixed-coloring count for
+every positive length `n` and every natural offset `k`. Its ranking
+and unranking relations give a checked bijection between colorings
+fixed at offset `k` and indices below `2^gcd(n,k)`. The proofs
+include both existence and uniqueness on each side of the bijection.
+
 ## Three-position cycle index
 
 `instances/necklace-polya.elf.in` instantiates the finite-action
