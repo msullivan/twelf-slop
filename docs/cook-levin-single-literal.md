@@ -88,3 +88,20 @@ logical bit plus two zero terminator cells. The frame-size theorem
 checks this exact count without adding exterior padding. The same
 time polynomial also bounds execution when evaluated at that
 physical input length.
+
+`cl-b2-literal-reducer-build` fixes one actual deterministic
+two-symbol single-tape table and its polynomial.
+`cl-b2-literal-reducer-word` proves execution from the canonical
+binary frame and obtains the same packed SAT instance at the
+block-aligned binary halt. `cl-b2-literal-result-output` exposes
+the physical start and halt configurations, the actual binary
+run and tick count, and its bound at the measured physical input
+length. Each ternary move takes four physical binary ticks.
+An explicit ternary halt takes three binary ticks and an absent
+row takes one, keeping the scaled polynomial valid.
+
+The forward and backward language theorems relate SAT of the
+decoded physical output to acceptance by the original verifier.
+`cook-levin-binary-bounded-reducer.elf` also supplies the binary
+result for the model with certificates of any length up to the
+original bound.
