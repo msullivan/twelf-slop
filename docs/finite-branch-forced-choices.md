@@ -79,3 +79,11 @@ translated action, preserving the source final tape up to
 exterior blank padding.
 [Canonical finish](../computability/finite-branch-tm-masked-finish.elf)
 [Whole-path forward replay](../computability/finite-branch-tm-masked-forward.elf)
+
+Conversely, every exact literal accepting replay of the fixed
+masked controller reconstructs a full original accepting occurrence
+path. Reflection factors each dispatcher/menu visit, rejects
+positive stopping rows, and recursively reconstructs a moving
+action's source successor using a strictly shorter literal-word
+budget.
+[Whole-path reflection](../computability/finite-branch-tm-masked-back.elf)
