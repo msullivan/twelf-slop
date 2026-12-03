@@ -278,3 +278,18 @@ The order of the CRT lift is the LCM of one and the original order,
 and the totient of `2m` is the totient of `m`. This supplies a
 bounded primitive root for every doubled odd prime power. The
 checked example constructs five modulo six.
+
+## Which unit groups are cyclic
+
+`math/cyclic-unit-totient-gap.elf` compares the arithmetic
+Carmichael value with Euler's totient. A gap in either factor of a
+coprime product persists in the product. When both factor totients
+are even, half their product is already a common multiple of the
+two factor exponents, giving a strict gap. Powers of two starting
+at eight also have a strict gap. A modulus with a strict gap has no
+unit of totient order.
+
+`math/cyclic-unit-odd-class.elf` groups the first prime of an odd
+modulus into a full prime power. The odd cofactor is either one or
+has even totient, giving the strict-gap obstruction when there is
+a second prime group.
