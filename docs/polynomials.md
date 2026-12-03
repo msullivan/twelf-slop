@@ -174,3 +174,21 @@ Both F2 and rational generated signatures instantiate the construction and
 uniqueness theorem. The F2 example interpolates the values 1 and 0 at nodes
 0 and 1, respectively, to `x + 1`. The rational example interpolates a
 single sample by a constant.
+
+## Finite identity and equality tests
+
+`templates/polynomial-identity-test.gelf` checks a width-`w` dense polynomial
+on an explicit vector of at least `w` pairwise apart field points. The width
+is a coefficient-slot bound, so this is a polynomial of degree at most
+`w − 1` when nonzero. The scan stops at the first nonzero evaluation and
+returns the node's position and evaluation certificate. If the full scan
+finds zeros, the root bound proves that every coefficient is zero in the
+field's equality relation. A separate theorem turns this certificate into
+a symbolic zero equation and therefore zero evaluation at every field point.
+
+The equality test forms the dense difference of two polynomials of the same
+width. It returns coefficientwise equality or a listed node with explicit,
+apart evaluations of the original inputs. Both tests are instantiated over
+F2 and the rationals. The examples check a nonzero value reached after a
+zero at an earlier node, separation of two polynomials, and equality of the
+rational constants 1/1 and 2/2.
