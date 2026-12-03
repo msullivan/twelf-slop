@@ -39,3 +39,16 @@ exactly the pairs with equal row and column indices.
 literal equality with the original rectangular matrix when each is
 multiplied by the identity of the matching dimension. Load the
 identity signature after `math/boolean-matrix-assoc.elf`.
+
+## Successor closure of a row
+
+`math/boolean-matrix-closure.elf` grows a finite vertex set by
+union with its relational image under the matrix.
+`math/boolean-matrix-closure-bound.elf` uses the finite iteration
+cardinality and fuel invariants to find a fixed set within at most
+the number of vertices, counting strict additions.
+`math/boolean-matrix-closure-path.elf` extracts paths of length
+at most the number of strict additions for all selected entries.
+Every finite path from the starting set ends in the fixed set.
+Load these signatures in the order listed after the Boolean
+matrix signatures above.
