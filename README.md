@@ -163,7 +163,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Finite combinatorics | Pigeonhole collisions, right inverses, and injectivity–surjectivity equivalence at equal sizes | Count permutations by a checked rank bijection |
 | Generic lists | Append, element-wise map, length, indexing, split, reverse, membership, permutation, folds, filtering, zip, unzip, and stable sorting | Check subsequence and element-wise map laws |
 | Indexed vectors | Append, indexed lookup and update, split round trips, reverse involution, and lookup laws for concatenation and reverse | Verify indexed map and zip |
-| Finite sets and bags | Pointwise operations, canonical normalization, and extensional equality decisions with distinguishing keys | Verify set cardinality and inclusion–exclusion |
+| Finite sets and bags | Pointwise operations, canonical normalization, extensional decisions, cardinality, and inclusion–exclusion | Verify set difference and disjointness laws |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
 | Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, and an exponential DFA state lower bound | Construct a DFA from a finite right-congruence presentation |
 | Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, Burnside’s lemma for finite actions, and exact binary necklace counts | Extend cyclic coloring counts to arbitrary finite alphabets |

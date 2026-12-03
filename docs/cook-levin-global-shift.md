@@ -14,3 +14,5 @@ After `cook-levin-emit-frame-copy.elf` and `cook-levin-transition-cnf.elf`, load
 2. [Ordered clause and formula shifts](../computability/cook-levin-global-shift-cnf.elf)
 3. [Exact action, tape, control, and full transition shifts](../computability/cook-levin-global-shift-transition.elf)
 4. [A checked nonzero-offset transition](../computability/cook-levin-global-shift-examples.elf)
+
+After [native action geometry](../computability/cook-levin-emit-action-geometry.elf), load [`cook-levin-global-shift-geometry.elf`](../computability/cook-levin-global-shift-geometry.elf). The theorem `cl-shifted-action-geometry` turns the numbered transition into the runtime geometry expected by a native action packet. It gives both tape upper endpoints as the respective tape bases plus the full tape width. The example checks an old-row base of five and a final upper endpoint of nine.
