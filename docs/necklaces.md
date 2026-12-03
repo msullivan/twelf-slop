@@ -43,6 +43,13 @@ and unranking relations give a checked bijection between colorings
 fixed at offset `k` and indices below `2^gcd(n,k)`. The proofs
 include both existence and uniqueness on each side of the bijection.
 
+`math/necklace-fixed-rows.elf` computes the list of exact fixed-coloring
+counts at every canonical offset and sums it in the finite-incidence
+library's format. The sum is Burnside's numerator for cyclic binary
+necklaces. The checked three-position instance connects these generic
+row weights to the finite-action Burnside theorem and obtains the
+orbit count.
+
 ## Three-position cycle index
 
 `instances/necklace-polya.elf.in` instantiates the finite-action
