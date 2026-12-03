@@ -84,3 +84,29 @@ Load the evaluator and its soundness theorem after
 `math/binomial-pointed.elf`. Load `math/prime-frobenius.elf` after
 those files and `math/prime-binomial.elf`, then load
 `math/fermat-little.elf`.
+
+## Signed integer congruence and operations
+
+[Signed congruence](../math/prime-residue-int-congruent.elf) connects
+canonical reduction to the original natural congruence relation.
+For any signed difference representation `A-B` of an integer,
+its residue `R` satisfies `R+B ≡ A (mod P)`. Two signed integers
+represented by `A-B` and `C-D) are congruent exactly when
+`A+D ≡ C+B (mod P)`, and the checked soundness and completeness
+theorems characterize this relation by equality of their canonical
+residues. The completeness proof works for any choices of the two
+difference representations.
+
+[The signed arithmetic bridge](../math/prime-residue-int-hom.elf)
+proves that reducing the `int` sum, product, or negation of inputs
+agrees with the corresponding canonical operations at any positive
+modulus. At a prime modulus it also preserves the unit. The
+multiplication proof expands each integer product into the difference
+of two natural cross-product sums and applies the signed balance
+law. A query checks that negative two times three reduces to four
+modulo five, as does three times three.
+
+Load signed congruence after signed normalization. Load the arithmetic
+bridge after signed congruence, `math/vandermonde-sum.elf`,
+`math/binomial-pointed.elf`, `math/prime-frobenius.elf`, and
+`math/rat-laws-int.elf`.
