@@ -445,3 +445,9 @@ evaluates exactly when the original program evaluates at every
 input from zero through N. Its checked trace gives the exact
 source evaluation at any chosen input below the prefix bound.
 [Verified unary prefixes](../computability/pr-domain-prefix.elf)
+
+A fixed primitive-recursive matrix tests a packed candidate for
+a unary code and bound. An actual evaluation above the bound
+supplies an accepted candidate, and an accepted candidate gives
+a concrete input strictly above the bound and its source
+evaluation. [Unbounded-domain witness matrix](../computability/pr-domain-unbounded-membership.elf)
