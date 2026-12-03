@@ -37,6 +37,27 @@ kernel. A generating list lifted from a Frattini basis gives a length-(r)
 vector when the quotient has rank (r). See
 `math/runtime-group-maximal-functional-vectors.elf`.
 
-The exact number of maximal subgroups remains open. Its remaining direction
-is to realize every normalized vector on a Frattini basis as a maximal
-subgroup kernel.
+Multiplication in the Frattini quotient adds bounded coordinates modulo
+(p). The coordinate proof rearranges the two prefix products modulo the
+Frattini subgroup and uses the exponent-(p) law to reduce each digit sum.
+It also applies to arbitrary ambient elements equivalent to their coordinate
+representatives. See `math/runtime-group-frattini-coordinate-add.elf`.
+
+The dot product with a given dual vector respects the Frattini coset,
+preserves addition modulo (p), and takes its prescribed values on basis
+generators. Every normalized nonzero dual vector has a basis actor of value
+one, whose powers produce all residues. Filtering the ambient enumeration for
+zero gives a distinct subgroup enumeration. Adjoining the value-one actor to
+this kernel generates the whole group, so the kernel has index (p) and is
+maximal. See `math/runtime-group-frattini-dot.elf` and
+`math/runtime-group-frattini-dual-{basis,fibers,kernel,realization}.elf`.
+
+The rank realization returns a maximal subgroup whose canonical normalized
+evaluation has the original projective rank. Every proper maximal subgroup
+admits such a rank. Two ranks agree exactly when their subgroups have the same
+members, irrespective of enumeration order. The basis and count builder
+therefore gives the exact number of maximal subgroups as ((p^r-1)/(p-1)),
+including zero when (r=0). See
+`math/runtime-group-frattini-dual-roundtrip.elf`,
+`math/runtime-group-frattini-dual-uniqueness.elf`, and
+`math/runtime-group-maximal-count.elf`.
