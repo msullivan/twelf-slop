@@ -14,3 +14,13 @@ consecutive states in preorder. State zero loops on a failed pop.
 State one stops at a missing source address. The compiler materializes a
 complete ternary decision tree for every row. Each leaf is an ordinary
 `mt-action/stop` or `mt-action/go` with a vector of three edits.
+
+Load `register-mt-lookup.elf` and `register-mt-tapes.elf` next.
+The closed-world total `rg-compiled-lookup +Compiler +Source +State
+-Block` connects a source lookup and its mapped numeric state to
+the corresponding ordinary table rows. The closed-world total
+`rg-encode +Store -Encoding` constructs an `rg-encoded` proof for
+an `mt-tapes rg-three` vector. The encoding relates each stack to a
+marker-and-payload tape with a blank-padded right side. The
+closed-world total `rg-cell-forward` and `rg-cell-reflect` verify
+the three component edits under that encoding using `mt-move`.
