@@ -152,3 +152,10 @@ trace signatures and `logic/sat.elf`.
 1. [Linear rows and local instructions](../computability/cook-levin-linear.elf)
 2. [Fixed-width tape bit encodings](../computability/cook-levin-row-bits.elf)
 3. [Correspondence of local and Boolean tape ticks](../computability/cook-levin-bit-motion.elf)
+
+[The guarded block compiler](../logic/sat-tableau-guard.elf) prepends
+a clause of escape conditions to every clause of an instruction body.
+It preserves and reflects guarded satisfaction. When the escape
+clause evaluates to false, every clause of the instruction body is
+forced. Load it after `logic/sat-resolution.elf`. It provides one of
+the building blocks for expressing the Boolean tick as a CNF.
