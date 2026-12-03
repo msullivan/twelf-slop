@@ -310,3 +310,10 @@ successful containment check of the emitted graph against that
 realizer. Every actual output supplies all those witnesses.
 Every valid graph whose generated code is recognized and whose
 realizer contains it is emitted at its own code.
+
+[Accepted finite support in the canonical family](../computability/pr-rice-shapiro-canonical-family.elf)
+relates an accepted freeze program to the generated realizer of
+its exact finite graph. The graph equality transfers evaluations
+both ways. Recognition preserved across this equality yields an
+actual canonical family emission, and its finite graph remains
+contained in the original source.
