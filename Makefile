@@ -4,7 +4,7 @@ TWELF_SERVER ?= $(shell command -v twelf-server 2>/dev/null || printf "%s/.local
 GELF_SIGNATURES := build/lists.elf build/list-structural.elf build/list-combination.elf build/collections.elf build/algebra.elf \
     build/rational-field.elf build/polynomials.elf build/polynomials-rational.elf build/sorting.elf build/merge-sort.elf \
     build/finite-lagrange.elf build/necklace-polya.elf
-GELF_SIGNATURES += build/association-map.elf build/list-order.elf build/automata-monoid.elf build/list-update.elf build/list-flatten.elf build/list-scan.elf build/list-dedup.elf build/vector-list.elf build/list-partition.elf build/list-laws.elf build/vector-combination.elf build/galois.elf build/natural-lists.elf build/tree-structural.elf build/finite-iteration.elf build/tree-folds.elf build/tree-balanced.elf build/automata-nerode.elf
+GELF_SIGNATURES += build/association-map-operations.elf build/association-map.elf build/list-order.elf build/automata-monoid.elf build/list-update.elf build/list-flatten.elf build/list-scan.elf build/list-dedup.elf build/vector-list.elf build/list-partition.elf build/list-laws.elf build/vector-combination.elf build/galois.elf build/natural-lists.elf build/tree-structural.elf build/finite-iteration.elf build/tree-folds.elf build/tree-balanced.elf build/automata-nerode.elf
 
 .PHONY: all check test-gelf smlnj
 all: build/gelf
@@ -53,6 +53,8 @@ build/list-update.elf: templates/list-update.gelf templates/vec-list-update.gelf
 build/list-order.elf: templates/list-lex.gelf templates/list-shortlex.gelf
 
 build/association-map.elf: templates/association-map.gelf
+
+build/association-map-operations.elf: templates/association-union.gelf templates/association-restrict.gelf
 
 build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf templates/tree-traversal.gelf templates/tree-traversal-laws.gelf
 
