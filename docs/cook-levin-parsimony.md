@@ -195,3 +195,14 @@ of \(N\) declared variables and \(C\) three-literal clauses produces
 that the three variables in a clause are distinct. Every added guard
 satisfies this condition. If the signed input satisfies it, then the
 whole monotone output satisfies it.
+
+The signed exact-one compiler itself always uses distinct variables in
+each emitted clause, as checked in
+`logic/sat-exact-one-monotone-upstream.elf`. The composition in
+`logic/sat-exact-one-monotone-from-cnf.elf` therefore takes arbitrary
+ordinary CNF to monotone exact-one clauses on three distinct positive
+variables. Its model correspondence applies directly to the original
+ordinary formula, including uniqueness at both ends.
+`logic/sat-exact-one-monotone-packed.elf` serializes the signed-to-
+monotone stage and checks the arity header and exact structural size
+of its decoded output.
