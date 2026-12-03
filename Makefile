@@ -19,8 +19,12 @@ build/lists.elf: instances/lists.elf.in templates/list.gelf templates/list-map.g
 	build/gelf $< > $@.tmp
 	mv $@.tmp $@
 
+build/collections.elf: instances/collections.elf.in templates/vec.gelf templates/tree.gelf build/gelf
+	build/gelf $< > $@.tmp
+	mv $@.tmp $@
+
 test-gelf: build/gelf
 	sh scripts/test-gelf.sh "$(CURDIR)/build/gelf"
 
-check: test-gelf build/lists.elf
+check: test-gelf build/lists.elf build/collections.elf
 	sh scripts/check-twelf.sh "$(TWELF_SERVER)" sources.cfg

@@ -26,3 +26,4 @@ loads [the full configuration](sources.cfg) in a fresh Twelf server.
 - [Arithmetic and number representations](docs/arithmetic.md)
 - [Programming languages and safety](docs/languages.md)
 - [Computability models](docs/computability.md)
+- [Vectors, finite sets, bags, and trees](docs/collections.md)
