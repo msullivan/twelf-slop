@@ -120,3 +120,20 @@ three-literal clauses and checks how truth behaves under appending
 formulas and shifting indices across an assignment prefix.
 `logic/sat-exact-one-compose.elf` checks the forward and backward
 assembly of consecutive constraint stages.
+
+`logic/sat-exact-one-disjunction.elf` compiles any nonempty
+disjunction into a network of these OR gadgets. In
+`logic/sat-exact-one-clause.elf` a pin forces its result true.
+An empty clause compiles to two incompatible constraints on three fresh
+variables. The clause theorems check restriction, extension, and
+agreement on the whole auxiliary assignment.
+
+`logic/sat-exact-one-cnf.elf` lifts those results to entire formulas.
+Every source model extends, every target model restricts at the
+original-variable boundary, and two extensions of the same source
+model necessarily agree at every variable. Together with the
+functionality of suffix restriction, these theorems give a bijection
+of satisfying assignments for ordinary CNF, including 3-CNF, and
+its compiled signed exact-one formula.
+`logic/sat-exact-one-syntax.elf` checks that every emitted clause
+contains exactly three literals.
