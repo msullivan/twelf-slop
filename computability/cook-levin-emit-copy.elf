@@ -1,0 +1,155 @@
+%% Uniform packed packets for tableau writes and copies at runtime indices
+%% Twelf development contributors
+
+ce-destination-literal : tm-symbol -> rl-code ce-four =
+  [Sign] rl-code/seq ce-emit-zero
+          (rl-code/seq ce-copy-index (ce-emit-sign Sign)).
+
+ce-source-literal : tm-symbol -> rl-code ce-four =
+  [Sign] rl-code/seq ce-emit-zero
+          (rl-code/seq ce-copy-offset (ce-emit-sign Sign)).
+
+
+%% Emit one literal whose global index is the destination counter in bank one.
+ce-destination-lit-run : ce-lit-number L Sign J -> rl-reg J JB Dest -> {Source : tm-stack}
+                          sv-native-word Tail Raw -> {Bits : tab-bits}
+                          tab-code-lit L Tail Bits (nat/s (nat/s J))
+                          -> {Stack : tm-stack} sv-native-word Bits Stack
+                          -> rl-run (ce-destination-literal Sign) (ce-store Raw Dest Source tm-stack/nil)
+                               (ce-store Stack Dest Source tm-stack/nil) -> type.
+%mode ce-destination-lit-run +Literal +Destination +Source +Tail -Bits -Code -Stack -Native -Run.
+
+- : ce-destination-lit-run (N : ce-lit-number L Sign J) Reg Source (Tail : sv-native-word W Raw)
+     Bits Code (tm-stack/cons Sign Body) Native
+     (rl-run/seq (rl-run/seq
+       (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push) Copy)
+       (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push))
+     <- ce-ones-build J (tm-stack/cons tm-symbol/zero Raw) Body Unary
+     <- ce-copy-index-run Source Reg Unary Copy
+     <- ce-lit-packing N Tail Unary Bits Code Native.
+
+%worlds () (ce-destination-lit-run _ _ _ _ _ _ _ _ _).
+%total {} (ce-destination-lit-run _ _ _ _ _ _ _ _ _).
+
+
+%% Emit one literal whose global index is the source counter in bank two.
+ce-source-lit-run : ce-lit-number L Sign I -> {Dest : tm-stack} rl-reg I IB Source
+                     -> sv-native-word Tail Raw -> {Bits : tab-bits}
+                     tab-code-lit L Tail Bits (nat/s (nat/s I))
+                     -> {Stack : tm-stack} sv-native-word Bits Stack
+                     -> rl-run (ce-source-literal Sign) (ce-store Raw Dest Source tm-stack/nil)
+                          (ce-store Stack Dest Source tm-stack/nil) -> type.
+%mode ce-source-lit-run +Literal +Destination +Source +Tail -Bits -Code -Stack -Native -Run.
+
+- : ce-source-lit-run (N : ce-lit-number L Sign I) Dest Reg (Tail : sv-native-word W Raw)
+     Bits Code (tm-stack/cons Sign Body) Native
+     (rl-run/seq (rl-run/seq
+       (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push) Copy)
+       (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push))
+     <- ce-ones-build I (tm-stack/cons tm-symbol/zero Raw) Body Unary
+     <- ce-copy-offset-run Dest Reg Unary Copy
+     <- ce-lit-packing N Tail Unary Bits Code Native.
+
+%worlds () (ce-source-lit-run _ _ _ _ _ _ _ _ _).
+%total {} (ce-source-lit-run _ _ _ _ _ _ _ _ _).
+
+
+ce-unit-packet : tm-symbol -> rl-code ce-four =
+   [Sign] rl-code/seq ce-emit-zero
+           (rl-code/seq (ce-destination-literal Sign) (rl-code/seq ce-emit-one ce-emit-one)).
+
+
+%% A fixed code fragment writes a unit clause at the runtime destination index.
+ce-unit-packet-run : ce-lit-number L Sign J -> rl-reg J JB Dest -> {Source : tm-stack}
+                          sv-native-word Tail Raw -> {Bits : tab-bits} {K : nat}
+                      ce-block-code (sat-cnf/cons (sat-clause/cons L sat-clause/nil) sat-cnf/nil)
+                         Tail Bits K
+                      -> {Stack : tm-stack} sv-native-word Bits Stack
+                      -> rl-run (ce-unit-packet Sign) (ce-store Raw Dest Source tm-stack/nil)
+                           (ce-store Stack Dest Source tm-stack/nil) -> type.
+%mode ce-unit-packet-run +Literal +Destination +Source +Tail -Bits -Cost -Block -Stack -Native -Run.
+
+- : ce-unit-packet-run (N : ce-lit-number L Sign J) Dest Source (Tail : sv-native-word W Raw)
+     (tab-bits/one (tab-bits/one Bits)) (nat/s (nat/s Sum))
+     (ce-block-code/cons ce-block-code/nil (tab-code-clause/cons Add Code tab-code-clause/nil) Last)
+     (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one Rest))
+     (sv-native-word/one (sv-native-word/one Native))
+     (rl-run/seq (rl-run/seq (rl-run/seq
+       (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push)
+       (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push)) Lit)
+       (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push))
+     <- ce-destination-lit-run N Dest Source (sv-native-word/zero Tail) Bits Code Rest Native Lit
+     <- nat-add-witness (nat/s (nat/s J)) (nat/s nat/z) Sum Add
+     <- nat-add-right-zero (nat/s Sum) Last.
+
+%worlds () (ce-unit-packet-run _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-unit-packet-run _ _ _ _ _ _ _ _ _ _).
+
+
+ce-copy-clause : tm-symbol -> tm-symbol -> rl-code ce-four =
+   [Source] [Dest] rl-code/seq ce-emit-zero
+     (rl-code/seq (ce-destination-literal Dest)
+       (rl-code/seq ce-emit-one (rl-code/seq (ce-source-literal Source)
+         (rl-code/seq ce-emit-one ce-emit-one)))).
+
+
+%% Emit a two-literal clause with a source literal followed by a destination literal.
+ce-copy-clause-run : ce-lit-number X SourceSign I -> ce-lit-number Y DestSign J
+                      -> rl-reg J JB Dest -> rl-reg I IB Source
+                      -> sv-native-word Tail Raw -> {Bits : tab-bits} {K : nat}
+                      ce-block-code (sat-cnf/cons (sat-clause/cons X (sat-clause/cons Y sat-clause/nil))
+                        sat-cnf/nil) Tail Bits K
+                      -> {Stack : tm-stack} sv-native-word Bits Stack
+                      -> rl-run (ce-copy-clause SourceSign DestSign) (ce-store Raw Dest Source tm-stack/nil)
+                           (ce-store Stack Dest Source tm-stack/nil) -> type.
+%mode ce-copy-clause-run +SourceLiteral +DestLiteral +Dest +Source +Tail
+                         -Bits -Cost -Block -Stack -Native -Run.
+
+- : ce-copy-clause-run (X : ce-lit-number L SourceSign I) (Y : ce-lit-number H DestSign J)
+     (Dest : rl-reg J JB DestBank) (Source : rl-reg I IB SourceBank) (Tail : sv-native-word W Raw)
+     (tab-bits/one (tab-bits/one Bits)) (nat/s (nat/s KS))
+     (ce-block-code/cons ce-block-code/nil
+       (tab-code-clause/cons AS SrcCode (tab-code-clause/cons AD DstCode tab-code-clause/nil)) Add)
+     (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one BitsRaw))
+     (sv-native-word/one (sv-native-word/one Result))
+     (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq
+       (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push)
+       (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push)) Src)
+       (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push)) Dst)
+       (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push))
+     <- ce-destination-lit-run Y Dest SourceBank (sv-native-word/zero Tail) _ DstCode _ AfterDst Dst
+     <- ce-source-lit-run X DestBank Source (sv-native-word/one AfterDst) Bits SrcCode BitsRaw Result Src
+     <- nat-add-witness (nat/s (nat/s J)) (nat/s nat/z) KD AD
+     <- nat-add-witness (nat/s (nat/s I)) (nat/s KD) KS AS
+     <- nat-add-right-zero (nat/s KS) Add.
+
+%worlds () (ce-copy-clause-run _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-copy-clause-run _ _ _ _ _ _ _ _ _ _ _).
+
+
+ce-copy-packet = rl-code/seq (ce-copy-clause tm-symbol/zero tm-symbol/one)
+                              (ce-copy-clause tm-symbol/one tm-symbol/zero).
+
+
+%% A fixed code fragment writes the two packed copy constraints for any
+%% two bounded indices supplied as runtime unary counters.
+ce-copy-packet-run : tab-copy-cnf I J F -> ce-var-number I U -> ce-var-number J V
+                      -> rl-reg V JB Dest -> rl-reg U IB Source
+                      -> sv-native-word Tail Raw -> {Bits : tab-bits} {K : nat} ce-block-code F Tail Bits K
+                      -> {Stack : tm-stack} sv-native-word Bits Stack
+                      -> rl-run ce-copy-packet (ce-store Raw Dest Source tm-stack/nil)
+                           (ce-store Stack Dest Source tm-stack/nil) -> type.
+%mode ce-copy-packet-run +Formula +SourceIndex +DestIndex +Dest +Source +Tail
+                         -Bits -Cost -Block -Stack -Native -Run.
+
+- : ce-copy-packet-run tab-copy-cnf/intro I J Dest Source Tail Bits K Block Stack Native
+     (rl-run/seq First Second)
+     <- ce-copy-clause-run (ce-lit-number/positive I) (ce-lit-number/negative J) Dest Source Tail
+          _ CostB B _ Mid Second
+     <- ce-copy-clause-run (ce-lit-number/negative I) (ce-lit-number/positive J) Dest Source Mid
+          Bits CostA A Stack Native First
+     <- nat-add-witness CostA CostB K Sum
+     <- ce-block-append (sat-append/cons sat-append/nil) A B Sum Block.
+
+%worlds () (ce-copy-packet-run _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-copy-packet-run _ _ _ _ _ _ _ _ _ _ _ _).
