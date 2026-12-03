@@ -1,0 +1,108 @@
+%% Compile complete real-time tables into finite native pushdown rows
+%% Twelf development contributors
+
+
+rb-controls :
+   rt-bits P -> de-indices P -> rt-controls C K N P -> pa-row (nat/s N) (nat/s P) -> type.
+rb-controls/nil : rb-controls Bits de-indices/nil rt-controls/nil pa-row/nil.
+rb-controls/cons :
+   rb-cell Bits S Cell Tail Row -> rb-controls Bits Codes Cells Tail
+   -> rb-controls Bits (de-indices/cons S Codes) (rt-controls/cons Cell Cells) Row.
+
+
+%% Compile the cells of an indexed control row in the order of its supplied enumeration.
+rb-controls-build :
+   {Bits : rt-bits P} {Codes : de-indices P} mn-index-length Codes C -> {Source : rt-controls C K N P}
+   {Row : pa-row (nat/s N) (nat/s P)} rb-controls Bits Codes Source Row -> type.
+%mode rb-controls-build +Bits +Codes +Length +Controls -Row -Certificate.
+
+-nil : rb-controls-build Bits de-indices/nil mn-index-length/nil rt-controls/nil pa-row/nil rb-controls/nil.
+-cons : rb-controls-build Bits (de-indices/cons S Codes) (mn-index-length/cons Len)
+         (rt-controls/cons Cell Cells) Row (rb-controls/cons Compiled Rest)
+        <- rb-controls-build Bits Codes Len Cells Tail Rest
+        <- rb-cell-build Bits S Cell Tail Row Compiled.
+
+%worlds () (rb-controls-build _ _ _ _ _ _).
+%total D (rb-controls-build _ D _ _ _ _).
+
+
+rb-row : rt-bits P -> rt-controls P K N P -> pa-row (nat/s N) (nat/s P) -> type.
+rb-row/at :
+   de-enumerate P Codes -> rb-controls Bits Codes Source Body
+   -> rb-row Bits (Source : rt-controls P K N P) (pa-row/cons (rb-drop N P) Body).
+
+
+%% Add a single quiet drain-state pop ahead of every compiled control row.
+rb-row-build :
+   {Bits : rt-bits P} {Source : rt-controls P K N P}
+   {Row : pa-row (nat/s N) (nat/s P)} rb-row Bits Source Row -> type.
+%mode rb-row-build +Bits +Source -Row -Certificate.
+
+-row : rb-row-build Bits (Source : rt-controls P K N P)
+        (pa-row/cons (rb-drop N P) Body) (rb-row/at Enum Controls)
+       <- de-enumerate-build P Codes Enum
+       <- mn-index-length-enumerate Enum Len
+       <- rb-controls-build Bits Codes Len Source Body Controls.
+
+%worlds () (rb-row-build _ _ _ _).
+%total {} (rb-row-build _ _ _ _).
+
+
+rb-symbols : rt-bits P -> rt-symbols C N P -> pa-table C (nat/s N) (nat/s P) -> type.
+rb-symbols/nil : rb-symbols Bits rt-symbols/nil pa-table/nil.
+rb-symbols/cons :
+   rb-row Bits Source Head -> rb-symbols Bits Rows Tail
+   -> rb-symbols Bits (rt-symbols/cons Source Rows) (pa-table/cons Head Tail).
+
+
+%% Compile every regular stack-symbol row into the matching shifted native symbol.
+rb-symbols-build :
+   {Bits : rt-bits P} {Rows : rt-symbols C N P}
+   {Native : pa-table C (nat/s N) (nat/s P)} rb-symbols Bits Rows Native -> type.
+%mode rb-symbols-build +Bits +Rows -Native -Certificate.
+
+-nil : rb-symbols-build Bits rt-symbols/nil pa-table/nil rb-symbols/nil.
+-cons : rb-symbols-build Bits (rt-symbols/cons R Rows) (pa-table/cons Head Tail) (rb-symbols/cons Row Rest)
+         <- rb-row-build Bits R Head Row
+         <- rb-symbols-build Bits Rows Tail Rest.
+
+%worlds () (rb-symbols-build _ _ _ _).
+%total D (rb-symbols-build _ D _ _).
+
+
+rb-table : rt-table N P -> rt-bits P -> pa-table (nat/s N) (nat/s N) (nat/s P) -> type.
+rb-table/at :
+   rb-row Bits Bottom Head -> rb-symbols Bits Rows Tail
+   -> rb-table (rt-table/at Bottom Rows) Bits (pa-table/cons Head Tail).
+
+
+%% Build the finite native table with its reserved bottom row and shifted regular rows.
+rb-table-build :
+   {T : rt-table N P} {Bits : rt-bits P} {Native : pa-table (nat/s N) (nat/s N) (nat/s P)} rb-table T Bits Native -> type.
+%mode rb-table-build +Table +Bits -Native -Certificate.
+
+-table : rb-table-build (rt-table/at Bottom Rows) Bits (pa-table/cons Head Tail) (rb-table/at First Rest)
+          <- rb-row-build Bits Bottom Head First
+          <- rb-symbols-build Bits Rows Tail Rest.
+
+%worlds () (rb-table-build _ _ _ _).
+%total {} (rb-table-build _ _ _ _).
+
+
+rb-compiler : rt-machine -> pa-machine -> type.
+rb-compiler/at : rb-table (T : rt-table N P) Bits Native ->
+   rb-compiler (rt-machine/at T S Bits)
+     (pa-machine/define Native (rb-shift S) (rb-bottom N) (rb-drain P) re-bool/no).
+
+
+%% Compile a real-time machine to a binary pushdown machine over the same raw input language.
+rb-compile : {M : rt-machine} {PDA : pa-machine} rb-compiler M PDA -> type.
+%mode rb-compile +Machine -Native -Certificate.
+
+-compile : rb-compile (rt-machine/at (T : rt-table N P) S Bits)
+            (pa-machine/define Native (rb-shift S) (rb-bottom N) (rb-drain P) re-bool/no)
+            (rb-compiler/at Table)
+           <- rb-table-build T Bits Native Table.
+
+%worlds () (rb-compile _ _ _).
+%total {} (rb-compile _ _ _).

@@ -1,0 +1,185 @@
+%% Native acceptance reflects the unique source real-time run and its end bit
+%% Twelf development contributors
+
+
+%% A command in the drain state has the quiet pop effect specified for that state.
+rb-drain-origin :
+   rb-row-origin Bits Source (pa-rule/at (rb-drain P) Tok Q Write)
+   -> pd-rule-eq (pa-rule/at (rb-drain P) Tok Q Write) (rb-drop N P) -> type.
+%mode rb-drain-origin +Origin -DrainCommand.
+
+-drain : rb-drain-origin rb-row-origin/drain pd-rule-eq/refl.
+
+%worlds () (rb-drain-origin _ _).
+%total {} (rb-drain-origin _ _).
+
+
+%% A given command occurrence at drain is the native row's leading quiet pop.
+rb-drain-row-member :
+   rb-any-row (Bits : rt-bits P) Row -> pa-member Row (pa-rule/at (rb-drain P) Tok Q Write)
+   -> pd-rule-eq (pa-rule/at (rb-drain P) Tok Q Write) (rb-drop N P) -> type.
+%mode rb-drain-row-member +Row +Member -Command.
+
+-member : rb-drain-row-member (rb-any-row/at Row) Member Equal
+           <- rb-row-back Row Member Origin
+           <- rb-drain-origin Origin Equal.
+
+%worlds () (rb-drain-row-member _ _ _).
+%total {} (rb-drain-row-member _ _ _).
+
+
+%% The source of a native drain step forces it to stay in drain, read nothing, and pop.
+rb-drain-transition :
+   rb-table (T : rt-table N P) Bits Native -> pa-transition Native (rb-drain P) A Tok Q Write
+   -> pd-rule-eq (pa-rule/at (rb-drain P) Tok Q Write) (rb-drop N P) -> type.
+%mode rb-drain-transition +Compiled +Step -Command.
+
+-step : rb-drain-transition Table (pa-transition/at Lookup Member) Equal
+         <- rb-native-row-back Table Lookup Found
+         <- rb-drain-row-member Found Member Equal.
+
+%worlds () (rb-drain-transition _ _ _).
+%total {} (rb-drain-transition _ _ _).
+
+
+%% Any finite run already in drain consumes only the empty word.
+rb-drain-empty :
+   rb-table (T : rt-table N P) Bits Native -> pa-run Native (rb-drain P) Stack End Out W
+   -> dc-word-eq W re-word/nil -> type.
+%mode rb-drain-empty +Compiled +Run -Empty.
+
+%% A witnessed drain command makes its remaining run a drain run and contributes no input.
+rb-drain-empty-step :
+   rb-table (T : rt-table N P) Bits Native
+   -> pd-rule-eq (pa-rule/at (rb-drain P) Tok Q Write) (rb-drop N P)
+   -> pa-run Native Q Stack End Out Rest -> pa-front Tok Rest W -> dc-word-eq W re-word/nil -> type.
+%mode rb-drain-empty-step +Compiled +Command +Tail +Prefix -Empty.
+
+-stop : rb-drain-empty Table pa-run/nil dc-word-eq/refl.
+-step : rb-drain-empty Table (pa-run/step Transition Edit Rest Front) Empty
+         <- rb-drain-transition Table Transition Equal
+         <- rb-drain-empty-step Table Equal Rest Front Empty.
+-quiet : rb-drain-empty-step Table pd-rule-eq/refl Rest pa-front/quiet Empty
+          <- rb-drain-empty Table Rest Empty.
+
+%worlds () (rb-drain-empty _ _ _) (rb-drain-empty-step _ _ _ _ _).
+%total (D E) (rb-drain-empty _ D _) (rb-drain-empty-step _ _ E _ _).
+
+
+rb-reflected :
+   rt-table N P -> rt-bits P -> dfa-index P -> pa-stack N -> pa-token -> dfa-index (nat/s P)
+   -> pa-write (nat/s N) -> type.
+rb-reflected/read :
+   rt-selected T S In Cell -> rt-read Cell C Q W -> rb-write W Native
+   -> rb-reflected T Bits S In (pa-token/read C) (rb-shift Q) Native.
+rb-reflected/end :
+   rt-finish (T : rt-table N P) S In F -> rt-marked Bits F re-bool/yes
+   -> rb-reflected T Bits S In pa-token/quiet (rb-drain P) pa-write/pop.
+
+
+%% A native rule whose source is a simulation control is either a logical read or an accepting end move.
+rb-simulation-origin :
+   rb-source-command T Bits In (pa-rule/at (rb-shift S) Tok Q Write)
+   -> rb-reflected T Bits S In Tok Q Write -> type.
+%mode rb-simulation-origin +Origin -Reflected.
+
+-read : rb-simulation-origin (rb-source-command/cell Selection (rb-action/read Read Write))
+         (rb-reflected/read Selection Read Write).
+-end : rb-simulation-origin (rb-source-command/cell Selection (rb-action/end End Yes))
+        (rb-reflected/end (rt-finish/at Selection End) Yes).
+
+%worlds () (rb-simulation-origin _ _).
+%total {} (rb-simulation-origin _ _).
+
+
+%% Native simulation commands on encoded stacks reflect the source step specified by their row occurrences.
+rb-transition-back :
+   rb-table T Bits Native -> rb-stack In (pa-stack/cons A Tail)
+   -> pa-transition Native (rb-shift S) A Tok Q Write -> rb-reflected T Bits S In Tok Q Write -> type.
+%mode rb-transition-back +Table +EncodedStack +Transition -Source.
+
+-step : rb-transition-back Table Enc (pa-transition/at Lookup Member) Out
+         <- rb-native-back Table Enc Lookup Member Origin
+         <- rb-simulation-origin Origin Out.
+
+%worlds () (rb-transition-back _ _ _ _).
+%total {} (rb-transition-back _ _ _ _).
+
+
+rb-accepted : rt-table N P -> rt-bits P -> dfa-index P -> pa-stack N -> re-word -> type.
+rb-accepted/at : rt-run T S In W F Final -> rt-marked Bits F re-bool/yes -> rb-accepted T Bits S In W.
+
+
+%% If no raw bits remain, the accepting end move forms the entire source tail.
+rb-end-reflect :
+   dc-word-eq W re-word/nil -> rt-finish T S In F -> rt-marked Bits F re-bool/yes -> rb-accepted T Bits S In W -> type.
+%mode rb-end-reflect +Empty +End +FinalBit -Source.
+
+-end : rb-end-reflect dc-word-eq/refl End Yes (rb-accepted/at (rt-run/end End) Yes).
+
+%worlds () (rb-end-reflect _ _ _ _).
+%total {} (rb-end-reflect _ _ _ _).
+
+
+%% Add a reflected reading command in front of the accepted source tail.
+rb-accept-prepend :
+   rt-step T S In C Q Mid -> rb-accepted T Bits Q Mid Tail -> rb-accepted T Bits S In (re-word/cons C Tail) -> type.
+%mode rb-accept-prepend +Step +Tail -Accepted.
+
+-read : rb-accept-prepend Step (rb-accepted/at Run Yes) (rb-accepted/at (rt-run/read Step Run) Yes).
+
+%worlds () (rb-accept-prepend _ _ _).
+%total {} (rb-accept-prepend _ _ _).
+
+
+%% Every accepting native simulation run reflects to an accepted source real-time run on the exact same word.
+rb-run-back :
+   rb-table (T : rt-table N P) Bits Native -> rb-stack In Enc
+   -> pa-run Native (rb-shift S) Enc (rb-drain P) pa-stack/nil W -> rb-accepted T Bits S In W -> type.
+%mode rb-run-back +Compiled +Stack +NativeRun -SourceAcceptance.
+
+%% A native read recurses on the remaining input, while a native end move proves the remaining word is empty.
+rb-run-back-step :
+   rb-table (T : rt-table N P) Bits Native -> rb-stack In (pa-stack/cons A Tail)
+   -> rb-reflected T Bits S In Tok Q Write -> pa-stack-edit Write Tail Result -> pa-front Tok Rest W
+   -> pa-run Native Q Result (rb-drain P) pa-stack/nil Rest -> rb-accepted T Bits S In W -> type.
+%mode rb-run-back-step +Compiled +Stack +SourceAction +NativeEdit +Front +Tail -SourceAcceptance.
+
+-step : rb-run-back Table Stack (pa-run/step Command Edit Rest Front) Out
+         <- rb-transition-back Table Stack Command Reflected
+         <- rb-run-back-step Table Stack Reflected Edit Front Rest Out.
+-read : rb-run-back-step Table Stack (rb-reflected/read Selected Read Write)
+         Edit pa-front/read Rest Out
+        <- rb-change-back Selected Write Stack Edit _ Change Encoded
+        <- rb-run-back Table Encoded Rest SourceTail
+        <- rb-accept-prepend (rt-step/at Selected Read Change) SourceTail Out.
+-end : rb-run-back-step Table Stack (rb-reflected/end End Yes) pa-stack-edit/pop pa-front/quiet Rest Out
+        <- rb-drain-empty Table Rest Empty
+        <- rb-end-reflect Empty End Yes Out.
+
+%worlds () (rb-run-back _ _ _ _) (rb-run-back-step _ _ _ _ _ _ _).
+%total (D E) (rb-run-back _ _ D _) (rb-run-back-step _ _ _ _ _ E _).
+
+
+%% An accepted run from the initial empty logical stack supplies a positive machine evaluation.
+rb-accepted-eval : rb-accepted T Bits S pa-stack/nil W
+   -> rt-eval (rt-machine/at T S Bits) W re-bool/yes -> type.
+%mode rb-accepted-eval +Accepted -Evaluation.
+
+-eval : rb-accepted-eval (rb-accepted/at Run Yes) (rt-eval/by Run Yes).
+
+%worlds () (rb-accepted-eval _ _).
+%total {} (rb-accepted-eval _ _).
+
+
+%% Every accepting run of the compiled native machine reflects to a source state-only acceptance.
+rb-language-reflect :
+   rb-compiler Source Native -> pa-language Native W -> rt-eval Source W re-bool/yes -> type.
+%mode rb-language-reflect +Compiler +NativeMembership -SourceAcceptance.
+
+-reflect : rb-language-reflect (rb-compiler/at Table) (pa-language/at pa-entry/start Run) Accepted
+            <- rb-run-back Table rb-stack/bottom Run Source
+            <- rb-accepted-eval Source Accepted.
+
+%worlds () (rb-language-reflect _ _ _).
+%total {} (rb-language-reflect _ _ _).

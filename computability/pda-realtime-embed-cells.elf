@@ -1,0 +1,86 @@
+%% Native pushdown commands for a real-time cell and a silent drain phase
+%% Twelf development contributors
+
+
+%abbrev rb-bottom = [N : nat] (dfa-index/first : dfa-index (nat/s N)).
+%abbrev rb-drain = [P : nat] (dfa-index/first : dfa-index (nat/s P)).
+%abbrev rb-shift = [I : dfa-index N] dfa-index/next I.
+%abbrev rb-drop = [N : nat] [P : nat]
+   pa-rule/at (rb-drain P) pa-token/quiet (rb-drain P) (pa-write/pop : pa-write (nat/s N)).
+
+rb-write : rt-write K N -> pa-write (nat/s N) -> type.
+rb-write/bottom : rb-write (rt-write/keep-bottom : rt-write rt-kind/bottom N) (pa-write/one (rb-bottom N)).
+rb-write/push : rb-write (rt-write/push-bottom (A : dfa-index N)) (pa-write/two (rb-shift A) (rb-bottom N)).
+rb-write/pop : rb-write (rt-write/symbol pa-write/pop) pa-write/pop.
+rb-write/one : rb-write (rt-write/symbol (pa-write/one A)) (pa-write/one (rb-shift A)).
+rb-write/two : rb-write (rt-write/symbol (pa-write/two A B)) (pa-write/two (rb-shift A) (rb-shift B)).
+
+
+%% Translate a logical rewrite to its exact updates on the native stack above the reserved bottom symbol.
+rb-write-build : {D : rt-write K N} {W : pa-write (nat/s N)} rb-write D W -> type.
+%mode rb-write-build +Source -Native -Certificate.
+
+-bottom : rb-write-build (rt-write/keep-bottom : rt-write rt-kind/bottom N)
+           (pa-write/one (rb-bottom N)) rb-write/bottom.
+-push : rb-write-build (rt-write/push-bottom (A : dfa-index N))
+         (pa-write/two (rb-shift A) (rb-bottom N)) rb-write/push.
+-pop : rb-write-build (rt-write/symbol pa-write/pop) pa-write/pop rb-write/pop.
+-one : rb-write-build (rt-write/symbol (pa-write/one A)) (pa-write/one (rb-shift A)) rb-write/one.
+-two : rb-write-build (rt-write/symbol (pa-write/two A B)) (pa-write/two (rb-shift A) (rb-shift B)) rb-write/two.
+
+%worlds () (rb-write-build _ _ _).
+%total {} (rb-write-build _ _ _).
+
+
+%abbrev rb-read-rule = [S : dfa-index P] [C : re-symbol] [F : dfa-index P] [W : pa-write N] pa-rule/at (rb-shift S) (pa-token/read C) (rb-shift F) W.
+%abbrev rb-end-rule = [N : nat] [S : dfa-index P]
+   pa-rule/at (rb-shift S) pa-token/quiet (rb-drain P) (pa-write/pop : pa-write (nat/s N)).
+%abbrev rb-read-rows = [S : dfa-index P] [Q : dfa-index P] [X : pa-write N] [R : dfa-index P] [Y : pa-write N]
+   [Tail : pa-row N (nat/s P)]
+   pa-row/cons (rb-read-rule S re-symbol/zero Q X)
+     (pa-row/cons (rb-read-rule S re-symbol/one R Y) Tail).
+
+rb-cell :
+   rt-bits P -> dfa-index P -> rt-cell K N P -> pa-row (nat/s N) (nat/s P)
+   -> pa-row (nat/s N) (nat/s P) -> type.
+rb-cell/no :
+   rb-write X NX -> rb-write Y NY -> rt-marked Bits End re-bool/no
+   -> rb-cell Bits S (rt-cell/at Q X R Y End) Tail (rb-read-rows S Q NX R NY Tail).
+rb-cell/yes :
+   rb-write (X : rt-write K N) NX -> rb-write Y NY -> rt-marked Bits End re-bool/yes
+   -> rb-cell Bits S (rt-cell/at Q X R Y End) Tail
+        (rb-read-rows S Q NX R NY (pa-row/cons (rb-end-rule N S) Tail)).
+
+
+%% After its two reading commands, the cell contributes a silent drain entry precisely for an accepting end state.
+rb-cell-add :
+   {S : dfa-index P} {Q : dfa-index P} {R : dfa-index P}
+   rb-write (X : rt-write K N) NX -> rb-write Y NY -> rt-marked Bits End B
+   -> {Tail : pa-row (nat/s N) (nat/s P)} {Row : pa-row (nat/s N) (nat/s P)}
+   rb-cell Bits S (rt-cell/at Q X R Y End) Tail Row -> type.
+%mode rb-cell-add +Source +ZeroTarget +OneTarget +ZeroWrite +OneWrite +EndBit +Tail -Row -Cell.
+
+-no : rb-cell-add S Q R (X : rb-write (WX : rt-write K N) NX) (Y : rb-write WY NY)
+       (Bit : rt-marked Bits End re-bool/no) Tail (rb-read-rows S Q NX R NY Tail) (rb-cell/no X Y Bit).
+-yes : rb-cell-add S Q R (X : rb-write (WX : rt-write K N) NX) (Y : rb-write WY NY)
+        (Bit : rt-marked Bits End re-bool/yes) Tail
+        (rb-read-rows S Q NX R NY (pa-row/cons (rb-end-rule N S) Tail)) (rb-cell/yes X Y Bit).
+
+%worlds () (rb-cell-add _ _ _ _ _ _ _ _ _).
+%total {} (rb-cell-add _ _ _ _ _ _ _ _ _).
+
+
+%% Compile one real-time cell into a finite fragment of a pushdown row.
+rb-cell-build :
+   {Bits : rt-bits P} {S : dfa-index P} {Cell : rt-cell K N P} {Tail : pa-row (nat/s N) (nat/s P)}
+   {Row : pa-row (nat/s N) (nat/s P)} rb-cell Bits S Cell Tail Row -> type.
+%mode rb-cell-build +Bits +Source +Cell +Tail -Row -Certificate.
+
+-cell : rb-cell-build Bits S (rt-cell/at Q X R Y End) Tail Row Compiled
+         <- rb-write-build X _ First
+         <- rb-write-build Y _ Second
+         <- rt-marked-build Bits End _ Bit
+         <- rb-cell-add S Q R First Second Bit Tail Row Compiled.
+
+%worlds () (rb-cell-build _ _ _ _ _ _).
+%total {} (rb-cell-build _ _ _ _ _ _).
