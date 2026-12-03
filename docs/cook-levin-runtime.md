@@ -186,3 +186,15 @@ row. The moving count is exactly the structured weight plus one
 for the root jump. Load
 [the structured phase interface](../computability/cook-levin-structured-phase.elf)
 after `register-structured-cost.elf` and the runtime lift.
+
+`cl-er-build` links a fixed compiled emitter to its chosen packed
+readout layout. Given one structured emitter run from the encoded
+initial store, `cl-er-run` returns a native execution through both
+phases. The moving count is the emitter's structured weight, one
+root jump, one handoff, and `3n+3` readout moves. Its final state
+selects an explicit stop and its output tape holds the literal word.
+The remaining emitter premise is a structured run producing the
+designated packed word and preserving an empty destination bank.
+
+Load [the emitter phase](../computability/cook-levin-emitter-phase.elf)
+after the stack phase interface and readout projection.
