@@ -68,3 +68,11 @@ The checked successor example uses successor as both source
 injections. The generated forward and inverse programs both
 exchange every even numeral with the following odd numeral.
 [Successor example](../computability/pr-cb-successor-example.elf)
+
+Validity of a padded unary code implies validity of its
+source code. Thus, a reduction into an extensional recognizer
+can also use the isomorphism theorem when every accepted
+index is valid, even if the reduction produces invalid codes
+on other inputs.
+[Validity reflection](../computability/pr-cb-padding-validity.elf),
+[recognition transport at valid indices](../computability/pr-cb-valid-recognizer.elf)
