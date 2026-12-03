@@ -130,3 +130,16 @@ relocates each edit into the assembled machine and counts the two
 bridges at its boundaries. The linked edit costs three more ticks than
 its isolated run. The sweep's exact budget records the input suffix,
 emitted width, and cost for each edit, and adds their running times.
+
+## Exact simulation time
+
+[The moving tick proof](../computability/multitape-cost-move.elf)
+counts entry, read, both rewinds, re-entry for editing, and the
+edit sweep in the actual compiled machine. Its budget connects
+the exact rewind widths to the before and after footprints.
+
+[The run proof](../computability/multitape-cost-run.elf) composes
+these moving paths with the exact stop proof. `mc-mp-native-time`
+produces a native halting execution and an exact elapsed tick
+count for any halting source run, together with the component
+budgets and the source move count.
