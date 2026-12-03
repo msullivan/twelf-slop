@@ -22,3 +22,11 @@ Load after `cfg-derivation-multiplicity.elf`, `cfg-tree-numbering-members.elf`, 
 10. `computability/cfg-original-count-examples.elf`
 
 The checked examples distinguish duplicate epsilon and terminal rules, count an absent word as zero, report a unit cycle, and count a three-atom RHS with two epsilon children.
+
+## Ranking exact original derivations
+
+`gq-tree-code-injective` proves that equal occurrence codes from the same grammar and epsilon seed list determine equal LF derivations. The nonterminal and original slots determine the exact rule choices. The child derivations determine their yields, and the two child yields determine the exact join proof. Thus the catalog's code count also counts exact original LF derivations.
+
+`gq-derivation-rank` takes an original derivation directly. `gq-derivation-unrank` recovers the exact derivation at a finite rank. `gq-derivation-rank-unique` and `gq-derivation-unrank-unique` give the two directions of the bijection.
+
+After the sources above, load `computability/cfg-original-occurrence-injective.elf` and `computability/cfg-original-derivation-rank.elf`. Then load `computability/cfg-original-derivation-rank-examples.elf` to check a round trip through the ternary-rule catalog with both original yield joins intact.
