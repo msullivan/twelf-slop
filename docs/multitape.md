@@ -38,3 +38,15 @@ Load `nat.elf`, `turing.elf`, `multitape.elf`,
 that order. The word simulator's scan and edit are macro steps.
 Realizing them as individual steps of a finite single-tape
 transition table requires a further compilation proof.
+
+[A finite single-tape reader](../computability/multitape-marked-native-scan.elf)
+realizes a scan of one segment over an indexed alphabet. It starts
+on the first cell, reads the marked symbol, and exits immediately
+after the separator. The selected exit identifies the symbol.
+`mg-segment-run` constructs the halting execution and identifies
+both the untouched remainder and the cells passed by the head.
+The checked query reads a marked one after a plain blank.
+
+Load `partial-recursive.elf` and `generic-alphabet-tm.elf` before
+`multitape-marked-native-scan.elf`. The complete word simulator
+still needs finite-table dispatch and native segment edits.
