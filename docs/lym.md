@@ -9,3 +9,9 @@ certified finite antichain, `lym-member-conflict` rules out two
 distinct family positions with subsets on the same chain.
 
 Load after `sperner.elf`. [Maximal chains](../math/lym-chains.elf)
+
+`lym-visits.elf` decides whether a closed subset lies on a given
+permutation chain. A successful result gives the prefix derivation.
+A missed visit certifies the first chosen coordinate that falls
+outside the subset before its weight is exhausted.
+[Visit decisions](../math/lym-visits.elf)
