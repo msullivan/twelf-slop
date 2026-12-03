@@ -29,3 +29,33 @@ and guarded equality cap (B). A ready window uses two copy bounds
 one displacement bound (4J+1), and seven fixed ticks. A halted
 window uses just the single copy bound. The bounds include endpoint
 setup, width setup where needed, and both clearing passes.
+
+[The compiled head packet](../computability/cook-levin-emit-fixed-head-priced.elf)
+prices all three possible symbol cases at one common polynomial. The
+static four-literal guard budget is independent of the guard sign
+pattern. Its [prelude and cleanup](../computability/cook-levin-emit-head-meter.elf)
+charge (81(M+1)) and (29(M+1)), respectively, for copying, loading,
+and releasing the live guards. [The exact interior scan](../computability/cook-levin-emit-interior-priced.elf)
+fits (C(H+14)+2), using the evaluated cell count (C) and head
+packet cap (H) at raw input length.
+
+[The transition geometry bounds](../computability/cook-levin-emit-transition-price-geometry.elf)
+place the old row endpoint ((k+2)J) below the complete tableau arity
+((T+1)J) for the transition out of row (k). Its guarded equality
+cap is static in the verifier's four guard literals and affine in the
+arity. [The pointwise expression order](../computability/cook-levin-emit-price-monotone.elf)
+compares the constituent polynomials while keeping the exact run.
+Thus a row can use its own intrinsic formula scope for correctness
+and the shared global arity polynomial for a uniform runtime cap.
+
+[The complete state sequence](../computability/cook-levin-emit-transition-slice-priced.elf)
+charges each state at the common state cap (S) and derives the
+fixed per-row bound (E=K(S+1)+1), where (K) is the verifier
+control width. [The shifted row price](../computability/cook-levin-emit-global-row-priced.elf)
+transports this cap to global arity using pointwise monotonicity.
+[The full loop](../computability/cook-levin-emit-transition-rows-priced.elf)
+constructs the standard ordered packed transition rows and prices the
+actual fourteen-bank execution at (T((15J+8)+E+7)+2).
+All runtime inputs to this polynomial are evaluated at the same raw
+input length. The static plan supplies only fixed verifier and guard
+coefficients, so the bound is uniform over words of that length.

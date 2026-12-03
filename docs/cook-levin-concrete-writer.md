@@ -60,3 +60,14 @@ to an exact transition execution and its fixed raw-length polynomial.
 The current priced interface takes that schedule as evidence.
 [Complete exact execution](../computability/cook-levin-emit-verified.elf) ·
 [Transition price and host extension](../computability/cook-levin-emit-verified-price.elf)
+
+`ce-complete-policy-build` selects the fifteen-bank structured
+writer and its whole-writer polynomial for a fixed verifier,
+control width, certificate policy, and time policy.
+`ce-complete-writer-run` consumes the prepared packet stream and
+geometry, constructs its own priced transition schedule, and
+returns the exact fifteen-bank execution, packed word, selected
+control width, and evaluation of the fixed polynomial at the raw
+input length. The native compiler can preserve the literal input
+and other tapes outside this structured core.
+[Complete fixed priced writer](../computability/cook-levin-emit-complete.elf)

@@ -45,3 +45,15 @@ any scalar input.
 
 Load `pr-effective-inseparability-code.elf` after
 `pr-diagonal-chooser.elf`.
+
+[Effective inseparability](../computability/pr-effective-inseparability.elf)
+gives one primitive-recursive map on two recognizer codes. Suppose
+the first recognizer extends the diagonal output-zero set, the
+second extends the output-one set, and the two are disjoint.
+The map returns a valid index outside both extensions. If the left
+recognizer accepts it, the chooser makes the indexed program return
+one on itself, so the index belongs to the right extension. If the
+right recognizer accepts it, the chooser makes the indexed program
+return zero and puts the index in the left extension. The two checked
+exclusion judgments reject these acceptances by disjointness.
+Load this file after the uniform diagonal code producer.

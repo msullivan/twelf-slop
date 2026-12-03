@@ -101,7 +101,9 @@ controller uses exactly `2n+7` ticks including its handoff and stop.
 
 `cg-front-run` takes the literal on the first tape, with all others
 physically blank. It links relocation, output-register boot, and the
-native geometry initializer. `cg-front-placed-run` embeds that same
+native geometry initializer. Its output retains a `red-word-stack`
+witness for the exact original word on the anchored literal tape.
+`cg-front-placed-run` embeds that same
 fixed controller in a larger host while preserving its count, output
 encodings, and all unselected tapes.
 
@@ -146,3 +148,14 @@ clears the right-margin scratch lane and leaves another unary
 copy of `(T+1)*J` on lane 1 for the initial-row writer. These
 structured programs each supply a checked polynomial bound on
 their structured step count.
+
+`ip-init-build` builds one fixed native table and entry from the
+verifier's control width and state and the two polynomial policies.
+`ip-init-run` executes that table from the canonical literal launch,
+returns an explicit stop and counted halt, and bounds all five
+phases and their four handoffs by a polynomial in the raw length.
+The returned `ip-ready` witness relates the encoded tapes to the
+verifier's initial template and its exact row and tape dimensions.
+The ready witness retains the exact raw-word encoding on the
+protected tape, the source verifier's same-bit input stack, and
+the canonical launch tapes indexed by the original literal.
