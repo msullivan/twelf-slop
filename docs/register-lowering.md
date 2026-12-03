@@ -68,8 +68,8 @@ return to the same row because the remaining run is smaller.
 
 [`rl-pr-machine`, `rl-pr-machine-forward`, and `rl-pr-machine-reflect`](../computability/register-lower-table-pr.elf)
 compose those results with partial-recursive evaluation. The
-minimization example also runs through the finite transition table
-and checks its final state and unary output. Load
+checked table examples execute successor at zero and a loop that
+removes a one from the first stack. Load
 `register-lower-table.elf`, `register-lower-table-proof.elf`, and
 `register-lower-table-pr.elf` in that order after the stack compiler.
 The existing single-tape `tm-table` model requires a further tape
