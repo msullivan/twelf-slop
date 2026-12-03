@@ -200,3 +200,31 @@ symbolic equation between the original inputs. A negative result carries
 apart evaluations of those original inputs at a listed node. The F2
 examples check both results with inputs of different widths, including
 comparison with the empty zero polynomial.
+
+## Evaluation isomorphism and multiplication modulo the node polynomial
+
+`templates/polynomial-evaluation-isomorphism.gelf` computes the evaluation
+vector of a dense polynomial and retains the evaluation at every listed
+node. For `n` pairwise apart nodes, evaluating a width-`n` polynomial and
+interpolating the values returns a coefficientwise equal polynomial.
+Interpolating `n` values and evaluating the result returns a coefficientwise
+equal vector. Both maps respect coefficient equality, including
+cross-product equality for rational representatives. The same template
+proves that dense addition evaluates to coordinatewise addition.
+
+`templates/polynomial-evaluation-product.gelf` computes dense multiplication
+and certifies the symbolic product. `templates/polynomial-node-modulus.gelf`
+builds the monic product of all linear factors `x − a` for the listed nodes
+`a`. It retains the factor construction and a zero evaluation at each node.
+
+`templates/polynomial-modular-product.gelf` reduces the dense product by the
+node modulus using the existing long-division procedure. For `n` nodes, the
+remainder has `n` slots, and a certificate retains the quotient, division
+transcript, and symbolic identity relating the original product to quotient
+times modulus plus remainder. Since the modulus vanishes on the nodes, the
+remainder evaluates to the coordinatewise product. On apart nodes, the
+remainder and the interpolation of that product are coefficientwise equal.
+
+These theorems are instantiated over F2 and the rationals. The F2 query
+checks that `x²` reduces to `x` modulo the product of the factors for nodes
+0 and 1 and evaluates at those nodes to the coordinatewise square.
