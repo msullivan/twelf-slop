@@ -318,3 +318,25 @@ structural interval count certificate. The example checks an excluded
 present upper endpoint, two absent endpoints, and an empty report for
 equal endpoints. Build `build/bst-range.elf` and load it after
 `build/bst-interval.elf`.
+
+## Pruned range reporting
+
+[Pruned reporting](../templates/bst-range-pruned.gelf) visits only the
+right child of a root below the lower endpoint and only the left child
+of a root at or above the upper endpoint. At a root in the range, it
+joins the left report, the root binding and the right report in that
+order. Its witness counts the nonempty nodes visited. The builder uses
+key comparison and the tree alone.
+
+The [membership proofs](../templates/bst-range-pruned-laws.gelf) show
+that on an ordered tree the traversal returns every binding in the
+half-open interval, with its original value. The
+[equality theorem](../templates/bst-range-pruned-equality.gelf)
+`bst-pruned-range-agrees` uses the measured, ordered input and an inorder
+witness to show that both algorithms return the identical list.
+Strict key order and the two membership implications give the list
+equality.
+
+The example checks that the report for `[3,5)` on the three-key tree
+visits exactly two nodes and agrees with indexed selection. Build
+`build/bst-range-pruned.elf` and load it after `build/bst-range.elf`.
