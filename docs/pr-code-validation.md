@@ -1,0 +1,28 @@
+# Deciding which numerals encode partial-recursive programs
+
+For every numeric arity and program-code candidate,
+`pr-code-fn-decide` returns either a program with an exact
+`halting-fn-code` derivation or a rejection certificate.
+The theorem `pr-code-reject-fn` turns the rejection and
+any purported encoding at that arity into a contradiction.
+`pr-code-args-decide` similarly validates a tuple of argument
+programs and reports its width, or refutes encodings at
+all widths. [Decision procedure](../computability/pr-code-check-total.elf),
+[rejection soundness](../computability/pr-code-check-reject.elf)
+
+The numeric decoder first unfolds a finite pair tree.
+Every nonzero numeral decodes to a unique pair and both
+coordinates are strictly smaller than the whole code.
+Scope validation then recurses on the tree, checks projection
+indices against arity, and obtains the required arity of a
+composition head from the parsed argument count. Recursion
+and minimization check their subprograms at the arities set
+by their constructors. [Pair trees](../computability/pr-code-check-tree.elf),
+[tag-index decisions](../computability/pr-code-check-basic.elf),
+[tagged encodings](../computability/pr-code-check-tagged.elf)
+
+This procedure is a total Twelf relation on numeric input.
+The checked results concern the syntax and scope of encoded
+programs. The running behavior of those programs is covered
+by the universal evaluator and its graph theorems.
+[Universal evaluation](pr-universal.md)
