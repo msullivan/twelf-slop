@@ -26,3 +26,10 @@ The checked results concern the syntax and scope of encoded
 programs. The running behavior of those programs is covered
 by the universal evaluator and its graph theorems.
 [Universal evaluation](pr-universal.md)
+
+Successful validations of the same input agree on program
+syntax or on tuple syntax and width. Rejections are exclusive
+with success. Two closed queries exercise the composition
+head check: one accepts a nullary zero head with an empty
+argument tuple, and one rejects unary successor in the same
+position. [Agreement and examples](../computability/pr-code-check-unique.elf)
