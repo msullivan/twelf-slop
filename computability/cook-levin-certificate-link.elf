@@ -1,0 +1,273 @@
+%% Link the decoder to an arbitrary designated ternary verifier
+%% Twelf development contributors
+
+cn-offset : nat -> nat =
+    [q] nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s q)))))).
+
+cn-offset-add : {Q:nat} nat-add cn-q7 Q (cn-offset Q) =
+    [q] nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z)))))).
+
+
+cn-link : tm-table -> nat -> tm-table -> type.
+
+cn-link/at :
+    tm-link (cn-prelude (cn-offset Q)) Source cn-q7 Target -> cn-link Source Q Target.
+
+
+%% The written prelude has seven rows, so linking it always uses
+%% the same offset for all source states.
+cn-link-length :
+    tm-link (cn-prelude Entry) Source Offset Target
+ -> tm-link (cn-prelude Entry) Source cn-q7 Target -> type.
+%mode cn-link-length +Link -ExactOffset.
+
+-offset : cn-link-length
+          (tm-link/offset
+            (tm-link-append/row (tm-link-append/row (tm-link-append/row (tm-link-append/row
+              (tm-link-append/row (tm-link-append/row (tm-link-append/row tm-link-append/nil))))))) Reloc)
+          (tm-link/offset
+            (tm-link-append/row (tm-link-append/row (tm-link-append/row (tm-link-append/row
+              (tm-link-append/row (tm-link-append/row (tm-link-append/row tm-link-append/nil))))))) Reloc).
+
+%worlds () (cn-link-length _ _).
+%total {} (cn-link-length _ _).
+
+
+%% Construct one fixed linked verifier from the original table and
+%% entry. Its decoder runs at state zero and enters the relocated verifier.
+cn-link-build :
+    {Source:tm-table} {Q:nat} {Target:tm-table} cn-link Source Q Target -> type.
+%mode cn-link-build +Source +Entry -Target -Compiled.
+
+-build : cn-link-build Source Q Target (cn-link/at Exact)
+         <- tm-link-build (cn-prelude (cn-offset Q)) Source _ Target Linked
+         <- cn-link-length Linked Exact.
+
+%worlds () (cn-link-build _ _ _ _).
+%total {} (cn-link-build _ _ _ _).
+
+
+%% A moving lookup can only come from an actual row in the prefix.
+cn-prefix-bound :
+    tm-link-append Prefix Suffix Offset Table
+ -> tm-lookup Prefix Q X (tm-action/move Dest Write Dir) -> nat-lt Q Offset -> type.
+%mode cn-prefix-bound +Append +Lookup -WithinPrefix.
+
+-blank : cn-prefix-bound (tm-link-append/row _) tm-lookup/blank nat-lt/z.
+
+-zero : cn-prefix-bound (tm-link-append/row _) tm-lookup/zero nat-lt/z.
+
+-one : cn-prefix-bound (tm-link-append/row _) tm-lookup/one nat-lt/z.
+
+-next : cn-prefix-bound (tm-link-append/row Rest) (tm-lookup/s Lookup) (nat-lt/s Bound)
+        <- cn-prefix-bound Rest Lookup Bound.
+
+%worlds () (cn-prefix-bound _ _ _).
+%total D (cn-prefix-bound D _ _).
+
+
+%% Every moving prefix tick is preserved by the linked program.
+cn-prefix-tick :
+    tm-link Prefix Source Offset Table
+ -> tm-tick Prefix A (tm-outcome/next B)
+ -> tm-tick Table A (tm-outcome/next B) -> type.
+%mode cn-prefix-tick +Compiled +Tick -Lifted.
+
+-step : cn-prefix-tick (tm-link/offset Append Reloc) (tm-tick/at (tm-act/move Move) Lookup) Tick
+        <- cn-prefix-bound Append Lookup Bound
+        <- tm-link-tick-left (tm-link/offset Append Reloc) Bound (tm-tick/at (tm-act/move Move) Lookup) Tick.
+
+%worlds () (cn-prefix-tick _ _ _).
+%total {} (cn-prefix-tick _ _ _).
+
+
+%% The complete decoder path executes with the same exact tick count
+%% before and after linking.
+cn-prefix-path :
+    tm-link Prefix Source Offset Table -> cn-path Prefix A B Moves -> cn-path Table A B Moves -> type.
+%mode cn-prefix-path +Compiled +Path -Lifted.
+
+-end : cn-prefix-path _ cn-path/done cn-path/done.
+
+-step : cn-prefix-path Link (cn-path/step Tick Rest) (cn-path/step Lifted Other)
+        <- cn-prefix-tick Link Tick Lifted
+        <- cn-prefix-path Link Rest Other.
+
+%worlds () (cn-prefix-path _ _ _).
+%total D (cn-prefix-path _ D _).
+
+
+%% A prefix halt ending inside its own rows remains a halt with the
+%% same exact moving count in the complete linked verifier.
+cn-prefix-halts :
+    tm-link Prefix Source Offset Table -> nat-lt Stop Offset
+ -> {Run:tm-halts Prefix Start (tm-config/at Stop End)} cl-moving-count Run Moves
+ -> {Lifted:tm-halts Table Start (tm-config/at Stop End)} cl-moving-count Lifted Moves -> type.
+%mode cn-prefix-halts +Compiled +StopInPrefix +Halt +Moves -Lifted -Exact.
+
+-stop : cn-prefix-halts Link Bound (tm-halts/stop Stop) (cl-moving-count/stop Stop)
+        (tm-halts/stop Lifted) (cl-moving-count/stop Lifted)
+        <- tm-link-tick-left Link Bound Stop Lifted.
+
+-step : cn-prefix-halts Link Bound (tm-halts/next Rest Tick) (cl-moving-count/next _ Tick Rest Count)
+        (tm-halts/next Lifted Move) (cl-moving-count/next _ Move Lifted Exact)
+        <- cn-prefix-tick Link Tick Move
+        <- cn-prefix-halts Link Bound Rest Count Lifted Exact.
+
+%worlds () (cn-prefix-halts _ _ _ _ _ _).
+%total D (cn-prefix-halts _ _ D _ _ _).
+
+
+%% Relocating a source verifier's launch and halt retains all tape
+%% updates and its exact moving count in the linked program.
+cn-source-halts-forward :
+    tm-link Prefix Source Offset Table -> nat-add Offset Q Entry
+ -> {Run:tm-halts Source (tm-config/at Q Start) (tm-config/at Stop End)} cl-moving-count Run Moves
+ -> {NewStop:nat} nat-add Offset Stop NewStop
+ -> {Lifted:tm-halts Table (tm-config/at Entry Start) (tm-config/at NewStop End)} cl-moving-count Lifted Moves -> type.
+%mode cn-source-halts-forward +Compiled +EntryOffset +Halt +Moves -Stop -StopOffset -Lifted -Exact.
+
+-stop : cn-source-halts-forward Link Offset (tm-halts/stop Stop) (cl-moving-count/stop Stop)
+        _ Offset (tm-halts/stop Lifted) (cl-moving-count/stop Lifted)
+        <- tm-link-tick-stop-right Link Offset Stop Lifted.
+
+-step : cn-source-halts-forward Link Offset (tm-halts/next Rest Tick) (cl-moving-count/next _ Tick Rest Count)
+        Stop Result (tm-halts/next Lifted Move) (cl-moving-count/next _ Move Lifted Exact)
+        <- tm-link-tick-next-right Link Offset Tick _ Next Move
+        <- cn-source-halts-forward Link Next Rest Count Stop Result Lifted Exact.
+
+%worlds () (cn-source-halts-forward _ _ _ _ _ _ _ _).
+%total D (cn-source-halts-forward _ _ D _ _ _ _ _).
+
+
+%% A lookup at a right-segment address is a lookup at the original
+%% address in the relocated segment.
+cn-lookup-unappend :
+    tm-link-append Prefix Relocated Offset Table -> nat-add Offset Q Entry
+ -> tm-lookup Table Entry X A -> tm-lookup Relocated Q X A -> type.
+%mode cn-lookup-unappend +Append +Address +Lookup -InRightSegment.
+
+-nil : cn-lookup-unappend tm-link-append/nil nat-add/z Lookup Lookup.
+
+-next : cn-lookup-unappend (tm-link-append/row Rest) (nat-add/s Offset) (tm-lookup/s D) Lookup
+        <- cn-lookup-unappend Rest Offset D Lookup.
+
+%worlds () (cn-lookup-unappend _ _ _ _).
+%total D (cn-lookup-unappend D _ _ _).
+
+
+%% Invert the relocated action selected from the right segment,
+%% recovering the source lookup at the same address and symbol.
+cn-lookup-unrelocate :
+    tm-link-relocate Offset Source Relocated -> tm-lookup Relocated Q X Moved
+ -> {A:tm-action} tm-link-action Offset A Moved -> tm-lookup Source Q X A -> type.
+%mode cn-lookup-unrelocate +Relocation +Lookup -Action -ActionRelocation -OriginalLookup.
+
+-nil : cn-lookup-unrelocate tm-link-relocate/nil tm-lookup/nil tm-action/stop tm-link-action/stop tm-lookup/nil.
+
+-blank : cn-lookup-unrelocate (tm-link-relocate/row B _ _ _) tm-lookup/blank _ B tm-lookup/blank.
+
+-zero : cn-lookup-unrelocate (tm-link-relocate/row _ Z _ _) tm-lookup/zero _ Z tm-lookup/zero.
+
+-one : cn-lookup-unrelocate (tm-link-relocate/row _ _ O _) tm-lookup/one _ O tm-lookup/one.
+
+-next : cn-lookup-unrelocate (tm-link-relocate/row _ _ _ Rest) (tm-lookup/s D) A Reloc (tm-lookup/s Lookup)
+        <- cn-lookup-unrelocate Rest D A Reloc Lookup.
+
+%worlds () (cn-lookup-unrelocate _ _ _ _ _).
+%total D (cn-lookup-unrelocate D _ _ _ _).
+
+
+cn-unrelocated : nat -> tm-outcome -> tm-outcome -> type.
+
+cn-unrelocated/stop : cn-unrelocated Offset tm-outcome/stop tm-outcome/stop.
+
+cn-unrelocated/next :
+    nat-add Offset Source Linked
+ -> cn-unrelocated Offset (tm-outcome/next (tm-config/at Source Tape))
+      (tm-outcome/next (tm-config/at Linked Tape)).
+
+
+%% Undo the state displacement in an action while preserving the
+%% tape updates and distinguishing stops from moves.
+cn-act-back :
+    tm-link-action Offset Source Linked -> tm-act Linked Tape Actual
+ -> {Original:tm-outcome} cn-unrelocated Offset Original Actual -> tm-act Source Tape Original -> type.
+%mode cn-act-back +Relocation +Action -Outcome -Matching -SourceAction.
+
+-stop : cn-act-back tm-link-action/stop tm-act/stop tm-outcome/stop cn-unrelocated/stop tm-act/stop.
+
+-move : cn-act-back (tm-link-action/move Offset) (tm-act/move Shift) _
+        (cn-unrelocated/next Offset) (tm-act/move Shift).
+
+%worlds () (cn-act-back _ _ _ _ _).
+%total {} (cn-act-back _ _ _ _ _).
+
+
+%% A linked tick at a relocated source state projects to the same
+%% original tape update, with only the state addresses changed.
+cn-source-tick-back :
+    tm-link Prefix Source Offset Table -> nat-add Offset Q Entry
+ -> tm-tick Table (tm-config/at Entry Tape) Actual
+ -> {Original:tm-outcome} cn-unrelocated Offset Original Actual
+ -> tm-tick Source (tm-config/at Q Tape) Original -> type.
+%mode cn-source-tick-back +Link +StateOffset +Tick -Outcome -RelocatedOutcome -SourceTick.
+
+-tick : cn-source-tick-back (tm-link/offset Append Reloc) Offset (tm-tick/at Act Lookup)
+        Original Match (tm-tick/at SourceAct SourceLookup)
+        <- cn-lookup-unappend Append Offset Lookup InRight
+        <- cn-lookup-unrelocate Reloc InRight _ ActionReloc SourceLookup
+        <- cn-act-back ActionReloc Act Original Match SourceAct.
+
+%worlds () (cn-source-tick-back _ _ _ _ _ _).
+%total {} (cn-source-tick-back _ _ _ _ _ _).
+
+
+%% A projected stopping tick still stops.
+cn-tick-stop-back :
+    cn-unrelocated Offset Original tm-outcome/stop -> tm-tick T Start Original
+ -> tm-tick T Start tm-outcome/stop -> type.
+%mode cn-tick-stop-back +Relocation +Tick -Stop.
+
+-stop : cn-tick-stop-back cn-unrelocated/stop Tick Tick.
+
+%worlds () (cn-tick-stop-back _ _ _).
+%total {} (cn-tick-stop-back _ _ _).
+
+
+%% A projected moving tick exposes the previous source address and
+%% its exact offset at the next shared tape.
+cn-tick-next-back :
+    cn-unrelocated Offset Original (tm-outcome/next (tm-config/at Linked Tape))
+ -> tm-tick T Start Original
+ -> {Next:nat} nat-add Offset Next Linked -> tm-tick T Start (tm-outcome/next (tm-config/at Next Tape)) -> type.
+%mode cn-tick-next-back +Relocation +Tick -NextState -Address -SourceMove.
+
+-next : cn-tick-next-back (cn-unrelocated/next Offset) Tick _ Offset Tick.
+
+%worlds () (cn-tick-next-back _ _ _ _ _).
+%total {} (cn-tick-next-back _ _ _ _ _).
+
+
+%% Any linked halt from a relocated verifier state is an original
+%% verifier halt with exactly the same number of moving ticks.
+cn-source-halts-back :
+    tm-link Prefix Source Offset Table -> nat-add Offset Q Entry
+ -> {Run:tm-halts Table (tm-config/at Entry Start) (tm-config/at NewStop End)} cl-moving-count Run Moves
+ -> {Stop:nat} nat-add Offset Stop NewStop
+ -> {Original:tm-halts Source (tm-config/at Q Start) (tm-config/at Stop End)} cl-moving-count Original Moves -> type.
+%mode cn-source-halts-back +Compiled +EntryOffset +Halt +Moves -Stop -StopOffset -Source -Exact.
+
+-stop : cn-source-halts-back Link Offset (tm-halts/stop Stop) (cl-moving-count/stop Stop)
+        _ Offset (tm-halts/stop Original) (cl-moving-count/stop Original)
+        <- cn-source-tick-back Link Offset Stop _ Match Tick
+        <- cn-tick-stop-back Match Tick Original.
+
+-step : cn-source-halts-back Link Offset (tm-halts/next Rest Tick) (cl-moving-count/next _ Tick Rest Count)
+        Stop Result (tm-halts/next Original Move) (cl-moving-count/next _ Move Original Exact)
+        <- cn-source-tick-back Link Offset Tick _ Match New
+        <- cn-tick-next-back Match New _ Next Move
+        <- cn-source-halts-back Link Next Rest Count Stop Result Original Exact.
+
+%worlds () (cn-source-halts-back _ _ _ _ _ _ _ _).
+%total D (cn-source-halts-back _ _ D _ _ _ _ _).
