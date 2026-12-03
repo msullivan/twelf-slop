@@ -1,0 +1,179 @@
+%% Exact-cost transfers of unary counters between selected stack banks
+%% Twelf development contributors
+
+%% A fixed cleanup edit and its sequence jump add two instructions
+%% to a completed counter loop.
+cp-count-plus-unit :
+    rg-structured-cost P (nat/s Moves) X -> rg-structured-cost Q sv-one Y
+ -> {W:nat} rg-structured-cost (rl-run/seq Q P) (nat/s (nat/s (nat/s Moves))) W -> type.
+%mode cp-count-plus-unit +Loop +Cleanup -Weight -Cost.
+
+-cleanup : cp-count-plus-unit (Loop:rg-structured-cost P (nat/s Moves) X) Cleanup Weight Cost
+            <- nat-add-right-zero Moves Base
+            <- nat-add-right-succ (nat-add/s Base) Add
+            <- cp-cost-sequence Loop Cleanup Add Weight Cost.
+
+%worlds () (cp-count-plus-unit _ _ _ _).
+%total {} (cp-count-plus-unit _ _ _ _).
+
+
+cp-transfer-left-atom : rl-code sv-two =
+    rl-code/atom (rl-edits/cons cp-drop (rl-edits/cons cp-bump rl-edits/nil)).
+
+cp-transfer-left-step :
+    rl-run cp-transfer-left-atom (cp-sub-store (tm-stack/cons tm-symbol/one Source) Target) (cp-sub-store Source (tm-stack/cons tm-symbol/one Target))
+ = rl-run/atom (rl-edits-run/cons (rl-edits-run/cons rl-edits-run/nil rl-edit-run/push) rl-edit-run/pop).
+
+cp-transfer-left-loop : rl-code sv-two = rl-code/while rl-head/here cp-transfer-left-atom.
+
+cp-transfer-left-final : rl-code sv-two =
+    rl-code/atom (rl-edits/cons cp-unmark (rl-edits/cons cp-keep rl-edits/nil)).
+
+cp-transfer-left-final-step :
+    rl-run cp-transfer-left-final (cp-sub-store cp-blank Out) (cp-sub-store cp-nil Out)
+ = rl-run/atom (rl-edits-run/cons (rl-edits-run/cons rl-edits-run/nil rl-edit-run/keep) rl-edit-run/pop).
+
+cp-transfer-left : rl-code sv-two =
+    rl-code/seq cp-transfer-left-loop cp-transfer-left-final.
+
+
+%% Move a blank-terminated unary counter from the left bank to the
+%% other, prefixing its contents to that target. The source retains blank.
+cp-transfer-left-loop-run :
+    cp-unary N cp-blank Source -> {Target:tm-stack} {Out:tm-stack} cp-unary N Target Out
+ -> {Run:rl-run cp-transfer-left-loop (cp-sub-store Source Target) (cp-sub-store cp-blank Out)}
+    {Moves:nat} nat-mul N sv-two Moves -> {Weight:nat} rg-structured-cost Run (nat/s Moves) Weight -> type.
+%mode cp-transfer-left-loop-run +Source +Target -Output -Unary -Run -Moves -Product -Weight -Cost.
+
+-left-empty : cp-transfer-left-loop-run cp-unary/nil Target Target cp-unary/nil
+              (rl-run/exit (rl-head-one/here rl-one/blank)) nat/z nat-mul/z sv-two rg-structured-cost/exit.
+
+-left-next : cp-transfer-left-loop-run (cp-unary/one D) Target Out Total
+              (rl-run/again Tail cp-transfer-left-step (rl-head-one/here rl-one/one))
+              (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Prod) Weight Cost
+             <- cp-transfer-left-loop-run D (tm-stack/cons tm-symbol/one Target) Out Part Tail Moves Prod _ Count
+             <- cp-unary-right-step Part Total
+             <- cp-cost-loop-step (rl-head-one/here rl-one/one)
+                  (rg-structured-cost/atom:rg-structured-cost cp-transfer-left-step _ _) Count
+                  (nat-add/s (nat-add/s nat-add/z)) Weight Cost.
+
+%worlds () (cp-transfer-left-loop-run _ _ _ _ _ _ _ _ _).
+%total D (cp-transfer-left-loop-run D _ _ _ _ _ _ _ _).
+
+
+%% Move the counter and remove its delimiter, leaving the original
+%% source bank empty in exactly two extra structured instructions.
+cp-transfer-left-run :
+    cp-unary N cp-blank Source -> {Target:tm-stack} {Out:tm-stack} cp-unary N Target Out
+ -> {Run:rl-run cp-transfer-left (cp-sub-store Source Target) (cp-sub-store cp-nil Out)}
+    {Moves:nat} nat-mul N sv-two Moves -> {Weight:nat} rg-structured-cost Run (nat/s (nat/s (nat/s Moves))) Weight -> type.
+%mode cp-transfer-left-run +Source +Target -Output -Unary -Run -Moves -Product -Weight -Cost.
+
+-left-transfer : cp-transfer-left-run Source Target Out Unary (rl-run/seq cp-transfer-left-final-step Loop)
+                  Moves Product Weight Cost
+                 <- cp-transfer-left-loop-run Source Target Out Unary Loop Moves Product _ Count
+                 <- cp-count-plus-unit Count
+                      (rg-structured-cost/atom:rg-structured-cost cp-transfer-left-final-step _ _) Weight Cost.
+
+%worlds () (cp-transfer-left-run _ _ _ _ _ _ _ _ _).
+%total {} (cp-transfer-left-run _ _ _ _ _ _ _ _ _).
+
+
+%% Apply this transfer to any two ordered active banks of a larger
+%% store without modifying the supplied inert stack values.
+cp-transfer-left-placed :
+    {Target:tm-stack} ri-program Plan cp-transfer-left Code -> ri-placement Plan Extras (cp-sub-store Source Target) Start
+ -> cp-unary N cp-blank Source -> {Out:tm-stack} cp-unary N Target Out
+ -> {Final:rl-store M} ri-placement Plan Extras (cp-sub-store cp-nil Out) Final
+ -> {Run:rl-run Code Start Final} {Moves:nat} nat-mul N sv-two Moves
+ -> {Weight:nat} rg-structured-cost Run (nat/s (nat/s (nat/s Moves))) Weight -> type.
+%mode cp-transfer-left-placed +Target +Compile +Placement +Source -Value -Unary
+                              -Final -FinalPlacement -Run -Moves -Product -Weight -Cost.
+
+-left-placed : cp-transfer-left-placed Target Compile Placement Source Out Unary Final Place Run Moves Product Weight Cost
+                <- cp-transfer-left-run Source Target Out Unary Active Moves Product Weight Structural
+                <- ri-program-run Compile Placement Active Structural Final Place Run Cost.
+
+%worlds () (cp-transfer-left-placed _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cp-transfer-left-placed _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+cp-transfer-right-atom : rl-code sv-two =
+    rl-code/atom (rl-edits/cons cp-bump (rl-edits/cons cp-drop rl-edits/nil)).
+
+cp-transfer-right-step :
+    rl-run cp-transfer-right-atom (cp-sub-store Target (tm-stack/cons tm-symbol/one Source)) (cp-sub-store (tm-stack/cons tm-symbol/one Target) Source)
+ = rl-run/atom (rl-edits-run/cons (rl-edits-run/cons rl-edits-run/nil rl-edit-run/pop) rl-edit-run/push).
+
+cp-transfer-right-loop : rl-code sv-two = rl-code/while (rl-head/next rl-head/here) cp-transfer-right-atom.
+
+cp-transfer-right-final : rl-code sv-two =
+    rl-code/atom (rl-edits/cons cp-keep (rl-edits/cons cp-unmark rl-edits/nil)).
+
+cp-transfer-right-final-step :
+    rl-run cp-transfer-right-final (cp-sub-store Out cp-blank) (cp-sub-store Out cp-nil)
+ = rl-run/atom (rl-edits-run/cons (rl-edits-run/cons rl-edits-run/nil rl-edit-run/pop) rl-edit-run/keep).
+
+cp-transfer-right : rl-code sv-two =
+    rl-code/seq cp-transfer-right-loop cp-transfer-right-final.
+
+
+%% Move a blank-terminated unary counter from the right bank to the
+%% other, prefixing its contents to that target. The source retains blank.
+cp-transfer-right-loop-run :
+    cp-unary N cp-blank Source -> {Target:tm-stack} {Out:tm-stack} cp-unary N Target Out
+ -> {Run:rl-run cp-transfer-right-loop (cp-sub-store Target Source) (cp-sub-store Out cp-blank)}
+    {Moves:nat} nat-mul N sv-two Moves -> {Weight:nat} rg-structured-cost Run (nat/s Moves) Weight -> type.
+%mode cp-transfer-right-loop-run +Source +Target -Output -Unary -Run -Moves -Product -Weight -Cost.
+
+-right-empty : cp-transfer-right-loop-run cp-unary/nil Target Target cp-unary/nil
+              (rl-run/exit (rl-head-one/next (rl-head-one/here rl-one/blank))) nat/z nat-mul/z sv-two rg-structured-cost/exit.
+
+-right-next : cp-transfer-right-loop-run (cp-unary/one D) Target Out Total
+              (rl-run/again Tail cp-transfer-right-step (rl-head-one/next (rl-head-one/here rl-one/one)))
+              (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Prod) Weight Cost
+             <- cp-transfer-right-loop-run D (tm-stack/cons tm-symbol/one Target) Out Part Tail Moves Prod _ Count
+             <- cp-unary-right-step Part Total
+             <- cp-cost-loop-step (rl-head-one/next (rl-head-one/here rl-one/one))
+                  (rg-structured-cost/atom:rg-structured-cost cp-transfer-right-step _ _) Count
+                  (nat-add/s (nat-add/s nat-add/z)) Weight Cost.
+
+%worlds () (cp-transfer-right-loop-run _ _ _ _ _ _ _ _ _).
+%total D (cp-transfer-right-loop-run D _ _ _ _ _ _ _ _).
+
+
+%% Move the counter and remove its delimiter, leaving the original
+%% source bank empty in exactly two extra structured instructions.
+cp-transfer-right-run :
+    cp-unary N cp-blank Source -> {Target:tm-stack} {Out:tm-stack} cp-unary N Target Out
+ -> {Run:rl-run cp-transfer-right (cp-sub-store Target Source) (cp-sub-store Out cp-nil)}
+    {Moves:nat} nat-mul N sv-two Moves -> {Weight:nat} rg-structured-cost Run (nat/s (nat/s (nat/s Moves))) Weight -> type.
+%mode cp-transfer-right-run +Source +Target -Output -Unary -Run -Moves -Product -Weight -Cost.
+
+-right-transfer : cp-transfer-right-run Source Target Out Unary (rl-run/seq cp-transfer-right-final-step Loop)
+                  Moves Product Weight Cost
+                 <- cp-transfer-right-loop-run Source Target Out Unary Loop Moves Product _ Count
+                 <- cp-count-plus-unit Count
+                      (rg-structured-cost/atom:rg-structured-cost cp-transfer-right-final-step _ _) Weight Cost.
+
+%worlds () (cp-transfer-right-run _ _ _ _ _ _ _ _ _).
+%total {} (cp-transfer-right-run _ _ _ _ _ _ _ _ _).
+
+
+%% Apply this transfer to any two ordered active banks of a larger
+%% store without modifying the supplied inert stack values.
+cp-transfer-right-placed :
+    {Target:tm-stack} ri-program Plan cp-transfer-right Code -> ri-placement Plan Extras (cp-sub-store Target Source) Start
+ -> cp-unary N cp-blank Source -> {Out:tm-stack} cp-unary N Target Out
+ -> {Final:rl-store M} ri-placement Plan Extras (cp-sub-store Out cp-nil) Final
+ -> {Run:rl-run Code Start Final} {Moves:nat} nat-mul N sv-two Moves
+ -> {Weight:nat} rg-structured-cost Run (nat/s (nat/s (nat/s Moves))) Weight -> type.
+%mode cp-transfer-right-placed +Target +Compile +Placement +Source -Value -Unary
+                              -Final -FinalPlacement -Run -Moves -Product -Weight -Cost.
+
+-right-placed : cp-transfer-right-placed Target Compile Placement Source Out Unary Final Place Run Moves Product Weight Cost
+                <- cp-transfer-right-run Source Target Out Unary Active Moves Product Weight Structural
+                <- ri-program-run Compile Placement Active Structural Final Place Run Cost.
+
+%worlds () (cp-transfer-right-placed _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cp-transfer-right-placed _ _ _ _ _ _ _ _ _ _ _ _ _).

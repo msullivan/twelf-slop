@@ -58,3 +58,12 @@ either direction. A proof of `subtrahend + difference = minuend`
 ensures there are enough cells to remove. The routine consumes the
 subtrahend to blank and counts exactly `2*subtrahend + 1`
 structured instructions.
+
+`cp-transfer-left-placed` and `cp-transfer-right-placed` send a
+measured unary prefix between chosen active banks, strip its source
+delimiter, and preserve other banks in `2*n+3` instructions.
+`cp-export-build` compiles a policy and its transfer to a reusable
+workspace. `cp-export-placed` uses that workspace to evaluate into
+an earlier selected target bank, preserving the input length and
+restoring the scratch banks. It returns the exact fixed polynomial
+price for the calculation and transfer together.
