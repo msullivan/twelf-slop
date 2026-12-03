@@ -1,0 +1,160 @@
+%% Bounded Boolean transition systems and their CNF tableaux
+%% Twelf development contributors
+
+%{ A transition constraint describes a pair (new row, old row).
+   The initial constraint can leave certificate bits unspecified. }%
+
+tab-run : tab-shape K K J -> sat-cnf K -> sat-cnf J -> nat
+           -> sat-assignment K -> type.
+
+tab-run/zero : sat-true Init A -> tab-run Q Init Step nat/z A.
+
+tab-run/succ : tab-run Q Init Step T B -> tab-join Q A B Pair
+                -> sat-true Step Pair -> tab-run Q Init Step (nat/s T) A.
+
+
+tab-compile : tab-shape K K J -> sat-cnf K -> sat-cnf J -> nat
+               -> tab-shape K N M -> sat-cnf M -> type.
+
+tab-compile/zero : tab-wide S Init F
+                    -> tab-compile Q Init Step nat/z
+                         (S : tab-shape K nat/z M) F.
+
+tab-compile/succ : tab-compile Q Init Step T S Prior
+                    -> tab-assoc Q S P R -> tab-wide R Step Local
+                    -> tab-shift P Prior Earlier -> sat-append Local Earlier F
+                    -> tab-compile Q Init Step (nat/s T) P F.
+
+
+tab-build : {K : nat} {T : nat} {Q : tab-shape K K J} {Init : sat-cnf K}
+             {Step : sat-cnf J} {N : nat} {M : nat} {S : tab-shape K N M}
+             {F : sat-cnf M} tab-compile Q Init Step T S F -> type.
+%mode tab-build +Width +Time +Pair +Init +Step -History -Arity -Shape -Formula -Compile.
+
+-zero : tab-build K nat/z Q Init Step nat/z M S F (tab-compile/zero Wide)
+         <- tab-shape-build K nat/z M S
+         <- tab-wide-build S Init F Wide.
+
+-succ : tab-build K (nat/s T) Q Init Step M V P F (tab-compile/succ D Assoc Wide Shift Add)
+         <- tab-build K T Q Init Step N M S Prior D
+         <- tab-shape-build K M V P
+         <- tab-assoc-build Q S P R Assoc
+         <- tab-wide-build R Step Local Wide
+         <- tab-shift-build P Prior Earlier Shift
+         <- sat-append-build Local Earlier F Add.
+
+%worlds () (tab-build _ _ _ _ _ _ _ _ _ _).
+%total T (tab-build _ T _ _ _ _ _ _ _ _).
+
+
+tab-run-forward : {P : tab-shape K N M} {A : sat-assignment K}
+                   tab-compile Q Init Step T P F -> tab-run Q Init Step T A
+                   -> {Hist : sat-assignment N} {All : sat-assignment M}
+                   tab-join P A Hist All -> sat-true F All -> type.
+%mode tab-run-forward +Shape +Row +Compile +Run -History -Tableau -Join -Truth.
+
+-zero : tab-run-forward S A (tab-compile/zero Wide) (tab-run/zero Initial)
+         sat-assignment/nil All Join Out
+         <- tab-join-build S A sat-assignment/nil All Join
+         <- tab-wide-forward Wide Join Initial Out.
+
+-succ : tab-run-forward P A (tab-compile/succ (D : tab-compile Q Init Step T S Prior)
+          Assoc Wide Shift Add) (tab-run/succ (Run : tab-run Q Init Step T B) Pair StepTruth)
+         Old All NewJoin Truth
+         <- tab-run-forward S B D Run Hist Old OldJoin PriorTruth
+         <- tab-join-build P A Old All NewJoin
+         <- tab-window Assoc Pair OldJoin NewJoin Window
+         <- tab-wide-forward Wide Window StepTruth LocalTruth
+         <- tab-shift-forward Shift NewJoin PriorTruth EarlierTruth
+         <- sat-append-forward Add LocalTruth EarlierTruth Truth.
+
+%worlds () (tab-run-forward _ _ _ _ _ _ _ _).
+%total D (tab-run-forward _ _ D _ _ _ _ _).
+
+
+tab-run-back : {Q : tab-shape K K J} {F : sat-cnf M} {A : sat-assignment K}
+                {Hist : sat-assignment N} tab-compile Q Init Step T P F
+                -> tab-join P A Hist All -> sat-true F All
+                -> tab-run Q Init Step T A -> type.
+%mode tab-run-back +Pair +Formula +Row +History +Compile +Join +Truth -Run.
+
+-zero : tab-run-back Q F A Hist (tab-compile/zero Wide) Join Truth (tab-run/zero Initial)
+         <- tab-wide-back Wide Join Truth Initial.
+
+-succ : tab-run-back Q F A Old
+         (tab-compile/succ (D : tab-compile Q Init Step T S Prior) Assoc Wide Shift Add)
+         Join Truth (tab-run/succ Run Pair Local)
+         <- sat-append-reflect Add Truth LocalTruth EarlierTruth
+         <- tab-shift-back Shift Join EarlierTruth PriorTruth
+         <- tab-join-split S Old B Hist OldJoin
+         <- tab-run-back Q Prior B Hist D OldJoin PriorTruth Run
+         <- tab-join-build Q A B AB Pair
+         <- tab-window Assoc Pair OldJoin Join Window
+         <- tab-wide-back Wide Window LocalTruth Local.
+
+%worlds () (tab-run-back _ _ _ _ _ _ _ _).
+%total D (tab-run-back _ _ _ _ D _ _ _).
+
+
+
+
+%% Add acceptance constraints on the final row.
+
+tab-reduction : tab-shape K K J -> sat-cnf K -> sat-cnf J -> sat-cnf K -> nat
+                 -> tab-shape K N M -> sat-cnf M -> type.
+
+tab-reduction/intro : tab-compile Q Init Step T S History -> tab-wide S Accept Final
+                       -> sat-append Final History F
+                       -> tab-reduction Q Init Step Accept T S F.
+
+
+tab-reduce : {K : nat} {T : nat} {Q : tab-shape K K J} {Init : sat-cnf K}
+              {Step : sat-cnf J} {Accept : sat-cnf K} {N : nat} {M : nat}
+              {S : tab-shape K N M} {F : sat-cnf M}
+              tab-reduction Q Init Step Accept T S F -> type.
+%mode tab-reduce +Width +Time +Pair +Init +Step +Accept -History -Arity -Shape -Formula -Reduce.
+
+- : tab-reduce K T Q Init Step Accept N M S F (tab-reduction/intro D Wide Add)
+     <- tab-build K T Q Init Step N M S History D
+     <- tab-wide-build S Accept Final Wide
+     <- sat-append-build Final History F Add.
+
+%worlds () (tab-reduce _ _ _ _ _ _ _ _ _ _ _).
+%total {} (tab-reduce _ _ _ _ _ _ _ _ _ _ _).
+
+
+tab-accept : tab-shape K K J -> sat-cnf K -> sat-cnf J -> sat-cnf K -> nat -> type.
+
+tab-accept/intro : {A : sat-assignment K} tab-run Q Init Step T A
+                    -> sat-true Accept A -> tab-accept Q Init Step Accept T.
+
+
+tab-to-model : {S : tab-shape K N M} tab-reduction Q Init Step Accept T S F
+                -> tab-accept Q Init Step Accept T
+                -> {All : sat-assignment M} sat-true F All -> type.
+%mode tab-to-model +Shape +Reduce +Acceptance -Model -Truth.
+
+- : tab-to-model S (tab-reduction/intro D Wide Add) (tab-accept/intro A Run Local) All Truth
+     <- tab-run-forward S A D Run Hist All Join HistoryTruth
+     <- tab-wide-forward Wide Join Local FinalTruth
+     <- sat-append-forward Add FinalTruth HistoryTruth Truth.
+
+%worlds () (tab-to-model _ _ _ _ _).
+%total {} (tab-to-model _ _ _ _ _).
+
+
+tab-from-model : {Q : tab-shape K K J} {S : tab-shape K N M} {F : sat-cnf M}
+                  {All : sat-assignment M} tab-reduction Q Init Step Accept T S F
+                  -> sat-true F All -> tab-accept Q Init Step Accept T -> type.
+%mode tab-from-model +Pair +Shape +Formula +Model +Reduce +Truth -Acceptance.
+
+- : tab-from-model Q S F All
+     (tab-reduction/intro (D : tab-compile Q Init Step T S History) Wide Add) Truth
+     (tab-accept/intro A Run Local)
+     <- sat-append-reflect Add Truth FinalTruth HistoryTruth
+     <- tab-join-split S All A Hist Join
+     <- tab-wide-back Wide Join FinalTruth Local
+     <- tab-run-back Q History A Hist D Join HistoryTruth Run.
+
+%worlds () (tab-from-model _ _ _ _ _ _ _).
+%total {} (tab-from-model _ _ _ _ _ _ _).
