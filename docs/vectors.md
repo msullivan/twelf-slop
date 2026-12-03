@@ -264,3 +264,14 @@ using its exact return exponents, and obtains the count by cancellation
 from `m = g*u`. Checked examples include the fourth power of a six-cycle
 giving two three-cycles, the zeroth power giving six singleton cycles,
 and different refinements of two disjoint original cycles.
+
+## Cycle types and conjugacy
+
+[Ordered cycle types](../math/vector-permutation-cycle-conjugacy.elf)
+give a constructive conjugacy theorem. Two decompositions of finite
+permutations on canonical domains with the same ordered length tally
+normalize to the same block rotation. The theorem composes the two
+relabelings to compute a conjugator and its inverse. It verifies the
+equation `G[A[j]] = A[F[j]]` by two gathers with the same result.
+An executable example constructs a conjugator between a three-cycle
+and its inverse.
