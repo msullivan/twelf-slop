@@ -128,3 +128,11 @@ makes the reduction's single numeric output a pair of program codes.
 The forward proof produces equality of the two decoded graphs.
 The backward proof accepts any valid decoding of the actual output
 and recovers a source witness from equality of its decoded graphs.
+
+[Finite graph containment](../computability/pr-finite-graph.elf)
+compiles a finite graph specification to a unary partial-recursive
+recognizer on valid unary program codes. A listed pair requires the
+source evaluation to return exactly the listed value. The recognizer
+returns zero when every listed pair is witnessed. Any evaluation
+of the recognizer supplies all those source evaluations. The empty
+list compiles to constant zero.
