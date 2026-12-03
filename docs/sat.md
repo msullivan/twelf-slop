@@ -39,3 +39,28 @@ clauses, the empty formula, and an empty clause at arity zero.
 
 Load `math/nat.elf`, then `logic/sat.elf`, `logic/sat-verifier.elf`,
 `logic/sat-search.elf`, and `logic/sat-examples.elf` in that order.
+
+## Tseitin translation
+
+The [gate signature](../logic/sat-gates.elf) computes clauses for constants,
+negation, conjunction, and disjunction. Its Boolean cases verify that
+the clauses hold exactly when the proposed fresh bit is the gate's
+actual output. Each gate introduces one fresh variable.
+
+The [circuit signature](../logic/sat-circuit.elf) represents gates in
+topological order. Their operands can refer to inputs or to the outputs
+of preceding gates. It adds a unit clause forcing the designated final
+signal to be true. Since a newly introduced variable takes the first
+position, the compiler shifts existing constraint indices at each
+step. The [structural proofs](../logic/sat-circuit-clauses.elf) show
+that this shift preserves and reflects satisfaction for either value
+of the added bit. They also show that appending clause lists is conjunction.
+
+`sat-circuit-to-cnf` constructs a formula for every circuit.
+`sat-circuit-model` extends any input on which the circuit returns
+true to a model of that formula. In the other direction,
+`sat-circuit-model-back` recovers an input and a true circuit run
+whose full signal assignment is exactly the given formula model.
+
+Load `logic/sat-gates.elf`, `logic/sat-circuit-clauses.elf`, and
+`logic/sat-circuit.elf` after the verifier.
