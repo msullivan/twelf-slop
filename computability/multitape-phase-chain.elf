@@ -1,0 +1,137 @@
+%% Link nonempty chains of native phases with exact moving counts
+%% Twelf development contributors
+
+ml-phases : nat -> type.
+
+ml-phases/last : mt-table N -> nat -> ml-phases N.
+
+ml-phases/next : mt-table N -> nat -> ml-phases N -> ml-phases N.
+
+
+ml-chain : ml-phases N -> mt-table N -> nat -> type.
+
+ml-chain/last : ml-chain (ml-phases/last T Entry) T Entry.
+
+ml-chain/next :
+   ml-chain Rest Down DownEntry -> ml-link Up Down DownEntry Combined Off
+   -> nat-add Off UpEntry Entry
+   -> ml-chain (ml-phases/next Up UpEntry Rest) Combined Entry.
+
+
+%% A nonempty fixed sequence of tables and entries determines one
+%% native machine and its entry before any input is supplied.
+ml-chain-build :
+   {Phases : ml-phases N} {Table : mt-table N} {Entry : nat} ml-chain Phases Table Entry -> type.
+%mode ml-chain-build +Phases -Table -Entry -Link.
+
+-last : ml-chain-build (ml-phases/last T Q) T Q ml-chain/last.
+
+-next : ml-chain-build (ml-phases/next Up UpEntry Rest) Table Entry (ml-chain/next Tail Link Shift)
+         <- ml-chain-build Rest Down DownEntry Tail
+         <- ml-link-build Up Down DownEntry Table Off Link
+         <- nat-add-witness Off UpEntry Entry Shift.
+
+%worlds () (ml-chain-build _ _ _ _).
+%total Phases (ml-chain-build Phases _ _ _).
+
+
+%% Each component runs from its declared entry to a witnessed explicit
+%% stop. Consecutive components share the same complete handoff tapes.
+ml-chain-runs : ml-phases N -> mt-tapes N -> nat -> mt-tapes N -> nat -> type.
+
+ml-chain-runs/last :
+   {Run : mt-halts T (mt-conf/at Entry A) (mt-conf/at Stop B)}
+   mc-halt-moves Run Count -> rg-prefix T Stop (mt-table/row Row Tail)
+   -> ml-chain-runs (ml-phases/last T Entry) A Stop B Count.
+
+ml-chain-runs/next :
+   {Run : mt-halts T (mt-conf/at Entry A) (mt-conf/at Here Middle)}
+   mc-halt-moves Run Count -> rg-prefix T Here (mt-table/row Row Tail)
+   -> ml-chain-runs Rest Middle Stop B TailCount -> nat-add (nat/s Count) TailCount Total
+   -> ml-chain-runs (ml-phases/next T Entry Rest) A Stop B Total.
+
+
+%% Equality of initial states transports an exact counted native run.
+ml-chain-start-align :
+   nat-eq Q R -> {Run : mt-halts T (mt-conf/at Q A) Final} mc-halt-moves Run Count
+   -> {Output : mt-halts T (mt-conf/at R A) Final} mc-halt-moves Output Count -> type.
+%mode ml-chain-start-align +Equal +Run +Moves -Aligned -AlignedCost.
+
+- : ml-chain-start-align nat-eq/refl Run Count Run Count.
+
+%worlds () (ml-chain-start-align _ _ _ _ _).
+%total {} (ml-chain-start-align _ _ _ _ _).
+
+
+%% Two equal moving counts for the same run can use the same witness.
+ml-chain-moves-align : nat-eq X Y -> mc-halt-moves D X -> mc-halt-moves D Y -> type.
+%mode ml-chain-moves-align +Equal +Count -Aligned.
+
+- : ml-chain-moves-align nat-eq/refl D D.
+
+%worlds () (ml-chain-moves-align _ _ _).
+%total {} (ml-chain-moves-align _ _ _).
+
+
+%% The linked controller executes every witnessed phase, preserves
+%% the final output tapes and explicit stop, and makes exactly the
+%% sum of the component moving ticks plus one per joining point.
+ml-chain-run :
+   ml-chain Phases (T : mt-table N) Entry -> ml-chain-runs Phases Start Stop Final Count
+   -> {Run : mt-halts T (mt-conf/at Entry Start) (mt-conf/at Stop Final)}
+   mc-halt-moves Run Count
+   -> {Row : mt-row N N} {Tail : mt-table N} rg-prefix T Stop (mt-table/row Row Tail) -> type.
+%mode ml-chain-run +Chain +Phases -Run -Moves -StopRow -TableTail -Explicit.
+
+-last : ml-chain-run ml-chain/last
+         (ml-chain-runs/last Run Count (Stop : rg-prefix T Q (mt-table/row Row Tail)))
+         Run Count Row Tail Stop.
+
+-next : ml-chain-run (ml-chain/next Program (ml-link/intro Patch Append) Shift)
+         (ml-chain-runs/next Run Cost Stop Rest Sum) Out Exact Row Tail Present
+         <- ml-chain-run Program Rest Other OtherCost Row _ DownStop
+         <- ml-link-halts (ml-link/intro Patch Append) Run Cost Stop Other OtherCost DownStop
+             _ ActualShift Linked _ ActualSum LinkedCost
+         <- ml-append-stop-row Append DownStop Tail Present
+         <- nat-add-unique ActualShift Shift EntryEq
+         <- nat-add-unique ActualSum Sum CostEq
+         <- ml-chain-moves-align CostEq LinkedCost Adjusted
+         <- ml-chain-start-align EntryEq Linked Adjusted Out Exact.
+
+%worlds () (ml-chain-run _ _ _ _ _ _ _).
+%total D (ml-chain-run _ D _ _ _ _ _).
+
+
+ml-chain-cap : ml-chain-runs Phases A Stop B Count -> red-poly -> nat -> nat -> type.
+
+ml-chain-cap/last :
+   red-poly-eval P L Cap -> nat-le Count Cap
+   -> ml-chain-cap (ml-chain-runs/last Run (Cost : mc-halt-moves Run Count) Stop) P L Cap.
+
+ml-chain-cap/next :
+   red-poly-eval P L Cap -> nat-le Count Cap
+   -> ml-chain-cap Rest Q L RestCap -> nat-add (nat/s Cap) RestCap TotalCap
+   -> ml-chain-cap
+       (ml-chain-runs/next Run (Cost : mc-halt-moves Run Count) Stop Rest Sum)
+       (red-poly/add (red-poly/add (red-poly/const (nat/s nat/z)) P) Q) L TotalCap.
+
+
+%% Polynomial phase caps evaluated at one input length sum to a
+%% polynomial cap on the combined native moving ticks.
+ml-chain-cap-check :
+   ml-chain-cap (Witness : ml-chain-runs Phases A Stop B Count) Poly Length Cap
+   -> red-poly-eval Poly Length Cap -> nat-le Count Cap -> type.
+%mode ml-chain-cap-check +Caps -Evaluation -Bound.
+
+-last : ml-chain-cap-check (ml-chain-cap/last Eval Bound) Eval Bound.
+
+-next : ml-chain-cap-check
+         (ml-chain-cap/next (Eval : red-poly-eval P Length PCap) Bound Tail Sum
+           : ml-chain-cap (ml-chain-runs/next Run Cost Stop Rest Actual)
+               (red-poly/add (red-poly/add (red-poly/const (nat/s nat/z)) P) Q) Length Cap)
+         (red-poly-eval/add Sum Other (red-poly-eval/add (nat-add/s nat-add/z) Eval red-poly-eval/const)) Limit
+         <- ml-chain-cap-check Tail Other OtherBound
+         <- graph-add-monotone (nat-le/s Bound) OtherBound Actual Sum Limit.
+
+%worlds () (ml-chain-cap-check _ _ _).
+%total D (ml-chain-cap-check D _ _).

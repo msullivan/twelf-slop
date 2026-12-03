@@ -159,3 +159,12 @@ and returns the exact updated stack spine, explicit stop, and
 `27n+2` moving-count polynomial witness. Load
 [the packet-pass lift](../computability/cook-levin-native-packet-lift.elf)
 after the native packet writer and linked length controller.
+
+`ml-chain-build` also accepts a nonempty sequence of fixed native
+controllers and entries. Its `ml-chain-run` theorem preserves the
+last explicit stopping row and matches the sum of phase moving
+ticks plus one per handoff. `ml-chain-cap-check` evaluates the sum
+of the supplied phase polynomials, including the handoffs, and
+bounds that combined moving count. Load
+[the phase-chain proof](../computability/multitape-phase-chain.elf)
+after the native linker and `poly-reduction-polynomials.elf`.
