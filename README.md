@@ -46,6 +46,7 @@ with additional internal type checks enabled.
 - [Binomial coefficients and fixed-weight subsets](docs/binomial.md)
 - [Vandermonde’s identity](docs/vandermonde.md)
 - [Verified stable sorting](docs/sorting.md)
+- [Stable merge sort and comparison bound](docs/merge-sort.md)
 - [Generic polynomial arithmetic](docs/polynomials.md)
 - [Generic Gaussian elimination](docs/gaussian.md)
 
@@ -91,6 +92,7 @@ with additional internal type checks enabled.
 - [DFA equivalence and shortest counterexamples](docs/automata-equivalence.md)
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
+- [Numeric universal evaluation and fixed-point proofs](docs/pr-universal.md)
 
 ## Formalization backlog
 
@@ -100,7 +102,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | --- | --- | --- |
 | Turing complexity | Exact tape routine costs and a fixed-arity quadratic upper bound for native simulation | Cost the input encoding and prove a machine-model invariance theorem for polynomial time |
 | Finite combinatorics | Pigeonhole collisions, right inverses, and injectivity–surjectivity equivalence at equal sizes | Count permutations by a checked rank bijection |
-| Sorting | Stable insertion sort with a sharp triangular comparison bound | Stable merge sort and its comparison bound |
+| Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
 | Automata | DFA equivalence with shortest distinguishing words | DFA minimization with distinguishing witnesses for inequivalent states |
 | Linear logic | MALL proof search modulo exchange with proof or refutation | A bound on the complete search, including its branch enumeration |
 | SAT | Proof-producing DPLL and complete factored resolution | Verify a compact resolution certificate checker with shared derivation nodes |
