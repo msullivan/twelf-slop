@@ -1,0 +1,210 @@
+%% Binary nondeterministic single-tape machines
+%% Twelf development contributors
+
+bn-machine : type.
+
+bn-machine/at : tm-table -> tm-table -> bn-machine.
+
+
+bn-select : bn-machine -> tm-config -> re-symbol -> tm-outcome -> type.
+
+bn-select/zero : tm-tick Zero C O -> bn-select (bn-machine/at Zero One) C re-symbol/zero O.
+
+bn-select/one : tm-tick One C O -> bn-select (bn-machine/at Zero One) C re-symbol/one O.
+
+
+bn-halts : bn-machine -> tm-config -> tm-config -> nat -> type.
+
+bn-halts/stop : bn-select Machine C Bit tm-outcome/stop -> bn-halts Machine C C nat/z.
+
+bn-halts/next :
+    bn-select Machine C Bit (tm-outcome/next D) -> bn-halts Machine D End Moves
+ -> bn-halts Machine C End (nat/s Moves).
+
+
+bn-result : type.
+
+bn-result/exhausted : tm-config -> bn-result.
+
+bn-result/halt : tm-config -> bn-result.
+
+bn-result/unused : tm-config -> re-word -> bn-result.
+
+
+bn-replay : bn-machine -> tm-config -> re-word -> bn-result -> type.
+
+bn-resume : bn-machine -> tm-config -> tm-outcome -> re-word -> bn-result -> type.
+
+bn-replay/nil : bn-replay Machine C re-word/nil (bn-result/exhausted C).
+
+bn-replay/cons :
+    bn-select Machine C Bit Outcome -> bn-resume Machine C Outcome Tail R
+ -> bn-replay Machine C (re-word/cons Bit Tail) R.
+
+bn-resume/stop : bn-resume Machine C tm-outcome/stop re-word/nil (bn-result/halt C).
+
+bn-resume/unused :
+    bn-resume Machine C tm-outcome/stop (re-word/cons Bit Rest) (bn-result/unused C (re-word/cons Bit Rest)).
+
+bn-resume/move : bn-replay Machine Next Tail Result -> bn-resume Machine C (tm-outcome/next Next) Tail Result.
+
+
+%% Evaluate native lookup and retain the selected action's LF witness.
+bn-lookup-build :
+    {Table:tm-table} {Q:nat} {X:tm-symbol} {Action:tm-action} tm-lookup Table Q X Action -> type.
+%mode bn-lookup-build +Table +State +Scanned -Action -Lookup.
+
+-missing : bn-lookup-build tm-table/nil _ _ tm-action/stop tm-lookup/nil.
+
+-blank : bn-lookup-build (tm-table/row A _ _ _) nat/z tm-symbol/blank A tm-lookup/blank.
+
+-zero : bn-lookup-build (tm-table/row _ A _ _) nat/z tm-symbol/zero A tm-lookup/zero.
+
+-one : bn-lookup-build (tm-table/row _ _ A _) nat/z tm-symbol/one A tm-lookup/one.
+
+-next : bn-lookup-build (tm-table/row _ _ _ Tail) (nat/s Q) X A (tm-lookup/s Lookup)
+        <- bn-lookup-build Tail Q X A Lookup.
+
+%worlds () (bn-lookup-build _ _ _ _ _).
+%total T (bn-lookup-build T _ _ _ _).
+
+
+%% Execute the selected native action and retain the witnessed
+%% stop or tape update.
+bn-action-build :
+    {Action:tm-action} {Tape:tm-tape} {Outcome:tm-outcome} tm-act Action Tape Outcome -> type.
+%mode bn-action-build +Action +Tape -Outcome -Execution.
+
+-stop : bn-action-build tm-action/stop _ tm-outcome/stop tm-act/stop.
+
+-left-end : bn-action-build (tm-action/move Q W tm-dir/left) (tm-tape/at tm-stack/nil X R)
+            (tm-outcome/next (tm-config/at Q (tm-tape/at tm-stack/nil tm-symbol/blank (tm-stack/cons W R))))
+            (tm-act/move (tm-shift/left tm-pop/nil)).
+
+-left-cell : bn-action-build (tm-action/move Q W tm-dir/left) (tm-tape/at (tm-stack/cons Y L) X R)
+             (tm-outcome/next (tm-config/at Q (tm-tape/at L Y (tm-stack/cons W R))))
+             (tm-act/move (tm-shift/left tm-pop/cons)).
+
+-right-end : bn-action-build (tm-action/move Q W tm-dir/right) (tm-tape/at L X tm-stack/nil)
+             (tm-outcome/next (tm-config/at Q (tm-tape/at (tm-stack/cons W L) tm-symbol/blank tm-stack/nil)))
+             (tm-act/move (tm-shift/right tm-pop/nil)).
+
+-right-cell : bn-action-build (tm-action/move Q W tm-dir/right) (tm-tape/at L X (tm-stack/cons Y R))
+              (tm-outcome/next (tm-config/at Q (tm-tape/at (tm-stack/cons W L) Y R)))
+              (tm-act/move (tm-shift/right tm-pop/cons)).
+
+%worlds () (bn-action-build _ _ _ _).
+%total {} (bn-action-build _ _ _ _).
+
+
+%% Evaluate one tick of the selected finite table on the ordinary
+%% ternary tape.
+bn-tick-build :
+    {Table:tm-table} {Start:tm-config} {Outcome:tm-outcome} tm-tick Table Start Outcome -> type.
+%mode bn-tick-build +Table +Start -Outcome -Tick.
+
+-tick : bn-tick-build Table (tm-config/at Q (tm-tape/at L X R)) O (tm-tick/at Run Lookup)
+        <- bn-lookup-build Table Q X A Lookup
+        <- bn-action-build A (tm-tape/at L X R) O Run.
+
+%worlds () (bn-tick-build _ _ _ _).
+%total {} (bn-tick-build _ _ _ _).
+
+
+%% Each binary branch choice selects a witnessed deterministic tick
+%% on the same ordinary single tape.
+bn-select-build :
+    {Machine:bn-machine} {Start:tm-config} {Bit:re-symbol} {Outcome:tm-outcome}
+    bn-select Machine Start Bit Outcome -> type.
+%mode bn-select-build +Machine +Start +Bit -Outcome -SelectedTick.
+
+-zero : bn-select-build (bn-machine/at Zero One) Start re-symbol/zero O (bn-select/zero Tick)
+        <- bn-tick-build Zero Start O Tick.
+
+-one : bn-select-build (bn-machine/at Zero One) Start re-symbol/one O (bn-select/one Tick)
+       <- bn-tick-build One Start O Tick.
+
+%worlds () (bn-select-build _ _ _ _ _).
+%total {} (bn-select-build _ _ _ _ _).
+
+
+%% Replay a literal branch word. Its result distinguishes exhaustion,
+%% an exact halt, and a halt with unused choices.
+bn-replay-build :
+    {Machine:bn-machine} {Start:tm-config} {Choices:re-word} {Result:bn-result}
+    bn-replay Machine Start Choices Result -> type.
+%mode bn-replay-build +Machine +Start +Choices -Result -Replay.
+
+%% Continue after a selected tick. A stop retains the unused suffix,
+%% while a move replays only the strictly shorter word.
+bn-resume-build :
+    {Machine:bn-machine} {Start:tm-config} {Outcome:tm-outcome} {Tail:re-word} {Result:bn-result}
+    bn-resume Machine Start Outcome Tail Result -> type.
+%mode bn-resume-build +Machine +Start +Outcome +Choices -Result -Replay.
+
+-nil : bn-replay-build Machine Start re-word/nil (bn-result/exhausted Start) bn-replay/nil.
+
+-cons : bn-replay-build Machine Start (re-word/cons Bit Tail) R (bn-replay/cons Step Rest)
+        <- bn-select-build Machine Start Bit O Step
+        <- bn-resume-build Machine Start O Tail R Rest.
+
+-stop : bn-resume-build Machine Start tm-outcome/stop re-word/nil (bn-result/halt Start) bn-resume/stop.
+
+-extra : bn-resume-build Machine Start tm-outcome/stop (re-word/cons Bit Tail)
+         (bn-result/unused Start (re-word/cons Bit Tail)) bn-resume/unused.
+
+-move : bn-resume-build Machine Start (tm-outcome/next Next) Tail R (bn-resume/move Rest)
+        <- bn-replay-build Machine Next Tail R Rest.
+
+%worlds () (bn-replay-build _ _ _ _ _) (bn-resume-build _ _ _ _ _ _).
+%total (Choices Tail) (bn-replay-build _ _ Choices _ _) (bn-resume-build _ _ _ Tail _ _).
+
+
+%% Under a fixed choice, the selected native outcomes are identical.
+bn-select-unique :
+    bn-select Machine C Bit A -> bn-select Machine C Bit B -> tm-outcome-eq A B -> type.
+%mode bn-select-unique +First +Second -Equality.
+
+-zero : bn-select-unique (bn-select/zero A) (bn-select/zero B) Eq
+        <- tm-tick-unique A B Eq.
+
+-one : bn-select-unique (bn-select/one A) (bn-select/one B) Eq
+       <- tm-tick-unique A B Eq.
+
+%worlds () (bn-select-unique _ _ _).
+%total {} (bn-select-unique _ _ _).
+
+
+bn-result-eq : bn-result -> bn-result -> type.
+
+bn-result-eq/refl : bn-result-eq R R.
+
+
+%% A fixed table, starting configuration, and literal choice word
+%% uniquely determine the replay result.
+bn-replay-unique :
+    bn-replay Machine C W R -> bn-replay Machine C W S -> bn-result-eq R S -> type.
+%mode bn-replay-unique +First +Second -SameResult.
+
+%% Equal outcomes and identical remaining choices yield equal
+%% continuation results.
+bn-resume-unique :
+    tm-outcome-eq A B -> bn-resume Machine C A W R -> bn-resume Machine C B W S
+ -> bn-result-eq R S -> type.
+%mode bn-resume-unique +EqualOutcome +First +Second -SameResult.
+
+-nil : bn-replay-unique bn-replay/nil bn-replay/nil bn-result-eq/refl.
+
+-cons : bn-replay-unique (bn-replay/cons A R) (bn-replay/cons B S) Eq
+        <- bn-select-unique A B Same
+        <- bn-resume-unique Same R S Eq.
+
+-stop : bn-resume-unique tm-outcome-eq/refl bn-resume/stop bn-resume/stop bn-result-eq/refl.
+
+-unused : bn-resume-unique tm-outcome-eq/refl bn-resume/unused bn-resume/unused bn-result-eq/refl.
+
+-move : bn-resume-unique tm-outcome-eq/refl (bn-resume/move R) (bn-resume/move S) Eq
+        <- bn-replay-unique R S Eq.
+
+%worlds () (bn-replay-unique _ _ _) (bn-resume-unique _ _ _ _).
+%total (D E) (bn-replay-unique D _ _) (bn-resume-unique _ E _ _).
