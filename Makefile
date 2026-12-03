@@ -86,6 +86,7 @@ build/polynomials.elf build/polynomials-rational.elf: \
     templates/polynomial.gelf templates/polynomial-gcd.gelf templates/polynomial-symbolic.gelf templates/polynomial-evaluation.gelf \
     templates/polynomial-evaluation-sound.gelf templates/polynomial-factor.gelf \
     templates/polynomial-deflate.gelf templates/polynomial-root-count.gelf \
+    templates/polynomial-coefficient-compare.gelf \
     templates/gaussian.gelf templates/gaussian-symbolic.gelf templates/gaussian-solve.gelf
 
 test-gelf: build/gelf

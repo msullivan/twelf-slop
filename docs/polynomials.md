@@ -130,3 +130,9 @@ proof that the vector length is at most the degree. It removes one root
 using the trimmed quotient and uses cancellation by the nonzero linear
 factor to transfer every later root to that quotient. The generated F2
 signature checks that `x² + x` attains the bound at the two roots 0 and 1.
+
+`templates/polynomial-coefficient-compare.gelf` constructs the coefficient
+equality or apartness evidence from the field's zero test on a difference.
+It also proves that an apartness certificate and an equality certificate
+are contradictory. The rational examples distinguish 1 from 0 and identify
+the representatives 1/1 and 2/2.
