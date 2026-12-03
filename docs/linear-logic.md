@@ -27,7 +27,18 @@ their units. It includes exchange and omits mix and exponentials.
   lexicographic order on the duality derivation and the two input
   derivations.
 
-Load the three files in the order above.
+- [linear-eliminate.elf](../logic/linear-eliminate.elf) gives the calculus
+  an explicit cut constructor. The total translation `ll-eliminate`
+  recursively removes nested cuts and returns a cut-free proof with
+  exactly the original conclusion. The reverse embedding `ll-embed`
+  checks the converse implication.
+- [linear-identity.elf](../logic/linear-identity.elf) proves identity
+  expansion. For every formula and dual, `ll-identity` derives the
+  two-formula sequent from atomic identities and the logical rules.
+- [linear-examples.elf](../logic/linear-examples.elf) checks a principal
+  tensor/par cut with unit subcuts and expands a compound identity.
+
+Load the files in the order above.
 
 The encoding uses ordinary LF and makes the linear contexts explicit.
 For another formulation of one-sided linear sequent rules, see
