@@ -1,0 +1,264 @@
+%% Compile languages recognized by an indexed finite monoid into binary DFAs
+%% Twelf development contributors
+%% param states : nat
+%% param unit : dfa-index states
+%% param zero : dfa-index states
+%% param one : dfa-index states
+%% param mul : dfa-index states -> dfa-index states -> dfa-index states -> type
+%% param mul-build : {X : dfa-index states} {Y : dfa-index states} {Z : dfa-index states} mul X Y Z -> type
+%% requires mul-build : %mode +First +Second -Result -Product; %worlds (); %total
+%% param mul-unique : mul X Y A -> mul X Y B -> dfa-index-eq A B -> type
+%% requires mul-unique : %mode +First +Second -Equal; %worlds (); %total
+%% param left-unit : {X : dfa-index states} mul unit X X -> type
+%% requires left-unit : %mode +Element -Product; %worlds (); %total
+%% param right-unit : {X : dfa-index states} mul X unit X -> type
+%% requires right-unit : %mode +Element -Product; %worlds (); %total
+%% param reassociate : mul X Y XY -> mul Y Z YZ -> mul X YZ R -> mul XY Z R -> type
+%% requires reassociate : %mode +First +Last +Right -Left; %worlds (); %total
+%% param accepts : dfa-index states -> re-bool -> type
+%% param accepts-build : {I : dfa-index states} {B : re-bool} accepts I B -> type
+%% requires accepts-build : %mode +Element -Bit -Acceptance; %worlds (); %total
+%% param accepts-unique : accepts I A -> accepts I B -> dfa-bool-eq A B -> type
+%% requires accepts-unique : %mode +First +Second -Equal; %worlds (); %total
+
+fm-letter-${mul} : re-symbol -> dfa-index ${states} -> type.
+fm-letter-${mul}/zero : fm-letter-${mul} re-symbol/zero ${zero}.
+fm-letter-${mul}/one : fm-letter-${mul} re-symbol/one ${one}.
+
+fm-value-${mul} : re-word -> dfa-index ${states} -> type.
+fm-value-${mul}/nil : fm-value-${mul} re-word/nil ${unit}.
+fm-value-${mul}/cons :
+   fm-letter-${mul} C X -> fm-value-${mul} W Y -> ${mul} X Y XY
+   -> fm-value-${mul} (re-word/cons C W) XY.
+
+
+%% Evaluate the image of a word under the two supplied generator images.
+fm-value-build-${mul} :
+   {W : re-word} {I : dfa-index ${states}} fm-value-${mul} W I -> type.
+%mode fm-value-build-${mul} +Word -Value -Evidence.
+
+-nil : fm-value-build-${mul} re-word/nil ${unit} fm-value-${mul}/nil.
+-zero : fm-value-build-${mul} (re-word/cons re-symbol/zero W) I
+         (fm-value-${mul}/cons fm-letter-${mul}/zero Tail Mult)
+         <- fm-value-build-${mul} W J Tail
+         <- ${mul-build} ${zero} J I Mult.
+-one : fm-value-build-${mul} (re-word/cons re-symbol/one W) I
+        (fm-value-${mul}/cons fm-letter-${mul}/one Tail Mult)
+        <- fm-value-build-${mul} W J Tail
+        <- ${mul-build} ${one} J I Mult.
+
+%worlds () (fm-value-build-${mul} _ _ _).
+%total W (fm-value-build-${mul} W _ _).
+
+
+%% Equal elements can replace the result of a word evaluation.
+fm-value-align-${mul} :
+   dfa-index-eq I J -> fm-value-${mul} W I -> fm-value-${mul} W J -> type.
+%mode fm-value-align-${mul} +Equal +Value -Aligned.
+
+- : fm-value-align-${mul} dfa-index-eq/refl D D.
+
+%worlds () (fm-value-align-${mul} _ _ _).
+%total {} (fm-value-align-${mul} _ _ _).
+
+
+%% Evaluating an appended word gives the product of the supplied component images.
+fm-value-append-${mul} :
+   re-append U V W -> fm-value-${mul} U X -> fm-value-${mul} V Y
+   -> ${mul} X Y XY -> fm-value-${mul} W XY -> type.
+%mode fm-value-append-${mul} +Append +Left +Right +Product -Value.
+
+-nil : fm-value-append-${mul} re-append/nil fm-value-${mul}/nil
+        (V : fm-value-${mul} W Y) Product Value
+        <- ${left-unit} Y Unit
+        <- ${mul-unique} Unit Product Equal
+        <- fm-value-align-${mul} Equal V Value.
+-cons : fm-value-append-${mul} (re-append/cons Append)
+         (fm-value-${mul}/cons (Let : fm-letter-${mul} C G) (U : fm-value-${mul} W X) Head)
+         (V : fm-value-${mul} S Y) Product Value
+         <- ${mul-build} X Y XY RestProduct
+         <- fm-value-append-${mul} Append U V RestProduct RestValue
+         <- ${mul-build} G XY GXY Right
+         <- ${reassociate} Head RestProduct Right Left
+         <- ${mul-unique} Left Product Equal
+         <- fm-value-align-${mul} Equal (fm-value-${mul}/cons Let RestValue Right) Value.
+
+%worlds () (fm-value-append-${mul} _ _ _ _ _).
+%total A (fm-value-append-${mul} A _ _ _ _).
+
+
+fm-row-${mul} : dfa-index ${states} -> dfa-row ${states} -> type.
+fm-row-${mul}/by :
+   ${accepts} I B -> ${mul} I ${zero} Z -> ${mul} I ${one} O
+   -> fm-row-${mul} I (dfa-row/define B Z O).
+
+fm-rows-${mul} : de-indices ${states} -> dfa-table K ${states} -> type.
+fm-rows-${mul}/nil : fm-rows-${mul} de-indices/nil dfa-table/nil.
+fm-rows-${mul}/cons :
+   fm-row-${mul} I R -> fm-rows-${mul} L T
+   -> fm-rows-${mul} (de-indices/cons I L) (dfa-table/cons R T).
+
+
+%% Compile rows that test membership and right-multiply by the corresponding input generator.
+fm-rows-build-${mul} :
+   {L : de-indices ${states}} mn-index-length L K
+   -> {T : dfa-table K ${states}} fm-rows-${mul} L T -> type.
+%mode fm-rows-build-${mul} +Elements +Length -Table -Rows.
+
+-nil : fm-rows-build-${mul} de-indices/nil mn-index-length/nil dfa-table/nil fm-rows-${mul}/nil.
+-cons : fm-rows-build-${mul} (de-indices/cons I L) (mn-index-length/cons Len)
+         (dfa-table/cons (dfa-row/define B Z O) T)
+         (fm-rows-${mul}/cons (fm-row-${mul}/by Accept Zero One) Rows)
+         <- ${accepts-build} I B Accept
+         <- ${mul-build} I ${zero} Z Zero
+         <- ${mul-build} I ${one} O One
+         <- fm-rows-build-${mul} L Len T Rows.
+
+%worlds () (fm-rows-build-${mul} _ _ _ _).
+%total L (fm-rows-build-${mul} L _ _ _).
+
+
+fm-machine-${mul} : dfa-machine -> type.
+fm-machine-${mul}/by :
+   de-enumerate ${states} L -> fm-rows-${mul} L T
+   -> fm-machine-${mul} (dfa-machine/define T ${unit}).
+
+
+%% Compile a DFA with one state per indexed monoid element, starting at the identity.
+fm-compile-${mul} : {M : dfa-machine} fm-machine-${mul} M -> type.
+%mode fm-compile-${mul} -Machine -Evidence.
+
+- : fm-compile-${mul} (dfa-machine/define T ${unit}) (fm-machine-${mul}/by Enum Rows)
+     <- de-enumerate-build ${states} L Enum
+     <- mn-index-length-enumerate Enum Size
+     <- fm-rows-build-${mul} L Size T Rows.
+
+%worlds () (fm-compile-${mul} _ _).
+%total {} (fm-compile-${mul} _ _).
+
+
+%% A lookup at an enumerated position recovers the monoid row certificate for that element.
+fm-rows-lookup-${mul} :
+   fm-rows-${mul} L T -> mn-index-position L K I -> dfa-lookup T K R
+   -> fm-row-${mul} I R -> type.
+%mode fm-rows-lookup-${mul} +Rows +Position +Lookup -Row.
+
+-first : fm-rows-lookup-${mul} (fm-rows-${mul}/cons Row Rest) mn-index-position/first dfa-lookup/first Row.
+-next : fm-rows-lookup-${mul} (fm-rows-${mul}/cons Row Rest) (mn-index-position/next P)
+         (dfa-lookup/next Lookup) Result
+         <- fm-rows-lookup-${mul} Rest P Lookup Result.
+
+%worlds () (fm-rows-lookup-${mul} _ _ _ _).
+%total P (fm-rows-lookup-${mul} _ P _ _).
+
+
+%% The zero transition stored in a row is the right product with the zero generator.
+fm-row-left-${mul} : fm-row-${mul} I (dfa-row/define B Z O) -> ${mul} I ${zero} Z -> type.
+%mode fm-row-left-${mul} +Row -Product.
+
+- : fm-row-left-${mul} (fm-row-${mul}/by Accept Zero One) Zero.
+
+%worlds () (fm-row-left-${mul} _ _).
+%total {} (fm-row-left-${mul} _ _).
+
+
+%% The one transition stored in a row is the right product with the one generator.
+fm-row-right-${mul} : fm-row-${mul} I (dfa-row/define B Z O) -> ${mul} I ${one} O -> type.
+%mode fm-row-right-${mul} +Row -Product.
+
+- : fm-row-right-${mul} (fm-row-${mul}/by Accept Zero One) One.
+
+%worlds () (fm-row-right-${mul} _ _).
+%total {} (fm-row-right-${mul} _ _).
+
+
+%% A transition multiplies the current element by the image of the read letter.
+fm-step-product-${mul} :
+   de-enumerate ${states} L -> fm-rows-${mul} L T -> {I : dfa-index ${states}}
+   dfa-step T I C J -> fm-letter-${mul} C X -> ${mul} I X J -> type.
+%mode fm-step-product-${mul} +Enumeration +Rows +Element +Step +Letter -Product.
+
+-zero : fm-step-product-${mul} E Rows I (dfa-step/zero Lookup) fm-letter-${mul}/zero Product
+         <- mn-index-position-enumerate E I Position
+         <- fm-rows-lookup-${mul} Rows Position Lookup Row
+         <- fm-row-left-${mul} Row Product.
+-one : fm-step-product-${mul} E Rows I (dfa-step/one Lookup) fm-letter-${mul}/one Product
+        <- mn-index-position-enumerate E I Position
+        <- fm-rows-lookup-${mul} Rows Position Lookup Row
+        <- fm-row-right-${mul} Row Product.
+
+%worlds () (fm-step-product-${mul} _ _ _ _ _ _).
+%total {} (fm-step-product-${mul} _ _ _ _ _ _).
+
+
+%% Equal result indices transport a product witness.
+fm-product-align-${mul} : dfa-index-eq I J -> ${mul} A B I -> ${mul} A B J -> type.
+%mode fm-product-align-${mul} +Equal +Product -Aligned.
+
+- : fm-product-align-${mul} dfa-index-eq/refl P P.
+
+%worlds () (fm-product-align-${mul} _ _ _).
+%total {} (fm-product-align-${mul} _ _ _).
+
+
+%% A run from any element ends at that element multiplied by the word image.
+fm-path-product-${mul} :
+   de-enumerate ${states} L -> fm-rows-${mul} L T -> {I : dfa-index ${states}}
+   dfa-path T I W J -> fm-value-${mul} W X -> ${mul} I X J -> type.
+%mode fm-path-product-${mul} +Enumeration +Rows +Element +Path +WordValue -Product.
+
+-nil : fm-path-product-${mul} E Rows I dfa-path/nil fm-value-${mul}/nil Product
+        <- ${right-unit} I Product.
+-cons : fm-path-product-${mul} E Rows I (dfa-path/cons Tail (Step : dfa-step T I C K))
+         (fm-value-${mul}/cons Letter Value (Mult : ${mul} X Y XY)) Product
+         <- fm-step-product-${mul} E Rows I Step Letter First
+         <- fm-path-product-${mul} E Rows K Tail Value Rest
+         <- ${mul-build} I XY Candidate Right
+         <- ${reassociate} First Mult Right Left
+         <- ${mul-unique} Left Rest Equal
+         <- fm-product-align-${mul} Equal Right Product.
+
+%worlds () (fm-path-product-${mul} _ _ _ _ _ _).
+%total P (fm-path-product-${mul} _ _ _ P _ _).
+
+
+%% A compiled row's acceptance bit is the supplied membership test for that element.
+fm-row-membership-${mul} : fm-row-${mul} I (dfa-row/define B Z O) -> ${accepts} I B -> type.
+%mode fm-row-membership-${mul} +Row -Membership.
+
+- : fm-row-membership-${mul} (fm-row-${mul}/by Yes Z O) Yes.
+
+%worlds () (fm-row-membership-${mul} _ _).
+%total {} (fm-row-membership-${mul} _ _).
+
+
+%% Equal elements have interchangeable membership evidence.
+fm-membership-align-${mul} : dfa-index-eq I J -> ${accepts} I B -> ${accepts} J B -> type.
+%mode fm-membership-align-${mul} +Equal +Membership -Result.
+
+- : fm-membership-align-${mul} dfa-index-eq/refl D D.
+
+%worlds () (fm-membership-align-${mul} _ _ _).
+%total {} (fm-membership-align-${mul} _ _ _).
+
+
+%% The compiled DFA's acceptance agrees with the membership test on the word's monoid image.
+fm-language-${mul} :
+   fm-machine-${mul} M -> dfa-accept M W X -> fm-value-${mul} W V -> ${accepts} V Y
+   -> dfa-bool-eq X Y -> type.
+%mode fm-language-${mul} +Compilation +Run +WordValue +Membership -Equal.
+
+- : fm-language-${mul} (fm-machine-${mul}/by E Rows)
+     (dfa-accept/eval Lookup (Path : dfa-path T ${unit} W End))
+     (Value : fm-value-${mul} W V) Membership Equal
+     <- fm-path-product-${mul} E Rows ${unit} Path Value Product
+     <- ${left-unit} V Identity
+     <- ${mul-unique} Product Identity Same
+     <- mn-index-position-enumerate E End Position
+     <- fm-rows-lookup-${mul} Rows Position Lookup Row
+     <- fm-row-membership-${mul} Row Final
+     <- fm-membership-align-${mul} Same Final Aligned
+     <- ${accepts-unique} Aligned Membership Equal.
+
+%worlds () (fm-language-${mul} _ _ _ _ _).
+%total {} (fm-language-${mul} _ _ _ _ _).
