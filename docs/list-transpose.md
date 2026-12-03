@@ -26,3 +26,6 @@ coordinates by `I < R` and `J < C`.
 The generated `build/list-transpose.elf` checks a two-by-three bit
 matrix, its shifted cell lookup and exact round trip. It also checks
 the round trip between a zero-by-three matrix and three empty rows.
+
+[Rectangular matrix append](list-matrix-append.md) checks that transpose
+exchanges horizontal and vertical joins and tracks cell origins.

@@ -14,7 +14,7 @@ GELF_SIGNATURES += build/sylow-containment.elf build/sylow-p-fixed.elf build/syl
 
 GELF_SIGNATURES += build/group-runtime-quotient.elf build/group-central-order-p.elf build/group-exact-order.elf build/group-power-subgroup.elf build/group-prime-square.elf build/group-central-quotient.elf build/group-central-cyclic.elf build/group-prime-cyclic.elf build/bst-maps.elf build/sylow-normalizer.elf build/sylow-subgroup-product.elf build/sylow-normalizer-product.elf build/sylow-count.elf build/sylow-congruence.elf build/bst-delete.elf build/bst-rotation.elf build/bst-avl.elf build/bst-avl-delete.elf
 
-GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf build/list-fusion.elf build/vector-slices.elf build/list-windows.elf build/bst-avl-rotation-budget.elf build/list-segment.elf build/list-run-length.elf build/list-group-by.elf build/list-intercalate.elf build/list-chunks.elf build/list-transpose.elf
+GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf build/list-fusion.elf build/vector-slices.elf build/list-windows.elf build/bst-avl-rotation-budget.elf build/list-segment.elf build/list-run-length.elf build/list-group-by.elf build/list-intercalate.elf build/list-chunks.elf build/list-transpose.elf build/list-matrix-append.elf
 
 GELF_SIGNATURES += build/bst-order-statistics.elf build/bst-interval.elf build/bst-range.elf build/bst-range-pruned.elf build/bst-avl-cached.elf
 
@@ -57,6 +57,7 @@ build/list-group-by.elf: templates/list.gelf templates/list-structural.gelf temp
 build/list-intercalate.elf: templates/list-intersperse.gelf templates/list-structural.gelf templates/list-append-laws.gelf templates/list-intercalate.gelf templates/list-flatten-index.gelf
 build/list-chunks.elf: templates/list-chunks.gelf templates/list-chunks-index.gelf
 build/list-transpose.elf: templates/list-transpose.gelf templates/list-transpose-laws.gelf templates/list-transpose-lookup.gelf
+build/list-matrix-append.elf: templates/list-matrix-append.gelf templates/list-matrix-append-transpose.gelf templates/list-matrix-append-lookup.gelf templates/list-split-laws.gelf templates/list-lookup-laws.gelf
 
 build/list-dedup.elf: templates/list-dedup.gelf
 
