@@ -1,0 +1,79 @@
+%% Exact structured accounting for the outer transition-row loop
+%% Twelf development contributors
+
+%{ The same offset reducer and row writer run at every row.
+   The common caps may depend on the whole input geometry.
+   The controller charges two sequences, a countdown pop, and
+   the guard on each iteration. }%
+
+
+%abbrev ce-row-plus-five = [N : nat] nat/s (nat/s (nat/s (nat/s (nat/s N)))).
+
+ce-runtime-row-priced :
+    ce-runtime-row-plan Reduce Body F W Time Offset DB RB S T Bits Packed -> nat -> nat -> type.
+
+ce-runtime-row-priced/nil :
+    ce-runtime-row-priced ce-runtime-row-plan/nil ReduceLimit EmitLimit.
+
+ce-runtime-row-priced/succ :
+    ce-controller-cap Reduce ReduceLimit -> ce-controller-cap Body EmitLimit
+ -> ce-runtime-row-priced Plan ReduceLimit EmitLimit
+ -> ce-runtime-row-priced
+      (ce-runtime-row-plan/succ Add Offset Lower Counter Reduce Shift Code Native Body Plan)
+      ReduceLimit EmitLimit.
+
+
+%% Running the charged schedule uses exactly Time enabled iterations
+%% and each controller body fits the sum of the two local caps plus five.
+ce-runtime-row-iterations :
+    nat-add ReduceLimit EmitLimit Sum
+ -> ce-runtime-row-priced (Plan : ce-runtime-row-plan Reduce Body F W Time Offset DB RB S T Bits Packed)
+      ReduceLimit EmitLimit
+ -> {Run : rl-run (ce-runtime-row-code Reduce Body) S T}
+    ce-controller-iterations Run Time (ce-row-plus-five Sum) -> type.
+%mode ce-runtime-row-iterations +Caps +Schedule -Run -Iterations.
+
+-nil : ce-runtime-row-iterations Sum ce-runtime-row-priced/nil
+        (rl-run/exit (ce-row-test rl-one/blank))
+        (ce-controller-iterations/exit (ce-row-test rl-one/blank)).
+
+-succ : ce-runtime-row-iterations Sum
+         ((ce-runtime-row-priced/succ ReduceCost EmitCost Tail)
+          : ce-runtime-row-priced
+              (ce-runtime-row-plan/succ Add Offset Lower Counter Reduce Shift Code Native Emit Plan)
+              ReduceLimit EmitLimit)
+         (rl-run/again Rest (rl-run/seq (rl-run/seq Emit Reduce) ce-row-dec-run)
+           (ce-row-test rl-one/one))
+         (ce-controller-iterations/again BodyCost Bound Iterations (ce-row-test rl-one/one))
+         <- ce-runtime-row-iterations Sum Tail Rest Iterations
+         <- ce-controller-cap-seq-at ReduceCost EmitCost Sum Both
+         <- graph-le-refl rg-three-moves Three
+         <- ce-controller-cap-seq-at
+              (ce-controller-cap/at (rg-structured-cost/atom : rg-structured-cost ce-row-dec-run
+                  (nat/s nat/z) rg-three-moves) Three)
+              Both rg-add-three (ce-controller-cap/at BodyCost Bound).
+
+%worlds () (ce-runtime-row-iterations _ _ _ _).
+%total Schedule (ce-runtime-row-iterations _ Schedule _ _).
+
+
+%% For Time rows and supplied local caps, construct the exact structured
+%% transition run and bound its multitape ticks by
+%% Time*(ReduceLimit+EmitLimit+7)+2.
+ce-runtime-row-cost :
+    {Sum : nat} nat-add ReduceLimit EmitLimit Sum
+ -> ce-runtime-row-priced (Plan : ce-runtime-row-plan Reduce Body F W Time Offset DB RB S T Bits Packed)
+      ReduceLimit EmitLimit
+ -> {Run : rl-run (ce-runtime-row-code Reduce Body) S T}
+    {Budget : nat} nat-mul Time (nat/s (nat/s (ce-row-plus-five Sum))) Budget
+ -> {Steps : nat} {Ticks : nat} rg-structured-cost Run Steps Ticks
+ -> nat-le Ticks (nat/s (nat/s Budget)) -> type.
+%mode ce-runtime-row-cost +Sum +Caps +Schedule -Run -Budget -Product -Steps -Ticks -Cost -Bound.
+
+-at : ce-runtime-row-cost Sum Caps Plan Run Budget Product Steps Ticks Cost Bound
+       <- ce-runtime-row-iterations Caps Plan Run Iterations
+       <- ce-controller-iterations-cost (ce-row-plus-five Sum) Iterations
+            Budget Product Steps Ticks Cost Bound.
+
+%worlds () (ce-runtime-row-cost _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-runtime-row-cost _ _ _ _ _ _ _ _ _ _).
