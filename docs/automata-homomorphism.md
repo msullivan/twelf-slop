@@ -20,3 +20,13 @@ concatenation of its letter images.
 Load the four signatures in this order after the existing DFA
 minimization, canonical word equality, and regex conversion signatures
 through `automata-regex-dfa.elf` and `automata-complement.elf`.
+
+[The inverse-image construction](../computability/automata-homomorphism-inverse.elf)
+preserves the source DFA's number of states, accepting bits, and initial
+state. Each new transition runs the entire image of that letter in the
+source DFA. `rh-dfa-inverse-forward` and `rh-dfa-inverse-back` transport
+acceptance derivations at the same Boolean bit in both directions. The
+computed DFA accepts a word exactly when the original DFA accepts its
+image. A query checks erasure and doubling against the DFA for even
+parity of ones. Load this signature after `regex-homomorphism.elf` and
+the two Myhill–Nerode utility signatures.
