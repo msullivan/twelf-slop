@@ -13,3 +13,25 @@ with a same-color edge between each earlier and later position.
 `ra-clique-lift` transports this witness out of an induced subset.
 [Induced colorings](../math/finite-ramsey-subsets.elf) ·
 [Homogeneous subsets](../math/finite-ramsey-homogeneous.elf)
+
+The checked recurrence is (R(0,b)=R(a,0)=0), (R(1,b)=R(a,1)=1)
+for positive (a,b), and (R(a,b)=R(a-1,b)+R(a,b-1)) when both
+are at least two. `ra-bound-build` computes this sufficient size.
+The proof removes one vertex, divides the remainder by the
+colors of its incident edges, and checks that one class meets its
+smaller bound. It recurses on that induced coloring. A witness in
+the chosen color grows by adding the removed vertex. A witness
+in the other color lifts unchanged in size.
+
+`ra-solve` takes the coloring, the computed bound, and a proof
+that the number of vertices meets it. It returns a homogeneous
+subset of exactly the corresponding target size. The examples
+check the triangle bound of six, recover vertices 0, 1, 2 in
+the all-red coloring, and recover the blue triangle on vertices
+0, 2, 4 of a red six-cycle with blue chords.
+
+Load the four signatures in the order `finite-ramsey-subsets.elf`,
+`finite-ramsey-homogeneous.elf`, `finite-ramsey-bound.elf`,
+`finite-ramsey.elf` after the triangular coloring interface.
+[Recursive bound](../math/finite-ramsey-bound.elf) ·
+[Ramsey solver and examples](../math/finite-ramsey.elf)
