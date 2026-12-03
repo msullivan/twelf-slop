@@ -195,3 +195,17 @@ The input describes each successive block of the identity and its
 one-place cyclic shift. The proof constructs a path of exactly `e`
 adjacent swaps. The example rotates the two-point prefix of the
 three-point identity and obtains odd parity.
+
+[Cycle sign](../math/vector-permutation-cycle-normal.elf) proves the
+formula for every certified permutation. If its domain has size `n` and
+its decomposition has `c` cycles including singletons, its inversion
+parity is the parity of `n − c`. Equivalently, the sign is
+`(−1)^(n − c)`. The checked theorem also accepts a supplied decomposition
+of the canonical domain.
+
+The proof [flattens the cycles](../math/vector-permutation-cycle-order.elf)
+in traversal order, [certifies that order as an invertible relabeling](../math/vector-permutation-relabel.elf),
+and proves that relabeling conjugates the permutation to contiguous
+block rotations of the same lengths. The exact adjacent-swap count
+for that conjugate provides the parity. The examples check a
+three-cycle, a fixed point with a transposition, and the empty permutation.
