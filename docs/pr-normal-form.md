@@ -32,3 +32,18 @@ certificate and preserves the result on all inputs, including
 malformed state codes. Applying it to the universal interpreter's
 tick yields a checked primitive-recursive tick for the continuation
 machine. Load this signature after `pr-primitive-pair.elf`.
+
+[The equality test](../computability/pr-primitive-equality.elf) uses
+two directed truncated subtractions. It returns zero exactly for
+equal naturals and is certified minimization-free.
+
+[Bounded iteration](../computability/pr-normal-form-iteration.elf)
+runs the primitive-recursive tick for a supplied number of rounds.
+A positive tag triggers another tick. A zero-tag action remains
+fixed. The forward theorem uses a halting trace to find a number of
+rounds with the same result. The back theorem prepends a bounded
+iteration to a halting suffix from its final action and recovers a
+trace of the original runner.
+
+Load `pr-primitive-equality.elf` and
+`pr-normal-form-iteration.elf` after `pr-primitive-tick.elf`.
