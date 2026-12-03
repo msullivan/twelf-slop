@@ -55,3 +55,19 @@ Associativity, commutativity, and the identities preserve the literal
 fraction where stated. Inverses and distributivity use cross-product
 equality. The congruence theorems apply to any derivations, so the laws
 on equivalence classes are independent of the chosen witnesses.
+
+## Generic cancellation instance
+
+[setoid-field.gelf](../templates/setoid-field.gelf) proves cancellation
+of a nonzero left factor when two product results are equivalent.
+Multiplication by a reciprocal turns each product into a result
+equivalent to its right operand. The proof uses both multiplication
+congruences to connect the results. It takes a reciprocal relation and
+allows the reciprocal product to be equivalent to the unit, so the
+carrier may store multiple representations of each field element.
+
+[rational-field.elf.in](../instances/rational-field.elf.in) instantiates
+that template with the checked rational laws. Load the generated
+signature after `rat-laws-distribute.elf`.
+`setoid-field-rat-mul-cancel-left` then checks that nonzero rational
+factors can be cancelled from cross-equal products.
