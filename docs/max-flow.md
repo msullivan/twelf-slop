@@ -54,11 +54,27 @@ unreachable endpoint, so the resulting cut is closed.
 The query starts with a zero flow on a three-vertex network and finds
 a two-edge residual path. A second query starts with two units on
 that path and certifies optimality through the reachable cut.
-The search operates on a supplied feasible flow. Augmenting a flow
-along a residual path and iterating to a maximum remain open here.
+The search operates on a supplied feasible flow. Building arc annotations
+from search results and iterating to a maximum remain open here.
 
 Load `max-flow.elf`, `max-flow-duality.elf`,
 `max-flow-residual.elf`, and `max-flow-search.elf` in that order
 after `partial-recursive.elf` for finite indices, `build/collections.elf`
 for vectors, `finite-set.elf` for membership bits, `euclid.elf` for
 arithmetic, and `graph-frontier.elf` and its graph prerequisites.
+
+## Unit augmentation
+
+Load `max-flow-augment.elf` after the residual files. An annotated
+`mf-unit-path` identifies an original arc at each step by its position
+and records its direction. A forward step raises the flow by one
+under its capacity. A backward step lowers a positive amount by one.
+Each step starts with the assignment produced by its predecessor.
+
+The closed-world total `mf-augment-unit` takes a feasible flow and
+an annotated path from source to sink and returns feasibility at the
+successor value. The prefix invariant restores the original balances
+when one unit from the current vertex back to the source is added
+to the tallies. At the sink this is equivalent to increasing the
+flow value. The query checks an augmentation that cancels flow on one
+arc and adds it on another. [Unit augmentation proof](../math/max-flow-augment.elf)
