@@ -192,3 +192,10 @@ that stage. A witness from a stage transfers back to the union.
 bounds all listed inputs and their accepting Kleene witness
 numbers by one natural. The bound may be increased, and the
 bounded witnesses recover the original exact containment.
+
+[Racing a program and an index recognizer](../computability/pr-rice-shapiro-race.elf)
+builds a binary object program from the two unary programs.
+Termination of either branch supplies a terminating race, and
+any race result identifies the winning branch with its actual
+source evaluation. The property branch receives the numeric
+index and the other branch receives the scalar input.
