@@ -130,3 +130,16 @@ against the actual fixed-coloring counts. It obtains total weight
 12 and four orbits by Burnside. The cycle-index certificate applies
 to length three. The general Burnside theorem gives the orbit count for every positive
 length via the fixed-count formula above.
+
+## Arbitrary finite alphabets
+
+For a duplicate-free alphabet of size `q`, `an-fixed-rank-build` and
+`an-fixed-unrank` give a bijection between colorings of positive length
+`n` fixed at offset `r` and the interval of size `q^gcd(n,r)`.
+The rank is the tuple of letters assigned to the residue classes modulo
+the gcd. A position has the letter at its class's representative in
+the initial block. A checked example ranks a ternary coloring of length
+four fixed at offset two among nine possibilities. The numeric boundary
+checks give zero fixed colorings for an empty alphabet and one for a
+singleton alphabet at positive length.
+[Exact fixed-coloring ranks](../math/necklace-alphabet-fixed.elf)
