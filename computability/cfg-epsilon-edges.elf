@@ -1,0 +1,188 @@
+%% Turning nullable binary operands into certified unit edges
+%% Twelf development contributors
+
+
+cfg-eps-omission : cfg-grammar N N -> dfa-index N -> dfa-index N -> dfa-index N -> type.
+
+cfg-eps-omission/left :
+    cfg-lookup G I Row -> cfg-member (cfg-production/binary L R) Row -> cfg-eps-omission G I L R.
+
+cfg-eps-omission/right :
+    cfg-lookup G I Row -> cfg-member (cfg-production/binary L R) Row -> cfg-eps-omission G I R L.
+
+
+cfg-eps-unit-origin : cfg-grammar N N -> cfg-unit-indices K N -> dfa-index N -> dfa-index N -> type.
+
+cfg-eps-unit-origin/at : cfg-eps-omission G I Deleted Kept -> cfg-null G Seeds Deleted
+                           -> cfg-eps-unit-origin G Seeds I Kept.
+
+
+cfg-eps-edge-origins : cfg-grammar N N -> cfg-unit-indices K N -> graph-edges -> type.
+
+cfg-eps-edge-origins/nil : cfg-eps-edge-origins G Seeds graph-edges/nil.
+
+cfg-eps-edge-origins/cons :
+    cfg-unit-number I A -> cfg-unit-number J B
+ -> cfg-eps-unit-origin G Seeds I J -> cfg-eps-edge-origins G Seeds U
+ -> cfg-eps-edge-origins G Seeds (graph-edges/cons A B U).
+
+
+%% Every generated unit graph has endpoints in range.
+
+cfg-eps-origins-network :
+    cfg-eps-edge-origins (G : cfg-grammar N N) Seeds U -> cfg-unit-network N U -> type.
+%mode cfg-eps-origins-network +Origins -InRangeNetwork.
+
+-nil : cfg-eps-origins-network cfg-eps-edge-origins/nil cfg-unit-network/nil.
+
+-cons : cfg-eps-origins-network (cfg-eps-edge-origins/cons I J _ T) (cfg-unit-network/cons I J W)
+         <- cfg-eps-origins-network T W.
+
+%worlds () (cfg-eps-origins-network _ _).
+%total E (cfg-eps-origins-network E _).
+
+
+%% Equal decoded endpoints transport a unit edge's origin.
+
+cfg-eps-origin-align :
+    dfa-index-eq I I' -> dfa-index-eq J J' -> cfg-eps-unit-origin G Seeds I J
+ -> cfg-eps-unit-origin G Seeds I' J' -> type.
+%mode cfg-eps-origin-align +SourceEquality +TargetEquality +Origin -AlignedOrigin.
+
+-refl : cfg-eps-origin-align dfa-index-eq/refl dfa-index-eq/refl E E.
+
+%worlds () (cfg-eps-origin-align _ _ _ _).
+%total {} (cfg-eps-origin-align _ _ _ _).
+
+
+%% Every selected unit edge reflects to a source rule with a certified nullable operand.
+
+cfg-eps-edge-origin :
+    cfg-eps-edge-origins (G : cfg-grammar N N) Seeds U
+ -> cfg-unit-edge U (I : dfa-index N) J -> cfg-eps-unit-origin G Seeds I J -> type.
+%mode cfg-eps-edge-origin +GraphOrigins +UnitEdge -Origin.
+
+-head : cfg-eps-edge-origin (cfg-eps-edge-origins/cons A B E _)
+         (cfg-unit-edge/at I J graph-edge/here) Out
+         <- cfg-unit-number-injective A I X
+         <- cfg-unit-number-injective B J Y
+         <- cfg-eps-origin-align X Y E Out.
+
+-tail : cfg-eps-edge-origin (cfg-eps-edge-origins/cons _ _ _ Tail)
+         (cfg-unit-edge/at I J (graph-edge/skip E)) Out
+         <- cfg-eps-edge-origin Tail (cfg-unit-edge/at I J E) Out.
+
+%worlds () (cfg-eps-edge-origin _ _ _).
+%total E (cfg-eps-edge-origin E _ _).
+
+
+
+cfg-eps-option :
+    cfg-null-cache (G : cfg-grammar N N) Seeds -> cfg-eps-omission G I Deleted Kept
+ -> graph-edges -> graph-edges -> type.
+
+cfg-eps-option/yes :
+    cfg-unit-number I A -> cfg-unit-number Kept B -> cfg-null G Seeds Deleted
+ -> cfg-eps-option (Cache : cfg-null-cache G Seeds) (O : cfg-eps-omission G I Deleted Kept)
+      U (graph-edges/cons A B U).
+
+cfg-eps-option/no :
+    cfg-null-blocked Cache Deleted -> cfg-eps-option Cache (O : cfg-eps-omission G I Deleted Kept) U U.
+
+
+%% A nullable operand emits its unit edge, while a blocked operand emits no edge.
+
+cfg-eps-option-choose :
+    {O : cfg-eps-omission (G : cfg-grammar N N) I Deleted Kept} {U : graph-edges}
+    cfg-null-classification (Cache : cfg-null-cache G Seeds) Deleted
+ -> {Out : graph-edges} cfg-eps-option Cache O U Out -> type.
+%mode cfg-eps-option-choose +Omission +EarlierEdges +Classification -Edges -Emission.
+
+-yes : cfg-eps-option-choose (O : cfg-eps-omission G I Deleted Kept) U (cfg-null-classification/yes H)
+        (graph-edges/cons A B U) (cfg-eps-option/yes I' J' D)
+        <- cfg-unit-number-build I A I'
+        <- cfg-unit-number-build Kept B J'
+        <- cfg-null-hit-read H D.
+
+-no : cfg-eps-option-choose O U (cfg-null-classification/blocked D) U (cfg-eps-option/no D).
+
+%worlds () (cfg-eps-option-choose _ _ _ _ _).
+%total {} (cfg-eps-option-choose _ _ _ _ _).
+
+
+%% Checking nullability once against the saturated cache determines an omission's emission.
+
+cfg-eps-option-build :
+    cfg-null-certificate (Cache : cfg-null-cache (G : cfg-grammar N N) Seeds)
+ -> {O : cfg-eps-omission G I Deleted Kept} {U : graph-edges}
+    {Out : graph-edges} cfg-eps-option Cache O U Out -> type.
+%mode cfg-eps-option-build +Certificate +Omission +EarlierEdges -Edges -Emission.
+
+-build : cfg-eps-option-build Cert (O : cfg-eps-omission G I Deleted Kept) U Out E
+          <- cfg-null-classify Cert Deleted C
+          <- cfg-eps-option-choose O U C Out E.
+
+%worlds () (cfg-eps-option-build _ _ _ _ _).
+%total {} (cfg-eps-option-build _ _ _ _ _).
+
+
+%% A recorded emission extends origin evidence for the graph.
+
+cfg-eps-option-origins :
+    cfg-eps-option (Cache : cfg-null-cache G Seeds) O U Out -> cfg-eps-edge-origins G Seeds U
+ -> cfg-eps-edge-origins G Seeds Out -> type.
+%mode cfg-eps-option-origins +Emission +EarlierOrigins -Origins.
+
+-yes : cfg-eps-option-origins (cfg-eps-option/yes I J D : cfg-eps-option Cache O U (graph-edges/cons A B U))
+        Tail (cfg-eps-edge-origins/cons I J (cfg-eps-unit-origin/at O D) Tail).
+
+-no : cfg-eps-option-origins (cfg-eps-option/no _) D D.
+
+%worlds () (cfg-eps-option-origins _ _ _).
+%total {} (cfg-eps-option-origins _ _ _).
+
+
+%% An earlier edge remains present after an optional emission.
+
+cfg-eps-option-weaken :
+    cfg-eps-option (Cache : cfg-null-cache (G : cfg-grammar N N) Seeds) O U Out
+ -> cfg-unit-edge U (I : dfa-index N) J -> cfg-unit-edge Out I J -> type.
+%mode cfg-eps-option-weaken +Emission +EarlierEdge -Edge.
+
+-yes : cfg-eps-option-weaken (cfg-eps-option/yes _ _ _) (cfg-unit-edge/at I J E)
+        (cfg-unit-edge/at I J (graph-edge/skip E)).
+
+-no : cfg-eps-option-weaken (cfg-eps-option/no _) E E.
+
+%worlds () (cfg-eps-option-weaken _ _ _).
+%total {} (cfg-eps-option-weaken _ _ _).
+
+
+%% A contradiction discharges an impossible unit-edge goal.
+
+cfg-eps-edge-impossible :
+    {U : graph-edges} {I : dfa-index N} {J : dfa-index N} graph-impossible -> cfg-unit-edge U I J -> type.
+%mode cfg-eps-edge-impossible +Graph +Source +Target +Contradiction -Edge.
+
+%worlds () (cfg-eps-edge-impossible _ _ _ _ _).
+%total {} (cfg-eps-edge-impossible _ _ _ _ _).
+
+
+%% An original nullable derivation forces an edge at its optional emission point.
+
+cfg-eps-option-edge :
+    cfg-null-certificate (Cache : cfg-null-cache G Seeds)
+ -> cfg-eps-option Cache (O : cfg-eps-omission G I Deleted Kept) U Out
+ -> cfg-null G Seeds Deleted -> cfg-unit-edge Out I Kept -> type.
+%mode cfg-eps-option-edge +Certificate +Emission +NullableProof -Edge.
+
+-yes : cfg-eps-option-edge _ (cfg-eps-option/yes I J _) _ (cfg-unit-edge/at I J graph-edge/here).
+
+-no : cfg-eps-option-edge Cert
+       (cfg-eps-option/no D : cfg-eps-option Cache (O : cfg-eps-omission G I Deleted J) U U)
+       Proof E
+       <- cfg-null-refute Cert D Proof Absurd
+       <- cfg-eps-edge-impossible U I J Absurd E.
+
+%worlds () (cfg-eps-option-edge _ _ _ _).
+%total {} (cfg-eps-option-edge _ _ _ _).

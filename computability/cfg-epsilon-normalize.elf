@@ -1,0 +1,140 @@
+%% Normalizing epsilon productions to an in-range unit grammar
+%% Twelf development contributors
+
+
+cfg-eps-table-emission : cfg-null-cache (G : cfg-grammar N N) Seeds -> cfg-unit-indices K N -> graph-edges -> type.
+
+cfg-eps-table-emission/nil : cfg-eps-table-emission Cache cfg-unit-indices/nil graph-edges/nil.
+
+cfg-eps-table-emission/cons :
+    cfg-eps-table-emission (Cache : cfg-null-cache G Seeds) Rest U -> cfg-lookup G I Row
+ -> cfg-eps-row-emission Cache I Row U Out -> cfg-eps-table-emission Cache (cfg-unit-indices/cons I Rest) Out.
+
+
+%% Emitting unit edges for a list of nonterminals computes their combined graph.
+
+cfg-eps-table-emit :
+    cfg-null-certificate (Cache : cfg-null-cache (G : cfg-grammar N N) Seeds) -> {Ids : cfg-unit-indices K N}
+    {U : graph-edges} cfg-eps-table-emission Cache Ids U -> type.
+%mode cfg-eps-table-emit +NullableCertificate +Labels -UnitGraph -Emission.
+
+-nil : cfg-eps-table-emit C cfg-unit-indices/nil graph-edges/nil cfg-eps-table-emission/nil.
+
+-cons : cfg-eps-table-emit (C : cfg-null-certificate (Cache : cfg-null-cache G Seeds))
+         (cfg-unit-indices/cons I Rest) Out (cfg-eps-table-emission/cons T D E)
+         <- cfg-eps-table-emit C Rest U T
+         <- cfg-lookup-build G I Row D
+         <- cfg-eps-row-emit C D Row cfg-eps-row-suffix/refl U Out E.
+
+%worlds () (cfg-eps-table-emit _ _ _ _).
+%total I (cfg-eps-table-emit _ I _ _).
+
+
+%% Each emitted edge has an origin in the source grammar.
+
+cfg-eps-table-origins :
+    cfg-eps-table-emission (Cache : cfg-null-cache G Seeds) Ids Out -> cfg-eps-edge-origins G Seeds Out -> type.
+%mode cfg-eps-table-origins +TableEmission -GraphOrigins.
+
+-nil : cfg-eps-table-origins cfg-eps-table-emission/nil cfg-eps-edge-origins/nil.
+
+-cons : cfg-eps-table-origins (cfg-eps-table-emission/cons T _ E) Out
+         <- cfg-eps-table-origins T Earlier
+         <- cfg-eps-row-origins E Earlier Out.
+
+%worlds () (cfg-eps-table-origins _ _).
+%total E (cfg-eps-table-origins E _).
+
+
+%% A potential omission transports between equal grammar rows.
+
+cfg-eps-omission-align : cfg-row-eq Row Other -> cfg-eps-row-omission Row Deleted Kept
+                          -> cfg-eps-row-omission Other Deleted Kept -> type.
+%mode cfg-eps-omission-align +Equality +Omission -TransportedOmission.
+
+-refl : cfg-eps-omission-align cfg-row-eq/refl D D.
+
+%worlds () (cfg-eps-omission-align _ _ _).
+%total {} (cfg-eps-omission-align _ _ _).
+
+
+%% An eligible omission in a selected row gives an edge in the emitted table graph.
+
+cfg-eps-table-edge :
+    cfg-null-certificate (Cache : cfg-null-cache G Seeds) -> cfg-eps-table-emission Cache Ids Out
+ -> cfg-unit-position Ids K I -> cfg-lookup G I Row
+ -> cfg-eps-row-omission Row Deleted Kept -> cfg-null G Seeds Deleted -> cfg-unit-edge Out I Kept -> type.
+%mode cfg-eps-table-edge +NullableCertificate +TableEmission +Position +SourceRow +Omission +NullableProof -Edge.
+
+-head : cfg-eps-table-edge C (cfg-eps-table-emission/cons _ At E) cfg-unit-position/head At' O D Out
+         <- cfg-lookup-unique At' At Eq
+         <- cfg-eps-omission-align Eq O Aligned
+         <- cfg-eps-row-edge C E Aligned D Out.
+
+-tail : cfg-eps-table-edge C (cfg-eps-table-emission/cons T _ E) (cfg-unit-position/next P) At O D Out
+         <- cfg-eps-table-edge C T P At O D Prev
+         <- cfg-eps-row-weaken E Prev Out.
+
+%worlds () (cfg-eps-table-edge _ _ _ _ _ _ _).
+%total T (cfg-eps-table-edge _ T _ _ _ _ _).
+
+
+
+cfg-eps-normal : cfg-grammar N N -> cfg-unit-indices K N -> graph-edges -> type.
+
+cfg-eps-normal/at :
+    cfg-null-certificate (Cache : cfg-null-cache (G : cfg-grammar N N) Seeds)
+ -> cfg-unit-enumerated N Labels -> cfg-eps-table-emission Cache Labels U -> cfg-eps-edge-origins G Seeds U
+ -> cfg-eps-normal G Seeds U.
+
+
+%% Finite binary and epsilon rules give a certified unit-production network over the same indices.
+
+cfg-eps-normalize :
+    {N : nat} {G : cfg-grammar N N} {Seeds : cfg-unit-indices K N} {U : graph-edges}
+    cfg-unit-network N U -> cfg-eps-normal G Seeds U -> type.
+%mode cfg-eps-normalize +Bound +Grammar +EpsilonRules -UnitGraph -Network -Normalization.
+
+-normalize : cfg-eps-normalize N G Seeds U Network (cfg-eps-normal/at C All T Origins)
+              <- cfg-null-build N G Seeds _ C
+              <- cfg-unit-enumerate N Ids All
+              <- cfg-eps-table-emit C Ids U T
+              <- cfg-eps-table-origins T Origins
+              <- cfg-eps-origins-network Origins Network.
+
+%worlds () (cfg-eps-normalize _ _ _ _ _ _).
+%total {} (cfg-eps-normalize _ _ _ _ _ _).
+
+
+%% Each omission justified by nullability gives an edge in the normalized graph.
+
+cfg-eps-normal-edge :
+    cfg-eps-normal G Seeds U -> cfg-eps-omission G I Deleted Kept -> cfg-null G Seeds Deleted
+ -> cfg-unit-edge U I Kept -> type.
+%mode cfg-eps-normal-edge +Normalization +Omission +NullableProof -UnitEdge.
+
+-left : cfg-eps-normal-edge (cfg-eps-normal/at C All T _) (cfg-eps-omission/left (D : cfg-lookup G I Row) M)
+         Proof Out
+         <- cfg-unit-enumerate-position All I P
+         <- cfg-eps-table-edge C T P D (cfg-eps-row-omission/left M) Proof Out.
+
+-right : cfg-eps-normal-edge (cfg-eps-normal/at C All T _) (cfg-eps-omission/right (D : cfg-lookup G I Row) M)
+          Proof Out
+          <- cfg-unit-enumerate-position All I P
+          <- cfg-eps-table-edge C T P D (cfg-eps-row-omission/right M) Proof Out.
+
+%worlds () (cfg-eps-normal-edge _ _ _ _).
+%total {} (cfg-eps-normal-edge _ _ _ _).
+
+
+%% Every generated unit edge gives an original binary rule and a nullable omitted operand.
+
+cfg-eps-normal-origin :
+    cfg-eps-normal G Seeds U -> cfg-unit-edge U I J -> cfg-eps-unit-origin G Seeds I J -> type.
+%mode cfg-eps-normal-origin +Normalization +UnitEdge -Origin.
+
+-origin : cfg-eps-normal-origin (cfg-eps-normal/at _ _ _ E) D Out
+           <- cfg-eps-edge-origin E D Out.
+
+%worlds () (cfg-eps-normal-origin _ _ _).
+%total {} (cfg-eps-normal-origin _ _ _).
