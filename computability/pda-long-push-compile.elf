@@ -1,0 +1,159 @@
+%% Compile arbitrary pushes as at most two native stack segments
+%% Twelf development contributors
+
+
+pl-segment-write :
+   pl-catalog N K -> pa-stack N -> pa-stack N -> pa-write K -> type.
+pl-segment-write/empty :
+   pl-segment-write Cat pa-stack/nil pa-stack/nil pa-write/pop.
+pl-segment-write/push :
+   pl-code Cat P (pa-stack/cons A U) -> pl-segment-write Cat (pa-stack/cons A U) pa-stack/nil (pa-write/one P).
+pl-segment-write/tail :
+   pl-code Cat T (pa-stack/cons A U) -> pl-segment-write Cat pa-stack/nil (pa-stack/cons A U) (pa-write/one T).
+pl-segment-write/both :
+   pl-code Cat P (pa-stack/cons A U) -> pl-code Cat T (pa-stack/cons B V)
+   -> pl-segment-write Cat (pa-stack/cons A U) (pa-stack/cons B V) (pa-write/two P T).
+
+
+%% Replace the old segment with the pushed word and its former tail, omitting empty segments.
+pl-segment-write-build :
+   pl-available (Cat : pl-catalog N K) Push -> pl-available Cat Tail
+   -> {Write : pa-write K} pl-segment-write Cat Push Tail Write -> type.
+%mode pl-segment-write-build +Push +Tail -Native -Certificate.
+
+-empty : pl-segment-write-build pl-available/nil pl-available/nil pa-write/pop pl-segment-write/empty.
+-push : pl-segment-write-build (pl-available/segment (D : pl-code Cat P (pa-stack/cons A U))) pl-available/nil
+         (pa-write/one P) (pl-segment-write/push D).
+-tail : pl-segment-write-build pl-available/nil (pl-available/segment (D : pl-code Cat Q (pa-stack/cons B V)))
+         (pa-write/one Q) (pl-segment-write/tail D).
+-both : pl-segment-write-build (pl-available/segment (D : pl-code Cat P (pa-stack/cons A U)))
+         (pl-available/segment (E : pl-code Cat Q (pa-stack/cons B V))) (pa-write/two P Q) (pl-segment-write/both D E).
+
+%worlds () (pl-segment-write-build _ _ _ _).
+%total {} (pl-segment-write-build _ _ _ _).
+
+
+pl-rule-encoding : pl-catalog N K -> pa-stack N -> pl-rule N P -> pa-rule K P -> type.
+pl-rule-encoding/at :
+   pl-segment-write Cat Push Tail Native -> pl-rule-encoding Cat Tail (pl-rule/at S Tok Q Push) (pa-rule/at S Tok Q Native).
+
+pl-row-encoding : pl-catalog N K -> pa-stack N -> pl-row N P -> pa-row K P -> type.
+pl-row-encoding/nil : pl-row-encoding Cat Tail pl-row/nil pa-row/nil.
+pl-row-encoding/cons :
+   pl-rule-encoding Cat Tail Head Rule -> pl-row-encoding Cat Tail Rest Rules
+   -> pl-row-encoding Cat Tail (pl-row/cons Head Rest) (pa-row/cons Rule Rules).
+
+
+pl-row-suffix : pl-row N P -> pl-row N P -> type.
+pl-row-suffix/here : pl-row-suffix Row Row.
+pl-row-suffix/tail : pl-row-suffix (pl-row/cons Head Tail) Row -> pl-row-suffix Tail Row.
+
+
+%% An occurrence in a traversed suffix has its original occurrence in the source row.
+pl-row-suffix-member : pl-row-suffix Tail Row -> pl-member Tail R -> pl-member Row R -> type.
+%mode pl-row-suffix-member +Suffix +Current -Original.
+
+-here : pl-row-suffix-member pl-row-suffix/here D D.
+-tail : pl-row-suffix-member (pl-row-suffix/tail Suffix) D Out
+         <- pl-row-suffix-member Suffix (pl-member/tail D) Out.
+
+%worlds () (pl-row-suffix-member _ _ _).
+%total D (pl-row-suffix-member D _ _).
+
+
+%% The catalog with its reserved singleton contains each actual rule's replacement word.
+pl-source-replacement :
+   pl-collect Source Cat -> pl-lookup Source A Row -> pl-member Row (pl-rule/at S Tok Q Push)
+   -> {Start : dfa-index N} pl-available (pl-catalog/cons Start pa-stack/nil Cat) Push -> type.
+%mode pl-source-replacement +Collection +SourceRow +Rule +Start -Replacement.
+
+-available : pl-source-replacement Collected Lookup Member Start Out
+              <- pl-collect-member Collected Lookup Member Available
+              <- pl-available-next Start pa-stack/nil Available Out.
+
+%worlds () (pl-source-replacement _ _ _ _ _).
+%total {} (pl-source-replacement _ _ _ _ _).
+
+
+%% Compile a source pop-symbol row for a fixed macro-segment tail.
+pl-row-encode-build :
+   pl-collect (Source : pl-table N N P) Cat -> pl-lookup Source A Original
+   -> {Current : pl-row N P} pl-row-suffix Current Original
+   -> {Start : dfa-index N} pl-available (pl-catalog/cons Start pa-stack/nil Cat) Tail
+   -> {Row : pa-row (nat/s K) P} pl-row-encoding (pl-catalog/cons Start pa-stack/nil (Cat : pl-catalog N K)) Tail Current Row -> type.
+%mode pl-row-encode-build +Collection +Lookup +Row +Suffix +Start +Tail -NativeRow -Certificate.
+
+-nil : pl-row-encode-build Collected Lookup pl-row/nil Suffix Start Tail pa-row/nil pl-row-encoding/nil.
+-cons : pl-row-encode-build Collected Lookup (pl-row/cons (pl-rule/at S Tok Q Push) Rest) Suffix Start Tail
+          (pa-row/cons (pa-rule/at S Tok Q Write) Rows) (pl-row-encoding/cons (pl-rule-encoding/at Split) Encoded)
+         <- pl-row-suffix-member Suffix pl-member/head Member
+         <- pl-source-replacement Collected Lookup Member Start Replacement
+         <- pl-segment-write-build Replacement Tail Write Split
+         <- pl-row-encode-build Collected Lookup Rest (pl-row-suffix/tail Suffix) Start Tail Rows Encoded.
+
+%worlds () (pl-row-encode-build _ _ _ _ _ _ _ _).
+%total D (pl-row-encode-build _ _ D _ _ _ _ _).
+
+
+%% Look up any source stack symbol in its finite table.
+pl-lookup-build :
+   {Source : pl-table C N P} {A : dfa-index C} {R : pl-row N P} pl-lookup Source A R -> type.
+%mode pl-lookup-build +Source +Top -Row -Lookup.
+
+-first : pl-lookup-build (pl-table/cons R T) dfa-index/first R pl-lookup/first.
+-next : pl-lookup-build (pl-table/cons H T) (dfa-index/next A) R (pl-lookup/next Lookup)
+         <- pl-lookup-build T A R Lookup.
+
+%worlds () (pl-lookup-build _ _ _ _).
+%total D (pl-lookup-build _ D _ _).
+
+
+pl-tables :
+   pl-table N N P -> pl-catalog N K -> pl-catalog N C -> pa-table C K P -> type.
+pl-tables/nil : pl-tables Source Full pl-catalog/nil pa-table/nil.
+pl-tables/cons :
+   pl-lookup Source A Original -> pl-row-encoding Full Tail Original Row
+   -> pl-tables Source Full Rest Table
+   -> pl-tables Source Full (pl-catalog/cons A Tail Rest) (pa-table/cons Row Table).
+
+
+%% Fill one native pop-symbol row for every macro segment in the suffix-closed catalog.
+pl-tables-build :
+   {Source : pl-table N N P} pl-collect Source (Cat : pl-catalog N K) -> {Start : dfa-index N}
+   {Local : pl-catalog N C} pl-closed Local (pl-catalog/cons Start pa-stack/nil Cat)
+   -> {Native : pa-table C (nat/s K) P} pl-tables Source (pl-catalog/cons Start pa-stack/nil Cat) Local Native -> type.
+%mode pl-tables-build +Source +Collection +Start +Local +Closed -Native -Certificate.
+
+-nil : pl-tables-build Source Collected Start pl-catalog/nil pl-closed/nil pa-table/nil pl-tables/nil.
+-cons : pl-tables-build Source Collected Start (pl-catalog/cons A Tail Rest) (pl-closed/cons Available Closed)
+          (pa-table/cons Row Table) (pl-tables/cons Lookup Encoded More)
+         <- pl-lookup-build Source A R Lookup
+         <- pl-row-encode-build Collected Lookup R pl-row-suffix/here Start Available Row Encoded
+         <- pl-tables-build Source Collected Start Rest Closed Table More.
+
+%worlds () (pl-tables-build _ _ _ _ _ _ _).
+%total D (pl-tables-build _ _ _ D _ _ _).
+
+
+pl-compiler : pl-machine -> pm-machine -> type.
+pl-compiler/at :
+   {Cat : pl-catalog N K}
+   pl-tables Source (pl-catalog/cons A pa-stack/nil Cat) (pl-catalog/cons A pa-stack/nil Cat)
+     (Native : pa-table (nat/s K) (nat/s K) P)
+   -> pl-compiler (pl-machine/at Source S A Bits) (pm-machine/at Native S dfa-index/first Bits).
+
+
+%% Compile arbitrary finite pushes to normalized final-state PDA commands.
+pl-compile : {Source : pl-machine} {Target : pm-machine} pl-compiler Source Target -> type.
+%mode pl-compile +Source -Native -Certificate.
+
+-build : pl-compile (pl-machine/at Source S A Bits) (pm-machine/at Native S dfa-index/first Bits)
+          (pl-compiler/at Cat Table)
+         <- pl-collect-build Source _ Cat Collected
+         <- pl-collect-closed Collected ClosedTail
+         <- pl-closed-next A pa-stack/nil ClosedTail Shifted
+         <- pl-tables-build Source Collected A (pl-catalog/cons A pa-stack/nil Cat)
+              (pl-closed/cons pl-available/nil Shifted) Native Table.
+
+%worlds () (pl-compile _ _ _).
+%total {} (pl-compile _ _ _).

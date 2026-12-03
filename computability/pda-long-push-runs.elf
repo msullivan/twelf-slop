@@ -1,0 +1,135 @@
+%% One-for-one exact pushdown run transport through the finite segment table
+%% Twelf development contributors
+
+
+pl-forward-step :
+   pl-catalog N K -> pa-table K K P -> dfa-index K -> dfa-index P -> pa-token -> dfa-index P
+   -> pa-stack K -> pa-stack N -> type.
+pl-forward-step/at :
+   pa-transition Native S Code Tok Q Write -> pa-stack-edit Write Encoded EncodedOut -> pl-flatten Cat EncodedOut SourceOut
+   -> pl-forward-step Cat Native Code S Tok Q Encoded SourceOut.
+
+
+%% A coded native command implements the actual original replacement while preserving the exact stack flattening.
+pl-forward-step-build :
+   pl-native-step Cat Native Code S Tok Q Push Tail -> pl-flatten Cat Encoded LogicalRest
+   -> pl-append Tail LogicalRest SourceTail -> pl-append Push SourceTail SourceOut
+   -> pl-forward-step Cat Native Code S Tok Q Encoded SourceOut -> type.
+%mode pl-forward-step-build +Command +TailEncoding +OldSegment +OriginalPush -NativeStep.
+
+-step : pl-forward-step-build (pl-native-step/at Transition Write) Encoded AppTail AppPush
+         (pl-forward-step/at Transition Edit Encoding)
+        <- pl-edit-forward Write Encoded AppTail AppPush _ Edit Encoding.
+
+%worlds () (pl-forward-step-build _ _ _ _ _).
+%total {} (pl-forward-step-build _ _ _ _ _).
+
+
+%% The logical source top and its encoded macro select a native step for exactly the source push.
+pl-source-step-forward :
+   pl-tables Source Cat Cat Native -> pl-code Cat Code (pa-stack/cons A Tail)
+   -> pl-flatten Cat Encoded LogicalRest -> pl-append Tail LogicalRest SourceTail
+   -> pl-transition Source S A Tok Q Push -> pl-append Push SourceTail SourceOut
+   -> pl-forward-step Cat Native Code S Tok Q Encoded SourceOut -> type.
+%mode pl-source-step-forward +Compiled +Macro +TailEncoding +OldSegment +SourceTransition +Push -NativeStep.
+
+-step : pl-source-step-forward Table Segment Encoding AppTail Transition AppPush Step
+         <- pl-transition-forward Table Segment Transition Native
+         <- pl-forward-step-build Native Encoding AppTail AppPush Step.
+
+%worlds () (pl-source-step-forward _ _ _ _ _ _ _).
+%total {} (pl-source-step-forward _ _ _ _ _ _ _).
+
+
+%% Each original run is simulated by a native run with the same controls and exact consumed word.
+pl-run-forward :
+   pl-tables Source (Cat : pl-catalog N K) Cat Native -> pl-run Source S In F Out W -> pl-flatten Cat Enc In
+   -> {EncodedOut : pa-stack K} pl-flatten Cat EncodedOut Out -> pa-run Native S Enc F EncodedOut W -> type.
+%mode pl-run-forward +Compiler +OriginalRun +InputEncoding -NativeStack -OutputEncoding -NativeRun.
+
+%% A native macro rewrite and the reflected original suffix give the complete step and suffix.
+pl-run-forward-step :
+   pl-tables Source (Cat : pl-catalog N K) Cat Native -> pl-forward-step Cat Native Code S Tok Q Encoded Next
+   -> pl-run Source Q Next F Out Rest -> pa-front Tok Rest W
+   -> {EncodedOut : pa-stack K} pl-flatten Cat EncodedOut Out
+   -> pa-run Native S (pa-stack/cons Code Encoded) F EncodedOut W -> type.
+%mode pl-run-forward-step +Compiler +NativeStep +OriginalTail +Read -FinalStack -Encoding -Run.
+
+-nil : pl-run-forward Table pl-run/nil (D : pl-flatten Cat Enc In) Enc D pa-run/nil.
+-step : pl-run-forward Table (pl-run/step Step Push Next Front)
+         (pl-flatten/cons Code Tail (pl-append/cons Joined)) EncodedOut Out Native
+        <- pl-source-step-forward Table Code Tail Joined Step Push Reflected
+        <- pl-run-forward-step Table Reflected Next Front EncodedOut Out Native.
+
+-step : pl-run-forward-step Table (pl-forward-step/at Transition Edit Encoding) Next Front
+         EncodedOut Out (pa-run/step Transition Edit NativeTail Front)
+        <- pl-run-forward Table Next Encoding EncodedOut Out NativeTail.
+
+%worlds () (pl-run-forward _ _ _ _ _ _) (pl-run-forward-step _ _ _ _ _ _ _).
+%total (D E) (pl-run-forward _ D _ _ _ _) (pl-run-forward-step _ _ E _ _ _ _).
+
+
+pl-backward-step :
+   pl-table N N P -> pl-catalog N K -> dfa-index P -> dfa-index N -> pa-token -> dfa-index P
+   -> pa-stack N -> pa-stack K -> type.
+pl-backward-step/at :
+   pl-transition Source S A Tok Q Push -> pl-append Push LogicalTail Next -> pl-flatten Cat NativeOut Next
+   -> pl-backward-step Source Cat S A Tok Q LogicalTail NativeOut.
+
+
+%% Reflect a native rewrite with a recovered source transition to its exact arbitrary push and updated stack.
+pl-backward-step-build :
+   pl-step-origin Source Cat A Tail S Tok Q Write -> pl-flatten Cat Encoded LogicalRest
+   -> pl-append Tail LogicalRest LogicalTail -> pa-stack-edit Write Encoded NativeOut
+   -> pl-backward-step Source Cat S A Tok Q LogicalTail NativeOut -> type.
+%mode pl-backward-step-build +Origin +TailEncoding +OldSegment +NativeEdit -SourceStep.
+
+-step : pl-backward-step-build (pl-step-origin/at Transition Write) Encoded Joined Edit
+         (pl-backward-step/at Transition Pushed Encoding)
+        <- pl-edit-back Write Encoded Joined Edit _ Pushed Encoding.
+
+%worlds () (pl-backward-step-build _ _ _ _ _).
+%total {} (pl-backward-step-build _ _ _ _ _).
+
+
+%% A native transition at a macro top reflects to a genuine source step at the macro's first symbol.
+pl-native-step-back :
+   pl-tables Source Cat Cat Native -> pl-code Cat Code (pa-stack/cons A Tail)
+   -> pl-flatten Cat Encoded LogicalRest -> pl-append Tail LogicalRest LogicalTail
+   -> pa-transition Native S Code Tok Q Write -> pa-stack-edit Write Encoded NativeOut
+   -> pl-backward-step Source Cat S A Tok Q LogicalTail NativeOut -> type.
+%mode pl-native-step-back +Compiler +Macro +TailEncoding +OldSegment +NativeTransition +NativeEdit -SourceStep.
+
+-step : pl-native-step-back Table Macro Encoding Joined Transition Edit Out
+         <- pl-transition-back Table Macro Transition Origin
+         <- pl-backward-step-build Origin Encoding Joined Edit Out.
+
+%worlds () (pl-native-step-back _ _ _ _ _ _ _).
+%total {} (pl-native-step-back _ _ _ _ _ _ _).
+
+
+%% Every native run from an encoded stack yields an original run and an exact flattening of its final stack.
+pl-run-back :
+   pl-tables Source (Cat : pl-catalog N K) Cat Native -> pa-run Native S Enc F EncodedOut W -> pl-flatten Cat Enc In
+   -> {Out : pa-stack N} pl-flatten Cat EncodedOut Out -> pl-run Source S In F Out W -> type.
+%mode pl-run-back +Compiler +NativeRun +InputEncoding -SourceStack -OutputEncoding -SourceRun.
+
+%% A reflected macro rewrite and native suffix form the original step and its reflected suffix.
+pl-run-back-step :
+   pl-tables Source (Cat : pl-catalog N K) Cat Native -> pl-backward-step Source Cat S A Tok Q LogicalTail NativeOut
+   -> pa-run Native Q NativeOut F EncodedOut Rest -> pa-front Tok Rest W
+   -> {Out : pa-stack N} pl-flatten Cat EncodedOut Out
+   -> pl-run Source S (pa-stack/cons A LogicalTail) F Out W -> type.
+%mode pl-run-back-step +Compiler +SourceStep +NativeTail +Read -FinalStack -Encoding -Run.
+
+-nil : pl-run-back Table pa-run/nil (D : pl-flatten Cat Enc In) In D pl-run/nil.
+-step : pl-run-back Table (pa-run/step Step Edit Next Front)
+         (pl-flatten/cons Code Tail (pl-append/cons Joined)) Out EncodedOut Original
+        <- pl-native-step-back Table Code Tail Joined Step Edit Reflected
+        <- pl-run-back-step Table Reflected Next Front Out EncodedOut Original.
+-step : pl-run-back-step Table (pl-backward-step/at Transition Edit Encoding) Next Front Out EncodedOut
+         (pl-run/step Transition Edit OriginalTail Front)
+        <- pl-run-back Table Next Encoding Out EncodedOut OriginalTail.
+
+%worlds () (pl-run-back _ _ _ _ _ _) (pl-run-back-step _ _ _ _ _ _ _).
+%total (D E) (pl-run-back _ D _ _ _ _) (pl-run-back-step _ _ E _ _ _ _).
