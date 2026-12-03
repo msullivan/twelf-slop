@@ -98,3 +98,13 @@ retain the output of the Kleene decoder. Any accepted witness
 with decoded value V gives a source evaluation with output V,
 including witnesses that are larger than the least accepted one.
 Every source evaluation yields such a numeric witness.
+
+[Primitive-recursive inclusion matrices](../computability/pr-extensional-pi2.elf)
+fix the two valid unary code parameters and inspect a scalar input,
+a source witness, and a proposed target witness. The matrix accepts
+when the source witness fails or the target witness accepts with the
+same decoded output. A graph inclusion supplies an accepted target
+witness at every scalar and source candidate. Conversely, a
+pointwise witness supplier transfers every source evaluation to the
+target. Two opposed matrices give the corresponding two directions
+for graph equality.
