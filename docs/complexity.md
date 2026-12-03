@@ -94,3 +94,19 @@ subsequent execution of the selected action separate.
 
 Load the linking and read signatures in that order after the word-width
 signature.
+
+## Rewind and final stop
+
+[The rewind proof](../computability/multitape-cost-rewind.elf) gives
+exactly `K + 3` moving ticks to rewind across a traversed prefix of
+width `K` and re-enter at the root marker. The three ticks beyond
+the prefix length handle the marker and the guard transfer.
+
+[The source stop proof](../computability/multitape-cost-stop.elf)
+constructs the actual final native halt and certifies its exact time.
+A missing source state is compiled to the common stop and costs one
+tick. An explicit stop in a found row costs `2*S + 6*N + 5` ticks
+for source footprint `S` on `N` tapes. That count includes entry,
+the full read phase, rewind, and the final stop.
+
+Load the rewind and stop signatures after the linked read proof.

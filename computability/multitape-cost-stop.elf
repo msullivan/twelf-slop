@@ -1,0 +1,164 @@
+%% Exact cost of the assembled simulator's final stop
+%% misc-slop contributors
+
+
+mc-past-width-footprint :
+    {Arity:nat} {Tapes:mt-tapes Arity}
+    mw-segments Tapes mg-terminal W -> mc-tapes-size Tapes Size
+ -> mc-past-width (Past : mg-past W mg-terminal L L') Prefix
+ -> nat-add Size Arity Prefix -> type.
+%mode mc-past-width-footprint +Arity +Tapes +Encoding +Size +Prefix -Sum.
+
+-width : mc-past-width-footprint N Tapes Encoding Size Prefix Sum
+          <- mc-segments-width N Tapes Encoding Size
+               (mc-word-width/cons mc-word-width/nil) Whole _ Width BySize
+          <- mc-past-width-sum Prefix (mc-word-width/cons mc-word-width/nil) Full ByPast
+          <- mc-word-width-unique Full Whole FullEq
+          <- mc-add-right-one ByPast PastEq
+          <- mc-add-right-one BySize SizeEq
+          <- mc-eq-chain-start PastEq FullEq SizeEq SuccEq
+          <- mc-eq-pred SuccEq Eq
+          <- mc-add-align-back Eq Width Sum.
+
+%worlds () (mc-past-width-footprint _ _ _ _ _ _).
+%total {} (mc-past-width-footprint _ _ _ _ _ _).
+
+
+mc-halt-native-time :
+    mp-block Map Base mp-unit/halt Block -> mp-chunk Block Table Base
+ -> {L : gat-stack mg-size} {R : gat-stack mg-size}
+    {Run : gat-halts Table
+      (gat-config/at Base (gat-tape/at L mg-g9 R))
+      (gat-config/at Base (gat-tape/at L mg-g9 R))}
+    mc-gat-halt-time Run mg-n1 -> type.
+%mode mc-halt-native-time +Block +Placement +Left +Right -Halt -Time.
+
+-stop : mc-halt-native-time (mp-block/halt : mp-block _ Base _ _) Place _ _
+         (gat-halts/stop (gat-tick/at gat-act/stop Look)) mc-gat-halt-time/stop
+         <- nat-add-right-zero Base At
+         <- mp-chunk-look Place mg-row-at/z At mg-get9 Look.
+
+%worlds () (mc-halt-native-time _ _ _ _ _ _).
+%total {} (mc-halt-native-time _ _ _ _ _ _).
+
+
+mc-zero-halt-time :
+    mp-base nat/z Address
+ -> mc-gat-halt-time (Run : gat-halts T (gat-config/at nat/z Tape) End) K
+ -> {Aligned : gat-halts T (gat-config/at Address Tape) End}
+    mc-gat-halt-time Aligned K -> type.
+%mode mc-zero-halt-time +Address +Time -Run -AlignedTime.
+
+-zero : mc-zero-halt-time mp-base/z (D : mc-gat-halt-time Run _) Run D.
+
+%worlds () (mc-zero-halt-time _ _ _ _).
+%total {} (mc-zero-halt-time _ _ _ _).
+
+
+mc-zero-path-time :
+    mp-address Map (mp-target/unit nat/z) End
+ -> mc-ga-path-time (Path : ga-path T Before (gat-config/at End Tape)) K
+ -> {Aligned : ga-path T Before (gat-config/at nat/z Tape)}
+    mc-ga-path-time Aligned K -> type.
+%mode mc-zero-path-time +Address +Time -Path -AlignedTime.
+
+-zero : mc-zero-path-time (mp-address/at mp-base/z mp-resolve/unit)
+         (D : mc-ga-path-time Path _) Path D.
+
+%worlds () (mc-zero-path-time _ _ _ _).
+%total {} (mc-zero-path-time _ _ _ _).
+
+
+mc-gat-time-cast : nat-eq A B -> mc-gat-halt-time Run A -> mc-gat-halt-time Run B -> type.
+%mode mc-gat-time-cast +Equal +Time -Aligned.
+
+-refl : mc-gat-time-cast nat-eq/refl D D.
+
+%worlds () (mc-gat-time-cast _ _ _).
+%total {} (mc-gat-time-cast _ _ _).
+
+
+%% The found-row case costs entry + read + rewind + stop. The
+%% missing-state case enters directly at the common stop address.
+
+mc-stop-budget : nat -> nat -> nat -> type.
+
+mc-stop-budget/missing : mc-stop-budget N S mg-n1.
+
+mc-stop-budget/found : mc-stop-budget N S (nat/s Sum)
+                       <- nat-add S N Width
+                       <- nat-mul N mg-n5 ReadOverhead
+                       <- nat-add S ReadOverhead Read
+                       <- nat-add Read (mp-up4 Width) Sum.
+
+
+mc-source-stop-time :
+    {N:nat} {Tapes:mt-tapes N} {Symbols:mt-symbols N}
+    mp-assemble Map Units Table -> mp-lookup Units nat/z mp-unit/halt
+ -> mp-source-case Units Map Q Symbols (mt-action/stop : mt-action N)
+ -> mt-scan Tapes Symbols -> mp-address Map (mp-target/source Q) Address
+ -> mw-segments Tapes mg-terminal Word -> mg-word Word Cells -> mc-tapes-size Tapes Size
+ -> {Run:gat-halts Table
+       (gat-config/at Address (gat-tape/at mg-guard-left mg-root Cells))
+       (gat-config/at nat/z (gat-tape/at mg-guard-left mg-root Cells))}
+    mc-gat-halt-time Run Time -> mc-stop-budget N Size Time -> type.
+%mode mc-source-stop-time +Arity +Tapes +Symbols +Assembly +Halt +State +Scan +Address +TapesEncoding
+                           +Word +Size -Run -Time -Budget.
+
+-missing : mc-source-stop-time _ _ _ Assembly Halt (mp-source-case/missing Missing)
+            _ Address _ (Word : mg-word _ Cells) _ Run Time mc-stop-budget/missing
+            <- mp-source-base Address Missing Base
+            <- mp-unit-place Assembly Halt mp-base/z Stop Where
+            <- mc-halt-native-time Stop Where mg-guard-left Cells _ Done
+            <- mc-zero-halt-time Base Done Run Time.
+
+-found : mc-source-stop-time N Tapes Symbols Assembly Halt
+          (mp-source-case/found Select Row Enter Entry)
+          Scan Address Enc (Word : mg-word _ Cells) Size (gat-halts/next Run Jump)
+          (mc-gat-halt-time/next Count) (mc-stop-budget/found Sum Read Overhead Width)
+          <- mp-source-base Address Entry Base
+          <- mp-unit-place Assembly Enter Base Start Location
+          <- mg-pop-build Cells Head
+          <- mp-enter-tick Start Location mg-guard-left Head Initial Jump
+          <- mp-unit-address Initial ScanBase
+          <- mc-read-sweep-time N Tapes Symbols _ Assembly Row ScanBase Select Scan
+               Enc Word mp-left-present/at Head (mp-row-layout/stop Rewind) LeafBase
+               Past PastWidth _ ReadTime ReadBudget
+          <- mc-read-budget-footprint N Tapes Enc Size PastWidth ReadBudget _ Overhead Read
+          <- mc-past-width-footprint N Tapes Enc Size PastWidth Width
+          <- mp-unit-place Assembly Rewind LeafBase Block Place
+          <- mc-rewind-unit-time Block Place PastWidth Word _ Dest _ Raw
+          <- mc-zero-path-time Dest Raw _ Path
+          <- mp-unit-place Assembly Halt mp-base/z Stop Where
+          <- mc-halt-native-time Stop Where mg-guard-left Cells _ Done
+          <- mc-ga-path-halts Path Done _ RewindSum RawHalt
+          <- mc-add-right-one RewindSum Same
+          <- mc-gat-time-cast Same RawHalt HaltTime
+          <- mc-ga-path-halts ReadTime HaltTime _ Sum Count.
+
+%worlds () (mc-source-stop-time _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (mc-source-stop-time _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+mc-mp-stop-time :
+    {N : nat} {T : mt-table N} {C : mt-conf N}
+    mp-assemble Map Units Native -> mp-source-layout Units T Map
+ -> mp-lookup Units nat/z mp-unit/halt
+ -> mp-encoded Map C (gat-config/at Q (gat-tape/at mg-guard-left mg-root Cells))
+ -> mt-tick T C mt-outcome/stop -> mc-config-size C Size
+ -> {Run : gat-halts Native
+       (gat-config/at Q (gat-tape/at mg-guard-left mg-root Cells))
+       (gat-config/at nat/z (gat-tape/at mg-guard-left mg-root Cells))}
+    mc-gat-halt-time Run Time -> mc-stop-budget N Size Time -> type.
+%mode mc-mp-stop-time +Arity +Table +Configuration +Assembly +Layout +Halt
+                       +Encoding +Stop +Size -Run -Time -Budget.
+
+-timed : mc-mp-stop-time N _ _ Assembly Layout Halt
+          (mp-encoded/at Word Enc Addr)
+          (mt-tick/at mt-act/stop Lookup Scan) (mc-config-size/at Size)
+          Run Time Budget
+          <- mp-source-find Layout Lookup Case
+          <- mc-source-stop-time N _ _ Assembly Halt Case Scan Addr Enc Word Size Run Time Budget.
+
+%worlds () (mc-mp-stop-time _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (mc-mp-stop-time _ _ _ _ _ _ _ _ _ _ _ _).
