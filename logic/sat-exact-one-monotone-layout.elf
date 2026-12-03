@@ -1,0 +1,220 @@
+%% Interleaved variable and complement pairs with fixed monotone anchors
+%% Twelf development contributors
+
+%abbrev em-grow-two = sat3-grow/next (sat3-grow/next sat3-grow/zero).
+%abbrev em-guard = [Anchor]
+    sat3-three (sat-literal/positive em-first) (sat-literal/positive em-second) (sat-literal/positive Anchor).
+
+em-layout : nat -> nat -> type.
+em-layout/zero : em-layout nat/z em-four.
+em-layout/next : em-layout N M -> em-layout (nat/s N) (nat/s (nat/s M)).
+
+em-guards : em-layout N M -> sat-var M -> sat-cnf M -> type.
+em-guards/zero : em-guards em-layout/zero em-first em-anchor-target.
+em-guards/next :
+    em-guards G Anchor F -> sat3-shift em-grow-two F Lift
+ -> em-guards (em-layout/next G) (sat-var/next (sat-var/next Anchor))
+      (sat-cnf/cons (em-guard (sat-var/next (sat-var/next Anchor))) Lift).
+
+
+%% Allocate one pair per original variable and retain the false anchor
+%% and all complement clauses after shifting to the new indices.
+em-guards-build :
+    {N:nat} {M:nat} {G:em-layout N M} {Anchor:sat-var M}
+    {F:sat-cnf M} em-guards G Anchor F -> type.
+%mode em-guards-build +Variables -Arity -Layout -Anchor -GuardFormula -Compilation.
+
+-zero : em-guards-build nat/z em-four em-layout/zero em-first em-anchor-target em-guards/zero.
+
+-next : em-guards-build (nat/s N) (nat/s (nat/s M)) (em-layout/next G)
+        (sat-var/next (sat-var/next Anchor)) (sat-cnf/cons (em-guard (sat-var/next (sat-var/next Anchor))) Lift)
+        (em-guards/next Compile Shift)
+       <- em-guards-build N M G Anchor F Compile
+       <- sat3-shift-build em-grow-two F Lift Shift.
+
+%worlds () (em-guards-build _ _ _ _ _ _).
+%total D (em-guards-build D _ _ _ _ _).
+
+
+em-extension : em-layout N M -> sat-assignment N -> sat-assignment M -> type.
+em-extension/zero : em-extension em-layout/zero sat-assignment/nil em-anchor-model.
+em-extension/next :
+    sat-not X Y -> em-extension G A B
+ -> em-extension (em-layout/next G) (sat-assignment/cons X A)
+      (sat-assignment/cons X (sat-assignment/cons Y B)).
+
+
+%% A specified original assignment determines a complete extension.
+em-extension-build :
+    {G:em-layout N M} {A:sat-assignment N} {B:sat-assignment M} em-extension G A B -> type.
+%mode em-extension-build +Layout +Source -Target -Witness.
+
+-zero : em-extension-build em-layout/zero sat-assignment/nil em-anchor-model em-extension/zero.
+
+-next : em-extension-build (em-layout/next G) (sat-assignment/cons X A)
+        (sat-assignment/cons X (sat-assignment/cons Y B)) (em-extension/next Not Ext)
+       <- sat-not-build X Y Not
+       <- em-extension-build G A B Ext.
+
+%worlds () (em-extension-build _ _ _ _).
+%total D (em-extension-build D _ _ _).
+
+
+%% The interleaved extension satisfies every complement clause and
+%% retains a false value at the compiled anchor index.
+em-guards-forward :
+    em-guards G Anchor F -> em-extension G A B
+ -> eo-true F B -> sat-lit-eval (sat-literal/positive Anchor) B sat-bit/false -> type.
+%mode em-guards-forward +Guards +Extension -Model -FalseAnchor.
+
+-zero : em-guards-forward em-guards/zero em-extension/zero Truth False
+       <- em-anchor-true Truth False.
+
+-next : em-guards-forward (em-guards/next Guards Shift) (em-extension/next Not Ext)
+        (eo-true/cons (eo-clause-true/at em-val0 em-val1
+           (sat-lit-eval/positive (sat-lookup/next (sat-lookup/next Anchor))) Pair) Lifted)
+        (sat-lit-eval/positive (sat-lookup/next (sat-lookup/next Anchor)))
+       <- em-guards-forward Guards Ext Truth (sat-lit-eval/positive Anchor)
+       <- em-complement-forward Not Pair
+       <- eo-shift-forward Shift (sat3-prefix/next (sat3-prefix/next sat3-prefix/zero)) Truth Lifted.
+
+%worlds () (em-guards-forward _ _ _ _).
+%total D (em-guards-forward D _ _ _).
+
+
+em-guards-view : em-layout N M -> sat-var M -> sat-assignment M -> type.
+em-guards-view/at :
+    {A:sat-assignment N} em-extension G A B
+ -> sat-lit-eval (sat-literal/positive Anchor) B sat-bit/false
+ -> em-guards-view G Anchor B.
+
+
+%% Recover the fixed anchor assignment from its indexed local view.
+em-base-view : em-anchor-view B -> em-guards-view em-layout/zero em-first B -> type.
+%mode em-base-view +Anchor -View.
+
+-at : em-base-view em-anchor-view/at (em-guards-view/at sat-assignment/nil em-extension/zero em-val0).
+
+%worlds () (em-base-view _ _).
+%total {} (em-base-view _ _).
+
+
+%% Recover the lookup proof from the positive evaluation of the anchor.
+em-anchor-lookup :
+    sat-lit-eval (sat-literal/positive I) A X -> sat-lookup I A X -> type.
+%mode em-anchor-lookup +Evaluation -Lookup.
+
+-at : em-anchor-lookup (sat-lit-eval/positive L) L.
+
+%worlds () (em-anchor-lookup _ _).
+%total {} (em-anchor-lookup _ _).
+
+
+%% A guard paired with the known anchor value forces its second cell.
+em-guard-constraint :
+    sat-bit-eq Z sat-bit/false -> eo-one X Y Z -> sat-not X Y -> type.
+%mode em-guard-constraint +AnchorValue +Guard -Complement.
+
+-at : em-guard-constraint sat-bit-eq/refl Pair Not
+     <- em-complement-back Pair Not.
+
+%worlds () (em-guard-constraint _ _ _).
+%total {} (em-guard-constraint _ _ _).
+
+
+%% Extend a recovered guard view by one actual source and complement pair.
+em-guards-view-next :
+    em-guards-view G Anchor B -> sat-lit-eval (sat-literal/positive (sat-var/next (sat-var/next Anchor)))
+                                  (sat-assignment/cons X (sat-assignment/cons Y B)) Value
+ -> eo-one X Y Value
+ -> em-guards-view (em-layout/next G) (sat-var/next (sat-var/next Anchor))
+                   (sat-assignment/cons X (sat-assignment/cons Y B)) -> type.
+%mode em-guards-view-next +Tail +Anchor +Pair -View.
+
+-at : em-guards-view-next (em-guards-view/at A Ext False) Actual Pair
+      (em-guards-view/at (sat-assignment/cons X A) (em-extension/next Not Ext)
+         (sat-lit-eval/positive (sat-lookup/next (sat-lookup/next Anchor))))
+     <- em-anchor-lookup False Anchor
+     <- sat-lit-unique Actual (sat-lit-eval/positive (sat-lookup/next (sat-lookup/next Anchor))) Equal
+     <- em-guard-constraint Equal Pair (Not:sat-not X Y).
+
+%worlds () (em-guards-view-next _ _ _ _).
+%total {} (em-guards-view-next _ _ _ _).
+
+
+%% Every satisfying guard assignment consists of the fixed anchors
+%% and complementary pairs, giving a source assignment by projection.
+em-guards-back :
+    em-guards G Anchor F -> {B:sat-assignment M} eo-true F B
+ -> em-guards-view (G:em-layout N M) Anchor B -> type.
+%mode em-guards-back +Guards +Target +Model -View.
+
+-zero : em-guards-back em-guards/zero B Truth View
+       <- em-anchor-back Truth Anchored
+       <- em-base-view Anchored View.
+
+-next : em-guards-back (em-guards/next Guards Shift)
+        (sat-assignment/cons X (sat-assignment/cons Y B))
+        (eo-true/cons (eo-clause-true/at em-val0 em-val1 Actual Pair) Lifted) View
+       <- eo-shift-back Shift (sat3-prefix/next (sat3-prefix/next sat3-prefix/zero)) Lifted Truth
+       <- em-guards-back Guards B Truth Earlier
+       <- em-guards-view-next Earlier Actual Pair View.
+
+%worlds () (em-guards-back _ _ _ _).
+%total D (em-guards-back D _ _ _).
+
+
+%% Prepending two common bits preserves equality of target assignments.
+em-pair-align :
+    {X:sat-bit} {Y:sat-bit} sat-bit-eq Y Y' -> sat-assignment-eq B B'
+ -> sat-assignment-eq (sat-assignment/cons X (sat-assignment/cons Y B))
+                      (sat-assignment/cons X (sat-assignment/cons Y' B')) -> type.
+%mode em-pair-align +First +Second +ComplementEqual +TailEqual -Equal.
+
+-at : em-pair-align _ _ sat-bit-eq/refl sat-assignment-eq/refl sat-assignment-eq/refl.
+
+%worlds () (em-pair-align _ _ _ _ _).
+%total {} (em-pair-align _ _ _ _ _).
+
+
+%% The same source assignment fixes every complement and anchor.
+em-extension-target-unique :
+    em-extension G A B -> em-extension G A C -> sat-assignment-eq B C -> type.
+%mode em-extension-target-unique +First +Second -Equal.
+
+-zero : em-extension-target-unique em-extension/zero em-extension/zero sat-assignment-eq/refl.
+
+-next : em-extension-target-unique (em-extension/next (N:sat-not X Y) A) (em-extension/next N' B) Equal
+       <- sat-not-unique sat-bit-eq/refl N N' Complement
+       <- em-extension-target-unique A B Earlier
+       <- em-pair-align X Y Complement Earlier Equal.
+
+%worlds () (em-extension-target-unique _ _ _).
+%total D (em-extension-target-unique D _ _).
+
+
+%% Equal projected tails give equal source assignments at a shared bit.
+em-primary-align :
+    {X:sat-bit} sat-assignment-eq A B
+ -> sat-assignment-eq (sat-assignment/cons X A) (sat-assignment/cons X B) -> type.
+%mode em-primary-align +Head +Tail -Assignment.
+
+-at : em-primary-align _ sat-assignment-eq/refl sat-assignment-eq/refl.
+
+%worlds () (em-primary-align _ _ _).
+%total {} (em-primary-align _ _ _).
+
+
+%% The primary bits of a target assignment determine its source assignment.
+em-extension-source-unique :
+    em-extension G A B -> em-extension G C B -> sat-assignment-eq A C -> type.
+%mode em-extension-source-unique +First +Second -Equal.
+
+-zero : em-extension-source-unique em-extension/zero em-extension/zero sat-assignment-eq/refl.
+
+-next : em-extension-source-unique (em-extension/next (N:sat-not X Y) A) (em-extension/next N' B) Equal
+       <- em-extension-source-unique A B Earlier
+       <- em-primary-align X Earlier Equal.
+
+%worlds () (em-extension-source-unique _ _ _).
+%total D (em-extension-source-unique D _ _).

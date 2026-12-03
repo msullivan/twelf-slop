@@ -1,0 +1,135 @@
+%% Parsimonious signed-to-monotone exact-one 3SAT compilation
+%% Twelf development contributors
+
+%abbrev em-triple = [X] [Y] [Z]
+    sat3-three (sat-literal/positive X) (sat-literal/positive Y) (sat-literal/positive Z).
+
+em-clauses : em-layout N M -> sat-cnf N -> sat-cnf M -> type.
+em-clauses/nil : em-clauses G sat-cnf/nil sat-cnf/nil.
+em-clauses/cons :
+    em-literal G X I -> em-literal G Y J -> em-literal G Z K -> em-clauses G F H
+ -> em-clauses G (sat-cnf/cons (sat3-three X Y Z) F) (sat-cnf/cons (em-triple I J K) H).
+
+
+%% Rewrite each input clause to use its corresponding positive positions.
+em-clauses-build :
+    {G:em-layout N M} {F:sat-cnf N} eo-width F -> {H:sat-cnf M} em-clauses G F H -> type.
+%mode em-clauses-build +Layout +Source +Width -Target -Compilation.
+
+-nil : em-clauses-build _ sat-cnf/nil eo-width/nil sat-cnf/nil em-clauses/nil.
+
+-cons : em-clauses-build G (sat-cnf/cons (sat3-three X Y Z) F) (eo-width/cons W)
+         (sat-cnf/cons (em-triple I J K) H) (em-clauses/cons A B C Rest)
+       <- em-literal-build G X I A
+       <- em-literal-build G Y J B
+       <- em-literal-build G Z K C
+       <- em-clauses-build G F W H Rest.
+
+%worlds () (em-clauses-build _ _ _ _ _).
+%total D (em-clauses-build _ _ D _ _).
+
+
+%% The paired model preserves the three values read by each source clause.
+em-clauses-forward :
+    em-clauses G F H -> em-extension G A B -> eo-true F A -> eo-true H B -> type.
+%mode em-clauses-forward +Compilation +Extension +Original -Monotone.
+
+-nil : em-clauses-forward em-clauses/nil _ eo-true/nil eo-true/nil.
+
+-cons : em-clauses-forward (em-clauses/cons I J K Rest) Ext
+         (eo-true/cons (eo-clause-true/at X Y Z One) Tail)
+         (eo-true/cons (eo-clause-true/at X' Y' Z' One) Tail')
+       <- em-literal-forward I Ext X X'
+       <- em-literal-forward J Ext Y Y'
+       <- em-literal-forward K Ext Z Z'
+       <- em-clauses-forward Rest Ext Tail Tail'.
+
+%worlds () (em-clauses-forward _ _ _ _).
+%total D (em-clauses-forward D _ _ _).
+
+
+%% Every satisfied positive body clause reflects to its original signed clause.
+em-clauses-back :
+    em-clauses G F H -> em-extension G A B -> eo-true H B -> eo-true F A -> type.
+%mode em-clauses-back +Compilation +Extension +Monotone -Original.
+
+-nil : em-clauses-back em-clauses/nil _ eo-true/nil eo-true/nil.
+
+-cons : em-clauses-back (em-clauses/cons I J K Rest) Ext
+         (eo-true/cons (eo-clause-true/at X' Y' Z' One) Tail')
+         (eo-true/cons (eo-clause-true/at X Y Z One) Tail)
+       <- em-literal-back I Ext X' X
+       <- em-literal-back J Ext Y' Y
+       <- em-literal-back K Ext Z' Z
+       <- em-clauses-back Rest Ext Tail' Tail.
+
+%worlds () (em-clauses-back _ _ _ _).
+%total D (em-clauses-back D _ _ _).
+
+
+em-compile : sat-cnf N -> em-layout N M -> sat-cnf M -> type.
+em-compile/at :
+    em-guards Layout Anchor Guards -> em-clauses Layout Source Body -> sat-append Guards Body Target
+ -> em-compile Source Layout Target.
+
+
+%% Compile a signed exact-one formula to an expanded positive-only formula.
+em-compile-build :
+    {N:nat} {Source:sat-cnf N} eo-width Source -> {M:nat} {Layout:em-layout N M}
+    {Target:sat-cnf M} em-compile Source Layout Target -> type.
+%mode em-compile-build +OriginalArity +Source +Width -TargetArity -Layout -Target -Compilation.
+
+-at : em-compile-build N Source Width M Layout Target (em-compile/at Guard Body Append)
+     <- em-guards-build N M Layout _ GuardFormula Guard
+     <- em-clauses-build Layout Source Width BodyFormula Body
+     <- sat-append-build GuardFormula BodyFormula Target Append.
+
+%worlds () (em-compile-build _ _ _ _ _ _ _).
+%total {} (em-compile-build _ _ _ _ _ _ _).
+
+
+%% Extend a signed model to a satisfying monotone assignment by pairing
+%% each original bit with its unique complement and adding fixed anchors.
+em-model-forward :
+    em-compile F Layout H -> {A:sat-assignment N} eo-true F A
+ -> {B:sat-assignment M} em-extension (Layout:em-layout N M) A B -> eo-true H B -> type.
+%mode em-model-forward +Compilation +Original +SourceModel -Expanded -Extension -TargetModel.
+
+-at : em-model-forward (em-compile/at Guard Body Append : em-compile F Layout H) A Truth B Ext Model
+     <- em-extension-build Layout A B Ext
+     <- em-guards-forward Guard Ext Guards _
+     <- em-clauses-forward Body Ext Truth Positive
+     <- eo-append-forward Append Guards Positive Model.
+
+%worlds () (em-model-forward _ _ _ _ _ _).
+%total {} (em-model-forward _ _ _ _ _ _).
+
+
+%% Project a monotone model through the guard layout by reading its
+%% primary bits, then reflect its positive body back to signed clauses.
+em-model-from-view :
+    em-guards-view Layout Anchor B -> em-clauses Layout F H -> eo-true H B
+ -> {A:sat-assignment N} em-extension (Layout:em-layout N M) A B -> eo-true F A -> type.
+%mode em-model-from-view +Guards +Body +TargetModel -Original -Extension -SourceModel.
+
+-at : em-model-from-view (em-guards-view/at A Ext _) Body Positive A Ext Truth
+     <- em-clauses-back Body Ext Positive Truth.
+
+%worlds () (em-model-from-view _ _ _ _ _ _).
+%total {} (em-model-from-view _ _ _ _ _ _).
+
+
+%% Every satisfying monotone assignment projects to a source model
+%% and is exactly the paired extension of that assignment.
+em-model-back :
+    em-compile F Layout H -> {B:sat-assignment M} eo-true H B
+ -> {A:sat-assignment N} em-extension (Layout:em-layout N M) A B -> eo-true F A -> type.
+%mode em-model-back +Compilation +Expanded +TargetModel -Original -Extension -SourceModel.
+
+-at : em-model-back (em-compile/at Guard Body Append) B Truth A Ext Model
+     <- eo-append-back Append Truth Guards Positive
+     <- em-guards-back Guard B Guards View
+     <- em-model-from-view View Body Positive A Ext Model.
+
+%worlds () (em-model-back _ _ _ _ _ _).
+%total {} (em-model-back _ _ _ _ _ _).

@@ -169,3 +169,24 @@ Cook–Levin run for a fixed finite-menu machine. The result retains
 the native ordinary packed emission and its bounded accepting-path
 catalog. Its packed exact-one formula has that same model count, with
 an exact clause budget and complete arity header.
+
+## Monotone exact-one 3SAT
+
+`logic/sat-exact-one-monotone-gates.elf` checks three positive
+exact-one clauses that pin four anchors to one true and three false
+bits. With a false anchor, one positive clause forces a pair of
+variables to be Boolean complements. The layout in
+`logic/sat-exact-one-monotone-layout.elf` interleaves one such pair
+per source variable and fixes the four anchor cells. The primary
+cells recover the source model, while each complement and anchor
+has a unique value.
+
+`logic/sat-exact-one-monotone-literals.elf` maps positive literals
+to primary cells and negative literals to complement cells.
+`logic/sat-exact-one-monotone-compiler.elf` proves that every
+source model extends to a target model and every target model
+projects back through that same pairing. The layout uniqueness
+theorems give the bijection of assignments. The syntax and size
+files check the positive-only output and its exact shape. An input
+of \(N\) declared variables and \(C\) three-literal clauses produces
+\(2N+4\) variables and \(C+N+3\) clauses.
