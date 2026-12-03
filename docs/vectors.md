@@ -326,3 +326,13 @@ image. Every bounded coordinate gives a certified commuting permutation,
 the coordinate of a given permutation is unique, and two permutations
 with the same coordinate have equal forward vectors. A query ranks and
 unranks the inverse of a three-cycle at coordinate two.
+
+[Plan cardinality](../math/vector-permutation-centralizer-rank.elf)
+ranks and unranks the simultaneous choices exactly. The checked
+recurrence multiplies each cycle's length by the remaining multiplicity
+of that length, then multiplies those factors over the source cycles.
+Grouping a length `m` of multiplicity `a` gives the factor
+`m^a a!`. Equal ranks specify equal choices, and the rank does not
+depend on bound witnesses. The two-transposition example checks all
+eight slots through their cardinality and decodes the last rank as
+exchanging the two cycles and rotating both.
