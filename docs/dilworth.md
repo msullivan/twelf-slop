@@ -88,3 +88,8 @@ its matching starts.
 The queries check the empty poset, a two-element chain of width
 one, and a fork of width two.
 [Solver, optimality, and examples](../math/dilworth.elf)
+
+The dual finite-order theorem constructs a longest chain and a
+minimum antichain partition of equal size using longest-chain
+heights.
+[Constructive Mirsky theorem](mirsky.md)

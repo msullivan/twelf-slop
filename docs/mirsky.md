@@ -38,3 +38,20 @@ that every label is used in the original coloring.
 [Rank coloring](../math/mirsky-rank-map.elf) ·
 [Antichain-label certificates](../math/mirsky-antichain-partition.elf) ·
 [Bounds and nonempty classes](../math/mirsky-partition-bound.elf)
+
+## Constructive Mirsky theorem
+
+Load `mirsky.elf` last. The closed-world total `dm-solve` takes a
+finite Boolean strict-relation matrix with supplied irreflexivity
+and transitivity witnesses. It returns a concrete longest chain
+and an antichain partition with exactly as many nonempty classes
+as there are vertices in that chain.
+
+The closed-world total `dm-solved-witnesses` exposes the chain's
+vertex list and the partition's onto label map. The minimum
+partition theorem `dm-solved-minimum` bounds the number of
+competing antichain classes below by the common size, and
+`dm-solved-longest` bounds every competing chain above by it.
+The queries cover the empty order, the three-vertex fork, and a
+two-vertex chain whose carrier numbering reverses its order.
+[Solver and optimality proofs](../math/mirsky.elf)
