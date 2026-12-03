@@ -365,3 +365,14 @@ theorems give a bijection between original exact covers and covers
 by the actual emitted triple family. The uniqueness results for
 coherent selections apply to both maps. The distinct-triples proof
 checks that every emitted set has three different elements.
+
+## Actual two-symbol reduction
+
+`finite-branch-tm-parsimonious-binary.elf` fixes a two-symbol single-tape
+table with `fps-b2-build`. For each input, `fps-b2-counted-word` pairs
+the independent packed SAT census with a binary simulation of the same
+ternary execution used to establish the census. Its packed output therefore
+has exactly the original number of bounded accepting finite-menu paths.
+`fps-b2-counted-output` exposes the actual binary halt, its decoded packed
+word and exact clock, and the time bound evaluated on the physical input
+frame length.
