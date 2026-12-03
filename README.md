@@ -29,3 +29,4 @@ with additional internal type checks enabled.
 - [Computability models](docs/computability.md)
 - [Vectors, finite sets, bags, and trees](docs/collections.md)
 - [Generic algebra and lattices](docs/algebra.md)
+- [Algorithmic type synthesis for System F](docs/typecheck.md)
