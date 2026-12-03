@@ -51,6 +51,7 @@ with additional internal type checks enabled.
 - [Constructive Mirsky duality](docs/mirsky.md)
 - [Finite-group Lagrange and orbit–stabilizer theorems](docs/finite-lagrange.md)
 - [Finite action counting and Burnside’s formula](docs/burnside.md)
+- [Cyclic rotations and the three-position necklace cycle index](docs/necklaces.md)
 - [Constructive max-flow and min-cut](docs/max-flow.md)
 - [Bottleneck flow augmentation](docs/edmonds-karp.md)
 - [Binomial coefficients and fixed-weight subsets](docs/binomial.md)
