@@ -30,8 +30,12 @@ build/algebra.elf: instances/algebra.elf.in build/gelf \
 	build/gelf $< > $@.tmp
 	mv $@.tmp $@
 
+build/rational-field.elf: instances/rational-field.elf.in templates/setoid-field.gelf build/gelf
+	build/gelf $< > $@.tmp
+	mv $@.tmp $@
+
 test-gelf: build/gelf
 	sh scripts/test-gelf.sh "$(CURDIR)/build/gelf"
 
-check: test-gelf build/lists.elf build/collections.elf build/algebra.elf
+check: test-gelf build/lists.elf build/collections.elf build/algebra.elf build/rational-field.elf
 	sh scripts/check-twelf.sh "$(TWELF_SERVER)" sources.cfg
