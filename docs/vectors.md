@@ -45,3 +45,17 @@ a bounded vector lookup translates to the same list lookup.
 
 [The natural-number instance](../instances/vector-list.elf.in) checks
 conversion at lengths zero and two and lookup at the second position.
+
+## Contiguous slices
+
+[The generic slice template](../templates/vec-slice.gelf) takes an
+offset and width. Two ordered splits certify the prefix before the
+slice and the suffix after it. The result is indexed by the requested
+width and is unique for the same input and offset.
+
+A slice lookup at local index `j` has the same value at source
+index `offset+j`. Conversely, a source lookup at `offset+j`
+gives that local lookup whenever `j` is within the slice.
+[The natural-vector examples](../instances/vector-slices.elf.in)
+check both directions for a singleton slice and exercise the
+zero-width slice at the end.
