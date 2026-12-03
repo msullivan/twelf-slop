@@ -15,3 +15,12 @@ evaluations of the compiled program on the ambient arguments.
 Actual compiled evaluations expose the precise gathered
 arguments and source run at the same output.
 [Execution semantics](../computability/pr-code-reindex-semantics.elf)
+
+The result's arity class is the entire lower range starting
+at that ambient minimum when the original code is valid at
+the index-list length. Otherwise the result has no admissible
+arity. Successful guarded universal execution recovers the
+valid source, the exact values gathered in index order, and
+the source run at the observed output.
+[Arity classification](../computability/pr-code-reindex-arity.elf),
+[Execution correspondence](../computability/pr-code-reindex-universal.elf)
