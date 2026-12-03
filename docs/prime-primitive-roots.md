@@ -416,3 +416,19 @@ equality, this recovers `E(n) = Σ_{q|n} μ(n/q) R(q)`, where
 The checked example supplies both certificates for order two
 modulo four. The general theorem takes numerical census
 equality and coefficient reindexing as inputs.
+
+`math/modular-divisor-fibers.elf` concatenates just the exact-order
+ordinals whose orders divide a positive exponent. It ranks and
+unranks bounded units in that sum, with unique rank within their
+exact order. `math/modular-divisor-cardinality.elf` proves that
+these ranks and the power-root ranks are in bijection and have
+equal cardinality.
+
+`math/modular-divisor-census.elf` turns that equality into the
+numerical divisor census `R(q) = Σ_{e|q} E(e)` for every positive
+modulus and exponent. The indicator matrix therefore sends the
+vector of exact counts to the vector of root counts through any
+finite bound. The example counts the two square roots of one
+modulo six. The Möbius inversion theorem in this file takes
+only the coefficient reindexing certificate in addition to
+the certified census, incidence and weight data.
