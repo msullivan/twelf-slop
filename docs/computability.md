@@ -102,8 +102,10 @@ correspondence directly for Turing machines and their compiled lambda terms.
 
 The [numeric lambda evaluator](lambda-machine.md) handles every closed
 de Bruijn term and returns a closure code. It also accepts a Peano input
-through the Scott numeral convention. Its documentation specifies
-the scope of the result decoding.
+through the Scott numeral convention. If every terminating application
+of a program to a Scott numeral returns a canonical Scott numeral, the
+specialized unary partial-recursive evaluator agrees on termination and
+the decoded Peano result.
 
 The [direct Turing compiler](pr-to-tm.md) handles the composition
 closure of zero, successor, and projections. It also includes a
