@@ -71,6 +71,7 @@ with additional internal type checks enabled.
 - [Direct compilation from Turing machines to lambda calculus](docs/tm-lambda-direct.md)
 - [The staged partial-recursive round trip](docs/pr-staged-to-lambda.md)
 - [Machine simulation costs](docs/complexity.md)
+- [Finite-alphabet encoding overhead](docs/alphabet-cost.md)
 - [Costed polynomial-time reductions](docs/reductions.md)
 - [Partial-recursive iteration and minimization](docs/lambda-pr-run.md)
 - [Compilation from partial recursion to register programs](docs/pr-register.md)
