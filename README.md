@@ -39,6 +39,7 @@ with additional internal type checks enabled.
 - [Galois connections and induced closure operators](docs/galois-connections.md)
 - [Least fixed points by bounded monotone iteration](docs/finite-iteration.md)
 - [Generic binary tree measures and traversals](docs/tree-structural.md)
+- [Generic tree folds and fusion](docs/tree-folds.md)
 - [Indexed vector operations and laws](docs/vectors.md)
 - [Generic vector map and zip](docs/vector-combination.md)
 - [Generic list membership and permutation](docs/list-laws.md)
