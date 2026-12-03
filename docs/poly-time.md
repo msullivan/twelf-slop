@@ -40,6 +40,23 @@ the compiled encoding of the ordinary multitape input. Its final tape
 codes the complete source tape vector, including the first head's answer.
 The running-time certificate for this episode covers the simulator ticks.
 
+## Executable readout
+
+`computability/poly-time-readout.elf` supplies a ternary table that
+scans the exact tape left by the compiler. It walks the guarded one-hot
+blocks until it encounters the first tape's head marker. It halts with
+the correct raw bit under its head and preserves all tape contents.
+`pt-readout` proves this for either decision, starting the reader at
+state zero on the simulator's final tape. If the final explicit source
+footprint is `Sfinal`, the readout takes at most
+`14 * (Sfinal + N + 2)` ticks.
+
+`computability/poly-time-readout-bound.elf` substitutes the growth
+bound `Sfinal <= S + N*M` and gives one polynomial for the sum of the
+simulator's and reader's ticks. `pt-encode-readout-episode` witnesses
+both native runs with the same shared tape and preserves the raw
+source decision.
+
 ## From a raw-input single tape to many tapes
 
 `computability/poly-time-embedding.elf` uses the embedding described in
@@ -59,8 +76,8 @@ and `pt-encode-witness` map those witnesses at each word. The corresponding
 episode theorems retain the answer in the result type.
 
 Completing the raw-input multitape-to-single-tape direction requires
-executable initialization from the literal binary tape, executable
-readout in the ordinary single-tape convention, and one linked table
-whose time bound accounts for both. The checked forward theorem here
-covers encoded input and encoded readout, while the reverse embedding
-covers the ordinary binary input and decision conventions.
+executable initialization from the literal binary tape and one
+linked table whose time bound covers initialization, simulation and
+readout. The checked forward theorem covers simulation and readout
+as two native runs. The reverse embedding covers the ordinary
+binary input and decision conventions.
