@@ -92,3 +92,13 @@ flattened outer concatenation. [Flat-map](../templates/list-flat-map.gelf)
 uses the existing generic map to produce the inner lists, then
 flattens them. The bit instance checks empty inner lists and an
 expansion that replaces each one with two copies.
+
+[Indexed list update](../templates/list-update.gelf) uses the generic
+lookup decision. On success it preserves length, writes the replacement
+at the requested index, and preserves successful lookups at every
+other index in both directions. Out-of-range status is preserved
+at every index. [The vector compatibility laws](../templates/vec-list-update.gelf)
+translate successful updates both ways and identify out-of-range list
+indices with indices at least as large as the corresponding vector
+length. The natural-list example checks index one succeeding on a
+two-element list and index two failing.
