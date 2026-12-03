@@ -6,39 +6,43 @@ have lambda abstraction and application. Universal types and term-level type
 abstraction bind variables at any kind. LF binding supplies capture-avoiding
 substitution for type and term binders.
 
-Typing uses conversion between types that reduce to a common type. Reduction
-contracts type-level β-redexes and acts under all type constructors. The
-conversion rule requires a kinding derivation for the new type at kind `*`.
+Typing uses β-conversion between types that reduce to a common type.
+Reduction contracts type-level β-redexes and acts under all type
+constructors. The conversion rule requires a kinding derivation for the
+new type at kind `*`.
 
-## Checked results
+## Checked results in load order
 
-- [Parallel reduction](../pl/fomega-par.elf) proves simultaneous substitution
-  into a parallel reduct and the diamond property in contexts of type
-  variables.
-- [Conversion](../pl/fomega-conversion.elf) proves confluence of finite
-  parallel reductions, then uses confluence to prove transitivity of
-  conversion. It proves that arrows and universal types have distinct
-  outer constructors under conversion. Conversion between arrows gives
-  conversion of their domains and codomains. Conversion between universal
-  types identifies the binder kinds and gives conversion between their
-  bodies after instantiation at any given type.
-- [Progress](../pl/fomega-progress.elf) checks that a closed, well-typed
-  term is either a value or can take a step. The proof inverts
-  typing through conversion and uses the distinction between arrows
-  and universal types to exclude the wrong kind of value in an application.
-
-Load the core signature first, followed by parallel reduction, conversion,
-and progress.
-
-- [Congruence](../pl/fomega-congruence.elf) checks that conversion respects
-  type contexts, including both argument positions of type application
-  and both binding constructors. A single type-level β-contraction also
-  gives conversion.
-- [Preservation](../pl/fomega-preservation.elf) checks that one evaluation
-  step preserves the type of a closed term, including through conversion.
-  Ordinary β uses arrow injectivity to convert the argument's type to the
-  annotated domain. Type β uses universal-type injectivity to match binder
-  kinds and instantiate the conversion between the bodies.
-
-Load congruence anywhere after conversion. Preservation needs progress
-for the typing inversion lemmas and kinding metatheory for regularity.
+1. [Parallel reduction](../pl/fomega-par.elf) proves simultaneous substitution
+   into a parallel reduct and the diamond property in contexts of type
+   variables.
+2. [Conversion](../pl/fomega-conversion.elf) proves confluence of finite
+   parallel reductions and transitivity of conversion. It proves that arrows
+   and universal types have distinct outer constructors under conversion.
+   Conversion between arrows gives conversion of their domains and
+   codomains. Conversion between universal types identifies the binder
+   kinds and gives conversion between their bodies after instantiation at
+   any given type.
+3. [Congruence](../pl/fomega-congruence.elf) checks that conversion respects
+   type contexts, including both argument positions of type application
+   and both binding constructors. A single type-level β-contraction also
+   gives conversion.
+4. [Kinding](../pl/fomega-kinding.elf) proves preservation of kinding under
+   type reduction, uniqueness of kinds, and regularity of term typing.
+5. [Progress](../pl/fomega-progress.elf) checks that a closed, well-typed
+   term is either a value or can take a step. The proof inverts
+   typing through conversion and uses the distinction between arrows
+   and universal types to exclude the wrong kind of value in an application.
+6. [Preservation](../pl/fomega-preservation.elf) checks that one evaluation
+   step preserves the type of a closed term, including through conversion.
+   Ordinary β uses arrow injectivity to convert the argument's type to the
+   annotated domain. Type β uses universal-type injectivity to match binder
+   kinds and instantiate conversion between the bodies.
+7. [Finite safety and determinism](../pl/fomega-safety.elf) prove that every
+   finite evaluation prefix of a well-typed closed term preserves its type
+   and ends at a term that satisfies progress. One-step evaluation of any
+   closed term has at most one result.
+8. [Higher-kinded identity example](../pl/fomega-example.elf) specializes a
+   polymorphic identity term to a unary type operator and a proper type.
+   A query checks preservation across two type applications. Their result
+   type converts by β-reduction in both the domain and codomain.
