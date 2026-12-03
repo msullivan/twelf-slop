@@ -51,3 +51,15 @@ The following relations are total in closed worlds.
 
 The checked `rg-example` query runs successor on zero through the generic
 table and reflects the resulting halt back to the evaluation judgment.
+
+Load `register-mt-to-turing.elf` after both `register-mt-pr.elf` and
+`multitape-to-turing.elf`. It composes the staged compiler with the
+arbitrary-arity compiler at arity three using the closed-world total
+`rg-ternary-machine +Function -Table`. The target is the existing
+`tm-table`. The closed-world total `rg-ternary-encode` builds an
+initial `tm-config` from the staged compiler witness and source store.
+`rg-ternary-preserve` turns an evaluation on a packed input into an
+encoded result and a `tm-halts` derivation. `rg-ternary-reflect` turns
+any `tm-halts` derivation from that input encoding into an evaluation,
+a result register, and a final configuration encoding for the result.
+Both directions are total in closed worlds.
