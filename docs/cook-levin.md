@@ -268,3 +268,24 @@ copies reconstruct a valid code for it.
 Load [old-control selection](../computability/cook-levin-step-control.elf)
 and [the paired transition CNF](../computability/cook-levin-transition-cnf.elf)
 after `cook-levin-step-tape.elf`.
+
+## End-to-end native halting reduction
+
+`cl-machine-cnf-build` takes any ternary machine, initial
+configuration, and bound `N` on moving ticks and constructs one CNF.
+`cl-machine-to-sat` maps a native halt within that bound to a
+satisfying assignment. `cl-machine-from-sat` reconstructs a native
+halting derivation and checks that its moving tick count is at most
+`N`. Reflection starts at the pinned valid row and reconstructs
+successive valid rows from transition satisfaction.
+
+Load [history correctness](../computability/cook-levin-history.elf)
+then [the composed reduction](../computability/cook-levin-reduction.elf)
+after the paired transition compiler. The reduction includes checked
+queries for an immediate halt and for an unsatisfiable zero-tick
+instance whose native machine must move before halting.
+
+The construction gives an executable Twelf relation on structured
+inputs. A native machine implementing the reduction, its polynomial
+runtime bound, and a characterization of NP-completeness remain
+separate theorems.
