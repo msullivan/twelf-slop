@@ -59,6 +59,7 @@ with additional internal type checks enabled.
 - [Bounded Boolean computation tableaux](docs/cook-levin.md)
 - [Proof-producing DPLL](docs/sat-dpll.md)
 - [DPLL refutations in factored resolution](docs/dpll-resolution.md)
+- [Shared resolution certificates](docs/resolution-dag.md)
 - [Certified 2-SAT](docs/two-sat.md)
 - [Graph 3-coloring via SAT](docs/coloring.md)
 
@@ -115,7 +116,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
 | Automata | DFA equivalence with shortest distinguishing words and a verified minimal-state compiler | Verify canonical naming and a practical partition-refinement implementation |
 | Linear logic | MALL proof search modulo exchange with proof or refutation | A bound on the complete search, including its branch enumeration |
-| SAT | Proof-producing DPLL, complete factored resolution, and 2-SAT via strongly connected components | Verify a compact resolution certificate checker with shared derivation nodes |
+| SAT | Proof-producing DPLL, shared resolution certificates, and 2-SAT via strongly connected components | Verify a numeric proof format with a checker that reconstructs local inference evidence |
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, and constructive Hall’s theorem | Verify a capacity-independent bound for shortest-path augmentation |
 | Finite counting | Fixed-weight ranking, the binomial expansion, and Vandermonde’s identity | Verify multinomial counting by ranking words with prescribed letter counts |
 | Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, and Fermat’s little theorem | Prove the converse of the square case of Euler’s criterion and develop finite field extensions |
