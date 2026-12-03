@@ -39,6 +39,7 @@ with additional internal type checks enabled.
 - [Residue fields for arbitrary primes](docs/prime-residue.md)
 - [Finite graph search and shortest paths](docs/graphs.md)
 - [Certified topological sorting and cycle detection](docs/topological.md)
+- [Certified strongly connected components](docs/graph-scc.md)
 - [Constructive finite combinatorics](docs/combinatorics.md)
 - [Bipartite matching and Hall’s condition](docs/matching.md)
 - [Constructive max-flow and min-cut](docs/max-flow.md)
