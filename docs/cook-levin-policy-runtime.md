@@ -74,3 +74,8 @@ banks are reusable and the source input length remains in place.
 The other active compiler banks can keep their existing data,
 including the packed output and scratch registers used by the
 emitter.
+
+`cp-cell-geometry-placed` extends the priced setup with the
+immutable tape-cell count `C`. The four ordered outputs are
+`J`, `T*J`, `T`, and `C`, intended for head-controller banks
+9–12. The same six work banks and unary input length are restored.
