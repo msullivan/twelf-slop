@@ -1,0 +1,184 @@
+%% Start symbols and the optional empty word for binary CNF grammars
+%% Twelf development contributors
+
+
+%% The epsilon flag is tested only at the start. Recursive binary
+%% productions always have two nonempty yields.
+
+cfg-machine : type.
+
+cfg-machine/define : cfg-grammar N N -> dfa-index N -> re-bool -> cfg-machine.
+
+
+cfg-nonempty : re-symbol -> re-word -> cfg-word -> type.
+
+cfg-nonempty/one : cfg-nonempty C re-word/nil (cfg-word/one C).
+
+cfg-nonempty/cons : cfg-nonempty D Tail W
+                      -> cfg-nonempty C (re-word/cons D Tail) (cfg-word/cons C W).
+
+
+cfg-nonempty-build : {C : re-symbol} {Tail : re-word} {W : cfg-word}
+                       cfg-nonempty C Tail W -> type.
+%mode cfg-nonempty-build +Head +Tail -NonemptyWord -Encoding.
+
+-one : cfg-nonempty-build C re-word/nil (cfg-word/one C) cfg-nonempty/one.
+
+-cons : cfg-nonempty-build C (re-word/cons D Tail) (cfg-word/cons C W) (cfg-nonempty/cons E)
+         <- cfg-nonempty-build D Tail W E.
+
+%worlds () (cfg-nonempty-build _ _ _ _).
+%total T (cfg-nonempty-build _ T _ _).
+
+
+cfg-word-eq : cfg-word -> cfg-word -> type.
+
+cfg-word-eq/refl : cfg-word-eq W W.
+
+
+cfg-word-eq-cons : {C : re-symbol} cfg-word-eq W V
+                     -> cfg-word-eq (cfg-word/cons C W) (cfg-word/cons C V) -> type.
+%mode cfg-word-eq-cons +Head +Equality -ConsEquality.
+
+-refl : cfg-word-eq-cons C cfg-word-eq/refl cfg-word-eq/refl.
+
+%worlds () (cfg-word-eq-cons _ _ _).
+%total {} (cfg-word-eq-cons _ _ _).
+
+
+cfg-nonempty-unique : cfg-nonempty C T W -> cfg-nonempty C T V -> cfg-word-eq W V -> type.
+%mode cfg-nonempty-unique +Encoding +OtherEncoding -Equality.
+
+-one : cfg-nonempty-unique cfg-nonempty/one cfg-nonempty/one cfg-word-eq/refl.
+
+-cons : cfg-nonempty-unique (cfg-nonempty/cons D : cfg-nonempty C (re-word/cons H Tail) (cfg-word/cons C W)) (cfg-nonempty/cons E) Eq'
+         <- cfg-nonempty-unique D E Eq
+         <- cfg-word-eq-cons C Eq Eq'.
+
+%worlds () (cfg-nonempty-unique _ _ _).
+%total D (cfg-nonempty-unique D _ _).
+
+
+cfg-language : cfg-machine -> re-word -> type.
+
+cfg-language/empty : cfg-language (cfg-machine/define G I re-bool/yes) re-word/nil.
+
+cfg-language/nonempty : cfg-nonempty C Tail W -> cfg-derive G I W
+                           -> cfg-language (cfg-machine/define G I E) (re-word/cons C Tail).
+
+
+cfg-language-reject : cfg-machine -> re-word -> type.
+
+cfg-language-reject/empty : cfg-language-reject (cfg-machine/define G I re-bool/no) re-word/nil.
+
+cfg-language-reject/nonempty : cfg-nonempty C Tail W -> cfg-reject G I W
+                                  -> cfg-language-reject (cfg-machine/define G I E) (re-word/cons C Tail).
+
+
+cfg-language-result : cfg-machine -> re-word -> type.
+
+cfg-language-result/yes : cfg-language M W -> cfg-language-result M W.
+cfg-language-result/no  : cfg-language-reject M W -> cfg-language-result M W.
+
+
+cfg-language-nonempty :
+    {E : re-bool} cfg-nonempty C Tail W -> cfg-result G I W
+ -> cfg-language-result (cfg-machine/define G I E) (re-word/cons C Tail) -> type.
+%mode cfg-language-nonempty +Epsilon +Encoding +Result -LanguageResult.
+
+-yes : cfg-language-nonempty E C (cfg-result/yes D) (cfg-language-result/yes (cfg-language/nonempty C D)).
+
+-no : cfg-language-nonempty E C (cfg-result/no D) (cfg-language-result/no (cfg-language-reject/nonempty C D)).
+
+%worlds () (cfg-language-nonempty _ _ _ _).
+%total {} (cfg-language-nonempty _ _ _ _).
+
+
+cfg-language-parse : {M : cfg-machine} {W : re-word} cfg-language-result M W -> type.
+%mode cfg-language-parse +Machine +Word -Result.
+
+-empty-yes : cfg-language-parse (cfg-machine/define G I re-bool/yes) re-word/nil
+              (cfg-language-result/yes cfg-language/empty).
+
+-empty-no : cfg-language-parse (cfg-machine/define G I re-bool/no) re-word/nil
+             (cfg-language-result/no cfg-language-reject/empty).
+
+-nonempty : cfg-language-parse (cfg-machine/define G I E) (re-word/cons C Tail) R
+             <- cfg-nonempty-build C Tail W D
+             <- cfg-parse G I W Mid
+             <- cfg-language-nonempty E D Mid R.
+
+%worlds () (cfg-language-parse _ _ _).
+%total {} (cfg-language-parse _ _ _).
+
+
+cfg-derive-transport : cfg-word-eq W V -> cfg-derive G I V -> cfg-derive G I W -> type.
+%mode cfg-derive-transport +Equality +Derivation -Transported.
+
+-refl : cfg-derive-transport cfg-word-eq/refl D D.
+
+%worlds () (cfg-derive-transport _ _ _).
+%total {} (cfg-derive-transport _ _ _).
+
+
+cfg-language-conflict : cfg-language-reject M W -> cfg-language M W -> cfg-contradiction -> type.
+%mode cfg-language-conflict +Rejection +Derivation -Impossible.
+
+-nonempty : cfg-language-conflict (cfg-language-reject/nonempty C No) (cfg-language/nonempty D Yes) Absurd
+             <- cfg-nonempty-unique C D Eq
+             <- cfg-derive-transport Eq Yes Aligned
+             <- cfg-reject-conflict No Aligned Absurd.
+
+%worlds () (cfg-language-conflict _ _ _).
+%total {} (cfg-language-conflict _ _ _).
+
+
+%% Every parser execution on a word with a derivation is affirmative.
+
+cfg-language-absurd :
+    {M : cfg-machine} {W : re-word} cfg-contradiction ->
+    {D : cfg-language M W} cfg-language-parse M W (cfg-language-result/yes D) -> type.
+%mode cfg-language-absurd +Machine +Word +Impossible -Derivation -Execution.
+
+%worlds () (cfg-language-absurd _ _ _ _ _).
+%total {} (cfg-language-absurd _ _ _ _ _).
+
+
+cfg-language-complete :
+    cfg-language M W -> {R : cfg-language-result M W} cfg-language-parse M W R ->
+    {D : cfg-language M W} cfg-language-parse M W (cfg-language-result/yes D) -> type.
+%mode cfg-language-complete +Membership +Result +Execution -Derivation -AffirmativeExecution.
+
+-yes : cfg-language-complete _ (cfg-language-result/yes D) P D P.
+
+-no : cfg-language-complete (Yes : cfg-language M W) (cfg-language-result/no No) P D Out
+       <- cfg-language-conflict No Yes Impossible
+       <- cfg-language-absurd M W Impossible D Out.
+
+%worlds () (cfg-language-complete _ _ _ _ _).
+%total {} (cfg-language-complete _ _ _ _ _).
+
+
+%% The start row A -> A B | 1 and the row B -> 0 accept 10*.
+%% On 100 the first split fails and the later split succeeds.
+
+%abbrev cfg-example-rows =
+  cfg-grammar/cons
+    (cfg-row/cons (cfg-production/binary dfa-index/first (dfa-index/next dfa-index/first))
+      (cfg-row/cons (cfg-production/terminal re-symbol/one) cfg-row/nil))
+    (cfg-grammar/cons (cfg-row/cons (cfg-production/terminal re-symbol/zero) cfg-row/nil)
+      cfg-grammar/nil).
+
+%query 1 1 cfg-language-parse (cfg-machine/define cfg-example-rows dfa-index/first re-bool/no)
+  (re-word/cons re-symbol/one (re-word/cons re-symbol/zero (re-word/cons re-symbol/zero re-word/nil)))
+  (cfg-language-result/yes Derivation).
+
+%query 1 1 cfg-language-parse (cfg-machine/define cfg-example-rows dfa-index/first re-bool/no)
+  (re-word/cons re-symbol/one (re-word/cons re-symbol/one (re-word/cons re-symbol/zero re-word/nil)))
+  (cfg-language-result/no Rejection).
+
+%query 1 1 cfg-language-parse (cfg-machine/define cfg-example-rows dfa-index/first re-bool/yes)
+  re-word/nil (cfg-language-result/yes cfg-language/empty).
+
+%query 1 1 cfg-language-parse (cfg-machine/define cfg-example-rows dfa-index/first re-bool/no)
+  re-word/nil (cfg-language-result/no cfg-language-reject/empty).
