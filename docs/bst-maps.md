@@ -665,3 +665,32 @@ work for a split with a double rotation. Load
 `build/bst-avl-ordinal-split.elf` after
 `build/bst-avl-cache-join-split.elf` and
 `build/bst-avl-spine-cost.elf`.
+
+## Cached ordinal AVL slices
+
+[Ordinal slicing](../templates/bst-avl-ordinal-slice.gelf) takes two
+cuts with `0 ≤ lo ≤ hi ≤ size`. It splits at `hi` and then splits
+that prefix at `lo`. It returns three ordered AVL trees, each with
+an exact cache and height at most that of the input.
+
+The [slice laws](../templates/bst-avl-ordinal-slice-laws.gelf) show
+that the three inorder lists reconstruct the original inorder
+sequence. Their cached sizes are `lo`, `hi - lo`, and
+`size - hi`. The middle list satisfies the same exact inorder
+slice relation used for range reporting. The examples check an
+interior slice, an empty slice, and the full slice.
+
+The [cost laws](../templates/bst-avl-ordinal-slice-cost.gelf) count
+both actual split executions. For input height `h`, there are at
+most `2h` cached size reads, `4h` join descents, and `8h` each of
+decisions and rotations. The sum of reads, decisions and rotations
+is at most `18h`, or `36 ceil(log2(n+1)) + 18` for `n` bindings.
+The decision metric includes ordinal classifications and join height
+comparisons. Join descents are already represented by those height
+comparisons. Arithmetic on Peano numbers and construction of proof
+certificates, including the bound for the second cut, have separate
+costs.
+
+The four-key cost example verifies four reads, one join descent, nine
+decisions and two rotations. Load `build/bst-avl-ordinal-slice.elf`
+after `build/bst-avl-ordinal-split.elf`.
