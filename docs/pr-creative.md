@@ -382,3 +382,10 @@ decides exact pair membership, inclusion, and equality.
 A failed inclusion or equality check identifies an actual pair
 in one list and proves it is absent from the other. The decision
 allows arbitrary order, repeated pairs, and nonfunctional lists.
+
+[Equality of known finite realizations](../computability/pr-finite-graph-realizer-equality.elf)
+transfers the finite-list decision to programs with supplied
+exact realization certificates. A positive result transfers
+evaluations in both directions. A disagreement carries one
+actual unary evaluation and a refutation of that exact
+input-output evaluation in the other program.
