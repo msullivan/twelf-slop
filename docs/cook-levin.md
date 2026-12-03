@@ -288,3 +288,10 @@ The construction gives an executable Twelf relation on structured
 inputs. A native machine implementing the reduction, its polynomial
 runtime bound, and a characterization of NP-completeness remain
 separate theorems.
+
+[The packed native reduction](../computability/cook-levin-packed.elf)
+combines the same bounded halting equivalence with a self-delimiting
+SAT bitstring. `cl-machine-pack` gives the exact emitted length and
+the bound `M + 2 + W*(M + 2)` for final formula arity `M` and
+structural weight `W`. Load it after the structured native reduction
+and `logic/sat-tableau-decode.elf`.
