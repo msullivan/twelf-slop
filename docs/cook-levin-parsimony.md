@@ -303,3 +303,15 @@ selected original sets containing that element. The proof counts
 memberships in the actual emitted triples. The remaining cover
 correspondence must connect the assembled private vertices to the
 local alternating-cycle and empty-gadget constraints.
+
+`logic/exact-three-cover-coherent-unique.elf` proves both directions of
+uniqueness for coherent selections of the assembled family. The
+source choice fixes the actual emitted triple selection, and each
+coherent emitted selection determines its source choice.
+`logic/exact-three-cover-private-isolation.elf` shows that a set's
+private vertices cannot be covered by triples from another set's
+block, even for arbitrary selections. Finally,
+`logic/exact-three-cover-size.elf` checks the exact total size:
+seven triples and nine private vertices per source incidence, four
+triples and six private vertices per empty source column, and three
+real vertices per source element.
