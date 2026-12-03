@@ -228,3 +228,19 @@ derivations is outside the checked development. Load
 `pl/ml-w-fixed-examples.elf` after the captured-lambda example
 to check a direct fixed-environment derivation of that program
 and its factorization through inference.
+
+## Freshening a generalized binding
+
+`pl/ml-w-freshening.elf` checks a local step for
+reconstructing a direct let typing. A freshness chart
+supplies distinct fresh names for quantified positions,
+evidence that these names are absent from the substituted
+environment, and an inverse map on the bound positions.
+`mw-fresh-generalization-build` constructs a substitution
+that agrees with the given ambient substitution on the
+environment and uses the fresh names at the generalized
+positions. Generalizing the resulting type produces a
+scheme that subsumes the original scheme with only its
+free variables substituted. Load this file after the
+morphism development, followed by its checked chart example
+in `pl/ml-w-freshening-examples.elf`.
