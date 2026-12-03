@@ -133,3 +133,12 @@ with two unequal options. The distinguishing key refutes any
 extensional equality certificate. The examples compare equal
 bindings inserted in different orders and exhibit both a conflicting
 value and a missing binding.
+
+[Association-map domains](../templates/association-domain.gelf) list
+keys in their stored order. A key is in the domain exactly when its
+map lookup succeeds, and a unique-key map has a duplicate-free
+domain. The domain length equals the binding count. Inserting a
+fresh key adds one, removing a present key subtracts one, and
+replacing a value or removing an absent key preserves the count.
+For natural keys, the domain's compact finite set also has this
+cardinality.
