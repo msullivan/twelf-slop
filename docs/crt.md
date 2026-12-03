@@ -67,3 +67,21 @@ coprimality precondition of this solver.
 The example queries check the canonical solution 5 for the moduli 2, 3
 and 1 with residues 1, 2 and 5. They also check rejection of a list with
 moduli 2 and 4. Load after [crt-list.elf](../math/crt-list.elf).
+
+## Modular inverses
+
+[math/crt-inverse.elf](../math/crt-inverse.elf) gives a constructive
+invertibility theorem. For positive `A` and `M` with gcd one,
+`nat-crt-inverse-bounded` computes the unique inverse of `A` modulo
+`M` in the range from zero through `M-1`. It solves the simultaneous
+congruences zero modulo `A` and one modulo `M`, then divides the
+canonical solution by `A`. `nat-crt-inverse-implies-coprime` proves the
+converse, and `nat-crt-inverse-unique` gives uniqueness modulo `M` for
+all representatives. A bounded uniqueness theorem yields equality.
+
+The total entry point `nat-crt-invert` computes the gcd itself and
+returns either a bounded inverse or the computed nonunit gcd. A
+negative theorem checks that a nonunit gcd rules out inverses. The
+example queries check that 3 is its own inverse modulo 5, and that
+modulus one gives canonical inverse zero. Load after
+[crt-decision.elf](../math/crt-decision.elf).
