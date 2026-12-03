@@ -52,3 +52,21 @@ input matrix into a solution of the resulting echelon system and that
 handle arbitrary input matrices, solution vectors, and reduction
 transcripts over the two-element field. Load the proof after
 `build/polynomials.elf`.
+
+## Generic solution equivalence
+
+[The symbolic solution template](../templates/gaussian-symbolic.gelf)
+establishes solution equivalence over a field with the supplied coefficient
+equality. A dot product is a symbolic sum of coefficient products, and a
+row is satisfied when its dot product has a commutative-ring equation
+to zero. This permits intermediate fraction representatives to differ.
+
+Twelf checks that coefficientwise linear combinations commute with the
+dot product. The pivot equation then makes the eliminated component vanish
+for each proposed solution. The proof of the reverse direction puts the
+original row back using the same combination. The checked theorems
+`gauss-*-symbolic-preserves-solutions` and
+`gauss-*-symbolic-reflects-solutions` lift these facts to every reduction
+transcript. Both field instances include these theorems. Since they hold
+for each vector, they also apply when one fixes the last coordinate for an
+augmented system. Back substitution remains separate.
