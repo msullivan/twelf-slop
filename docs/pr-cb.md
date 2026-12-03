@@ -83,3 +83,12 @@ A source number rejected at unary arity produces a code
 with no admissible arity. Validity of the padded code at
 any arity therefore implies validity of its unary source.
 [Arity classification of padding](../computability/pr-cb-padding-arity.elf)
+At extra arities, the padded code has the unary source's
+behavior on its first input. The remaining argument values
+are unrestricted. Forward execution replays an accepted
+unary run on any nonempty packed argument list. Backward
+execution of the checked universal evaluator recovers a valid
+unary source code, that first argument, and the source run
+at the same output.
+[Lifted program semantics](../computability/pr-cb-padding-lift.elf),
+[Guarded universal execution](../computability/pr-cb-padding-universal.elf)
