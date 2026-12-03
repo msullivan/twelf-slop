@@ -79,3 +79,14 @@ and its result is the Scott numeral for the final configuration code.
 The checked theorems are `tm-lam-halt-preserve` and
 `tm-lam-halt-reflect`. Load this file after `tm-to-pr-run.elf` and
 `pr-lambda-reflection.elf`.
+
+## Injectivity of the machine encoding
+
+[tm-to-pr-injective.elf](../computability/tm-to-pr-injective.elf) proves
+that a numeric configuration code determines the original state's
+number and tape exactly. The tape identity includes the stored left
+and right stacks and the current symbol, including any explicit blank
+cells. The proof reconstructs the components with the verified pair
+projections and uses determinism of partial-recursive evaluation to
+equate their results. Load this file after `tm-to-pr-step.elf` and
+`turing-determinism.elf`.
