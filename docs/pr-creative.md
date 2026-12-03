@@ -250,3 +250,8 @@ accepting run of the recognizer on that point's own code. The
 list contains only actual evaluations, and every evaluation of the
 fixed point occurs in the list. The fixed point's graph is always
 included in the original graph.
+
+[Replay under a zero scan](../computability/pr-rice-shapiro-freeze-replay.elf)
+constructs a source witness from any original evaluation and
+replays the freeze body at the same exact output when the
+corresponding bounded property scan returns zero.
