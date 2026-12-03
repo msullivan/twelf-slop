@@ -170,6 +170,7 @@ with additional internal type checks enabled.
 - [CNF normalization for general finite binary CFGs](docs/cfg-general.md)
 - [Intersection of a CNF grammar and a DFA](docs/cfg-dfa-intersection.md)
 - [CNF emptiness and inclusion in a regular language](docs/cfg-emptiness.md)
+- [Constructive CNF pumping lemma](docs/cfg-pumping.md)
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
 - [Numeric universal evaluation and fixed-point proofs](docs/pr-universal.md)
@@ -203,7 +204,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | SAT | Proof-producing DPLL, shared resolution with numeric and bit-string checking and pack–check round trips, and 2-SAT via strongly connected components | Verify a native machine for checking packed resolution proofs |
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, the Edmonds–Karp solver count bound, matching via unit-capacity flow, König duality, Dilworth and Mirsky dualities, Sperner’s theorem, the LYM inequality, and constructive Erdős–Szekeres with ties, and exact topological orders and certified all-pairs longest paths in finite acyclic graphs | Verify further finite graph algorithms |
 | Finite counting | Fixed-weight ranking, the binomial expansion, Vandermonde’s identity, and exact multinomial word ranks with the factorial formula | Verify ordered set-partition counts |
-| Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, quadratic extensions over prime fields, and isomorphisms between odd-prime nonsquare presentations | Formalize trace and norm properties of extensions |
+| Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, quadratic extensions over prime fields, and isomorphisms between odd-prime nonsquare presentations, and additive trace and multiplicative norm | Relate norm and trace to Frobenius |
 | Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, recognizer–enumerator equivalence, constructive Π₂ completeness of unary totality, and Σ₂ completeness of witnessed unary gaps | Check effective inseparability of diagonal output sets |
 | Complexity classes | Cook–Levin for polynomially bounded native verification with designated accepting exits. A fixed native transducer writes packed SAT in polynomial time | Recover ordinary packed output from the single-tape simulation |
 | Context-free languages | Certified CYK with a cubic candidate bound and normalization for arbitrary finite binary grammars, and exact intersection with binary DFAs | Extend the grammar pipeline to arbitrary finite terminal alphabets |
