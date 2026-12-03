@@ -39,6 +39,7 @@ with additional internal type checks enabled.
 - [Generic algebra and lattices](docs/algebra.md)
 - [Chinese remainder theorem](docs/crt.md)
 - [Residue fields for arbitrary primes](docs/prime-residue.md)
+- [Quadratic field extensions over odd primes](docs/quadratic-field.md)
 - [Finite graph search and shortest paths](docs/graphs.md)
 - [Certified topological sorting and cycle detection](docs/topological.md)
 - [Certified strongly connected components](docs/graph-scc.md)
@@ -114,6 +115,7 @@ with additional internal type checks enabled.
 - [Numeric halting and Rice undecidability](docs/pr-universal-undecidability.md)
 - [Kleene normal form with one unbounded search](docs/pr-normal-form.md)
 - [Recognizers and primitive-recursive enumeration](docs/pr-enumeration.md)
+- [Decidability by complementary recognizers](docs/pr-decidable.md)
 
 ## Formalization backlog
 
@@ -129,8 +131,8 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | SAT | Proof-producing DPLL, shared resolution certificates, and 2-SAT via strongly connected components | Verify a numeric proof format with a checker that reconstructs local inference evidence |
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, and the Edmonds–Karp solver count bound | Verify reduction of bipartite matching to unit-capacity flow |
 | Finite counting | Fixed-weight ranking, the binomial expansion, and Vandermonde’s identity | Verify multinomial counting by ranking words with prescribed letter counts |
-| Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, and Euler’s criterion | Construct quadratic finite field extensions from certified nonsquares |
-| Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, and recognizer–enumerator equivalence | Characterize decidable predicates by recognizability of both polarities |
+| Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, and quadratic extensions over odd primes | Verify the characteristic-two extension and isomorphisms between nonsquare presentations |
+| Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, and recognizer–enumerator equivalence | Prove completeness of numeric halting under primitive-recursive many-one reductions |
 | Complexity classes | Polynomial bound composition and a costed native parity reduction | Native composition overhead and a costed reduction to SAT |
 | Context-free languages | Certified parsing and bottom-up CYK chart construction with a cubic bound on enumerated candidates | Verify nullable-production elimination and compose the normalization passes |
 | Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, and principal monomorphic inference | Verify rank-one type inference and STLC weak normalization |
