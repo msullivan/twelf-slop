@@ -36,6 +36,7 @@ with additional internal type checks enabled.
 - [Vectors, finite sets, bags, and trees](docs/collections.md)
 - [Generic algebra and lattices](docs/algebra.md)
 - [Chinese remainder theorem](docs/crt.md)
+- [Residue fields for arbitrary primes](docs/prime-residue.md)
 - [Finite graph search and shortest paths](docs/graphs.md)
 - [Certified topological sorting and cycle detection](docs/topological.md)
 - [Constructive finite combinatorics](docs/combinatorics.md)
@@ -106,7 +107,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 - [DPLL refutations in factored resolution](docs/dpll-resolution.md)
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, and constructive Hall’s theorem | Verify a capacity-independent bound for shortest-path augmentation |
 | Finite counting | Fixed-weight ranking, the binomial expansion, and Vandermonde’s identity | Verify multinomial counting by ranking words with prescribed letter counts |
-| Prime fields | Modular congruence, bounded inverses for coprime inputs, and a checked two-element field | Construct canonical residues and field operations for arbitrary prime moduli, then verify Fermat’s little theorem |
+| Prime fields | Canonical residue fields for arbitrary primes, including signed integer normalization | Verify Fermat’s little theorem and the algebra of finite field extensions |
 | Computability theory | Effective finite-prefix specialization on Gödel codes and a Rice diagonal | A checked numeric universal evaluator and fixed-point theorem |
 | Complexity classes | Polynomial bound composition and a costed native parity reduction | Native composition overhead and a costed reduction to SAT |
 | Context-free languages | Verified finite automata and regular-expression compilation | Define indexed context-free grammars and verify a parser that returns a derivation or a refutation |
