@@ -311,3 +311,10 @@ has coordinate `r`, the image of coordinate `i` has coordinate
 builds a cycle starting at that label. It preserves duplicate-freeness,
 the source domain of the cut, and its exact remainder. The example
 checks the rotation by one of a three-cycle.
+
+[Simultaneous cycle choices](../math/vector-permutation-centralizer-choices.elf)
+allow a target cycle occurrence of the same length and any bounded
+rotation to be selected for each source cycle, using every target cycle
+once. Every such plan produces a certified commuting permutation that
+maps the original traversal elementwise onto the chosen cycle order
+and rotations. A query realizes the one-step plan on a three-cycle.
