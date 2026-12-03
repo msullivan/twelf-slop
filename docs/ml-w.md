@@ -221,10 +221,9 @@ substitutions.
 
 Consequently `mwr-fixed-principal` factors every fixed-environment
 typing through the inferred pair, and `mwr-fixed-refutes`
-excludes fixed-environment typings after rejection. The soundness
-theorem `mwr-sound` produces a staged typing. A converse
-translation from arbitrary staged derivations to fixed-environment
-derivations is outside the checked development. Load
+excludes fixed-environment typings after rejection. The theorem `mwr-sound` produces a staged typing. The
+normalization theorem below turns staged typings into ordinary
+derivations after a finite ambient context extension. Load
 `pl/ml-w-fixed-examples.elf` after the captured-lambda example
 to check a direct fixed-environment derivation of that program
 and its factorization through inference.
@@ -271,3 +270,39 @@ fresh ambient metavariable. For the extension's let case,
 It proves that generalizing the raised monotype under the
 raised environment subsumes the original generalization with
 its free variables raised.
+
+
+## Ordinary Hindley–Milner soundness
+
+Load `pl/ml-w-fixed-extension.elf` after
+`pl/ml-w-fixed-raise.elf` and the prefix chart. It composes
+finite extensions, transports ordinary typing and generalization
+through them, and proves that a substitution on the old
+variables can be extended to the new context.
+
+Load `pl/ml-w-fixed-normalize.elf` after the fixed extension
+and support substitution files. `mwr-staged-fixed` turns
+every staged typing into an ordinary fixed-environment
+Hindley–Milner typing after a finite extension of its final
+ambient type context. The extension raises the final
+symbolic environment and result monotype together. When
+normalizing a let, the proof freshens its quantified
+positions, preserves captured variables and the complete
+transformed environment, and widens the fixed body typing
+to the scheme reconstructed from the normalized RHS.
+
+`mwr-sound-fixed` obtains that ordinary typing from successful
+inference. `mwr-sound-fixed-principal` proves that the extended
+pair is still principal among ordinary typings, using the
+extension factorization theorem. Together with
+`mwr-fixed-refutes`, these results give ordinary soundness,
+principality, and definitive rejection for the entire recursive
+lambda, application, conditional, and let grammar. The finite
+extension is part of the soundness theorem's statement.
+
+Load `pl/ml-w-fixed-normalize-example.elf` after the captured
+lambda, recursive conditional, and fixed typing examples.
+Its queries construct ordinary typings for both the
+captured lambda and the conditional with nested lets. The
+first also checks principality of the extended pair against
+the earlier direct fixed-environment derivation.
