@@ -84,3 +84,21 @@ competing left vertices and their singleton neighborhood.
 Load `matching-hall-test.elf` after the subset enumeration. This
 certificate system decides Hall's condition separately from the
 matching search.
+
+### Edge deletion lemma
+
+For two distinct edges at the same left vertex, consider the graphs
+obtained by deleting each edge separately. If both graphs produce
+deficient subsets, either one of those subsets already gives a short
+cover in the original graph, or both subsets contain the changed
+vertex. In the latter case the union of the two original right covers
+covers the union of the left subsets. The intersection of the right
+covers covers the intersection of the left subsets after dropping
+the changed vertex. The left sizes lose one in total, and the right
+sizes are unchanged in total. Since both deleted graphs had a deficit
+of at least one, the two original Hall inequalities cannot both hold.
+
+The total theorem `bm-hall-double-delete-refute` checks this argument.
+Load `matching-hall-sufficient-masks.elf`,
+`matching-hall-sufficient-delete.elf`, and
+`matching-hall-sufficient-obstruction.elf` after the Hall checker.
