@@ -17,7 +17,8 @@ GELF_SIGNATURES += build/group-runtime-quotient.elf build/group-central-order-p.
 GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf build/list-fusion.elf build/vector-slices.elf build/list-windows.elf build/bst-avl-rotation-budget.elf build/list-segment.elf
 
 .PHONY: all check test-gelf smlnj
-GELF_SIGNATURES += build/vector-enumeration.elf build/group-runtime-algebra.elf
+GELF_SIGNATURES += build/vector-enumeration.elf build/group-runtime-algebra.elf \
+    build/runtime-group-center-count.elf build/runtime-group-cyclic-count.elf build/runtime-group-cyclic-algebra.elf
 all: build/gelf
 
 build:
@@ -210,6 +211,15 @@ build/group-runtime-quotient.elf: templates/group-runtime-quotient-congruence.ge
 build/group-runtime-algebra.elf: templates/group-runtime-algebra-quotient-table.gelf \
     templates/group-runtime-algebra-quotient-laws.gelf templates/group-runtime-algebra-quotient.gelf \
     templates/group-runtime-algebra-p-step.gelf
+
+build/runtime-group-center-count.elf: templates/finite-runtime-variable-classes.gelf
+
+build/runtime-group-cyclic-count.elf: templates/finite-runtime-variable-classes.gelf \
+    templates/finite-runtime-variable-transversal.gelf
+
+build/runtime-group-cyclic-algebra.elf: templates/group-runtime-quotient-bounded.gelf \
+    templates/group-runtime-algebra-quotient-table.gelf templates/group-runtime-algebra-quotient-laws.gelf \
+    templates/group-runtime-algebra-quotient.gelf
 
 build/sylow-fixed-coset.elf: templates/sylow-fixed-coset.gelf templates/sylow-coset-space.gelf templates/sylow-conjugacy.gelf
 
