@@ -54,3 +54,9 @@ one exactly for an absent key, and removal subtracts one exactly for
 a present key. The checker proves the inclusion–exclusion equation
 `|A ∪ B| + |A ∩ B| = |A| + |B|` for the existing union and intersection
 operations. These laws apply to compact sets and padded representatives.
+
+[Subset decision](../math/finite-set-subset.elf) produces either an
+inclusion proof or a key present only in the left operand. An inclusion
+proof transports membership and bounds the subset's cardinality by the
+containing set's cardinality. The checked negative example identifies
+key one in the left operand.
