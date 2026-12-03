@@ -1,0 +1,153 @@
+%% Uniqueness of complete deterministic pushdown traces
+%% Twelf development contributors
+
+
+pd-edit-eq : pa-stack-edit Write Tail X -> pa-stack-edit Write Tail Y -> type.
+pd-edit-eq/refl : pd-edit-eq D D.
+
+pd-front-eq : pa-front Tok U W -> pa-front Tok V W -> type.
+pd-front-eq/refl : pd-front-eq D D.
+
+
+%% Applying one stack rewrite to the same tail produces exactly the same next stack.
+pd-edit-unique : {First : pa-stack-edit Rewrite Tail X} {Second : pa-stack-edit Rewrite Tail Y}
+   pd-edit-eq First Second -> type.
+%mode pd-edit-unique +First +Second -Equal.
+
+-pop : pd-edit-unique pa-stack-edit/pop pa-stack-edit/pop pd-edit-eq/refl.
+-one : pd-edit-unique pa-stack-edit/one pa-stack-edit/one pd-edit-eq/refl.
+-two : pd-edit-unique pa-stack-edit/two pa-stack-edit/two pd-edit-eq/refl.
+
+%worlds () (pd-edit-unique _ _ _).
+%total {} (pd-edit-unique _ _ _).
+
+
+%% Reading the same label from one input gives the same unread suffix.
+pd-front-unique : {First : pa-front Tok U W} {Second : pa-front Tok V W}
+   pd-front-eq First Second -> type.
+%mode pd-front-unique +First +Second -Equal.
+
+-quiet : pd-front-unique pa-front/quiet pa-front/quiet pd-front-eq/refl.
+-read : pd-front-unique pa-front/read pa-front/read pd-front-eq/refl.
+
+%worlds () (pd-front-unique _ _ _).
+%total {} (pd-front-unique _ _ _).
+
+
+pd-run-trace : pa-run T S Stack F Final W -> pa-run T S Stack F Final W -> type.
+pd-run-trace/nil : pd-run-trace pa-run/nil pa-run/nil.
+pd-run-trace/step :
+   pd-run-trace L R -> pd-run-trace (pa-run/step First Edit L Front) (pa-run/step Second Edit R Front).
+
+
+pd-synchronized : pa-run T S Stack F Final W -> pa-run T S Stack F Final W -> type.
+pd-synchronized/at :
+   {L : pa-run T Mid Next F Final Rest} {R : pa-run T Mid Next F Final Rest}
+   pd-synchronized (pa-run/step First Edit L Front) (pa-run/step Second Edit R Front).
+
+
+%% Identical effects, stack rewrites, and reads fix the same next configuration and unread word.
+pd-synchronize-ready :
+   pd-edit-eq E1 E2 -> pd-front-eq F1 F2
+   -> {First : pa-transition T S A Tok Mid Write} {Second : pa-transition T S A Tok Mid Write}
+   {L : pa-run T Mid Next1 F Final Rest1} {R : pa-run T Mid Next2 F Final Rest2}
+   pd-synchronized (pa-run/step First (E1 : pa-stack-edit Write Tail Next1) L (F1 : pa-front Tok Rest1 W))
+                   (pa-run/step Second (E2 : pa-stack-edit Write Tail Next2) R (F2 : pa-front Tok Rest2 W)) -> type.
+%mode pd-synchronize-ready +EditEqual +ReadEqual +FirstStep +SecondStep +FirstTail +SecondTail -Synchronized.
+
+-sync : pd-synchronize-ready pd-edit-eq/refl pd-front-eq/refl First Second L R (pd-synchronized/at L R).
+
+%worlds () (pd-synchronize-ready _ _ _ _ _ _ _).
+%total {} (pd-synchronize-ready _ _ _ _ _ _ _).
+
+
+%% Coenabled rules that agree on the command synchronize their two residual runs.
+pd-synchronize-command :
+   pd-rule-eq (pa-rule/at S Tok1 Mid1 Wr1) (pa-rule/at S Tok2 Mid2 Wr2)
+   -> {First : pa-transition T S A Tok1 Mid1 Wr1} {Second : pa-transition T S A Tok2 Mid2 Wr2}
+   {E1 : pa-stack-edit Wr1 Tail Next1} {E2 : pa-stack-edit Wr2 Tail Next2}
+   {F1 : pa-front Tok1 Rest1 W} {F2 : pa-front Tok2 Rest2 W}
+   {L : pa-run T Mid1 Next1 F Final Rest1} {R : pa-run T Mid2 Next2 F Final Rest2}
+   pd-synchronized (pa-run/step First E1 L F1) (pa-run/step Second E2 R F2) -> type.
+%mode pd-synchronize-command +Equal +FirstStep +SecondStep +FirstEdit +SecondEdit +FirstRead +SecondRead
+   +FirstTail +SecondTail -Synchronized.
+
+-sync : pd-synchronize-command pd-rule-eq/refl First Second E1 E2 F1 F2 L R Out
+         <- pd-edit-unique E1 E2 Edits
+         <- pd-front-unique F1 F2 Fronts
+         <- pd-synchronize-ready Edits Fronts First Second L R Out.
+
+%worlds () (pd-synchronize-command _ _ _ _ _ _ _ _ _ _).
+%total {} (pd-synchronize-command _ _ _ _ _ _ _ _ _ _).
+
+
+pd-tail-frame :
+   pa-run T S Stack F Final W -> pa-run T S Stack F Final W
+   -> pa-run T Mid Next F Final Rest -> pa-run T Mid Next F Final Rest -> type.
+pd-tail-frame/at :
+   pd-tail-frame (pa-run/step First Edit L Front) (pa-run/step Second Edit R Front) L R.
+
+
+%% Synchronization exposes both residual runs and records their strict sizes below the whole runs.
+pd-synchronized-tails :
+   {First : pa-run (T : pa-table N N P) S Stack F Final W}
+   {Second : pa-run T S Stack F Final W} pd-synchronized First Second -> {Mid : dfa-index P} {Next : pa-stack N} {Rest : re-word}
+   {L : pa-run T Mid Next F Final Rest} {R : pa-run T Mid Next F Final Rest}
+   pd-tail-frame First Second L R -> type.
+%mode pd-synchronized-tails +FirstRun +SecondRun +Synchronized -Control -Stack -Unread -FirstTail -SecondTail -Frame.
+
+-tails : pd-synchronized-tails (pa-run/step First Edit L Front) (pa-run/step Second Edit R Front)
+          (pd-synchronized/at (L : pa-run T Mid Next F Final Rest) R) Mid Next Rest L R pd-tail-frame/at.
+
+%worlds () (pd-synchronized-tails _ _ _ _ _ _ _ _ _).
+%total {} (pd-synchronized-tails _ _ _ _ _ _ _ _ _).
+%reduces L < D (pd-synchronized-tails D _ _ _ _ _ L _ _).
+
+
+%% Identical residual traces extend across their synchronized first commands.
+pd-trace-wrap : pd-tail-frame First Second L R -> pd-run-trace L R -> pd-run-trace First Second -> type.
+%mode pd-trace-wrap +Frame +Inner -Whole.
+
+-wrap : pd-trace-wrap pd-tail-frame/at D (pd-run-trace/step D).
+
+%worlds () (pd-trace-wrap _ _ _).
+%total {} (pd-trace-wrap _ _ _).
+
+
+%% Every pair of runs to empty stack with the same starting configuration and input has one observable trace.
+pd-accept-trace :
+   pd-table T -> {L : pa-run T S In F pa-stack/nil W} {R : pa-run T S In F pa-stack/nil W}
+   pd-run-trace L R -> type.
+%mode pd-accept-trace +Deterministic +FirstRun +SecondRun -Trace.
+
+-nil : pd-accept-trace D pa-run/nil pa-run/nil pd-run-trace/nil.
+-step : pd-accept-trace D (pa-run/step A E1 L F1) (pa-run/step B E2 R F2) Trace
+         <- pd-step-match D A B F1 F2 Equal
+         <- pd-synchronize-command Equal A B E1 E2 F1 F2 L R Sync
+         <- pd-synchronized-tails (pa-run/step A E1 L F1) (pa-run/step B E2 R F2) Sync _ _ _ L' R' Frame
+         <- pd-accept-trace D L' R' Inner
+         <- pd-trace-wrap Frame Inner Trace.
+
+%worlds () (pd-accept-trace _ _ _ _).
+%total D (pd-accept-trace _ D _ _).
+
+
+pd-language-trace : pa-language M W -> pa-language M W -> type.
+pd-language-trace/at :
+   pd-run-trace L R
+   -> pd-language-trace (pa-language/at pa-entry/start L) (pa-language/at pa-entry/start R).
+
+
+%% A deterministic machine with its fixed singleton entry has a unique observable trace for each accepted word.
+pd-language-unique-trace :
+   pd-machine M -> {L : pa-language M W} {R : pa-language M W}
+   pd-language-trace L R -> type.
+%mode pd-language-unique-trace +Machine +FirstAcceptance +SecondAcceptance -Trace.
+
+-trace : pd-language-unique-trace (pd-machine/at Table)
+          (pa-language/at pa-entry/start L) (pa-language/at pa-entry/start R)
+          (pd-language-trace/at Trace)
+         <- pd-accept-trace Table L R Trace.
+
+%worlds () (pd-language-unique-trace _ _ _ _).
+%total {} (pd-language-unique-trace _ _ _ _).
