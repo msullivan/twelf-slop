@@ -89,8 +89,7 @@ shortest-prefix use from `V` to `U`, and the reversal chains
 between those graphs and a later graph, the closed-world total
 `ek-critical-growth` proves that any later path from the source
 to `U` has length at least the initial distance to `U` plus two.
-The capacity-independent augmentation count still needs a checked
-charge trace instantiating the rank-budget theorem.
+The trace bound below instantiates this finite counting argument.
 [Chain and distance growth](../math/edmonds-karp-critical.elf)
 
 The closed-world total `ek-rank-charge-bound` proves the finite
@@ -160,3 +159,17 @@ opposite direction. The second event's rank is at least two greater
 than the first. The closed-world total `ek-event-rank-bound`
 bounds each event rank using the arity of the network.
 [Trace and repeat-growth theorems](../math/edmonds-karp-trace.elf)
+
+Load `edmonds-karp-rank-history.elf` and
+`edmonds-karp-bound.elf` after the trace lemmas.
+The closed-world total `ek-capacity-independent` bounds any finite
+trace of actual shortest bottleneck augmentations on a network
+with V vertices and E arcs by **2EV** augmentations. There are
+exactly two charge positions per original arc. Each position
+starts with budget V, and a critical event replaces its budget
+with V minus its rank minus one. Repeated-critical rank growth
+makes that replacement a strict decrease. The number of
+augmentations equals the number of charges, so it is bounded
+by the initial sum of budgets.
+[Rank histories](../math/edmonds-karp-rank-history.elf) ·
+[Capacity-independent bound](../math/edmonds-karp-bound.elf)
