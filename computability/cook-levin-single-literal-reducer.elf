@@ -1,0 +1,253 @@
+%% Fixed single-tape Cook--Levin reduction with ordinary packed output
+%% Twelf development contributors
+
+cl-single-selector-poly : red-poly -> nat -> red-poly =
+   [Cells] [Factor] red-poly/mul (cl-rp-next Cells) (red-poly/const Factor).
+
+cl-single-literal-poly : red-poly -> nat -> nat -> red-poly -> red-poly =
+   [Init] [SimulationFactor] [SelectorFactor] [Fuel]
+   pt-three-phase-poly (cls-poly ip-host-arity Init Fuel SimulationFactor)
+     (cl-single-selector-poly (cls-sel-cell-poly ip-host-arity Fuel) SelectorFactor)
+     (cl-single-compact-poly (cl-single-span-poly (cls-sel-cell-poly ip-host-arity Fuel))).
+
+
+cl-single-literal-program : mt-table ip-host-arity -> nat -> red-poly -> tm-table -> red-poly -> type.
+
+cl-single-literal-program/at :
+   cls-program Multitape Entry Init SimulationFactor Simulator
+   -> cls-sel-program Selector SelectorEntry SelectorFactor
+   -> pt-three-phase Simulator Selector SelectorEntry cl-single-compact-table Native
+   -> cl-single-literal-program Multitape Entry Fuel Native
+        (cl-single-literal-poly Init SimulationFactor SelectorFactor Fuel).
+
+
+%% From the compiled multitape simulator and its fixed fuel policy,
+%% link a literal launch, designated output selection, and compaction
+%% into a single fixed ternary table with a fixed polynomial.
+cl-single-literal-program-build :
+   {Multitape : mt-table ip-host-arity} {Entry : nat} {Fuel : red-poly}
+   {SimCode : mp-ternary-compile Multitape Simulator}
+   {Native : tm-table} {Policy : red-poly}
+   cl-single-literal-program Multitape Entry Fuel Native Policy -> type.
+%mode cl-single-literal-program-build +Multitape +Entry +Fuel +SimulatorCompilation -Native -Polynomial -Code.
+
+- : cl-single-literal-program-build Multitape Entry Fuel SimCode Native _
+     (cl-single-literal-program/at First Second Link)
+     <- cls-build ip-arity Multitape Entry SimCode _ _ Simulator First
+     <- cls-sel-program-build Selector SelectorEntry _ Second
+     <- pt-three-phase-build Simulator Selector SelectorEntry cl-single-compact-table Native Link.
+
+%worlds () (cl-single-literal-program-build _ _ _ _ _ _ _).
+%total {} (cl-single-literal-program-build _ _ _ _ _ _ _).
+
+
+%% A fully coded tape has an explicit right neighbor in the current
+%% one-hot block. It admits an exact tape-preserving handoff.
+cl-single-code-neighbor : gat-tape-code Tape Native -> pt-right-cell Native -> type.
+%mode cl-single-code-neighbor +Encoding -Neighbor.
+
+- : cl-single-code-neighbor (gat-tape-code/at _ Symbol _ (gat-word/cons _)) pt-right-cell/at.
+
+%worlds () (cl-single-code-neighbor _ _).
+%total {} (cl-single-code-neighbor _ _).
+
+
+%% The root of the actual compiled simulation has the same physical
+%% right neighbor needed to enter the native selector.
+cl-single-simulator-neighbor :
+   mp-ternary-output H (tm-config/at Exit Tape) -> pt-right-cell Tape -> type.
+%mode cl-single-simulator-neighbor +Encoding -Neighbor.
+
+- : cl-single-simulator-neighbor (mp-ternary-output/at (gat-final/at Code) _) Adjacent
+     <- cl-single-code-neighbor Code Adjacent.
+
+%worlds () (cl-single-simulator-neighbor _ _).
+%total {} (cl-single-simulator-neighbor _ _).
+
+
+%% Recover the literal launch and its raw binary length from the
+%% equivalent source-stack input representation.
+cl-single-launch-fields :
+   cl-nr-input W Input Len Before
+   -> pt-source-input W (mt-conf/at nat/z Before) -> red-length W Len -> type.
+%mode cl-single-launch-fields +NativeInput -LiteralLaunch -Length.
+
+- : cl-single-launch-fields (cl-nr-input/at Launch _ Len _) Launch Len.
+
+%worlds () (cl-single-launch-fields _ _ _).
+%total {} (cl-single-launch-fields _ _ _).
+
+
+%% The linear selector stays below the corresponding input-length
+%% polynomial obtained from the marked cell ceiling.
+cl-single-selector-budget :
+   {Factor : nat} nat-mul (nat/s Cells) Factor Cost -> nat-le Ticks Cost
+   -> red-poly-eval CellsPolicy N Max -> nat-le Cells Max
+   -> {Cap : nat} red-poly-eval (cl-single-selector-poly CellsPolicy Factor) N Cap -> nat-le Ticks Cap -> type.
+%mode cl-single-selector-budget +Factor +Price +SelectorTime +CellValue +CellBound -Cap -Evaluation -TimeBound.
+
+- : cl-single-selector-budget Factor Cost Fits Cells CellBound Cap
+     (red-poly-eval/mul Product red-poly-eval/const Next) Bound
+     <- cl-rp-eval-next Cells Next
+     <- nat-mul-witness _ Factor Cap Product
+     <- mc-le-refl Factor SameFactor
+     <- red-mul-monotone (nat-le/s CellBound) SameFactor Cost Product Larger
+     <- graph-le-trans Fits Larger Bound.
+
+%worlds () (cl-single-selector-budget _ _ _ _ _ _ _ _).
+%total {} (cl-single-selector-budget _ _ _ _ _ _ _ _).
+
+
+cl-single-literal-execution :
+   cl-fixed-result T Q Accept P B Native Entry Fuel W Input Packed
+   -> tm-table -> red-poly -> type.
+
+cl-single-literal-execution/at :
+   red-tape-word W Raw -> cl-single-ordinary-word Packed Final
+   -> {Run : tm-halts Table (tm-config/at nat/z Raw) (tm-config/at Exit Final)}
+   tm-halt-time Run Time -> red-length W Len -> red-poly-eval Policy Len Cap -> nat-le Time Cap
+   -> cl-single-literal-execution
+        (Actual : cl-fixed-result T Q Accept P B Native Entry Fuel W Input Packed) Table Policy.
+
+
+%% Recover the two roles of the simulated halt tape. Its encoded
+%% source configuration and its actual native execution share all cells.
+cl-single-simulation-expose :
+   cls-execution Native Policy W H -> {Input : tm-tape} red-tape-word W Input
+   -> {Exit : nat} {Middle : tm-tape} mp-ternary-output H (tm-config/at Exit Middle)
+   -> {Label : nat} {Run : tm-halts Native (tm-config/at nat/z Input) (tm-config/at Label Middle)}
+   {Ticks : nat} tm-halt-time Run Ticks
+   -> {Len : nat} red-length W Len -> {Cap : nat} red-poly-eval Policy Len Cap -> nat-le Ticks Cap -> type.
+%mode cl-single-simulation-expose +Execution -Input -Literal -Exit -EncodedTape -Encoding
+   -HaltAddress -Run -Ticks -Time -Length -WordLength -Cap -Polynomial -Bound.
+
+- : cl-single-simulation-expose
+     (cls-execution/at (Literal : red-tape-word W Input) Exit Middle Simulation Label Run
+       (Count : tm-halt-time Run Ticks) (Length : red-length W Len)
+       (Value : red-poly-eval Policy Len Cap) Bound)
+     Input Literal Exit Middle Simulation Label Run Ticks Count Len Length Cap Value Bound.
+
+%worlds () (cl-single-simulation-expose _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-single-simulation-expose _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Execute the single-tape table on the same literal word as the
+%% verified multitape reduction. The final ordinary tape contains
+%% precisely its packed SAT word, and the actual run meets the fixed
+%% polynomial in the length of the literal input.
+cl-single-literal-program-run :
+   cl-single-literal-program Multitape Entry Fuel Native Policy
+   -> {Actual : cl-fixed-result T Q Accept P B Multitape Entry Fuel W Input Packed}
+   cl-native-designated-result Actual -> cl-single-literal-execution Actual Native Policy -> type.
+%mode cl-single-literal-program-run +Program +NativeResult +Designated -LiteralExecution.
+
+- : cl-single-literal-program-run
+     (cl-single-literal-program/at
+       (First : cls-program Multitape Entry Init SimulationFactor Simulator)
+       (Second : cls-sel-program Selector SelectorEntry SelectorFactor) Link)
+     Actual Designated
+     (cl-single-literal-execution/at Literal Ordinary Run Count Len Eval Bound)
+     <- cl-native-designated-output Actual Designated Before Input After Word _ FuelEval Clock
+     <- cl-single-launch-fields Input Start Len
+     <- mt-clock-sound Clock NativeRun Moves NativeCount NativeFuel
+     <- mc-le-step Moves WithStop
+     <- graph-le-trans WithStop NativeFuel NativeBound
+     <- cls-run ip-arity Multitape Entry (mt-conf/at ro-three After) First Before Start
+          NativeRun NativeCount Len FuelEval NativeBound Simulation
+     <- cl-single-simulation-expose Simulation _ Literal _ _ Simulated _ _ _ SimTime _ SimLength _
+          RawSimEval SimBound
+     <- red-length-unique Len SimLength SameLength
+     <- red-poly-input-align SameLength RawSimEval SimEval
+     <- cl-single-simulator-neighbor Simulated FirstNeighbor
+     <- cls-sel-envelope ip-arity Multitape Entry Before ro-three After Start Len NativeRun NativeCount
+          FuelEval NativeBound Simulated Word Ready _ InputSize _ CellsEval CellsBound
+     <- cls-sel-run Second Ready _ _ _ _ Blocks _ _ TerminalCode _ _ SelectedTime _ SelectedSize
+          Footprint _ SelectedPrice SelectedBound
+     <- cls-sel-input-size-unique InputSize SelectedSize SameCells
+     <- mc-le-align-left SameCells CellsBound SelectedCellsBound
+     <- cl-single-selector-budget SelectorFactor SelectedPrice SelectedBound CellsEval SelectedCellsBound
+          _ SelectorEval SelectorBound
+     <- cl-single-code-neighbor TerminalCode SecondNeighbor
+     <- cl-single-compact-run Blocks TerminalCode _ Ordinary _ _ CompactTime _ WordLength _ _
+          Spans ExactCompact
+     <- cl-single-compact-size Blocks Footprint Spans WordLength _ PhysSize ActualGap ActualPrefix ActualBits
+     <- cl-single-span-budget CellsEval SelectedCellsBound PhysSize Extent ExtentEval SizeBound
+     <- graph-le-trans ActualGap SizeBound GapBound
+     <- graph-le-trans ActualPrefix SizeBound PrefixBound
+     <- graph-le-trans ActualBits SizeBound BitsBound
+     <- cl-single-compact-budget Extent ExtentEval GapBound PrefixBound BitsBound ExactCompact
+          _ CompactEval CompactBound
+     <- pt-three-phase-run Link SimTime FirstNeighbor SelectedTime SecondNeighbor CompactTime
+          _ Run _ Count _ Tail Total
+     <- pt-three-phase-poly-bound Tail Total SimEval SimBound SelectorEval SelectorBound CompactEval CompactBound
+          _ Eval Bound.
+
+%worlds () (cl-single-literal-program-run _ _ _ _).
+%total {} (cl-single-literal-program-run _ _ _ _).
+
+
+cl-single-literal-reducer :
+   tm-table -> nat -> nat -> red-poly -> red-poly -> tm-table -> red-poly -> type.
+
+cl-single-literal-reducer/at :
+   cl-native-reducer T Q Accept P B Fuel Multitape Entry
+   -> cl-single-literal-program Multitape Entry Fuel Native Policy
+   -> cl-single-literal-reducer T Q Accept P B Native Policy.
+
+
+cl-single-literal-result :
+   tm-table -> nat -> nat -> red-poly -> red-poly -> tm-table -> red-poly
+   -> re-word -> tm-stack -> tab-bits -> type.
+
+cl-single-literal-result/at :
+   cl-native-input-bits W Input
+   -> {Actual : cl-fixed-result T Q Accept P B Multitape Entry Fuel W Input Packed}
+   cl-single-literal-execution Actual Native Policy
+   -> cl-single-literal-result T Q Accept P B Native Policy W Input Packed.
+
+
+%% Every binary word has a literal launch on the fixed single tape.
+%% Its actual halt presents an ordinary packed SAT word with the
+%% same correctness theorem as the native multitape reducer.
+cl-single-literal-reducer-word :
+   {Q : nat} cl-single-literal-reducer T Q Accept P B Native Policy
+   -> {W : re-word} {Input : tm-stack} {Packed : tab-bits}
+   cl-single-literal-result T Q Accept P B Native Policy W Input Packed -> type.
+%mode cl-single-literal-reducer-word +SourceEntry +Compiled +Word -Input -Packed -Result.
+
+- : cl-single-literal-reducer-word Q (cl-single-literal-reducer/at Reducer Program)
+     W Input Packed (cl-single-literal-result/at Exact Actual Single)
+     <- cl-native-reducer-word-at Q Reducer W Input Exact Packed Actual Designated
+     <- cl-single-literal-program-run Program Actual Designated Single.
+
+%worlds () (cl-single-literal-reducer-word _ _ _ _ _ _).
+%total {} (cl-single-literal-reducer-word _ _ _ _ _ _).
+
+
+%% Acceptance of the original binary word supplies a native SAT
+%% witness for the ordinary word produced by the single tape.
+cl-single-literal-forward :
+   {Q : nat} cl-single-literal-result T Q Accept P B Native Policy W Input Packed
+   -> cl-native-literal-accepts T Q Accept P B W
+   -> {Guess : tab-bits} sv-native-clock-accept Packed Guess -> type.
+%mode cl-single-literal-forward +SourceEntry +Reduction +Acceptance -Certificate -SAT.
+
+- : cl-single-literal-forward Q (cl-single-literal-result/at Exact Actual _) Source Guess SAT
+     <- cl-native-literal-forward Q Exact Actual Source Guess SAT.
+
+%worlds () (cl-single-literal-forward _ _ _ _ _).
+%total {} (cl-single-literal-forward _ _ _ _ _).
+
+
+%% A successful native SAT certificate for the single-tape output
+%% yields a certificate for the original literal source verifier.
+cl-single-literal-back :
+   {Q : nat} cl-single-literal-result T Q Accept P B Native Policy W Input Packed
+   -> sv-native-clock-accept Packed Guess -> cl-native-literal-accepts T Q Accept P B W -> type.
+%mode cl-single-literal-back +SourceEntry +Reduction +SAT -Acceptance.
+
+- : cl-single-literal-back Q (cl-single-literal-result/at Exact Actual _) SAT Source
+     <- cl-native-literal-back Q Exact Actual SAT Source.
+
+%worlds () (cl-single-literal-back _ _ _ _).
+%total {} (cl-single-literal-back _ _ _ _).
