@@ -46,7 +46,8 @@ with additional internal type checks enabled.
 - [Constructive finite combinatorics](docs/combinatorics.md)
 - [Bipartite matching and Hall’s condition](docs/matching.md)
 - [Bipartite matching via integral flow](docs/matching-flow.md)
-- [Finite-group Lagrange theorem and coset transversals](docs/finite-lagrange.md)
+- [König duality for bipartite matchings](docs/konig.md)
+- [Finite-group Lagrange and orbit–stabilizer theorems](docs/finite-lagrange.md)
 - [Constructive max-flow and min-cut](docs/max-flow.md)
 - [Bottleneck flow augmentation](docs/edmonds-karp.md)
 - [Binomial coefficients and fixed-weight subsets](docs/binomial.md)
@@ -127,6 +128,7 @@ with additional internal type checks enabled.
 - [Numeric halting completeness](docs/pr-halting-completeness.md)
 - [Constructive nonrecognizability of totality and its complement](docs/pr-totality.md)
 - [Constructive Π₂ completeness of unary totality](docs/pr-totality-pi2.md)
+- [Constructive Σ₂ completeness of witnessed unary gaps](docs/pr-gap-sigma2.md)
 
 ## Formalization backlog
 
@@ -138,13 +140,13 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Finite combinatorics | Pigeonhole collisions, right inverses, and injectivity–surjectivity equivalence at equal sizes | Count permutations by a checked rank bijection |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
 | Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, and an exponential DFA state lower bound | Construct a DFA from a finite right-congruence presentation |
-| Finite groups | Lagrange’s theorem with verified coset enumeration and transversals | Prove orbit–stabilizer for finite group actions |
+| Finite groups | Lagrange’s theorem, coset transversals, and orbit–stabilizer for finite actions | Prove Burnside’s lemma by counting fixed-point pairs |
 | Linear logic | MALL proof search modulo exchange with proof or refutation | A bound on the complete search, including its branch enumeration |
 | SAT | Proof-producing DPLL, shared resolution certificates, and 2-SAT via strongly connected components | Verify a numeric proof format with a checker that reconstructs local inference evidence |
-| Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, the Edmonds–Karp solver count bound, and matching via unit-capacity flow | Derive König duality |
+| Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, the Edmonds–Karp solver count bound, matching via unit-capacity flow, and König duality | Derive Dilworth’s theorem for finite partial orders |
 | Finite counting | Fixed-weight ranking, the binomial expansion, and Vandermonde’s identity | Verify multinomial counting by ranking words with prescribed letter counts |
 | Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, quadratic extensions over prime fields, and isomorphisms between odd-prime nonsquare presentations | Formalize trace and norm properties of extensions |
-| Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, recognizer–enumerator equivalence, and constructive Π₂ completeness of unary totality | Classify the witnessed-gap index set |
+| Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, recognizer–enumerator equivalence, constructive Π₂ completeness of unary totality, and Σ₂ completeness of witnessed unary gaps | Check effective inseparability of diagonal output sets |
 | Complexity classes | Polynomially bounded native verification reduced to packed SAT with polynomial output size. Packed SAT has a clocked native two-tape verifier | Prove polynomial runtime for a concrete reduction machine and connect verifier acceptance conventions |
 | Context-free languages | Certified CYK with a cubic candidate bound and normalization for long nullable productions | Handle mixed right-hand sides and interleaved unit rules |
 | Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with staged principal pairs | Connect successful rank-one inference to standard fixed-environment typing |

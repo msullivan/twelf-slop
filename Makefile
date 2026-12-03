@@ -47,4 +47,6 @@ test-gelf: build/gelf
 check: test-gelf $(GELF_SIGNATURES)
 	sh scripts/check-twelf.sh "$(TWELF_SERVER)" sources.cfg
 
-build/finite-lagrange.elf: templates/finite-coset.gelf templates/finite-classes.gelf
+build/finite-lagrange.elf: templates/finite-coset.gelf templates/finite-classes.gelf \
+    templates/finite-action-fiber.gelf templates/finite-orbit-action.gelf \
+    templates/finite-orbit-stabilizer.gelf
