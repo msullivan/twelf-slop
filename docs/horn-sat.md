@@ -73,3 +73,28 @@ Load `logic/sat-dual-horn-complement.elf`,
 `logic/sat-dual-horn-examples.elf` in that order after the Horn CNF
 bridge and `math/finite-powerset-map-forall.elf`. The examples reuse
 the Horn example literals.
+
+`logic/sat-dual-horn-native.elf` additionally exports the existing
+`sat-refute sat-frame/root` certificate. That optional conversion
+runs the ordinary exhaustive SAT search and rules out a satisfying
+branch using the dual-Horn conflict. The dual-Horn decision and its
+direct contradiction proof use Horn forward chaining. Load the
+native export after `sat-dual-horn-solve.elf` and `sat-search.elf`.
+
+## Positive assumptions
+
+`horn-solve-seeded` and `horn-cnf-solve-seeded` accept a finite set of
+variables required to be true. Forward chaining starts from that set.
+A successful assignment satisfies the assumptions and is contained
+in every other satisfying assignment that extends them. A seeded
+conflict refutes every satisfying assignment extending the seed.
+
+The count certificate records the seed and final cardinalities.
+Their difference is exactly the number of strict additions, which
+is at most the arity minus the seed cardinality. The examples check
+one forced addition, a conflict after that addition, and zero
+additions from an already saturated seed.
+
+Load `logic/sat-horn-seeded.elf`, `logic/sat-horn-seeded-cnf.elf`,
+and `logic/sat-horn-seeded-examples.elf` in that order after the Horn
+CNF bridge. The examples reuse the Horn example literals and rule.
