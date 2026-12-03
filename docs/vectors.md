@@ -33,3 +33,15 @@ all earlier lookups and puts the new element at the original
 length. Reversal moves the element at index `i` to the index `j`
 whose successor satisfies `i + (j + 1) = length`. The mirror-index
 procedure computes that index from the original bound.
+
+[Vector–list conversion](../templates/vec-list.gelf) connects the
+ordinary list and length-indexed vector templates for a common element
+type. It converts a vector to a list of exactly its indexed length and
+a list to a vector at its computed or supplied length. The checked
+round trips recover the original list or the original vector and its
+index. Append derivations translate in both directions. A successful
+list lookup translates to a vector lookup with an explicit bound, and
+a bounded vector lookup translates to the same list lookup.
+
+[The natural-number instance](../instances/vector-list.elf.in) checks
+conversion at lengths zero and two and lookup at the second position.
