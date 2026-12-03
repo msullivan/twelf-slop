@@ -33,7 +33,7 @@ build/list-structural.elf: templates/list-structural.gelf templates/list-append-
 
 build/list-combination.elf: templates/pair.gelf templates/list.gelf templates/list-structural.gelf templates/list-zip.gelf templates/list-subsequence.gelf templates/list-map.gelf templates/list-map-length.gelf templates/list-map-compose.gelf
 
-build/vector-combination.elf: templates/vec.gelf templates/vec-map.gelf templates/vec-map-identity.gelf templates/vec-map-compose.gelf
+build/vector-combination.elf: templates/vec.gelf templates/vec-map.gelf templates/vec-map-identity.gelf templates/vec-map-compose.gelf templates/vec-zip.gelf
 
 build/collections.elf: templates/vec.gelf templates/tree.gelf
 
