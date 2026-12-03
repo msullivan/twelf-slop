@@ -69,7 +69,7 @@ unreachability from the source.
 ## Residual updates and critical-edge growth
 
 Continue with `edmonds-karp-reversal.elf`, `edmonds-karp-critical.elf`,
-and `edmonds-karp-solve.elf`. The closed-world total
+`edmonds-karp-count.elf`, and `edmonds-karp-solve.elf`. The closed-world total
 `ek-bottleneck-reversal` returns an exact construction of the
 updated residual graph and a reversal certificate for it. The replay
 uses the original shortest path's rejection histories. Each added
@@ -89,6 +89,17 @@ between those graphs and a later graph, the closed-world total
 to `U` has length at least the initial distance to `U` plus two.
 The capacity-independent augmentation count still needs a checked
 assignment of each augmentation to a saturated positional arc,
-a proof that reuse requires an intervening opposite update on
-that position, and the finite counting argument.
+and a proof that reuse requires an intervening opposite update on
+that position. It also needs a distance bound by the number of
+vertices to instantiate the counting argument.
 [Chain and distance growth](../math/edmonds-karp-critical.elf)
+
+The closed-world total `ek-rank-charge-bound` proves the finite
+counting argument for a supplied charge trace. Each event chooses
+one of the positions in a vector and strictly lowers that position's
+budget. If every position starts with the same budget, the trace
+length is at most the number of positions times the initial per-position
+budget. The intended application associates one position with each
+orientation of an original arc, and uses the distance bound minus
+the current rank as the budget.
+[Finite charge accounting](../math/edmonds-karp-count.elf)
