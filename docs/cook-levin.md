@@ -452,3 +452,20 @@ The head finishes on the first bit, or on a blank for the empty word.
 The run witness includes the native stop and exact phase counts.
 [Compactor](../computability/cook-levin-single-output-compactor.elf) ·
 [Cleanup and cost](cook-levin-single-cleanup.md)
+
+## Certificates with a length bound
+
+The bounded interface allows a certificate of any length at most
+`P(n)` on an input of length `n`, with a moving-tick budget `B(n)`.
+Encode a certificate by appending one bit set to one and enough
+trailing zero bits to reach length `P(n) + 1`. The rightmost one
+marks the end of the original certificate. The fixed seven-row
+decoder rejects all-zero guesses.
+
+`cn-normalize-forward` and `cn-normalize-back` prove equivalence
+with exact-length designated acceptance. The prelude removes the
+delimiter and padding, rewinds to the original input, and links
+to the relocated original verifier. A padding simulation
+preserves that verifier's exact moving count in both directions.
+The new time policy is `B(n) + 2(n + P(n)) + 8`.
+[Operational normalization](../computability/cook-levin-certificate-normalization-correct.elf)
