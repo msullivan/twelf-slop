@@ -1,0 +1,111 @@
+%% Generate and execute the fixed transition packet for one tableau row pair
+%% Twelf development contributors
+
+ce-transition-fixed-plan : nat -> tm-table -> nat -> nat -> rl-code ce-fourteen -> type.
+ce-transition-fixed-plan/nil : ce-transition-fixed-plan K Table Q nat/z rl-code/nop.
+ce-transition-fixed-plan/cons :
+   ce-state-fixed-plan K Table Q State -> ce-transition-fixed-plan K Table (nat/s Q) N Rest
+ -> ce-transition-fixed-plan K Table Q (nat/s N) (rl-code/seq Rest State).
+
+
+%% Compile a fixed consecutive range of control states for one verifier.
+ce-transition-slice-build :
+   {K : nat} {T : tm-table} {Q : nat} {N : nat} cl-table-fits K T
+ -> {Program : rl-code ce-fourteen} ce-transition-fixed-plan K T Q N Program -> type.
+%mode ce-transition-slice-build +Width +Table +Start +Count +Fits -Code -Plan.
+
+-zero : ce-transition-slice-build K T Q nat/z Fits rl-code/nop ce-transition-fixed-plan/nil.
+-next : ce-transition-slice-build K T Q (nat/s N) Fits (rl-code/seq Rest State)
+         (ce-transition-fixed-plan/cons H Tail)
+         <- ce-state-fixed-build K T Q Fits State H
+         <- ce-transition-slice-build K T (nat/s Q) N Fits Rest Tail.
+
+%worlds () (ce-transition-slice-build _ _ _ _ _ _ _).
+%total N (ce-transition-slice-build _ _ _ N _ _ _).
+
+
+%% Compile the complete fixed transition packet without runtime geometry.
+ce-transition-fixed-build :
+   {K : nat} {T : tm-table} cl-table-fits K T
+ -> {Program : rl-code ce-fourteen} ce-transition-fixed-plan K T nat/z K Program -> type.
+%mode ce-transition-fixed-build +Width +Table +Fits -Code -Plan.
+
+- : ce-transition-fixed-build K T Fits Program Plan
+     <- ce-transition-slice-build K T nat/z K Fits Program Plan.
+
+%worlds () (ce-transition-fixed-build _ _ _ _ _).
+%total {} (ce-transition-fixed-build _ _ _ _ _).
+
+
+%% Execute the fixed range of control cases in reverse while writing
+%% their clauses in increasing state order. Every case restores the
+%% workspace and the runtime stride, offset, cell count, and time are preserved.
+ce-transition-slice-run :
+   ce-transition-fixed-plan K Table Q N Program
+ -> {W : nat} {Triples : nat-mul (nat/s (nat/s Interior)) cl-three W}
+    {SC : tab-vars K V} {ST : tab-vars W V} {DC : tab-vars K V} {DT : tab-vars W V}
+    ce-action-geometry (cl-case-views/at SC ST DC DT) JWidth Offset OldRow EndOld
+ -> ce-vars-indexed ST Base -> nat-add W Base EndOld
+ -> {States : tab-vars N V} ce-vars-indexed States Current -> nat-add Q OldRow Current
+ -> rl-reg JWidth tm-stack/nil J -> rl-reg Offset tm-stack/nil D
+ -> rl-reg (nat/s (nat/s Interior)) tm-stack/nil C
+ -> {R : tm-stack} {Z : tm-stack} {Raw : tm-stack} sv-native-word Tail Raw
+ -> {F : sat-cnf V} cl-step-control Table Q Triples (cl-case-views/at SC ST DC DT) States F
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code F Tail Bits Cost
+ -> {Out : tm-stack} sv-native-word Bits Out
+ -> rl-run Program
+      (ce-controller-store Raw ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank tm-stack/nil
+        ce-blank-bank ce-blank-bank tm-stack/nil J D R C Z)
+      (ce-controller-store Out ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank tm-stack/nil
+        ce-blank-bank ce-blank-bank tm-stack/nil J D R C Z) -> type.
+%mode ce-transition-slice-run +Plan +TapeWidth +Triples +SC +ST +DC +DT +Geometry +TapeIndex +TapeEnd
+                              +States +Indices +Address +Stride +Offset +Cells +Time +Scratch +Raw +Tail
+                              -Formula -Compile -Bits -Cost -Code -Out -Native -Run.
+
+-zero : ce-transition-slice-run ce-transition-fixed-plan/nil W Triples SC ST DC DT Geo TI TE
+         tab-vars/nil ce-vars-indexed/nil Addr Stride Offset Cells R Z Raw (N : sv-native-word Bits Raw)
+         sat-cnf/nil cl-step-control/nil Bits nat/z ce-block-code/nil Raw N rl-run/nop.
+
+-next : ce-transition-slice-run (ce-transition-fixed-plan/cons State Rest) W Triples SC ST DC DT Geo TI TE
+         (tab-vars/cons Ctrl Tail) (ce-vars-indexed/cons CI Indices) Addr Stride Offset Cells R Z Raw Native
+         F (cl-step-control/cons Case Guard Comp Append) Bits Cost Code Out Word (rl-run/seq Current More)
+         <- ce-transition-slice-run Rest W Triples SC ST DC DT Geo TI TE Tail Indices (nat-add/s Addr)
+              Stride Offset Cells R Z Raw Native RestFormula Comp _ RestCost RestCode Mid MidWord More
+         <- ce-state-fixed-run State W Triples (cl-case-views/at SC ST DC DT) Geo ST TI TE Ctrl CI Addr
+              Stride Offset Cells R Z Mid MidWord _ Case First Guard Bits FirstCost FirstCode Out Word Current
+         <- sat-append-build First RestFormula F Append
+         <- nat-add-witness FirstCost RestCost Cost Sum
+         <- ce-block-append Append FirstCode RestCode Sum Code.
+
+%worlds () (ce-transition-slice-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (ce-transition-slice-run D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Execute the complete transition packet at the current row offset.
+ce-transition-runtime-run :
+   ce-transition-fixed-plan K Table nat/z K Program
+ -> {W : nat} {Triples : nat-mul (nat/s (nat/s Interior)) cl-three W}
+    {SC : tab-vars K V} {ST : tab-vars W V} {DC : tab-vars K V} {DT : tab-vars W V}
+    ce-action-geometry (cl-case-views/at SC ST DC DT) JWidth Offset OldRow EndOld
+ -> rl-reg JWidth tm-stack/nil J -> rl-reg Offset tm-stack/nil D
+ -> rl-reg (nat/s (nat/s Interior)) tm-stack/nil C
+ -> {R : tm-stack} {Z : tm-stack} {Raw : tm-stack} sv-native-word Tail Raw
+ -> {F : sat-cnf V} cl-step-control Table nat/z Triples (cl-case-views/at SC ST DC DT) SC F
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code F Tail Bits Cost
+ -> {Out : tm-stack} sv-native-word Bits Out
+ -> rl-run Program
+      (ce-controller-store Raw ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank tm-stack/nil
+        ce-blank-bank ce-blank-bank tm-stack/nil J D R C Z)
+      (ce-controller-store Out ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank tm-stack/nil
+        ce-blank-bank ce-blank-bank tm-stack/nil J D R C Z) -> type.
+%mode ce-transition-runtime-run +Plan +Width +Triples +SC +ST +DC +DT +Geometry +Stride +Offset +Cells
+                                +Time +Scratch +Raw +Tail -F -Compile -Bits -Cost -Code -Out -Native -Run.
+
+- : ce-transition-runtime-run Plan W Triples SC ST DC DT
+     (ce-action-geometry/by Old End TE DE SCI DCI STI DTI) Stride Offset Cells R Z Raw Native
+     F Comp Bits Cost Code Out Word Run
+     <- ce-transition-slice-run Plan W Triples SC ST DC DT (ce-action-geometry/by Old End TE DE SCI DCI STI DTI)
+          STI TE SC SCI nat-add/z Stride Offset Cells R Z Raw Native F Comp Bits Cost Code Out Word Run.
+
+%worlds () (ce-transition-runtime-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-transition-runtime-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
