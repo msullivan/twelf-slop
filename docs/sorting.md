@@ -38,6 +38,19 @@ sorts `[(1,1), (0,2), (1,0)]` into `[(0,2), (1,1), (1,0)]`. It
 also constructs the sortedness, permutation, and stability witnesses,
 retaining the rank-one identities in order `1, 0`.
 
+## Comparison cost
+
+The [cost template](../templates/sort-cost.gelf) counts one comparison
+for each insertion step at a nonempty suffix. Twelf checks construction
+of a count for every derivation, preservation of list length, and that
+an insertion into a list of length (n) costs at most (n) comparisons.
+`sort-count-bound` bounds the total by the triangular budget
+(B(0)=0) and (B(n+1)=B(n)+n). The count measures element comparisons.
+The time needed to compare two keys depends on the supplied comparator.
+A checked query attains the budget of six comparisons on four
+descending entries.
+
 Generate the instance with Gelf and load its signature after
 `math/nat.elf`. The generation prerequisites are `templates/list.gelf`,
-`templates/stable-sort.gelf`, and `templates/sort-stability.gelf`.
+`templates/stable-sort.gelf`, `templates/sort-stability.gelf`, and
+`templates/sort-cost.gelf`.
