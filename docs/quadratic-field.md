@@ -125,3 +125,11 @@ regroups the four quadratic factors using the existing ring laws.
 A query checks the trace and norm of `1+T` and `T` at modulus three
 and radicand two, and verifies the norm of their product.
 [Multiplicativity and example](../math/quadratic-field-trace-norm-product.elf)
+
+In the four-element field, conjugation is Frobenius squaring. For
+`A+B T`, the trace is `B` and the norm is `A+B+A B` in the field
+with two elements. Twelf checks the sum and product with the conjugate,
+the doubling and squaring formulas on the embedded base field, trace
+additivity, norm multiplicativity, and that norm zero occurs only at
+zero.
+[Characteristic-two trace, norm, and Frobenius](../math/field-four-trace-norm.elf)
