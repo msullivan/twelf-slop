@@ -49,3 +49,18 @@ every finite bound, including zero.
 
 Load `pr-enumeration-prefix.elf` and `pr-enumeration-range.elf`
 after `pr-enumeration-recognize.elf`.
+
+## Ordinary total range when a member is known
+
+[The inhabited case](../computability/pr-enumeration-inhabited.elf)
+takes a terminating recognizer application as evidence of one
+member. It fills every zero stage with that member. The resulting
+ordinary unary primitive-recursive function has exactly the
+recognized set as its range. Conversely, the range of any unary
+primitive-recursive function has a recognizer obtained by marking
+each output as an emission and searching the stages.
+
+The inhabitation premise explains the distinction from the optional
+and finite-list approaches. An ordinary total function on naturals
+has an output at zero, so it cannot enumerate the empty set. Load
+`pr-enumeration-inhabited.elf` after `pr-enumeration-range.elf`.
