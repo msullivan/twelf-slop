@@ -43,3 +43,130 @@ ce-guarded-copy-slice-run :
 
 %worlds () (ce-guarded-copy-slice-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
 %total {} (ce-guarded-copy-slice-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+ce-width-uncover = ce-atom7 rl-edit/keep rl-edit/keep rl-edit/keep rl-edit/keep
+  (rl-edit/pop tm-symbol/blank) rl-edit/keep rl-edit/keep.
+
+%abbrev ce-run-width-uncover = ce-atom-run7 rl-edit-run/keep rl-edit-run/keep rl-edit-run/pop
+  rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep.
+
+
+ce-pair-sub : nat -> rl-code ce-seven -> type.
+
+ce-pair-sub/nil : ce-pair-sub nat/z rl-code/nop.
+ce-pair-sub/next : ce-pair-sub K P -> ce-pair-sub (nat/s K) (rl-code/seq ce-mask-down P).
+
+
+%% Compile a fixed displacement into the corresponding pair of decrements.
+ce-pair-sub-build : {K : nat} {P : rl-code ce-seven} ce-pair-sub K P -> type.
+%mode ce-pair-sub-build +K -P -D.
+
+-zero : ce-pair-sub-build nat/z rl-code/nop ce-pair-sub/nil.
+-next : ce-pair-sub-build (nat/s K) (rl-code/seq ce-mask-down P) (ce-pair-sub/next H)
+         <- ce-pair-sub-build K P H.
+
+%worlds () (ce-pair-sub-build _ _ _).
+%total K (ce-pair-sub-build K _ _).
+
+
+%% Subtract the fixed displacement from each row index, preserving the
+%% other banks. The sums certify that both subtractions stay in bounds.
+ce-pair-sub-run :
+   ce-pair-sub K Program -> nat-add K SB SE -> nat-add K DB DE
+ -> rl-reg SE SI SIn -> rl-reg DE DI DIn
+ -> {O : tm-stack} {W : tm-stack} {G : tm-stack}
+    {SOut : tm-stack} {DOut : tm-stack} rl-reg SB SI SOut -> rl-reg DB DI DOut
+ -> rl-run Program (ce-store7 O DIn SIn tm-stack/nil W G tm-stack/nil)
+      (ce-store7 O DOut SOut tm-stack/nil W G tm-stack/nil) -> type.
+%mode ce-pair-sub-run +Program +SourceSum +DestSum +Source +Dest +O +W +G
+                      -SourceOut -DestOut -SourceReg -DestReg -Run.
+
+-zero : ce-pair-sub-run ce-pair-sub/nil nat-add/z nat-add/z
+         (S : rl-reg SB SI Source) (D : rl-reg DB DI Dest) O W G
+         Source Dest S D rl-run/nop.
+
+-next : ce-pair-sub-run (ce-pair-sub/next P) (nat-add/s SA) (nat-add/s DA)
+         (rl-reg/s S) (rl-reg/s D) O W G SOut DOut SR DR
+         (rl-run/seq More ce-mask-run-down)
+         <- ce-pair-sub-run P SA DA S D O W G SOut DOut SR DR More.
+
+%worlds () (ce-pair-sub-run _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total K (ce-pair-sub-run K _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+ce-window-writer : rl-code ce-seven -> rl-code ce-seven -> rl-code ce-seven -> rl-code ce-seven =
+  [Copy] [Center] [Delta]
+  rl-code/seq (ce-guarded-frame Copy) (rl-code/seq Delta (rl-code/seq Center
+    (rl-code/seq ce-width-uncover (ce-guarded-frame Copy)))).
+
+
+%% Emit a copy prefix, a fixed local update, and a copy suffix under
+%% one runtime guard. The two runtime widths share a delimited stack.
+%% The whole formula agrees with the standard compiler for the unsliced mask.
+ce-window-writer-run :
+   ce-guarded-copy-plan Signs Copy -> ce-local-mask-plan B Signs Center -> ce-pair-sub K Delta
+ -> ce-guards-reverse Guard Signs GB Guards
+ -> ce-mask-slice LM Whole A TailMask -> ce-mask-slice MR TailMask B C
+ -> cl-copy-all A -> cl-copy-all C
+ -> {SL : tab-vars L M} {DL : tab-vars L M}
+    {SM : tab-vars K M} {DM : tab-vars K M}
+    {SR : tab-vars R M} {DR : tab-vars R M}
+    tab-vars-slice LM S SL ST -> tab-vars-slice LM D DL DT
+ -> tab-vars-slice MR ST SM SR -> tab-vars-slice MR DT DM DR
+ -> ce-vars-indexed SL S0 -> ce-vars-indexed DL D0
+ -> ce-vars-indexed SM S1 -> ce-vars-indexed DM D1
+ -> ce-vars-indexed SR S2 -> ce-vars-indexed DR D2
+ -> nat-add L S0 S1 -> nat-add L D0 D1
+ -> nat-add K S1 S2 -> nat-add K D1 D2
+ -> nat-add R S2 S3 -> nat-add R D2 D3
+ -> rl-reg S3 SB Source -> rl-reg D3 DB Dest
+ -> rl-reg L WB Prefix -> rl-reg R Prefix Width
+ -> {Raw : tm-stack} sv-native-word Suffix Raw
+ -> {Plain : sat-cnf M} tab-mask-compile Whole S D Plain
+ -> {F : sat-cnf M} tab-guard-compile Guard Plain F
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code F Suffix Bits Cost
+ -> {Out : tm-stack} sv-native-word Bits Out
+ -> {SOut : tm-stack} {DOut : tm-stack} rl-reg S0 SB SOut -> rl-reg D0 DB DOut
+ -> rl-run (ce-window-writer Copy Center Delta)
+      (ce-store7 Raw Dest Source tm-stack/nil Width Guards tm-stack/nil)
+      (ce-store7 Out DOut SOut tm-stack/nil (tm-stack/cons tm-symbol/blank WB) Guards tm-stack/nil)
+ -> type.
+%mode ce-window-writer-run +Copy +Center +Delta +Guard +LM +MR +LeftCopy +RightCopy
+                         +SL +DL +SM +DM +SR +DR +SrcL +DstL +SrcR +DstR
+                         +SLI +DLI +SMI +DMI +SRI +DRI +LS +LD +MS +MD +RS +RD
+                         +Source +Dest +LeftWidth +RightWidth +Raw +Native
+                         -Plain -Mask -F -Guarded -Bits -Cost -Block -Out -NativeOut
+                         -SOut -DOut -SourceOut -DestOut -Run.
+
+- : ce-window-writer-run Copy Center Delta (Guard : ce-guards-reverse G Signs GB Packed)
+     LM MR AC CC SL DL SM DM SR DR SrcL DstL SrcR DstR
+     SLI DLI SMI DMI SRI DRI LS LD MS MD RS RD Source Dest
+     (L : rl-reg LCount WB Prefix) R Raw Native
+     Plain Mask F Guarded Bits Cost Block Out NativeOut SOut DOut SourceOut DestOut
+     (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq LeftRun ce-run-width-uncover) MidRun) SubRun) RightRun)
+     <- ce-guarded-copy-slice-run Copy Guard CC SR DR SRI DRI RS RD Source Dest R Raw Native
+          RF RM RG RGuard _ RC RBlock RRaw RNative _ _ RSOut RDOut RightRun
+     <- ce-pair-sub-run Delta MS MD RSOut RDOut RRaw (tm-stack/cons tm-symbol/blank Prefix) Packed
+          _ _ MSReg MDReg SubRun
+     <- ce-local-mask-run Center Guard SM DM SMI DMI MSReg MDReg (tm-stack/cons tm-symbol/blank Prefix)
+          RNative MF MM MG MGuard _ MC MBlock MidRaw MNative MidRun
+     <- ce-guarded-copy-slice-run Copy Guard AC SL DL SLI DLI LS LD MSReg MDReg L MidRaw MNative
+          LF LMCompile LG LGuard Bits LC LBlock Out NativeOut SOut DOut SourceOut DestOut LeftRun
+     <- sat-append-build MF RF Rest MRPlain
+     <- ce-mask-slice-compile MR SrcR DstR MM RM MRPlain RestMask
+     <- sat-append-build LF Rest Plain LPlain
+     <- ce-mask-slice-compile LM SrcL DstL LMCompile RestMask LPlain Mask
+     <- sat-append-build MG RG GRest MRGuarded
+     <- ce-guard-append MRPlain MGuard RGuard MRGuarded RestGuard
+     <- sat-append-build LG GRest F LGuarded
+     <- ce-guard-append LPlain LGuard RestGuard LGuarded Guarded
+     <- nat-add-witness MC RC RestCost AddR
+     <- ce-block-append MRGuarded MBlock RBlock AddR RestBlock
+     <- nat-add-witness LC RestCost Cost AddL
+     <- ce-block-append LGuarded LBlock RestBlock AddL Block.
+
+%worlds () (ce-window-writer-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+                               _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-window-writer-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+                              _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
