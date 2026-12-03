@@ -1,0 +1,230 @@
+%% Polynomial envelopes for encoded finite-arity computations
+%% Twelf development contributors
+
+pt-const : nat -> red-poly = [N] red-poly/const N.
+pt-succ : red-poly -> red-poly = [P] red-poly/add (pt-const red-one) P.
+pt-inc2 : red-poly -> red-poly = [P] pt-succ (pt-succ P).
+pt-inc3 : red-poly -> red-poly = [P] pt-succ (pt-inc2 P).
+pt-inc8 : red-poly -> red-poly = [P] pt-inc3 (pt-inc3 (pt-inc2 P)).
+
+pt-growth : nat -> red-poly -> red-poly =
+    [N] [Time] red-poly/mul Time (pt-const N).
+
+pt-ceiling : nat -> red-poly -> red-poly -> red-poly =
+    [N] [Size] [Time] red-poly/add Size (pt-growth N Time).
+
+pt-tick-body : nat -> red-poly -> red-poly -> red-poly =
+    [N] [Ceiling] [Prefix]
+    pt-succ (red-poly/add
+      (red-poly/add Ceiling (red-poly/mul (pt-const N) (pt-const mg-n5)))
+      (red-poly/add (pt-inc3 Prefix)
+        (pt-succ (red-poly/add
+          (red-poly/mul (pt-const N)
+            (red-poly/add (pt-inc2 Prefix)
+              (pt-inc8 (red-poly/add (pt-succ Prefix) (pt-succ Prefix)))))
+          (pt-inc3 (red-poly/add Prefix (pt-const N))))))).
+
+pt-tick-cap : nat -> red-poly -> red-poly =
+    [N] [Ceiling] pt-tick-body N Ceiling (red-poly/add Ceiling (pt-const N)).
+
+pt-factor : nat -> red-poly -> red-poly -> red-poly -> red-poly =
+    [N] [Size] [Time] [Factor]
+    red-poly/mul (red-poly/mul (pt-succ Time)
+      (pt-tick-cap N (pt-ceiling N Size Time))) Factor.
+
+
+pt-eval-succ : red-poly-eval P N A -> red-poly-eval (pt-succ P) N (nat/s A) -> type.
+%mode pt-eval-succ +Value -Successor.
+
+-succ : pt-eval-succ D (red-poly-eval/add (nat-add/s nat-add/z) D red-poly-eval/const).
+
+%worlds () (pt-eval-succ _ _).
+%total {} (pt-eval-succ _ _).
+
+
+pt-eval-inc2 : red-poly-eval P N A -> red-poly-eval (pt-inc2 P) N (mp-up2 A) -> type.
+%mode pt-eval-inc2 +Value -Successor.
+
+-inc : pt-eval-inc2 D F
+        <- pt-eval-succ D E
+        <- pt-eval-succ E F.
+
+%worlds () (pt-eval-inc2 _ _).
+%total {} (pt-eval-inc2 _ _).
+
+
+pt-eval-inc3 : red-poly-eval P N A -> red-poly-eval (pt-inc3 P) N (mp-up3 A) -> type.
+%mode pt-eval-inc3 +Value -Successor.
+
+-inc : pt-eval-inc3 D F
+        <- pt-eval-inc2 D E
+        <- pt-eval-succ E F.
+
+%worlds () (pt-eval-inc3 _ _).
+%total {} (pt-eval-inc3 _ _).
+
+
+pt-eval-inc8 : red-poly-eval P N A -> red-poly-eval (pt-inc8 P) N (mp-up8 A) -> type.
+%mode pt-eval-inc8 +Value -Successor.
+
+-inc : pt-eval-inc8 D G
+        <- pt-eval-inc2 D E
+        <- pt-eval-inc3 E F
+        <- pt-eval-inc3 F G.
+
+%worlds () (pt-eval-inc8 _ _).
+%total {} (pt-eval-inc8 _ _).
+
+
+pt-tick-eval : red-poly-eval Footprint L Ceiling -> mc-tick-cap N Ceiling Cap
+                -> red-poly-eval (pt-tick-cap N Footprint) L Cap -> type.
+%mode pt-tick-eval +Footprint +TickCap -Value.
+
+-eval : pt-tick-eval Eval
+         (mc-tick-cap/at Overhead Read Prefix End Double Local Edit Tail Back Sum)
+         Result
+        <- pt-eval-succ (red-poly-eval/add Prefix red-poly-eval/const Eval) PrefixSucc
+        <- pt-eval-inc3 (red-poly-eval/add Prefix red-poly-eval/const Eval) Prefix3
+        <- pt-eval-inc2 (red-poly-eval/add Prefix red-poly-eval/const Eval) Prefix2
+        <- pt-eval-inc3
+             (red-poly-eval/add End red-poly-eval/const
+               (red-poly-eval/add Prefix red-poly-eval/const Eval)) End3
+        <- pt-eval-inc8 (red-poly-eval/add Double PrefixSucc PrefixSucc) Double8
+        <- pt-eval-succ (red-poly-eval/add Tail End3
+             (red-poly-eval/mul Edit (red-poly-eval/add Local Double8 Prefix2)
+               red-poly-eval/const)) Tail1
+        <- pt-eval-succ (red-poly-eval/add Sum (red-poly-eval/add Back Tail1 Prefix3)
+             (red-poly-eval/add Read
+               (red-poly-eval/mul Overhead red-poly-eval/const red-poly-eval/const) Eval)) Result.
+
+%worlds () (pt-tick-eval _ _ _).
+%total {} (pt-tick-eval _ _ _).
+
+
+%% Every actual native run has an evaluation of the exact simulator envelope.
+pt-exact-envelope :
+    {L:nat} {N:nat} {Source:mt-table N} {C:mt-conf N} {H:mt-conf N}
+    {Code:mp-ternary-compile Source Native}
+    mp-ternary-encoding Code C Start -> {Halt:mt-halts Source C H} mc-config-size C Size
+    -> tm-halt-time (Run:tm-halts Native Start End) Time
+    -> mc-halt-moves Halt Moves
+    -> {Factor:nat} nat-mul ac-ten (mp-up3 mg-size) Factor
+    -> {Cap:nat}
+       red-poly-eval (pt-factor N (pt-const Size) (pt-const Moves) (pt-const Factor)) L Cap
+    -> nat-le Time Cap -> type.
+%mode pt-exact-envelope +L +N +Source +C +H +Code +Input +Halt +Size +Time
+                        -Moves -Factor -FactorProduct -Cap -Value -Bound.
+
+-bound : pt-exact-envelope L N Source C H Code Enc Halt Size Time Moves Factor Mult Cap
+          (red-poly-eval/mul Product (red-poly-eval/const :
+            red-poly-eval (pt-const Factor) L Factor)
+            (red-poly-eval/mul MarkedProduct Tick Next)) Bound
+         <- mc-mp-ternary-observed-upper N Source C H Code Enc Halt Size Time Moves
+              _ Growth _ Ceiling _ TickCap _ MarkedProduct Factor Mult Cap Product Bound
+         <- pt-eval-succ red-poly-eval/const Next
+         <- pt-tick-eval
+              (red-poly-eval/add Ceiling (red-poly-eval/mul Growth
+                red-poly-eval/const red-poly-eval/const) red-poly-eval/const) TickCap Tick.
+
+%worlds () (pt-exact-envelope _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-exact-envelope _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Widen the two varying arguments in the exact simulator bound.
+pt-ceiling-widen :
+    {N:nat} nat-le S S' -> nat-le T T' -> nat-mul T N G -> nat-add S G C
+ -> red-poly-eval Size L S' -> red-poly-eval Time L T'
+ -> {C':nat} red-poly-eval (pt-ceiling N Size Time) L C' -> nat-le C C' -> type.
+%mode pt-ceiling-widen +N +Size +Moves +Growth +Ceiling +SizeEval +TimeEval
+                       -Limit -Value -Bound.
+
+-widen : pt-ceiling-widen N Size (Moves : nat-le T T') Growth Ceiling SizeEval TimeEval
+          Limit (red-poly-eval/add Sum (red-poly-eval/mul Product red-poly-eval/const TimeEval)
+                   SizeEval) Bound
+         <- mc-le-refl N Same
+         <- nat-mul-witness T' N Grow Product
+         <- red-mul-monotone Moves Same Growth Product GrowthFits
+         <- nat-add-witness _ Grow Limit Sum
+         <- graph-add-monotone Size GrowthFits Ceiling Sum Bound.
+
+%worlds () (pt-ceiling-widen _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-ceiling-widen _ _ _ _ _ _ _ _ _ _).
+
+
+pt-tick-widen :
+    {N:nat} {C:nat} {C':nat} nat-le C C' -> mc-tick-cap N C Tick
+ -> red-poly-eval Footprint L C'
+ -> {Tick':nat} red-poly-eval (pt-tick-cap N Footprint) L Tick'
+ -> nat-le Tick Tick' -> type.
+%mode pt-tick-widen +N +Ceiling +Limit +Fits +Tick +Eval -TickLimit -Value -Bound.
+
+-widen : pt-tick-widen N C C' Fits Tick Eval Tick' Result Bound
+         <- mc-tick-cap-build N C' Tick' Larger
+         <- pt-tick-eval (red-poly-eval/input : red-poly-eval red-poly/input C C) Tick Exact
+         <- pt-tick-eval (red-poly-eval/input : red-poly-eval red-poly/input C' C') Larger Exact'
+         <- red-poly-monotone Fits Exact Exact' Bound
+         <- pt-tick-eval Eval Larger Result.
+
+%worlds () (pt-tick-widen _ _ _ _ _ _ _ _ _).
+%total {} (pt-tick-widen _ _ _ _ _ _ _ _ _).
+
+
+pt-moves-unique : mc-halt-moves Run M -> mc-halt-moves Run M' -> nat-eq M M' -> type.
+%mode pt-moves-unique +First +Second -Equal.
+
+-stop : pt-moves-unique mc-halt-moves/stop mc-halt-moves/stop nat-eq/refl.
+
+-next : pt-moves-unique (mc-halt-moves/next First) (mc-halt-moves/next Second) Eq'
+         <- pt-moves-unique First Second Eq
+         <- nat-eq-succ Eq Eq'.
+
+%worlds () (pt-moves-unique _ _ _).
+%total D (pt-moves-unique D _ _).
+
+
+pt-factor-align : nat-eq F F' -> nat-mul B F C -> nat-mul B F' C -> type.
+%mode pt-factor-align +Equal +Product -Aligned.
+
+-refl : pt-factor-align nat-eq/refl D D.
+
+%worlds () (pt-factor-align _ _ _).
+%total {} (pt-factor-align _ _ _).
+
+
+pt-run-envelope :
+    {N:nat} {Source:mt-table N} {C:mt-conf N} {H:mt-conf N}
+    {Code:mp-ternary-compile Source Native}
+    mp-ternary-encoding Code C Start -> {Halt:mt-halts Source C H} mc-config-size C S
+ -> tm-halt-time (Run:tm-halts Native Start End) T
+ -> mc-halt-moves Halt M -> nat-le S S' -> nat-le M M'
+ -> red-poly-eval Size L S' -> red-poly-eval Time L M'
+ -> nat-mul ac-ten (mp-up3 mg-size) F
+ -> {Cap:nat} red-poly-eval (pt-factor N Size Time (pt-const F)) L Cap
+ -> nat-le T Cap -> type.
+%mode pt-run-envelope +Arity +Source +Start +Final +Code +Encoding +Halt +Size +Time
+                      +Moves +SizeFits +TimeFits +SizeEval +TimeEval +Factor
+                      -Cap -Value -Bound.
+
+-bound : pt-run-envelope N Source C H Code Enc Halt Size Time Count SizeFits TimeFits
+          SizeEval TimeEval (Factor : nat-mul ac-ten (mp-up3 mg-size) F) Cap
+          (red-poly-eval/mul CapProduct red-poly-eval/const
+            (red-poly-eval/mul MarkedProduct TickEval NextEval)) Bound
+         <- mc-mp-ternary-observed-upper N Source C H Code Enc Halt Size Time Moves
+              _ Growth C1 Ceiling Tick TickBudget Marked MarkedExact _ FactorExact
+              _ ExactProduct Fits
+         <- pt-moves-unique Count Moves CountEq
+         <- mc-le-align-left CountEq TimeFits MovesFit
+         <- pt-ceiling-widen N SizeFits MovesFit Growth Ceiling SizeEval TimeEval C2 CEval CFits
+         <- pt-tick-widen N C1 C2 CFits TickBudget CEval Tick' TickEval TickFits
+         <- pt-eval-succ TimeEval NextEval
+         <- nat-mul-witness (nat/s _) Tick' Marked' MarkedProduct
+         <- red-mul-monotone (nat-le/s MovesFit) TickFits MarkedExact MarkedProduct MarkedFits
+         <- nat-mul-unique FactorExact Factor FactorEq
+         <- pt-factor-align FactorEq ExactProduct Aligned
+         <- mc-le-refl F Same
+         <- nat-mul-witness Marked' F Cap CapProduct
+         <- red-mul-monotone MarkedFits Same Aligned CapProduct Larger
+         <- graph-le-trans Fits Larger Bound.
+
+%worlds () (pt-run-envelope _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-run-envelope _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

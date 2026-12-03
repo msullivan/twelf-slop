@@ -1,0 +1,170 @@
+%% Binary-string decision and the encoded simulator
+%% Twelf development contributors
+
+pt-blank-tape : tm-tape = tm-tape/at tm-stack/nil tm-symbol/blank tm-stack/nil.
+
+pt-blank-tapes : {N:nat} mt-tapes N -> type.
+
+pt-blank-tapes/nil : pt-blank-tapes nat/z mt-tapes/nil.
+
+pt-blank-tapes/cons : pt-blank-tapes (nat/s N) (mt-tapes/cons pt-blank-tape Tapes)
+                      <- pt-blank-tapes N Tapes.
+
+
+pt-blank-build : {N:nat} {Tapes:mt-tapes N} pt-blank-tapes N Tapes -> type.
+%mode pt-blank-build +N -Tapes -Proof.
+
+-nil : pt-blank-build nat/z mt-tapes/nil pt-blank-tapes/nil.
+
+-cons : pt-blank-build (nat/s N) (mt-tapes/cons pt-blank-tape Tapes)
+         (pt-blank-tapes/cons Proof)
+        <- pt-blank-build N Tapes Proof.
+
+%worlds () (pt-blank-build _ _ _).
+%total N (pt-blank-build N _ _).
+
+
+pt-blank-size : pt-blank-tapes N Tapes -> mc-tapes-size Tapes N -> type.
+%mode pt-blank-size +Blanks -Size.
+
+-nil : pt-blank-size pt-blank-tapes/nil mc-tapes-size/nil.
+
+-cons : pt-blank-size (pt-blank-tapes/cons D)
+         (mc-tapes-size/cons (nat-add/s nat-add/z) Size
+           (mc-tape-size/at nat-add/z mc-stack-size/nil mc-stack-size/nil))
+        <- pt-blank-size D Size.
+
+%worlds () (pt-blank-size _ _).
+%total D (pt-blank-size D _).
+
+
+pt-word-stack-size : red-word-stack W Stack -> red-length W Len
+                     -> mc-stack-size Stack (nat/s Len) -> type.
+%mode pt-word-stack-size +Word +Length -Size.
+
+-nil : pt-word-stack-size red-word-stack/nil red-length/nil
+        (mc-stack-size/cons mc-stack-size/nil).
+
+-cons : pt-word-stack-size (red-word-stack/cons D _) (red-length/cons N)
+         (mc-stack-size/cons Size)
+        <- pt-word-stack-size D N Size.
+
+%worlds () (pt-word-stack-size _ _ _).
+%total D (pt-word-stack-size D _ _).
+
+
+pt-word-tape-size : {W:re-word} {X:tm-symbol} {R:tm-stack}
+                    red-word-stack W (tm-stack/cons X R) -> red-length W Len
+                 -> mc-tape-size (tm-tape/at tm-stack/nil X R) (nat/s Len) -> type.
+%mode pt-word-tape-size +Word +Head +Tail +Stack +Length -Footprint.
+
+-at : pt-word-tape-size W X R Enc Length
+       (mc-tape-size/at nat-add/z Size mc-stack-size/nil)
+      <- pt-word-stack-size Enc Length (mc-stack-size/cons Size).
+
+%worlds () (pt-word-tape-size _ _ _ _ _ _).
+%total {} (pt-word-tape-size _ _ _ _ _ _).
+
+
+pt-source-input : re-word -> mt-conf (nat/s N) -> type.
+
+pt-source-input/at :
+    red-tape-word W Tape -> pt-blank-tapes N Work
+ -> pt-source-input W (mt-conf/at nat/z (mt-tapes/cons Tape Work)).
+
+
+pt-source-input-build :
+    {N:nat} {W:re-word} {C:mt-conf (nat/s N)} pt-source-input W C -> type.
+%mode pt-source-input-build +N +Word -Cfg -Input.
+
+-at : pt-source-input-build N W _ (pt-source-input/at Tape Blanks)
+      <- red-tape-word-build W _ Tape
+      <- pt-blank-build N _ Blanks.
+
+%worlds () (pt-source-input-build _ _ _ _).
+%total {} (pt-source-input-build _ _ _ _).
+
+
+pt-source-size-poly : nat -> red-poly =
+    [N] red-poly/add red-poly/input (pt-const N).
+
+pt-source-input-size :
+    pt-source-input W (C:mt-conf (nat/s N)) -> red-length W L
+ -> {S:nat} mc-config-size C S -> red-poly-eval (pt-source-size-poly (nat/s N)) L S
+ -> type.
+%mode pt-source-input-size +Input +Length -Size -Footprint -Value.
+
+-at : pt-source-input-size (pt-source-input/at
+       (red-tape-word/at (Enc:red-word-stack W (tm-stack/cons X R)))
+       (Blanks:pt-blank-tapes N _)) (Length:red-length W L) (nat/s Sum)
+       (mc-config-size/at (mc-tapes-size/cons (nat-add/s Added) BlankSize TapeSize))
+       (red-poly-eval/add Budget red-poly-eval/const red-poly-eval/input)
+      <- pt-word-tape-size W X R Enc Length TapeSize
+      <- pt-blank-size Blanks BlankSize
+      <- nat-add-witness L N Sum Added
+      <- nat-add-right-succ Added Budget.
+
+%worlds () (pt-source-input-size _ _ _ _ _).
+%total {} (pt-source-input-size _ _ _ _ _).
+
+
+pt-bit : type.
+
+pt-bit/reject : pt-bit.
+pt-bit/accept : pt-bit.
+
+
+%% Read the bit under the first head. The rest of the output tape is immaterial.
+pt-tape-answer : tm-tape -> pt-bit -> type.
+
+pt-tape-answer/reject : pt-tape-answer (tm-tape/at L tm-symbol/zero R) pt-bit/reject.
+pt-tape-answer/accept : pt-tape-answer (tm-tape/at L tm-symbol/one R) pt-bit/accept.
+
+
+pt-source-answer : mt-conf (nat/s N) -> pt-bit -> type.
+
+pt-source-answer/at :
+    pt-tape-answer Tape B -> pt-source-answer (mt-conf/at Q (mt-tapes/cons Tape Work)) B.
+
+
+pt-multi-episode : mt-table (nat/s N) -> red-poly -> re-word -> pt-bit -> type.
+
+pt-multi-episode/at :
+    pt-source-input W C -> {Run:mt-halts Table C H} pt-source-answer H B
+ -> mc-halt-moves Run M -> red-length W L -> red-poly-eval P L Cap
+ -> nat-le (nat/s M) Cap -> pt-multi-episode Table P W B.
+
+
+pt-encoded-episode : mp-ternary-compile (Table:mt-table (nat/s N)) Native
+                      -> red-poly -> re-word -> pt-bit -> type.
+
+pt-encoded-episode/at :
+    pt-source-input W C -> mp-ternary-encoding Code C Start
+ -> {Run:tm-halts Native Start End} mp-ternary-output H End -> pt-source-answer H B
+ -> tm-halt-time Run T -> red-length W L -> red-poly-eval P L Cap
+ -> nat-le T Cap -> pt-encoded-episode (Code:mp-ternary-compile (Table:mt-table (nat/s N)) Native) P W B.
+
+
+pt-encode-episode :
+    {N:nat} {W:re-word} {Table:mt-table (nat/s N)} {Code:mp-ternary-compile Table Native}
+    nat-mul ac-ten (mp-up3 mg-size) F -> pt-multi-episode Table P W B
+ -> pt-encoded-episode Code (pt-factor (nat/s N) (pt-source-size-poly (nat/s N)) P (pt-const F))
+      W B -> type.
+%mode pt-encode-episode +N +Word +Table +Code +Factor +Source -Encoded.
+
+-encode : pt-encode-episode N W Table Code Factor
+          (pt-multi-episode/at (Input:pt-source-input W C) (Halt:mt-halts Table C H)
+            Answer (Moves:mc-halt-moves Halt M) Length TimeEval SourceBound)
+          (pt-encoded-episode/at Input Enc Run Out Answer Time Length Eval Bound)
+         <- pt-source-input-size Input Length Footprint Size SizeEval
+         <- mp-ternary-encode Code C Enc
+         <- mp-ternary-preserve Code Enc Halt Out Run
+         <- mc-tm-halt-count Run Time
+         <- mc-le-refl Footprint SizeFits
+         <- mc-le-step M Step
+         <- graph-le-trans Step SourceBound TimeFits
+         <- pt-run-envelope (nat/s N) Table C H Code Enc Halt Size Time Moves SizeFits
+              TimeFits SizeEval TimeEval Factor _ Eval Bound.
+
+%worlds () (pt-encode-episode _ _ _ _ _ _ _).
+%total {} (pt-encode-episode _ _ _ _ _ _ _).

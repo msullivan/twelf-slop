@@ -1,0 +1,66 @@
+# Polynomial time on one tape and many tapes
+
+The development uses the deterministic tape models in [multitape.md](multitape.md)
+and the natural-coefficient polynomial expressions from
+[poly-reductions.md](poly-reductions.md). One tick is one application of the
+machine transition relation, including the final stop. The length of a
+binary input is its bit count. A stored blank and a cell under a head each
+contribute to the tape footprint.
+
+## Polynomial simulation from an encoded input
+
+`computability/poly-time-bound.elf` connects the exact bounds of the
+multitape compiler to the polynomial syntax. At fixed arity `N`, with
+initial footprint `S` and `M` moving multitape ticks, the native bound
+is the polynomial
+
+```text
+F * (M + 1) * B(N, S + N*M)
+B(N, C) = 3*C + 8*N + 8 + N*(3*C + 3*N + 12)
+F = 10 * (12 + 3)
+```
+
+`pt-exact-envelope` builds an evaluation of the exact simulator cap.
+`pt-run-envelope` replaces `S` and `M` by any polynomial envelopes in a
+shared input length and proves that the resulting polynomial still bounds
+the actual ternary run. Both use the observed run, whose tick count is
+unique.
+
+`computability/poly-time-language.elf` defines ordinary multitape inputs
+starting at state zero. The first tape holds a binary word at the left
+edge, followed by an explicit blank, and all other tapes initially have
+one blank cell. `pt-source-input-size` proves that the start footprint
+is exactly the binary input length plus the arity, including the empty
+word. A decision is the bit under the first tape head at halt. Zero
+rejects and one accepts.
+
+`pt-encode-episode` builds a ternary halting execution from each certified
+multitape decision and keeps the same answer. The ternary run starts from
+the compiled encoding of the ordinary multitape input. Its final tape
+codes the complete source tape vector, including the first head's answer.
+The running-time certificate for this episode covers the simulator ticks.
+
+## From a raw-input single tape to many tapes
+
+`computability/poly-time-embedding.elf` uses the embedding described in
+[multitape-one.md](multitape-one.md). `pt-embed-timed` proves that each
+moving single-tape tick corresponds to one moving multitape tick and
+that the stop corresponds to the stop. `pt-embed-episode` starts from
+the ordinary word and blank work tapes, preserves the decision and
+retains the same polynomial at every positive multitape arity.
+
+## Decision certificates and remaining composition
+
+`computability/poly-time-class.elf` defines `pt-single-p`, `pt-multi-p`
+and `pt-encoded-p` as certificate families for a fixed machine and one
+polynomial for all binary inputs. Their pointwise witnesses contain an
+answer, a halting run and a bound. The total theorems `pt-embed-witness`
+and `pt-encode-witness` map those witnesses at each word. The corresponding
+episode theorems retain the answer in the result type.
+
+Completing the raw-input multitape-to-single-tape direction requires
+executable initialization from the literal binary tape, executable
+readout in the ordinary single-tape convention, and one linked table
+whose time bound accounts for both. The checked forward theorem here
+covers encoded input and encoded readout, while the reverse embedding
+covers the ordinary binary input and decision conventions.
