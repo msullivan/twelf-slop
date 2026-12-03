@@ -33,3 +33,18 @@ subgroup by the generator's powers with exponents below (p).
 It rewrites a generation witness as a subgroup element times a
 power, then absorbs multiples of (p) into the subgroup factor.
 See [runtime-group-maximal-translates.elf](../math/runtime-group-maximal-translates.elf).
+
+The theorem `rpm-maximal-index` returns the exact equation
+(pcdot |H|=|G|). A Euclidean argument proves that a positive
+exponent smaller than (p) cannot send the generator back into (H).
+Cancellation then proves that different bounded power translates
+are disjoint. The checker enumerates all (pcdot |H|) products and
+proves that their labels are distinct and that the resulting list and
+the ambient range embed into one another. The subgroup enumeration
+is required to have distinct labels.
+
+The arithmetic and disjointness proof is in
+[runtime-group-maximal-nonreturn.elf](../math/runtime-group-maximal-nonreturn.elf).
+The catalog and its exact cardinality are in
+[runtime-group-maximal-grid.elf](../math/runtime-group-maximal-grid.elf) and
+[runtime-group-maximal-index.elf](../math/runtime-group-maximal-index.elf).
