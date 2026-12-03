@@ -1,0 +1,125 @@
+%% Packing factored resolution trees into shared certificates
+%% Twelf development contributors
+
+
+%% A cache hit returns the earlier node. A miss appends the checked new node.
+
+sat-dag-store-result :
+    sat-dag-trace (Prefix : sat-dag-script F) Env -> sat-dag-valid-op (Op : sat-dag-op F) Env C
+ -> sat-dag-cache-result C Env
+ -> {S : sat-dag-script F} {Out : sat-cnf N} sat-dag-trace S Out
+ -> sat-dag-extension Env Out -> {I : nat} sat-dag-index I Out C -> type.
+%mode sat-dag-store-result +Prefix +Node +CacheResult -Script -Clauses -Trace -Extension -Position -Index.
+
+-hit : sat-dag-store-result (T : sat-dag-trace S Env) _ (sat-dag-cache-result/hit I E)
+        S Env T sat-dag-extension/refl I E.
+
+-miss : sat-dag-store-result (T : sat-dag-trace S Env) (D : sat-dag-valid-op Op Env C)
+         (sat-dag-cache-result/miss E) (sat-dag-script/snoc S Op) (sat-cnf/cons C Env)
+         (sat-dag-trace/snoc T D) (sat-dag-extension/add sat-dag-extension/refl E)
+         nat/z sat-dag-index/first.
+
+%worlds () (sat-dag-store-result _ _ _ _ _ _ _ _ _).
+%total {} (sat-dag-store-result _ _ _ _ _ _ _ _ _).
+
+
+%% Storing a valid node returns a valid extension and a reference to its conclusion.
+
+sat-dag-store :
+    sat-dag-trace (Prefix : sat-dag-script F) Env -> sat-dag-valid-op (Op : sat-dag-op F) Env C
+ -> {S : sat-dag-script F} {Out : sat-cnf N} sat-dag-trace S Out
+ -> sat-dag-extension Env Out -> {I : nat} sat-dag-index I Out C -> type.
+%mode sat-dag-store +Prefix +Node -Script -Clauses -Trace -Extension -Position -Index.
+
+-store : sat-dag-store T (D : sat-dag-valid-op Op Env C) S Out Trace Ext I Ref
+          <- sat-dag-cache-search C Env Cache
+          <- sat-dag-store-result T D Cache S Out Trace Ext I Ref.
+
+%worlds () (sat-dag-store _ _ _ _ _ _ _ _).
+%total {} (sat-dag-store _ _ _ _ _ _ _ _).
+
+
+%% Every ordinary derivation can extend an existing trace and return a shared conclusion reference.
+
+sat-dag-pack-into :
+    sat-factored-resolution (F : sat-cnf N) C -> sat-dag-trace (Prior : sat-dag-script F) Env
+ -> {S : sat-dag-script F} {Out : sat-cnf N} sat-dag-trace S Out
+ -> sat-dag-extension Env Out -> {I : nat} sat-dag-index I Out C -> type.
+%mode sat-dag-pack-into +Derivation +Prefix -Script -Clauses -Trace -Extension -Position -Index.
+
+-axiom : sat-dag-pack-into (sat-factored-resolution/premise M) T S Out Trace Ext I Ref
+          <- sat-dag-member-index M _ D
+          <- sat-dag-store T (sat-dag-valid-op/axiom D) S Out Trace Ext I Ref.
+
+-structural : sat-dag-pack-into (sat-factored-resolution/structural Rule D) T S Out Trace Ext I Ref
+               <- sat-dag-pack-into D T _ _ Earlier Partial _ From
+               <- sat-dag-store Earlier (sat-dag-valid-op/structural Rule From) S Out Trace Last I Ref
+               <- sat-dag-extension-trans Partial Last Ext.
+
+-resolve : sat-dag-pack-into (sat-factored-resolution/step Rule L R) T S Out Trace Ext I Ref
+            <- sat-dag-pack-into L T _ _ Left LE _ AtLeft
+            <- sat-dag-pack-into R Left _ _ Both RE _ AtRight
+            <- sat-dag-extension-index RE AtLeft _ ShiftedLeft
+            <- sat-dag-store Both (sat-dag-valid-op/resolve Rule ShiftedLeft AtRight) S Out Trace Last I Ref
+            <- sat-dag-extension-trans LE RE BothExt
+            <- sat-dag-extension-trans BothExt Last Ext.
+
+%worlds () (sat-dag-pack-into _ _ _ _ _ _ _ _).
+%total D (sat-dag-pack-into D _ _ _ _ _ _ _).
+
+
+%% A factored refutation packs into a verified DAG with no repeated clauses.
+
+sat-dag-pack-refutation :
+    sat-factored-resolution (F : sat-cnf N) sat-clause/nil
+ -> {S : sat-dag-script F} {Env : sat-cnf N} sat-dag-trace S Env
+ -> {I : nat} sat-dag-index I Env sat-clause/nil -> sat-dag-distinct Env
+ -> type.
+%mode sat-dag-pack-refutation +Refutation -Script -Clauses -Trace -OutputPosition -Reference -Distinct.
+
+-pack : sat-dag-pack-refutation D S Env Trace I Ref Fresh
+         <- sat-dag-pack-into D sat-dag-trace/nil S Env Trace Ext I Ref
+         <- sat-dag-extension-distinct Ext sat-dag-distinct/nil Fresh.
+
+%worlds () (sat-dag-pack-refutation _ _ _ _ _ _ _).
+%total {} (sat-dag-pack-refutation _ _ _ _ _ _ _).
+
+
+
+%% Every node in a verified DAG can be read out as a factored resolution tree.
+
+sat-dag-read :
+    sat-dag-trace (S : sat-dag-script F) Env -> sat-dag-index I Env C -> sat-factored-resolution F C -> type.
+%mode sat-dag-read +Trace +Reference -Derivation.
+
+-axiom : sat-dag-read (sat-dag-trace/snoc _ (sat-dag-valid-op/axiom D)) sat-dag-index/first
+          (sat-factored-resolution/premise M)
+          <- sat-dag-index-member D M.
+
+-structural : sat-dag-read (sat-dag-trace/snoc T (sat-dag-valid-op/structural E D)) sat-dag-index/first
+               (sat-factored-resolution/structural E Prior)
+               <- sat-dag-read T D Prior.
+
+-resolve : sat-dag-read (sat-dag-trace/snoc T (sat-dag-valid-op/resolve E L R)) sat-dag-index/first
+            (sat-factored-resolution/step E Left Right)
+            <- sat-dag-read T L Left
+            <- sat-dag-read T R Right.
+
+-tail : sat-dag-read (sat-dag-trace/snoc T _) (sat-dag-index/next D) R
+         <- sat-dag-read T D R.
+
+%worlds () (sat-dag-read _ _ _).
+%total D (sat-dag-read D _ _).
+
+
+%% Reading the output of a verified DAG refutation gives an ordinary factored refutation.
+
+sat-dag-read-refutation :
+    sat-dag-refutation (S : sat-dag-script F) I -> sat-factored-resolution F sat-clause/nil -> type.
+%mode sat-dag-read-refutation +Certificate -Refutation.
+
+-read : sat-dag-read-refutation (sat-dag-refutation/proof Trace Ref) D
+         <- sat-dag-read Trace Ref D.
+
+%worlds () (sat-dag-read-refutation _ _).
+%total {} (sat-dag-read-refutation _ _).
