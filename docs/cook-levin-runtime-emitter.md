@@ -37,6 +37,8 @@ last register empty.
 | `cook-levin-emit-motion-counts.elf` | Compute the packed copy widths from the live candidate countdown and cell count, including the two-cell update and each boundary adjustment. |
 | `cook-levin-emit-controller-lift.elf` | Lift each guard or window writer into the fourteen-bank controller while preserving its geometry and readout banks. |
 | `cook-levin-emit-motion-run.elf` | The concrete fixed motion packet prepares its widths and endpoints, runs the exact guarded tape-mask emitter, and restores the work banks. |
+| `cook-levin-emit-control-run.elf` | A fixed control mask runs at the current row offsets, writes exactly its guarded formula, and restores its transient counters. |
+| `cook-levin-emit-stop-run.elf` | The halted verifier action copies the whole tape using its runtime cell width and endpoints. |
 
 The row loop takes code already compiled for a particular local CNF.
 The fixed-verifier reduction still needs a runtime driver that computes
