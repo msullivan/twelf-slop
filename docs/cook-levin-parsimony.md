@@ -190,3 +190,8 @@ theorems give the bijection of assignments. The syntax and size
 files check the positive-only output and its exact shape. An input
 of \(N\) declared variables and \(C\) three-literal clauses produces
 \(2N+4\) variables and \(C+N+3\) clauses.
+
+`logic/sat-exact-one-monotone-distinct.elf` also checks the convention
+that the three variables in a clause are distinct. Every added guard
+satisfies this condition. If the signed input satisfies it, then the
+whole monotone output satisfies it.
