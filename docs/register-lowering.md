@@ -47,5 +47,30 @@ Load `nat.elf`, `turing.elf`, `partial-recursive.elf`, and
 reflection. Then load `register-lower.elf`, `register-lower-macros.elf`,
 `register-lower-banks.elf`, `register-lower-compile.elf`,
 `register-lower-forward.elf`, `register-lower-reflection.elf`, and
-`register-lower-pr.elf` in that order. The existing single-tape
-`tm-table` model requires a further tape encoding and simulation.
+`register-lower-pr.elf` in that order.
+
+## Finite transition tables
+
+[Table compilation](../computability/register-lower-table.elf) places
+each command at one address in a finite tree of instruction rows.
+Each row contains only stack edits, a jump, a top-symbol branch, or a
+stop. Its jump targets are absolute addresses. An address describes a
+path in the tree, and an absent row stops the machine. The compiled
+machine enters at the root and stops at the absent right child of the
+root. A pop that expects the wrong symbol has no successor and cannot
+serve as a halting step.
+
+[`rl-machine-forward` and `rl-machine-reflect`](../computability/register-lower-table-proof.elf)
+give both directions between a stack program's execution and a finite
+table run. Reflection reconstructs an execution by consuming a strict
+prefix of the halting path at each command. A loop's backedge can
+return to the same row because the remaining run is smaller.
+
+[`rl-pr-machine`, `rl-pr-machine-forward`, and `rl-pr-machine-reflect`](../computability/register-lower-table-pr.elf)
+compose those results with partial-recursive evaluation. The
+minimization example also runs through the finite transition table
+and checks its final state and unary output. Load
+`register-lower-table.elf`, `register-lower-table-proof.elf`, and
+`register-lower-table-pr.elf` in that order after the stack compiler.
+The existing single-tape `tm-table` model requires a further tape
+encoding and simulation.
