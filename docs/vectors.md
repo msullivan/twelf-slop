@@ -433,3 +433,15 @@ number of pairs. `ip-count-build` computes the exact matching count by
 is `(2k−1)!!`, with empty product one. `ip-rank` and `ip-unrank`
 construct both directions of the bijection with bounded ordinals, and
 the functionality and injectivity theorems establish uniqueness.
+
+`math/vector-perfect-involution.elf` identifies these matchings with
+square-to-identity vectors having no fixed points. The no-fixed-point
+table gives a lookup and a distinctness witness for every point in the
+canonical domain. The encoding retains the actual vector edges, and
+decoding gives the square certificate and the full no-fixed-point table.
+
+`math/vector-perfect-involution-rank.elf` lifts the exact ranking and
+both uniqueness results to these vectors. Odd canonical domains admit
+no fixed-point-free involution. The examples check the empty domain and
+the three possible pairings on four points, with a round trip at the
+last rank.
