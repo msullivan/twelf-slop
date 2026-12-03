@@ -30,3 +30,6 @@ elements and checks the canonical round trip with list decoding.
 
 [Intersperse and intercalate](list-intercalate.md) check separator
 placement, length, append laws, and indexed origins of output elements.
+
+[Fixed-width chunking](list-chunks.md) gives exact flattening and
+length witnesses and relates source indices to block-local indices.
