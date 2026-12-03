@@ -12,7 +12,7 @@ GELF_SIGNATURES += build/necklace-alphabet-incidence.elf build/necklace-content-
     build/necklace-content-orbits.elf build/necklace-content-burnside.elf
 GELF_SIGNATURES += build/sylow-containment.elf build/sylow-p-fixed.elf build/sylow-runtime-lagrange.elf build/sylow-fixed-coset.elf build/group-sylow.elf build/group-subset-orbit.elf build/group-subset-action.elf build/group-conjugation.elf build/association-map-cost.elf build/association-map-domain.elf build/association-map-equality.elf build/association-map-operations.elf build/association-map.elf build/list-order.elf build/automata-monoid.elf build/list-update.elf build/list-flatten.elf build/list-scan.elf build/list-dedup.elf build/vector-list.elf build/list-partition.elf build/list-laws.elf build/vector-combination.elf build/galois.elf build/natural-lists.elf build/tree-structural.elf build/finite-iteration.elf build/tree-folds.elf build/tree-balanced.elf build/automata-nerode.elf
 
-GELF_SIGNATURES += build/bst-maps.elf build/sylow-normalizer.elf build/sylow-subgroup-product.elf build/sylow-normalizer-product.elf build/sylow-count.elf build/sylow-congruence.elf build/bst-delete.elf build/bst-rotation.elf build/bst-avl.elf
+GELF_SIGNATURES += build/group-prime-cyclic.elf build/bst-maps.elf build/sylow-normalizer.elf build/sylow-subgroup-product.elf build/sylow-normalizer-product.elf build/sylow-count.elf build/sylow-congruence.elf build/bst-delete.elf build/bst-rotation.elf build/bst-avl.elf
 
 .PHONY: all check test-gelf smlnj
 all: build/gelf
@@ -163,6 +163,8 @@ build/group-subset-orbit.elf: templates/finite-runtime-classes.gelf templates/gr
     templates/group-subset-orbit-list.gelf
 
 build/group-sylow.elf: templates/group-sylow.gelf templates/group-mask-orbit-code.gelf
+
+build/group-prime-cyclic.elf: templates/group-prime-cyclic.gelf
 
 build/sylow-fixed-coset.elf: templates/sylow-fixed-coset.gelf templates/sylow-coset-space.gelf templates/sylow-conjugacy.gelf
 
