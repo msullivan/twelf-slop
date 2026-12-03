@@ -261,3 +261,13 @@ while preserving the entire transformed environment, including
 its open scheme entries. Its example follows the earlier
 freshening example and checks a changed quantified image
 while preserving a captured free variable.
+
+## Weakening ordinary typing
+
+`pl/ml-w-fixed-raise.elf` checks ordinary fixed-environment
+typing under scheme widening and under extension by one
+fresh ambient metavariable. For the extension's let case,
+`mw-raise-generalization` computes an inverse bound map.
+It proves that generalizing the raised monotype under the
+raised environment subsumes the original generalization with
+its free variables raised.
