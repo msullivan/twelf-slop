@@ -144,6 +144,7 @@ with additional internal type checks enabled.
 - [DFA pumping and nonregularity of balanced blocks](docs/automata-pumping.md)
 - [Exponential DFA state lower bound](docs/automata-exponential.md)
 - [Constructive Myhill–Nerode correspondence](docs/automata-nerode.md)
+- [Finite transition maps and syntactic congruence](docs/automata-syntactic-congruence.md)
 - [Regular homomorphic images and inverse images](docs/automata-homomorphism.md)
 - [Fixed-word left, right, and two-sided DFA quotients](docs/automata-word-quotients.md)
 - [Boolean products of DFAs](docs/automata-product.md)
