@@ -60,3 +60,14 @@ with the type argument in LF.
 
 Load `system-f.elf`, `system-f-unique.elf`, and
 `computability/lambda.elf` before `typecheck-erasure.elf`.
+
+[Operational reflection](../pl/typecheck-erasure-reflection.elf)
+strengthens the result for a closed well-typed source term. Every step
+from its target erasure has a matching source step of the same type
+whose reduct erases to that exact target. The proof uses source progress
+and preservation, plus the checked small-step determinism of the target.
+It rejects the source value case because a target value cannot step.
+
+Load `system-f-safety.elf` and
+`computability/lambda-determinism.elf` before the reflection file,
+and load the forward erasure file first.
