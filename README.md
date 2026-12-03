@@ -52,3 +52,4 @@ with additional internal type checks enabled.
 - [Translation from Turing machines to partial recursion](docs/tm-to-pr.md)
 - [Partial-recursive iteration and minimization](docs/lambda-pr-run.md)
 - [Compilation from partial recursion to register programs](docs/pr-register.md)
+- [Register operations on Turing tapes](docs/register-to-tm.md)

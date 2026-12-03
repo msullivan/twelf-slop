@@ -95,6 +95,8 @@ numeric results for compiled partial recursive functions. Load
 See the [partial-recursive-to-Turing-machine compiler](pr-to-tm.md)
 and the [Turing-machine-to-partial-recursive development](tm-to-pr.md)
 for the machine translations and the scope of their correctness results.
-A three-model equivalence also needs to simulate arbitrary numeric
-lambda programs, using a common interpretation of numeric inputs and
-outputs.
+[The numeric lambda evaluator](lambda-machine.md) handles every closed
+de Bruijn term on its natural program code and returns a code for the
+resulting closure. The register backend for general partial-recursive
+programs and the common numeric calling convention have separate proofs
+and scopes documented with their implementations.
