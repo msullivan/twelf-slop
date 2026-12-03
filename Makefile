@@ -121,7 +121,8 @@ build/bst-range-pruned.elf: templates/bst-range-pruned.gelf templates/bst-range-
     templates/bst-range-pruned-fringe.gelf
 
 build/bst-avl-cached.elf: templates/bst-avl-cache.gelf templates/bst-avl-cache-update.gelf templates/bst-avl-cache-query.gelf \
-    templates/bst-avl-cache-cost.gelf templates/bst-avl-cache-run.gelf
+    templates/bst-avl-cache-cost.gelf templates/bst-avl-cache-run.gelf \
+    templates/bst-avl-cache-validate.gelf
 
 build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf templates/tree-traversal.gelf templates/tree-traversal-laws.gelf
 

@@ -401,3 +401,13 @@ as one primitive. Interpreting the numeric operations as Peano
 recursions and constructing proof certificates have their own costs.
 The examples check exact totals for successful right descents and an
 absent-key rank that reaches the full height budget.
+
+[Raw cache validation](../templates/bst-avl-cache-validate.gelf)
+checks a cache supplied without size proofs. Erasure keeps the tree
+shape, keys, and values. `bst-cache-rebuild` annotates that erasure with
+exact structural sizes, and the round-trip theorem proves that this
+leaves an already valid cache identical. `bst-cache-certify` either
+produces an exact view of the supplied cache or reports a mismatched
+node and a certified repair. The rejection theorem rules out all
+exact views of a rejected cache. The example checks a wrong child
+count beneath a root whose stored count is correct.
