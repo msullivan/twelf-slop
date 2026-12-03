@@ -469,3 +469,10 @@ unbounded domains. The certificate gives a bound and positive
 matrix evaluations at every proposed far-input candidate.
 Unboundedness yields an actual counterexample to any such
 upper bound. [Bounded-domain characterization](../computability/pr-domain-bounded.elf)
+
+For the prefix reduction, a source parameter with a witnessed
+gap maps to a positively bounded domain. In the reverse
+direction a bounded image refutes the universal source witness
+condition. The reverse conclusion supplies a refutation,
+without selecting an individual missing input.
+[Bounded prefix reductions](../computability/pr-domain-bounded-prefix.elf)
