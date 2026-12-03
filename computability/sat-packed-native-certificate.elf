@@ -1,0 +1,255 @@
+%% Exact assignment words accepted by the native packed SAT verifier
+%% Twelf development contributors
+
+sv-certificate-model : tab-bits -> tab-bits -> type.
+
+sv-certificate-model/at :
+    tab-header M Body W -> tab-code (F:sat-cnf M) tab-bits/nil Body K
+ -> sv-guess (A:sat-assignment M) G -> sat-true F A
+ -> sv-certificate-model W G.
+
+
+%% Decode a successful streaming verification without losing the
+%% identity of the supplied assignment word.
+sv-certificate-verification-sound :
+    sv-verification W G sat-bit/true T -> sv-certificate-model W G -> type.
+%mode sv-certificate-verification-sound +Verification -Model.
+
+-at : sv-certificate-verification-sound (sv-verification/at _ Eval Head)
+       (sv-certificate-model/at Header Code Guess Model)
+     <- sv-header-sound Head Header Guess
+     <- sv-formula-sound Eval _ Code Truth
+     <- sat-eval-sound Truth Model.
+
+%worlds () (sv-certificate-verification-sound _ _).
+%total {} (sv-certificate-verification-sound _ _).
+
+
+%% Verify a satisfying assignment using its given binary word.
+sv-certificate-verification-complete :
+    sv-certificate-model W G -> {T:nat} sv-verification W G sat-bit/true T -> type.
+%mode sv-certificate-verification-complete +Model -Time -Verification.
+
+-at : sv-certificate-verification-complete
+       (sv-certificate-model/at Header (Code:tab-code F tab-bits/nil Body K)
+         (Guess:sv-guess A G) Model) T (sv-verification/at Sum Eval Head)
+     <- sv-header-complete Header Guess X Head
+     <- sat-eval-complete F A Model Value
+     <- sv-formula-complete Code Value Y Eval
+     <- nat-add-witness X Y T Sum.
+
+%worlds () (sv-certificate-verification-complete _ _ _).
+%total {} (sv-certificate-verification-complete _ _ _).
+
+
+%% A conflicting pair of terminal outcomes discharges an
+%% impossible modeling claim for the supplied word and certificate.
+sv-certificate-model-absurd :
+    sv-native-impossible -> {W:tab-bits} {G:tab-bits} sv-certificate-model W G -> type.
+%mode sv-certificate-model-absurd +Impossible +Word +Certificate -Model.
+
+%worlds () (sv-certificate-model-absurd _ _ _ _).
+%total {} (sv-certificate-model-absurd _ _ _ _).
+
+
+%% If a native halt accepts, the corresponding proof-producing
+%% evaluator must accept the very same assignment word.
+sv-certificate-native-judge :
+    sv-judge W G B Decision
+ -> sv-native-word W Formula -> tm-pop Formula X FR
+ -> sv-native-word G Guess -> sv-present-cell Guess Y GR
+ -> mt-halts sv-native-verifier-table
+      (sv-pair-config nat/z (tm-tape/at tm-stack/nil X FR) (tm-tape/at sv-index-anchor Y GR))
+      (mt-conf/at sv-cq27 Tapes)
+ -> sv-certificate-model W G -> type.
+%mode sv-certificate-native-judge +Eval +Formula +FormulaHead +Guess +GuessHead +Accept -Model.
+
+-accept : sv-certificate-native-judge
+           (Eval:sv-judge W G sat-bit/true (sv-decision/accept D)) _ _ _ _ _ Model
+         <- sv-certificate-verification-sound D Model.
+
+-reject : sv-certificate-native-judge
+           (Eval:sv-judge W G sat-bit/false sv-decision/reject) Word FP Guess Present Accept Model
+         <- sv-native-judge-reject Eval Word FP Guess Present Reject
+         <- sv-native-accept-reject-conflict Reject Accept Conflict
+         <- sv-certificate-model-absurd Conflict W G Model.
+
+%worlds () (sv-certificate-native-judge _ _ _ _ _ _ _).
+%total {} (sv-certificate-native-judge _ _ _ _ _ _ _).
+
+
+%% Every accepted native clock certificate is precisely the bit
+%% encoding of a satisfying assignment of the packed formula.
+sv-certificate-native-sound :
+    sv-native-clock-accept W G -> sv-certificate-model W G -> type.
+%mode sv-certificate-native-sound +Accepted -Model.
+
+-at : sv-certificate-native-sound
+       (sv-native-clock-accept/at _ _ _ (Word:sv-native-word W Formula) FP
+         (Guess:sv-native-word G Stack) Present _ Bounded) Model
+     <- mt-clock-sound Bounded Run _ _ _
+     <- sv-judge-evidence W G _ _ Eval
+     <- sv-certificate-native-judge Eval Word FP Guess Present Run Model.
+
+%worlds () (sv-certificate-native-sound _ _).
+%total {} (sv-certificate-native-sound _ _).
+
+
+%% A satisfying assignment's exact encoded certificate accepts
+%% on the fixed native verifier before its executable deadline.
+sv-certificate-native-complete :
+    sv-certificate-model W G -> sv-native-clock-accept W G -> type.
+%mode sv-certificate-native-complete +Model -Accepted.
+
+-at : sv-certificate-native-complete Model
+       (sv-native-clock-accept/at Length GuessLen CertFits Word Pop Guess Present Value Bounded)
+     <- sv-certificate-verification-complete Model _ Verification
+     <- sv-verification-bound Verification _ Input _ GuessLen CertFits _ _ _
+     <- sv-controller-run Verification _ Word _ _ Pop _ Guess _ _ Present _ Control
+          _ NativeRun Moves NativeCount _ ReadLen _ RawValue RawFits
+     <- sv-done-accept Control NativeRun (nat/s Moves) NativeCount Halt Count
+     <- sv-native-budget-align ReadLen Input RawValue RawFits Length _ Value Time
+     <- mt-clock-complete Halt Count Time Bounded.
+
+%worlds () (sv-certificate-native-complete _ _).
+%total {} (sv-certificate-native-complete _ _).
+
+
+%% A successful certificate decodes to a model of the specified
+%% body once its header and formula reading are aligned.
+sv-certificate-align-formula :
+    tab-header-decoded M N Body Body'
+ -> tab-code (F:sat-cnf M) tab-bits/nil Body K
+ -> tab-code (F':sat-cnf N) tab-bits/nil Body' K'
+ -> sv-guess (A':sat-assignment N) G -> sat-true F' A'
+ -> {A:sat-assignment M} sv-guess A G -> sat-true F A -> type.
+%mode sv-certificate-align-formula +Header +Code +DecodedCode +Guess +DecodedModel -Assignment -Encoding -Model.
+
+-at : sv-certificate-align-formula tab-header-decoded/refl Code Read Encoding Model _ Encoding Truth
+     <- tab-cnf-read-unique Code Read Equal
+     <- tab-cnf-truth-align Equal Model Truth.
+
+%worlds () (sv-certificate-align-formula _ _ _ _ _ _ _ _).
+%total {} (sv-certificate-align-formula _ _ _ _ _ _ _ _).
+
+
+%% Unpack an exact certificate model using the supplied formula reading.
+sv-certificate-unpack-formula :
+    tab-header M Body W -> tab-code (F:sat-cnf M) tab-bits/nil Body K
+ -> sv-certificate-model W G -> {A:sat-assignment M} sv-guess A G -> sat-true F A -> type.
+%mode sv-certificate-unpack-formula +Header +Formula +CertificateModel -Assignment -Encoding -Model.
+
+-at : sv-certificate-unpack-formula Header Code
+       (sv-certificate-model/at ReadHead ReadCode Guess Truth) A Encoding Model
+     <- tab-header-unique Header ReadHead Equal
+     <- sv-certificate-align-formula Equal Code ReadCode Guess Truth A Encoding Model.
+
+%worlds () (sv-certificate-unpack-formula _ _ _ _ _ _).
+%total {} (sv-certificate-unpack-formula _ _ _ _ _ _).
+
+
+%% For a supplied serialization, every accepted native guess
+%% decodes to a model of that very formula with the same bits.
+sv-certificate-fixed-formula :
+    tab-header M Body W -> tab-code (F:sat-cnf M) tab-bits/nil Body K
+ -> sv-native-clock-accept W G -> {A:sat-assignment M} sv-guess A G -> sat-true F A -> type.
+%mode sv-certificate-fixed-formula +Header +Formula +Accepted -Assignment -Encoding -Model.
+
+-at : sv-certificate-fixed-formula Header Code Accepted A Encoding Model
+     <- sv-certificate-native-sound Accepted Witness
+     <- sv-certificate-unpack-formula Header Code Witness A Encoding Model.
+
+%worlds () (sv-certificate-fixed-formula _ _ _ _ _ _).
+%total {} (sv-certificate-fixed-formula _ _ _ _ _ _).
+
+
+%% Adding the same head bit preserves equality of assignments.
+sv-assignment-eq-prepend :
+    {Bit:sat-bit} sat-assignment-eq A B
+ -> sat-assignment-eq (sat-assignment/cons Bit A) (sat-assignment/cons Bit B) -> type.
+%mode sv-assignment-eq-prepend +Bit +Equality -Extended.
+
+-at : sv-assignment-eq-prepend Bit sat-assignment-eq/refl sat-assignment-eq/refl.
+
+%worlds () (sv-assignment-eq-prepend _ _ _).
+%total {} (sv-assignment-eq-prepend _ _ _).
+
+
+%% The same certificate word decodes to at most one assignment
+%% of the formula's arity.
+sv-certificate-assignment-unique :
+    sv-guess (A:sat-assignment M) G -> sv-guess (B:sat-assignment M) G
+ -> sat-assignment-eq A B -> type.
+%mode sv-certificate-assignment-unique +First +Second -Equal.
+
+-nil : sv-certificate-assignment-unique sv-guess/nil sv-guess/nil sat-assignment-eq/refl.
+
+-zero : sv-certificate-assignment-unique (sv-guess/zero A) (sv-guess/zero B) Equal
+      <- sv-certificate-assignment-unique A B Tail
+      <- sv-assignment-eq-prepend sat-bit/false Tail Equal.
+
+-one : sv-certificate-assignment-unique (sv-guess/one A) (sv-guess/one B) Equal
+     <- sv-certificate-assignment-unique A B Tail
+     <- sv-assignment-eq-prepend sat-bit/true Tail Equal.
+
+%worlds () (sv-certificate-assignment-unique _ _ _).
+%total D (sv-certificate-assignment-unique D _ _).
+
+
+sv-guess-eq : tab-bits -> tab-bits -> type.
+
+sv-guess-eq/refl : sv-guess-eq G G.
+
+
+%% Prepending zero to equal certificate words preserves equality.
+sv-guess-eq-zero : sv-guess-eq G H -> sv-guess-eq (tab-bits/zero G) (tab-bits/zero H) -> type.
+%mode sv-guess-eq-zero +Equal -Extended.
+
+-at : sv-guess-eq-zero sv-guess-eq/refl sv-guess-eq/refl.
+
+%worlds () (sv-guess-eq-zero _ _).
+%total {} (sv-guess-eq-zero _ _).
+
+
+%% Prepending one to equal certificate words preserves equality.
+sv-guess-eq-one : sv-guess-eq G H -> sv-guess-eq (tab-bits/one G) (tab-bits/one H) -> type.
+%mode sv-guess-eq-one +Equal -Extended.
+
+-at : sv-guess-eq-one sv-guess-eq/refl sv-guess-eq/refl.
+
+%worlds () (sv-guess-eq-one _ _).
+%total {} (sv-guess-eq-one _ _).
+
+
+%% Each assignment has at most one raw certificate word.
+sv-certificate-word-unique : sv-guess A G -> sv-guess A H -> sv-guess-eq G H -> type.
+%mode sv-certificate-word-unique +First +Second -Equal.
+
+-nil : sv-certificate-word-unique sv-guess/nil sv-guess/nil sv-guess-eq/refl.
+
+-zero : sv-certificate-word-unique (sv-guess/zero A) (sv-guess/zero B) Equal
+      <- sv-certificate-word-unique A B Tail
+      <- sv-guess-eq-zero Tail Equal.
+
+-one : sv-certificate-word-unique (sv-guess/one A) (sv-guess/one B) Equal
+     <- sv-certificate-word-unique A B Tail
+     <- sv-guess-eq-one Tail Equal.
+
+%worlds () (sv-certificate-word-unique _ _ _).
+%total D (sv-certificate-word-unique D _ _).
+
+
+%% Every satisfying assignment of the supplied formula has one
+%% encoded word accepted by the native clocked verifier.
+sv-certificate-from-assignment :
+    tab-header M Body W -> tab-code (F:sat-cnf M) tab-bits/nil Body K
+ -> {A:sat-assignment M} sat-true F A -> {G:tab-bits} sv-guess A G
+ -> sv-native-clock-accept W G -> type.
+%mode sv-certificate-from-assignment +Header +Formula +Assignment +Model -Word -Encoding -Accepted.
+
+-at : sv-certificate-from-assignment Header Code A Model G Encoding Accepted
+     <- sv-guess-build A G Encoding
+     <- sv-certificate-native-complete (sv-certificate-model/at Header Code Encoding Model) Accepted.
+
+%worlds () (sv-certificate-from-assignment _ _ _ _ _ _ _).
+%total {} (sv-certificate-from-assignment _ _ _ _ _ _ _).

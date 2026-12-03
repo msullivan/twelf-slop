@@ -22,5 +22,8 @@ Load `build/lists.elf` and `math/nat.elf` before `build/list-structural.elf`. Th
 [Contiguous window search](list-windows.md) uses these split and append
 laws to recover the prefix and suffix around the first matching slice.
 
+[Exact segment replacement](list-segment.md) reuses the standard split
+and lookup laws to certify the length and preserved entries of an edit.
+
 [Run-length encoding](list-run-length.md) groups consecutive equal
 elements and checks the canonical round trip with list decoding.
