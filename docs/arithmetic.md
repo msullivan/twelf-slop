@@ -30,9 +30,9 @@ multiplication derivation, which exists by totality of integer multiplication.
 Symmetry is checked for every equality derivation. Addition, multiplication,
 and negation on fractions are total. Reciprocal is defined for both nonzero
 signs, and taking the reciprocal twice returns the original fraction.
-Fractions are kept unreduced. The development still needs transitivity of
-cross-product equality and compatibility of equality with arithmetic before
-it can be used as a verified field instance.
+Fractions are kept unreduced. See [rational equality and arithmetic
+laws](rational-laws.md) for the checked equivalence and operation laws
+for this representation.
 
 ## Division and primality
 

@@ -92,7 +92,9 @@ numeric results for compiled partial recursive functions. Load
 `lambda-determinism.elf` after `lambda.elf`, and
 `pr-lambda-reflection.elf` after `pr-to-lambda.elf`.
 
-A full equivalence between models also needs a way to simulate numeric
-lambda programs in the other direction and effective simulations to and
-from Turing machines, with a common interpretation of numeric inputs and
+See the [partial-recursive-to-Turing-machine compiler](pr-to-tm.md)
+and the [Turing-machine-to-partial-recursive development](tm-to-pr.md)
+for the machine translations and the scope of their correctness results.
+A three-model equivalence also needs to simulate arbitrary numeric
+lambda programs, using a common interpretation of numeric inputs and
 outputs.
