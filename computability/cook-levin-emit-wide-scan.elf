@@ -1,0 +1,125 @@
+%% Candidate head scan with arbitrary additional geometry banks
+%% Twelf development contributors
+
+%abbrev ce-scan-arity = [N : nat] nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s N))))))).
+
+%abbrev ce-wide-store =
+  [o : tm-stack] [i : tm-stack] [s : tm-stack] [t : tm-stack] [w : tm-stack]
+  [g : tm-stack] [p : tm-stack] [n : tm-stack] [r : rl-store K]
+  rl-store/cons o (rl-store/cons i (rl-store/cons s (rl-store/cons t
+    (rl-store/cons w (rl-store/cons g (rl-store/cons p (rl-store/cons n r))))))).
+
+%abbrev ce-wide-atom = [p : rl-edit] [n : rl-edit] [k : rl-edits K]
+  rl-code/atom (rl-edits/cons rl-edit/keep (rl-edits/cons rl-edit/keep
+    (rl-edits/cons rl-edit/keep (rl-edits/cons rl-edit/keep
+    (rl-edits/cons rl-edit/keep (rl-edits/cons rl-edit/keep
+      (rl-edits/cons p (rl-edits/cons n k)))))))).
+
+%abbrev ce-wide-atom-run =
+  [p : rl-edit-run EP P P'] [n : rl-edit-run EN N N'] [d : rl-edits-run Rest Tail Tail]
+  rl-run/atom (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons
+      (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons d n) p)
+      rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/keep)
+  : rl-run (ce-wide-atom EP EN Rest) (ce-wide-store O I S T W G P N Tail)
+      (ce-wide-store O I S T W G P' N' Tail).
+
+%abbrev ce-wide-count = rl-head/next (rl-head/next (rl-head/next (rl-head/next
+  (rl-head/next (rl-head/next (rl-head/next rl-head/here)))))) : rl-head (ce-scan-arity K).
+
+%abbrev ce-wide-test = [d : rl-one N B]
+  rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/next
+    (rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/here d)))))))
+  : rl-head-one ce-wide-count (ce-wide-store O I S T W G P N Tail) B.
+
+ce-wide-dec : rl-edits K -> rl-code (ce-scan-arity K) =
+  [Keep] rl-code/seq (ce-wide-atom (rl-edit/pop tm-symbol/one) (rl-edit/pop tm-symbol/one) Keep)
+    (rl-code/seq (ce-wide-atom (rl-edit/pop tm-symbol/one) rl-edit/keep Keep)
+      (ce-wide-atom (rl-edit/pop tm-symbol/one) rl-edit/keep Keep)).
+
+ce-wide-scan : rl-edits K -> rl-code (ce-scan-arity K) -> rl-code (ce-scan-arity K) =
+  [Keep] [Packet] rl-code/while ce-wide-count (rl-code/seq (ce-wide-dec Keep) Packet).
+
+ce-wide-store-keep : rl-edits K -> type.
+ce-wide-store-keep/nil : ce-wide-store-keep rl-edits/nil.
+ce-wide-store-keep/cons : ce-wide-store-keep E -> ce-wide-store-keep (rl-edits/cons rl-edit/keep E).
+
+
+%% Build keep edits for an arbitrary trailing bank count.
+ce-wide-keep-build : {K : nat} {E : rl-edits K} ce-wide-store-keep E -> type.
+%mode ce-wide-keep-build +Arity -Edits -D.
+
+-zero : ce-wide-keep-build nat/z rl-edits/nil ce-wide-store-keep/nil.
+-next : ce-wide-keep-build (nat/s K) (rl-edits/cons rl-edit/keep E) (ce-wide-store-keep/cons D)
+         <- ce-wide-keep-build K E D.
+
+%worlds () (ce-wide-keep-build _ _ _).
+%total K (ce-wide-keep-build K _ _).
+
+
+%% The trailing edits preserve the supplied geometry registers.
+ce-wide-keep-run : ce-wide-store-keep (E : rl-edits K) -> {S : rl-store K} rl-edits-run E S S -> type.
+%mode ce-wide-keep-run +Keep +Store -D.
+
+-zero : ce-wide-keep-run ce-wide-store-keep/nil rl-store/nil rl-edits-run/nil.
+-next : ce-wide-keep-run (ce-wide-store-keep/cons E) (rl-store/cons H T)
+         (rl-edits-run/cons D rl-edit-run/keep)
+         <- ce-wide-keep-run E T D.
+
+%worlds () (ce-wide-keep-run _ _ _).
+%total D (ce-wide-keep-run D _ _).
+
+
+ce-wide-packets : rl-code (ce-scan-arity K) -> nat -> rl-store (ce-scan-arity K)
+                   -> rl-store (ce-scan-arity K) -> tab-bits -> sat-cnf M -> type.
+
+ce-wide-packets/nil : ce-wide-packets Packet nat/z S S Suffix sat-cnf/nil.
+
+ce-wide-packets/cons :
+   ce-block-code Last Suffix Bits Cost -> sv-native-word Bits Mid
+ -> rl-run Packet (ce-wide-store Raw I S T W G P N Banks) (ce-wide-store Mid I S T W G P N Banks)
+ -> ce-wide-packets Packet Count (ce-wide-store Mid I S T W G P N Banks) End Bits Prefix
+ -> sat-append Prefix Last Full
+ -> ce-wide-packets Packet (nat/s Count)
+      (ce-wide-store Raw I S T W G (ce-edge-marker P) (ce-edge-one N) Banks) End Suffix Full.
+
+
+%% A fixed packet may read the trailing geometry banks. The scan
+%% decrements only the cursor and countdown, preserving geometry and
+%% writing exactly the concatenation of the packet formulas.
+ce-wide-scan-run :
+   ce-wide-store-keep Keep -> {I : tm-stack} {S : tm-stack} {T : tm-stack}
+    {W : tm-stack} {G : tm-stack} {Banks : rl-store K}
+    rl-reg Count NB N -> {BaseBank : tm-stack} ce-scan-cursor Count BaseBank P -> rl-reg Base PB BaseBank
+ -> {Raw : tm-stack} sv-native-word Tail Raw -> {F : sat-cnf M} {Out : tm-stack} {PF : tm-stack}
+    ce-wide-packets Packet Count (ce-wide-store Raw I S T W G P N Banks)
+      (ce-wide-store Out I S T W G PF (ce-edge-zero NB) Banks) Tail F
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code F Tail Bits Cost
+ -> sv-native-word Bits Out -> rl-reg Base PB PF
+ -> rl-run (ce-wide-scan (Keep : rl-edits K) Packet) (ce-wide-store Raw I S T W G P N Banks)
+      (ce-wide-store Out I S T W G PF (ce-edge-zero NB) Banks) -> type.
+%mode ce-wide-scan-run +Keep +I +S +T +W +G +Banks +Count +BaseBank +Cursor +Base
+                       +Raw +Native +F +Out +PF +Schedule -Bits -Cost -Block -NativeOut -Marker -Run.
+
+-zero : ce-wide-scan-run Keep I S T W G Banks rl-reg/z _ ce-scan-cursor/zero Base
+         Raw (Native : sv-native-word Bits Raw) sat-cnf/nil Raw _ ce-wide-packets/nil
+         Bits nat/z ce-block-code/nil Native Base (rl-run/exit (ce-wide-test rl-one/blank)).
+
+-next : ce-wide-scan-run Keep I S T W G Banks (rl-reg/s (Count : rl-reg C NB CountBank))
+         B (ce-scan-cursor/next (Cursor : ce-scan-cursor C B Marker)) Base Raw Native F Out PF
+         (ce-wide-packets/cons (Last : ce-block-code LF Tail BB KL) (Mid : sv-native-word BB Middle)
+           Run (TailPlan : ce-wide-packets Packet C (ce-wide-store Middle I S T W G Marker CountBank Banks)
+             (ce-wide-store Out I S T W G PF (ce-edge-zero NB) Banks) BB Pre) Append)
+         Bits Cost Block Enc Final
+         (rl-run/again More
+           (rl-run/seq Run (rl-run/seq (rl-run/seq
+             (ce-wide-atom-run rl-edit-run/pop rl-edit-run/keep Inert)
+             (ce-wide-atom-run rl-edit-run/pop rl-edit-run/keep Inert))
+             (ce-wide-atom-run rl-edit-run/pop rl-edit-run/pop Inert))) (ce-wide-test rl-one/one))
+         <- ce-wide-keep-run Keep Banks Inert
+         <- ce-wide-scan-run Keep I S T W G Banks Count B Cursor Base Middle Mid Pre Out PF TailPlan
+              Bits KC Prefix Enc Final More
+         <- nat-add-witness KC KL Cost Sum
+         <- ce-block-append Append Prefix Last Sum Block.
+
+%worlds () (ce-wide-scan-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (ce-wide-scan-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ D _ _ _ _ _ _).
