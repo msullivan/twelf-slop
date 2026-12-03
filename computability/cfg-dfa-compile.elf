@@ -1,0 +1,141 @@
+%% Compile a CNF grammar intersected with a binary DFA
+%% Twelf development contributors
+
+ci-table-source :
+   ci-shape N M K -> cfg-grammar N N -> dfa-table M M -> dfa-index N
+   -> dfa-index M -> dfa-index M -> cfg-row (nat/s K) -> type.
+ci-table-source/by :
+   cfg-lookup G A R -> ci-row S T I J R Compiled -> ci-table-source S G T A I J Compiled.
+
+ci-table-entry :
+   ci-shape N M K -> cfg-grammar N N -> dfa-table M M -> dfa-index K -> cfg-row (nat/s K) -> type.
+ci-table-entry/by : ci-label S A I J Label -> ci-table-source S G T A I J Row -> ci-table-entry S G T Label Row.
+
+
+%% Decode a packed label and compile the source row at its recovered DFA boundaries.
+ci-table-entry-decode :
+   ci-label-decoding S Label -> {G : cfg-grammar N N} {T : dfa-table M M}
+   {R : cfg-row (nat/s K)} ci-table-entry (S : ci-shape N M K) G T Label R -> type.
+%mode ci-table-entry-decode +Decoding +Source +DFA -Row -Entry.
+
+- : ci-table-entry-decode (ci-label-decoding/by (D : ci-label S A I J Label)) G T R
+     (ci-table-entry/by D (ci-table-source/by Lookup Row))
+     <- cfg-lookup-build G A Source Lookup
+     <- ci-row-build S T I J Source R Row.
+
+%worlds () (ci-table-entry-decode _ _ _ _ _).
+%total {} (ci-table-entry-decode _ _ _ _ _).
+
+
+ci-table :
+   ci-shape N M K -> cfg-grammar N N -> dfa-table M M -> de-indices K -> cfg-grammar L (nat/s K) -> type.
+ci-table/nil : ci-table S G T de-indices/nil cfg-grammar/nil.
+ci-table/cons :
+   ci-table-entry S G T I R -> ci-table S G T L V
+   -> ci-table S G T (de-indices/cons I L) (cfg-grammar/cons R V).
+
+
+%% Fill the compiled grammar with the annotated rows of the supplied label enumeration.
+ci-table-build :
+   {S : ci-shape N M K} {G : cfg-grammar N N} {T : dfa-table M M} {L : de-indices K} mn-index-length L Len
+   -> {V : cfg-grammar Len (nat/s K)} ci-table S G T L V -> type.
+%mode ci-table-build +Shape +Source +DFA +Labels +Length -Table -Evidence.
+
+-nil : ci-table-build S G T de-indices/nil mn-index-length/nil cfg-grammar/nil ci-table/nil.
+-cons : ci-table-build S G T (de-indices/cons I L) (mn-index-length/cons Len)
+         (cfg-grammar/cons R V) (ci-table/cons Entry Rest)
+         <- ci-label-decode S I D
+         <- ci-table-entry-decode D G T R Entry
+         <- ci-table-build S G T L Len V Rest.
+
+%worlds () (ci-table-build _ _ _ _ _ _ _).
+%total L (ci-table-build _ _ _ L _ _ _).
+
+
+ci-root :
+   ci-shape N M K -> cfg-row N -> dfa-table M M -> dfa-index M -> de-indices M -> cfg-row (nat/s K) -> type.
+ci-root/nil : ci-root S R T I de-indices/nil cfg-row/nil.
+ci-root/keep :
+   dfa-lookup T J (dfa-row/define re-bool/yes X Y) -> ci-row S T I J R First -> ci-root S R T I L Rest
+   -> cfg-unit-row-append First Rest Out -> ci-root S R T I (de-indices/cons J L) Out.
+ci-root/skip :
+   dfa-lookup T J (dfa-row/define re-bool/no X Y) -> ci-root S R T I L Rest
+   -> ci-root S R T I (de-indices/cons J L) Rest.
+
+
+%% Collect root alternatives for every listed accepting endpoint.
+ci-root-build :
+   {S : ci-shape N M K} {R : cfg-row N} {T : dfa-table M M} {I : dfa-index M} {L : de-indices M}
+   {Out : cfg-row (nat/s K)} ci-root S R T I L Out -> type.
+%mode ci-root-build +Shape +Source +DFA +Start +Ends -Row -Root.
+
+%% If the current endpoint accepts, prepend its annotated alternatives to those for the remaining states.
+ci-root-add :
+   {S : ci-shape N M K} {R : cfg-row N} {I : dfa-index M}
+   dfa-lookup (T : dfa-table M M) J (dfa-row/define Bit X Y)
+   -> ci-root S R T I L Rest
+   -> {Out : cfg-row (nat/s K)} ci-root S R T I (de-indices/cons J L) Out -> type.
+%mode ci-root-add +Shape +Source +Start +Lookup +Rest -Row -Root.
+
+-keep : ci-root-add S R I (Look : dfa-lookup T J (dfa-row/define re-bool/yes X Y))
+         (Rest : ci-root S R T I L Tail) Out (ci-root/keep Look Row Rest Append)
+         <- ci-row-build S T I J R First Row
+         <- cfg-unit-row-append-build First Tail Out Append.
+-skip : ci-root-add S R I (Look : dfa-lookup T J (dfa-row/define re-bool/no X Y))
+         (Rest : ci-root S R T I L Tail) Tail (ci-root/skip Look Rest).
+
+%worlds () (ci-root-add _ _ _ _ _ _ _).
+%total {} (ci-root-add _ _ _ _ _ _ _).
+
+-nil : ci-root-build S R T I de-indices/nil cfg-row/nil ci-root/nil.
+-cons : ci-root-build S R T I (de-indices/cons J L) Out Root
+         <- dfa-lookup-proof T J (dfa-row/define Bit X Y) Look
+         <- ci-root-build S R T I L Tail Rest
+         <- ci-root-add S R I Look Rest Out Root.
+
+%worlds () (ci-root-build _ _ _ _ _ _ _).
+%total L (ci-root-build _ _ _ _ L _ _).
+
+
+%% Compute the conjunction of the source epsilon flag and the DFA's start acceptance bit.
+ci-flag-build : {E : re-bool} {B : re-bool} {C : re-bool} re-and E B C -> type.
+%mode ci-flag-build +Epsilon +Accept -Result -Evidence.
+
+-yes : ci-flag-build re-bool/yes B B re-and/yes.
+-no : ci-flag-build re-bool/no B re-bool/no re-and/no.
+
+%worlds () (ci-flag-build _ _ _ _).
+%total {} (ci-flag-build _ _ _ _).
+
+
+ci-intersection : cfg-machine -> dfa-machine -> cfg-machine -> type.
+ci-intersection/by :
+   ci-shape N M K -> de-enumerate K Labels -> ci-table S (G : cfg-grammar N N) (T : dfa-table M M)
+      Labels (Tail : cfg-grammar K (nat/s K))
+   -> cfg-lookup G A Source -> de-enumerate M Ends -> ci-root S Source T I Ends Root
+   -> dfa-lookup T I (dfa-row/define StartBit X Y) -> re-and Flag StartBit Both
+   -> ci-intersection (cfg-machine/define G A Flag) (dfa-machine/define T I)
+      (cfg-machine/define (cfg-grammar/cons Root Tail) dfa-index/first Both).
+
+
+%% Compile an intersection grammar with a fresh root and one annotated row per nonterminal and state pair.
+ci-intersection-build :
+   {G : cfg-machine} {D : dfa-machine} {P : cfg-machine} ci-intersection G D P -> type.
+%mode ci-intersection-build +Grammar +DFA -Intersection -Evidence.
+
+- : ci-intersection-build (cfg-machine/define (G : cfg-grammar N N) A Flag)
+     (dfa-machine/define (T : dfa-table M M) I)
+     (cfg-machine/define (cfg-grammar/cons Root Table) dfa-index/first Both)
+     (ci-intersection/by Shape LabelEnum Tables Source EndEnum RootRows StartFlag Conjunction)
+     <- ci-shape-build N M K Shape
+     <- de-enumerate-build K Labels LabelEnum
+     <- mn-index-length-enumerate LabelEnum Len
+     <- ci-table-build Shape G T Labels Len Table Tables
+     <- cfg-lookup-build G A R Source
+     <- de-enumerate-build M Ends EndEnum
+     <- ci-root-build Shape R T I Ends Root RootRows
+     <- dfa-lookup-proof T I (dfa-row/define StartBit X Y) StartFlag
+     <- ci-flag-build Flag StartBit Both Conjunction.
+
+%worlds () (ci-intersection-build _ _ _ _).
+%total {} (ci-intersection-build _ _ _ _).
