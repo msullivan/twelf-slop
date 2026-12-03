@@ -178,11 +178,21 @@ The checked examples generalize two successive bindings that
 capture the same monomorphic parameter and test independent
 instantiation of the second binding. They also reject
 self-application through nested aliases of a captured
-monomorphic parameter. The inference theorem is for recursive let and lambda trees
-with let-free leaves and staged declarative typing. Lambda
+monomorphic parameter. The inference theorem is for recursive let, lambda,
+and application trees with let-free leaves and staged
+declarative typing. Lambda
 inference adds a fresh monomorphic parameter and restricts the
 body's substitution back to the outer environment. Load
 `pl/ml-w-recursive-lambda-examples.elf` after the capture
 examples. Its query checks a closed lambda in which a let
-captures the enclosing parameter. Lets inside applications and
-conditionals remain outside this fragment.
+captures the enclosing parameter.
+
+Load `pl/ml-w-apply.elf` before `pl/ml-w-recursive.elf`.
+Application inference first infers the function and argument
+in order, then uses the checked local arrow match with a
+fresh result variable. The local factorization theorem
+connects this match to the principal pair of the entire
+application. `pl/ml-w-recursive-application-examples.elf`
+checks a let in each operand and a rejected nonfunction
+application. Conditionals are still available in let-free
+leaves.
