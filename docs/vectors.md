@@ -423,3 +423,13 @@ bounded ordinal. The checked functionality and injectivity lemmas
 prove both directions of uniqueness. The examples check the empty
 domain and the size-three count of four, including encoding and
 decoding the swap of positions zero and one.
+
+### Perfect matchings and fixed-point-free involutions
+
+`math/vector-perfect-matching.elf` restricts the matching syntax to pairs.
+`ip-matching-domain` extracts a proof that its domain size is twice the
+number of pairs. `ip-count-build` computes the exact matching count by
+`P(0) = 1` and `P(2k+2) = (2k+1) P(2k)`. Thus the count on `2k` labels
+is `(2k−1)!!`, with empty product one. `ip-rank` and `ip-unrank`
+construct both directions of the bijection with bounded ordinals, and
+the functionality and injectivity theorems establish uniqueness.
