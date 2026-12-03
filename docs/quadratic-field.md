@@ -118,3 +118,10 @@ and its conjugate. `fp2-norm-coordinates` proves the explicit formula
 over an odd prime, a canonical pair has norm zero exactly when it is
 the zero pair.
 [Trace, norm, and their coordinate formulas](../math/quadratic-field-trace-norm.elf)
+
+Conjugation preserves multiplication, and `fp2-norm-multiplicative`
+proves that the norm of a product is the product of the norms. The proof
+regroups the four quadratic factors using the existing ring laws.
+A query checks the trace and norm of `1+T` and `T` at modulus three
+and radicand two, and verifies the norm of their product.
+[Multiplicativity and example](../math/quadratic-field-trace-norm-product.elf)
