@@ -60,3 +60,14 @@ multitape compiler's final tape encoding contains the source tapes and
 erases the source control state, so acceptance in this interface uses
 the reflected state. The split-launch encoder is a checked construction
 of an LF witness. It supplies the encoded input to the ternary simulator.
+
+`bsp-initialize` starts a fixed native splitter with the combined
+Cook–Levin tape on lane zero and a blank lane one. It walks over the
+input, copies the certificate to lane one while erasing its original
+cells, restores the separator, and rewinds both tapes. Its outputs
+encode the original binary input and certificate on separate tapes,
+with a checked relation to the canonical tapes accounting for the
+explicit blanks left by the sweeps. For input length `n` and
+certificate length `k`, it uses exactly `2n+3k+7` moves followed by
+one stop.
+[binary-nondeterministic-input-splitter.elf](../computability/binary-nondeterministic-input-splitter.elf)
