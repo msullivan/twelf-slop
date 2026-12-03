@@ -1,0 +1,24 @@
+# Equality and laws of fractions
+
+Load [nat.elf](../math/nat.elf), [prime.elf](../math/prime.elf),
+[euclid.elf](../math/euclid.elf), [int.elf](../math/int.elf), and
+[rat.elf](../math/rat.elf) before
+[rat-laws-int.elf](../math/rat-laws-int.elf) and
+[rat-laws.elf](../math/rat-laws.elf). The proofs use Twelf totality over
+closed derivations.
+
+- `rat-eq-reflexive` produces a reflexive cross-product equality for any
+  fraction. Together with `rat-eq-sym` and `rat-eq-trans`, it makes
+  cross-product equality an equivalence relation. Transitivity
+  multiplies through by the middle denominator, rearranges the factors,
+  and cancels that positive denominator. Cancellation of positive
+  natural products uses uniqueness of Euclidean division.
+- `rat-mul-comm` reverses a product derivation while preserving its
+  literal output fraction. `rat-mul-respects-left` and
+  `rat-mul-respects-right` take cross-product equality of one operand
+  and two multiplication derivations and prove cross-product equality
+  of their results. The left proof compares products with four factors.
+- `rat-add-negation` constructs an addition proof whose result is equal
+  to zero for every negation witness. `rat-mul-inverse` constructs a
+  multiplication proof whose result is equal to one for every
+  reciprocal witness.
