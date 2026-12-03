@@ -184,6 +184,7 @@ with additional internal type checks enabled.
 - [A DFA compiler for unary context-free languages](docs/cfg-unary-regular.md)
 - [Deciding CFG language finiteness](docs/cfg-finiteness.md)
 - [Exact CNF parse enumeration and bounded ambiguity](docs/cfg-parse-ambiguity.md)
+- [Counting distinct labeled CNF parse trees](docs/cfg-parse-tree-count.md)
 - [A counterexample to context-freeness of the unary powers-of-two language](docs/cfg-noncontextfree-powers.md)
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
@@ -213,7 +214,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Finite maps | Generic lookup and writes, left-biased union, key restriction, extensional equality with counterexamples, domain and cardinality laws, and explicit comparison bounds | Compare map representations |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
 | Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, an exponential DFA state lower bound, the Myhill–Nerode correspondence, closure under erasing homomorphisms, fixed-word quotients, Boolean DFA products, emptiness, and regular left, right, and two-sided quotients | Verify additional closure and decision results |
-| Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, Burnside’s lemma for finite actions, Cauchy’s theorem, nontrivial centers of nontrivial finite p-groups, and exact binary necklace counts | Extend cyclic coloring counts to arbitrary finite alphabets |
+| Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, Burnside’s lemma for finite actions, Cauchy’s theorem, nontrivial centers of nontrivial finite p-groups, and exact necklace counts for arbitrary finite alphabets | Verify further constructive group-action theorems |
 | Linear logic | MALL proof search modulo exchange with an eager-tree bound on sequent visits and candidate enumeration, and cut elimination and certified ordered proof search for associative Lambek L* | Verify bounds for ordered proof search |
 | SAT | Proof-producing DPLL, shared resolution with numeric and bit-string checking and pack–check round trips, 2-SAT via strongly connected components, least-model Horn, greatest-model dual-Horn, and signed XOR-SAT via Gaussian elimination | Verify a native machine for checking packed resolution proofs |
 | Graph optimization | Maximum flow, minimum cuts, bipartite matching and Hall, König, Dilworth and Mirsky dualities, Sperner and LYM, Erdős–Szekeres with ties, topological sorting, and all-pairs longest paths in DAGs | Verify further finite graph algorithms |
