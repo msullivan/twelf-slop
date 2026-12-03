@@ -545,3 +545,19 @@ with the size of the zero-fixed-point rank interval. The executable
 three-point example checks all four terms, `6, −6, 3, −1`, and the
 subtotals nine and seven. The empty-domain example checks the single
 positive term one.
+
+#### Sum of the fixed-point classes
+
+`math/vector-rencontres-ranks.elf` concatenates the rank intervals
+for exactly zero through exactly `n` fixed points, in that order.
+Ranking uses the uniquely computed tally to select the interval, and
+unranking recovers both the interval and the local rank. The
+development proves functionality and injectivity of the combined rank.
+
+`math/vector-rencontres-cardinality.elf` compares the combined interval
+with the previously checked factorial interval. Both directions decode
+and rerank the same permutation. The finite comparison is tabulated and
+proved injective and surjective, yielding
+`Σ_{k=0}^n binom(n,k) D(n−k) = n!` as an equality of naturals.
+The executable examples check the empty domain and the sum of six on
+three labels.
