@@ -38,3 +38,4 @@ with additional internal type checks enabled.
 - [System Fω kinding, conversion, and term metatheory](docs/fomega.md)
 - [Turing machine determinism](docs/turing-determinism.md)
 - [Prime factorization](docs/factorization.md)
+- [Partial-recursive iteration and minimization](docs/lambda-pr-run.md)
