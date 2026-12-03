@@ -9,15 +9,17 @@ The coloring type in `math/necklace-word.elf` indexes each binary word by
 its length. Position lookup is total at every in-bounds index and determines
 a unique bit.
 
-`math/necklace-rotation.elf` defines rotation by offset `k` for words of
+The shared cyclic-word template defines rotation by offset `k` for words of
 positive length `n`. The bit at output position `i` comes from input
 position ((i+k) mod n). Twelf checks that every offset gives a rotation,
 that the result is unique, and that each output bit has the specified source.
 
-`math/necklace-rotation-laws.elf` proves identity at offset zero, composition
+The same template proves identity at offset zero, composition
 by modular addition, equality for congruent offsets, and inversion at the
 additive inverse of a canonical offset. The modular operations here work
-for arbitrary positive `n`.
+for arbitrary positive `n`. The binary and natural-label instances
+use the same proofs.
+[Shared cyclic-word geometry](../templates/cyclic-word-geometry.gelf)
 
 `math/necklace-color-count.elf` counts indexed binary words before
 identifying rotations. The count starts at one for the empty word and
@@ -31,12 +33,12 @@ Conversely, every uniform coloring is fixed by every rotation.
 offset coprime to the word length. Multiplying a fixing offset by its
 modular inverse shows that the unit rotation fixes the word.
 
-`math/necklace-gcd.elf` proves that a rotation fixes a coloring exactly
+`neck-fixed-gcd` and `neck-gcd-fixed` prove that a rotation fixes a coloring exactly
 when rotation by the gcd of the offset and the length fixes it. The
 forward proof follows Euclid's algorithm on fixing offsets. For the
 reverse direction, the offset is a multiple of the gcd.
 
-`math/necklace-periodic.elf` and `math/necklace-periodic-prefix.elf`
+`neck-periodic-fixed` and `neck-fixed-suffix-fill`
 identify the colorings fixed by a block-length rotation with the
 colorings obtained by repeating a block of that length. The block
 length must be a positive divisor of the full length. The first block
