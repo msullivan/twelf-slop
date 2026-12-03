@@ -348,8 +348,8 @@ a successful certificate into a satisfying assignment.
 `cl-verifier-from-sat` recovers a binary certificate of exactly the
 specified length, its actual native input configuration, and a
 halting derivation within the supplied bound. A verifier accepts by
-halting in this interface. Converting a machine with distinct
-accepting and rejecting halts is a separate interface theorem.
+halting in this interface. The designated-exit compiler below connects
+verifiers whose accepting and rejecting halts are distinct.
 
 Load [open Boolean templates](../logic/sat-tableau-open.elf) after
 `logic/sat-tableau-update.elf` and `logic/sat-circuit-clauses.elf`.
@@ -388,11 +388,7 @@ size signatures and `computability/poly-reduction-polynomials.elf`.
 3. [Structural formula and packed-word bounds](../computability/cook-levin-verifier-size.elf)
 4. [Exact verifier geometry and composed bound](../computability/cook-levin-verifier-geometry.elf)
 
-The current acceptance convention is native halting within the
-chosen time. A compiler for machines with separate accepting and
-rejecting exits would connect a more conventional verifier interface.
-The verified output-size theorem and structured compilation still
-leave the polynomial runtime of a concrete reduction machine open.
+The concrete runtime of producing the packed output remains open.
 
 ## Packed SAT verification
 
@@ -402,3 +398,17 @@ standalone format emitted by the reduction. For a word of length `n`,
 satisfiability by acceptance on a fixed two-tape machine within `4*n+2`
 ticks with at most `n` certificate bits. The formula and certificate
 start on separate raw tapes.
+
+## Designated accepting exits
+
+The [exit compiler and native SAT interface](cook-levin-native-sat-interface.md)
+allow acceptance at a designated native state. The exit compiler redirects
+all other stop actions to a fresh moving sink. It preserves the final
+tape and exact moving tick count of an accepting halt, and a halt of the
+compiled verifier recovers a halt at the designated source state.
+
+The concrete clause writer currently emits packed literals and shifted
+blocks for a supplied local CNF. The verified stack-table compiler bounds
+the native execution of those instructions on encoded tapes. The complete
+reduction machine still needs to construct and emit the blocks for the
+runtime tableau geometry and input.
