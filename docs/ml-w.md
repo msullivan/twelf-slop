@@ -153,3 +153,32 @@ general scheme. Load `pl/ml-w-widen-compose.elf` after this
 file, the widening files, and `pl/ml-w-capture-support.elf`.
 It lifts composition, stability under substitution, and the
 support inclusion theorem to whole environments.
+
+## Recursive open lets
+
+Load `pl/ml-w-recursive.elf`,
+`pl/ml-w-recursive-principal.elf` and
+`pl/ml-w-recursive-examples.elf` after the earlier widening,
+capture, and instance files. The recursive syntax permits
+lets in both right-hand sides and bodies. Its leaves are
+let-free expressions that can use captured monotypes and
+instantiate earlier open schemes.
+
+`mwr-infer` is total on those programs.
+`mwr-principal` factors any staged declarative typing under
+any substitution of the original environment through the
+inferred pair. `mwr-instance` produces a staged typing for
+every instance of that pair. `mwr-refutes` rules out every
+such typing after rejection. Widening a scheme environment
+preserves recursive staged typing. At nested lets, the proof
+uses support inclusion to generalize under the widened
+environment and transports the body typing under that scheme.
+
+The checked examples generalize two successive bindings that
+capture the same monomorphic parameter and test independent
+instantiation of the second binding. They also reject
+self-application through nested aliases of a captured
+monomorphic parameter. The inference theorem is for recursive
+let trees with let-free leaves and staged declarative typing.
+General Algorithm W for lets inside lambdas, applications,
+and conditionals remains outside this fragment.

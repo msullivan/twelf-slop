@@ -1,0 +1,222 @@
+%% Recursive let inference under symbolic environments with captures
+%% Twelf development contributors
+
+%{ This fragment permits lets recursively in right-hand sides and
+   bodies. Its leaves are let-free expressions, which may capture
+   monomorphic parameters and instantiate earlier open schemes. }%
+
+
+%%%%% Declarative syntax and staged typing
+
+mwr-exp : nat -> type.
+
+mwr-exp/body : mi-exp G -> mwr-exp G.
+mwr-exp/let  : mwr-exp G -> mwr-exp (nat/s G) -> mwr-exp G.
+
+
+mwr-of : mw-env (Shape : mw-shape G) N -> mwr-exp G
+            -> fu-map N K -> mw-env Shape K -> fu-term K -> type.
+
+mwr-of/body : mwr-of Env (mwr-exp/body E) P Actual T
+                 <- mw-of Actual E T
+                 <- mw-env-sub P Env Actual.
+
+mwr-of/let : mwr-of Env (mwr-exp/let Right Body) P Actual U
+                <- mw-env-sub P Env Actual
+                <- fu-compose S R P
+                <- mwr-of (mw-env/cons (mw-entry/open Scheme) Mid) Body S
+                     (mw-env/cons Head Actual) U
+                <- mg-generalize Support T Scheme
+                <- mw-support Mid Support
+                <- mwr-of Env Right R Mid T.
+
+
+%% A staged typing includes an application of its substitution
+%% to the original environment.
+mwr-of-env : mwr-of Env E P Actual T -> mw-env-sub P Env Actual -> type.
+%mode mwr-of-env +Typing -EnvironmentSubstitution.
+
+-body : mwr-of-env (mwr-of/body D _) D.
+
+-let : mwr-of-env (mwr-of/let _ _ _ _ _ D) D.
+
+%worlds () (mwr-of-env _ _).
+%total {} (mwr-of-env _ _).
+
+
+%% Widening a nonempty environment gives the same widening on its tail.
+mwr-wide-tail : mw-env-wide (mw-env/cons A Env) (mw-env/cons B Env')
+                   -> mw-env-wide Env Env' -> type.
+%mode mwr-wide-tail +Extended -Tail.
+
+-at : mwr-wide-tail (mw-env-wide/cons _ D) D.
+
+%worlds () (mwr-wide-tail _ _).
+%total {} (mwr-wide-tail _ _).
+
+
+%% Widening the input schemes preserves staged typing, with the same
+%% substitution and result type, and widens the resulting environment.
+mwr-of-wide : mw-env-wide Env (Env' : mw-env (Shape' : mw-shape G) N)
+                 -> mwr-of Env E P Actual (T : fu-term K)
+                 -> {actual' : mw-env Shape' K} mwr-of Env' E P actual' T
+                 -> mw-env-wide Actual actual' -> type.
+%mode mwr-of-wide +Widening +Typing -Environment -Typing' -ResultWidening.
+
+-body : mwr-of-wide (W : mw-env-wide Env Env') (mwr-of/body (S : mw-env-sub P Env Actual) D)
+          New (mwr-of/body S' D') Wide
+         <- mw-env-sub-build P Env' New S'
+         <- mw-env-wide-sub W S S' Wide
+         <- mw-of-wide Wide D D'.
+
+-let : mwr-of-wide W (mwr-of/let R Sup G B Compose _) Actual'
+         (mwr-of/let R' Sup' G' B' Compose EnvSub') Wide
+        <- mwr-of-wide W R Mid' (R' : mwr-of Env' Right First Mid' T) MidWide
+        <- mw-support-build Mid' Support' Sup'
+        <- mw-env-wide-support MidWide Sup Sup' Footprint
+        <- mg-generalize-build Support' T _ G'
+        <- mw-generalization-footprint Footprint G' G SchemeWide
+        <- mwr-of-wide (mw-env-wide/cons (mw-entry-wide/open SchemeWide) MidWide) B
+             (mw-env/cons Head Actual') B' BodyWide
+        <- mwr-wide-tail BodyWide Wide
+        <- mwr-of-env R' FirstSub
+        <- mwr-of-env B' Extended
+        <- mw-capture-split Extended Tail
+        <- mw-env-sub-through Compose FirstSub Tail EnvSub'.
+
+%worlds () (mwr-of-wide _ _ _ _ _).
+%total D (mwr-of-wide _ D _ _ _).
+
+
+%%%%% Inference outcomes
+
+mwr-inferred : mw-env (Shape : mw-shape G) N -> mwr-exp G
+                  -> fu-map N K -> mw-env Shape K -> fu-term K -> type.
+
+mwr-inferred/body : mwr-inferred Env (mwr-exp/body E) P Actual T
+                       <- mw-open-inferred Env E P Actual T.
+
+mwr-inferred/let : mwr-inferred Env (mwr-exp/let Right Body) P Actual U
+                      <- mw-env-sub P Env Actual
+                      <- fu-compose S R P
+                      <- mwr-inferred (mw-env/cons (mw-entry/open Scheme) Mid) Body S
+                           (mw-env/cons Head Actual) U
+                      <- mg-generalize Support T Scheme
+                      <- mw-support Mid Support
+                      <- mwr-inferred Env Right R Mid T.
+
+
+mwr-rejected : mw-env (Shape : mw-shape G) N -> mwr-exp G -> type.
+
+mwr-rejected/body  : mwr-rejected Env (mwr-exp/body E)
+                        <- mw-open-rejected Env E.
+
+mwr-rejected/right : mwr-rejected Env (mwr-exp/let Right Body)
+                        <- mwr-rejected Env Right.
+
+mwr-rejected/let   : mwr-rejected Env (mwr-exp/let Right Body)
+                        <- mwr-rejected (mw-env/cons (mw-entry/open Scheme) Mid) Body
+                        <- mg-generalize Support T Scheme
+                        <- mw-support Mid Support
+                        <- mwr-inferred Env Right R Mid T.
+
+
+mwr-result : mw-env (Shape : mw-shape G) N -> mwr-exp G -> type.
+
+mwr-result/yes : mwr-inferred Env E P Actual T -> mwr-result Env E.
+mwr-result/no  : mwr-rejected Env E -> mwr-result Env E.
+
+
+%% A successful inference records application of its substitution
+%% to the symbolic input environment.
+mwr-inferred-env : mwr-inferred Env E P Actual T -> mw-env-sub P Env Actual -> type.
+%mode mwr-inferred-env +Inference -EnvironmentSubstitution.
+
+-body : mwr-inferred-env (mwr-inferred/body D) EnvSub
+         <- mw-open-typing D EnvSub _.
+
+-let : mwr-inferred-env (mwr-inferred/let _ _ _ _ _ D) D.
+
+%worlds () (mwr-inferred-env _ _).
+%total {} (mwr-inferred-env _ _).
+
+
+%% A let-free inference result determines the outcome of a body node.
+mwr-body-result : mw-open-result Env E -> mwr-result Env (mwr-exp/body E) -> type.
+%mode mwr-body-result +Body -Result.
+
+-yes : mwr-body-result (mw-open-result/yes D) (mwr-result/yes (mwr-inferred/body D)).
+
+-no : mwr-body-result (mw-open-result/no D) (mwr-result/no (mwr-rejected/body D)).
+
+%worlds () (mwr-body-result _ _).
+%total {} (mwr-body-result _ _).
+
+
+%% Combining a binding inference and the outcome under its
+%% generalized scheme gives the let's composed outcome.
+mwr-join : mwr-inferred Env Right R Mid T -> mw-support Mid Support -> mg-generalize Support T Scheme
+              -> mwr-result (mw-env/cons (mw-entry/open Scheme) Mid) Body
+              -> mwr-result Env (mwr-exp/let Right Body) -> type.
+%mode mwr-join +RHS +Support +Generalization +Body -Let.
+
+-yes : mwr-join (Right : mwr-inferred Env E R Mid T) Sup G
+         (mwr-result/yes (Body : mwr-inferred (mw-env/cons (mw-entry/open Scheme) Mid) F S
+                           (mw-env/cons Head Actual) U))
+         (mwr-result/yes (mwr-inferred/let Right Sup G Body Compose EnvSub))
+        <- mwr-inferred-env Right First
+        <- mwr-inferred-env Body Second
+        <- mw-capture-split Second Tail
+        <- fu-compose-build S R _ Compose
+        <- mw-env-sub-through Compose First Tail EnvSub.
+
+-no : mwr-join Right Sup G (mwr-result/no Body) (mwr-result/no (mwr-rejected/let Right Sup G Body)).
+
+%worlds () (mwr-join _ _ _ _ _).
+%total {} (mwr-join _ _ _ _ _).
+
+
+%% Inference is total on recursive let programs in a symbolic environment.
+mwr-infer : {n : nat} {env : mw-env (Shape : mw-shape G) n}
+               {e : mwr-exp G} mwr-result env e -> type.
+%mode mwr-infer +Context +Environment +Expression -Outcome.
+
+%% Generalize the successfully inferred RHS relative to its refined
+%% environment and infer the body, or propagate a rejected RHS.
+mwr-after-right : {body : mwr-exp (nat/s G)} mwr-result (Env : mw-env (Shape : mw-shape G) N) Right
+                     -> mwr-result Env (mwr-exp/let Right body) -> type.
+%mode mwr-after-right +Body +RHS -Outcome.
+
+-body : mwr-infer N Env (mwr-exp/body E) R
+         <- mw-open-infer N Env E D
+         <- mwr-body-result D R.
+
+-let : mwr-infer N Env (mwr-exp/let Right Body) R
+        <- mwr-infer N Env Right D
+        <- mwr-after-right Body D R.
+
+-yes : mwr-after-right Body (mwr-result/yes (D : mwr-inferred Env Right P (Mid : mw-env Shape K) T)) R
+        <- mw-support-build Mid Support Sup
+        <- mg-generalize-build Support T Scheme G
+        <- mwr-infer K (mw-env/cons (mw-entry/open Scheme) Mid) Body B
+        <- mwr-join D Sup G B R.
+
+-no : mwr-after-right Body (mwr-result/no D) (mwr-result/no (mwr-rejected/right D)).
+
+%worlds () (mwr-infer _ _ _ _) (mwr-after-right _ _ _).
+%total (E B) (mwr-infer _ _ E _) (mwr-after-right B _ _).
+
+
+%% Every successful recursive let inference has a staged declarative typing.
+mwr-sound : mwr-inferred Env E P Actual T -> mwr-of Env E P Actual T -> type.
+%mode mwr-sound +Inference -Typing.
+
+-body : mwr-sound (mwr-inferred/body D) (mwr-of/body Env Typing)
+         <- mw-open-typing D Env Typing.
+
+-let : mwr-sound (mwr-inferred/let R Sup G B Comp Env) (mwr-of/let R' Sup G B' Comp Env)
+        <- mwr-sound R R'
+        <- mwr-sound B B'.
+
+%worlds () (mwr-sound _ _).
+%total D (mwr-sound D _).
