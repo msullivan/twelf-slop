@@ -15,3 +15,27 @@ permutation chain. A successful result gives the prefix derivation.
 A missed visit certifies the first chosen coordinate that falls
 outside the subset before its weight is exhausted.
 [Visit decisions](../math/lym-visits.elf)
+
+`lym-orders.elf` enumerates permutation chains by taking every
+first coordinate, in coordinate order, and recursively enumerating
+the remaining choices. `lym-enumerate` certifies that the resulting
+list has length N factorial. In `lym-flags.elf`, a subset of rank K
+certifies exactly K present first choices.
+[Factorial enumeration](../math/lym-orders.elf) ·
+[First-choice masks](../math/lym-flags.elf)
+
+`lym-tallies.elf` counts visits to a fixed subset over a list of
+orders. An absent first coordinate contributes zero for a nonempty
+subset. A present first coordinate contributes the smaller visit
+count after deletion. These counts add over adjacent blocks.
+`lym-canonical-tally` proves the resulting count is K! (N-K)!.
+An empty subset appears on every chain, and a nonempty subset has
+K blocks with the same smaller weight.
+[Visit tallies](../math/lym-tallies.elf) ·
+[Exact weights](../math/lym-weights.elf)
+
+`lym-cover.elf` combines visit tallies across members of an
+antichain. Each marked chain carries a visit witness, and the
+antichain certificate makes the sets of marked chains disjoint.
+The merged tally is therefore bounded by the number of chains.
+[Antichain coverage](../math/lym-cover.elf)
