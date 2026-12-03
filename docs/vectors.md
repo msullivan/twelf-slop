@@ -188,3 +188,10 @@ three singleton cycles of the identity.
 preserve inversion parity. The conjugation procedure computes the
 relabeled permutation, its inverse, both composition gathers, and
 matching parity witnesses for the original and conjugate.
+
+[Contiguous cycle blocks](../math/vector-permutation-block-parity.elf)
+have inversion parity equal to the parity of the length tally `e`.
+The input describes each successive block of the identity and its
+one-place cyclic shift. The proof constructs a path of exactly `e`
+adjacent swaps. The example rotates the two-point prefix of the
+three-point identity and obtains odd parity.
