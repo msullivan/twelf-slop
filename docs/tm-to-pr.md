@@ -24,8 +24,8 @@ this file.
 tape stack as zero for empty and a pair for a cell. A tape code nests
 pairs for the left stack, current symbol, and right stack. The
 configuration pairs a numbered state with a tape. Empty stacks pop to a
-blank and an empty stack. The tag 1 marks a halt with the current
-configuration, and the tag 0 marks the next configuration.
+blank and an empty stack. The tag 0 marks a halt with the current
+configuration, and the tag 1 marks the next configuration.
 
 [tm-to-pr-table.elf](../computability/tm-to-pr-table.elf) compiles each
 finite transition table, including moves in both directions and
