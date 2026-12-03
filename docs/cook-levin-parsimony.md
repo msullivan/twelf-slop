@@ -1,0 +1,26 @@
+# Cook–Levin tableau assignment uniqueness
+
+A tableau assignment is a concatenation of full Boolean machine
+rows. Each row stores a one-hot control vector and three bits per
+tape cell. The initial formula fixes the machine state, input, head,
+and blank padding. Each binary certificate slot permits exactly
+the two symbol encodings. Transition and acceptance clauses refer
+to these coordinates directly. No separate gate or witness variable
+family is allocated.
+
+For a represented initial row, a satisfying transition block
+reconstructs a valid successor frame. A checked determinacy proof
+shows that the scanned bits, selected native action, full tape
+update, and successor control bits are unique. Consequently,
+satisfying histories with the same represented initial row have
+equal assignments across all rows.
+[Transition and history uniqueness](../computability/cook-levin-tableau-deterministic.elf)
+
+Every satisfying compiled verifier formula decodes a binary
+certificate from its oldest row. The input-fill and code lemmas
+show that two models of the same compilation carrying the same
+certificate agree on every bit of their initial rows. The history
+theorem then identifies their entire assignments. Thus each
+certificate has at most one satisfying extension for that fixed
+verifier compilation.
+[Full assignment uniqueness per certificate](../computability/cook-levin-tableau-certificate-unique.elf)
