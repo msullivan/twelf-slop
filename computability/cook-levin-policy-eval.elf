@@ -1,0 +1,311 @@
+%% Evaluating static certificate and clock polynomials on unary stack counters
+%% Twelf development contributors
+
+cp-tag-expr : rl-code cp-six =
+    rl-code/atom (cp-edits cp-keep cp-mark cp-keep cp-keep cp-keep cp-keep).
+
+cp-untag-expr : rl-code cp-six =
+    rl-code/atom (cp-edits cp-keep cp-unmark cp-keep cp-keep cp-keep cp-keep).
+
+cp-tag-acc : rl-code cp-six =
+    rl-code/atom (cp-edits cp-mark cp-keep cp-keep cp-keep cp-keep cp-keep).
+
+cp-untag-acc : rl-code cp-six =
+    rl-code/atom (cp-edits cp-unmark cp-keep cp-keep cp-keep cp-keep cp-keep).
+
+cp-dec-factor : rl-code cp-six =
+    rl-code/atom (cp-edits cp-keep cp-keep cp-drop cp-keep cp-keep cp-keep).
+
+cp-inc-expr : rl-code cp-six =
+    rl-code/atom (cp-edits cp-keep cp-bump cp-keep cp-keep cp-keep cp-keep).
+
+cp-tag-expr-step :
+    rl-run cp-tag-expr (cp-banks A B C D E F) (cp-banks A (tm-stack/cons tm-symbol/blank B) C D E F)
+ = rl-run/atom (cp-edited rl-edit-run/keep rl-edit-run/push rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep).
+
+cp-untag-expr-step :
+    rl-run cp-untag-expr (cp-banks A (tm-stack/cons tm-symbol/blank B) C D E F) (cp-banks A B C D E F)
+ = rl-run/atom (cp-edited rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep).
+
+cp-tag-acc-step :
+    rl-run cp-tag-acc (cp-banks A B C D E F) (cp-banks (tm-stack/cons tm-symbol/blank A) B C D E F)
+ = rl-run/atom (cp-edited rl-edit-run/push rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep).
+
+cp-untag-acc-step :
+    rl-run cp-untag-acc (cp-banks (tm-stack/cons tm-symbol/blank A) B C D E F) (cp-banks A B C D E F)
+ = rl-run/atom (cp-edited rl-edit-run/pop rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep).
+
+cp-dec-factor-step :
+    rl-run cp-dec-factor (cp-banks A B (tm-stack/cons tm-symbol/one C) D E F) (cp-banks A B C D E F)
+ = rl-run/atom (cp-edited rl-edit-run/keep rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep).
+
+cp-inc-expr-step :
+    rl-run cp-inc-expr (cp-banks A B C D E F) (cp-banks A (tm-stack/cons tm-symbol/one B) C D E F)
+ = rl-run/atom (cp-edited rl-edit-run/keep rl-edit-run/push rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep).
+
+
+%% Replace the first final lane of a run by an equal stack.
+cp-run-align-input :
+    rl-stack-eq A A' -> rl-run P Start (cp-banks A B C D E F)
+ -> rl-run P Start (cp-banks A' B C D E F) -> type.
+%mode cp-run-align-input +Equality +Run -Aligned.
+
+-input-equal : cp-run-align-input rl-stack-eq/refl Run Run.
+
+%worlds () (cp-run-align-input _ _ _).
+%total {} (cp-run-align-input _ _ _).
+
+
+%% Replace the second final lane of a run by an equal stack.
+cp-run-align-expr :
+    rl-stack-eq B B' -> rl-run P Start (cp-banks A B C D E F)
+ -> rl-run P Start (cp-banks A B' C D E F) -> type.
+%mode cp-run-align-expr +Equality +Run -Aligned.
+
+-expr-equal : cp-run-align-expr rl-stack-eq/refl Run Run.
+
+%worlds () (cp-run-align-expr _ _ _).
+%total {} (cp-run-align-expr _ _ _).
+
+
+cp-nil : tm-stack = tm-stack/nil.
+cp-blank : tm-stack = tm-stack/cons tm-symbol/blank tm-stack/nil.
+cp-barrier : tm-stack -> tm-stack = [tail] tm-stack/cons tm-symbol/blank tail.
+
+cp-leaf-input : rl-code cp-six =
+    rl-code/seq cp-tag-expr (rl-code/seq cp-input-copy cp-input-restore).
+
+
+%% A polynomial input leaf copies the measured input length to the
+%% expression stack and restores the input lane and both scratch lanes.
+cp-leaf-input-run :
+    cp-unary N cp-blank Input -> {Expr:tm-stack} {E:tm-stack} {F:tm-stack}
+    {Out:tm-stack} cp-unary N (cp-barrier Expr) Out
+ -> rl-run cp-leaf-input (cp-banks Input Expr cp-nil cp-nil E F)
+      (cp-banks Input Out cp-nil cp-nil E F) -> type.
+%mode cp-leaf-input-run +Input +Expr +E +F -Value -Encoding -Run.
+
+-copy : cp-leaf-input-run D Expr E F Out Value (rl-run/seq (rl-run/seq Restore Copy) cp-tag-expr-step)
+         <- cp-input-copy-run D rl-one/blank (cp-barrier Expr) cp-nil cp-nil E F Out Value _ Saved Copy
+         <- cp-input-restore-run Saved rl-one/nil cp-blank Out cp-nil E F _ Restored Rewind
+         <- cp-unary-unique Restored D Eq
+         <- cp-run-align-input Eq Rewind Restore.
+
+%worlds () (cp-leaf-input-run _ _ _ _ _ _ _).
+%total {} (cp-leaf-input-run _ _ _ _ _ _ _).
+
+
+%% At compile time, expand a fixed unary constant into that many stack pushes.
+cp-const-push : nat -> rl-code cp-six -> type.
+%mode cp-const-push +Constant -Program.
+
+cp-const-push/zero : cp-const-push nat/z rl-code/nop.
+
+cp-const-push/succ : cp-const-push (nat/s N) (rl-code/seq cp-inc-expr P)
+                      <- cp-const-push N P.
+
+%worlds () (cp-const-push _ _).
+%total N (cp-const-push N _).
+
+
+%% The pushes for a fixed constant prepend its exact unary encoding
+%% to the selected lane without changing the other stacks.
+cp-const-push-run :
+    cp-const-push N P -> {A:tm-stack} {B:tm-stack} {E:tm-stack} {F:tm-stack}
+    {Out:tm-stack} cp-unary N B Out
+ -> rl-run P (cp-banks A B cp-nil cp-nil E F) (cp-banks A Out cp-nil cp-nil E F) -> type.
+%mode cp-const-push-run +Code +A +B +E +F -Output -Encoding -Run.
+
+-zero : cp-const-push-run cp-const-push/zero A B E F B cp-unary/nil rl-run/nop.
+
+-next : cp-const-push-run (cp-const-push/succ Compile) A B E F Out Encoding (rl-run/seq Run cp-inc-expr-step)
+         <- cp-const-push-run Compile A (tm-stack/cons tm-symbol/one B) E F Out Rest Run
+         <- cp-unary-right-step Rest Encoding.
+
+%worlds () (cp-const-push-run _ _ _ _ _ _ _ _).
+%total D (cp-const-push-run D _ _ _ _ _ _ _).
+
+
+cp-add : rl-code cp-six =
+    rl-code/seq cp-expr-stage (rl-code/seq cp-untag-expr cp-expr-return).
+
+
+%% Replace the top two unary expression blocks by their sum while
+%% restoring both scratch lanes to empty.
+cp-add-run :
+    cp-unary A (cp-barrier Tail) Below -> cp-unary B (cp-barrier Below) Above
+ -> nat-add A B V -> {Input:tm-stack} {E:tm-stack} {F:tm-stack}
+    {Out:tm-stack} cp-unary V (cp-barrier Tail) Out
+ -> rl-run cp-add (cp-banks Input Above cp-nil cp-nil E F) (cp-banks Input Out cp-nil cp-nil E F) -> type.
+%mode cp-add-run +Left +Right +Sum +Input +E +F -Output -Encoding -Run.
+
+-add : cp-add-run Left Right Sum Input E F Out OutCode (rl-run/seq (rl-run/seq Return cp-untag-expr-step) Stage)
+        <- cp-expr-stage-run Right rl-one/blank Input cp-nil cp-nil E F _ Saved Stage
+        <- cp-expr-return-run Saved rl-one/nil Input _ cp-nil E F Out Ext Return
+        <- nat-add-comm Sum Reverse
+        <- cp-unary-append Ext Left Reverse OutCode.
+
+%worlds () (cp-add-run _ _ _ _ _ _ _ _ _).
+%total {} (cp-add-run _ _ _ _ _ _ _ _ _).
+
+
+cp-product-loop-body : rl-code cp-six =
+    rl-code/seq cp-dec-factor (rl-code/seq cp-factor-scan cp-factor-restore).
+
+cp-product-loop : rl-code cp-six = rl-code/while cp-head-2 cp-product-loop-body.
+
+
+%% Use one operand as a countdown. Each iteration appends a copy
+%% of the other factor to the accumulator and restores that factor.
+cp-product-loop-run :
+    cp-unary A (cp-barrier Tail) Factor -> cp-unary B cp-nil Count -> nat-mul B A Product
+ -> {Acc:tm-stack} {E:tm-stack} {F:tm-stack}
+    {Out:tm-stack} cp-unary Product Acc Out
+ -> rl-run cp-product-loop (cp-banks Acc Factor Count cp-nil E F) (cp-banks Out Factor cp-nil cp-nil E F) -> type.
+%mode cp-product-loop-run +Factor +Count +Product +Accumulator +E +F -Output -Encoding -Run.
+
+-empty : cp-product-loop-run Factor cp-unary/nil nat-mul/z Acc E F Acc cp-unary/nil
+          (rl-run/exit (cp-test-2 rl-one/nil)).
+
+-step : cp-product-loop-run (Factor:cp-unary A (cp-barrier Tail) L) (cp-unary/one Count) (nat-mul/s Plus Times)
+         Acc E F Out Result
+         (rl-run/again More (rl-run/seq (rl-run/seq Restore Scan) cp-dec-factor-step) (cp-test-2 rl-one/one))
+        <- cp-factor-scan-run Factor rl-one/blank Acc _ cp-nil E F Mid Added _ Saved Scan
+        <- cp-factor-restore-run Saved rl-one/nil Mid (cp-barrier Tail) _ E F _ Restored Renew
+        <- cp-unary-unique Restored Factor Eq
+        <- cp-run-align-expr Eq Renew Restore
+        <- cp-product-loop-run Factor Count Times Mid E F Out Rest More
+        <- nat-add-comm Plus Reverse
+        <- cp-unary-append Rest Added Reverse Result.
+
+%worlds () (cp-product-loop-run _ _ _ _ _ _ _ _ _).
+%total D (cp-product-loop-run _ D _ _ _ _ _ _ _).
+
+
+cp-mul : rl-code cp-six =
+    rl-code/seq cp-expr-stage (rl-code/seq cp-untag-expr
+      (rl-code/seq cp-tag-acc (rl-code/seq cp-product-loop
+        (rl-code/seq cp-factor-drop (rl-code/seq cp-product-return cp-untag-acc))))).
+
+
+%% Multiply the top two unary expression blocks, restoring the input
+%% lane and both scratch lanes and leaving the product above the tail.
+cp-mul-run :
+    cp-unary A (cp-barrier Tail) Below -> cp-unary B (cp-barrier Below) Above
+ -> nat-mul A B V -> {Input:tm-stack} {E:tm-stack} {F:tm-stack}
+    {Out:tm-stack} cp-unary V (cp-barrier Tail) Out
+ -> rl-run cp-mul (cp-banks Input Above cp-nil cp-nil E F) (cp-banks Input Out cp-nil cp-nil E F) -> type.
+%mode cp-mul-run +Left +Right +Product +Input +E +F -Output -Encoding -Run.
+
+-mul : cp-mul-run (Left:cp-unary A (cp-barrier Tail) Below) Right Times Input E F Out Value
+        (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq
+          (rl-run/seq (rl-run/seq cp-untag-acc-step Return) Drop) Product) cp-tag-acc-step) cp-untag-expr-step) Stage)
+       <- cp-expr-stage-run Right rl-one/blank Input cp-nil cp-nil E F _ Count Stage
+       <- nat-mul-comm Times Reverse
+       <- cp-product-loop-run Left Count Reverse (cp-barrier Input) E F Acc Prefix Product
+       <- cp-factor-drop-run Left rl-one/blank Acc cp-nil cp-nil E F Drop
+       <- cp-product-return-run Prefix rl-one/blank (cp-barrier Tail) cp-nil cp-nil E F Out Value Return.
+
+%worlds () (cp-mul-run _ _ _ _ _ _ _ _ _).
+%total {} (cp-mul-run _ _ _ _ _ _ _ _ _).
+
+
+cp-policy-code : red-poly -> rl-code cp-six -> type.
+
+cp-policy-code/input : cp-policy-code red-poly/input cp-leaf-input.
+
+cp-policy-code/const :
+    cp-const-push N P -> cp-policy-code (red-poly/const N) (rl-code/seq cp-tag-expr P).
+
+cp-policy-code/add :
+    cp-policy-code P L -> cp-policy-code Q R
+ -> cp-policy-code (red-poly/add P Q) (rl-code/seq L (rl-code/seq R cp-add)).
+
+cp-policy-code/mul :
+    cp-policy-code P L -> cp-policy-code Q R
+ -> cp-policy-code (red-poly/mul P Q) (rl-code/seq L (rl-code/seq R cp-mul)).
+
+
+%% Generate the fixed number of unary push instructions for a constant,
+%% retaining the derivation of the constant's code.
+cp-const-push-build :
+    {N:nat} {Code:rl-code cp-six} cp-const-push N Code -> type.
+%mode cp-const-push-build +Constant -Program -Compile.
+
+-zero-build : cp-const-push-build nat/z rl-code/nop cp-const-push/zero.
+
+-next-build : cp-const-push-build (nat/s N) (rl-code/seq cp-inc-expr Code) (cp-const-push/succ D)
+               <- cp-const-push-build N Code D.
+
+%worlds () (cp-const-push-build _ _ _).
+%total N (cp-const-push-build N _ _).
+
+
+%% Generate one stack program for the fixed polynomial syntax. The
+%% generated program is independent of the runtime input length.
+cp-policy-build : {P:red-poly} {Code:rl-code cp-six} cp-policy-code P Code -> type.
+%mode cp-policy-build +Polynomial -Program -Compile.
+
+-input : cp-policy-build red-poly/input cp-leaf-input cp-policy-code/input.
+
+-const : cp-policy-build (red-poly/const N) (rl-code/seq cp-tag-expr P) (cp-policy-code/const D)
+          <- cp-const-push-build N P D.
+
+-add : cp-policy-build (red-poly/add P Q) (rl-code/seq L (rl-code/seq R cp-add)) (cp-policy-code/add DL DR)
+        <- cp-policy-build P L DL
+        <- cp-policy-build Q R DR.
+
+-mul : cp-policy-build (red-poly/mul P Q) (rl-code/seq L (rl-code/seq R cp-mul)) (cp-policy-code/mul DL DR)
+        <- cp-policy-build P L DL
+        <- cp-policy-build Q R DR.
+
+%worlds () (cp-policy-build _ _ _).
+%total P (cp-policy-build P _ _).
+
+
+%% The fixed policy code evaluates the same polynomial as the number
+%% theory definition and pushes the result above the expression stack.
+%% It restores the input and scratch lanes and preserves both extra counters.
+cp-policy-run :
+    cp-policy-code P Code -> red-poly-eval P N V -> cp-unary N cp-blank Input
+ -> {Expr:tm-stack} {E:tm-stack} {F:tm-stack} {Out:tm-stack} cp-unary V (cp-barrier Expr) Out
+ -> rl-run Code (cp-banks Input Expr cp-nil cp-nil E F) (cp-banks Input Out cp-nil cp-nil E F) -> type.
+%mode cp-policy-run +Compile +Polynomial +Input +Expr +E +F -Result -Encoding -Run.
+
+-input-run : cp-policy-run cp-policy-code/input red-poly-eval/input Input Expr E F Out Value Run
+              <- cp-leaf-input-run Input Expr E F Out Value Run.
+
+-const-run : cp-policy-run (cp-policy-code/const Const) red-poly-eval/const Input Expr E F Out Value
+              (rl-run/seq Run cp-tag-expr-step)
+             <- cp-const-push-run Const _ (cp-barrier Expr) E F Out Value Run.
+
+-add-run : cp-policy-run (cp-policy-code/add Left Right) (red-poly-eval/add Sum Q P) Input Expr E F Out Value
+            (rl-run/seq (rl-run/seq Combine RunRight) RunLeft)
+           <- cp-policy-run Left P Input Expr E F Middle First RunLeft
+           <- cp-policy-run Right Q Input Middle E F _ Second RunRight
+           <- cp-add-run First Second Sum _ E F Out Value Combine.
+
+-mul-run : cp-policy-run (cp-policy-code/mul Left Right) (red-poly-eval/mul Times Q P) Input Expr E F Out Value
+            (rl-run/seq (rl-run/seq Combine RunRight) RunLeft)
+           <- cp-policy-run Left P Input Expr E F Middle First RunLeft
+           <- cp-policy-run Right Q Input Middle E F _ Second RunRight
+           <- cp-mul-run First Second Times _ E F Out Value Combine.
+
+%worlds () (cp-policy-run _ _ _ _ _ _ _ _ _).
+%total D (cp-policy-run D _ _ _ _ _ _ _ _).
+
+
+%% Check the compiled program for n * (n + 1) on unary input 2.
+cp-policy-example : type.
+
+-policy-example : cp-policy-example
+                   <- cp-policy-build
+                        (red-poly/mul red-poly/input (red-poly/add red-poly/input (red-poly/const (nat/s nat/z)))) _ Compile
+                   <- red-poly-value
+                        (red-poly/mul red-poly/input (red-poly/add red-poly/input (red-poly/const (nat/s nat/z))))
+                        (nat/s (nat/s nat/z)) cp-six Eval
+                   <- cp-policy-run Compile Eval (cp-unary/one (cp-unary/one cp-unary/nil)) cp-nil cp-nil cp-nil
+                        _ (cp-unary/one (cp-unary/one (cp-unary/one
+                          (cp-unary/one (cp-unary/one (cp-unary/one cp-unary/nil)))))) _.
+
+%query 1 1 cp-policy-example.
