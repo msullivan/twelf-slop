@@ -187,3 +187,8 @@ each point of a candidate union. Containment is upward closed.
 Each finite graph contained in the union is contained in one
 stage, so the same emitted witness proves the family property at
 that stage. A witness from a stage transfers back to the union.
+
+[One bound for a finite graph](../computability/pr-finite-graph-clock.elf)
+bounds all listed inputs and their accepting Kleene witness
+numbers by one natural. The bound may be increased, and the
+bounded witnesses recover the original exact containment.
