@@ -46,3 +46,17 @@ transition polynomial, and three sequencing ticks.
 certifying the exact canonical packed reduction.
 [Stage prices](../computability/cook-levin-emit-concrete-price.elf) ·
 [Priced canonical reduction](../computability/cook-levin-emit-concrete-priced-finish.elf)
+
+`ce-verified-program-build` computes the fixed transition body and
+outer row loop from the table and control width as well as the other
+writer stages. `ce-verified-exact` executes that single compiled code
+from prepared runtime geometry and packet stacks. It constructs
+the exact ordered rows, native packed word, and canonical reduction
+at the selected width. `ce-verified-host-meter` extends the whole
+execution to the twenty-two-lane native ABI.
+
+`ce-verified-transition-price` converts a priced transition schedule
+to an exact transition execution and its fixed raw-length polynomial.
+The current priced interface takes that schedule as evidence.
+[Complete exact execution](../computability/cook-levin-emit-verified.elf) ·
+[Transition price and host extension](../computability/cook-levin-emit-verified-price.elf)
