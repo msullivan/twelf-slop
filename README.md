@@ -38,6 +38,8 @@ with additional internal type checks enabled.
 - [Vectors, finite sets, bags, and trees](docs/collections.md)
 - [Indexed vector operations and laws](docs/vectors.md)
 - [Generic list membership and permutation](docs/list-laws.md)
+- [Generic structural list operations and laws](docs/list-structural.md)
+- [Generic zip and unzip](docs/list-zip.md)
 - [Generic algebra and lattices](docs/algebra.md)
 - [Chinese remainder theorem](docs/crt.md)
 - [Residue fields for arbitrary primes](docs/prime-residue.md)
@@ -159,7 +161,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | --- | --- | --- |
 | Turing complexity | Fixed-positive-arity polynomial simulation from literal binary input through final readout | Extend the raw-input result to certificate verifiers |
 | Finite combinatorics | Pigeonhole collisions, right inverses, and injectivity–surjectivity equivalence at equal sizes | Count permutations by a checked rank bijection |
-| Generic lists | Append, element-wise map, length, indexing, split, reverse, membership, permutation, and stable sorting | Verify folds and filtering |
+| Generic lists | Append, element-wise map, length, indexing, split, reverse, membership, permutation, zip, unzip, and stable sorting | Verify folds and filtering |
 | Indexed vectors | Append, indexed lookup and update, split round trips, reverse involution, and lookup laws for concatenation and reverse | Verify indexed map and zip |
 | Finite sets and bags | Checked membership, multiplicity lookup, and insertion | Verify deletion, union and intersection with extensional membership or multiplicity laws |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
