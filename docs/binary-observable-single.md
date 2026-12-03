@@ -109,3 +109,11 @@ exactly `P(n)+1` padded bits and has a fixed designated exit and
 polynomial clock. Both directions recover the original bounded
 literal certificate and accepting binary-machine replay.
 [binary-nondeterministic-raw-controller-normalized.elf](../computability/binary-nondeterministic-raw-controller-normalized.elf)
+
+The composed Cook–Levin reduction is a fixed polynomial-time
+ternary single-tape program. Its native halt writes the ordinary
+packed SAT word on the same tape. That exact word is satisfiable
+if and only if the original bounded binary-literal machine has
+an accepting replay. The result also exposes the actual halting
+run, ordinary output witness, and evaluated reduction clock.
+[binary-nondeterministic-raw-controller-sat.elf](../computability/binary-nondeterministic-raw-controller-sat.elf)
