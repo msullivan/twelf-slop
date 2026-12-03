@@ -299,3 +299,14 @@ code, and any actual generator evaluation supplies its exact
 specialization certificate. The generated unary program
 inherits the forward and backward realization results at valid
 packed graph numbers.
+
+[Canonical finite graph enumeration](../computability/pr-finite-graph-canonical.elf)
+is a total primitive-recursive normalizer. Every numeral maps
+to a valid packed finite graph, and every valid graph code is
+returned at its own rank.
+[Filtering that enumeration](../computability/pr-finite-graph-filter.elf)
+requires recognition of the generated unary realizer and a
+successful containment check of the emitted graph against that
+realizer. Every actual output supplies all those witnesses.
+Every valid graph whose generated code is recognized and whose
+realizer contains it is emitted at its own code.
