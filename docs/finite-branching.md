@@ -83,3 +83,17 @@ menu action, then performs the relabeled physical move. The result
 relates the final tapes by exterior blank padding. A source stop at
 an absent accepting state halts directly at the accepting row.
 [finite-branch-tm-controller-forward.elf](../computability/finite-branch-tm-controller-forward.elf)
+
+Reverse whole-controller simulation excludes both guard exhaustion
+and the shared rejecting terminal from accepting runs. It recovers
+the original source halt from any native accepting halt at the mapped
+start. The recovered source moving count is at most the native moving
+count.
+[finite-branch-tm-controller-back.elf](../computability/finite-branch-tm-controller-back.elf)
+
+A fixed compiler pairs each source table and choice of start and
+accepting states with one native binary table and entry. The resulting
+machine accepts exactly the same unbounded literal-word language,
+using the same canonical initial tape. An exact claim about a source
+polynomial cutoff requires additional clock enforcement.
+[finite-branch-tm-controller-acceptance.elf](../computability/finite-branch-tm-controller-acceptance.elf)
