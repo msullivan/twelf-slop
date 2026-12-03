@@ -47,3 +47,17 @@ trace of the original runner.
 
 Load `pr-primitive-equality.elf` and
 `pr-normal-form-iteration.elf` after `pr-primitive-tick.elf`.
+
+## Kleene normal form
+
+[The witness predicate](../computability/pr-normal-form-test.elf)
+takes three natural inputs in this order: a witness code, a program
+code, and an encoded argument tuple. The witness stores a number of
+iteration rounds and a claimed scalar result. The test returns zero
+exactly when the iteration at that bound has a zero tag and its
+payload equals the claimed result. The forward theorem obtains an
+accepted witness from a terminating numeric trace. The back theorem
+recovers a terminating trace from an accepted witness and identifies
+its result with the witness payload.
+
+Load `pr-normal-form-test.elf` after `pr-normal-form-iteration.elf`.
