@@ -59,3 +59,9 @@ gives that local lookup whenever `j` is within the slice.
 [The natural-vector examples](../instances/vector-slices.elf.in)
 check both directions for a singleton slice and exercise the
 zero-width slice at the end.
+
+`vec-slice-decide` takes numeric offsets and widths directly. It
+returns a slice or certifies that the offset exceeds the vector
+length or that the requested width exceeds the remaining length.
+`vec-slice-reject-refutes` turns either rejection into a
+contradiction with any purported slice of that offset and width.
