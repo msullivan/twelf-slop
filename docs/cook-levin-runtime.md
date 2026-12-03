@@ -113,3 +113,15 @@ be lifted into the required tape slot and linked to the next phase.
 Load [the bootstrap](../computability/cook-levin-input-anchor.elf)
 after `cook-levin-policy-native-input.elf` and
 `poly-reduction-native.elf`.
+
+## Readout arity
+
+`cl-runtime-readout-lift` uses any order-preserving placement of the
+seven readout tapes among a larger tape vector. It identifies the
+output lane after insertion, preserves the extra tapes, and retains
+the explicit stop and exact `3n+3` moving-tick count. The emitter can
+keep additional counters on those extra tapes across readout.
+
+Load [the lifted readout](../computability/cook-levin-runtime-lift.elf)
+after `multitape-inert-placement.elf` and
+`cook-levin-native-runtime.elf`.
