@@ -79,3 +79,20 @@ Each premise strictly decreases the total number of binary
 connectives and unit occurrences across the sequent. The additive
 rules can share antecedents across two premises, so the decrease
 is checked separately for each premise.
+
+Load [the evaluator](../logic/lambek-additives-search-engine.elf),
+[the decision theorem](../logic/lambek-additives-search-decision.elf),
+and [the queries](../logic/lambek-additives-search-examples.elf) last.
+The evaluator uses one unit of fuel beyond the sequent weight so it
+can test premise-free rules at the leaves. It checks every finite
+candidate list and records a failed premise for every candidate when
+no proof is found.
+
+`la-decide-flat` decides sequents on ordered lists.
+`la-decide` accepts any closed tree antecedent and returns a cut-free
+proof or a refutation for that same antecedent. `la-refute-deriv`
+eliminates cuts from any purported counterexample and replays the
+failure trace against the resulting cut-free proof. The queries
+exercise both outcomes, including unit-left removal, a
+disjunction-left split with a retained prefix, and failure of a
+proof that would need to exchange two antecedent formulas.
