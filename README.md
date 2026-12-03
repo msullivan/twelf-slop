@@ -74,6 +74,7 @@ with additional internal type checks enabled.
 - [Constructive Cauchy theorem for finite groups](docs/group-cauchy.md)
 - [The conjugation class equation and the center of a finite p-group](docs/finite-p-group-center.md)
 - [Prime-period finite orbits and fixed-point counts](docs/cyclic-orbits.md)
+- [Prime-modular binomial counts for Sylow existence](docs/sylow-binomial.md)
 - [Finite action counting and Burnside’s formula](docs/burnside.md)
 - [Binary necklace counting for all positive lengths](docs/necklaces.md)
 - [Constructive max-flow and min-cut](docs/max-flow.md)
