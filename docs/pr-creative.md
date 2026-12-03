@@ -255,3 +255,14 @@ included in the original graph.
 constructs a source witness from any original evaluation and
 replays the freeze body at the same exact output when the
 corresponding bounded property scan returns zero.
+
+[Finite support under double negation](../computability/pr-rice-shapiro-compactness.elf)
+assumes recognition transports across the supplied verified graph
+equalities. If an accepted original program had no accepted
+finite subgraph of the constructed form, the freeze fixed point
+could never be recognized, since recognition computes its exact
+finite graph. In that case the fixed point has the original
+graph. Extensionality yields recognition at the fixed point and
+contradicts the refutation. The theorem refutes absence of finite
+support without extracting a positive witness from double
+negation.
