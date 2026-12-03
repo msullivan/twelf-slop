@@ -97,3 +97,11 @@ zero when no arity is valid and the least arity plus one
 otherwise. The result certificate is recovered from any
 actual run. [Endpoint bound](../computability/pr-code-arity-bound.elf),
 [Numeric least-arity search](../computability/pr-code-arity-numeric.elf)
+
+The primitive-recursive class reporter runs that search and
+checks the successor of the least arity. With no least arity
+it returns zero. At a least arity \(N\), it returns the pair
+\((1,N)\) for an exact arity or \((2,N)\) for a lower range.
+Every actual classifier run yields the inferred class and
+its exact numeric encoding.
+[Numeric class reporter](../computability/pr-code-arity-classify-numeric.elf)
