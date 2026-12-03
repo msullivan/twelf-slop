@@ -41,3 +41,29 @@ predecessor of the positive input, with no LF context assumptions.
 
 Load `computability/pr-universal-pair.elf` after
 `computability/tm-to-pr-injective.elf`.
+
+## Arity-indexed syntax and evaluation
+
+[Encoding injectivity](../computability/pr-universal-injective.elf) proves
+that two programs of a fixed input arity with the same numeral are the
+same syntax. It also proves that equal tuple codes with the same input
+arity determine equal tuples, including their widths. That width
+recovers the input arity of the outer function in a composition.
+
+[The Twelf decoder](../computability/pr-universal-decode.elf) takes an
+arity and a numeral. A successful call produces a well-scoped program
+and a certificate that this program has the supplied code. The decoder
+reads the tuple before the outer function when it sees a composition tag.
+The decoder has mode checks and a concrete query. Its specification
+does not include a total rejection procedure for malformed codes.
+
+[Evaluation indexed by code](../computability/pr-universal-eval.elf)
+holds when an encoding and an evaluation derivation exist. The checked
+forward and back metatheorems connect this relation to evaluation of
+any program encoded by that numeral at the arity of the given argument
+tuple. They also give determinism. A separate executable Twelf query
+decodes and runs the code for unary successor. These results live in LF
+and do not yet supply a single object-language partial-recursive evaluator.
+
+After `pr-universal-pair.elf`, load `pr-universal-injective.elf`,
+`pr-universal-decode.elf`, and `pr-universal-eval.elf` in that order.
