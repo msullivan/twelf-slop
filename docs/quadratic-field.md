@@ -145,3 +145,10 @@ least two.
 [Quadratic powers](../math/quadratic-field-power.elf) ·
 [Binomial evaluation](../math/quadratic-field-binomial-eval.elf) ·
 [Soundness](../math/quadratic-field-binomial-sound.elf)
+
+`qf-frobenius-add` proves that the prime power preserves addition
+of canonical quadratic pairs. The proof interprets the checked
+binomial equation in the quadratic ring, uses prime divisibility
+to remove the interior coefficients, and evaluates the two unit
+endpoint coefficients as the pure powers.
+[Additivity of the prime power](../math/quadratic-field-frobenius-add.elf)
