@@ -50,6 +50,12 @@ necklaces. The checked three-position instance connects these generic
 row weights to the finite-action Burnside theorem and obtains the
 orbit count.
 
+`math/necklace-orbits.elf` proves that canonical rotation reachability
+is reflexive, symmetric, and transitive at every positive length.
+Its total decision procedure either finds a reaching offset or
+checks that each canonical offset fails. The negative certificate
+contradicts any reachability witness.
+
 ## Three-position cycle index
 
 `instances/necklace-polya.elf.in` instantiates the finite-action
