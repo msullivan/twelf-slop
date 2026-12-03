@@ -58,7 +58,6 @@ with additional internal type checks enabled.
 - [Verified SAT certificates](docs/sat.md)
 - [Bounded Boolean computation tableaux](docs/cook-levin.md)
 - [Proof-producing DPLL](docs/sat-dpll.md)
-- [DPLL refutations in factored resolution](docs/dpll-resolution.md)
 - [Graph 3-coloring via SAT](docs/coloring.md)
 
 ### Programming languages
@@ -94,6 +93,7 @@ with additional internal type checks enabled.
 - [DFA equivalence and shortest counterexamples](docs/automata-equivalence.md)
 - [Certified DFA minimization](docs/automata-min.md)
 - [Certified context-free parsing](docs/cfg.md)
+- [DPLL refutations in factored resolution](docs/dpll-resolution.md)
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
 - [Numeric universal evaluation and fixed-point proofs](docs/pr-universal.md)
@@ -110,11 +110,10 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Automata | DFA equivalence with shortest distinguishing words and a verified minimal-state compiler | Verify canonical naming and a practical partition-refinement implementation |
 | Linear logic | MALL proof search modulo exchange with proof or refutation | A bound on the complete search, including its branch enumeration |
 | SAT | Proof-producing DPLL and complete factored resolution | Verify a compact resolution certificate checker with shared derivation nodes |
-- [DPLL refutations in factored resolution](docs/dpll-resolution.md)
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, and constructive Hall’s theorem | Verify a capacity-independent bound for shortest-path augmentation |
 | Finite counting | Fixed-weight ranking, the binomial expansion, and Vandermonde’s identity | Verify multinomial counting by ranking words with prescribed letter counts |
-| Prime fields | Canonical residue fields for arbitrary primes, including signed integer normalization | Verify Fermat’s little theorem and the algebra of finite field extensions |
-| Computability theory | Effective finite-prefix specialization on Gödel codes and a Rice diagonal | A checked numeric universal evaluator and fixed-point theorem |
+| Prime fields | Canonical residue fields for arbitrary primes, signed normalization, Frobenius, and Fermat’s little theorem | Verify signed reduction as a ring homomorphism and develop finite field extensions |
+| Computability theory | Effective specialization, an object-level numeric universal evaluator, and Kleene’s recursion theorem | Derive numeric-code halting undecidability and Rice’s theorem from the interpreter |
 | Complexity classes | Polynomial bound composition and a costed native parity reduction | Native composition overhead and a costed reduction to SAT |
 | Context-free languages | Certified parsing for finite indexed grammars in Chomsky normal form | Tabulate certified CYK chart cells and prove a bound on attempted rules and splits |
 | Language metatheory | STLC, System F, System Fω, and explicit-store reference safety | Verify a typed call-by-value CPS translation |
