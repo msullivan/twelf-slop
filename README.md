@@ -74,6 +74,7 @@ with additional internal type checks enabled.
 - [Cook–Levin outputs and native SAT acceptance](docs/cook-levin-native-sat-interface.md)
 - [Concrete runtime components for the SAT compiler](docs/cook-levin-runtime.md)
 - [Runtime transition clause emitter](docs/cook-levin-runtime-emitter.md)
+- [Transition controller execution counts](docs/cook-levin-controller-cost.md)
 - [Runtime initial-row clause emitter](docs/cook-levin-open-row-emitter.md)
 - [Runtime input setup and polynomial policies](docs/cook-levin-policy-runtime.md)
 - [Proof-producing DPLL](docs/sat-dpll.md)
