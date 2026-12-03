@@ -66,3 +66,16 @@ with the same result. The proof applies the given distributive law
 twice and uses absorption to remove redundant operands. The Boolean
 instance checks the given law by eight cases, then specializes the
 generic proof to obtain its dual.
+
+## Product lattice
+
+[Pairs](../templates/pair.gelf) represent a product carrier with
+componentwise equality. The [product operation](../templates/lattice-product.gelf)
+combines two semilattice operation graphs on that carrier. It inherits
+functionality, idempotence, commutativity, and associativity from the
+components. Each proof acts separately on the two component derivations.
+
+The Boolean product instance forms a four-element lattice with
+componentwise AND and OR. The lattice templates prove the greatest
+lower bound and dual least upper bound properties. Componentwise
+absorption identifies the two induced orders as converses.
