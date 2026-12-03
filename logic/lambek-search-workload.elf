@@ -1,0 +1,161 @@
+%% A closed workload bound for ordered Lambek L* decision
+%% Twelf development contributors
+
+
+%% The left-rule allowance is monotone in the antecedent width.
+lb-left-budget-monotone :
+    nat-le M N -> lb-left-budget M A -> lb-left-budget N B -> nat-le A B -> type.
+%mode lb-left-budget-monotone +WidthBound +LowerBudget +UpperBudget -Bound.
+
+-zero : lb-left-budget-monotone nat-le/z lb-left-budget/zero _ nat-le/z.
+
+-succ : lb-left-budget-monotone (nat-le/s Le)
+          (lb-left-budget/succ L Local Total) (lb-left-budget/succ H Upper UpperTotal) Out
+          <- lb-left-budget-monotone Le L H Rest
+          <- ll-work-add-bound (nat-le/s Le) (nat-le/s (nat-le/s Le)) Local Upper Head
+          <- ll-work-add-bound Head Rest Total UpperTotal Out.
+
+%worlds () (lb-left-budget-monotone _ _ _ _).
+%total D (lb-left-budget-monotone D _ _ _).
+
+
+%% Given a width ceiling, the full enumeration fits the branch allowance
+%% calculated at that ceiling.
+lb-work-local-bound :
+    lb-options-enum (lb-sequent/at G A) O -> lb-context-length G M -> nat-le M N
+    -> lb-left-budget N L -> nat-add (nat/s N) L B
+    -> {K : nat} lb-options-length O K -> nat-le K B -> type.
+%mode lb-work-local-bound +Enumeration +Width +WidthBound +LeftCap +Total
+                           -Count -Length -Bound.
+
+-at : lb-work-local-bound Enum (Len : lb-context-length G M) Width Upper Sum K Exact Out
+        <- lb-left-budget-build M L Lower
+        <- nat-add-witness (nat/s M) L _ LowerSum
+        <- lb-cap-options Enum Len Lower LowerSum K Exact Local
+        <- lb-left-budget-monotone Width Lower Upper LeftBound
+        <- ll-work-add-bound (nat-le/s Width) LeftBound LowerSum Sum BudgetBound
+        <- ll-bound-trans Local BudgetBound Out.
+
+%worlds () (lb-work-local-bound _ _ _ _ _ _ _ _).
+%total {} (lb-work-local-bound _ _ _ _ _ _ _ _).
+
+
+%% Given the remaining fuel plus the current antecedent width bounded
+%% by M, the branch allowance at M caps all reached sequents.
+lb-work-fanout :
+    {Run : lb-search N P Phase (lb-sequent/at G A) Result}
+    lb-context-length G Width -> nat-add N Width Remaining -> nat-le Remaining M
+    -> lb-left-budget M L -> nat-add (nat/s M) L B -> lb-search-fanout Run B -> type.
+%mode lb-work-fanout +Run +Width +Remaining +WidthBound +LeftCap +Total -Fanout.
+
+%% A branch execution shares the parent width and all of its options
+%% can use the width allowance of one more position for each premise.
+lb-work-fanout-branches :
+    {Run : lb-search-branches N P Phase (Options : lb-options (lb-sequent/at G A)) Result}
+    lb-context-length G Width -> nat-add N (nat/s Width) Remaining -> nat-le Remaining M
+    -> lb-left-budget M L -> nat-add (nat/s M) L B -> lb-branches-fanout Run B -> type.
+%mode lb-work-fanout-branches +Run +Width +Remaining +WidthBound +LeftCap +Total -Fanout.
+
+%% For a list of premises bounded by P positions, a bound on fuel plus P
+%% supplies the same uniform fanout cap for every premise execution.
+lb-work-fanout-goals :
+    {Run : lb-search-goals N PhaseN Phase S Result}
+    lb-goals-width S P -> nat-add N P Remaining -> nat-le Remaining M
+    -> lb-left-budget M L -> nat-add (nat/s M) L B -> lb-goals-fanout Run B -> type.
+%mode lb-work-fanout-goals +Run +Widths +Remaining +WidthBound +LeftCap +Total -Fanout.
+
+-zero : lb-work-fanout lb-search/zero _ _ _ _ _ lb-search-fanout/zero.
+
+-step : lb-work-fanout (lb-search/step Finish Branches (-all _ _ _ _ : lb-options-build (lb-sequent/at G A) O (lb-options-enum/at Right Left Map Append))) Width (nat-add/s R)
+          Upper LeftCap Total (lb-search-fanout/step Len CountBound Sub)
+          <- nat-add-comm (nat-add/s R) Comm
+          <- ll-bound-sum Comm ParentBound
+          <- ll-bound-trans ParentBound Upper WidthBound
+          <- lb-work-local-bound (lb-options-enum/at Right Left Map Append) Width WidthBound LeftCap Total _ Len CountBound
+          <- nat-add-right-succ R NextR
+          <- lb-work-fanout-branches Branches Width NextR Upper LeftCap Total Sub.
+
+-branches-nil : lb-work-fanout-branches lb-search-branches/nil _ _ _ _ _ lb-branches-fanout/nil.
+
+-branches-cons :
+    lb-work-fanout-branches
+      (lb-search-branches/cons (Combine : lb-search-branch-combine Option _ _ _) Tail Head)
+      Width R Upper LeftCap Total (lb-branches-fanout/cons H T)
+    <- lb-width-option Option Width Premises
+    <- lb-work-fanout-goals Head Premises R Upper LeftCap Total H
+    <- lb-work-fanout-branches Tail Width R Upper LeftCap Total T.
+
+-goals-nil : lb-work-fanout-goals lb-search-goals/nil lb-goals-width/nil _ _ _ _ lb-goals-fanout/nil.
+
+-goals-cons :
+    lb-work-fanout-goals (lb-search-goals/cons Combine Tail Head)
+      (lb-goals-width/cons (Width : lb-context-length G X) Small Rest) (R : nat-add N P Remaining)
+      Upper LeftCap Total (lb-goals-fanout/cons H T)
+    <- nat-add-witness N X _ Child
+    <- ll-bound-refl N Fuel
+    <- ll-work-add-bound Fuel Small Child R Shrink
+    <- ll-bound-trans Shrink Upper ChildUpper
+    <- lb-work-fanout Head Width Child ChildUpper LeftCap Total H
+    <- lb-work-fanout-goals Tail Rest R Upper LeftCap Total T.
+
+%worlds () (lb-work-fanout _ _ _ _ _ _ _) (lb-work-fanout-branches _ _ _ _ _ _ _)
+  (lb-work-fanout-goals _ _ _ _ _ _ _).
+%total (R S T) (lb-work-fanout R _ _ _ _ _ _) (lb-work-fanout-branches S _ _ _ _ _ _)
+  (lb-work-fanout-goals T _ _ _ _ _ _).
+
+
+lb-work-envelope : lb-sequent -> nat -> nat -> nat -> type.
+
+lb-work-envelope/at :
+    lb-context-length G X -> nat-add (nat/s W) X M
+    -> lb-left-budget M L -> nat-add (nat/s M) L B
+    -> ll-work-budget B (nat/s W) U
+    -> lb-work-envelope (lb-sequent/at G A) W B U.
+
+
+%% For a closed decision execution with W connectives and X antecedent
+%% formulas, both exact counts fit the recurrence at fuel W+1 and
+%% the branch allowance for width M = X+W+1.
+lb-work-closed-bound :
+    lb-weight (lb-sequent/at G A) W
+    -> {Run : lb-search (nat/s W) nat/z lb-sequent-phase/at (lb-sequent/at G A) Result}
+    {V : nat} {C : nat} lb-search-count Run V C
+    -> {B : nat} {U : nat} lb-work-envelope (lb-sequent/at G A) W B U
+    -> nat-le V U -> nat-le C U -> type.
+%mode lb-work-closed-bound +Weight +Run -Visits -Candidates -Count
+                           -BranchCap -Limit -Envelope -VisitBound -CandidateBound.
+
+-at : lb-work-closed-bound (Weight : lb-weight (lb-sequent/at G A) W) Run V C Count
+        B U (lb-work-envelope/at Len Sum LeftCap Total Budget) VBound CBound
+        <- lb-context-length-build G X Len
+        <- nat-add-witness (nat/s W) X M Sum
+        <- ll-bound-refl M WidthBound
+        <- lb-left-budget-build M L LeftCap
+        <- nat-add-witness (nat/s M) L B Total
+        <- lb-work-fanout Run Len Sum WidthBound LeftCap Total Fanout
+        <- lb-work-decision-bound Weight Run Fanout V C Count U Budget VBound CBound.
+
+%worlds () (lb-work-closed-bound _ _ _ _ _ _ _ _ _ _).
+%total {} (lb-work-closed-bound _ _ _ _ _ _ _ _ _ _).
+
+
+%% An empty atomic sequent has zero connective weight and a cap of five
+%% candidates per visit at the conservative width ceiling of one.
+%abbrev lb-work-five = nat/s (nat/s (nat/s lb-work-two)).
+%abbrev lb-work-eight = nat/s (nat/s (nat/s lb-work-five)).
+%abbrev lb-work-sixteen =
+    nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s lb-work-eight))))))).
+
+%query 1 1 lb-work-closed-bound (lb-weight/at lb-list-weight/nil lb-form-weight/atom nat-add/z)
+    lb-count-example-empty (nat/s nat/z) nat/z Count lb-work-five lb-work-sixteen Envelope VBound CBound.
+
+%abbrev lb-work-example-atom = lb-form/atom nat/z.
+%abbrev lb-work-example-context = lb-pair lb-work-example-atom lb-work-example-atom.
+%abbrev lb-work-example-product = lb-form/product lb-work-example-atom lb-work-example-atom.
+
+%solve lb-work-example-product-run :
+    lb-search lb-work-two nat/z lb-sequent-phase/at
+      (lb-sequent/at lb-work-example-context lb-work-example-product) Result.
+
+%query 1 1 lb-count-search lb-work-example-product-run
+    (nat/s (nat/s lb-work-five)) lb-work-five Count.

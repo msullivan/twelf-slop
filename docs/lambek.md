@@ -133,3 +133,19 @@ allowance is B(N) = N+1 + L(N).
 candidate bounds. It proves that every premise has at most one more
 antecedent position than its conclusion. The proof uses lengths of
 contiguous splits and the common outside context of a replacement.
+
+[The closed search bound](../logic/lambek-search-workload.elf) loads last.
+`lb-work-closed-bound` requires the actual search execution at decision
+fuel and the initial connective count W. If the antecedent has X
+formulas, every reached antecedent fits the uniform width ceiling
+M = X+W+1. The theorem computes B = B(M) and returns exact visits V and
+candidate inspections C with V ≤ U(W+1,B) and C ≤ U(W+1,B).
+The quadratic recurrence for B(M) evaluates to M²+3M+1. This polynomial
+form follows from the recurrence; the LF interface carries the
+recurrence witnesses.
+
+The examples check one visit and zero inspections for the empty
+antecedent with an atomic conclusion, and seven visits and five
+inspections for the product of two atoms from their two-formula
+antecedent. The latter checks that the count includes the premises of
+all three product-right splits, including the two unsuccessful ones.
