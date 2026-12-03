@@ -469,3 +469,7 @@ to the relocated original verifier. A padding simulation
 preserves that verifier's exact moving count in both directions.
 The new time policy is `B(n) + 2(n + P(n)) + 8`.
 [Operational normalization](../computability/cook-levin-certificate-normalization-correct.elf)
+
+The fixed native reducer uses this normalization to produce a packed SAT
+instance for the original bounded-certificate language.
+[Bounded-certificate reducer](cook-levin-certificate-normalization.md)
