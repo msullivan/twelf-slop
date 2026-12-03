@@ -27,3 +27,11 @@ Load the concrete writer after `cook-levin-emit-controller-rows.elf`,
 the four-stage pipeline, the acceptance host and its meter, the
 shifted action geometry, and the canonical serialization bridge.
 [Concrete writer](../computability/cook-levin-emit-concrete.elf)
+
+`ce-concrete-lift-build` appends the seven native input and
+workspace lanes to the fixed program. `ce-concrete-lift-priced`
+returns their unchanged suffix at exit and preserves exact
+structured counts, native tick counts, and the supplied
+polynomial price. Its proof is independent of the contents of
+those lanes.
+[Twenty-two-lane host lift](../computability/cook-levin-emit-concrete-lift.elf)
