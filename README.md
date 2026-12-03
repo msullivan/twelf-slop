@@ -63,6 +63,7 @@ with additional internal type checks enabled.
 - [Constructive Mirsky duality](docs/mirsky.md)
 - [Constructive Sperner theorem](docs/sperner.md)
 - [Constructive LYM inequality](docs/lym.md)
+- [Constructive pigeonhole, injections, and surjections](docs/pigeonhole.md)
 - [Constructive Erdős–Szekeres subsequences](docs/erdos-szekeres.md)
 - [Finite-group Lagrange and orbit–stabilizer theorems](docs/finite-lagrange.md)
 - [Finite action counting and Burnside’s formula](docs/burnside.md)
@@ -142,6 +143,7 @@ with additional internal type checks enabled.
 - [Exponential DFA state lower bound](docs/automata-exponential.md)
 - [Constructive Myhill–Nerode correspondence](docs/automata-nerode.md)
 - [Regular homomorphic images and inverse images](docs/automata-homomorphism.md)
+- [Fixed-word left, right, and two-sided DFA quotients](docs/automata-word-quotients.md)
 - [Certified context-free parsing](docs/cfg.md)
 - [Certified bottom-up CYK charts](docs/cfg-chart.md)
 - [Eliminating unit productions before CYK](docs/cfg-unit-normal.md)
@@ -171,11 +173,11 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | --- | --- | --- |
 | Turing complexity | Fixed-positive-arity polynomial simulation from literal binary input through final readout | Extend the raw-input result to certificate verifiers |
 | Finite combinatorics | Pigeonhole collisions, right inverses, and injectivity–surjectivity equivalence at equal sizes | Count permutations by a checked rank bijection |
-| Generic lists | Append, element-wise map, length, indexing, split, reverse, membership, permutation, folds, filtering, zip, unzip, subsequences, map laws, and stable sorting | Connect lists to finite sets |
-| Indexed vectors | Append, indexed lookup and update, split round trips, reverse involution, and lookup laws for concatenation and reverse, and indexed map and zip | Relate vectors to generic list conversions |
-| Finite sets and bags | Pointwise operations, canonical normalization, extensional decisions, cardinality, inclusion–exclusion, and exact list conversions, and stable deduplication | Verify further collection complexity bounds |
+| Generic lists | Append, element-wise map, length, indexing, split, reverse, membership, permutation, folds, filtering, zip, unzip, subsequences, map laws, stable sorting, and exact natural-list conversions to sets and bags, and certified stable partition | Verify more filter and fold compositions |
+| Indexed vectors | Append, indexed lookup and update, split round trips, reverse involution, lookup laws for concatenation and reverse, indexed map, and exact zip and unzip | Relate vectors to generic list conversions |
+| Finite sets and bags | Pointwise operations, canonical normalization, extensional decisions, cardinality, inclusion–exclusion, exact list conversions, and stable deduplication | Verify further collection complexity bounds |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
-| Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, an exponential DFA state lower bound, the Myhill–Nerode correspondence, and closure under erasing homomorphisms | Verify fixed-word left and right quotients |
+| Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, an exponential DFA state lower bound, the Myhill–Nerode correspondence, closure under erasing homomorphisms, and fixed-word quotients | Verify Boolean DFA products |
 | Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, Burnside’s lemma for finite actions, and exact binary necklace counts | Extend cyclic coloring counts to arbitrary finite alphabets |
 | Linear logic | MALL proof search modulo exchange with an eager-tree bound on sequent visits and candidate enumeration, and cut elimination for associative Lambek L* | Extend ordered proof search to Lambek L* |
 | SAT | Proof-producing DPLL, shared resolution certificates, and 2-SAT via strongly connected components | Verify a numeric proof format with a checker that reconstructs local inference evidence |
