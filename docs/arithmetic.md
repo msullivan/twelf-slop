@@ -93,3 +93,14 @@ value 1 at dividend 1 and 0 at every larger dividend.
 `nat-mobius-full-sum-characterize` proves this identity for
 any certified full sum. The queries check the values at 1, 2,
 4, and 6 and the full sum at 6.
+
+[math/divisor-enumeration.elf](../math/divisor-enumeration.elf)
+constructs the descending list of positive divisors up to a
+supplied bound. The soundness and completeness theorems
+relate membership to divisibility, and every produced list
+has distinct entries. For a positive dividend, using the
+dividend as the bound enumerates every positive divisor.
+`nat-divisors-mobius-identity` verifies the Möbius identity
+as a sum over this independently constructed list. The
+enumeration query checks that the divisors of 6 are
+`[6, 3, 2, 1]`.
