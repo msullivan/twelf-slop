@@ -149,3 +149,7 @@ antecedent with an atomic conclusion, and seven visits and five
 inspections for the product of two atoms from their two-formula
 antecedent. The latter checks that the count includes the premises of
 all three product-right splits, including the two unsuccessful ones.
+
+The workload file also uses the MALL [exponential recurrence bound](../logic/linear-search-count-exponential.elf).
+Given the recurrence witnesses and inequalities above, `lb-work-closed-power`
+bounds both counts by (1+3B)^(W+1).
