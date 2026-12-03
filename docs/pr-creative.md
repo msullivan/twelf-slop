@@ -317,3 +317,11 @@ its exact finite graph. The graph equality transfers evaluations
 both ways. Recognition preserved across this equality yields an
 actual canonical family emission, and its finite graph remains
 contained in the original source.
+
+[Canonical recognizer for the filtered family](../computability/pr-rice-shapiro-canonical-recognizer.elf)
+turns an actual accepted finite support into an accepting
+canonical run when the recognizer respects the equality with
+the generated realizer. The reverse proof extracts an accepted
+finite realizer with a checked embedding into the queried
+program's graph. Positive upward closure for those embeddings
+turns that certificate into an actual original-property run.
