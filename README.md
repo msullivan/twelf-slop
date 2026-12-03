@@ -76,6 +76,7 @@ with additional internal type checks enabled.
 - [Prime-period finite orbits and fixed-point counts](docs/cyclic-orbits.md)
 - [Prime-modular binomial counts for Sylow existence](docs/sylow-binomial.md)
 - [Constructive Sylow subgroup existence](docs/sylow.md)
+- [Constructive Sylow containment and conjugacy](docs/sylow-containment.md)
 - [Finite action counting and Burnside’s formula](docs/burnside.md)
 - [Binary necklace counting for all positive lengths](docs/necklaces.md)
 - [Constructive max-flow and min-cut](docs/max-flow.md)
@@ -223,7 +224,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Finite maps | Generic lookup and writes, left-biased union, key restriction, extensional equality with counterexamples, domain and cardinality laws, and explicit comparison bounds | Compare map representations |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
 | Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, an exponential DFA state lower bound, the Myhill–Nerode correspondence, closure under erasing homomorphisms, fixed-word quotients, Boolean DFA products, emptiness, and regular left, right, and two-sided quotients | Verify additional closure and decision results |
-| Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, Burnside’s lemma for finite actions, Cauchy’s theorem, nontrivial centers of nontrivial finite p-groups, exact necklace counts for arbitrary finite alphabets and prescribed content, and constructive Sylow existence | Verify Sylow conjugacy and counting |
+| Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, Burnside’s lemma for finite actions, Cauchy’s theorem, nontrivial centers of nontrivial finite p-groups, exact necklace counts for arbitrary finite alphabets and prescribed content, and constructive Sylow existence, containment, and conjugacy | Verify Sylow subgroup counts and congruence |
 | Linear logic | MALL proof search modulo exchange with an eager-tree bound on sequent visits and candidate enumeration, plus associative Lambek L* cut elimination and certified ordered proof search with an explicit workload bound | Verify additional ordered calculi |
 | SAT | Proof-producing DPLL, shared resolution with numeric and bit-string checking and pack–check round trips, 2-SAT via strongly connected components, least-model Horn, greatest-model dual-Horn, and signed XOR-SAT via Gaussian elimination | Verify a native machine for checking packed resolution proofs |
 | Graph optimization | Maximum flow, minimum cuts, bipartite matching and Hall, König, Dilworth and Mirsky dualities, Sperner and LYM, Erdős–Szekeres with ties, topological sorting, and all-pairs longest paths in DAGs | Verify further finite graph algorithms |
