@@ -482,3 +482,10 @@ upper bound on the domain. The checked proof works for exact
 realization certificates, finite freeze supports, or a supplied
 pointwise list coverage witness.
 [Finite graph bounds](../computability/pr-domain-finite-bound.elf)
+
+An upper bound and supplied termination decisions at every
+input through that bound compute an exact finite graph. The
+tabulation records source evaluations and absence at each
+inspected input. Every recorded pair is genuine and every
+actual evaluation occurs in the table.
+[Exact bounded tabulation](../computability/pr-domain-bounded-tabulation.elf)
