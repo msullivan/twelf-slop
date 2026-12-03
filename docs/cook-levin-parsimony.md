@@ -162,3 +162,10 @@ CNF census and the independent exact-one census. The checked unique
 extension and restriction induce a bijection between their bounded
 rank sets. The corresponding counts are equal, including for the
 decoded formula certified by the packed serializer.
+
+`computability/finite-branch-tm-parsimonious-exact-one.elf` composes
+the independent census equality with the actual single-tape
+Cook–Levin run for a fixed finite-menu machine. The result retains
+the native ordinary packed emission and its bounded accepting-path
+catalog. Its packed exact-one formula has that same model count, with
+an exact clause budget and complete arity header.
