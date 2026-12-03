@@ -84,3 +84,11 @@ its scalar argument, so changing the diagonal argument from the old
 code to the padded code preserves both membership equivalences.
 Both sides use the same unary primitive-recursive map, and equality
 of two outputs forces equality of the original queries.
+
+[Unary graph equality and domain normalization](../computability/pr-extensional-zero.elf)
+defines graph inclusion by transfer of input-output evaluations.
+A fixed primitive-recursive code map takes a valid unary program
+to one that evaluates the original program and then returns zero.
+A pointwise totality certificate gives equality of the normalized
+graph with the everywhere-zero graph. From that equality, at any
+supplied scalar input the checker constructs a source evaluation.
