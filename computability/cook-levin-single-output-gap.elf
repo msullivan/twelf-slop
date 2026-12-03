@@ -1,0 +1,126 @@
+%% Prepend a decoded bit across a blank gap on one native tape
+%% Twelf development contributors
+
+%% A blank-preserving looping row traverses the indicated run of
+%% blanks in either direction and moves them onto the opposite stack.
+cl-single-blank-span :
+   tm-lookup T Q tm-symbol/blank (tm-action/move Q tm-symbol/blank Dir)
+   -> tm-sweep-block tm-symbol/blank N Rest Full -> {Back : tm-stack}
+   {Out : tm-stack} tm-sweep-block tm-symbol/blank N Back Out
+   -> cl-single-span T Q Dir N Full Rest Back Out -> type.
+%mode cl-single-blank-span +Loop +Blanks +Behind -FinalStack -MovedBlanks -Span.
+
+-empty : cl-single-blank-span _ tm-sweep-block/z Back Back tm-sweep-block/z cl-single-span/empty.
+
+-next : cl-single-blank-span Loop (tm-sweep-block/s Blanks) Back Out Rebuilt
+         (cl-single-span/step Loop Span)
+         <- cl-single-blank-span Loop Blanks (tm-stack/cons tm-symbol/blank Back) Out Shifted Span
+         <- tm-sweep-unslide Shifted Rebuilt.
+
+%worlds () (cl-single-blank-span _ _ _ _ _ _).
+%total D (cl-single-blank-span _ D _ _ _ _).
+
+
+cl-single-gap-code : tm-table -> nat -> nat -> nat -> tm-symbol -> type.
+
+cl-single-gap-code/at :
+   tm-lookup T Right tm-symbol/blank (tm-action/move Right tm-symbol/blank tm-dir/right)
+   -> tm-lookup T Right tm-symbol/zero (tm-action/move Write tm-symbol/zero tm-dir/left)
+   -> tm-lookup T Right tm-symbol/one (tm-action/move Write tm-symbol/one tm-dir/left)
+   -> tm-lookup T Write tm-symbol/blank (tm-action/move Left Bit tm-dir/left)
+   -> tm-lookup T Left tm-symbol/blank (tm-action/move Left tm-symbol/blank tm-dir/left)
+   -> cl-single-gap-code T Right Write Left Bit.
+
+
+%% The gap's right edge is an ordinary zero or one. The turn
+%% preserves the scanned bit while moving onto the last gap cell.
+cl-single-gap-turn :
+   cl-single-gap-code T Right Write Left Bit -> ro-bit Edge
+   -> tm-lookup T Right Edge (tm-action/move Write Edge tm-dir/left) -> type.
+%mode cl-single-gap-turn +Code +Edge -Lookup.
+
+-zero : cl-single-gap-turn (cl-single-gap-code/at _ Zero _ _ _) ro-bit/zero Zero.
+
+-one : cl-single-gap-turn (cl-single-gap-code/at _ _ One _ _) ro-bit/one One.
+
+%worlds () (cl-single-gap-turn _ _ _).
+%total {} (cl-single-gap-turn _ _ _).
+
+
+%% Popping the known unread edge establishes the exact native finish
+%% configuration and preserves the count of the completed path.
+cl-single-gap-finish :
+   tm-pop (tm-stack/cons Last NativeLeft) X Tail
+   -> cl-single-tape-view tm-dir/left FinalRight X Tail End
+   -> {Path : tm-sweep-path T Start (tm-config/at Left End)} mc-tm-path-time Path N
+   -> {Exact : tm-sweep-path T Start (tm-sweep-at Left NativeLeft Last FinalRight)}
+   mc-tm-path-time Exact N -> type.
+%mode cl-single-gap-finish +Pop +View +Path +Count -Exact -ExactCount.
+
+- : cl-single-gap-finish tm-pop/cons cl-single-tape-view/left Path Count Path Count.
+
+%worlds () (cl-single-gap-finish _ _ _ _ _ _).
+%total {} (cl-single-gap-finish _ _ _ _ _ _).
+
+
+%% At the right edge, turn left, store one bit into the adjacent
+%% blank, and move back across the remaining N gap cells.
+cl-single-gap-return :
+   tm-sweep-block tm-symbol/blank (nat/s N) (tm-stack/cons Last NativeLeft) Moved
+   -> tm-pop (tm-stack/cons First Output) X Tail
+   -> cl-single-tape-view tm-dir/right Moved X Tail Mid
+   -> tm-lookup T Right First (tm-action/move Write First tm-dir/left)
+   -> tm-lookup T Write tm-symbol/blank (tm-action/move Left Bit tm-dir/left)
+   -> tm-lookup T Left tm-symbol/blank (tm-action/move Left tm-symbol/blank tm-dir/left)
+   -> {FinalRight : tm-stack}
+   tm-sweep-block tm-symbol/blank N (tm-stack/cons Bit (tm-stack/cons First Output)) FinalRight
+   -> {Path : tm-sweep-path T (tm-config/at Right Mid) (tm-sweep-at Left NativeLeft Last FinalRight)}
+   mc-tm-path-time Path (nat/s (nat/s N)) -> type.
+%mode cl-single-gap-return +MovedBlanks +EdgePop +EdgeView +Turn +Write +Loop
+   -FinalRight -RemainingGap -Path -Count.
+
+- : cl-single-gap-return (tm-sweep-block/s Half) tm-pop/cons cl-single-tape-view/right
+     Turn Store Loop FinalRight Remaining
+     (tm-sweep-path/step Flip (tm-sweep-path/step Push Path))
+     (mc-tm-path-time/step (mc-tm-path-time/step Count))
+     <- cl-single-move cl-single-tape-view/left tm-pop/cons Turn _ Turned Flip
+     <- tm-sweep-pop _ _ _ Next
+     <- cl-single-move Turned Next Store _ LeftView Push
+     <- cl-single-blank-span Loop Half _ FinalRight Remaining LeftSpan
+     <- cl-single-span-run LeftSpan Next LeftView _ _ Pop _ End Bare BareCount
+     <- cl-single-gap-finish Pop End Bare BareCount Path Count.
+
+%worlds () (cl-single-gap-return _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-single-gap-return _ _ _ _ _ _ _ _ _ _).
+
+
+%% With N+1 gap cells between the unread source and the ordinary
+%% output, prepend the given bit and return to the unread edge.
+%% The other cells are preserved, and the execution uses 2N+3 moves.
+cl-single-gap-run :
+   cl-single-gap-code T Right Write Left Bit
+   -> {NativeLeft : tm-stack} {Last : tm-symbol} {First : tm-symbol} {Output : tm-stack}
+   ro-bit First
+   -> tm-sweep-block tm-symbol/blank N (tm-stack/cons First Output) NativeRight
+   -> {FinalRight : tm-stack}
+   tm-sweep-block tm-symbol/blank N (tm-stack/cons Bit (tm-stack/cons First Output)) FinalRight
+   -> {Path : tm-sweep-path T
+          (tm-sweep-at Right (tm-stack/cons Last NativeLeft) tm-symbol/blank NativeRight)
+          (tm-sweep-at Left NativeLeft Last FinalRight)}
+      {Moves : nat} nat-add (nat/s N) (nat/s (nat/s N)) Moves -> mc-tm-path-time Path Moves -> type.
+%mode cl-single-gap-run +Code +NativeLeft +SourceEdge +FirstOutput +OutputTail +Binary +Gap
+   -FinalRight -RemainingGap -Path -Moves -Sum -Count.
+
+- : cl-single-gap-run (cl-single-gap-code/at ToRight Zero One Store ToLeft)
+     NativeLeft Last First Output Binary Gap FinalRight Remaining Path Moves Sum Count
+     <- cl-single-blank-span ToRight (tm-sweep-block/s Gap) (tm-stack/cons Last NativeLeft)
+          _ Added RightSpan
+     <- cl-single-span-run RightSpan tm-pop/cons cl-single-tape-view/right _ _ MiddlePop _
+          MiddleView ToEdge RightCount
+     <- cl-single-gap-turn (cl-single-gap-code/at ToRight Zero One Store ToLeft) Binary Turn
+     <- cl-single-gap-return Added MiddlePop MiddleView Turn Store ToLeft FinalRight Remaining
+          ToSource LeftCount
+     <- cl-single-path-join ToEdge RightCount ToSource LeftCount Path Moves Sum Count.
+
+%worlds () (cl-single-gap-run _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-single-gap-run _ _ _ _ _ _ _ _ _ _ _ _ _).
