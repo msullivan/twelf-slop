@@ -551,3 +551,10 @@ binary dovetail implements domain union. Each operation has both
 operational directions checked. A successful union evaluation
 identifies the source branch and its actual evaluation.
 [Boolean domain operations](../computability/pr-domain-boolean.elf)
+
+A domain union preserves unboundedness or cofiniteness of
+either source. Intersecting two cofinite domains gives a
+computable common cutoff. A bound for one input domain refutes
+a farther intersection run. Two upper bounds give a
+computable common bound that refutes every farther union run.
+[Boolean domain tail and bound laws](../computability/pr-domain-boolean-closure.elf)
