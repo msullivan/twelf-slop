@@ -76,3 +76,22 @@ after `register-mt-cost.elf`. Load
 [the runtime composition](../computability/cook-levin-native-runtime.elf)
 after the linker, readout signatures, and
 `cook-levin-verifier-exit-interface.elf`.
+
+## Literal-input single-tape simulation
+
+`cls-build` uses the verified multitape compiler and the literal
+initializer to select one ternary table for a fixed positive-arity
+controller and arbitrary source entry state. `cls-run` transfers
+any halting execution of that controller on a literal binary input
+and blank work tapes. It gives a single-tape run on the same raw
+input, the complete encoded final multitape configuration, and a
+fixed polynomial in the input length from the supplied native time
+polynomial. The bound includes initialization and the entry handoff.
+
+The final tape uses the compiler's marked-block encoding. The
+existing native decision reader exposes one bit. Converting the
+whole packed SAT word in the designated output tape to raw
+single-tape cells requires a whole-word reader.
+
+Load [the literal-input simulation](../computability/cook-levin-single-runtime.elf)
+after `poly-time-raw.elf`.
