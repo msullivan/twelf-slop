@@ -206,3 +206,11 @@ ordinary formula, including uniqueness at both ends.
 `logic/sat-exact-one-monotone-packed.elf` serializes the signed-to-
 monotone stage and checks the arity header and exact structural size
 of its decoded output.
+
+`computability/sat-exact-one-monotone-count.elf` compares independent
+complete censuses for the signed and monotone formulas. It counts
+all assignments to the monotone formula's actual variables with the
+same checked exact-one evaluator, including complements and anchors.
+The proven pairing gives a bijection on census indices, so the two
+numeric counts agree. The packed theorem ties the monotone census to
+the serialized target formula.
