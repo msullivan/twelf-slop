@@ -16,3 +16,33 @@ complete against declarative typing under the same schemes.
 `mw-body-principal` states that every declarative body type
 is an instance of the inferred type, and `mw-body-refutes`
 refutes any purported declarative typing after rejection.
+
+## Sequencing let inference
+
+Next load `pl/ml-w-widen.elf`, `pl/ml-w-let.elf`,
+`pl/ml-w-instances.elf` and `pl/ml-w-examples.elf`.
+The program syntax includes a checked pure monomorphic
+subprogram, a body with independently instantiated schemes,
+and a polymorphic let. The inference algorithm first infers a
+closed right-hand side, generalizes its residual variables,
+and extends the scheme environment before inferring the body.
+A closed right-hand side can itself be a let program.
+
+The declarative let rule can choose any type of its right-hand
+side. `mw-program-principal` uses the checked fact that
+widening an environment's schemes preserves typing. That
+allows an alternative declaration to be transported to the
+inferred, more general binding before applying the body
+induction hypothesis. `mw-program-sound` returns typing
+evidence on success, `mw-program-instance` proves that every
+instance of the inferred type is a declarative type of the
+same program, and `mw-program-refutes` excludes any typing
+after rejection.
+
+The examples check independent instantiation at self-application
+of let-bound identity, a nested let, factorization through a
+less general declarative binding, and rejection of Boolean
+negation applied to a function. This theorem covers the
+closed-right-hand-side fragment. General Algorithm W for
+let-bound expressions that capture enclosing lambda parameters
+is outside this theorem.
