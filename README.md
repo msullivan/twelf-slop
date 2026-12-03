@@ -99,7 +99,7 @@ with additional internal type checks enabled.
 - [Constructive MALL proof search](docs/linear-search.md)
 - [MALL search work and branch enumeration](docs/linear-search-cost.md)
 - [Associative Lambek calculus and cut elimination](docs/lambek.md)
-- [Cut elimination for ordered multiplicatives, units, and additives](docs/lambek-additives.md)
+- [Cut elimination and proof search for ordered units and additives](docs/lambek-additives.md)
 - [Verified SAT certificates](docs/sat.md)
 - [Packed SAT and its native certificate verifier](docs/sat-packed-verifier.md)
 - [Cook–Levin tableau construction](docs/cook-levin.md)
