@@ -114,3 +114,20 @@ every positive modulus `m` and every natural `a` coprime to `m`.
 `nat-euler-theorem-powmod` gives the corresponding canonical modular
 power result. Checked examples use the composite modulus four and the
 modulus-one case, where the canonical residue of one is zero.
+
+## Multiplicative orders for all positive moduli
+
+`math/modular-order.elf` gives every coprime base a unique least
+positive exponent whose power is congruent to one. The unit-power
+exponents are exactly the multiples of this order, including exponent
+zero. At modulus one the order is one for every base. For moduli
+greater than one, the search and division proofs reuse the existing
+order certificates. The arithmetic argument uses the fact that one
+is in range as a canonical residue.
+
+`nat-modular-order-totient` computes an exact order from a totient
+certificate and gives a divisibility witness, while
+`nat-modular-order-totient-factor` proves divisibility for a supplied
+order. `nat-modular-order-totient-build` also computes the totient
+certificate. Checked examples show order two for three modulo four
+and order one for zero modulo one.
