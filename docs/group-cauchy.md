@@ -37,3 +37,9 @@ smaller positive killing exponent. It uses the modular inverse of that
 exponent to write a multiple of it as one plus a multiple of the prime,
 and compares the resulting group powers.
 [Prime-order proof](../templates/group-cauchy-order.gelf)
+
+Exactly one rotation per tuple entry restores the tuple. The cycle proof
+tracks the original and rotated order as two concatenations. At each
+step, it moves the first element of the remaining suffix to the
+processed prefix. A single rotation is functional and injective.
+[Rotation cycles](../math/group-tuple-cycle.elf)
