@@ -178,6 +178,7 @@ with additional internal type checks enabled.
 - [CNF emptiness and inclusion in a regular language](docs/cfg-emptiness.md)
 - [Constructive CNF pumping lemma](docs/cfg-pumping.md)
 - [A DFA compiler for unary context-free languages](docs/cfg-unary-regular.md)
+- [Deciding CFG language finiteness](docs/cfg-finiteness.md)
 - [A counterexample to context-freeness of the unary powers-of-two language](docs/cfg-noncontextfree-powers.md)
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
