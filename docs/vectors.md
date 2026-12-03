@@ -466,8 +466,8 @@ support size exceeds `n`.
 
 `math/vector-involution-transpositions.elf` lifts the rank and unrank
 theorems, functionality, and injectivity to concrete index vectors.
-The transposition-count certificate counts the paired cases of the
-vector's matching on the canonical domain. The examples check the six
+The transposition tally counts the paired cases of the vector's matching
+on the canonical domain and is unique. The examples check the six
 single transpositions on four points, including a round trip for the
 swap of zero and one, and the zero count for two transpositions on
 three points.
