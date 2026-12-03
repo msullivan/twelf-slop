@@ -27,5 +27,13 @@ input, clearing a singleton, and merging sets of unequal lengths.
 [Finite bags](../math/bag.elf) are finite sequences of counts indexed by
 natural numbers, with zero counts beyond the end. Looking up a count and
 inserting a copy of an element are total. Twelf checks that insertion
-increments the inserted key's count. Set and bag representations permit
-trailing default slots. Extensional equality and normalization are open.
+increments the inserted key's count.
+[Bag operations](../math/bag-operations.elf) remove one copy of a key
+with a decrement that stops at zero, preserving counts at all distinct
+keys. Additive union sums per-key counts. Intersection takes their
+pointwise minimum, with checked greatest-lower-bound laws. Examples
+cover empty inputs, zero counts, positive removal, and unequal-length
+operands with a common key.
+
+Set and bag representations permit trailing default slots. Extensional
+equality and normalization are open.
