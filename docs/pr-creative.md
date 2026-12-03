@@ -199,3 +199,9 @@ Termination of either branch supplies a terminating race, and
 any race result identifies the winning branch with its actual
 source evaluation. The property branch receives the numeric
 index and the other branch receives the scalar input.
+
+[Race-controlled interpretation](../computability/pr-rice-shapiro-body.elf)
+selects a program code after the race and interprets just that
+code. Termination returns an exact evaluation of the original
+program or of the extension. The extension branch also yields
+the recognizer evaluation that selected it.
