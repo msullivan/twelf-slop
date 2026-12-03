@@ -1,0 +1,121 @@
+%% Ranking restricted-growth words in their recurrence intervals
+%% Twelf development contributors
+
+st-empty-step : st-word nat/z A K -> st-word nat/z (nat/s A) (nat/s K) -> type.
+st-empty-step/at : st-empty-step st-word/nil st-word/nil.
+
+%% Increment both block counts of an empty suffix while preserving the word.
+st-empty-step-build :
+   {W : st-word nat/z A K} {V : st-word nat/z (nat/s A) (nat/s K)} st-empty-step W V -> type.
+%mode st-empty-step-build +Word -Shifted -Evidence.
+
+-at : st-empty-step-build st-word/nil st-word/nil st-empty-step/at.
+%worlds () (st-empty-step-build _ _ _).
+%total {} (st-empty-step-build _ _ _).
+
+
+st-terminal : st-end A K C -> st-word nat/z A K -> bc-index C -> type.
+st-terminal/zero : st-terminal st-end/zero st-word/nil bc-index/z.
+st-terminal/next : st-terminal (st-end/next E) V I
+                    <- st-terminal E W I
+                    <- st-empty-step W V.
+
+%% Rank the empty suffix when the current block count equals the final count.
+st-terminal-rank : {E : st-end A A C} {I : bc-index C} st-terminal E st-word/nil I -> type.
+%mode st-terminal-rank +Ending -Index -Evidence.
+
+-zero : st-terminal-rank st-end/zero bc-index/z st-terminal/zero.
+
+-next : st-terminal-rank (st-end/next E) I (st-terminal/next st-empty-step/at R)
+        <- st-terminal-rank E I R.
+%worlds () (st-terminal-rank _ _ _).
+%total E (st-terminal-rank E _ _).
+
+%% Every bounded index for an empty suffix gives the empty word and its rank.
+st-terminal-unrank :
+   {E : st-end A K C} {I : bc-index C} {W : st-word nat/z A K} st-terminal E W I -> type.
+%mode st-terminal-unrank +Ending +Index -Word -Evidence.
+
+-zero : st-terminal-unrank st-end/zero bc-index/z st-word/nil st-terminal/zero.
+
+-next : st-terminal-unrank (st-end/next E) I V (st-terminal/next Step R)
+        <- st-terminal-unrank E I W R
+        <- st-empty-step-build W V Step.
+%worlds () (st-terminal-unrank _ _ _ _).
+%total E (st-terminal-unrank E _ _ _).
+
+
+st-rank : st-count N A K C -> st-word N A K -> bc-index C -> type.
+st-rank/end : st-rank (st-count/end E) W I <- st-terminal E W I.
+st-rank/old : st-rank (st-count/step Sum Product New Old) (st-word/old L W) I
+               <- st-rank Old W J
+               <- mw-product Product L J P
+               <- bc-join Sum (bc-side/left P) I.
+st-rank/new : st-rank (st-count/step Sum Product New Old) (st-word/new W) I
+               <- st-rank New W J
+               <- bc-join Sum (bc-side/right J) I.
+
+
+%% Every restricted-growth word has a bounded rank under its computed count.
+st-rank-build :
+   {D : st-count N A K C} {W : st-word N A K} {I : bc-index C} st-rank D W I -> type.
+%mode st-rank-build +Count +Word -Index -Evidence.
+
+-end : st-rank-build (st-count/end E) st-word/nil I (st-rank/end Rank)
+       <- st-terminal-rank E I Rank.
+
+-old : st-rank-build (st-count/step Sum Product New Old) (st-word/old L W) I
+          (st-rank/old Join Packed Rank)
+       <- st-rank-build Old W J Rank
+       <- mw-product-encode Product L J P Packed
+       <- bc-join-build Sum (bc-side/left P) I Join.
+
+-new : st-rank-build (st-count/step Sum Product New Old) (st-word/new W) I (st-rank/new Join Rank)
+       <- st-rank-build New W J Rank
+       <- bc-join-build Sum (bc-side/right J) I Join.
+%worlds () (st-rank-build _ _ _ _).
+%total D (st-rank-build D _ _ _).
+
+
+st-unrank-job : {N : nat} nat -> st-count N A K C -> bc-index C -> type.
+st-unrank-job/split : st-unrank-job N (nat/s nat/z) D I.
+st-unrank-job/side : bc-join Sum S I -> st-unrank-job (nat/s N) nat/z (st-count/step Sum Prod New Old) I.
+
+%% Decode an index by splitting the current interval and unpacking an old
+%% label or advancing the block count for a new label, until the suffix ends.
+st-unrank-at :
+   {N : nat} {Phase : nat} {D : st-count N A K C} {I : bc-index C}
+   st-unrank-job N Phase D I -> {W : st-word N A K} st-rank D W I -> type.
+%mode st-unrank-at +Length +Phase +Count +Index +Job -Word -Evidence.
+
+-end : st-unrank-at nat/z (nat/s nat/z) (st-count/end E) I st-unrank-job/split W (st-rank/end Rank)
+       <- st-terminal-unrank E I W Rank.
+
+-split : st-unrank-at (nat/s N) (nat/s nat/z) (st-count/step Sum Prod New Old)
+            I st-unrank-job/split W Rank
+         <- bc-join-split Sum I S Join
+         <- st-unrank-at (nat/s N) nat/z (st-count/step Sum Prod New Old)
+              I (st-unrank-job/side Join) W Rank.
+
+-old : st-unrank-at (nat/s N) nat/z (st-count/step Sum Prod New Old)
+          I (st-unrank-job/side (Join : bc-join Sum (bc-side/left P) I))
+          (st-word/old L W) (st-rank/old Join Product Rank)
+       <- mw-product-decode Prod P L J Product
+       <- st-unrank-at N (nat/s nat/z) Old J st-unrank-job/split W Rank.
+
+-new : st-unrank-at (nat/s N) nat/z (st-count/step Sum Prod New Old)
+          I (st-unrank-job/side (Join : bc-join Sum (bc-side/right J) I))
+          (st-word/new W) (st-rank/new Join Rank)
+       <- st-unrank-at N (nat/s nat/z) New J st-unrank-job/split W Rank.
+%worlds () (st-unrank-at _ _ _ _ _ _ _).
+%total {N Phase} (st-unrank-at N Phase _ _ _ _ _).
+
+%% Every index in the counted interval decodes to a word with that rank.
+st-unrank :
+   {D : st-count N A K C} {I : bc-index C} {W : st-word N A K} st-rank D W I -> type.
+%mode st-unrank +Count +Index -Word -Evidence.
+
+-at : st-unrank (D : st-count N A K C) I W R
+      <- st-unrank-at N (nat/s nat/z) D I st-unrank-job/split W R.
+%worlds () (st-unrank _ _ _ _).
+%total {} (st-unrank _ _ _ _).
