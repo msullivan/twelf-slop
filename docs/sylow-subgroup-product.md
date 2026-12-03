@@ -38,3 +38,8 @@ that of H. Since H embeds into PH, their elements coincide. The
 checked theorem `sp-normalized-sylow-include` therefore embeds P
 into H itself. If P also has full Sylow order,
 `sp-normalized-sylow-equal` produces both literal inclusions.
+
+The C4 queries check that the order-two subgroup multiplied by
+itself has order two and intersection order two. A second query
+uses that subgroup as P and all of C4 as a full Sylow H, then
+constructs the normalized inclusion.
