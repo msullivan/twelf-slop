@@ -526,3 +526,22 @@ bijection to index vectors, with certified inverses. Examples check
 that four-point permutations with exactly one or two fixed points have
 counts eight and six, respectively. Exactly three and five give count
 zero, and exactly four gives count one.
+
+#### Alternating factorial formula
+
+`math/vector-derangement-unit-recurrence.elf` derives
+`D(n) = n D(n−1) + (−1)^n` from the checked predecessor recurrence.
+It expresses the signed unit using a successor on the appropriate side
+of a natural equality.
+
+`math/vector-derangement-factorial-terms.elf` constructs the entire
+ordered list of terms `(−1)^j n!/j!` for `j = 0, …, n`, with an exact
+multiplication certificate for each division. For its positive subtotal
+`P` and the magnitude `Q` of its negative subtotal,
+`math/vector-derangement-factorial-sum.elf` proves `P = D(n) + Q`.
+
+`math/vector-derangement-factorial-formula.elf` identifies that result
+with the size of the zero-fixed-point rank interval. The executable
+three-point example checks all four terms, `6, −6, 3, −1`, and the
+subtotals nine and seven. The empty-domain example checks the single
+positive term one.
