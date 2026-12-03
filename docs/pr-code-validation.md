@@ -29,9 +29,9 @@ covers the running behavior of those programs.
 Successful validations of the same input agree on program
 syntax or on tuple syntax and width. Rejections are exclusive
 with success. Two closed queries exercise the composition
-head check: one accepts a nullary zero head with an empty
-argument tuple, and one rejects unary successor in the same
-position. [Agreement and examples](../computability/pr-code-check-unique.elf)
+head check. One accepts a nullary zero head with an empty
+argument tuple, and the other rejects unary successor in
+the same position. [Agreement and examples](../computability/pr-code-check-unique.elf)
 
 The rectangular dependency bound uses rows for code numbers
 and columns for input arities. For an initial arity \(A\)
@@ -66,3 +66,16 @@ If the program code is rejected at the measured arity,
 a guarded evaluation would contradict that rejection.
 [Argument arity](../computability/pr-code-arg-count.elf),
 [Guarded universal evaluation](../computability/pr-universal-checked-input.elf)
+
+## Inferring all admissible arities at once
+
+A numeric program code has either no admissible arity,
+exactly one, or every arity at or above a least value.
+A single run of `pr-code-arity-infer` returns this class.
+Every member of the inferred class has a scoped encoding,
+and every scoped encoding belongs to the class. Tuple
+inference also determines the actual width at every
+admissible ambient arity.
+[Inference](../computability/pr-code-arity-infer.elf),
+[soundness](../computability/pr-code-arity-sound.elf),
+[completeness](../computability/pr-code-arity-complete.elf)
