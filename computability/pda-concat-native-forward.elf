@@ -1,0 +1,128 @@
+%% Compose accepting operand runs across the native handoff
+%% Twelf development contributors
+
+
+pc-gate-config : cx-range N (nat/s K) -> dfa-index N -> re-bool -> pa-stack N
+   -> pa-write (nat/s K) -> pa-stack (nat/s K) -> type.
+pc-gate-config/at :
+   pa-entry A Flag In -> pa-stack-edit Write pa-stack/nil Enc -> pu-stack S In Enc
+   -> pc-gate-config S A Flag In Write Enc.
+
+
+pc-gate-entry : cx-range N (nat/s K) -> dfa-index N -> re-bool -> dfa-index (nat/s C)
+   -> dfa-index C -> dfa-index (nat/s K) -> pa-stack N -> type.
+pc-gate-entry/at :
+   pc-gate-action Flag From To B (pa-rule/at From pa-token/quiet (pu-control To) Write)
+   -> pc-gate-config S A Flag In Write Enc -> pc-gate-entry S A Flag From To B In.
+
+
+%% An operand entry gives the corresponding marker gate, native stack edit, and related stacks.
+pc-gate-entry-build :
+   {From : dfa-index (nat/s C)} {To : dfa-index C}
+   cx-index S A B -> pa-entry A Flag In -> pc-gate-entry S A Flag From To B In -> type.
+%mode pc-gate-entry-build +From +To +Symbol +Entry -Result.
+
+-full : pc-gate-entry-build From To Symbol pa-entry/start
+         (pc-gate-entry/at pc-gate-action/full
+           (pc-gate-config/at pa-entry/start pa-stack-edit/two (pu-stack/cons Symbol pu-stack/bottom))).
+-empty : pc-gate-entry-build From To Symbol pa-entry/empty
+          (pc-gate-entry/at pc-gate-action/empty
+            (pc-gate-config/at pa-entry/empty pa-stack-edit/one pu-stack/bottom)).
+
+%worlds () (pc-gate-entry-build _ _ _ _ _).
+%total {} (pc-gate-entry-build _ _ _ _ _).
+
+
+pc-gate-place : pa-row N P -> pa-row N P -> type.
+pc-gate-place/boot : pc-gate-place Row Row.
+pc-gate-place/handoff : pc-gate Flag From To A Mid Row -> pc-gate-place Mid Row.
+
+
+%% Lift a gate command occurrence into its containing bottom row.
+pc-gate-place-member : pc-gate-place Here Row -> pa-member Here Rule -> pa-member Row Rule -> type.
+%mode pc-gate-place-member +Position +LocalOccurrence -BottomOccurrence.
+
+-boot : pc-gate-place-member pc-gate-place/boot D D.
+-handoff : pc-gate-place-member (pc-gate-place/handoff Gate) D Out
+            <- pc-gate-skip Gate D Out.
+
+%worlds () (pc-gate-place-member _ _ _).
+%total {} (pc-gate-place-member _ _ _).
+
+
+%% Enter and simulate one operand, then follow the supplied continuation at its encoded final control.
+pc-gate-drain-forward :
+   {Bottom : pa-row (nat/s K) (nat/s (nat/s J))}
+   pu-embedding (C : cx-range P (nat/s J)) (S : cx-range N (nat/s K)) Source F (pa-table/cons Old Rows)
+   -> cx-index C Q Code -> cx-index C F Final
+   -> pc-gate Flag From Code B GateTail GateRow -> pc-gate-place GateRow Bottom
+   -> pc-gate-entry S A Flag From Code B In
+   -> pa-run Source Q In F pa-stack/nil Prefix
+   -> pa-run (pa-table/cons Bottom Rows) (pu-control Final) (pa-stack/cons (pu-bottom K) pa-stack/nil)
+        (pu-finish J) pa-stack/nil Rest
+   -> re-append Prefix Rest Full
+   -> pa-run (pa-table/cons Bottom Rows) From (pa-stack/cons (pu-bottom K) pa-stack/nil)
+        (pu-finish J) pa-stack/nil Full -> type.
+%mode pc-gate-drain-forward +Bottom +Embedding +Initial +Final +Gate +Position +Entry +Operand +Continuation +Split -Run.
+
+-run : pc-gate-drain-forward Bottom Embed Init Final Gate Position
+        (pc-gate-entry/at Action (pc-gate-config/at Entry Edit Stack))
+        Original Continue Split (pa-run/step (pa-transition/at pa-lookup/first Member) Edit Tail pa-front/quiet)
+       <- pc-gate-member Gate Action Local
+       <- pc-gate-place-member Position Local Member
+       <- pc-drain-forward Bottom Embed Init Stack Original Final Continue Split Tail.
+
+%worlds () (pc-gate-drain-forward _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pc-gate-drain-forward _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Appending the empty word to any prefix retains that prefix.
+pc-append-empty : {W : re-word} re-append W re-word/nil W -> type.
+%mode pc-append-empty +Word -Split.
+
+-empty : pc-append-empty re-word/nil re-append/nil.
+-cons : pc-append-empty (re-word/cons C W) (re-append/cons D)
+         <- pc-append-empty W D.
+
+%worlds () (pc-append-empty _ _).
+%total W (pc-append-empty W _).
+
+
+%% The right operand's encoded final control pops the marker and finishes without reading.
+pc-finish-forward :
+   {Rows : pa-table K (nat/s K) (nat/s (nat/s J))}
+   pc-root LB RB LS RS LA RA LF RF Bottom
+   -> pa-run (pa-table/cons Bottom Rows) (pu-control RF) (pa-stack/cons (pu-bottom K) pa-stack/nil)
+        (pu-finish J) pa-stack/nil re-word/nil -> type.
+%mode pc-finish-forward +Rows +Root -Exit.
+
+-exit : pc-finish-forward Rows (pc-root/at Boot Handoff)
+         (pa-run/step (pa-transition/at pa-lookup/first Exit) pa-stack-edit/pop pa-run/nil pa-front/quiet)
+        <- pc-gate-skip Handoff pa-member/head Local
+        <- pc-gate-skip Boot Local Exit.
+
+%worlds () (pc-finish-forward _ _ _).
+%total {} (pc-finish-forward _ _ _).
+
+
+%% Runs accepting the two factors, together with their exact append, give a compiled accepting run.
+pc-language-forward :
+   pc-concat Left Right Native -> pa-language Left Prefix -> pa-language Right Rest
+   -> re-append Prefix Rest Full -> pa-language Native Full -> type.
+%mode pc-language-forward +Compiler +LeftRun +RightRun +Split -NativeRun.
+
+-forward : pc-language-forward
+            ((pc-concat/at LI RI LF RF LA RA (pc-root/at Boot Handoff) L R) :
+             pc-concat (pa-machine/define LT LQ A F LB) (pa-machine/define RT RQ B G RB)
+               (pa-machine/define (pa-table/cons Bottom Rows) (pu-boot (nat/s J)) (pu-bottom K) (pu-finish J) re-bool/no))
+            (pa-language/at LeftEntry LeftRun) (pa-language/at RightEntry RightRun)
+            (Split : re-append Prefix Rest Full) (pa-language/at pa-entry/start Result)
+           <- pc-finish-forward Rows (pc-root/at Boot Handoff) Finish
+           <- pc-gate-entry-build (pu-control _) _ RA RightEntry RightGate
+           <- pc-append-empty Rest Empty
+           <- pc-gate-drain-forward Bottom R RI RF Handoff (pc-gate-place/handoff Boot) RightGate RightRun Finish Empty Continue
+           <- pc-gate-entry-build (pu-boot (nat/s J)) _ LA LeftEntry LeftGate
+           <- pc-gate-drain-forward Bottom L LI LF Boot pc-gate-place/boot LeftGate LeftRun Continue Split Result.
+
+%worlds () (pc-language-forward _ _ _ _ _).
+%total {} (pc-language-forward _ _ _ _ _).
