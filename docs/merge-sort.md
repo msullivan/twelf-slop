@@ -29,9 +29,31 @@ The recursive sorter in `templates/merge-sort-recursive.gelf` uses
 a contiguous prefix and suffix of these lengths. The builder
 finds the ceiling-logarithm witness, checks both halves fit at
 the next lower level, recursively sorts both, and merges them.
-`merge-sort-sorted-EL` establishes sortedness of every result.
 
-The load order includes natural arithmetic and Euclidean arithmetic, the existing generated
-sorting instance, merge-sort arithmetic, and the generated
-merge-sort instance. The project check builds the generated
-signatures and loads them through the safe Twelf server.
+- `merge-sort-build-EL` constructs a sorting derivation, output
+  list, and comparison count for every closed input list.
+- `merge-sort-sorted-EL` certifies nondecreasing output, and
+  `merge-sort-permutes-EL` certifies a permutation by adjacent
+  swaps.
+- `merge-sort-stable-EL` turns a key projection of the input
+  into a projection of the output with exactly the same entries
+  in the same order. `merge-sort-same-key-order-EL` compares
+  any two such projections and gives an equality witness.
+- `merge-sort-comparison-bound-EL` returns length evidence for
+  both lists and checks that the comparison count is at most
+  `n * ceil(log2(n))` for positive lengths. The bound is zero
+  for the empty list. The cost proof adds at most one
+  comparison per merged item at each level and distributes the
+  remaining levels' budget over the lengths of the two children.
+  The count measures comparator calls.
+
+The instance in `instances/merge-sort.elf.in` checks an uneven
+split with equal-key entries on opposite sides. It checks the
+sorted output, the preserved order of the two tied entries,
+and the exact count of three comparisons on the three entries.
+
+The generated merge-sort instance follows the existing sorting
+instance and `math/merge-sort-arith.elf` in `sources.cfg`. The
+arithmetic file uses existing Euclidean arithmetic lemmas.
+Run `make -C twelf check` to generate the signatures and verify
+them with Twelf.
