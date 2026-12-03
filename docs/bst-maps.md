@@ -70,3 +70,20 @@ already absent key.
 
 Build `build/bst-delete.elf` from `instances/bst-delete.elf.in` and load it
 after `build/bst-maps.elf`.
+
+## Rotations
+
+[The rotation template](../templates/bst-rotation.gelf) relates a left or
+right rotation at the root or at any descendant position.
+`bst-rotate-reverse` reverses it at the same position.
+`bst-rotate-ordered` maintains the same outer ordering bounds.
+`bst-rotate-inorder` transports the traversal proof with exactly the same
+list of key-value pairs. `bst-rotate-lookup` transports each lookup option,
+including absence, when the original tree is ordered. These properties
+apply to the local operations used by balancing algorithms.
+
+Build `build/bst-rotation.elf` from `instances/bst-rotation.elf.in`, which
+instantiates inorder traversal and list append for the binding pair.
+Load it after `build/bst-maps.elf`. The checked example rotates a
+right spine to a tree rooted at its middle key and preserves the inorder
+list and a successful lookup.
