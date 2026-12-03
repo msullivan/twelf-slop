@@ -42,3 +42,32 @@ query reconstructs `14/10` as `7/5`.
 Load the first file after `gcd-complexity.elf`, the equivalence file after
 the first file and `crt-general.elf`, and the rational connection after
 the equivalence file and `rat.elf`.
+
+## Convergents
+
+[math/continued-fraction-convergents.elf](../math/continued-fraction-convergents.elf)
+computes convergents by scanning quotients from left to right. If the
+previous and current pairs are `(u, v)` and `(p, q)`, quotient `a` gives
+the next pair `(u + a*p, v + a*q)`. The initial pairs are `(0, 1)` and
+`(1, 0)`.
+
+- `nat-cf-conv-agrees` verifies that both coordinates of the final
+  convergent equal the coordinates from right-to-left evaluation.
+  `nat-cf-conv-previous-value` verifies that, for a sequence with a
+  tail, the preceding pair equals evaluation of the prefix formed
+  by dropping the last quotient.
+- `nat-cf-conv-det` checks that the determinant `p*v - u*q` of
+  the final adjacent pair is either +1 or −1. The cross-product
+  witnesses express these signs over naturals by making one product
+  exactly the successor of the other. Every recurrence step flips
+  the sign, starting from +1 for the seeds. The two new products
+  share the same offset, `(a*p)*q = p*(a*q)`, and exchange the
+  roles of the old products.
+- `nat-cf-conv-certificate` returns the adjacent pair, its
+  evaluation evidence, and the alternating determinant certificate
+  for any closed quotient sequence. The queries check that
+  `[1; 2]` ends with `1/1` and `3/2` with determinant +1 and that
+  `[1; 2, 2]` ends with `3/2` and `7/5` with determinant −1.
+
+Load the convergent module after `continued-fraction.elf` and
+`crt-general.elf`.
