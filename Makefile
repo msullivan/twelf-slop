@@ -52,7 +52,7 @@ build/list-partition.elf: templates/list-partition-laws.gelf
 build/list-fusion.elf: templates/list-filter.gelf templates/list-filter-fusion.gelf templates/list-membership.gelf templates/list-filter-map.gelf templates/list-fold.gelf templates/list-fold-fusion.gelf templates/list-interleave.gelf
 build/list-windows.elf: templates/list-window-prefix.gelf templates/list-window-search.gelf templates/list-window-reconstruction.gelf
 build/list-segment.elf: templates/list-segment.gelf templates/list-segment-lookup.gelf
-build/list-run-length.elf: templates/list-run-length.gelf templates/list-run-length-laws.gelf templates/list-run-length-count.gelf
+build/list-run-length.elf: templates/list-run-length.gelf templates/list-run-length-laws.gelf templates/list-run-length-count.gelf templates/list-run-length-append.gelf
 
 build/list-dedup.elf: templates/list-dedup.gelf
 

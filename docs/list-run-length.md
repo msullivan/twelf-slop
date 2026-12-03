@@ -32,3 +32,17 @@ as changes. `rle-code-count-EL` proves that an empty list has zero runs
 and zero changes. For every nonempty list, its canonical encoding has
 one run plus its number of changes. The bit instance checks two
 changes and three runs in `[0,0,1,0]`.
+
+## Appending encoded lists
+
+`templates/list-run-length-append.gelf` joins the run sequences
+directly. With two nonempty operands, it compares the last symbol of
+the left encoding with the first symbol of the right encoding. Equal
+symbols give one run whose length is the sum of the two boundary
+lengths. Unequal symbols leave both runs in place. Every other run
+keeps its symbol and length.
+
+`rle-code-append-EL` checks that this direct join yields the canonical
+encoding of the concatenated list. `rle-join-count-EL` certifies that
+the result keeps the sum of the operand run counts or reduces it by
+exactly one at an equal boundary. The bit examples check both cases.
