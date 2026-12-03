@@ -1,0 +1,196 @@
+%% Counted ternary sweeps for certificate normalization
+%% Twelf development contributors
+
+cn-path : tm-table -> tm-config -> tm-config -> nat -> type.
+
+cn-path/done : cn-path Table C C nat/z.
+
+cn-path/step :
+    tm-tick Table C (tm-outcome/next D) -> cn-path Table D E Moves
+ -> cn-path Table C E (nat/s Moves).
+
+
+%% Concatenating two counted native paths adds their moving ticks.
+cn-path-append :
+    cn-path Table C D A -> cn-path Table D E B
+ -> {Total:nat} nat-add A B Total -> cn-path Table C E Total -> type.
+%mode cn-path-append +First +Second -Moves -Sum -Joined.
+
+-done : cn-path-append cn-path/done Path _ nat-add/z Path.
+
+-step : cn-path-append (cn-path/step Tick Rest) Tail (nat/s Total) (nat-add/s Sum) (cn-path/step Tick Joined)
+        <- cn-path-append Rest Tail Total Sum Joined.
+
+%worlds () (cn-path-append _ _ _ _ _).
+%total P (cn-path-append P _ _ _ _).
+
+
+cn-reversed : tm-stack -> tm-stack -> tm-stack -> type.
+
+cn-reversed/nil : cn-reversed tm-stack/nil Left Left.
+
+cn-reversed/cons :
+    cn-reversed Rest (tm-stack/cons X Left) End
+ -> cn-reversed (tm-stack/cons X Rest) Left End.
+
+
+cn-binary-sweep : tm-table -> nat -> tm-dir -> type.
+
+cn-binary-sweep/at :
+    tm-lookup Table Q tm-symbol/zero (tm-action/move Q tm-symbol/zero Dir)
+ -> tm-lookup Table Q tm-symbol/one (tm-action/move Q tm-symbol/one Dir)
+ -> cn-binary-sweep Table Q Dir.
+
+
+%% Reveal a stack's head or its implicit blank.
+cn-pop-build : {Stack:tm-stack} {X:tm-symbol} {Rest:tm-stack} tm-pop Stack X Rest -> type.
+%mode cn-pop-build +Stack -Symbol -Tail -Pop.
+
+-nil : cn-pop-build tm-stack/nil tm-symbol/blank tm-stack/nil tm-pop/nil.
+
+-cons : cn-pop-build (tm-stack/cons X Rest) X Rest tm-pop/cons.
+
+%worlds () (cn-pop-build _ _ _ _).
+%total {} (cn-pop-build _ _ _ _).
+
+
+%% Walk over a known binary prefix, writing every scanned symbol
+%% unchanged. Exactly one move per symbol pushes its reversal on the
+%% left and exposes the suffix, including an implicit blank at its end.
+cn-scan-right :
+    cn-binary-sweep Table Q tm-dir/right
+ -> cl-certificate N Prefix -> cl-stack-append Prefix Suffix Whole
+ -> tm-pop Whole X Right -> tm-pop Suffix Scan FinalRight -> {Left:tm-stack}
+    {FinalLeft:tm-stack} cn-reversed Prefix Left FinalLeft
+ -> cn-path Table (tm-config/at Q (tm-tape/at Left X Right))
+      (tm-config/at Q (tm-tape/at FinalLeft Scan FinalRight)) N -> type.
+%mode cn-scan-right +Sweep +Binary +Prefix +Start +Suffix +Left -FinalLeft -Reversed -Run.
+
+-done : cn-scan-right _ cl-certificate/nil cl-stack-append/nil Pop Pop Left Left cn-reversed/nil cn-path/done.
+
+-zero : cn-scan-right (cn-binary-sweep/at Zero One) (cl-certificate/zero D) (cl-stack-append/cons (App:cl-stack-append Segment Suffix WholeTail))
+        tm-pop/cons FinalPop Left FinalLeft (cn-reversed/cons Reversed)
+        (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right Step)) Zero) Tail)
+        <- cn-pop-build WholeTail _ _ Step
+        <- cn-scan-right (cn-binary-sweep/at Zero One) D App Step FinalPop
+             (tm-stack/cons tm-symbol/zero Left) FinalLeft Reversed Tail.
+
+-one : cn-scan-right (cn-binary-sweep/at Zero One) (cl-certificate/one D) (cl-stack-append/cons (App:cl-stack-append Segment Suffix WholeTail))
+       tm-pop/cons FinalPop Left FinalLeft (cn-reversed/cons Reversed)
+       (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right Step)) One) Tail)
+       <- cn-pop-build WholeTail _ _ Step
+       <- cn-scan-right (cn-binary-sweep/at Zero One) D App Step FinalPop
+            (tm-stack/cons tm-symbol/one Left) FinalLeft Reversed Tail.
+
+%worlds () (cn-scan-right _ _ _ _ _ _ _ _ _).
+%total D (cn-scan-right _ D _ _ _ _ _ _ _).
+
+
+cn-binary : tm-symbol -> type.
+
+cn-binary/zero : cn-binary tm-symbol/zero.
+cn-binary/one : cn-binary tm-symbol/one.
+
+
+%% A left-moving binary sweep supplies the correct lookup at either bit.
+cn-sweep-lookup :
+    cn-binary-sweep Table Q Dir -> cn-binary X
+ -> tm-lookup Table Q X (tm-action/move Q X Dir) -> type.
+%mode cn-sweep-lookup +Sweep +Bit -Lookup.
+
+-zero : cn-sweep-lookup (cn-binary-sweep/at Lookup _) cn-binary/zero Lookup.
+
+-one : cn-sweep-lookup (cn-binary-sweep/at _ Lookup) cn-binary/one Lookup.
+
+%worlds () (cn-sweep-lookup _ _ _).
+%total {} (cn-sweep-lookup _ _ _).
+
+
+%% Adding one on the right increments the counted length.
+cn-sum-one : nat-add N (nat/s nat/z) Sum -> nat-eq Sum (nat/s N) -> type.
+%mode cn-sum-one +Sum -Successor.
+
+-z : cn-sum-one nat-add/z nat-eq/refl.
+
+-s : cn-sum-one (nat-add/s D) Eq
+     <- cn-sum-one D Tail
+     <- nat-eq-succ Tail Eq.
+
+%worlds () (cn-sum-one _ _).
+%total D (cn-sum-one D _).
+
+
+%% Equal moving counts reindex the same path.
+cn-path-count-align : nat-eq A B -> cn-path Table Start End A -> cn-path Table Start End B -> type.
+%mode cn-path-count-align +Equality +Path -Aligned.
+
+-align : cn-path-count-align nat-eq/refl Proof Proof.
+
+%worlds () (cn-path-count-align _ _ _).
+%total {} (cn-path-count-align _ _ _).
+
+
+%% Step left over a selected bit, revealing the next symbol with the
+%% same write-back behavior as the sweep.
+cn-scan-left-bit :
+    cn-binary-sweep Table Q tm-dir/left -> cn-binary X
+ -> tm-pop (tm-stack/cons X Left) Seen Before -> {Right:tm-stack}
+    {Scan:tm-symbol} {Rest:tm-stack} tm-pop Left Scan Rest
+ -> tm-tick Table (tm-config/at Q (tm-tape/at Before Seen Right))
+      (tm-outcome/next (tm-config/at Q (tm-tape/at Rest Scan (tm-stack/cons X Right)))) -> type.
+%mode cn-scan-left-bit +Sweep +Bit +AtBit +Right -NextSymbol -Rest -Pop -Step.
+
+-step : cn-scan-left-bit Sweep Bit (tm-pop/cons : tm-pop (tm-stack/cons X Left) X Left) _ _ _ Pop
+        (tm-tick/at (tm-act/move (tm-shift/left Pop)) Lookup)
+        <- cn-sweep-lookup Sweep Bit Lookup
+        <- cn-pop-build Left _ _ Pop.
+
+%worlds () (cn-scan-left-bit _ _ _ _ _ _ _ _).
+%total {} (cn-scan-left-bit _ _ _ _ _ _ _ _).
+
+
+%% A one-move suffix increments the exact path count.
+cn-scan-left-count :
+    nat-add N (nat/s nat/z) Total -> cn-path Table A B Total -> cn-path Table A B (nat/s N) -> type.
+%mode cn-scan-left-count +Sum +Path -Incremented.
+
+-align : cn-scan-left-count Sum Path Aligned
+         <- cn-sum-one Sum Eq
+         <- cn-path-count-align Eq Path Aligned.
+
+%worlds () (cn-scan-left-count _ _ _).
+%total {} (cn-scan-left-count _ _ _).
+
+
+%% Undo a binary right scan by moving left across its reversed prefix.
+%% The same symbols appear on the right in their original order.
+cn-scan-left :
+    cn-binary-sweep Table Q tm-dir/left
+ -> cl-certificate N Prefix -> cn-reversed Prefix Left Whole
+ -> tm-pop Whole X StartLeft -> {StartRight:tm-stack}
+    {Scan:tm-symbol} {FinalLeft:tm-stack} tm-pop Left Scan FinalLeft
+ -> {FinalRight:tm-stack} cl-stack-append Prefix StartRight FinalRight
+ -> cn-path Table (tm-config/at Q (tm-tape/at StartLeft X StartRight))
+      (tm-config/at Q (tm-tape/at FinalLeft Scan FinalRight)) N -> type.
+%mode cn-scan-left +Sweep +Binary +Reversed +Start +Right -Symbol -FinalLeft -Pop -FinalRight -Restored -Run.
+
+-done : cn-scan-left _ cl-certificate/nil cn-reversed/nil Pop Right _ _ Pop Right cl-stack-append/nil cn-path/done.
+
+-zero : cn-scan-left (Sweep:cn-binary-sweep Table Q tm-dir/left) (cl-certificate/zero D)
+        (cn-reversed/cons Reversed) Start Right Scan Left Pop (tm-stack/cons tm-symbol/zero Middle)
+        (cl-stack-append/cons Restored) Path
+        <- cn-scan-left Sweep D Reversed Start Right _ _ MiddlePop Middle Restored Tail
+        <- cn-scan-left-bit Sweep cn-binary/zero MiddlePop Middle _ _ Pop Step
+        <- cn-path-append Tail (cn-path/step Step cn-path/done) _ Sum Temp
+        <- cn-scan-left-count Sum Temp Path.
+
+-one : cn-scan-left (Sweep:cn-binary-sweep Table Q tm-dir/left) (cl-certificate/one D)
+       (cn-reversed/cons Reversed) Start Right Scan Left Pop (tm-stack/cons tm-symbol/one Middle)
+       (cl-stack-append/cons Restored) Path
+       <- cn-scan-left Sweep D Reversed Start Right _ _ MiddlePop Middle Restored Tail
+       <- cn-scan-left-bit Sweep cn-binary/one MiddlePop Middle _ _ Pop Step
+       <- cn-path-append Tail (cn-path/step Step cn-path/done) _ Sum Temp
+       <- cn-scan-left-count Sum Temp Path.
+
+%worlds () (cn-scan-left _ _ _ _ _ _ _ _ _ _ _).
+%total D (cn-scan-left _ D _ _ _ _ _ _ _ _ _).
