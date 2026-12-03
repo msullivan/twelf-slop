@@ -122,3 +122,9 @@ witness predicate, every parameter admitting a witness at each
 scalar input maps to a program whose graph equals everywhere-zero.
 From equality for an actual image, the checker constructs a
 witness of the original predicate at each queried scalar input.
+
+[Packed equality hardness](../computability/pr-extensional-pair-hardness.elf)
+makes the reduction's single numeric output a pair of program codes.
+The forward proof produces equality of the two decoded graphs.
+The backward proof accepts any valid decoding of the actual output
+and recovers a source witness from equality of its decoded graphs.
