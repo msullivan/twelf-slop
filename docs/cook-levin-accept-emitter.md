@@ -123,3 +123,14 @@ coefficient, the row units described above, and one sequence unit.
 For two or more states, the repeat bank initializer uses (1+42(K-1))
 units and the guard bank initializer uses (1+46(K-1)). Each uses one
 unit for one state and nine for zero states.
+
+## Fourteen-bank controller
+
+Load `cook-levin-emit-accept-host.elf` after the full-cost files and
+`cook-levin-emit-motion-banks.elf`. The fixed host adapter copies
+the persistent stride and cell count into the acceptance lanes and
+constructs the zero control-column register. `ce-accept-host-run`
+starts and ends at the transition controller's baseline, except for
+the packed output lane. It emits `cl-accept-compile` at offset zero
+and preserves all four persistent stride, offset, time, and cell
+count banks as well as the nil reader scratch.
