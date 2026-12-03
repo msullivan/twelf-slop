@@ -16,3 +16,15 @@ path fixes the same occurrence in both premises.
 
 `la-identity` constructs a cut-free proof of `A ⊢ A` for every formula
 of the extended calculus. The proof uses only atomic identity.
+
+3. [Context replacement and overlap](../logic/lambek-additives-context.elf)
+4. [Cut admissibility](../logic/lambek-additives-cut.elf)
+
+`la-cut` replaces any specified assumption of a cut-free consumer with a
+cut-free producer of that assumption. The output is cut-free. The
+algorithm handles context reshaping using the same replacement and
+overlap argument as L*. The shared two-premise replacement carries the
+ordered path through additive disjunction left. When the cut is
+principal, conjunction left and disjunction right select the component
+cut. A principal unit cut returns the unit-left premise up to a context
+equation. A cut disjoint from disjunction left enters both premises.
