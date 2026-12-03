@@ -27,3 +27,9 @@ proof uses the first central-series kernel outside the subgroup.
 Its image in the preceding quotient is a member of the central
 cyclic subgroup of order (p). See
 [runtime-group-maximal-period.elf](../math/runtime-group-maximal-period.elf).
+
+`rpm-cyclic-covers` proves coverage by the (p) translates of the
+subgroup by the generator's powers with exponents below (p).
+It rewrites a generation witness as a subgroup element times a
+power, then absorbs multiples of (p) into the subgroup factor.
+See [runtime-group-maximal-translates.elf](../math/runtime-group-maximal-translates.elf).
