@@ -258,3 +258,16 @@ by bounded exponents and their images by the existing bounded unit
 ranks. The table is square and injective, so it has a certified
 inverse lookup. `nat-modular-unit-log` returns the unique bounded
 exponent for any bounded unit. Examples cover moduli four and one.
+
+`math/modular-power-order.elf` proves the exact order formula
+`ord(a^k) = ord(a)/gcd(k,ord(a))` at every positive modulus,
+including the zeroth power. The proof returns certificates for the
+gcd, the quotient, and the resulting exact order.
+
+`math/modular-primitive-ranks.elf` proves that a bounded power of
+a totient-order base is primitive exactly when its exponent is
+coprime to the totient. The resulting ranking and unranking
+theorems are total and unique on their respective domains. They
+identify the primitive bounded residues with the finite ordinals
+below `φ(φ(m))` whenever such a base is available. The checked
+example ranks the unique primitive residue modulo four.
