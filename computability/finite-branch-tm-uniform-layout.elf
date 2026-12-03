@@ -1,0 +1,360 @@
+%% Linked whole-machine layout with uniform selectors
+%% Twelf development contributors
+
+fnb-uniform-private-span : nat -> nat -> nat -> nat -> type.
+
+fnb-uniform-private-span/nil : fnb-uniform-private-span nat/z Width Start Start.
+
+fnb-uniform-private-span/cons :
+    fnb-delay-span K (nat/s Start) Action
+ -> fnb-uniform-private-span N K (nat/s Action) End
+ -> fnb-uniform-private-span (nat/s N) (nat/s K) Start End.
+
+
+%% Plan all private option addresses before choosing their suffixes.
+fnb-uniform-private-span-build :
+    nat-le N Width -> {Start:nat} {End:nat} fnb-uniform-private-span N Width Start End -> type.
+%mode fnb-uniform-private-span-build +WidthBound +Start -End -Span.
+
+-nil : fnb-uniform-private-span-build nat-le/z Start Start fnb-uniform-private-span/nil.
+
+-cons : fnb-uniform-private-span-build (nat-le/s Fits:nat-le (nat/s N) (nat/s K))
+         Start End (fnb-uniform-private-span/cons Span Rest)
+       <- fnb-delay-span-build K (nat/s Start) Action Span
+       <- fnb-uniform-private-span-build Fits (nat/s Action) End Rest.
+
+%worlds () (fnb-uniform-private-span-build _ _ _ _).
+%total D (fnb-uniform-private-span-build D _ _ _).
+
+
+%% Generate the actual private option rows from a precomputed span.
+fnb-uniform-private-span-code :
+    {X:tm-symbol} {Menu:fnb-menu N} fnb-uniform-private-span N Width Start End
+ -> {TL:tm-table} {TR:tm-table} {Routed:fnb-menu N} {L:tm-table} {R:tm-table}
+    fnb-uniform-options X Menu Routed Width Start End TL TR L R -> type.
+%mode fnb-uniform-private-span-code +Scan +Menu +Span +ZeroSuffix +OneSuffix
+  -RoutedMenu -ZeroRows -OneRows -Layout.
+
+-nil : fnb-uniform-private-span-code X fnb-menu/nil fnb-uniform-private-span/nil TL TR
+        fnb-menu/nil TL TR fnb-uniform-options/nil.
+
+-cons : fnb-uniform-private-span-code X (fnb-menu/cons A Menu)
+         (fnb-uniform-private-span/cons (Span:fnb-delay-span K (nat/s Start) Action) Rest)
+         TL TR (fnb-menu/cons (pt-keep-action Start tm-dir/right X) Routed)
+         (fnb-local-bounce (nat/s Start) L) (fnb-local-bounce (nat/s Start) R)
+         (fnb-uniform-options/cons (fnb-delayed-option/at Delay) Tail)
+       <- fnb-uniform-private-span-code X Menu Rest TL TR Routed NextL NextR Tail
+       <- fnb-delay-span-code Span (fnb-action-row A NextL) (fnb-action-row A NextR) L R Delay.
+
+%worlds () (fnb-uniform-private-span-code _ _ _ _ _ _ _ _ _).
+%total D (fnb-uniform-private-span-code _ D _ _ _ _ _ _ _).
+
+
+fnb-uniform-full-span : fnb-menu N -> nat -> nat -> nat -> nat -> type.
+
+fnb-uniform-full-span/at :
+    fnb-guarded-span (Menu:fnb-menu N) Start Exhaust Private
+ -> fnb-uniform-private-span N Width Private End
+ -> fnb-uniform-full-span Menu Width Start Exhaust End.
+
+
+%% Plan the guarded selector region and the private option region
+%% at the same original menu width and supplied global delay width.
+fnb-uniform-full-span-build :
+    {Menu:fnb-menu N} nat-le N Width -> {Start:nat} nat-le red-one Start
+ -> {Exhaust:nat} {End:nat} fnb-uniform-full-span Menu Width Start Exhaust End -> type.
+%mode fnb-uniform-full-span-build +Menu +WidthBound +Start +Positive -Exhaust -End -Span.
+
+-at : fnb-uniform-full-span-build Menu Fits Start Positive Exhaust End
+       (fnb-uniform-full-span/at Selector Routes)
+     <- fnb-guarded-span-build Menu Start Positive Exhaust Private Selector
+     <- fnb-uniform-private-span-build Fits Private End Routes.
+
+%worlds () (fnb-uniform-full-span-build _ _ _ _ _ _ _).
+%total {} (fnb-uniform-full-span-build _ _ _ _ _ _ _).
+
+
+%% A private route span beginning at a positive index also ends
+%% at a positive index.
+fnb-uniform-private-positive :
+    fnb-uniform-private-span N Width Start End -> nat-le red-one Start -> nat-le red-one End -> type.
+%mode fnb-uniform-private-positive +Span +InitialPositive -ExitPositive.
+
+-nil : fnb-uniform-private-positive fnb-uniform-private-span/nil Positive Positive.
+
+-cons : fnb-uniform-private-positive (fnb-uniform-private-span/cons Delay Rest) Positive EndPositive
+       <- fnb-uniform-private-positive Rest (nat-le/s nat-le/z) EndPositive.
+
+%worlds () (fnb-uniform-private-positive _ _ _).
+%total D (fnb-uniform-private-positive D _ _).
+
+
+%% The exit of a full menu block lies after its positive guard.
+fnb-uniform-span-next-positive :
+    fnb-uniform-full-span Menu Width Start Exhaust End -> nat-le red-one End -> type.
+%mode fnb-uniform-span-next-positive +Span -Positive.
+
+-at : fnb-uniform-span-next-positive (fnb-uniform-full-span/at Guard Routes) Positive
+     <- fnb-next-menu-positive Guard PrivatePositive
+     <- fnb-uniform-private-positive Routes PrivatePositive Positive.
+
+%worlds () (fnb-uniform-span-next-positive _ _).
+%total {} (fnb-uniform-span-next-positive _ _).
+
+
+fnb-uniform-block :
+    fnb-table -> nat -> nat -> tm-symbol -> fnb-menu N -> nat -> nat -> nat
+ -> tm-table -> tm-table -> tm-table -> tm-table -> type.
+
+fnb-uniform-block/at :
+    fnb-uniform-translation T Accept Source X Menu Native
+ -> fnb-uniform-menu-code X Native Width Start Exhaust End TL TR L R
+ -> fnb-uniform-block T Accept Source X Menu Width Start End TL TR L R.
+
+
+%% Translation preserves menu width, so the guarded physical span
+%% can be reused for the translated menu.
+fnb-uniform-guard-span-retarget :
+    fnb-guarded-span (Original:fnb-menu N) Start Exhaust Private -> {Menu:fnb-menu N}
+    fnb-guarded-span Menu Start Exhaust Private -> type.
+%mode fnb-uniform-guard-span-retarget +Span +NewMenu -ReusedSpan.
+
+-at : fnb-uniform-guard-span-retarget (fnb-guarded-span/at Product Sum Positive) Menu
+       (fnb-guarded-span/at Product Sum Positive).
+
+%worlds () (fnb-uniform-guard-span-retarget _ _ _).
+%total {} (fnb-uniform-guard-span-retarget _ _ _).
+
+
+%% Build a linked uniform block using the translated actions and
+%% an already planned native span.
+fnb-uniform-block-build :
+    {T:fnb-table} {Accept:nat} {Source:nat} {X:tm-symbol} {Menu:fnb-menu N}
+    fnb-uniform-full-span Menu Width Start Exhaust End
+ -> {TL:tm-table} {TR:tm-table} {L:tm-table} {R:tm-table}
+    fnb-uniform-block T Accept Source X Menu Width Start End TL TR L R -> type.
+%mode fnb-uniform-block-build +Table +AcceptState +SourceState +Scan +Menu +Span
+  +ZeroSuffix +OneSuffix -ZeroRows -OneRows -Block.
+
+-at : fnb-uniform-block-build T Accept Source X Menu (fnb-uniform-full-span/at
+         (Guard:fnb-guarded-span Menu Start Exhaust At) Private)
+       TL TR L R (fnb-uniform-block/at Translate (fnb-uniform-menu-code/at NativeGuard Options Selector))
+     <- fnb-uniform-translation-build T Accept Source X Menu Native Translate
+     <- fnb-uniform-guard-span-retarget Guard Native NativeGuard
+     <- fnb-uniform-private-span-code X Native Private TL TR Routed PL PR Options
+     <- fnb-local-build Routed Start (fnb-stop-row PL) (fnb-stop-row PR) L R Selector.
+
+%worlds () (fnb-uniform-block-build _ _ _ _ _ _ _ _ _ _ _).
+%total {} (fnb-uniform-block-build _ _ _ _ _ _ _ _ _ _ _).
+
+
+fnb-uniform-controller-layout :
+    fnb-table -> nat -> nat -> fnb-table -> nat -> nat -> nat
+ -> (tm-table -> tm-table) -> tm-table -> tm-table -> type.
+
+fnb-uniform-controller-layout/nil :
+    fnb-uniform-controller-layout T Accept Width fnb-table/nil Source Dispatch Menu
+      ([tail:tm-table] tail) tm-table/nil tm-table/nil.
+
+fnb-uniform-controller-layout/row :
+    fnb-uniform-block T Accept Source tm-symbol/blank B Width Menu Zero LZ RZ L R
+ -> fnb-uniform-block T Accept Source tm-symbol/zero Z Width Zero One LO RO LZ RZ
+ -> fnb-uniform-block T Accept Source tm-symbol/one O Width One Next LT RT LO RO
+ -> fnb-uniform-controller-layout T Accept Width Rows (nat/s Source) (fnb-next-dispatch Dispatch)
+      Next DispatchRest LT RT
+ -> fnb-uniform-controller-layout T Accept Width
+      (fnb-table/row (fnb-row/at B Z O) Rows) Source Dispatch Menu
+      ([tail:tm-table] fnb-dispatch-rows Dispatch Menu Zero One (DispatchRest tail)) L R.
+
+
+%% Assemble a common dispatcher prefix and the two uniform menu
+%% regions, using the certified fixed global width for every block.
+fnb-uniform-controller-layout-build :
+    {T:fnb-table} {Accept:nat} {Rows:fnb-table} fnb-table-width Rows Width
+ -> {Source:nat} {Dispatch:nat} {Menu:nat} nat-le red-one Menu
+ -> {MakeDispatch:tm-table -> tm-table} {Left:tm-table} {Right:tm-table}
+    fnb-uniform-controller-layout T Accept Width Rows Source Dispatch Menu MakeDispatch Left Right -> type.
+%mode fnb-uniform-controller-layout-build +Table +AcceptState +Rows +WidthBound
+  +SourceState +DispatchBase +MenuBase +Positive -MakeDispatch -ZeroRows -OneRows -Layout.
+
+-nil : fnb-uniform-controller-layout-build T Accept fnb-table/nil (fnb-table-width/nil Bound)
+        Source Dispatch Menu Positive ([tail:tm-table] tail) tm-table/nil tm-table/nil
+        fnb-uniform-controller-layout/nil.
+
+-row : fnb-uniform-controller-layout-build T Accept (fnb-table/row (fnb-row/at B Z O) Rows)
+        (fnb-table-width/row WB WZ WO Width) Source Dispatch Menu Positive
+        ([tail:tm-table] fnb-dispatch-rows Dispatch Menu Zero One (DispatchRest tail)) Left Right
+        (fnb-uniform-controller-layout/row BlankCode ZeroCode OneCode Rest)
+      <- fnb-uniform-full-span-build B WB Menu Positive _ Zero BlankSpan
+      <- fnb-uniform-span-next-positive BlankSpan ZeroPositive
+      <- fnb-uniform-full-span-build Z WZ Zero ZeroPositive _ One ZeroSpan
+      <- fnb-uniform-span-next-positive ZeroSpan OnePositive
+      <- fnb-uniform-full-span-build O WO One OnePositive _ Next OneSpan
+      <- fnb-uniform-span-next-positive OneSpan NextPositive
+      <- fnb-uniform-controller-layout-build T Accept Rows Width (nat/s Source)
+           (fnb-next-dispatch Dispatch) Next NextPositive DispatchRest LT RT Rest
+      <- fnb-uniform-block-build T Accept Source tm-symbol/one O OneSpan LT RT LO RO OneCode
+      <- fnb-uniform-block-build T Accept Source tm-symbol/zero Z ZeroSpan LO RO LZ RZ ZeroCode
+      <- fnb-uniform-block-build T Accept Source tm-symbol/blank B BlankSpan LZ RZ Left Right BlankCode.
+
+%worlds () (fnb-uniform-controller-layout-build _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (fnb-uniform-controller-layout-build _ _ D _ _ _ _ _ _ _ _ _).
+
+
+fnb-uniform-controller-code : fnb-table -> nat -> nat -> bn-machine -> type.
+
+fnb-uniform-controller-code/at :
+    fnb-dispatch-limit T fnb-first-dispatch Menu
+ -> fnb-uniform-controller-layout T Accept Width T nat/z fnb-first-dispatch Menu MakeDispatch Left Right
+ -> fnb-uniform-controller-code T Accept Width
+      (bn-machine/at (fnb-uniform-terminal-rows (MakeDispatch Left))
+        (fnb-uniform-terminal-rows (MakeDispatch Right))).
+
+
+%% Compile the entire finite controller to a fixed native table
+%% per arm at the chosen global menu width.
+fnb-uniform-controller-build :
+    {T:fnb-table} {Accept:nat} fnb-table-width T Width
+ -> {Native:bn-machine} fnb-uniform-controller-code T Accept Width Native -> type.
+%mode fnb-uniform-controller-build +Table +AcceptState +WidthBound -NativeMachine -Layout.
+
+-at : fnb-uniform-controller-build T Accept Width
+       (bn-machine/at (fnb-uniform-terminal-rows (D L)) (fnb-uniform-terminal-rows (D R)))
+       (fnb-uniform-controller-code/at Limit Layout)
+     <- fnb-dispatch-limit-build T fnb-first-dispatch Menu Limit
+     <- fnb-dispatch-limit-positive Limit (nat-le/s nat-le/z) Positive
+     <- fnb-uniform-controller-layout-build T Accept T Width nat/z fnb-first-dispatch Menu
+          Positive D L R Layout.
+
+%worlds () (fnb-uniform-controller-build _ _ _ _ _).
+%total {} (fnb-uniform-controller-build _ _ _ _ _).
+
+
+%% The shared terminal prefix puts the uniform dispatch block
+%% at address four in either native table.
+fnb-uniform-terminal-prefix :
+    {Tail:tm-table} tm-link-append (fnb-uniform-terminal-rows tm-table/nil)
+      Tail fnb-first-dispatch (fnb-uniform-terminal-rows Tail) -> type.
+%mode fnb-uniform-terminal-prefix +Suffix -Cursor.
+
+-at : fnb-uniform-terminal-prefix Tail
+       (tm-link-append/row (tm-link-append/row (tm-link-append/row
+         (tm-link-append/row tm-link-append/nil)))).
+
+%worlds () (fnb-uniform-terminal-prefix _ _).
+%total {} (fnb-uniform-terminal-prefix _ _).
+
+
+%% Reach the start of the uniform menus by peeling the four rows
+%% of each dispatcher in the common prefix.
+fnb-uniform-dispatch-end :
+    fnb-uniform-controller-layout T Accept Width Rows Source Base Menu Dispatch L R
+ -> fnb-dispatch-limit Rows Base Limit
+ -> {Tail:tm-table} tm-link-append P (Dispatch Tail) Base Full
+ -> tm-link-append P' Tail Limit Full -> type.
+%mode fnb-uniform-dispatch-end +Layout +Span +Tail +Cursor -End.
+
+-nil : fnb-uniform-dispatch-end fnb-uniform-controller-layout/nil fnb-dispatch-limit/nil
+        Tail Cursor Cursor.
+
+-row : fnb-uniform-dispatch-end (fnb-uniform-controller-layout/row B Z O Rest)
+        (fnb-dispatch-limit/row Span) Tail Cursor End
+      <- fnb-delay-cursor-next Cursor Next
+      <- fnb-uniform-dispatch-end Rest Span Tail Next End.
+
+%worlds () (fnb-uniform-dispatch-end _ _ _ _ _).
+%total D (fnb-uniform-dispatch-end D _ _ _ _).
+
+
+%% Advance a paired uniform block cursor past its selector,
+%% exhaustion guard, and private action routes.
+fnb-uniform-block-end :
+    fnb-uniform-block T Accept Source X Menu Width Start End TL TR L R
+ -> tm-link-append PL L Start Zero -> tm-link-append PR R Start One
+ -> tm-link-append PL' TL End Zero -> tm-link-append PR' TR End One -> type.
+%mode fnb-uniform-block-end +Code +Zero +One -ZeroAfter -OneAfter.
+
+-at : fnb-uniform-block-end (fnb-uniform-block/at Translation Code) Zero One EndZero EndOne
+     <- fnb-uniform-menu-end Code Zero One EndZero EndOne.
+
+%worlds () (fnb-uniform-block-end _ _ _ _ _).
+%total {} (fnb-uniform-block-end _ _ _ _ _).
+
+
+fnb-uniform-placed-menu :
+    fnb-table -> nat -> nat -> nat -> tm-symbol -> fnb-menu N -> nat -> bn-machine -> type.
+
+fnb-uniform-placed-menu/at :
+    fnb-dispatch-target Dispatch X B Z O Start Bounce
+ -> tm-link-append DPL (fnb-dispatch-rows Dispatch B Z O DTL) Dispatch FullL
+ -> tm-link-append DPR (fnb-dispatch-rows Dispatch B Z O DTR) Dispatch FullR
+ -> fnb-uniform-block T Accept Source X Menu Width Start End TL TR L R
+ -> tm-link-append MPL L Start FullL -> tm-link-append MPR R Start FullR
+ -> fnb-uniform-placed-menu T Accept Source Dispatch X Menu Width (bn-machine/at FullL FullR).
+
+
+%% Resolve a present source slot to its physically linked dispatcher
+%% and guarded uniform menu for the current scanned symbol.
+fnb-uniform-find-row :
+    fnb-uniform-controller-layout T Accept Width Rows Source Dispatch Menu MakeDispatch L R
+ -> fnb-source-slot Rows Rel Dispatch (fnb-slot/row Row At)
+ -> nat-add Rel Source Absolute -> fnb-slot-menu (fnb-slot/row Row At) X M
+ -> {DTL:tm-table} {DTR:tm-table} tm-link-append DPL (MakeDispatch DTL) Dispatch FullL
+ -> tm-link-append DPR (MakeDispatch DTR) Dispatch FullR
+ -> tm-link-append MPL L Menu FullL -> tm-link-append MPR R Menu FullR
+ -> fnb-uniform-placed-menu T Accept Absolute At X M Width (bn-machine/at FullL FullR) -> type.
+%mode fnb-uniform-find-row +Layout +Slot +SourceOffset +Menu
+  +DispatchTailZero +DispatchTailOne +DispatchZero +DispatchOne +MenuZero +MenuOne -Placement.
+
+-blank : fnb-uniform-find-row (fnb-uniform-controller-layout/row B Z O Rest)
+          fnb-source-slot/row nat-add/z fnb-slot-menu/blank DTL DTR DZ DO L R
+          (fnb-uniform-placed-menu/at fnb-dispatch-target/blank DZ DO B L R).
+
+-zero : fnb-uniform-find-row (fnb-uniform-controller-layout/row B Z O Rest)
+         fnb-source-slot/row nat-add/z fnb-slot-menu/zero DTL DTR DZ DO L R
+         (fnb-uniform-placed-menu/at fnb-dispatch-target/zero DZ DO Z LZ RZ)
+       <- fnb-uniform-block-end B L R LZ RZ.
+
+-one : fnb-uniform-find-row (fnb-uniform-controller-layout/row B Z O Rest)
+        fnb-source-slot/row nat-add/z fnb-slot-menu/one DTL DTR DZ DO L R
+        (fnb-uniform-placed-menu/at fnb-dispatch-target/one DZ DO O LO RO)
+      <- fnb-uniform-block-end B L R LZ RZ
+      <- fnb-uniform-block-end Z LZ RZ LO RO.
+
+-next : fnb-uniform-find-row (fnb-uniform-controller-layout/row B Z O Rest)
+         (fnb-source-slot/next Slot) Offset M DTL DTR DZ DO L R Place
+       <- fnb-add-shift-right Offset Shifted
+       <- fnb-delay-cursor-next DZ DZ4
+       <- fnb-delay-cursor-next DO DO4
+       <- fnb-uniform-block-end B L R LZ RZ
+       <- fnb-uniform-block-end Z LZ RZ LO RO
+       <- fnb-uniform-block-end O LO RO NextL NextR
+       <- fnb-uniform-find-row Rest Slot Shifted M DTL DTR DZ4 DO4 NextL NextR Place.
+
+%worlds () (fnb-uniform-find-row _ _ _ _ _ _ _ _ _ _ _).
+%total D (fnb-uniform-find-row D _ _ _ _ _ _ _ _ _ _).
+
+
+%% The fixed uniform controller exposes the exact linked native
+%% dispatcher and menu for any present source lookup.
+fnb-uniform-controller-menu :
+    fnb-uniform-controller-code T Accept Width Native
+ -> fnb-source-slot T Q fnb-first-dispatch (fnb-slot/row Row Dispatch)
+ -> fnb-lookup T Q X Menu -> fnb-uniform-placed-menu T Accept Q Dispatch X Menu Width Native -> type.
+%mode fnb-uniform-controller-menu +Code +Slot +Lookup -Placement.
+
+-at : fnb-uniform-controller-menu
+       (fnb-uniform-controller-code/at Limit
+         (Layout:fnb-uniform-controller-layout T Accept Width T nat/z fnb-first-dispatch Menu D L R))
+       (Slot:fnb-source-slot T Q fnb-first-dispatch (fnb-slot/row Row Dispatch))
+       Lookup Place
+     <- fnb-slot-menu-forward Slot Lookup View
+     <- fnb-uniform-terminal-prefix (D L) DL
+     <- fnb-uniform-terminal-prefix (D R) DR
+     <- fnb-uniform-dispatch-end Layout Limit L DL ML
+     <- fnb-uniform-dispatch-end Layout Limit R DR MR
+     <- nat-add-right-zero Q Offset
+     <- fnb-uniform-find-row Layout Slot Offset View L R DL DR ML MR Place.
+
+%worlds () (fnb-uniform-controller-menu _ _ _ _).
+%total {} (fnb-uniform-controller-menu _ _ _ _).

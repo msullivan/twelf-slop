@@ -150,3 +150,10 @@ A present accepting stop takes the shared bounce route, while a
 present rejecting stop stays at its private positive action row.
 Translation witnesses recover the original menu choices.
 [finite-branch-tm-uniform-addresses.elf](../computability/finite-branch-tm-uniform-addresses.elf)
+
+The uniform controller lays out all guarded selectors and their
+private action regions using one width bound. It links the shared
+terminal and dispatcher prefix to the exact native menu in each arm.
+The placement theorem recovers the corresponding dispatch and menu
+cursors for every present original lookup.
+[finite-branch-tm-uniform-layout.elf](../computability/finite-branch-tm-uniform-layout.elf)
