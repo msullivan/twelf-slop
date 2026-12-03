@@ -17,3 +17,23 @@ undefined outside the positive pair codes.
 
 Load `math/nat.elf` and `computability/partial-recursive.elf` before
 this file.
+
+## Finite tables and tapes
+
+[tm-to-pr-step.elf](../computability/tm-to-pr-step.elf) encodes a finite
+tape stack as zero for empty and a pair for a cell. A tape code nests
+pairs for the left stack, current symbol, and right stack. The
+configuration pairs a numbered state with a tape. Empty stacks pop to a
+blank and an empty stack. The tag 1 marks a halt with the current
+configuration, and the tag 0 marks the next configuration.
+
+[tm-to-pr-table.elf](../computability/tm-to-pr-table.elf) compiles each
+finite transition table, including moves in both directions and
+implicit halting for absent rows. The generated function takes a
+configuration code and returns a tagged configuration code. The total
+metatheorem `tm-pr-tick-eval` produces both the machine's transition
+derivation and an evaluation of its generated partial-recursive
+program. The codes agree by the result relation.
+
+Load both files after `computability/turing.elf` and
+`computability/tm-to-pr-code.elf`, in the order above.
