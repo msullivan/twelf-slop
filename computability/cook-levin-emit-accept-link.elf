@@ -1,0 +1,108 @@
+%% Relate the fixed acceptance row program to the tableau acceptance compiler
+%% Twelf development contributors
+
+ce-accept-row-tapes :
+   ce-accept-row-plan T Q K P -> cl-stop-classifiers T Q D (Fs : cl-classifiers K M) -> type.
+
+ce-accept-row-tapes/nil : ce-accept-row-tapes ce-accept-row-plan/nil cl-stop-classifiers/nil.
+
+ce-accept-row-tapes/cons :
+   ce-accept-tape-cells Cell Tape -> ce-accept-row-tapes Plan Tapes
+   -> ce-accept-row-tapes
+        (ce-accept-row-plan/cons (C : cl-stop-cell T Q Cell) Packet Plan)
+        (cl-stop-classifiers/cons Tape Tapes).
+
+
+%% Instantiate the stopping-tape classifiers at a runtime width, using
+%% the same three-variable predicates as the fixed native row plan.
+ce-accept-row-tapes-build :
+   {Pn : ce-accept-row-plan T Q K P} {D : nat-mul W cl-three M}
+   {Fs : cl-classifiers K M} {C : cl-stop-classifiers T Q D Fs}
+   ce-accept-row-tapes Pn C -> type.
+%mode ce-accept-row-tapes-build +Plan +Product -Classifiers -Compile -Evidence.
+
+-nil : ce-accept-row-tapes-build ce-accept-row-plan/nil D cl-classifiers/nil
+         cl-stop-classifiers/nil ce-accept-row-tapes/nil.
+
+-cons : ce-accept-row-tapes-build (ce-accept-row-plan/cons Cell Packet Tail) D
+          (cl-classifiers/cons F Fs) (cl-stop-classifiers/cons Tape Tapes)
+          (ce-accept-row-tapes/cons Cells Rest)
+          <- ce-accept-tape-build Cell D F Tape Cells
+          <- ce-accept-row-tapes-build Tail D Fs Tapes Rest.
+
+%worlds () (ce-accept-row-tapes-build _ _ _ _ _).
+%total P (ce-accept-row-tapes-build P _ _ _ _).
+
+
+%% Decompose a relocated acceptance selector into packets, one per state,
+%% with control indices and absolute cell slices. Construct the three
+%% reverse-packed register banks over any supplied register suffixes.
+ce-accept-row-input-build :
+   ce-accept-row-tapes (P : ce-accept-row-plan T Q K Code)
+     (C : cl-stop-classifiers T Q (D : nat-mul W cl-three M) Fs)
+   -> cl-select Fs Layout F -> {S : tab-shape Ctrl J N} ce-shift-form S (F : sat-cnf J) Out
+   -> {OR : tm-stack} {CR : tm-stack} {GR : tm-stack}
+      {Offsets : tm-stack} {Counts : tm-stack} {Guards : tm-stack}
+      ce-accept-row-input P W Ctrl Out Offsets Counts Guards OR CR GR -> type.
+%mode ce-accept-row-input-build +Tapes +Select +Outer +Shift +OffsetTail +CountTail +GuardTail
+                                  -Offsets -Counts -Guards -Input.
+
+-nil : ce-accept-row-input-build ce-accept-row-tapes/nil cl-select/nil S ce-shift-form/nil
+         OR CR GR OR CR GR ce-accept-row-input/nil.
+
+-cons : ce-accept-row-input-build
+          (ce-accept-row-tapes/cons Cells Tapes :
+            ce-accept-row-tapes (ce-accept-row-plan/cons Cell Packet Plan)
+              (cl-stop-classifiers/cons (Tape : cl-stop-tape T Q (D : nat-mul W cl-three M) P0) Tails))
+          (cl-select/cons (LocalShift : tab-shift (tab-shape/succ LocalShape) P0 Wide)
+            Guarded Local Lift Join)
+          (S : tab-shape Ctrl (nat/s J) N) Shift OR CR GR Offsets Counts Guards
+          (ce-accept-row-input/cons Input Slice Index Result Split Offset Count Guard)
+          <- ce-accept-shift-append Join Shift _ _ HeadShift TailShift Split
+          <- ce-accept-shift-first S _ Index GuardShift
+          <- ce-accept-shift-guard Guarded HeadShift GuardShift _ PlainShift Result
+          <- ce-accept-shift-compose S (tab-shape/succ LocalShape) LocalShift PlainShift
+               _ _ TapeShape TapeShift
+          <- ce-accept-tape-slice Cells TapeShape TapeShift Limit _ Slice
+          <- ce-open-shape-move-build S Next Move
+          <- ce-open-move-form Move Lift TailShift NextShift
+          <- rl-reg-build Limit OR (Offset : rl-reg Limit OR OA)
+          <- rl-reg-build W CR (Count : rl-reg W CR CA)
+          <- rl-reg-build Ctrl GR (Guard : rl-reg Ctrl GR GA)
+          <- ce-accept-row-input-build Tapes Local Next NextShift OA CA GA Offsets Counts Guards Input.
+
+%worlds () (ce-accept-row-input-build _ _ _ _ _ _ _ _ _ _ _).
+%total Tapes (ce-accept-row-input-build Tapes _ _ _ _ _ _ _ _ _ _).
+
+
+%% Prepare the register banks for a fixed final-row program and prove
+%% that its output is the exact relocated acceptance CNF of the existing
+%% tableau compiler. The row offset and tape width may vary at runtime.
+ce-accept-row-emission :
+   {P : ce-accept-row-plan T nat/z K Code} {D : nat-mul W cl-three M}
+   {Layout : tab-shape K M J} {Outer : tab-shape Ctrl J N}
+   {O : tm-stack} {C : tm-stack} {G : tm-stack}
+   {Raw : tm-stack} sv-native-word Tail Raw
+   -> {Local : sat-cnf J} cl-accept-compile T Layout D Local
+   -> {F : sat-cnf N} tab-shift Outer Local F
+   -> {Offsets : tm-stack} {Counts : tm-stack} {Guards : tm-stack}
+      ce-accept-row-input P W Ctrl F Offsets Counts Guards O C G
+   -> {Bits : tab-bits} {Length : nat} ce-block-code F Tail Bits Length
+   -> {Out : tm-stack} sv-native-word Bits Out
+   -> rl-run Code (ce-store7 Raw ce-blank-bank Offsets tm-stack/nil Counts Guards tm-stack/nil)
+        (ce-store7 Out ce-blank-bank O tm-stack/nil C G tm-stack/nil) -> type.
+%mode ce-accept-row-emission +Plan +Product +Layout +Outer +OffsetTail +CountTail +GuardTail +Raw +Suffix
+                             -Local -Compile -Formula -Relocate -Offsets -Counts -Guards -Inputs
+                             -Bits -Length -Block -Out -Native -Run.
+
+- : ce-accept-row-emission Plan D Layout Outer O C G Raw Suffix Local (cl-accept-compile/intro Tapes Sel)
+     F Relocate Offsets Counts Guards Input Bits Length Block Out Native Run
+     <- ce-accept-row-tapes-build Plan D Classifiers Tapes Evidence
+     <- cl-select-build Classifiers Layout Local Sel
+     <- tab-shift-build Outer Local F Relocate
+     <- ce-shift-tab Relocate Shift
+     <- ce-accept-row-input-build Evidence Sel Outer Shift O C G Offsets Counts Guards Input
+     <- ce-accept-row-run Input Raw Suffix Bits Length Block Out Native Run.
+
+%worlds () (ce-accept-row-emission _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-accept-row-emission _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

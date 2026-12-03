@@ -40,3 +40,26 @@ Load these five files in the order above after
 checks the final tape predicate for one state with prepared registers.
 The length is a packed output bit count. It excludes the existing
 suffix and counts the clause prefixes and literal encodings.
+
+## Full acceptance row
+
+- `computability/cook-levin-emit-accept-select.elf` decomposes relocated
+  guards and composes shifts of tape predicates through the control
+  prefix and then through the tableau prefix.
+- `computability/cook-levin-emit-accept-bank.elf` proves how the state
+  packets advance the runtime offset, cell count, and control index
+  banks to their next registers.
+- `computability/cook-levin-emit-accept-row.elf` builds the fixed program
+  for all states. It executes the last state first, consuming each
+  state's three registers and ordering the output by increasing state
+  and cell. It preserves any register suffixes below the consumed frames.
+- `computability/cook-levin-emit-accept-link.elf` proves
+  `ce-accept-row-emission`. For every tape width, row layout, and
+  placement, this theorem supplies compiled `cl-accept-compile` clauses,
+  relocation witnesses, the matching input banks, a native run, and an
+  exact packed bit count. The generated code is fixed by the table and
+  control width. The native run starts from the prepared banks.
+
+Load these four files in the order above after
+`computability/cook-levin-emit-accept-state.elf`. This stage prepares the
+input banks as LF witnesses. A runtime driver must supply their contents.
