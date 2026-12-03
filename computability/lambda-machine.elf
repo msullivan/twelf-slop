@@ -1,0 +1,214 @@
+%% A deterministic environment machine for de Bruijn lambda terms
+%% misc-slop contributors
+%{
+Evaluation, variable lookup and return are separate states. Each
+transition follows the outermost constructor of the state.
+}%
+
+db-kont : type.
+
+db-kont/end  : db-kont.
+db-kont/arg  : db-term N -> db-env N -> db-kont -> db-kont.
+db-kont/body : db-term (nat/s N) -> db-env N -> db-kont -> db-kont.
+
+
+db-state : type.
+
+db-state/eval   : db-term N -> db-env N -> db-kont -> db-state.
+db-state/lookup : pr-index N -> db-env N -> db-kont -> db-state.
+db-state/return : db-value -> db-kont -> db-state.
+
+
+db-action : type.
+
+db-action/go   : db-state -> db-action.
+db-action/halt : db-value -> db-action.
+
+
+db-next : db-state -> db-action -> type.
+%mode db-next +S -A.
+
+db-next/var : db-next (db-state/eval (db-term/var I) A K)
+                (db-action/go (db-state/lookup I A K)).
+
+db-next/lam : db-next (db-state/eval (db-term/lam E) A K)
+                (db-action/go (db-state/return (db-value/lam E A) K)).
+
+db-next/app : db-next (db-state/eval (db-term/app F X) A K)
+                (db-action/go (db-state/eval F A (db-kont/arg X A K))).
+
+db-next/first : db-next (db-state/lookup pr-index/first (db-env/cons V A) K)
+                  (db-action/go (db-state/return V K)).
+
+db-next/rest : db-next (db-state/lookup (pr-index/next I) (db-env/cons V A) K)
+                 (db-action/go (db-state/lookup I A K)).
+
+db-next/end : db-next (db-state/return V db-kont/end) (db-action/halt V).
+
+db-next/arg : db-next (db-state/return (db-value/lam E Captured) (db-kont/arg X A K))
+                (db-action/go (db-state/eval X A (db-kont/body E Captured K))).
+
+db-next/enter : db-next (db-state/return V (db-kont/body E A K))
+                  (db-action/go (db-state/eval E (db-env/cons V A) K)).
+
+%worlds () (db-next _ _).
+%total {} (db-next _ _).
+
+
+db-exec : db-state -> db-value -> type.
+
+db-exec/halt : db-exec S V
+                 <- db-next S (db-action/halt V).
+
+db-exec/go : db-exec S V
+               <- db-next S (db-action/go T)
+               <- db-exec T V.
+
+
+
+
+%% Continuations and states interpreted by closure evaluation.
+
+db-continue : db-kont -> db-value -> db-value -> type.
+
+db-continue/end : db-continue db-kont/end V V.
+
+db-continue/arg : db-continue (db-kont/arg X A K) (db-value/lam E Captured) V
+                    <- db-eval A X Arg
+                    <- db-eval (db-env/cons Arg Captured) E R
+                    <- db-continue K R V.
+
+db-continue/body : db-continue (db-kont/body E A K) Arg V
+                     <- db-eval (db-env/cons Arg A) E R
+                     <- db-continue K R V.
+
+
+db-machine-eval : db-state -> db-value -> type.
+
+db-machine-eval/eval : db-machine-eval (db-state/eval E A K) V
+                         <- db-eval A E R
+                         <- db-continue K R V.
+
+db-machine-eval/lookup : db-machine-eval (db-state/lookup I A K) V
+                           <- db-get I A R
+                           <- db-continue K R V.
+
+db-machine-eval/return : db-machine-eval (db-state/return R K) V
+                           <- db-continue K R V.
+
+
+%% Pull the interpretation of a machine state back through one step.
+
+db-next-reflect : db-next S (db-action/go T) -> db-machine-eval T V
+                   -> db-machine-eval S V -> type.
+%mode db-next-reflect +N +D -R.
+
+-var : db-next-reflect db-next/var (db-machine-eval/lookup K G)
+         (db-machine-eval/eval K (db-eval/var G)).
+
+-lam : db-next-reflect db-next/lam (db-machine-eval/return K)
+         (db-machine-eval/eval K db-eval/lam).
+
+-app : db-next-reflect db-next/app (db-machine-eval/eval (db-continue/arg K B X) F)
+         (db-machine-eval/eval K (db-eval/app B X F)).
+
+-first : db-next-reflect db-next/first (db-machine-eval/return K)
+           (db-machine-eval/lookup K db-get/first).
+
+-rest : db-next-reflect db-next/rest (db-machine-eval/lookup K G)
+          (db-machine-eval/lookup K (db-get/next G)).
+
+-arg : db-next-reflect db-next/arg (db-machine-eval/eval (db-continue/body K B) X)
+         (db-machine-eval/return (db-continue/arg K B X)).
+
+-enter : db-next-reflect db-next/enter (db-machine-eval/eval K B)
+           (db-machine-eval/return (db-continue/body K B)).
+
+%worlds () (db-next-reflect _ _ _).
+%total {} (db-next-reflect _ _ _).
+
+
+db-exec-reflect : db-exec S V -> db-machine-eval S V -> type.
+%mode db-exec-reflect +D -R.
+
+-halt : db-exec-reflect (db-exec/halt db-next/end)
+          (db-machine-eval/return db-continue/end).
+
+-go : db-exec-reflect (db-exec/go D N) R
+        <- db-exec-reflect D H
+        <- db-next-reflect N H R.
+
+%worlds () (db-exec-reflect _ _).
+%total D (db-exec-reflect D _).
+
+
+
+
+%% Compile closure derivations to machine executions. A successful
+%% execution from the continuation serves as the tail of the output.
+
+db-lookup-exec : db-get I A R -> db-exec (db-state/return R K) V
+                  -> db-exec (db-state/lookup I A K) V -> type.
+%mode db-lookup-exec +G +K -D.
+
+-first : db-lookup-exec db-get/first D (db-exec/go D db-next/first).
+
+-rest : db-lookup-exec (db-get/next G) D (db-exec/go E db-next/rest)
+          <- db-lookup-exec G D E.
+
+%worlds () (db-lookup-exec _ _ _).
+%total G (db-lookup-exec G _ _).
+
+
+db-eval-exec : db-eval A E R -> db-exec (db-state/return R K) V
+                -> db-exec (db-state/eval E A K) V -> type.
+%mode db-eval-exec +E +K -D.
+
+-var : db-eval-exec (db-eval/var G) D (db-exec/go E db-next/var)
+         <- db-lookup-exec G D E.
+
+-lam : db-eval-exec db-eval/lam D (db-exec/go D db-next/lam).
+
+-app : db-eval-exec (db-eval/app B X F) D (db-exec/go EF db-next/app)
+         <- db-eval-exec B D EB
+         <- db-eval-exec X (db-exec/go EB db-next/enter) EX
+         <- db-eval-exec F (db-exec/go EX db-next/arg) EF.
+
+%worlds () (db-eval-exec _ _ _).
+%total E (db-eval-exec E _ _).
+
+
+db-continue-exec : db-continue K R V -> db-exec (db-state/return R K) V -> type.
+%mode db-continue-exec +K -D.
+
+-end : db-continue-exec db-continue/end (db-exec/halt db-next/end).
+
+-arg : db-continue-exec (db-continue/arg K B X) (db-exec/go EX db-next/arg)
+         <- db-continue-exec K D
+         <- db-eval-exec B D EB
+         <- db-eval-exec X (db-exec/go EB db-next/enter) EX.
+
+-body : db-continue-exec (db-continue/body K B) (db-exec/go EB db-next/enter)
+          <- db-continue-exec K D
+          <- db-eval-exec B D EB.
+
+%worlds () (db-continue-exec _ _).
+%total K (db-continue-exec K _).
+
+
+db-machine-eval-sound : db-machine-eval S V -> db-exec S V -> type.
+%mode db-machine-eval-sound +E -D.
+
+-eval : db-machine-eval-sound (db-machine-eval/eval K E) D
+          <- db-continue-exec K DC
+          <- db-eval-exec E DC D.
+
+-lookup : db-machine-eval-sound (db-machine-eval/lookup K G) D
+            <- db-continue-exec K DC
+            <- db-lookup-exec G DC D.
+
+-return : db-machine-eval-sound (db-machine-eval/return K) D
+            <- db-continue-exec K D.
+
+%worlds () (db-machine-eval-sound _ _).
+%total {} (db-machine-eval-sound _ _).

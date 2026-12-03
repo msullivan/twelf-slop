@@ -21,3 +21,17 @@ their abstraction bodies.
 
 Load this file after `lambda.elf`, `lambda-determinism.elf`, and
 `partial-recursive.elf`.
+
+[lambda-machine.elf](../computability/lambda-machine.elf) presents the same
+first-order evaluator as a continuation machine. Its states evaluate a
+term, look up one de Bruijn index, or return a closure to a continuation.
+Arguments and abstraction bodies have separate continuation frames.
+
+- `db-next` is total on well-scoped machine states.
+- `db-exec` records finite executions that halt with a closure.
+- `db-machine-eval-sound` and `db-exec-reflect` establish both
+  directions between closure evaluation with a continuation and
+  machine execution. With the empty continuation, the machine halts
+  exactly when the original de Bruijn term evaluates.
+
+Load `lambda-machine.elf` after `lambda-first-order.elf`.
