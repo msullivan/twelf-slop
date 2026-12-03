@@ -24,3 +24,12 @@ selection of length `m`. It uses `S(0) = 0` and
 The first vertex's link coloring has a uniform subset of length `S(m)`.
 Recursion inside that subset supplies the later vertices and their tags.
 The stability theorem returns the selected vertices in the original coloring.
+
+`ht-bound-build` computes `S(P(r))` for any positive number of colors and
+any target cardinality `r`. Given a table with at least that many vertices,
+`ht-solve` applies the pair solver to the tags and returns the chosen color
+and `r` strictly increasing original vertex indices. For any three increasing
+positions in the returned subset, `ht-homogeneous-triple` gives evidence
+that their original triple has the chosen color. The bound is sufficient and
+can grow rapidly. For targets below three the triple condition is vacuous.
+[Constructive theorem and checked triangle example](../math/triple-ramsey.elf)
