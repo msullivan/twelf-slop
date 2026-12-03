@@ -31,3 +31,22 @@ lookups when embedded at an arbitrary offset in a finite table.
 
 Load this file after `turing-link.elf`, `register-to-tm-sweeps.elf` and
 `register-to-tm-copy-bank.elf`, with their prerequisites.
+
+## Indexed copy
+
+[register-to-tm-indexed-copy.elf](../computability/register-to-tm-indexed-copy.elf)
+compiles every arity-indexed register position. For an index that skips
+`k` registers, the table has eleven fixed control rows followed by three
+`k`-row scans. The forward scan locates the source, a backward scan
+returns to the leading copy during each pass, and a second backward
+scan returns to the copy after restoring the source. Each pass marks one
+more source unit and grows the new register by one unit.
+
+Twelf checks total compilation in `rrtm-indexed-copy-build` and verifies
+the number of rows equals the boundary-exit state. In
+`rrtm-indexed-copy-correct`, an indexed register lookup and a unary input
+bank yield a native `tm-halts` derivation. The result word is the
+selected value encoded in front of the exact input word, so all original
+registers, the sentinel, the guard, and the right suffix are preserved.
+
+Load this file after `register-to-tm-navigation.elf`.
