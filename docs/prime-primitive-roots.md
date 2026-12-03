@@ -310,3 +310,10 @@ modulo `2^(k+2)` as a sign and an exponent below `2^k`.
 The sign is detected modulo four because five is one modulo four,
 whereas the negative sign is three. After cancelling a common sign,
 the exact order of five makes the bounded exponent unique.
+
+`math/two-power-unit-bijection.elf` identifies the count of bounded
+units with twice the order of five. A square rank map from sign and
+exponent pairs into units is injective, so it is onto. Its certified
+inverse `nat-ts-unit-decompose` returns the unique coordinates of
+any bounded unit. The checked example decodes three as minus five
+and seven as minus one modulo eight.
