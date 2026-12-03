@@ -71,3 +71,13 @@ explicit blanks left by the sweeps. For input length `n` and
 certificate length `k`, it uses exactly `2n+3k+7` moves followed by
 one stop.
 [binary-nondeterministic-input-splitter.elf](../computability/binary-nondeterministic-input-splitter.elf)
+
+The blank-padding simulation preserves both directions of multitape
+halting and its exact moving count. The combined-launch theorems use
+it to run the branch verifier on the splitter's physically emitted
+tapes and recover exact branch replay from an accepting verifier halt
+on those tapes. The proof carries two native runs with an exact tape
+handoff. The splitter uses `2n+3k+7` moves and the verifier uses `k`
+moves for a successful `k`-bit choice word.
+[multitape-blank-padding.elf](../computability/multitape-blank-padding.elf)
+[binary-nondeterministic-split-handoff.elf](../computability/binary-nondeterministic-split-handoff.elf)

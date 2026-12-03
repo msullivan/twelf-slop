@@ -1,0 +1,215 @@
+%% Preserve counted multitape runs under explicit blank padding
+%% Twelf development contributors
+
+mbp-tapes : mt-tapes N -> mt-tapes N -> type.
+
+mbp-tapes/nil : mbp-tapes mt-tapes/nil mt-tapes/nil.
+
+mbp-tapes/cons :
+    cn-tape-pad A B -> mbp-tapes L R
+ -> mbp-tapes (mt-tapes/cons A L) (mt-tapes/cons B R).
+
+
+mbp-config : mt-conf N -> mt-conf N -> type.
+
+mbp-config/at : mbp-tapes A B -> mbp-config (mt-conf/at Q A) (mt-conf/at Q B).
+
+
+%% The source tapes and their related padded tapes scan the
+%% same symbols in the same order.
+mbp-scan-forward :
+    mbp-tapes A B -> mt-scan A Symbols -> mt-scan B Symbols -> type.
+%mode mbp-scan-forward +Padding +Scanned -MatchedScan.
+
+-nil : mbp-scan-forward mbp-tapes/nil mt-scan/nil mt-scan/nil.
+
+-cons : mbp-scan-forward (mbp-tapes/cons (cn-tape-pad/at _ _) More) (mt-scan/cons Tail) (mt-scan/cons Lifted)
+        <- mbp-scan-forward More Tail Lifted.
+
+%worlds () (mbp-scan-forward _ _ _).
+%total D (mbp-scan-forward D _ _).
+
+
+%% A single source tape edit has the same write and motion on
+%% the padded tape, with the same padding relation afterward.
+mbp-edit-one-forward :
+    cn-tape-pad A B -> mt-move Dir W A Source
+ -> {Padded:tm-tape} mt-move Dir W B Padded -> cn-tape-pad Source Padded -> type.
+%mode mbp-edit-one-forward +Padding +Edit -EditedTape -MatchingEdit -PaddingAfter.
+
+-stay : mbp-edit-one-forward (cn-tape-pad/at L R) mt-move/stay _ mt-move/stay (cn-tape-pad/at L R).
+
+-shift : mbp-edit-one-forward Padding (mt-move/shift Move) Tape (mt-move/shift Matched) After
+         <- cn-shift-forward Padding Move Tape Matched After.
+
+%worlds () (mbp-edit-one-forward _ _ _ _ _).
+%total {} (mbp-edit-one-forward _ _ _ _ _).
+
+
+%% The vector of simultaneous edits preserves blank-padding
+%% equivalence lane by lane.
+mbp-edit-forward :
+    mbp-tapes A B -> mt-edit Instructions A Source
+ -> {Padded:mt-tapes N} mt-edit Instructions B Padded -> mbp-tapes Source Padded -> type.
+%mode mbp-edit-forward +Padding +Edits -EditedTapes -MatchingEdits -PaddingAfter.
+
+-nil : mbp-edit-forward mbp-tapes/nil mt-edit/nil mt-tapes/nil mt-edit/nil mbp-tapes/nil.
+
+-cons : mbp-edit-forward (mbp-tapes/cons Head Tail) (mt-edit/cons Rest Move) _
+        (mt-edit/cons More Matched) (mbp-tapes/cons After Other)
+        <- mbp-edit-one-forward Head Move _ Matched After
+        <- mbp-edit-forward Tail Rest _ More Other.
+
+%worlds () (mbp-edit-forward _ _ _ _ _).
+%total D (mbp-edit-forward D _ _ _ _).
+
+
+%% A stop at the source configuration is a stop at the
+%% padded configuration with the same control state.
+mbp-stop-forward :
+    mbp-config A B -> mt-tick Table A mt-outcome/stop -> mt-tick Table B mt-outcome/stop -> type.
+%mode mbp-stop-forward +Padding +Stop -MatchedStop.
+
+-stop : mbp-stop-forward (mbp-config/at Pad) (mt-tick/at mt-act/stop Lookup Scan)
+        (mt-tick/at mt-act/stop Lookup Same)
+        <- mbp-scan-forward Pad Scan Same.
+
+%worlds () (mbp-stop-forward _ _ _).
+%total {} (mbp-stop-forward _ _ _).
+
+
+%% A moving tick matches the same action on related tapes and
+%% preserves padding at the next state.
+mbp-tick-forward :
+    mbp-config A B -> mt-tick Table A (mt-outcome/next Source)
+ -> {Padded:mt-conf N} mt-tick Table B (mt-outcome/next Padded) -> mbp-config Source Padded -> type.
+%mode mbp-tick-forward +Padding +Tick -NewConfiguration -MatchingTick -PaddingAfter.
+
+-move : mbp-tick-forward (mbp-config/at Pad) (mt-tick/at (mt-act/go Move) Lookup Scan)
+        _ (mt-tick/at (mt-act/go Matched) Lookup Same) (mbp-config/at After)
+        <- mbp-scan-forward Pad Scan Same
+        <- mbp-edit-forward Pad Move _ Matched After.
+
+%worlds () (mbp-tick-forward _ _ _ _ _).
+%total {} (mbp-tick-forward _ _ _ _ _).
+
+
+%% Match a complete source halt with a padded halt, preserving
+%% the final source state and exact moving count.
+mbp-halts-forward :
+    mbp-config A B -> {Run:mt-halts Table A Source} mc-halt-moves Run Moves
+ -> {Padded:mt-conf N} mbp-config Source Padded
+ -> {Matched:mt-halts Table B Padded} mc-halt-moves Matched Moves -> type.
+%mode mbp-halts-forward +Padding +Halt +Moves -Final -FinalPadding -MatchedHalt -Exact.
+
+-stop : mbp-halts-forward Pad (mt-halts/stop Stop) mc-halt-moves/stop
+        _ Pad (mt-halts/stop Matched) mc-halt-moves/stop
+        <- mbp-stop-forward Pad Stop Matched.
+
+-move : mbp-halts-forward Pad (mt-halts/next Rest Tick) (mc-halt-moves/next Moves)
+        Final FinalPad (mt-halts/next More Step) (mc-halt-moves/next Exact)
+        <- mbp-tick-forward Pad Tick _ Step After
+        <- mbp-halts-forward After Rest Moves Final FinalPad More Exact.
+
+%worlds () (mbp-halts-forward _ _ _ _ _ _ _).
+%total R (mbp-halts-forward _ R _ _ _ _ _).
+
+
+%% The padded tapes and their related source tapes scan the
+%% same symbols in the same order.
+mbp-scan-back :
+    mbp-tapes A B -> mt-scan B Symbols -> mt-scan A Symbols -> type.
+%mode mbp-scan-back +Padding +Scanned -MatchedScan.
+
+-nil : mbp-scan-back mbp-tapes/nil mt-scan/nil mt-scan/nil.
+
+-cons : mbp-scan-back (mbp-tapes/cons (cn-tape-pad/at _ _) More) (mt-scan/cons Tail) (mt-scan/cons Lifted)
+        <- mbp-scan-back More Tail Lifted.
+
+%worlds () (mbp-scan-back _ _ _).
+%total D (mbp-scan-back D _ _).
+
+
+%% A single padded tape edit has the same write and motion on
+%% the source tape, with the same padding relation afterward.
+mbp-edit-one-back :
+    cn-tape-pad A B -> mt-move Dir W B Padded
+ -> {Source:tm-tape} mt-move Dir W A Source -> cn-tape-pad Source Padded -> type.
+%mode mbp-edit-one-back +Padding +Edit -EditedTape -MatchingEdit -PaddingAfter.
+
+-stay : mbp-edit-one-back (cn-tape-pad/at L R) mt-move/stay _ mt-move/stay (cn-tape-pad/at L R).
+
+-shift : mbp-edit-one-back Padding (mt-move/shift Move) Tape (mt-move/shift Matched) After
+         <- cn-shift-back Padding Move Tape Matched After.
+
+%worlds () (mbp-edit-one-back _ _ _ _ _).
+%total {} (mbp-edit-one-back _ _ _ _ _).
+
+
+%% The vector of simultaneous edits preserves blank-padding
+%% equivalence lane by lane.
+mbp-edit-back :
+    mbp-tapes A B -> mt-edit Instructions B Padded
+ -> {Source:mt-tapes N} mt-edit Instructions A Source -> mbp-tapes Source Padded -> type.
+%mode mbp-edit-back +Padding +Edits -EditedTapes -MatchingEdits -PaddingAfter.
+
+-nil : mbp-edit-back mbp-tapes/nil mt-edit/nil mt-tapes/nil mt-edit/nil mbp-tapes/nil.
+
+-cons : mbp-edit-back (mbp-tapes/cons Head Tail) (mt-edit/cons Rest Move) _
+        (mt-edit/cons More Matched) (mbp-tapes/cons After Other)
+        <- mbp-edit-one-back Head Move _ Matched After
+        <- mbp-edit-back Tail Rest _ More Other.
+
+%worlds () (mbp-edit-back _ _ _ _ _).
+%total D (mbp-edit-back D _ _ _ _).
+
+
+%% A stop at the padded configuration is a stop at the
+%% source configuration with the same control state.
+mbp-stop-back :
+    mbp-config A B -> mt-tick Table B mt-outcome/stop -> mt-tick Table A mt-outcome/stop -> type.
+%mode mbp-stop-back +Padding +Stop -MatchedStop.
+
+-stop : mbp-stop-back (mbp-config/at Pad) (mt-tick/at mt-act/stop Lookup Scan)
+        (mt-tick/at mt-act/stop Lookup Same)
+        <- mbp-scan-back Pad Scan Same.
+
+%worlds () (mbp-stop-back _ _ _).
+%total {} (mbp-stop-back _ _ _).
+
+
+%% A moving tick matches the same action on related tapes and
+%% preserves padding at the next state.
+mbp-tick-back :
+    mbp-config A B -> mt-tick Table B (mt-outcome/next Padded)
+ -> {Source:mt-conf N} mt-tick Table A (mt-outcome/next Source) -> mbp-config Source Padded -> type.
+%mode mbp-tick-back +Padding +Tick -NewConfiguration -MatchingTick -PaddingAfter.
+
+-move : mbp-tick-back (mbp-config/at Pad) (mt-tick/at (mt-act/go Move) Lookup Scan)
+        _ (mt-tick/at (mt-act/go Matched) Lookup Same) (mbp-config/at After)
+        <- mbp-scan-back Pad Scan Same
+        <- mbp-edit-back Pad Move _ Matched After.
+
+%worlds () (mbp-tick-back _ _ _ _ _).
+%total {} (mbp-tick-back _ _ _ _ _).
+
+
+%% Match a complete padded halt with a source halt, preserving
+%% the final source state and exact moving count.
+mbp-halts-back :
+    mbp-config A B -> {Run:mt-halts Table B Padded} mc-halt-moves Run Moves
+ -> {Source:mt-conf N} mbp-config Source Padded
+ -> {Matched:mt-halts Table A Source} mc-halt-moves Matched Moves -> type.
+%mode mbp-halts-back +Padding +Halt +Moves -Final -FinalPadding -MatchedHalt -Exact.
+
+-stop : mbp-halts-back Pad (mt-halts/stop Stop) mc-halt-moves/stop
+        _ Pad (mt-halts/stop Matched) mc-halt-moves/stop
+        <- mbp-stop-back Pad Stop Matched.
+
+-move : mbp-halts-back Pad (mt-halts/next Rest Tick) (mc-halt-moves/next Moves)
+        Final FinalPad (mt-halts/next More Step) (mc-halt-moves/next Exact)
+        <- mbp-tick-back Pad Tick _ Step After
+        <- mbp-halts-back After Rest Moves Final FinalPad More Exact.
+
+%worlds () (mbp-halts-back _ _ _ _ _ _ _).
+%total R (mbp-halts-back _ R _ _ _ _ _).
