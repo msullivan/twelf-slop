@@ -1,0 +1,80 @@
+%% A fixed program for the verifier's control cases
+%% Twelf development contributors
+
+ce-state-programs : type.
+ce-state-programs/nil : ce-state-programs.
+ce-state-programs/cons : rl-code ce-nine -> ce-state-programs -> ce-state-programs.
+
+ce-state-code : ce-state-programs -> rl-code ce-nine -> type.
+ce-state-code/nil : ce-state-code ce-state-programs/nil rl-code/nop.
+ce-state-code/cons : ce-state-code Tail More
+  -> ce-state-code (ce-state-programs/cons Packet Tail) (rl-code/seq More Packet).
+
+
+%% Build the fixed control-case program, emitting the highest case first.
+ce-state-code-build : {Cases : ce-state-programs} {Program : rl-code ce-nine}
+  ce-state-code Cases Program -> type.
+%mode ce-state-code-build +Cases -Program -D.
+
+-zero : ce-state-code-build ce-state-programs/nil rl-code/nop ce-state-code/nil.
+-next : ce-state-code-build (ce-state-programs/cons Packet Tail) (rl-code/seq Rest Packet)
+         (ce-state-code/cons D)
+         <- ce-state-code-build Tail Rest D.
+
+%worlds () (ce-state-code-build _ _ _).
+%total Cases (ce-state-code-build Cases _ _).
+
+
+ce-state-schedule :
+   tm-table -> nat -> nat-mul N cl-three M -> cl-case-views K M V -> tab-vars K' V
+ -> ce-state-programs -> rl-store ce-nine -> rl-store ce-nine -> tab-bits -> tab-bits -> type.
+
+ce-state-schedule/nil :
+   ce-state-schedule Table Q Width Views tab-vars/nil ce-state-programs/nil S S Tail Tail.
+
+ce-state-schedule/cons :
+   ce-state-schedule Table (nat/s Q) Width (cl-case-views/at C Tape C' T')
+     Vars Tail Start (ce-scan-store Mid I S T W G P N H) Suffix0 Suffix
+ -> cl-step-tape Table Q nat/z Width (cl-case-views/at C Tape C' T') Width Tape Local
+ -> tab-guard-compile (sat-clause/cons (sat-literal/negative State) sat-clause/nil) Local Guarded
+ -> ce-block-code Guarded Suffix Bits Cost -> sv-native-word Bits Out
+ -> rl-run Packet (ce-scan-store Mid I S T W G P N H) (ce-scan-store Out I S T W G P N H)
+ -> ce-state-schedule Table Q Width (cl-case-views/at C Tape C' T') (tab-vars/cons State Vars)
+      (ce-state-programs/cons Packet Tail) Start (ce-scan-store Out I S T W G P N H) Suffix0 Bits.
+
+
+%% Running the fixed case code yields the standard transition formula
+%% guarded by the old row's control bits. The output word contains the
+%% complete set of control cases before its original packed suffix.
+ce-state-schedule-run :
+   ce-state-code Cases Program -> {Raw : tm-stack} {Out : tm-stack}
+   {I : tm-stack} {S : tm-stack} {T : tm-stack} {W : tm-stack} {G : tm-stack}
+   {P : tm-stack} {N : tm-stack} {H : tm-stack}
+   sv-native-word Tail Raw
+ -> ce-state-schedule Table Q Width Views States Cases (ce-scan-store Raw I S T W G P N H)
+      (ce-scan-store Out I S T W G P N H) Tail Bits
+ -> {F : sat-cnf V} cl-step-control Table Q Width Views States F
+ -> {Cost : nat} ce-block-code F Tail Bits Cost
+ -> sv-native-word Bits Out
+ -> rl-run Program (ce-scan-store Raw I S T W G P N H) (ce-scan-store Out I S T W G P N H) -> type.
+%mode ce-state-schedule-run +Code +Raw +Out +I +S +T +W +G +P +N +H +Native +Packets
+                            -F -Compile -Cost -Block -NativeOut -Run.
+
+-zero : ce-state-schedule-run ce-state-code/nil Raw Raw I S T W G P N H
+         (B : sv-native-word T0 Raw) ce-state-schedule/nil sat-cnf/nil cl-step-control/nil
+         nat/z ce-block-code/nil B rl-run/nop.
+
+-next : ce-state-schedule-run (ce-state-code/cons Tail) Raw Out I S T W G P N H B
+         (ce-state-schedule/cons (Packets : ce-state-schedule Table (nat/s Q) Width (cl-case-views/at C Tape C' T') States Codes
+             (ce-scan-store Raw I S T W G P N H) (ce-scan-store Middle I S T W G P N H) B0 MB) Local Guard
+           (Here : ce-block-code GF MB Bits HK) NOut Run)
+         F (cl-step-control/cons Local Guard Standard Join)
+         Cost Block NOut (rl-run/seq Run Rest)
+         <- ce-state-schedule-run Tail Raw Middle I S T W G P N H B Packets
+              RF Standard RK Other _ Rest
+         <- sat-append-build GF RF F Join
+         <- nat-add-witness HK RK Cost Sum
+         <- ce-block-append Join Here Other Sum Block.
+
+%worlds () (ce-state-schedule-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (ce-state-schedule-run _ _ _ _ _ _ _ _ _ _ _ _ D _ _ _ _ _ _).
