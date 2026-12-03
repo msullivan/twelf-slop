@@ -173,3 +173,10 @@ literal physical payload. On launch the head is at the first payload bit or
 at zero for an empty payload. A physical input protocol that needs to
 distinguish trailing payload zeros from exterior zeros can use the paired
 wire representation from the binary reducer as its literal payload.
+
+`binary-alphabet-nondeterministic-frame.elf` constructs the canonical launch
+for that paired protocol. The same physical tape satisfies both the source
+machine's literal launch interface and the binary reducer's logical word
+decoder. Its explicit payload has twice the logical length. The first two
+zero cells after that payload supply the terminator, including an implicit
+exterior zero where needed.
