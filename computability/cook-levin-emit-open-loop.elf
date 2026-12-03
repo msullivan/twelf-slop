@@ -1,0 +1,241 @@
+%% A runtime loop over reversed initial-row packets
+%% Twelf development contributors
+
+%{ The fifth bank carries rightmost-first one-hot packets.
+   A packet starts with a one marker, followed by one flag for
+   a positive unit, a negative unit, or a certificate slot.
+   The loop ends at a zero, a blank, or an empty bank. }%
+
+
+%abbrev ce-open-five = nat/s ce-four.
+
+%abbrev ce-open-store = [out : tm-stack] [index : tm-stack] [code : tm-stack]
+    rl-store/cons out (rl-store/cons index
+      (rl-store/cons ce-blank-bank (rl-store/cons tm-stack/nil
+        (rl-store/cons code rl-store/nil)))).
+
+%abbrev ce-open-head = rl-head/next (rl-head/next (rl-head/next (rl-head/next rl-head/here))).
+
+ce-open-tape-edit : rl-edit -> rl-code ce-open-five =
+    [Edit] rl-code/atom (rl-edits/cons rl-edit/keep (rl-edits/cons rl-edit/keep
+      (rl-edits/cons rl-edit/keep (rl-edits/cons rl-edit/keep (rl-edits/cons Edit rl-edits/nil))))).
+
+%abbrev ce-open-tape-run = [run : rl-edit-run Edit Before After]
+    (rl-run/atom (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons
+      (rl-edits-run/cons (rl-edits-run/cons rl-edits-run/nil run) rl-edit-run/keep)
+        rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/keep)
+      : rl-run (ce-open-tape-edit Edit) (ce-open-store Raw Index Before) (ce-open-store Raw Index After)).
+
+%abbrev ce-open-tape-test = [test : rl-one Tape Bit]
+    (rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/here test))))
+      : rl-head-one ce-open-head (ce-open-store Raw Index Tape) Bit).
+
+%abbrev ce-open-take-one = ce-open-tape-edit (rl-edit/pop tm-symbol/one).
+%abbrev ce-open-take-zero = ce-open-tape-edit (rl-edit/pop tm-symbol/zero).
+%abbrev ce-open-give-zero = ce-open-tape-edit (rl-edit/push tm-symbol/zero).
+
+ce-open-flag : rl-code ce-open-five -> rl-code ce-open-five =
+    [Body] rl-code/seq
+      (rl-code/while ce-open-head
+        (rl-code/seq ce-open-take-one (rl-code/seq Body ce-open-give-zero)))
+      ce-open-take-zero.
+
+ce-open-row-body : rl-code ce-open-five -> rl-code ce-open-five
+                   -> rl-code ce-open-five -> rl-code ce-open-five =
+    [Yes] [No] [Slot] rl-code/seq ce-open-take-one
+      (rl-code/seq (ce-open-flag Yes) (rl-code/seq (ce-open-flag No) (ce-open-flag Slot))).
+
+ce-open-loop : rl-code ce-open-five -> rl-code ce-open-five
+               -> rl-code ce-open-five -> rl-code ce-open-five =
+    [Yes] [No] [Slot] rl-code/while ce-open-head (ce-open-row-body Yes No Slot).
+
+
+%% A zero flag consumes just the flag and leaves all working
+%% stacks unchanged.
+ce-open-flag-no :
+    {P : rl-code ce-open-five} {Raw : tm-stack} {Index : tm-stack} {Tail : tm-stack}
+    rl-run (ce-open-flag P)
+      (ce-open-store Raw Index (tm-stack/cons tm-symbol/zero Tail))
+      (ce-open-store Raw Index Tail) -> type.
+%mode ce-open-flag-no +Action +Output +Index +Tail -Run.
+
+-at : ce-open-flag-no P Raw Index Tail
+       (rl-run/seq (ce-open-tape-run rl-edit-run/pop)
+         (rl-run/exit (ce-open-tape-test rl-one/zero))).
+
+%worlds () (ce-open-flag-no _ _ _ _ _).
+%total {} (ce-open-flag-no _ _ _ _ _).
+
+
+%% A one flag executes its action exactly once while consuming
+%% the flag and preserving the remainder of the packet stream.
+ce-open-flag-yes :
+    rl-run P (ce-open-store Raw Index Tail) (ce-open-store Raw' Index' Tail)
+ -> rl-run (ce-open-flag P)
+      (ce-open-store Raw Index (tm-stack/cons tm-symbol/one Tail))
+      (ce-open-store Raw' Index' Tail) -> type.
+%mode ce-open-flag-yes +ActionRun -Run.
+
+-at : ce-open-flag-yes Body
+       (rl-run/seq (ce-open-tape-run rl-edit-run/pop)
+         (rl-run/again (rl-run/exit (ce-open-tape-test rl-one/zero))
+           (rl-run/seq (rl-run/seq (ce-open-tape-run rl-edit-run/push) Body)
+             (ce-open-tape-run rl-edit-run/pop))
+           (ce-open-tape-test rl-one/one))).
+
+%worlds () (ce-open-flag-yes _ _).
+%total {} (ce-open-flag-yes _ _).
+
+
+ce-open-actions : rl-code ce-open-five -> rl-code ce-open-five -> rl-code ce-open-five -> type.
+
+ce-open-actions/at :
+    ce-pad-code (ce-open-unit tm-symbol/zero) Yes
+ -> ce-pad-code (ce-open-unit tm-symbol/one) No
+ -> ce-pad-code ce-open-slot Slot
+ -> ce-open-actions Yes No Slot.
+
+
+%% Each of the three packet actions is a fixed five-bank program.
+ce-open-actions-build :
+    {Yes : rl-code ce-open-five} {No : rl-code ce-open-five} {Slot : rl-code ce-open-five}
+    ce-open-actions Yes No Slot -> type.
+%mode ce-open-actions-build -Yes -No -Slot -Actions.
+
+-at : ce-open-actions-build Yes No Slot (ce-open-actions/at A B C)
+       <- ce-pad-code-build (ce-open-unit tm-symbol/zero) Yes A
+       <- ce-pad-code-build (ce-open-unit tm-symbol/one) No B
+       <- ce-pad-code-build ce-open-slot Slot C.
+
+%worlds () (ce-open-actions-build _ _ _ _).
+%total {} (ce-open-actions-build _ _ _ _).
+
+
+%abbrev ce-open-add-four =
+    ce-add-stack/cons (ce-add-stack/cons (ce-add-stack/cons (ce-add-stack/cons ce-add-stack/nil))).
+
+
+%% Appending a stream bank to the four packet banks identifies
+%% the exact resulting five-bank store.
+ce-open-add-four-exact :
+    ce-add-stack (ce-store Raw Index ce-blank-bank tm-stack/nil) Stream S
+ -> rl-store-eq S (ce-open-store Raw Index Stream) -> type.
+%mode ce-open-add-four-exact +Append -Equality.
+
+-at : ce-open-add-four-exact ce-open-add-four rl-store-eq/refl.
+
+%worlds () (ce-open-add-four-exact _ _).
+%total {} (ce-open-add-four-exact _ _).
+
+
+%% Equal resulting stores transport a structured machine run.
+ce-open-cast-end : rl-store-eq S T -> rl-run P R S -> rl-run P R T -> type.
+%mode ce-open-cast-end +Equality +Run -Aligned.
+
+-at : ce-open-cast-end rl-store-eq/refl Run Run.
+
+%worlds () (ce-open-cast-end _ _ _).
+%total {} (ce-open-cast-end _ _ _).
+
+
+%% Lift a four-bank packet execution to five banks while keeping
+%% the packet stream untouched.
+ce-open-pad-packet-run :
+    ce-pad-code P Q
+ -> rl-run P (ce-store Raw Index ce-blank-bank tm-stack/nil)
+      (ce-store Raw' Index' ce-blank-bank tm-stack/nil)
+ -> {Stream : tm-stack} rl-run Q (ce-open-store Raw Index Stream) (ce-open-store Raw' Index' Stream)
+ -> type.
+%mode ce-open-pad-packet-run +Padding +Run +Stream -Extended.
+
+-at : ce-open-pad-packet-run Padding
+       (Run : rl-run P (ce-store Raw Index ce-blank-bank tm-stack/nil)
+          (ce-store Raw' Index' ce-blank-bank tm-stack/nil)) Stream Extended
+       <- ce-pad-run Padding Run
+            (ce-open-add-four : ce-add-stack (ce-store Raw Index ce-blank-bank tm-stack/nil)
+              Stream (ce-open-store Raw Index Stream))
+            Out Append RawRun
+       <- ce-open-add-four-exact Append Eq
+       <- ce-open-cast-end Eq RawRun Extended.
+
+%worlds () (ce-open-pad-packet-run _ _ _ _).
+%total {} (ce-open-pad-packet-run _ _ _ _).
+
+
+%abbrev ce-open-positive-packet = [tail : tm-stack]
+    tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one
+      (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/zero tail))).
+
+%abbrev ce-open-negative-packet = [tail : tm-stack]
+    tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/zero
+      (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/zero tail))).
+
+%abbrev ce-open-slot-packet = [tail : tm-stack]
+    tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/zero
+      (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/one tail))).
+
+
+%% The positive wire packet consumes four symbols and executes
+%% precisely its positive unit action.
+ce-open-body-positive :
+    ce-open-actions Yes No Slot -> {Tail : tm-stack}
+    rl-run Yes (ce-open-store Raw Index (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/zero Tail)))
+      (ce-open-store Raw' Index' (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/zero Tail)))
+ -> rl-run (ce-open-row-body Yes No Slot)
+      (ce-open-store Raw Index (ce-open-positive-packet Tail)) (ce-open-store Raw' Index' Tail) -> type.
+%mode ce-open-body-positive +Actions +Tail +Positive -Run.
+
+-at : ce-open-body-positive (Actions : ce-open-actions Yes No Slot) Tail
+       (Positive : rl-run Yes (ce-open-store Raw Index (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/zero Tail)))
+         (ce-open-store Raw' Index' (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/zero Tail))))
+       (rl-run/seq (rl-run/seq (rl-run/seq SlotRun NoRun) YesRun) (ce-open-tape-run rl-edit-run/pop))
+       <- ce-open-flag-yes Positive YesRun
+       <- ce-open-flag-no No Raw' Index' (tm-stack/cons tm-symbol/zero Tail) NoRun
+       <- ce-open-flag-no Slot Raw' Index' Tail SlotRun.
+
+%worlds () (ce-open-body-positive _ _ _ _).
+%total {} (ce-open-body-positive _ _ _ _).
+
+
+%% The negative wire packet consumes four symbols and executes
+%% precisely its negative unit action.
+ce-open-body-negative :
+    ce-open-actions Yes No Slot -> {Tail : tm-stack}
+    rl-run No (ce-open-store Raw Index (tm-stack/cons tm-symbol/zero Tail))
+      (ce-open-store Raw' Index' (tm-stack/cons tm-symbol/zero Tail))
+ -> rl-run (ce-open-row-body Yes No Slot)
+      (ce-open-store Raw Index (ce-open-negative-packet Tail)) (ce-open-store Raw' Index' Tail) -> type.
+%mode ce-open-body-negative +Actions +Tail +Negative -Run.
+
+-at : ce-open-body-negative (Actions : ce-open-actions Yes No Slot)
+       Tail (Negative : rl-run No (ce-open-store Raw Index (tm-stack/cons tm-symbol/zero Tail))
+         (ce-open-store Raw' Index' (tm-stack/cons tm-symbol/zero Tail)))
+       (rl-run/seq (rl-run/seq (rl-run/seq SlotRun NoRun) YesRun) (ce-open-tape-run rl-edit-run/pop))
+       <- ce-open-flag-no Yes Raw Index (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/zero Tail))
+            YesRun
+       <- ce-open-flag-yes Negative NoRun
+       <- ce-open-flag-no Slot Raw' Index' Tail SlotRun.
+
+%worlds () (ce-open-body-negative _ _ _ _).
+%total {} (ce-open-body-negative _ _ _ _).
+
+
+%% The slot wire packet consumes four symbols and executes both
+%% XOR clauses through the slot action.
+ce-open-body-slot :
+    ce-open-actions Yes No Slot -> {Tail : tm-stack}
+    rl-run Slot (ce-open-store Raw Index Tail) (ce-open-store Raw' Index' Tail)
+ -> rl-run (ce-open-row-body Yes No Slot)
+      (ce-open-store Raw Index (ce-open-slot-packet Tail)) (ce-open-store Raw' Index' Tail) -> type.
+%mode ce-open-body-slot +Actions +Tail +Slot -Run.
+
+-at : ce-open-body-slot (Actions : ce-open-actions Yes No SlotProgram) Tail
+       (Slot : rl-run SlotProgram (ce-open-store Raw Index Tail) (ce-open-store Raw' Index' Tail))
+       (rl-run/seq (rl-run/seq (rl-run/seq SlotRun NoRun) YesRun) (ce-open-tape-run rl-edit-run/pop))
+       <- ce-open-flag-no Yes Raw Index
+            (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/one Tail)) YesRun
+       <- ce-open-flag-no No Raw Index (tm-stack/cons tm-symbol/one Tail) NoRun
+       <- ce-open-flag-yes Slot SlotRun.
+
+%worlds () (ce-open-body-slot _ _ _ _).
+%total {} (ce-open-body-slot _ _ _ _).
