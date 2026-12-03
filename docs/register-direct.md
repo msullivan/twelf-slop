@@ -190,3 +190,21 @@ instructions.
 
 Load the dip file after compaction and local frame entry, then load
 the framed compiler and reflection.
+
+## Counted loops
+
+[register-to-tm-repeat.elf](../computability/register-to-tm-repeat.elf)
+checks the equivalence between the register evaluator's counted loops
+and a forward schedule of zero-based iteration indices. A compiled
+loop initializes a second register to zero and uses native instructions
+to maintain the remaining count and current index. A positive test
+consumes one unary unit from the count. The body runs on a copy of the
+index with the two counter registers retained, increments the index,
+and resumes the loop. The zero branch leaves the last bank after
+discarding both counters.
+
+The framed compiler admits every counted loop. Its preservation
+and reflection theorems cover nested counted loops and their
+interaction with saved frames, local evaluation, and unbounded loops.
+Load the repeat file after the dip and loop linker files, then load
+the framed compiler and reflection.

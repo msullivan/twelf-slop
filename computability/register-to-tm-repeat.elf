@@ -1,0 +1,228 @@
+%% Counted-loop iteration and its native counter operation
+%% misc-slop contributors
+%{
+A counted loop has two working registers: the remaining count and the
+current ascending index. The update retains both while the body runs on
+a copy of the index and the bank, then increments the retained index.
+The step relation executes in ascending order, while rr-run associates
+each body execution with the prefix of completed iterations.
+}%
+
+
+%abbrev rrtm-repeat-update = [Q : rr-code (nat/s N) N]
+  rr-code/dip
+    (rr-code/seq (rr-code/copy pr-index/first)
+      (rr-code/seq (rr-code/dip Q) rr-code/inc)).
+
+
+rrtm-repeat-update-run :
+    rr-run Q (pr-args/cons I A) B -> {K : nat}
+    rr-run (rrtm-repeat-update Q) (pr-args/cons K (pr-args/cons I A))
+      (pr-args/cons K (pr-args/cons (nat/s I) B)) -> type.
+%mode rrtm-repeat-update-run +Body +Remaining -Update.
+
+-update : rrtm-repeat-update-run D K
+           (rr-run/dip
+             (rr-run/seq (rr-run/seq rr-run/inc (rr-run/dip D)) (rr-run/copy pr-get/first))).
+
+%worlds () (rrtm-repeat-update-run _ _ _).
+%total {} (rrtm-repeat-update-run _ _ _).
+
+
+rrtm-repeat-update-back :
+    rr-run (rrtm-repeat-update Q) (pr-args/cons K (pr-args/cons I A)) Out
+ -> {B : pr-args N} rr-run (Q : rr-code (nat/s N) N) (pr-args/cons I A) B
+ -> pr-same-args Out (pr-args/cons K (pr-args/cons (nat/s I) B)) -> type.
+%mode rrtm-repeat-update-back +Update -Result -Body -Equal.
+
+-update : rrtm-repeat-update-back
+           (rr-run/dip
+             (rr-run/seq (rr-run/seq rr-run/inc (rr-run/dip (D : rr-run Q _ B)))
+               (rr-run/copy pr-get/first))) B D pr-same-args/refl.
+
+%worlds () (rrtm-repeat-update-back _ _ _ _).
+%total {} (rrtm-repeat-update-back _ _ _ _).
+
+
+rrtm-repeat-steps : rr-code (nat/s N) N -> nat -> nat -> pr-args N -> pr-args N -> type.
+
+rrtm-repeat-steps/z : rrtm-repeat-steps Q I nat/z A A.
+
+rrtm-repeat-steps/s :
+    rr-run Q (pr-args/cons I A) B -> rrtm-repeat-steps Q (nat/s I) K B C
+ -> rrtm-repeat-steps Q I (nat/s K) A C.
+
+
+rrtm-repeat-snoc :
+    rrtm-repeat-steps Q I K A B -> nat-add K I J -> rr-run Q (pr-args/cons J B) C
+ -> rrtm-repeat-steps Q I (nat/s K) A C -> type.
+%mode rrtm-repeat-snoc +Steps +Index +Last -All.
+
+-z : rrtm-repeat-snoc rrtm-repeat-steps/z nat-add/z D
+      (rrtm-repeat-steps/s D rrtm-repeat-steps/z).
+
+-s : rrtm-repeat-snoc (rrtm-repeat-steps/s Body Steps) (nat-add/s Count) D
+      (rrtm-repeat-steps/s Body All)
+     <- nat-add-right-succ Count Next
+     <- rrtm-repeat-snoc Steps Next D All.
+
+%worlds () (rrtm-repeat-snoc _ _ _ _).
+%total D (rrtm-repeat-snoc D _ _ _).
+
+
+rrtm-repeat-before :
+    rr-run (rr-code/repeat Q) (pr-args/cons K A) B
+ -> rrtm-repeat-steps Q nat/z K A B -> type.
+%mode rrtm-repeat-before +Repeat -Steps.
+
+-z : rrtm-repeat-before rr-run/repeat-z rrtm-repeat-steps/z.
+
+-s : rrtm-repeat-before
+      (rr-run/repeat-s Body (D : rr-run (rr-code/repeat Q) (pr-args/cons K A) B)) All
+     <- rrtm-repeat-before D Steps
+     <- nat-add-right-zero K Count
+     <- rrtm-repeat-snoc Steps Count Body All.
+
+%worlds () (rrtm-repeat-before _ _).
+%total D (rrtm-repeat-before D _).
+
+
+rrtm-repeat-unsnoc :
+    rrtm-repeat-steps Q I (nat/s K) A C -> nat-add K I J
+ -> {B : pr-args N} rrtm-repeat-steps (Q : rr-code (nat/s N) N) I K A B
+ -> rr-run Q (pr-args/cons J B) C -> type.
+%mode rrtm-repeat-unsnoc +All +Index -Before -Steps -Last.
+
+-z : rrtm-repeat-unsnoc (rrtm-repeat-steps/s D rrtm-repeat-steps/z) nat-add/z
+      _ rrtm-repeat-steps/z D.
+
+-s : rrtm-repeat-unsnoc (rrtm-repeat-steps/s Body Steps) (nat-add/s Count)
+      B (rrtm-repeat-steps/s Body Prefix) D
+     <- nat-add-right-succ Count Next
+     <- rrtm-repeat-unsnoc Steps Next B Prefix D.
+
+%worlds () (rrtm-repeat-unsnoc _ _ _ _ _).
+%total D (rrtm-repeat-unsnoc D _ _ _ _).
+
+
+rrtm-repeat-after :
+    {K : nat} rrtm-repeat-steps Q nat/z K A B
+ -> rr-run (rr-code/repeat Q) (pr-args/cons K A) B -> type.
+%mode rrtm-repeat-after +Count +Steps -Repeat.
+
+-z : rrtm-repeat-after nat/z rrtm-repeat-steps/z rr-run/repeat-z.
+
+-s : rrtm-repeat-after (nat/s K) Steps (rr-run/repeat-s Body Repeat)
+      <- nat-add-right-zero K Count
+      <- rrtm-repeat-unsnoc Steps Count _ Prefix Body
+      <- rrtm-repeat-after K Prefix Repeat.
+
+%worlds () (rrtm-repeat-after _ _ _).
+%total K (rrtm-repeat-after K _ _).
+
+
+%% The positive counter loses its first one in a single native tick.
+
+rrtm-repeat-dec-table =
+  tm-table/row tm-action/stop tm-action/stop
+    (tm-action/move rrtm-q-one tm-symbol/one tm-dir/right) tm-table/nil.
+
+rrtm-repeat-dec-size : prtm-size rrtm-repeat-dec-table rrtm-q-one =
+  prtm-size/row prtm-size/nil.
+
+
+rrtm-repeat-dec-run :
+    {In : rrtm-bank (pr-args/cons (nat/s K) A) (tm-stack/cons S R)} rrtm-bank-tail In Tail
+ -> {L : tm-stack} {X : tm-symbol} {Right : tm-stack}
+    {Out : rrtm-bank (pr-args/cons K A) (tm-stack/cons X Right)} rrtm-bank-tail Out Tail
+ -> tm-halts rrtm-repeat-dec-table (tm-sweep-at nat/z L S R)
+      (tm-sweep-at rrtm-q-one (tm-stack/cons tm-symbol/one L) X Right) -> type.
+%mode rrtm-repeat-dec-run +In +Tail +Left -Head -Right -Bank -Tail' -Run.
+
+-z : rrtm-repeat-dec-run (rrtm-bank/cons (prtm-word/s prtm-word/z) B)
+      (rrtm-bank-tail/cons Tail) L tm-symbol/blank Right
+      (rrtm-bank/cons prtm-word/z B) (rrtm-bank-tail/cons Tail)
+      (tm-halts/next (tm-halts/stop (tm-tick/at tm-act/stop (tm-lookup/s tm-lookup/nil)))
+        (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) tm-lookup/one)).
+
+-s : rrtm-repeat-dec-run (rrtm-bank/cons (prtm-word/s (prtm-word/s W)) B)
+      (rrtm-bank-tail/cons Tail) L tm-symbol/one Right
+      (rrtm-bank/cons (prtm-word/s W) B) (rrtm-bank-tail/cons Tail)
+      (tm-halts/next (tm-halts/stop (tm-tick/at tm-act/stop (tm-lookup/s tm-lookup/nil)))
+        (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) tm-lookup/one)).
+
+%worlds () (rrtm-repeat-dec-run _ _ _ _ _ _ _ _).
+%total {} (rrtm-repeat-dec-run _ _ _ _ _ _ _ _).
+
+
+rrtm-repeat-test-run :
+    rrtm-indexed-copy (pr-index/first : pr-index (nat/s (nat/s N))) E T
+ -> {In : rrtm-bank (A : pr-args (nat/s (nat/s N))) (tm-stack/cons S R)} rrtm-bank-tail In Tail
+ -> pr-get (pr-index/first : pr-index (nat/s (nat/s N))) A K
+ -> {L : tm-stack} {L' : tm-stack} {X : tm-symbol} {Right : tm-stack}
+    {Out : rrtm-bank (pr-args/cons K A) (tm-stack/cons X Right)} rrtm-bank-tail Out Tail
+ -> tm-halts T (tm-sweep-at nat/z L S R) (tm-sweep-at E L' X Right) -> type.
+%mode rrtm-repeat-test-run +Code +In +Tail +Get +Left -L -S -R -Out -Tail' -Run.
+
+-test : rrtm-repeat-test-run C In Tail Get L L' X R
+          (rrtm-bank/cons W In) (rrtm-bank-tail/cons Tail) Halt
+         <- rrtm-indexed-copy-correct C Get In L L' X R Halt W.
+
+%worlds () (rrtm-repeat-test-run _ _ _ _ _ _ _ _ _ _ _).
+%total {} (rrtm-repeat-test-run _ _ _ _ _ _ _ _ _ _ _).
+
+
+rrtm-repeat-link : nat -> tm-table -> nat -> tm-table -> nat -> tm-table -> nat -> tm-table -> nat -> type.
+
+rrtm-repeat-link/at :
+    rrtm-indexed-copy (pr-index/first : pr-index (nat/s (nat/s N))) CE C -> prtm-size C CE
+ -> tm-link-sequence rrtm-repeat-dec-table Update nat/z rrtm-q-one UpdateEntry Step
+ -> nat-add (nat/s (nat/s rrtm-q-one)) UE StepEnd -> prtm-size Step StepEnd
+ -> rrtm-until-link C CE Step StepEnd Loop LoopEnd
+ -> tm-link-sequence Init Loop nat/z IE LoopEntry Started
+ -> nat-add (nat/s (nat/s IE)) LoopEnd StartedEnd -> prtm-size Started StartedEnd
+ -> tm-link-sequence Started Clean nat/z StartedEnd CleanEntry Final
+ -> nat-add (nat/s (nat/s StartedEnd)) DE Exit
+ -> rrtm-repeat-link N Init IE Update UE Clean DE Final Exit.
+
+
+rrtm-repeat-link-build :
+    {N : nat} {Init : tm-table} prtm-size Init IE -> {Update : tm-table} prtm-size Update UE
+ -> {Clean : tm-table} prtm-size Clean DE -> {Final : tm-table} {Exit : nat}
+    rrtm-repeat-link N Init IE Update UE Clean DE Final Exit -> prtm-size Final Exit -> type.
+%mode rrtm-repeat-link-build +Arity +Init +IS +Update +US +Clean +CS -Final -Exit -D -Size.
+
+-build : rrtm-repeat-link-build N Init IS Update US Clean CS Final Exit
+          (rrtm-repeat-link/at Test TS StepLink StepAdd SS LoopLink
+            StartLink StartAdd SStart CleanLink CleanAdd) Size
+         <- rrtm-indexed-copy-build (pr-index/first : pr-index (nat/s (nat/s N))) _ TestTable Test TS
+         <- rrtm-framed-join rrtm-repeat-dec-table rrtm-repeat-dec-size Update US
+              _ Step _ StepLink StepAdd SS
+         <- rrtm-until-link-build TestTable TS Step SS Loop _ LoopLink LS
+         <- rrtm-framed-join Init IS Loop LS _ Started _ StartLink StartAdd SStart
+         <- rrtm-framed-join Started SStart Clean CS Exit Final _ CleanLink CleanAdd Size.
+
+%worlds () (rrtm-repeat-link-build _ _ _ _ _ _ _ _ _ _ _).
+%total {} (rrtm-repeat-link-build _ _ _ _ _ _ _ _ _ _ _).
+
+
+rrtm-repeat-loop-table :
+    rrtm-repeat-link N I IE U UE C CE V Exit -> tm-table -> nat -> type.
+
+rrtm-repeat-loop-table/at :
+    rrtm-repeat-loop-table
+      (rrtm-repeat-link/at Test TS StepLink StepAdd SS
+        (LoopLink : rrtm-until-link TestTable TestEnd Step StepEnd Loop LoopEnd)
+        StartLink StartAdd StartedSize CleanLink CleanAdd)
+      Loop LoopEnd.
+
+
+rrtm-repeat-bank-cast :
+    pr-same-args A B -> {In : rrtm-bank A Word} rrtm-bank-tail In Tail
+ -> {Out : rrtm-bank B Word} rrtm-bank-tail Out Tail -> type.
+%mode rrtm-repeat-bank-cast +Equal +In +Tail -Out -Tail'.
+
+-refl : rrtm-repeat-bank-cast pr-same-args/refl Bank Suffix Bank Suffix.
+
+%worlds () (rrtm-repeat-bank-cast _ _ _ _ _).
+%total {} (rrtm-repeat-bank-cast _ _ _ _ _).
