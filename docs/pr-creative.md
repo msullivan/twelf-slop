@@ -229,3 +229,11 @@ recognition decision for the extension is supplied.
 show that a zero scan result bounds its fuel by any known
 accepting candidate. Equivalently, a supplied accepted candidate
 strictly below the fuel forces a positive scan result.
+
+[Finite cutoff body](../computability/pr-rice-shapiro-freeze.elf)
+checks a source computation witness only while the bounded scan
+of the property recognizer has found no hit. A successful run
+reflects to an exact source evaluation. Once recognition at the
+supplied self-index is witnessed, every successful body run has
+both its scalar input and source witness bounded by one
+recognizer witness independent of the input.
