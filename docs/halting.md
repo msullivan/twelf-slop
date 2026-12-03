@@ -68,3 +68,25 @@ halting problem using the checked calling convention.
 
 Load after `halting-undecidable.elf` and
 `lambda-pr-scott-decode.elf`.
+
+## Single-tape Turing machines as candidate deciders
+
+[halting-turing.elf](../computability/halting-turing.elf) rules out
+single-tape Turing deciders for the same partial recursive halting
+problem. Its input is the unary representation of the packed pair
+immediately to the right of the initial blank. A terminating Boolean
+answer leaves zero or one under the head.
+
+The transfer uses a partial recursive program that builds the
+numeric code of the initial tape by primitive recursion, runs the
+verified Turing interpreter, and extracts the final head symbol.
+Twelf checks the tape input encoding and output projection as well
+as the use of the existing compiler. The transferred decider's
+answer at the diagonal again produces a contradiction.
+
+Load after `halting-undecidable.elf` and `tm-to-pr-run.elf`, in a
+configuration containing the index and pair witnesses used by the
+program encoder. This result concerns Turing *deciders* for the PR
+halting problem. It leaves the reduction of arbitrary PR halting
+instances to the halting of single-tape machines to the general
+PR-to-Turing development.
