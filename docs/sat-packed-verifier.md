@@ -50,3 +50,20 @@ polynomial `sv-judge-poly` in the packed word length alone.
 `sv-packed-clocked-witness` gives a short accepting certificate for
 every model together with that bound. Native Turing table ticks have
 a separate cost model.
+
+## Native scanner subroutines
+
+`computability/sat-packed-native-index.elf` and
+`computability/sat-packed-native-index-run.elf` implement unary variable
+lookup as a deterministic two-tape table. On a valid scan, the formula
+head remains on the suffix, the entire certificate tape including the
+head position is restored, and the final control state records the
+looked-up bit. The run uses exactly one more moving tick than the
+abstract scan, followed by its stop tick.
+
+`computability/sat-packed-native-header.elf` verifies a separate
+native two-tape arity scanner with the same two additional ticks. It
+leaves the formula head on the body and restores the certificate
+head. Both native scanners use an explicit blank to the left of the
+certificate. Composition into a single native table for the complete
+verifier remains open.

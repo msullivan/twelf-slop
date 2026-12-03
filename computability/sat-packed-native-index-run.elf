@@ -1,0 +1,310 @@
+%% Exact two-tape ticks for a packed verifier variable scan
+%% Twelf development contributors
+
+sv-native-word : tab-bits -> tm-stack -> type.
+
+sv-native-word/nil : sv-native-word tab-bits/nil (tm-stack/cons tm-symbol/blank tm-stack/nil).
+
+sv-native-word/zero : sv-native-word W R -> sv-native-word (tab-bits/zero W) (tm-stack/cons tm-symbol/zero R).
+
+sv-native-word/one : sv-native-word W R -> sv-native-word (tab-bits/one W) (tm-stack/cons tm-symbol/one R).
+
+
+sv-native-assignment : sat-assignment M -> tm-stack -> type.
+
+sv-native-assignment/nil :
+    sv-native-assignment sat-assignment/nil (tm-stack/cons tm-symbol/blank tm-stack/nil).
+
+sv-native-assignment/cons :
+    sv-native-bit B X -> sv-native-assignment A R
+ -> sv-native-assignment (sat-assignment/cons B A) (tm-stack/cons X R).
+
+
+%% Realize each formula bit as a native cell and append a terminal blank.
+sv-native-word-build :
+    {W:tab-bits} {S:tm-stack} sv-native-word W S -> type.
+%mode sv-native-word-build +Word -Stack -Encoding.
+
+-empty : sv-native-word-build tab-bits/nil (tm-stack/cons tm-symbol/blank tm-stack/nil) sv-native-word/nil.
+
+-zero : sv-native-word-build (tab-bits/zero W) (tm-stack/cons tm-symbol/zero R) (sv-native-word/zero D)
+         <- sv-native-word-build W R D.
+
+-one : sv-native-word-build (tab-bits/one W) (tm-stack/cons tm-symbol/one R) (sv-native-word/one D)
+        <- sv-native-word-build W R D.
+
+%worlds () (sv-native-word-build _ _ _).
+%total W (sv-native-word-build W _ _).
+
+
+%% Both the native certificate and the raw certificate encoding list
+%% the same assignment bits, in index order.
+sv-native-assignment-build :
+    sv-guess A W -> {S:tm-stack} sv-native-assignment A S -> sv-native-word W S -> type.
+%mode sv-native-assignment-build +Certificate -Stack -Assignment -Word.
+
+-empty : sv-native-assignment-build sv-guess/nil (tm-stack/cons tm-symbol/blank tm-stack/nil)
+          sv-native-assignment/nil sv-native-word/nil.
+
+-zero : sv-native-assignment-build (sv-guess/zero A) (tm-stack/cons tm-symbol/zero R)
+         (sv-native-assignment/cons sv-native-bit/false Bits) (sv-native-word/zero Word)
+        <- sv-native-assignment-build A R Bits Word.
+
+-one : sv-native-assignment-build (sv-guess/one A) (tm-stack/cons tm-symbol/one R)
+        (sv-native-assignment/cons sv-native-bit/true Bits) (sv-native-word/one Word)
+       <- sv-native-assignment-build A R Bits Word.
+
+%worlds () (sv-native-assignment-build _ _ _ _).
+%total D (sv-native-assignment-build D _ _ _).
+
+
+sv-native-path : mt-table sv-two -> mt-conf sv-two -> mt-conf sv-two -> nat -> type.
+
+sv-native-path/empty : sv-native-path Table C C nat/z.
+
+sv-native-path/step :
+    mt-tick Table C (mt-outcome/next Next) -> sv-native-path Table Next Final N
+ -> sv-native-path Table C Final (nat/s N).
+
+
+%% Move both tape heads according to the selected native action.
+sv-native-moving-tick :
+    mt-lookup Table Q (sv-pair-symbols X Y) (sv-native-move Dest X Y DA DB)
+ -> mt-move DA X (tm-tape/at LA X RA) First -> mt-move DB Y (tm-tape/at LB Y RB) Second
+ -> mt-tick Table
+      (sv-pair-config Q (tm-tape/at LA X RA) (tm-tape/at LB Y RB))
+      (mt-outcome/next (sv-pair-config Dest First Second)) -> type.
+%mode sv-native-moving-tick +Lookup +FirstMove +SecondMove -Tick.
+
+-move : sv-native-moving-tick Lookup First Second
+         (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons mt-edit/nil Second) First))
+           Lookup (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+%worlds () (sv-native-moving-tick _ _ _ _).
+%total {} (sv-native-moving-tick _ _ _ _).
+
+
+%% Appending a move increases the measured two-tape path by one tick.
+sv-native-path-snoc :
+    sv-native-path Table C At N -> mt-tick Table At (mt-outcome/next Final)
+ -> sv-native-path Table C Final (nat/s N) -> type.
+%mode sv-native-path-snoc +Path +Move -Combined.
+
+-empty : sv-native-path-snoc sv-native-path/empty Move (sv-native-path/step Move sv-native-path/empty).
+
+-step : sv-native-path-snoc (sv-native-path/step D Rest) Move (sv-native-path/step D More)
+         <- sv-native-path-snoc Rest Move More.
+
+%worlds () (sv-native-path-snoc _ _ _).
+%total D (sv-native-path-snoc D _ _).
+
+
+%% A unary successor cannot yield this native path if it leaves no
+%% assignment cells in which to resolve the remaining index.
+sv-index-impossible-tail :
+    sv-var sat-assignment/nil W I Rest V T
+ -> {FR:tm-stack} sv-native-word W FR -> {Y:tm-symbol} sv-native-bit B Y
+ -> {FL:tm-stack} {GL:tm-stack} tm-pop GL Left LP
+ -> {Q:nat} {Done:nat} sv-native-lane V Q Done
+ -> {Suffix:tm-stack} sv-native-word Rest Suffix
+ -> {X':tm-symbol} {R':tm-stack} tm-pop Suffix X' R' -> {FL':tm-stack}
+    sv-native-path sv-native-index-table
+      (sv-pair-config nat/z (tm-tape/at FL tm-symbol/one FR)
+        (tm-tape/at GL Y (tm-stack/cons tm-symbol/blank tm-stack/nil)))
+      (sv-pair-config Q (tm-tape/at FL' X' R')
+        (tm-tape/at LP Left (tm-stack/cons Y (tm-stack/cons tm-symbol/blank tm-stack/nil))))
+      (nat/s (nat/s T)) -> type.
+%mode sv-index-impossible-tail +Impossible +FormulaRight +Formula +GuessSymbol +Bit
+                                 +FormulaLeft +GuessLeft +PreviousGuess
+                                 -Rewind -Finish -Lane -Suffix -SuffixCode -Symbol -Right -Pop -FinalLeft -Path.
+%worlds () (sv-index-impossible-tail _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sv-index-impossible-tail _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Execute a valid unary-index scan in the native table. Its path stops
+%% just left of the original assignment cursor with the bit remembered.
+%% The formula head has consumed precisely the unary index and its delimiter.
+sv-native-index-path :
+    {D:sv-var A W I Rest V T}
+    sv-native-word W Formula -> tm-pop Formula X FR
+ -> sv-native-assignment A Guess -> tm-pop Guess Y GR
+ -> {FL:tm-stack} {GL:tm-stack} tm-pop GL Left LP
+ -> {Q:nat} {Done:nat} sv-native-lane V Q Done
+ -> {Suffix:tm-stack} sv-native-word Rest Suffix
+ -> {X':tm-symbol} {FR':tm-stack} tm-pop Suffix X' FR' -> {FL':tm-stack}
+    sv-native-path sv-native-index-table
+      (sv-pair-config nat/z (tm-tape/at FL X FR) (tm-tape/at GL Y GR))
+      (sv-pair-config Q (tm-tape/at FL' X' FR') (tm-tape/at LP Left (tm-stack/cons Y GR))) T
+ -> type.
+%mode sv-native-index-path +Index +Formula +FormulaHead +Assignment +AssignmentHead +FormulaLeft +GuessLeft
+                            +PreviousGuess -Rewind -Finish -Lane -Suffix -SuffixCode
+                            -FormulaSymbol -FormulaRight -SuffixHead -FinalFormulaLeft -Path.
+
+-first : sv-native-index-path sv-var/first (sv-native-word/zero (Rest:sv-native-word W S))
+          tm-pop/cons (sv-native-assignment/cons Bit Tail) tm-pop/cons FL GL Previous
+          Q Done Lane S Rest X' FR' Pop (tm-stack/cons tm-symbol/zero FL)
+          (sv-native-path/step Tick sv-native-path/empty)
+         <- sv-index-select-lookup Bit Q Done Lane Lookup
+         <- tm-sweep-pop S X' FR' Pop
+         <- sv-native-moving-tick Lookup (mt-move/shift (tm-shift/right Pop))
+              (mt-move/shift (tm-shift/left Previous)) Tick.
+
+-next : sv-native-index-path (sv-var/next D) (sv-native-word/one (Raw:sv-native-word W Stack))
+         tm-pop/cons (sv-native-assignment/cons (Bit:sv-native-bit B Y) (sv-native-assignment/cons Next Remaining))
+         tm-pop/cons FL GL Previous Q Done Lane S Rest X' FR' Pop FL'
+         (sv-native-path/step First Path)
+        <- sv-index-advance-lookup Bit Forward
+        <- tm-sweep-pop Stack _ _ NextFormula
+        <- sv-native-moving-tick Forward (mt-move/shift (tm-shift/right NextFormula))
+             (mt-move/shift (tm-shift/right tm-pop/cons)) First
+        <- sv-native-index-path D Raw NextFormula (sv-native-assignment/cons Next Remaining)
+             tm-pop/cons (tm-stack/cons tm-symbol/one FL) (tm-stack/cons Y GL) tm-pop/cons
+             Q Done Lane S Rest X' FR' Pop FL' Scanned
+        <- sv-index-back-lookup Lane X' Bit Back
+        <- sv-native-moving-tick Back mt-move/stay (mt-move/shift (tm-shift/left Previous)) Last
+        <- sv-native-path-snoc Scanned Last Path.
+
+-next-missing : sv-native-index-path (sv-var/next D)
+                 (sv-native-word/one (Raw:sv-native-word W FR)) tm-pop/cons
+                 (sv-native-assignment/cons (Bit:sv-native-bit B Y) sv-native-assignment/nil)
+                 tm-pop/cons FL GL Previous Q Done Lane S Rest X' FR' Pop FL' Path
+                <- sv-index-impossible-tail D FR Raw Y Bit FL GL Previous
+                     Q Done Lane S Rest X' FR' Pop FL' Path.
+
+%worlds () (sv-native-index-path _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (sv-native-index-path D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A terminal lane takes its one stop tick on any pair of tapes.
+sv-index-stop-tick :
+    sv-native-lane B Q Done -> {Formula:tm-tape} {Guess:tm-tape}
+    mt-tick sv-native-index-table (sv-pair-config Done Formula Guess) mt-outcome/stop -> type.
+%mode sv-index-stop-tick +Lane +Formula +Assignment -Stop.
+
+-false : sv-index-stop-tick sv-native-lane/false (tm-tape/at L X R) (tm-tape/at A Y B)
+          (mt-tick/at mt-act/stop (mt-lookup/s (mt-lookup/s (mt-lookup/s mt-lookup/nil)))
+            (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+-true : sv-index-stop-tick sv-native-lane/true (tm-tape/at L X R) (tm-tape/at A Y B)
+         (mt-tick/at mt-act/stop (mt-lookup/s (mt-lookup/s (mt-lookup/s mt-lookup/nil)))
+           (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+%worlds () (sv-index-stop-tick _ _ _ _).
+%total {} (sv-index-stop-tick _ _ _ _).
+
+
+%% Adjoin the terminal stop to a measured native path. The moving tick
+%% count remains the path length, and the halt adds one final stop tick.
+sv-native-path-halt :
+    sv-native-path Table Start End N -> mt-tick Table End mt-outcome/stop
+ -> {Run:mt-halts Table Start End} mc-halt-moves Run N -> type.
+%mode sv-native-path-halt +Path +Stop -Halt -Moves.
+
+-empty : sv-native-path-halt sv-native-path/empty Stop (mt-halts/stop Stop) mc-halt-moves/stop.
+
+-step : sv-native-path-halt (sv-native-path/step First Rest) Stop
+         (mt-halts/next Tail First) (mc-halt-moves/next Moves)
+        <- sv-native-path-halt Rest Stop Tail Moves.
+
+%worlds () (sv-native-path-halt _ _ _ _).
+%total D (sv-native-path-halt D _ _ _).
+
+
+sv-index-anchor : tm-stack = tm-stack/cons tm-symbol/blank tm-stack/nil.
+
+
+%% On a valid index, the native two-tape table returns the indexed bit
+%% in its terminal state, restores the assignment tape exactly, and
+%% leaves the formula head on the suffix. Its moves are the abstract
+%% scan count plus one return from the anchor.
+sv-native-index-run :
+    {D:sv-var A W I Rest V T}
+    sv-native-word W Formula -> tm-pop Formula X FR
+ -> sv-native-assignment A Guess -> tm-pop Guess Y GR
+ -> {FL:tm-stack} {Q:nat} {Done:nat} sv-native-lane V Q Done
+ -> {Suffix:tm-stack} sv-native-word Rest Suffix
+ -> {X':tm-symbol} {FR':tm-stack} tm-pop Suffix X' FR' -> {FL':tm-stack}
+    {Run:mt-halts sv-native-index-table
+      (sv-pair-config nat/z (tm-tape/at FL X FR) (tm-tape/at sv-index-anchor Y GR))
+      (sv-pair-config Done (tm-tape/at FL' X' FR') (tm-tape/at sv-index-anchor Y GR))}
+    mc-halt-moves Run (nat/s T) -> type.
+%mode sv-native-index-run +Scan +Formula +FormulaHead +Assignment +AssignmentHead +FormulaLeft
+                          -ReturnState -FinalState -Lane -Suffix -SuffixCode -FormulaSymbol
+                          -FormulaRight -SuffixHead -FinalFormulaLeft -Halt -Moves.
+
+-index : sv-native-index-run D Formula FP ((sv-native-assignment/cons Bit Rest):sv-native-assignment (sat-assignment/cons B A) (tm-stack/cons Y GR)) tm-pop/cons FL Q Done Lane
+          S Suffix X' FR' Pop FL' Run Moves
+         <- sv-native-index-path D Formula FP (sv-native-assignment/cons Bit Rest) tm-pop/cons
+              FL sv-index-anchor tm-pop/cons Q Done Lane S Suffix X' FR' Pop FL' Read
+         <- sv-index-anchor-lookup Lane X' Back
+         <- sv-native-moving-tick Back mt-move/stay (mt-move/shift (tm-shift/right tm-pop/cons)) Return
+         <- sv-native-path-snoc Read Return Path
+         <- sv-index-stop-tick Lane (tm-tape/at FL' X' FR') (tm-tape/at sv-index-anchor Y GR) Stop
+         <- sv-native-path-halt Path Stop Run Moves.
+
+%worlds () (sv-native-index-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sv-native-index-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Starting on literal index and certificate words realizes a complete
+%% variable traversal in native ticks with the original certificate
+%% tape restored and the expected bit in the final control state.
+sv-native-index-with-certificate :
+    {D:sv-var A W I Rest V T} sv-guess A G
+ -> {Formula:tm-stack} sv-native-word W Formula -> {X:tm-symbol} {R:tm-stack} tm-pop Formula X R
+ -> {Guess:tm-stack} sv-native-word G Guess -> {Y:tm-symbol} {GR:tm-stack} tm-pop Guess Y GR
+ -> {Q:nat} {Done:nat} sv-native-lane V Q Done
+ -> {Suffix:tm-stack} sv-native-word Rest Suffix -> {X':tm-symbol} {R':tm-stack} tm-pop Suffix X' R'
+ -> {L':tm-stack}
+    {Run:mt-halts sv-native-index-table
+      (sv-pair-config nat/z (tm-tape/at tm-stack/nil X R) (tm-tape/at sv-index-anchor Y GR))
+      (sv-pair-config Done (tm-tape/at L' X' R') (tm-tape/at sv-index-anchor Y GR))}
+    mc-halt-moves Run (nat/s T) -> type.
+%mode sv-native-index-with-certificate +Scan +Guess -Formula -FormulaCode -FormulaSymbol -FormulaRight
+                                       -FormulaHead -Certificate -CertificateCode -CertificateSymbol
+                                       -CertificateRight -CertificateHead -ReturnState -FinalState
+                                       -Lane -Suffix -SuffixCode -FinalFormulaSymbol -FinalRight
+                                       -FinalFormulaHead -FinalLeft -Halt -Moves.
+
+-index : sv-native-index-with-certificate (D:sv-var A W I Rest V T) LA
+          Formula Code X R FP Guess GuessCode Y GR GP Q Done Lane Suffix RestCode X' R' RP L' Halt Moves
+         <- sv-native-word-build W Formula Code
+         <- tm-sweep-pop Formula X R FP
+         <- sv-native-assignment-build LA Guess Assignment GuessCode
+         <- tm-sweep-pop Guess Y GR GP
+         <- sv-native-index-run D Code FP Assignment GP tm-stack/nil Q Done Lane
+              Suffix RestCode X' R' RP L' Halt Moves.
+
+%worlds () (sv-native-index-with-certificate _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sv-native-index-with-certificate _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Include the anchor return and stop tick in the bound on a realized
+%% native variable scan. The original unary code contributes twice its length.
+sv-native-index-time-bound :
+    sv-var A W I Rest V T -> mc-halt-moves Run (nat/s T)
+ -> {Length:nat} tab-code-var I Rest W Length
+ -> {Cap:nat} nat-mul Length sv-two Cap -> nat-le (nat/s (nat/s T)) (nat/s (nat/s Cap)) -> type.
+%mode sv-native-index-time-bound +Scan +NativeRun -Length -Code -Cap -Product -Bound.
+
+-bound : sv-native-index-time-bound D Moves Length Code Cap Product (nat-le/s (nat-le/s Fits))
+          <- sv-var-bound D Length Code Cap Product Fits.
+
+%worlds () (sv-native-index-time-bound _ _ _ _ _ _ _).
+%total {} (sv-native-index-time-bound _ _ _ _ _ _ _).
+
+
+%% Index one of certificate 01 is true. The scan uses four moving
+%% ticks and one stopping tick and leaves the following formula bit intact.
+sv-native-index-example : type.
+
+-check : sv-native-index-example
+         <- sv-native-index-with-certificate (sv-var/next sv-var/first)
+              (sv-guess/zero (sv-guess/one sv-guess/nil))
+              (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/zero
+                (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/blank tm-stack/nil))))
+              (sv-native-word/one (sv-native-word/zero (sv-native-word/one sv-native-word/nil)))
+              _ _ _ _ _ _ _ _ sv-two sv-n4 sv-native-lane/true _ _ tm-symbol/one _ _ _ _
+              (Moves:mc-halt-moves _ sv-n4).
+
+%query 1 1 sv-native-index-example.
