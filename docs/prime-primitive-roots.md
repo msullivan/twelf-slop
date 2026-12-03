@@ -187,3 +187,10 @@ that `1+p` has order `p^k` modulo `p^(k+1)`. Together with the
 primitive-root contribution `p−1`, this gives
 `λ(p^(k+1)) = φ(p^(k+1)) = (p−1)p^k` for every odd prime and
 every natural `k`.
+
+`math/carmichael-two-squares.elf` proves that the square of any
+odd natural is one modulo eight. Repeated squaring then shows that
+the offset of an odd base raised to `2^(k+1)` from one is a
+multiple of `2^(k+3)`. For the base five, the proof gives the exact
+valuation: the offset of `5^(2^k)` is `2^(k+2)` times an odd
+coefficient.
