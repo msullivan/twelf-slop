@@ -17,3 +17,31 @@ The natural-key example in `instances/natural-merge-sort.elf.in` uses
 distinct payloads. It verifies two comparisons and the two runs
 ([1]) and ([0,1]) on keys ([1,0,1]). The generated signature
 `build/natural-merge-sort.elf` follows the stable merge instance.
+
+## Merge passes and correctness
+
+The sorter merges adjacent pairs of runs from left to right and carries
+an unpaired last run into the next pass. The number of runs becomes
+`ceil(R / 2)` after a pass. The checked ceiling-logarithm capacity is
+therefore enough to finish at one run, or at zero runs for an empty
+input.
+
+- `natural-merge-sort-build-EL` constructs the run count, output list,
+  and exact number of comparator calls for each closed input list.
+- `natural-merge-sort-runs-EL` certifies that the reported run count
+  counts the detected maximal runs.
+- `natural-merge-sort-sorted-EL` and
+  `natural-merge-sort-permutes-EL` give sortedness and permutation.
+- `natural-merge-sort-stable-EL` preserves every given key projection.
+  Passes only merge adjacent runs, and the existing left-biased merge
+  theorem preserves the original order of entries with the same key.
+- `natural-merge-sort-bound-EL` preserves length and bounds comparisons
+  by `max(N - 1, 0) + N * ceil(log2(R))` for length `N` and detected run
+  count `R`. The logarithm witness is zero at `R = 0`. Detection
+  accounts for the first term. Each pass costs at most `N` and preserves
+  the total length of the runs.
+
+The natural-key instance checks the sorted result and tied payload
+order on keys `[1,0,1]`, with four comparisons. On its already sorted
+output, a second example detects one run and uses two comparisons,
+all in detection. The cost bound measures comparator calls.

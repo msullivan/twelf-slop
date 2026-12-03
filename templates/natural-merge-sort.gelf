@@ -1,0 +1,192 @@
+%% Adaptive merge sort with a ceiling-logarithm bound on passes
+%% Twelf development contributors
+%% param el : type
+%% requires el : natural-merge-runs.gelf and natural-merge-passes.gelf instantiated for el
+
+%% If N fits in twice a capacity, the rounded-up half of N fits in that capacity.
+run-half-fits-${el} : ms-halves N M K -> nat-add P P C -> nat-le N C -> nat-le M P -> type.
+%mode run-half-fits-${el} +Half +Double +InputBound -OutputBound.
+
+-nil : run-half-fits-${el} ms-halves/empty Double Input nat-le/z.
+
+-single : run-half-fits-${el} ms-halves/single (nat-add/s Double) Input (nat-le/s nat-le/z).
+
+-pair : run-half-fits-${el} (ms-halves/pair Half) (nat-add/s Double) (nat-le/s (nat-le/s Input))
+        (nat-le/s Output)
+        <- ms-unshift Double Inner
+        <- run-half-fits-${el} Half Inner Input Output.
+
+%worlds () (run-half-fits-${el} _ _ _ _).
+%total D (run-half-fits-${el} D _ _ _).
+
+run-collapse-${el} : nat -> natural-runs-${el} -> nat -> list-${el} -> nat -> type.
+run-collapse-${el}/nil :
+   run-collapse-${el} H natural-runs-${el}/nil nat/z list-${el}/nil nat/z.
+run-collapse-${el}/single :
+   run-collapse-${el} H (natural-runs-${el}/cons X L natural-runs-${el}/nil)
+     (nat/s nat/z) (list-${el}/cons X L) nat/z.
+run-collapse-${el}/pass :
+   run-pass-${el} (natural-runs-${el}/cons X L (natural-runs-${el}/cons Y R Rest))
+      (nat/s (nat/s N)) Next M C
+   -> run-collapse-${el} H Next M Out Tail
+   -> nat-add C Tail Total
+   -> run-collapse-${el} (nat/s H) (natural-runs-${el}/cons X L
+      (natural-runs-${el}/cons Y R Rest)) (nat/s (nat/s N)) Out Total.
+
+%% Two or more runs cannot fit the single-run capacity of height zero.
+run-collapse-zero-impossible-${el} :
+  nat-le (nat/s N) nat/z -> run-count-${el} Input (nat/s (nat/s N))
+  -> {Out : list-${el}} {C : nat} run-collapse-${el} nat/z Input (nat/s (nat/s N)) Out C -> type.
+%mode run-collapse-zero-impossible-${el} +Impossible +Count -Out -Cost -Collapse.
+%worlds () (run-collapse-zero-impossible-${el} _ _ _ _ _).
+%total {} (run-collapse-zero-impossible-${el} _ _ _ _ _).
+
+%% At most H passes are needed if the run count fits in capacity 2^H.
+run-collapse-build-${el} :
+   {H : nat} ms-power H P -> run-count-${el} Input N -> nat-le N P
+   -> {Out : list-${el}} {C : nat} run-collapse-${el} H Input N Out C -> type.
+%mode run-collapse-build-${el} +H +Power +Count +Fit -Out -Cost -Collapse.
+
+-nil : run-collapse-build-${el} H Power run-count-${el}/nil Fit
+       list-${el}/nil nat/z run-collapse-${el}/nil.
+
+-single : run-collapse-build-${el} H Power
+          (run-count-${el}/cons run-count-${el}/nil : run-count-${el}
+             (natural-runs-${el}/cons X L natural-runs-${el}/nil) (nat/s nat/z)) Fit
+          (list-${el}/cons X L) nat/z run-collapse-${el}/single.
+
+-zero-many : run-collapse-build-${el} nat/z ms-power/one
+       (run-count-${el}/cons (run-count-${el}/cons Rest)) (nat-le/s Impossible) Out Cost D
+       <- run-collapse-zero-impossible-${el} Impossible
+            (run-count-${el}/cons (run-count-${el}/cons Rest)) Out Cost D.
+
+-pass : run-collapse-build-${el} (nat/s H) (ms-power/double Power Double)
+        (run-count-${el}/cons (run-count-${el}/cons Rest) : run-count-${el}
+           (natural-runs-${el}/cons X L (natural-runs-${el}/cons Y R Runs)) (nat/s (nat/s N))) Fit
+        Out Cost (run-collapse-${el}/pass Pass Tail Sum)
+        <- run-pass-build-${el} (run-count-${el}/cons (run-count-${el}/cons Rest)) Next M C Pass
+        <- run-pass-halves-${el} Pass NCount Halves
+        <- run-half-fits-${el} Halves Double Fit NFit
+        <- run-collapse-build-${el} H Power NCount NFit Out More Tail
+        <- ms-add C More Cost Sum.
+
+%worlds () (run-collapse-build-${el} _ _ _ _ _ _ _).
+%total H (run-collapse-build-${el} H _ _ _ _ _ _).
+
+%% A collapse of sorted runs yields one sorted output list.
+run-collapse-sorted-${el} :
+   run-collapse-${el} H Input N Out C -> runs-sorted-${el} Input -> sorted-${el} Out -> type.
+%mode run-collapse-sorted-${el} +Collapse +Runs -Sorted.
+
+-nil : run-collapse-sorted-${el} run-collapse-${el}/nil runs-sorted-${el}/nil sorted-${el}/nil.
+
+-single : run-collapse-sorted-${el} run-collapse-${el}/single
+          (runs-sorted-${el}/cons Sorted runs-sorted-${el}/nil) Sorted.
+
+-pass : run-collapse-sorted-${el} (run-collapse-${el}/pass Pass Tail _) Sorted Out
+        <- run-pass-sorted-${el} Pass Sorted Next
+        <- run-collapse-sorted-${el} Tail Next Out.
+
+%worlds () (run-collapse-sorted-${el} _ _ _).
+%total D (run-collapse-sorted-${el} D _ _).
+
+%% Collapsing the runs permutes their flattened input.
+run-collapse-permutes-${el} :
+   run-collapse-${el} H Input N Out C -> run-flatten-${el} Input Before
+   -> sort-permutation-${el} Before Out -> type.
+%mode run-collapse-permutes-${el} +Collapse +Flat -Permutation.
+
+-nil : run-collapse-permutes-${el} run-collapse-${el}/nil run-flatten-${el}/nil
+       sort-permutation-${el}/refl.
+
+-single : run-collapse-permutes-${el} run-collapse-${el}/single
+          (run-flatten-${el}/cons App run-flatten-${el}/nil) Perm
+          <- merge-nil-right-permutes-${el} App Perm.
+
+-pass : run-collapse-permutes-${el} (run-collapse-${el}/pass Pass Tail _) Flat
+        (sort-permutation-${el}/trans P Q)
+        <- run-pass-permutes-${el} Pass Flat Mid MidFlat P
+        <- run-collapse-permutes-${el} Tail MidFlat Q.
+
+%worlds () (run-collapse-permutes-${el} _ _ _).
+%total D (run-collapse-permutes-${el} D _ _).
+
+natural-merge-sort-${el} : list-${el} -> list-${el} -> nat -> nat -> type.
+natural-merge-sort-${el}/at :
+   run-scan-${el} Input Runs Scan -> ms-log N H P
+   -> run-collapse-${el} H Runs N Out Merge -> nat-add Scan Merge C
+   -> natural-merge-sort-${el} Input Out N C.
+
+%% Sort any list by detecting natural runs and collapsing adjacent pairs.
+natural-merge-sort-build-${el} :
+   {Input : list-${el}} {Out : list-${el}} {N : nat} {C : nat}
+   natural-merge-sort-${el} Input Out N C -> type.
+%mode natural-merge-sort-build-${el} +Input -Output -RunCount -Cost -Sort.
+
+-at : natural-merge-sort-build-${el} Input Out N C (natural-merge-sort-${el}/at Scan Log Collapse Sum)
+      <- run-scan-build-${el} Input Runs Detection Scan
+      <- run-count-build-${el} Runs N Count
+      <- ms-log-build N H P Log
+      <- ms-log-power Log Power Fit
+      <- run-collapse-build-${el} H Power Count Fit Out Merges Collapse
+      <- ms-add Detection Merges C Sum.
+
+%worlds () (natural-merge-sort-build-${el} _ _ _ _ _).
+%total {} (natural-merge-sort-build-${el} _ _ _ _ _).
+
+%% Natural merge sort produces a sorted output list.
+natural-merge-sort-sorted-${el} :
+   natural-merge-sort-${el} Input Out N C -> sorted-${el} Out -> type.
+%mode natural-merge-sort-sorted-${el} +Sort -Sorted.
+
+-at : natural-merge-sort-sorted-${el} (natural-merge-sort-${el}/at Scan _ Collapse _) Sorted
+      <- run-scan-sorted-${el} Scan Runs
+      <- run-collapse-sorted-${el} Collapse Runs Sorted.
+
+%worlds () (natural-merge-sort-sorted-${el} _ _).
+%total {} (natural-merge-sort-sorted-${el} _ _).
+
+%% Natural merge sort returns a permutation of its original input list.
+natural-merge-sort-permutes-${el} :
+   natural-merge-sort-${el} Input Out N C -> sort-permutation-${el} Input Out -> type.
+%mode natural-merge-sort-permutes-${el} +Sort -Permutation.
+
+-at : natural-merge-sort-permutes-${el} (natural-merge-sort-${el}/at Scan _ Collapse _) Perm
+      <- run-scan-flatten-${el} Scan Flat
+      <- run-collapse-permutes-${el} Collapse Flat Perm.
+
+%worlds () (natural-merge-sort-permutes-${el} _ _).
+%total {} (natural-merge-sort-permutes-${el} _ _).
+
+%% The original number of runs in a collapse is its recorded input count.
+run-collapse-input-count-${el} :
+   run-collapse-${el} H Runs N Out C -> run-count-${el} Runs N -> type.
+%mode run-collapse-input-count-${el} +Collapse -Count.
+
+-nil : run-collapse-input-count-${el} run-collapse-${el}/nil run-count-${el}/nil.
+
+-single : run-collapse-input-count-${el} run-collapse-${el}/single
+          (run-count-${el}/cons run-count-${el}/nil).
+
+-pass : run-collapse-input-count-${el} (run-collapse-${el}/pass Pass _ _) Count
+        <- run-pass-input-count-${el} Pass Count.
+
+%worlds () (run-collapse-input-count-${el} _ _).
+%total {} (run-collapse-input-count-${el} _ _).
+
+%% The public sorter reports exactly the number of contiguous runs it detected.
+natural-merge-sort-runs-${el} :
+   natural-merge-sort-${el} Input Out R C -> {Runs : natural-runs-${el}}
+   run-count-${el} Runs R -> run-flatten-${el} Runs Input -> runs-sorted-${el} Runs
+   -> run-breaks-${el} Runs -> type.
+%mode natural-merge-sort-runs-${el} +Sort -Runs -Count -Flat -Sorted -Breaks.
+
+-at : natural-merge-sort-runs-${el} (natural-merge-sort-${el}/at
+         (Scan : run-scan-${el} Input Runs D) _ Collapse _) Runs Count Flat Sorted Breaks
+      <- run-collapse-input-count-${el} Collapse Count
+      <- run-scan-flatten-${el} Scan Flat
+      <- run-scan-sorted-${el} Scan Sorted
+      <- run-scan-breaks-${el} Scan Breaks.
+
+%worlds () (natural-merge-sort-runs-${el} _ _ _ _ _ _).
+%total {} (natural-merge-sort-runs-${el} _ _ _ _ _ _).

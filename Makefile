@@ -93,7 +93,7 @@ build/rational-field.elf: templates/setoid-field.gelf
 
 build/sorting.elf: templates/list.gelf templates/stable-sort.gelf templates/sort-stability.gelf templates/sort-cost.gelf
 build/merge-sort.elf: templates/merge-sort.gelf templates/merge-sort-stability.gelf templates/merge-sort-recursive.gelf templates/merge-sort-cost.gelf
-build/natural-merge-sort.elf: templates/natural-merge-runs.gelf
+build/natural-merge-sort.elf: templates/natural-merge-runs.gelf templates/natural-merge-passes.gelf templates/natural-merge-sort.gelf templates/natural-merge-stability.gelf templates/natural-merge-cost.gelf
 
 build/polynomials.elf build/polynomials-rational.elf: \
     templates/polynomial.gelf templates/polynomial-gcd.gelf templates/polynomial-symbolic.gelf templates/polynomial-evaluation.gelf \
