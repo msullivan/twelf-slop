@@ -244,3 +244,11 @@ scheme that subsumes the original scheme with only its
 free variables substituted. Load this file after the
 morphism development, followed by its checked chart example
 in `pl/ml-w-freshening-examples.elf`.
+
+`pl/ml-w-freshening-prefix.elf` constructs the freshness
+chart for any finite context and requested number of fresh
+variables. `mw-prefix-chart` shifts the environment into the
+suffix, populates the disjoint prefix with distinct variables,
+and supplies the inverse bound map and absence witnesses.
+`pl/ml-w-freshening-prefix-examples.elf` uses this builder
+in the captured-let freshening example.
