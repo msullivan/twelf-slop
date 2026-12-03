@@ -225,3 +225,19 @@ if and only if every length in its checked cycle tally divides the
 exponent. Necessity reads the return to the first point of each
 duplicate-free cycle. Sufficiency extends a complete circuit to any
 multiple and transports its return along the cycle to every point.
+
+[Cycle lengths and order](../math/vector-permutation-lcm.elf) compute
+the positive least common multiple of the cycle lengths. The empty
+least common multiple is one. The checked order divides every return
+exponent, and every multiple of it is a return exponent.
+
+[Whole-vector powers](../math/vector-permutation-vector-power.elf)
+compute a certified permutation by repeated composition and give its
+exact action on each point. `po-vector-order` produces a powering trace
+to the identity at the least common multiple.
+`po-vector-identity-factor` and `po-vector-factor-identity` prove the
+identity criterion in both directions for any vector-power trace.
+`po-vector-identity-least` gives the lower bound on every positive
+identity exponent. Checked examples cover order one for the empty
+permutation, order six for disjoint cycles of lengths three and two,
+and a modular wrap from a nonzero coordinate.
