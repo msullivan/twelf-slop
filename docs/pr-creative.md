@@ -166,3 +166,12 @@ exact count its successful run witnesses every listed point.
 take the packed graph and numeric source code as ordinary inputs.
 For valid encodings, zero-valued evaluation follows from graph
 containment, and any evaluation proves containment.
+
+[Effective unions from raw graph codes](../computability/pr-finite-graph-raw-union.elf)
+apply the same fixed checker to every output of a partial-recursive
+graph-code enumerator. A validity certificate identifies a finite
+graph for each emitted number. At valid unary program codes,
+acceptance is equivalent to containing one of those emitted finite
+graphs. A successful recognizer evaluation gives the rank and
+emission evaluation of the witness graph. This is the effective
+finite-witness direction of Rice–Shapiro.
