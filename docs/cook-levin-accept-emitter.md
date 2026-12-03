@@ -98,3 +98,16 @@ meter bounds the weighted structured ticks by five times the ceiling
 plus five. The literal and guard-literal lemmas meter the corresponding
 fixed writers. These counts measure execution, independently of the
 packed output size certified by the acceptance semantics.
+
+Load `cook-levin-emit-accept-cost-clause.elf`,
+`cook-levin-emit-accept-cost-block.elf`,
+`cook-levin-emit-accept-cost-slice.elf`, and
+`cook-levin-emit-accept-cost-row.elf` in that order after the literal
+meter. A local cell packet has a static affine coefficient (U).
+`ce-accept-slice-meter` bounds the weighted structured ticks for
+(W) cells by ((N+1)(2+W(U+18))), where (N) bounds the tableau
+arity. `ce-accept-row-meter` composes these slice bounds with the
+state frame cleanup. The budget evaluator starts at one unit and
+adds (19+W(U+18)) per state. The computed unit total is multiplied
+by (N+1), where (N) also bounds the one-past-tape index. These
+meters concern the row writer after its banks have been prepared.

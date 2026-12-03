@@ -1,0 +1,153 @@
+%% A polynomial structured execution budget for the full acceptance row
+%% Twelf development contributors
+
+%% The base of a contiguous slice is no greater than its one-past endpoint.
+ce-accept-slice-base-bound :
+   ce-accept-slice Cell Base Limit W F -> nat-le Base Limit -> type.
+%mode ce-accept-slice-base-bound +Slice -Bound.
+
+-nil : ce-accept-slice-base-bound (ce-accept-slice/nil : ce-accept-slice Cell B B nat/z sat-cnf/nil) Bound
+         <- graph-le-refl B Bound.
+
+-snoc : ce-accept-slice-base-bound (ce-accept-slice/snoc Rest W S Join) Bound
+          <- ce-accept-slice-base-bound Rest Earlier
+          <- graph-le-raise Earlier A
+          <- graph-le-raise A B
+          <- graph-le-raise B Bound.
+
+%worlds () (ce-accept-slice-base-bound _ _).
+%total D (ce-accept-slice-base-bound D _).
+
+
+%% Removing a consumed state frame meters the two drained registers
+%% and the single three-lane delimiter pop.
+ce-accept-advance-meter :
+   rl-reg A AT Offset -> rl-reg I IT Guard -> {N : nat} nat-le A N -> nat-le I N
+   -> {D : rl-run ce-accept-advance
+        (ce-store7 O ce-blank-bank Offset tm-stack/nil (tm-stack/cons tm-symbol/blank WR) Guard tm-stack/nil) End}
+   ce-open-meter N (ce-accept-plus-15 nat/z) D -> type.
+%mode ce-accept-advance-meter +Offset +Guard +Ceiling +OffsetBound +GuardBound +Run -Meter.
+
+- : ce-accept-advance-meter (A : rl-reg V AT Off) (I : rl-reg C IT G) N AB IB
+     (D : rl-run ce-accept-advance
+       (ce-store7 O ce-blank-bank Off tm-stack/nil (tm-stack/cons tm-symbol/blank WR) G tm-stack/nil) End)
+     Meter
+     <- ce-accept-drop-offset-run O (tm-stack/cons tm-symbol/blank WR) G A DropA
+     <- ce-accept-register-scan-meter ce-accept-pop2 ce-accept-bank2 A N AB DropA CostA
+     <- ce-accept-drop-guard-run O (tm-stack/cons tm-symbol/blank WR)
+          (tm-stack/cons tm-symbol/blank AT) I DropI
+     <- ce-accept-register-scan-meter ce-accept-pop5 ce-accept-bank5 I N IB DropI CostI
+     <- ce-open-meter-atom N
+          (ce-atom-run7 rl-edit-run/keep rl-edit-run/pop rl-edit-run/pop rl-edit-run/keep rl-edit-run/pop
+            rl-edit-run/keep rl-edit-run/keep :
+            rl-run ce-accept-drop-blanks
+              (ce-store7 O ce-blank-bank (tm-stack/cons tm-symbol/blank AT) tm-stack/nil
+                (tm-stack/cons tm-symbol/blank WR) (tm-stack/cons tm-symbol/blank IT) tm-stack/nil) _) Finish
+     <- ce-open-meter-seq CostI Finish ce-open-add-5 Tail
+     <- ce-open-meter-seq CostA Tail ce-open-add-5 Canonical
+     <- ce-accept-meter-transfer Canonical D Meter.
+
+%worlds () (ce-accept-advance-meter _ _ _ _ _ _ _).
+%total {} (ce-accept-advance-meter _ _ _ _ _ _ _).
+
+
+ce-accept-row-budget : ce-accept-row-plan T Q K P -> nat -> type.
+
+ce-accept-row-budget/nil : ce-accept-row-budget ce-accept-row-plan/nil nat/z.
+
+ce-accept-row-budget/cons :
+   ce-accept-block-budget Packet U -> ce-accept-row-budget Rest B
+   -> nat-add (ce-accept-plus-18 U) B V
+   -> ce-accept-row-budget (ce-accept-row-plan/cons Cell Packet Rest) V.
+
+
+%% Compute the sum of the fixed per-cell coefficients across all states.
+ce-accept-row-budget-build :
+   {Plan : ce-accept-row-plan T Q K P} {U : nat} ce-accept-row-budget Plan U -> type.
+%mode ce-accept-row-budget-build +Plan -Units -Budget.
+
+-nil : ce-accept-row-budget-build ce-accept-row-plan/nil nat/z ce-accept-row-budget/nil.
+
+-cons : ce-accept-row-budget-build (ce-accept-row-plan/cons Cell Packet Rest) V
+          (ce-accept-row-budget/cons Local Tail Add)
+          <- ce-accept-block-budget-build Packet U Local
+          <- ce-accept-row-budget-build Rest B Tail
+          <- nat-add-witness (ce-accept-plus-18 U) B V Add.
+
+%worlds () (ce-accept-row-budget-build _ _ _).
+%total P (ce-accept-row-budget-build P _ _).
+
+
+ce-accept-row-units : ce-accept-row-budget Plan U -> nat -> nat -> type.
+
+ce-accept-row-units/nil :
+   ce-accept-row-units ce-accept-row-budget/nil W (nat/s nat/z).
+
+ce-accept-row-units/cons :
+   ce-accept-row-units B W Prior -> nat-mul W (ce-accept-plus-18 U) Cells
+   -> nat-add Prior (ce-accept-plus-18 Cells) Sum
+   -> ce-accept-row-units (ce-accept-row-budget/cons (Local : ce-accept-block-budget Packet U) B Add) W (nat/s Sum).
+
+
+%% Evaluate the row's polynomial budget for its runtime cell count.
+ce-accept-row-units-build :
+   {B : ce-accept-row-budget Plan Fixed} {W : nat} {U : nat} ce-accept-row-units B W U -> type.
+%mode ce-accept-row-units-build +Plan +Width -Units -Budget.
+
+-nil : ce-accept-row-units-build ce-accept-row-budget/nil W (nat/s nat/z) ce-accept-row-units/nil.
+
+-cons : ce-accept-row-units-build (ce-accept-row-budget/cons (Local : ce-accept-block-budget Packet U) B Add)
+          W (nat/s S) (ce-accept-row-units/cons Rest Product Sum)
+          <- ce-accept-row-units-build B W Prior Rest
+          <- nat-mul-witness W (ce-accept-plus-18 U) Cells Product
+          <- nat-add-witness Prior (ce-accept-plus-18 Cells) S Sum.
+
+%worlds () (ce-accept-row-units-build _ _ _ _).
+%total B (ce-accept-row-units-build B _ _ _).
+
+
+%% The fixed row emitter fits its polynomial budget at any ceiling at
+%% least the formula arity and the common tape endpoint.
+ce-accept-row-meter :
+   ce-accept-row-units (B : ce-accept-row-budget Plan C) W U
+   -> ce-accept-row-limit E
+        (Input : ce-accept-row-input (Plan : ce-accept-row-plan T Q K P) W Ctrl (F : sat-cnf A) O Cn G OT CT GT)
+   -> {N : nat} nat-le A N -> nat-le E N
+   -> {Raw : tm-stack} sv-native-word Tail Raw
+   -> {D : rl-run P (ce-store7 Raw ce-blank-bank O tm-stack/nil Cn G tm-stack/nil) End}
+   ce-open-meter N U D -> type.
+%mode ce-accept-row-meter +Budget +Frames +Ceiling +ArityBound +EndBound +Raw +Suffix +Run -Meter.
+
+-nil : ce-accept-row-meter ce-accept-row-units/nil
+         (ce-accept-row-limit/nil : ce-accept-row-limit E
+           (ce-accept-row-input/nil : ce-accept-row-input ce-accept-row-plan/nil W Ctrl sat-cnf/nil O C G O C G))
+         N AB EB Raw Suffix rl-run/nop Meter
+         <- ce-accept-meter-nop N (ce-store7 Raw ce-blank-bank O tm-stack/nil C G tm-stack/nil) Meter.
+
+-cons : ce-accept-row-meter
+          (ce-accept-row-units/cons RestBudget (Product : nat-mul W (ce-accept-plus-18 Unit) Cells) Sum
+            : ce-accept-row-units (ce-accept-row-budget/cons (Local : ce-accept-block-budget Packet Unit) B Add) W (nat/s U))
+          (ce-accept-row-limit/cons BoundRest : ce-accept-row-limit E
+            (ce-accept-row-input/cons Input Slice Index Guarded Join Offset
+              (Count : rl-reg W WT Width) (Guard : rl-reg Ctrl GT Guards)))
+          N AB EB Raw Suffix D Meter
+          <- ce-accept-row-run Input Raw Suffix _ _ _ Mid MidNative Rest
+          <- ce-accept-row-meter RestBudget BoundRest N AB EB Raw Suffix Rest Prior
+          <- ce-accept-slice-run Packet Slice
+               (ce-guards-reverse/cons (ce-lit-number/negative Index) Guard ce-guards-reverse/nil)
+               Offset Count Mid MidNative _ _ _ _ _ Out _ _ Base SliceRun
+          <- ce-accept-slice-meter Local Slice Index Guard Offset Count N AB Product Mid MidNative SliceRun SCost
+          <- ce-accept-slice-base-bound Slice BaseToEnd
+          <- graph-le-trans BaseToEnd EB BaseBound
+          <- ce-accept-number-bound Index Control
+          <- graph-le-trans Control AB GuardBound
+          <- ce-accept-advance-run Out WT Base Guard Advance
+          <- ce-accept-advance-meter Base Guard N BaseBound GuardBound Advance ACost
+          <- nat-add-comm (ce-accept-add-15 :
+               nat-add (ce-accept-plus-15 nat/z) (nat/s (nat/s Cells)) (ce-accept-plus-16 (nat/s Cells))) AddAdvance
+          <- ce-open-meter-seq SCost ACost AddAdvance State
+          <- ce-open-meter-seq Prior State Sum Canonical
+          <- ce-accept-meter-transfer Canonical D Meter.
+
+%worlds () (ce-accept-row-meter _ _ _ _ _ _ _ _ _).
+%total B (ce-accept-row-meter B _ _ _ _ _ _ _ _).
