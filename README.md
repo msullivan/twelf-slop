@@ -39,3 +39,4 @@ with additional internal type checks enabled.
 - [Turing machine determinism](docs/turing-determinism.md)
 - [Prime factorization](docs/factorization.md)
 - [Partial-recursive iteration and minimization](docs/lambda-pr-run.md)
+- [Turing table relocation and linking](docs/turing-link.md)
