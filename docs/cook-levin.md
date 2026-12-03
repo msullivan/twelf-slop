@@ -181,3 +181,9 @@ After the Boolean tape signatures and `logic/sat-tableau-rows.elf`, load
 and [bounded Boolean traces](../computability/cook-levin-bit-trace.elf)
 in that order. The Boolean step and acceptance predicates are still
 relations on assignments. Uniformly compiling them to CNF remains open.
+
+[Initial-row pinning](../logic/sat-tableau-pin.elf) constructs a CNF
+with one unit clause per Boolean bit. It is satisfied by exactly the
+given row and has structural weight twice the row's arity. Thus the
+Boolean initial configuration built from a native instance already
+has a uniform CNF endpoint. Load it after `logic/sat-tableau-size.elf`.
