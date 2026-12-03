@@ -151,3 +151,11 @@ It swaps strict adjacent descents until the vector is increasing.
 Injectivity excludes equal neighbors, and an increasing vector of
 length `n` with indices bounded by `n` is the identity. The computed
 path has exactly as many swaps as the original vector has inversions.
+
+[Parity under composition](../math/vector-permutation-parity.elf)
+proves that the inversion parity of `A[B[j]]` is the exclusive or of
+the inversion parities of the two certified permutations. Each swap in
+the generated path to `B` induces one swap of the values gathered from
+`A`. Concatenating the path to `A` with that induced path shows why the
+parities add modulo two. The examples generate a two-swap path to a
+three-cycle and compose two odd transpositions to obtain an even identity.
