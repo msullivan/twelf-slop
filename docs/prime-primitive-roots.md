@@ -201,3 +201,10 @@ power bound for all odd bases gives `λ(2^k)=2^(k−2)` for every
 `k ≥ 3`. The builder uses this smaller exponent to certify the
 bounded unit list. Checked examples construct `λ(8)=2` by this
 formula and give the exact odd coefficient three in `5²−1=8·3`.
+
+## Evaluating the Carmichael formula from a factorization
+
+`math/carmichael-prime-formula.elf` evaluates the closed prime-power
+formulas using only natural arithmetic. Its separate agreement
+theorem identifies each local result with the Carmichael exponent
+defined by the full unit list.
