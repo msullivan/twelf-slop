@@ -318,3 +318,11 @@ rotation to be selected for each source cycle, using every target cycle
 once. Every such plan produces a certified commuting permutation that
 maps the original traversal elementwise onto the chosen cycle order
 and rotations. A query realizes the one-step plan on a three-cycle.
+
+[The centralizer of a single full-domain cycle](../math/vector-permutation-centralizer-single.elf)
+has exactly `m` elements for a cycle of length `m`. The checked ranking
+maps a commuting permutation to the coordinate of its representative's
+image. Every bounded coordinate gives a certified commuting permutation,
+the coordinate of a given permutation is unique, and two permutations
+with the same coordinate have equal forward vectors. A query ranks and
+unranks the inverse of a three-cycle at coordinate two.
