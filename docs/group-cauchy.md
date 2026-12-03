@@ -49,3 +49,11 @@ universe. Every table lookup denotes a rotation of the tuple at that
 ordinal. The table is injective, and the checked global period is the
 tuple length. These certificates use finite endomap powers.
 [Finite-action bridge](../templates/group-cauchy-action.gelf)
+
+The all-identity tuple gives a designated fixed rank.
+Decoding a different fixed rank gives a constant product-one tuple
+at a nonidentity letter. The letter is returned with its exact
+prime-order certificate. An example checks the extraction of
+the element two of order two in the cyclic group of order four.
+[Identity fixed point](../templates/group-cauchy-identity.gelf) ·
+[Prime-order extraction](../templates/group-cauchy-extract.gelf)

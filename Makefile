@@ -116,4 +116,4 @@ build/automata-nerode.elf: templates/nerode.gelf
 
 build/group-cauchy.elf: templates/group-cauchy-tuples.gelf templates/group-cauchy-tuple-rank.gelf templates/group-cauchy-order.gelf
 
-build/group-cauchy-action.elf: templates/group-cauchy-action.gelf
+build/group-cauchy-action.elf: templates/group-cauchy-action.gelf templates/group-cauchy-identity.gelf templates/group-cauchy-extract.gelf
