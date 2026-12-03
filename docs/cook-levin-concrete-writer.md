@@ -71,3 +71,14 @@ control width, and evaluation of the fixed polynomial at the raw
 input length. The native compiler can preserve the literal input
 and other tapes outside this structured core.
 [Complete fixed priced writer](../computability/cook-levin-emit-complete.elf)
+
+## Static one-bit example
+
+`cl-example-build` specializes the fixed native reducer to a verifier
+that takes one right move and reaches its designated accepting exit.
+The input is the literal bit `0` and the source certificate is empty.
+The result relates the canonical launch tapes, the fuel policy evaluated
+at input length one, and the native output tape. It also supplies an
+accepting SAT guess for the same packed output word. Twelf checks the
+specialization as a totality theorem, without evaluating a query that
+materializes the wide native transition table.
