@@ -72,3 +72,26 @@ duplicate subexpressions.
 Load `automata-paths.elf` after `automata.elf`, then load
 `automata-regex.elf` after both the path and regex-correctness
 signatures.
+
+## Thompson epsilon automata
+
+[The Thompson construction](../computability/automata-thompson.elf)
+gives every expression a finite, possibly nondeterministic graph over
+symbol and epsilon transitions. Each syntax node contributes an
+entry and exit. Injections keep sibling components disjoint, and
+explicit boundary edges connect them for union, concatenation, and
+star. The graph interpreter reads a word by following symbol edges
+and may traverse epsilon edges without consuming input.
+
+`th-from-match` constructs an accepting path from any membership
+derivation. `th-to-match` reconstructs membership from any finite
+accepting path. The star case splits at the loop-back edge and
+discards empty trips, which may exist when the operand is nullable.
+A checked example takes an epsilon-only trip through the star before
+it exits. [The finite vertex enumeration](../computability/automata-thompson-finite.elf)
+constructs a list of vertices for every expression and proves that
+every vertex of the transition graph occurs in that list.
+
+Load `automata-thompson.elf` after `regex.elf`, then load
+`automata-thompson-finite.elf`. This direction produces epsilon
+automata. Determinization is a separate construction.
