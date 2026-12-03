@@ -379,3 +379,15 @@ exhibits a total bijection between the ordinals below that
 product and the bounded units whose `d`th power is one.
 For modulus one the empty product counts its sole unit.
 The result also covers `d=0`, when every unit qualifies.
+
+`math/modular-unit-exact-count.elf` counts the units of each
+positive exact order `d` by classifying the roots in the gcd
+product. The scan retains each root whose computed order equals
+`d` and records a distinct order for each skipped root. The
+filtered ordinal is in bijection with the units of exact order
+`d`. Checked examples cover order two modulo four and order one
+modulo one. This algorithm computes the cardinality by scanning
+the root ranks.
+The same file certifies the divisor-order partition of the roots
+of a positive exponent. Each root has a unique exact order dividing
+the exponent, and every unit of such a divisor order is a root.
