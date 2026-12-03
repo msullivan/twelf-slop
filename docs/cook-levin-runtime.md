@@ -125,3 +125,17 @@ keep additional counters on those extra tapes across readout.
 Load [the lifted readout](../computability/cook-levin-runtime-lift.elf)
 after `multitape-inert-placement.elf` and
 `cook-levin-native-runtime.elf`.
+
+## Polynomial evaluation witnesses
+
+`cl-rp-packed-cap-eval` turns the checked tableau geometry into a
+polynomial evaluation for the packed word cap, parameterized by the
+control width of the given layout. `cl-rp-compose` combines that
+evaluation with the two stage budgets and the exact readout clock,
+returning a `red-poly-eval` witness and a bound on the native moving
+count. The polynomial is fixed once the selected control width and
+both stage polynomials are fixed. The preexisting single-tape
+transfer consumes this form of moving-count budget.
+
+Load [the polynomial budget proofs](../computability/cook-levin-runtime-polynomial.elf)
+after `cook-levin-native-runtime.elf` and `cook-levin-policy-geometry.elf`.
