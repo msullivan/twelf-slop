@@ -19,3 +19,11 @@ The product closure of conjugation tables is in
 [runtime-group-normalizer-closure.elf](../math/runtime-group-normalizer-closure.elf).
 The generation and normality theorems are in
 [runtime-group-maximal-normal.elf](../math/runtime-group-maximal-normal.elf).
+
+The theorem `rpm-maximal-prime-cyclic` finds an outside normalizing
+generator whose (p)-th power belongs to the subgroup. It also returns
+the ambient generation witnesses for that specific generator. The
+proof uses the first central-series kernel outside the subgroup.
+Its image in the preceding quotient is a member of the central
+cyclic subgroup of order (p). See
+[runtime-group-maximal-period.elf](../math/runtime-group-maximal-period.elf).
