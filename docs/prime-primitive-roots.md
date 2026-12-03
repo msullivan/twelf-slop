@@ -105,3 +105,12 @@ cancellation.
 `math/euler-unit-permutation.elf` lifts this pointwise construction
 to a permutation of the full unit list. The certificate records a
 deletion for each image, so it verifies every unit is used exactly once.
+
+`math/euler-theorem.elf` proves that this permutation preserves the
+natural product of the unit list. The product of the images is also
+congruent to the original product scaled by `a^φ(m)`. The original
+product is itself a unit, so cancelling it proves Euler's theorem for
+every positive modulus `m` and every natural `a` coprime to `m`.
+`nat-euler-theorem-powmod` gives the corresponding canonical modular
+power result. Checked examples use the composite modulus four and the
+modulus-one case, where the canonical residue of one is zero.
