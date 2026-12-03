@@ -1,0 +1,221 @@
+%% Insert a preserved register at any position in structured stack code
+%% Twelf development contributors
+
+ce-slot : nat -> type.
+ce-slot/here : ce-slot N.
+ce-slot/next : ce-slot N -> ce-slot (nat/s N).
+
+ce-insert-store : ce-slot N -> rl-store N -> tm-stack -> rl-store (nat/s N) -> type.
+ce-insert-store/here : ce-insert-store ce-slot/here S X (rl-store/cons X S).
+ce-insert-store/next : ce-insert-store K S X T
+  -> ce-insert-store (ce-slot/next K) (rl-store/cons H S) X (rl-store/cons H T).
+
+ce-insert-edits : ce-slot N -> rl-edits N -> rl-edits (nat/s N) -> type.
+ce-insert-edits/here : ce-insert-edits ce-slot/here E (rl-edits/cons rl-edit/keep E).
+ce-insert-edits/next : ce-insert-edits K E F
+  -> ce-insert-edits (ce-slot/next K) (rl-edits/cons H E) (rl-edits/cons H F).
+
+ce-insert-head : ce-slot N -> rl-head N -> rl-head (nat/s N) -> type.
+ce-insert-head/here : ce-insert-head ce-slot/here H (rl-head/next H).
+ce-insert-head/keep : ce-insert-head (ce-slot/next K) rl-head/here rl-head/here.
+ce-insert-head/next : ce-insert-head K H J
+  -> ce-insert-head (ce-slot/next K) (rl-head/next H) (rl-head/next J).
+
+ce-insert-code : ce-slot N -> rl-code N -> rl-code (nat/s N) -> type.
+ce-insert-code/nop : ce-insert-code K rl-code/nop rl-code/nop.
+ce-insert-code/atom : ce-insert-edits K E F -> ce-insert-code K (rl-code/atom E) (rl-code/atom F).
+ce-insert-code/seq : ce-insert-code K P PP -> ce-insert-code K Q QQ
+  -> ce-insert-code K (rl-code/seq P Q) (rl-code/seq PP QQ).
+ce-insert-code/while : ce-insert-head K H J -> ce-insert-code K P PP
+  -> ce-insert-code K (rl-code/while H P) (rl-code/while J PP).
+
+
+%% Insert a keep edit at the requested location.
+ce-insert-edits-build : {K : ce-slot N} {E : rl-edits N} {F : rl-edits (nat/s N)}
+  ce-insert-edits K E F -> type.
+%mode ce-insert-edits-build +Slot +Edits -F -D.
+
+-here : ce-insert-edits-build ce-slot/here E (rl-edits/cons rl-edit/keep E) ce-insert-edits/here.
+-next : ce-insert-edits-build (ce-slot/next K) (rl-edits/cons H E) (rl-edits/cons H F) (ce-insert-edits/next D)
+  <- ce-insert-edits-build K E F D.
+
+%worlds () (ce-insert-edits-build _ _ _ _).
+%total K (ce-insert-edits-build K _ _ _).
+
+
+%% Relocate a test to the same original stack after inserting a bank.
+ce-insert-head-build : {K : ce-slot N} {H : rl-head N} {J : rl-head (nat/s N)}
+  ce-insert-head K H J -> type.
+%mode ce-insert-head-build +Slot +Head -J -D.
+
+-here : ce-insert-head-build ce-slot/here H (rl-head/next H) ce-insert-head/here.
+-keep : ce-insert-head-build (ce-slot/next K) rl-head/here rl-head/here ce-insert-head/keep.
+-next : ce-insert-head-build (ce-slot/next K) (rl-head/next H) (rl-head/next J) (ce-insert-head/next D)
+  <- ce-insert-head-build K H J D.
+
+%worlds () (ce-insert-head-build _ _ _ _).
+%total K (ce-insert-head-build K _ _ _).
+
+
+%% Insert an untouched bank into every instruction of the program.
+ce-insert-code-build : {K : ce-slot N} {P : rl-code N} {Q : rl-code (nat/s N)}
+  ce-insert-code K P Q -> type.
+%mode ce-insert-code-build +Slot +Code -Q -D.
+
+-nop : ce-insert-code-build K rl-code/nop rl-code/nop ce-insert-code/nop.
+-atom : ce-insert-code-build K (rl-code/atom E) (rl-code/atom F) (ce-insert-code/atom D)
+  <- ce-insert-edits-build K E F D.
+-seq : ce-insert-code-build K (rl-code/seq P Q) (rl-code/seq PP QQ) (ce-insert-code/seq A B)
+  <- ce-insert-code-build K P PP A
+  <- ce-insert-code-build K Q QQ B.
+-while : ce-insert-code-build K (rl-code/while H P) (rl-code/while J PP) (ce-insert-code/while A B)
+  <- ce-insert-head-build K H J A
+  <- ce-insert-code-build K P PP B.
+
+%worlds () (ce-insert-code-build _ _ _ _).
+%total P (ce-insert-code-build _ P _ _).
+
+
+%% Run the relocated edits and preserve the additional bank.
+ce-insert-edits-run :
+  ce-insert-edits K E F -> rl-edits-run E S T -> ce-insert-store K S X SS
+  -> {TT : rl-store (nat/s N)} ce-insert-store (K : ce-slot N) T X TT
+  -> rl-edits-run F SS TT -> type.
+%mode ce-insert-edits-run +Edits +Run +In -TT -Out -RunOut.
+
+-here : ce-insert-edits-run ce-insert-edits/here (R : rl-edits-run E S T)
+  (ce-insert-store/here : ce-insert-store _ S X _) (rl-store/cons X T) ce-insert-store/here
+  (rl-edits-run/cons R rl-edit-run/keep).
+-next : ce-insert-edits-run (ce-insert-edits/next D) (rl-edits-run/cons R (H : rl-edit-run E A B))
+  (ce-insert-store/next In) (rl-store/cons B TT) (ce-insert-store/next End) (rl-edits-run/cons Out H)
+  <- ce-insert-edits-run D R In TT End Out.
+
+%worlds () (ce-insert-edits-run _ _ _ _ _ _).
+%total D (ce-insert-edits-run D _ _ _ _ _).
+
+
+%% A relocated test has the original truth value after stack insertion.
+ce-insert-test : ce-insert-head K H J -> rl-head-one H S B -> ce-insert-store K S X SS
+  -> rl-head-one J SS B -> type.
+%mode ce-insert-test +Head +Test +Store -D.
+
+-here : ce-insert-test ce-insert-head/here H ce-insert-store/here (rl-head-one/next H).
+-keep : ce-insert-test ce-insert-head/keep (rl-head-one/here H) (ce-insert-store/next S) (rl-head-one/here H).
+-next : ce-insert-test (ce-insert-head/next H) (rl-head-one/next A) (ce-insert-store/next S) (rl-head-one/next B)
+  <- ce-insert-test H A S B.
+
+%worlds () (ce-insert-test _ _ _ _).
+%total D (ce-insert-test D _ _ _).
+
+
+%% The relocated program has a complete run that preserves the
+%% inserted register and duplicates the original effects on every other bank.
+ce-insert-run :
+   ce-insert-code K P Q -> rl-run P S T -> ce-insert-store K S X SS
+ -> {TT : rl-store (nat/s N)} ce-insert-store (K : ce-slot N) T X TT
+ -> rl-run Q SS TT -> type.
+%mode ce-insert-run +Code +Run +In -TT -End -Result.
+
+-nop : ce-insert-run ce-insert-code/nop rl-run/nop (I : ce-insert-store K S X SS) SS I rl-run/nop.
+-atom : ce-insert-run (ce-insert-code/atom D) (rl-run/atom R) In TT End (rl-run/atom S)
+  <- ce-insert-edits-run D R In TT End S.
+-seq : ce-insert-run (ce-insert-code/seq P Q) (rl-run/seq B A) In TT End (rl-run/seq BB AA)
+  <- ce-insert-run P A In _ Middle AA
+  <- ce-insert-run Q B Middle TT End BB.
+-exit : ce-insert-run (ce-insert-code/while H P) (rl-run/exit T) (I : ce-insert-store K S X SS)
+  SS I (rl-run/exit TT)
+  <- ce-insert-test H T I TT.
+-again : ce-insert-run (ce-insert-code/while H P) (rl-run/again More Body T) In TT End (rl-run/again MM BB Test)
+  <- ce-insert-test H T In Test
+  <- ce-insert-run P Body In _ Mid BB
+  <- ce-insert-run (ce-insert-code/while H P) More Mid TT End MM.
+
+%worlds () (ce-insert-run _ _ _ _ _ _).
+%total D (ce-insert-run _ D _ _ _ _).
+
+
+%% The original store, inserted position, and new bank fix the result.
+ce-insert-unique :
+   ce-insert-store K S X A -> ce-insert-store K S X B -> rl-store-eq A B -> type.
+%mode ce-insert-unique +Left +Right -Equal.
+
+-here : ce-insert-unique ce-insert-store/here ce-insert-store/here rl-store-eq/refl.
+-next : ce-insert-unique (ce-insert-store/next P) (ce-insert-store/next Q) R
+         <- ce-insert-unique P Q E
+         <- rl-store-cons-cong rl-stack-eq/refl E R.
+
+%worlds () (ce-insert-unique _ _ _).
+%total D (ce-insert-unique D _ _).
+
+
+%% Relocate a run between explicitly given extended stores.
+ce-insert-run-known :
+   ce-insert-code K P Q -> rl-run P S T
+ -> ce-insert-store K S X SS -> ce-insert-store K T X TT
+ -> rl-run Q SS TT -> type.
+%mode ce-insert-run-known +Code +Run +From +To -Result.
+
+- : ce-insert-run-known Code Run From To End
+     <- ce-insert-run Code Run From _ Mid Lifted
+     <- ce-insert-unique Mid To Eq
+     <- ce-run-out-cast Eq Lifted End.
+
+%worlds () (ce-insert-run-known _ _ _ _ _).
+%total {} (ce-insert-run-known _ _ _ _ _).
+
+
+%abbrev ce-slot6 = ce-slot/next (ce-slot/next (ce-slot/next (ce-slot/next
+  (ce-slot/next (ce-slot/next ce-slot/here))))).
+%abbrev ce-insert-six = ce-insert-store/next (ce-insert-store/next
+  (ce-insert-store/next (ce-insert-store/next
+    (ce-insert-store/next (ce-insert-store/next ce-insert-store/here))))).
+%abbrev ce-store8 =
+  [o : tm-stack] [i : tm-stack] [s : tm-stack] [t : tm-stack]
+  [w : tm-stack] [g : tm-stack] [n : tm-stack] [h : tm-stack]
+  rl-store/cons o (rl-store/cons i (rl-store/cons s (rl-store/cons t
+    (rl-store/cons w (rl-store/cons g (rl-store/cons n (rl-store/cons h rl-store/nil))))))).
+
+ce-scan-weaken : rl-code ce-seven -> rl-code ce-nine -> type.
+ce-scan-weaken/by : ce-insert-code ce-slot6 P Q -> ce-insert-code ce-slot6 Q R -> ce-scan-weaken P R.
+
+
+%% Extend a seven-bank packet with the two head scan counters before
+%% its final scratch register.
+ce-scan-weaken-build :
+   {P : rl-code ce-seven} {Q : rl-code ce-nine} ce-scan-weaken P Q -> type.
+%mode ce-scan-weaken-build +Packet -Lifted -D.
+
+- : ce-scan-weaken-build P R (ce-scan-weaken/by A B)
+     <- ce-insert-code-build ce-slot6 P Q A
+     <- ce-insert-code-build ce-slot6 Q R B.
+
+%worlds () (ce-scan-weaken-build _ _ _).
+%total {} (ce-scan-weaken-build _ _ _).
+
+
+%% Run a seven-bank packet inside the head scan, preserving the marker
+%% and count registers even when the packet uses its final scratch stack.
+ce-scan-weaken-run :
+   ce-scan-weaken P Q -> {Mark : tm-stack} {Count : tm-stack}
+   rl-run P (ce-store7 O I S T W G H) (ce-store7 O' I' S' T' W' G' H')
+ -> rl-run Q (ce-scan-store O I S T W G Mark Count H)
+      (ce-scan-store O' I' S' T' W' G' Mark Count H') -> type.
+%mode ce-scan-weaken-run +Code +Marker +Count +Run -Lifted.
+
+- : ce-scan-weaken-run (ce-scan-weaken/by A B) Mark Count
+     (D : rl-run P (ce-store7 O I S T W G H) (ce-store7 O' I' S' T' W' G' H')) R
+     <- ce-insert-run-known A D
+          (ce-insert-six : ce-insert-store ce-slot6 (ce-store7 O I S T W G H) Count
+            (ce-store8 O I S T W G Count H))
+          (ce-insert-six : ce-insert-store ce-slot6 (ce-store7 O' I' S' T' W' G' H') Count
+            (ce-store8 O' I' S' T' W' G' Count H'))
+          Mid
+     <- ce-insert-run-known B Mid
+          (ce-insert-six : ce-insert-store ce-slot6 (ce-store8 O I S T W G Count H) Mark
+            (ce-scan-store O I S T W G Mark Count H))
+          (ce-insert-six : ce-insert-store ce-slot6 (ce-store8 O' I' S' T' W' G' Count H') Mark
+            (ce-scan-store O' I' S' T' W' G' Mark Count H'))
+          R.
+
+%worlds () (ce-scan-weaken-run _ _ _ _ _).
+%total {} (ce-scan-weaken-run _ _ _ _ _).
