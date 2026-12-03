@@ -93,3 +93,15 @@ inverse. `nat-euler-totient-multiplicative` proves
 `-build` variant computes the product and all three totients from
 the factors and coprimality evidence. Checked examples cover
 `φ(12) = φ(3)φ(4) = 4` and the factor one.
+
+## Multiplication on residue units
+
+`math/euler-units.elf` materializes the bounded residue units of any
+positive modulus from its totient certificate. The list contains each
+unit exactly once. Multiplication by a unit, followed by canonical
+reduction, again gives a bounded unit and is injective by modular
+cancellation.
+
+`math/euler-unit-permutation.elf` lifts this pointwise construction
+to a permutation of the full unit list. The certificate records a
+deletion for each image, so it verifies every unit is used exactly once.
