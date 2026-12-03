@@ -36,6 +36,7 @@ with additional internal type checks enabled.
 - [Existence and uniqueness of prime factorization](docs/factorization.md)
 - [Rational equality and field laws](docs/rational-laws.md)
 - [Vectors, finite sets, bags, and trees](docs/collections.md)
+- [Generic binary tree measures and traversals](docs/tree-structural.md)
 - [Indexed vector operations and laws](docs/vectors.md)
 - [Generic vector map and zip](docs/vector-combination.md)
 - [Generic list membership and permutation](docs/list-laws.md)
@@ -164,7 +165,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Finite combinatorics | Pigeonhole collisions, right inverses, and injectivity–surjectivity equivalence at equal sizes | Count permutations by a checked rank bijection |
 | Generic lists | Append, element-wise map, length, indexing, split, reverse, membership, permutation, folds, filtering, zip, unzip, subsequences, map laws, and stable sorting | Connect lists to finite sets |
 | Indexed vectors | Append, indexed lookup and update, split round trips, reverse involution, and lookup laws for concatenation and reverse, and indexed map and zip | Relate vectors to generic list conversions |
-| Finite sets and bags | Pointwise operations, canonical normalization, extensional decisions, cardinality, inclusion–exclusion, and disjointness laws | Verify list-to-set membership and cardinality |
+| Finite sets and bags | Pointwise operations, canonical normalization, extensional decisions, cardinality, inclusion–exclusion, and exact list-to-set and list-to-bag conversions | Verify stable deduplication |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
 | Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, and an exponential DFA state lower bound | Construct a DFA from a finite right-congruence presentation |
 | Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, Burnside’s lemma for finite actions, and exact binary necklace counts | Extend cyclic coloring counts to arbitrary finite alphabets |
