@@ -131,3 +131,10 @@ certificate and gives a divisibility witness, while
 order. `nat-modular-order-totient-build` also computes the totient
 certificate. Checked examples show order two for three modulo four
 and order one for zero modulo one.
+
+`math/modular-order-crt.elf` proves that the order modulo a product
+of positive coprime factors is the least common multiple of the two
+factor orders for the same base. The builder constructs the product
+order using only the factor orders and the modulus product. It uses
+the LCM as a bound for exact order search. The checked example obtains
+the order of five modulo six from its orders modulo two and three.
