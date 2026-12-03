@@ -252,3 +252,23 @@ clauses, `logic/exact-cover-size.elf` checks the exact counts
 `logic/exact-cover-simple.elf` checks that private elements each
 belong to two different sets and distinct-variable clause elements
 each belong to three different sets.
+
+### Triple-size regularization
+
+Two checked components support a reduction to sets of size three.
+`logic/exact-cover-tripling.elf` makes three copies of each universe
+element, preserving exactly the original selections. Each set then
+has size divisible by three. For an original set of size \(k=3r\),
+use a private cycle with \(2k\) vertices. Attach each original element
+to one active edge, and attach a fresh filler to each inactive
+edge. Partition the fillers into \(r\) balancing triples.
+
+`logic/exact-cover-triple-cycle.elf` checks the local constraints for
+the cycle vertices and fillers. It proves that the active edges,
+inactive edges, and balancing triples are all forced by the original
+binary choice, and that a satisfying selection of these constraints
+recovers that choice. The active mode chooses every active edge
+and balancing triple. The inactive mode chooses every inactive edge.
+The checked components cover tripling and local regularization. A
+compiler that assembles them into one exact-3 incidence family remains
+to be formalized.
