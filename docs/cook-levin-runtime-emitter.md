@@ -22,6 +22,7 @@ last register empty.
 | `cook-levin-emit-guard-load.elf` | A runtime unary counter can be copied onto the packed guard bank and later removed without altering the other banks. |
 | `cook-levin-emit-copy-slice.elf` | A fixed window writer runs the exact guarded copy-prefix, local update, and copy-suffix programs with runtime widths and indices. |
 | `cook-levin-emit-head-loop.elf` | A fixed packet runs at decreasing head markers while both unary loop counters are drained. Packet formulas appear in ascending order. |
+| `cook-levin-emit-head-packet.elf` | A head packet loads shared guards, runs the three symbol alternatives, and releases the guards. Exact clause proofs relate these runs to the standard head case and outer state guards. |
 
 The row loop takes code already compiled for a particular local CNF.
 The fixed-verifier reduction still needs a runtime driver that computes
