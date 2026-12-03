@@ -272,3 +272,10 @@ compiles a finite list to a primitive-recursive program. It
 returns zero for a missing key and the successor of the first
 matching output otherwise. Every positive result has an exact
 listed-pair witness.
+
+[Finite graph realization](../computability/pr-finite-graph-realizer.elf)
+turns tagged lookup into a unary partial-recursive program.
+Every evaluation gives a listed pair. If the list lies in the
+graph of a unary program, every listed pair is realized,
+including repeated pairs, and deterministic source evaluation
+resolves consistent duplicates.
