@@ -90,3 +90,12 @@ because restriction is unique and surjective because every
 model extends and every normalized model restricts. The checked
 finite cardinality argument equates the two numeric census counts.
 [Equal exhaustive model counts](../computability/sat-three-unique-census.elf)
+
+The emitted-word composition preserves the fixed native
+Cook–Levin run and its exact packed CNF output. Its guarded
+3-CNF normalization carries the same bounded source occurrence
+count, the exhaustive normalized model census, and the quadratic
+bound on normalized serialized length. The checked native
+execution covers the original packed CNF emission. The guarded
+normalization is a separate checked transformation of that word.
+[3-CNF count for the emitted packed word](../computability/finite-branch-tm-parsimonious-three.elf)
