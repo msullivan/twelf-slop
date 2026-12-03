@@ -18,3 +18,6 @@ Load `build/lists.elf` and `math/nat.elf` before `build/list-structural.elf`. Th
 | [`list-reverse-laws.gelf`](../templates/list-reverse-laws.gelf) | Reversal of append, length preservation, and involution |
 | [`list-split-laws.gelf`](../templates/list-split-laws.gelf) | Recombination, uniqueness, and split lengths |
 | [`list-lookup-laws.gelf`](../templates/list-lookup-laws.gelf) | Lookup bounds and transport across append and split |
+
+[Contiguous window search](list-windows.md) uses these split and append
+laws to recover the prefix and suffix around the first matching slice.
