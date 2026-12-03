@@ -111,3 +111,11 @@ Time spent enumerating options, comparing atom labels, or checking LF
 terms is outside the metric. The examples count one visit and one
 candidate for atomic identity, and one visit and zero candidates for
 the empty antecedent with an atomic conclusion.
+
+[The workload envelope](../logic/lambek-search-envelope.elf) loads after
+exact counts and the MALL count-trace module. If a run carries a certificate
+that each reached sequent enumerates at most B options, its visits and
+candidate inspections are each bounded by U(F,B) at fuel F. The checked
+recurrence is U(0,B) = 1 and U(F+1,B) = 1 + B(1 + 2U(F,B)). It uses at
+most two premises per candidate. At decision fuel, F is one plus the
+initial sequent's connective count.

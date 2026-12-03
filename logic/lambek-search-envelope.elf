@@ -1,0 +1,160 @@
+%% Fuel and branching bounds on the exact Lambek L* search workload
+%% Twelf development contributors
+
+
+lb-options-length : lb-options Q -> nat -> type.
+lb-options-length/nil : lb-options-length lb-options/nil nat/z.
+lb-options-length/cons : lb-options-length Tail K
+                          -> lb-options-length (lb-options/cons Option Tail) (nat/s K).
+
+lb-goals-length : lb-goals -> nat -> type.
+lb-goals-length/nil : lb-goals-length lb-goals/nil nat/z.
+lb-goals-length/cons : lb-goals-length Tail K
+                        -> lb-goals-length (lb-goals/cons Q Tail) (nat/s K).
+
+%abbrev lb-work-two = nat/s (nat/s nat/z).
+
+
+%% Each backward rule has at most two premises.
+lb-work-arity :
+    lb-option Q S -> {K : nat} lb-goals-length S K -> nat-le K lb-work-two -> type.
+%mode lb-work-arity +Rule -Arity -Length -Bound.
+
+-atom : lb-work-arity lb-option/atom nat/z lb-goals-length/nil nat-le/z.
+
+-product-r : lb-work-arity (lb-option/product-r _) lb-work-two
+              (lb-goals-length/cons (lb-goals-length/cons lb-goals-length/nil))
+              (nat-le/s (nat-le/s nat-le/z)).
+
+-right-r : lb-work-arity (lb-option/right-r _) (nat/s nat/z)
+            (lb-goals-length/cons lb-goals-length/nil) (nat-le/s nat-le/z).
+
+-left-r : lb-work-arity lb-option/left-r (nat/s nat/z)
+           (lb-goals-length/cons lb-goals-length/nil) (nat-le/s nat-le/z).
+
+-left-unary : lb-work-arity (lb-option/left-unary _) (nat/s nat/z)
+               (lb-goals-length/cons lb-goals-length/nil) (nat-le/s nat-le/z).
+
+-left-binary : lb-work-arity (lb-option/left-binary _) lb-work-two
+                (lb-goals-length/cons (lb-goals-length/cons lb-goals-length/nil))
+                (nat-le/s (nat-le/s nat-le/z)).
+
+%worlds () (lb-work-arity _ _ _ _).
+%total R (lb-work-arity R _ _ _).
+
+
+lb-search-fanout : lb-search N P Phase Q Result -> nat -> type.
+lb-branches-fanout : lb-search-branches N P Phase B Result -> nat -> type.
+lb-goals-fanout : lb-search-goals N P Phase S Result -> nat -> type.
+
+lb-search-fanout/zero : lb-search-fanout lb-search/zero Cap.
+lb-search-fanout/step : lb-options-length B K -> nat-le K Cap
+                        -> lb-branches-fanout (Run : lb-search-branches N lb-work-two lb-branch-phase/at B Result) Cap
+                        -> lb-search-fanout (lb-search/step Finish Run Enum) Cap.
+
+lb-branches-fanout/nil : lb-branches-fanout lb-search-branches/nil Cap.
+lb-branches-fanout/cons : lb-goals-fanout Head Cap -> lb-branches-fanout Tail Cap
+                          -> lb-branches-fanout (lb-search-branches/cons Combine Tail Head) Cap.
+
+lb-goals-fanout/nil : lb-goals-fanout lb-search-goals/nil Cap.
+lb-goals-fanout/cons : lb-search-fanout Head Cap -> lb-goals-fanout Tail Cap
+                       -> lb-goals-fanout (lb-search-goals/cons Combine Tail Head) Cap.
+
+
+%% If every reached sequent has at most B options, the recurrence at the
+%% actual fuel bounds both workload counts of its closed execution.
+lb-work-bound :
+    lb-search-count (Run : lb-search N P Phase Q Result) V C
+    -> lb-search-fanout Run B -> ll-work-budget B N U
+    -> nat-le V U -> nat-le C U -> type.
+%mode lb-work-bound +Count +Fanout +Budget -VisitBound -CandidateBound.
+
+%% Given a common child budget U and a fanout certificate, a branch-list
+%% run with K options has both counts at most K times (1 + 2U).
+lb-work-branches-bound :
+    lb-branches-count (Run : lb-search-branches N P Phase Options Result) V C
+    -> lb-branches-fanout Run B -> ll-work-budget B N U
+    -> lb-options-length Options K -> nat-mul lb-work-two U Twice
+    -> nat-mul K (nat/s Twice) Limit -> nat-le V Limit -> nat-le C Limit -> type.
+%mode lb-work-branches-bound +Count +Fanout +Budget +Length +TwiceBudget +Product
+                             -VisitBound -CandidateBound.
+
+%% Given a common child budget U and a fanout certificate, K premises
+%% have both counts at most K times U.
+lb-work-goals-bound :
+    lb-goals-count (Run : lb-search-goals N P Phase S Result) V C
+    -> lb-goals-fanout Run B -> ll-work-budget B N U
+    -> lb-goals-length S K -> nat-mul K U Limit
+    -> nat-le V Limit -> nat-le C Limit -> type.
+%mode lb-work-goals-bound +Count +Fanout +Budget +Length +Product -VisitBound -CandidateBound.
+
+-zero : lb-work-bound lb-search-count/zero lb-search-fanout/zero ll-work-budget/zero
+         (nat-le/s nat-le/z) nat-le/z.
+
+-step : lb-work-bound (lb-search-count/step Count) (lb-search-fanout/step (Length : lb-options-length Options K) KCap Fanout)
+         (ll-work-budget/succ Budget (Twice : nat-mul lb-work-two U T) CapProduct) (nat-le/s Vs) OutCs
+         <- nat-mul-witness K (nat/s T) Bound LocalProduct
+         <- lb-work-branches-bound Count Fanout Budget Length Twice LocalProduct LocalVs LocalCs
+         <- ll-work-product-left KCap LocalProduct CapProduct Upper
+         <- ll-bound-trans LocalVs Upper Vs
+         <- ll-bound-trans LocalCs Upper Cs
+         <- ll-work-weaken Cs OutCs.
+
+-branches-nil : lb-work-branches-bound lb-branches-count/nil lb-branches-fanout/nil _
+                 lb-options-length/nil _ nat-mul/z nat-le/z nat-le/z.
+
+-branches-cons :
+    lb-work-branches-bound
+      (lb-branches-count/cons H T AddV AddC :
+        lb-branches-count (lb-search-branches/cons (Combine : lb-search-branch-combine Option _ _ _) _ _) V (nat/s C))
+      (lb-branches-fanout/cons HF TF) (Budget : ll-work-budget B N U)
+      (lb-options-length/cons Length) Twice (nat-mul/s (nat-add/s BaseProduct) RestProduct) OutV (nat-le/s Cs)
+    <- lb-work-arity Option K GoalLength Arity
+    <- nat-mul-witness K U Local GoalProduct
+    <- lb-work-goals-bound H HF Budget GoalLength GoalProduct HeadV HeadC
+    <- ll-work-product-left Arity GoalProduct Twice GoalLimit
+    <- ll-bound-trans HeadV GoalLimit HeadVs
+    <- ll-bound-trans HeadC GoalLimit HeadCs
+    <- lb-work-branches-bound T TF Budget Length Twice RestProduct TailV TailC
+    <- ll-work-add-bound HeadVs TailV AddV BaseProduct Vs
+    <- ll-work-weaken Vs OutV
+    <- ll-work-add-bound HeadCs TailC AddC BaseProduct Cs.
+
+-goals-nil : lb-work-goals-bound lb-goals-count/nil lb-goals-fanout/nil _
+              lb-goals-length/nil nat-mul/z nat-le/z nat-le/z.
+
+-goals-cons :
+    lb-work-goals-bound (lb-goals-count/cons H T AddV AddC) (lb-goals-fanout/cons HF TF) Budget
+      (lb-goals-length/cons Length) (nat-mul/s Total Rest) Vs Cs
+    <- lb-work-bound H HF Budget HeadV HeadC
+    <- lb-work-goals-bound T TF Budget Length Rest TailV TailC
+    <- ll-work-add-bound HeadV TailV AddV Total Vs
+    <- ll-work-add-bound HeadC TailC AddC Total Cs.
+
+%worlds () (lb-work-bound _ _ _ _ _) (lb-work-branches-bound _ _ _ _ _ _ _ _)
+  (lb-work-goals-bound _ _ _ _ _ _ _).
+%total (R S T) (lb-work-bound R _ _ _ _) (lb-work-branches-bound S _ _ _ _ _ _ _)
+  (lb-work-goals-bound T _ _ _ _ _ _).
+
+
+%% Given a fanout cap B for a search run at one plus its connective
+%% weight W, the recurrence bounds each of the run's exact counts.
+lb-work-decision-bound :
+    lb-weight Q W
+    -> {Run : lb-search (nat/s W) nat/z lb-sequent-phase/at Q Result}
+    lb-search-fanout Run B
+    -> {V : nat} {C : nat} lb-search-count Run V C
+    -> {U : nat} ll-work-budget B (nat/s W) U
+    -> nat-le V U -> nat-le C U -> type.
+%mode lb-work-decision-bound +Weight +Run +Fanout -Visits -Candidates -Count
+                             -Limit -Budget -VisitBound -CandidateBound.
+
+-bound :
+    lb-work-decision-bound (Weight : lb-weight Q W) Run (Fanout : lb-search-fanout Run B)
+      V C Count U Budget Vs Cs
+    <- lb-count-search Run V C Count
+    <- ll-work-budget-build B (nat/s W) U Budget
+    <- lb-work-bound Count Fanout Budget Vs Cs.
+
+%worlds () (lb-work-decision-bound _ _ _ _ _ _ _ _ _ _).
+%total {} (lb-work-decision-bound _ _ _ _ _ _ _ _ _ _).
