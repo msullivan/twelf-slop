@@ -1,0 +1,177 @@
+%% Selecting reachable representatives from a refined DFA partition
+%% Twelf development contributors
+
+dr-match : dr-tests -> dfa-index N -> dm-reps (T : dfa-table N N) I M -> type.
+
+dr-match/by : {L : dfa-index M} dm-at (R : dm-reps T I M) L K
+               -> dr-agree T Tests J K -> dr-match Tests J R.
+
+
+dr-rep-search : dr-tests -> dfa-index N -> dm-reps (T : dfa-table N N) I M -> type.
+
+dr-rep-search/match : dr-match Tests J R -> dr-rep-search Tests J R.
+
+dr-rep-search/apart : dm-apart-all J R -> dr-rep-search Tests J R.
+
+
+%% Prepending a representative preserves a match already found in the tail.
+dr-match-lift : {Reach : dm-reachable T I K} {Apart : dm-apart-all K (R : dm-reps T I M)}
+                 dr-match Tests J R -> dr-match Tests J (dm-reps/cons K R Reach Apart) -> type.
+%mode dr-match-lift +Reach +Apart +Match -D.
+
+- : dr-match-lift Reach Apart (dr-match/by L At A) (dr-match/by (dfa-index/next L) (dm-at/next At) A).
+
+%worlds () (dr-match-lift _ _ _ _).
+%total {} (dr-match-lift _ _ _ _).
+
+
+%% When the new head differs, lift a tail match or extend the list of distinguishing witnesses.
+dr-rep-search-lift : {Reach : dm-reachable T I K} {Apart : dm-apart-all K (R : dm-reps T I M)}
+                      dm-apart T J K -> dr-rep-search Tests J R
+                      -> dr-rep-search Tests J (dm-reps/cons K R Reach Apart) -> type.
+%mode dr-rep-search-lift +Reach +Apart +Diff +Tail -D.
+
+-match : dr-rep-search-lift Reach Apart Diff (dr-rep-search/match M) (dr-rep-search/match Lift)
+          <- dr-match-lift Reach Apart M Lift.
+
+-apart : dr-rep-search-lift Reach Apart Diff (dr-rep-search/apart Rest)
+          (dr-rep-search/apart (dm-apart-all/cons Diff Rest)).
+
+%worlds () (dr-rep-search-lift _ _ _ _ _).
+%total {} (dr-rep-search-lift _ _ _ _ _).
+
+
+%% Search the representative list for a state in the candidate's block.
+dr-find-rep : {Tests : dr-tests} {J : dfa-index N} {R : dm-reps (T : dfa-table N N) I M}
+               dr-rep-search Tests J R -> type.
+%mode dr-find-rep +Tests +J +R -D.
+
+%% A same-block head ends the search. A differing head leaves the tail to examine.
+dr-find-rep-use : {Tests : dr-tests} {J : dfa-index N} dr-test-result T Tests J K
+                   -> {R : dm-reps (T : dfa-table N N) I M}
+                   {Reach : dm-reachable T I K} {Apart : dm-apart-all K R}
+                   dr-rep-search Tests J (dm-reps/cons K R Reach Apart) -> type.
+%mode dr-find-rep-use +Tests +J +Cmp +Tail +Reach +Apart -D.
+
+-nil : dr-find-rep Tests J dm-reps/nil (dr-rep-search/apart dm-apart-all/nil).
+
+-cons : dr-find-rep Tests J (dm-reps/cons K (Tail : dm-reps T I M) Reach Apart) D
+         <- dr-test-compare T Tests J K Cmp
+         <- dr-find-rep-use Tests J Cmp Tail Reach Apart D.
+
+-same : dr-find-rep-use Tests J (dr-test-result/agrees A) Tail Reach Apart
+         (dr-rep-search/match (dr-match/by dfa-index/first dm-at/first A)).
+
+-different : dr-find-rep-use Tests J (dr-test-result/differs (dr-differ/by W _ D)) Tail Reach Apart R
+              <- dr-find-rep Tests J Tail F
+              <- dr-rep-search-lift Reach Apart (dm-apart/by W D) F R.
+
+%worlds () (dr-find-rep _ _ _ _) (dr-find-rep-use _ _ _ _ _ _ _).
+%total (R S) (dr-find-rep _ _ R _) (dr-find-rep-use _ _ _ S _ _ _).
+
+
+dr-select : dr-tests -> de-indices N -> dm-reps (T : dfa-table N N) I M -> type.
+
+dr-select/nil : dr-select Tests de-indices/nil (dm-reps/nil : dm-reps T I nat/z).
+
+dr-select/unreachable : dm-unreachable T I J -> dr-select Tests Tail (R : dm-reps T I M)
+                         -> dr-select Tests (de-indices/cons J Tail) R.
+
+dr-select/covered : dr-match Tests J R -> dr-select Tests Tail R
+                     -> dr-select Tests (de-indices/cons J Tail) R.
+
+dr-select/new : {Reach : dm-reachable T I J} {Apart : dm-apart-all J R}
+                 dr-agree T Tests J J -> dr-select Tests Tail R
+                 -> dr-select Tests (de-indices/cons J Tail) (dm-reps/cons J R Reach Apart).
+
+
+%% Keep a reachable candidate exactly when the representative list
+%% has no state in its block.
+dr-select-reached : {T : dfa-table N N} {Tests : dr-tests} {J : dfa-index N}
+                     {Reach : dm-reachable T I J} {R : dm-reps T I M}
+                     dr-select Tests Tail R -> dr-rep-search Tests J R
+                     -> {L : nat} {Out : dm-reps T I L} dr-select Tests (de-indices/cons J Tail) Out
+                     -> type.
+%mode dr-select-reached +T +Tests +J +Reach +R +Select +Search -L -Out -D.
+
+-covered : dr-select-reached T Tests J Reach (R : dm-reps T I M) Prev (dr-rep-search/match A)
+            M R (dr-select/covered A Prev).
+
+-new : dr-select-reached T Tests J Reach (R : dm-reps T I M) Prev (dr-rep-search/apart D)
+        (nat/s M) (dm-reps/cons J R Reach D) (dr-select/new Reach D A Prev)
+        <- dr-agree-refl T Tests J A.
+
+%worlds () (dr-select-reached _ _ _ _ _ _ _ _ _ _).
+%total {} (dr-select-reached _ _ _ _ _ _ _ _ _ _).
+
+
+%% Process a candidate using its reachability decision, discarding a certified unreachable state.
+dr-select-use : {T : dfa-table N N} {Tests : dr-tests} {J : dfa-index N}
+                 dm-reach-result T I J -> {R : dm-reps T I M} dr-select Tests Tail R
+                 -> {L : nat} {Out : dm-reps T I L} dr-select Tests (de-indices/cons J Tail) Out -> type.
+%mode dr-select-use +T +Tests +J +Reach +R +Select -L -Out -D.
+
+-unreachable : dr-select-use T Tests J (dm-reach-result/miss D) (R : dm-reps T I M) Tail
+                M R (dr-select/unreachable D Tail).
+
+-reachable : dr-select-use T Tests J (dm-reach-result/found Reach) R Tail L Out D
+              <- dr-find-rep Tests J R Found
+              <- dr-select-reached T Tests J Reach R Tail Found L Out D.
+
+%worlds () (dr-select-use _ _ _ _ _ _ _ _ _).
+%total {} (dr-select-use _ _ _ _ _ _ _ _ _).
+
+
+%% Scan the state enumeration to select reachable, pairwise distinguishable representatives.
+dr-select-build : de-product T T G -> {Tests : dr-tests} {I : dfa-index N} {S : de-indices N}
+                   {M : nat} {R : dm-reps (T : dfa-table N N) I M}
+                   dr-select Tests S R -> type.
+%mode dr-select-build +Product +Tests +I +States -M -Reps -D.
+
+-nil : dr-select-build Product Tests I de-indices/nil nat/z dm-reps/nil dr-select/nil.
+
+-cons : dr-select-build (Product : de-product T T G) Tests I (de-indices/cons J Tail) L Out D
+         <- dr-select-build Product Tests I Tail _ Prev P
+         <- dm-reach Product I J Reach
+         <- dr-select-use T Tests J Reach Prev P L Out D.
+
+%worlds () (dr-select-build _ _ _ _ _ _ _).
+%total S (dr-select-build _ _ _ S _ _ _).
+
+
+%% Contradiction yields a match in the specified representative list.
+dr-match-absurd : graph-impossible -> {Tests : dr-tests} {R : dm-reps (T : dfa-table N N) I M}
+                   {J : dfa-index N} dr-match Tests J R -> type.
+%mode dr-match-absurd +F +Tests +R +J -D.
+
+%worlds () (dr-match-absurd _ _ _ _ _).
+%total {} (dr-match-absurd _ _ _ _ _).
+
+
+%% Every reachable state in the scanned indices has a matching representative.
+dr-select-cover : dr-select Tests S (R : dm-reps T I M)
+                   -> de-member S J -> dm-reachable T I J -> dr-match Tests J R -> type.
+%mode dr-select-cover +D +Member +Reach -Match.
+
+-unreachable-head : dr-select-cover (dr-select/unreachable (D : dm-unreachable T I J) Tail
+                                     : dr-select Tests (de-indices/cons J S) R) de-member/here Reach M
+                     <- dm-unreachable-sound D Reach F
+                     <- dr-match-absurd F Tests R J M.
+
+-covered-head : dr-select-cover (dr-select/covered M Tail) de-member/here Reach M.
+
+-new-head : dr-select-cover (dr-select/new _ _ A Tail) de-member/here Reach
+             (dr-match/by dfa-index/first dm-at/first A).
+
+-unreachable-tail : dr-select-cover (dr-select/unreachable _ Tail) (de-member/skip Member) Reach M
+                     <- dr-select-cover Tail Member Reach M.
+
+-covered-tail : dr-select-cover (dr-select/covered _ Tail) (de-member/skip Member) Reach M
+                 <- dr-select-cover Tail Member Reach M.
+
+-new-tail : dr-select-cover (dr-select/new Current Apart _ Tail) (de-member/skip Member) Reach M
+             <- dr-select-cover Tail Member Reach Prev
+             <- dr-match-lift Current Apart Prev M.
+
+%worlds () (dr-select-cover _ _ _ _).
+%total M (dr-select-cover _ M _ _).
