@@ -1,0 +1,283 @@
+%% Source labels and translated actions for the binary finite-menu compiler
+%% Twelf development contributors
+
+%abbrev fnb-next-dispatch =
+    [base:nat] nat/s (nat/s (nat/s (nat/s base))).
+
+%abbrev fnb-accept-state = nat/z.
+%abbrev fnb-accept-bounce = nat/s nat/z.
+%abbrev fnb-reject-state = nat/s (nat/s nat/z).
+%abbrev fnb-reject-bounce = nat/s (nat/s (nat/s nat/z)).
+%abbrev fnb-first-dispatch = fnb-next-dispatch nat/z.
+
+
+fnb-slot : type.
+
+fnb-slot/missing : fnb-slot.
+
+fnb-slot/row : fnb-row -> nat -> fnb-slot.
+
+
+%% Find the source row and its physical dispatcher address. Each
+%% existing source row occupies four entries in the dispatcher prefix.
+fnb-source-slot : fnb-table -> nat -> nat -> fnb-slot -> type.
+%mode fnb-source-slot +Table +SourceState +Base -Slot.
+
+fnb-source-slot/nil : fnb-source-slot fnb-table/nil Q Base fnb-slot/missing.
+
+fnb-source-slot/row : fnb-source-slot (fnb-table/row Row Rest) nat/z Base (fnb-slot/row Row Base).
+
+fnb-source-slot/next : fnb-source-slot (fnb-table/row Row Rest) (nat/s Q) Base Slot
+       <- fnb-source-slot Rest Q (fnb-next-dispatch Base) Slot.
+
+%worlds () (fnb-source-slot _ _ _ _).
+%total T (fnb-source-slot T _ _ _).
+
+
+%% Compute the source slot and retain the proof of its address.
+fnb-source-slot-build :
+    {T:fnb-table} {Q:nat} {Base:nat} {Output:fnb-slot} fnb-source-slot T Q Base Output -> type.
+%mode fnb-source-slot-build +Table +SourceState +Base -Slot -Layout.
+
+-nil : fnb-source-slot-build fnb-table/nil Q Base fnb-slot/missing fnb-source-slot/nil.
+
+-row : fnb-source-slot-build (fnb-table/row Row Rest) nat/z Base
+        (fnb-slot/row Row Base) fnb-source-slot/row.
+
+-next : fnb-source-slot-build (fnb-table/row Row Rest) (nat/s Q) Base Slot
+         (fnb-source-slot/next Code)
+       <- fnb-source-slot-build Rest Q (fnb-next-dispatch Base) Slot Code.
+
+%worlds () (fnb-source-slot-build _ _ _ _ _).
+%total T (fnb-source-slot-build T _ _ _ _).
+
+
+fnb-slot-address : fnb-slot -> nat -> nat -> nat -> type.
+
+fnb-slot-address/row : fnb-slot-address (fnb-slot/row Row Addr) Q Accept Addr.
+
+fnb-slot-address/accept : fnb-slot-address fnb-slot/missing Accept Accept fnb-accept-state.
+
+fnb-slot-address/reject :
+    collection-key-apart Q Accept -> fnb-slot-address fnb-slot/missing Q Accept fnb-reject-state.
+
+
+%% An allocated row maps to its dispatcher. An absent row has default
+%% stopping semantics and maps directly to accept or reject by address.
+fnb-slot-address-build :
+    {Slot:fnb-slot} {Q:nat} {Accept:nat} {Addr:nat}
+    fnb-slot-address Slot Q Accept Addr -> type.
+%mode fnb-slot-address-build +Slot +SourceState +AcceptState -NativeState -Map.
+
+
+%% A comparison resolves an absent source row to the correct terminal row.
+fnb-missing-address :
+    collection-key-view Q Accept -> {Addr:nat} fnb-slot-address fnb-slot/missing Q Accept Addr -> type.
+%mode fnb-missing-address +Comparison -NativeState -Map.
+
+-same : fnb-missing-address collection-key-view/equal fnb-accept-state fnb-slot-address/accept.
+
+-apart : fnb-missing-address (collection-key-view/apart Apart) fnb-reject-state (fnb-slot-address/reject Apart).
+
+%worlds () (fnb-missing-address _ _ _).
+%total {} (fnb-missing-address _ _ _).
+
+-present : fnb-slot-address-build (fnb-slot/row Row Addr) Q Accept Addr fnb-slot-address/row.
+
+-absent : fnb-slot-address-build fnb-slot/missing Q Accept Addr Address
+         <- collection-key-compare Q Accept Compare
+         <- fnb-missing-address Compare Addr Address.
+
+%worlds () (fnb-slot-address-build _ _ _ _ _).
+%total {} (fnb-slot-address-build _ _ _ _ _).
+
+
+fnb-source-address : fnb-table -> nat -> nat -> nat -> type.
+
+fnb-source-address/at :
+    fnb-source-slot T Q fnb-first-dispatch Slot -> fnb-slot-address Slot Q Accept Addr
+ -> fnb-source-address T Accept Q Addr.
+
+
+%% Resolve a source state to a dispatcher or one of the two shared
+%% terminal states, retaining its source-slot and terminal-case witnesses.
+fnb-source-address-build :
+    {T:fnb-table} {Accept:nat} {Q:nat} {Addr:nat} fnb-source-address T Accept Q Addr -> type.
+%mode fnb-source-address-build +Table +AcceptState +SourceState -NativeState -Map.
+
+-at : fnb-source-address-build T Accept Q Addr (fnb-source-address/at Slot Map)
+     <- fnb-source-slot-build T Q fnb-first-dispatch S Slot
+     <- fnb-slot-address-build S Q Accept Addr Map.
+
+%worlds () (fnb-source-address-build _ _ _ _ _).
+%total {} (fnb-source-address-build _ _ _ _ _).
+
+
+fnb-translate-action : fnb-table -> nat -> nat -> tm-symbol -> tm-action -> tm-action -> type.
+
+fnb-translate-action/move :
+    fnb-source-address T Accept Q Addr
+ -> fnb-translate-action T Accept Source X (tm-action/move Q W D) (tm-action/move Addr W D).
+
+fnb-translate-action/accept :
+    fnb-translate-action T Accept Accept X tm-action/stop
+      (pt-keep-action fnb-accept-bounce tm-dir/right X).
+
+fnb-translate-action/reject :
+    collection-key-apart Source Accept
+ -> fnb-translate-action T Accept Source X tm-action/stop
+      (pt-keep-action fnb-reject-bounce tm-dir/right X).
+
+
+%% A source stop compares its address with the designated accepting
+%% address and routes to the corresponding preserving bounce row.
+fnb-translate-stop-build :
+    collection-key-view Source Accept -> {T:fnb-table} {X:tm-symbol} {Native:tm-action}
+    fnb-translate-action T Accept Source X tm-action/stop Native -> type.
+%mode fnb-translate-stop-build +Compare +Table +Scan -Action -Translation.
+
+-accept : fnb-translate-stop-build collection-key-view/equal T X
+           (pt-keep-action fnb-accept-bounce tm-dir/right X) fnb-translate-action/accept.
+
+-reject : fnb-translate-stop-build (collection-key-view/apart Apart) T X
+           (pt-keep-action fnb-reject-bounce tm-dir/right X) (fnb-translate-action/reject Apart).
+
+%worlds () (fnb-translate-stop-build _ _ _ _ _).
+%total {} (fnb-translate-stop-build _ _ _ _ _).
+
+
+%% Translate an action without changing the writes or motion of a
+%% source move, and with explicit accepting and rejecting stop routing.
+fnb-translate-action-build :
+    {T:fnb-table} {Accept:nat} {Source:nat} {X:tm-symbol} {A:tm-action} {Native:tm-action}
+    fnb-translate-action T Accept Source X A Native -> type.
+%mode fnb-translate-action-build +Table +AcceptState +SourceState +Scan +Action -NativeAction -Translation.
+
+-move : fnb-translate-action-build T Accept Source X (tm-action/move Q W D)
+         (tm-action/move Addr W D) (fnb-translate-action/move Map)
+       <- fnb-source-address-build T Accept Q Addr Map.
+
+-stop : fnb-translate-action-build T Accept Source X tm-action/stop Native Translate
+       <- collection-key-compare Source Accept Compare
+       <- fnb-translate-stop-build Compare T X Native Translate.
+
+%worlds () (fnb-translate-action-build _ _ _ _ _ _ _).
+%total {} (fnb-translate-action-build _ _ _ _ _ _ _).
+
+
+fnb-translate-menu : fnb-table -> nat -> nat -> tm-symbol -> fnb-menu N -> fnb-menu N -> type.
+
+fnb-translate-menu/nil : fnb-translate-menu T Accept Source X fnb-menu/nil fnb-menu/nil.
+
+fnb-translate-menu/cons :
+    fnb-translate-action T Accept Source X A Native
+ -> fnb-translate-menu T Accept Source X Rest Tail
+ -> fnb-translate-menu T Accept Source X (fnb-menu/cons A Rest) (fnb-menu/cons Native Tail).
+
+
+%% Build the translated menu at the same width and in the same
+%% order, retaining the translation for every original action.
+fnb-translate-menu-build :
+    {T:fnb-table} {Accept:nat} {Source:nat} {X:tm-symbol}
+    {Menu:fnb-menu N} {Native:fnb-menu N} fnb-translate-menu T Accept Source X Menu Native -> type.
+%mode fnb-translate-menu-build +Table +AcceptState +SourceState +Scan +Menu -NativeMenu -Translation.
+
+-nil : fnb-translate-menu-build T Accept Source X fnb-menu/nil fnb-menu/nil fnb-translate-menu/nil.
+
+-cons : fnb-translate-menu-build T Accept Source X (fnb-menu/cons A Menu)
+         (fnb-menu/cons NativeA NativeMenu) (fnb-translate-menu/cons Act Tail)
+       <- fnb-translate-action-build T Accept Source X A NativeA Act
+       <- fnb-translate-menu-build T Accept Source X Menu NativeMenu Tail.
+
+%worlds () (fnb-translate-menu-build _ _ _ _ _ _ _).
+%total D (fnb-translate-menu-build _ _ _ _ D _ _).
+
+
+%% A source choice is available at the same position of the compiled
+%% menu, with the translated action and unchanged selector skips.
+fnb-translate-choice-forward :
+    fnb-translate-menu T Accept Source X Menu NativeMenu -> fnb-choice Menu A
+ -> {Native:tm-action} fnb-choice NativeMenu Native -> fnb-translate-action T Accept Source X A Native -> type.
+%mode fnb-translate-choice-forward +MenuMap +Choice -Native -NativeChoice -ActionMap.
+
+-first : fnb-translate-choice-forward (fnb-translate-menu/cons Act Tail) fnb-choice/first _ fnb-choice/first Act.
+
+-next : fnb-translate-choice-forward (fnb-translate-menu/cons Act Tail) (fnb-choice/next Choice)
+         Native (fnb-choice/next Out) Translate
+       <- fnb-translate-choice-forward Tail Choice Native Out Translate.
+
+%worlds () (fnb-translate-choice-forward _ _ _ _ _).
+%total D (fnb-translate-choice-forward _ D _ _ _).
+
+
+%% A choice of a compiled action recovers a source choice at the
+%% same menu position and a witness relating the two actions.
+fnb-translate-choice-reflect :
+    fnb-translate-menu T Accept Source X Menu NativeMenu -> fnb-choice NativeMenu Native
+ -> {A:tm-action} fnb-choice Menu A -> fnb-translate-action T Accept Source X A Native -> type.
+%mode fnb-translate-choice-reflect +MenuMap +NativeChoice -Action -Choice -ActionMap.
+
+-first : fnb-translate-choice-reflect (fnb-translate-menu/cons Act Tail) fnb-choice/first _ fnb-choice/first Act.
+
+-next : fnb-translate-choice-reflect (fnb-translate-menu/cons Act Tail) (fnb-choice/next Choice)
+         A (fnb-choice/next Out) Translate
+       <- fnb-translate-choice-reflect Tail Choice A Out Translate.
+
+%worlds () (fnb-translate-choice-reflect _ _ _ _ _).
+%total D (fnb-translate-choice-reflect _ D _ _ _).
+
+
+fnb-slot-menu : fnb-slot -> tm-symbol -> fnb-menu N -> type.
+
+fnb-slot-menu/missing :
+    fnb-slot-menu fnb-slot/missing X (fnb-menu/cons tm-action/stop fnb-menu/nil).
+
+fnb-slot-menu/blank : fnb-slot-menu (fnb-slot/row (fnb-row/at B Z O) Addr) tm-symbol/blank B.
+
+fnb-slot-menu/zero : fnb-slot-menu (fnb-slot/row (fnb-row/at B Z O) Addr) tm-symbol/zero Z.
+
+fnb-slot-menu/one : fnb-slot-menu (fnb-slot/row (fnb-row/at B Z O) Addr) tm-symbol/one O.
+
+
+%% A source lookup is precisely the menu associated with its
+%% resolved state slot and scanned symbol.
+fnb-slot-menu-forward :
+    fnb-source-slot T Q Base Slot -> fnb-lookup T Q X Menu
+ -> fnb-slot-menu Slot X Menu -> type.
+%mode fnb-slot-menu-forward +Slot +Lookup -Menu.
+
+-nil : fnb-slot-menu-forward fnb-source-slot/nil fnb-lookup/nil fnb-slot-menu/missing.
+
+-blank : fnb-slot-menu-forward fnb-source-slot/row fnb-lookup/blank fnb-slot-menu/blank.
+
+-zero : fnb-slot-menu-forward fnb-source-slot/row fnb-lookup/zero fnb-slot-menu/zero.
+
+-one : fnb-slot-menu-forward fnb-source-slot/row fnb-lookup/one fnb-slot-menu/one.
+
+-next : fnb-slot-menu-forward (fnb-source-slot/next Slot) (fnb-lookup/next Lookup) Menu
+       <- fnb-slot-menu-forward Slot Lookup Menu.
+
+%worlds () (fnb-slot-menu-forward _ _ _).
+%total D (fnb-slot-menu-forward D _ _).
+
+
+%% A menu at a resolved slot recovers the original source lookup,
+%% including the default singleton stop for absent rows.
+fnb-slot-menu-reflect :
+    fnb-source-slot T Q Base Slot -> fnb-slot-menu Slot X Menu
+ -> fnb-lookup T Q X Menu -> type.
+%mode fnb-slot-menu-reflect +Slot +Menu -Lookup.
+
+-nil : fnb-slot-menu-reflect fnb-source-slot/nil fnb-slot-menu/missing fnb-lookup/nil.
+
+-blank : fnb-slot-menu-reflect fnb-source-slot/row fnb-slot-menu/blank fnb-lookup/blank.
+
+-zero : fnb-slot-menu-reflect fnb-source-slot/row fnb-slot-menu/zero fnb-lookup/zero.
+
+-one : fnb-slot-menu-reflect fnb-source-slot/row fnb-slot-menu/one fnb-lookup/one.
+
+-next : fnb-slot-menu-reflect (fnb-source-slot/next Slot) Menu (fnb-lookup/next Lookup)
+       <- fnb-slot-menu-reflect Slot Menu Lookup.
+
+%worlds () (fnb-slot-menu-reflect _ _ _).
+%total D (fnb-slot-menu-reflect D _ _).

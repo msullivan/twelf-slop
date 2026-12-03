@@ -57,3 +57,13 @@ with the same tape up to exterior blank padding. Any halting run from
 the dispatcher factors through that route and has a suffix with exactly
 two fewer moving steps.
 [finite-branch-tm-dispatch.elf](../computability/finite-branch-tm-dispatch.elf)
+
+The source-state resolver reserves separate native accepting and
+rejecting rows, then assigns each present source row a four-row
+dispatch slot. Missing source rows map directly to the appropriate
+terminal row, matching their default stop semantics. It translates
+source moves by resolving their destination and retaining the write
+and direction. A selected source stop routes through an accepting or
+rejecting preserving bounce according to its source address. Menu
+translation preserves width and choice positions in both directions.
+[finite-branch-tm-addresses.elf](../computability/finite-branch-tm-addresses.elf)
