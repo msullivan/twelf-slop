@@ -66,6 +66,7 @@ with additional internal type checks enabled.
 - [Constructive pigeonhole, injections, and surjections](docs/pigeonhole.md)
 - [Constructive Erdős–Szekeres subsequences](docs/erdos-szekeres.md)
 - [Constructive finite two-color Ramsey theorem](docs/finite-ramsey.md)
+- [Constructive Ramsey theorem for finitely many colors](docs/finite-color-ramsey.md)
 - [Finite-group Lagrange and orbit–stabilizer theorems](docs/finite-lagrange.md)
 - [Finite action counting and Burnside’s formula](docs/burnside.md)
 - [Binary necklace counting for all positive lengths](docs/necklaces.md)
@@ -179,7 +180,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Area | Checked result | Next theorem |
 | --- | --- | --- |
 | Turing complexity | Fixed-positive-arity polynomial simulation from literal binary input through final readout | Extend the raw-input result to certificate verifiers |
-| Finite combinatorics | Pigeonhole collisions, finite right inverses, injectivity–surjectivity equivalence at equal sizes, constructive two-color Ramsey bounds, and the sharp value R(3,3) = 6 | Verify finite-color Ramsey bounds |
+| Finite combinatorics | Pigeonhole collisions, finite right inverses, injectivity–surjectivity equivalence at equal sizes, constructive finite-color Ramsey bounds, and the sharp value R(3,3) = 6 | Verify hypergraph Ramsey bounds |
 | Generic lists | Append, element-wise map, length, indexing, split, reverse, membership, permutation, folds, filtering, zip, unzip, subsequences, prefix scans, flatten, flat-map, map laws, stable sorting, and exact natural-list conversions to sets and bags, certified stable partition, and generic stable first-occurrence deduplication | Verify more filter and fold compositions |
 | Indexed vectors | Append, indexed lookup and update, split round trips, reverse involution, lookup laws for concatenation and reverse, indexed map, exact zip and unzip, and length-preserving list conversions | Relate list and vector filtering |
 | Finite sets and bags | Pointwise operations, canonical normalization, extensional decisions, cardinality, inclusion–exclusion, exact list conversions, and stable deduplication | Verify further collection complexity bounds |
