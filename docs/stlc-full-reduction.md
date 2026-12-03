@@ -18,6 +18,12 @@ The reducibility assertions use first-order quantification over expressions, imp
 
 An accessibility certificate at height `N` provides a smaller certificate for every immediate reduct. The length bound theorem proves that every finite full reduction from such a term has length strictly less than `N`. The normal form theorem chooses one path and returns a reduct with no full step. Both results consume the accessibility certificate supplied by strong normalization.
 
+## Confluence and uniqueness
+
+The theorem `stlc-full-confluence` joins any two finite full reduction paths with a common source, including raw terms with free variables. The proof uses the diamond property of parallel reduction and conversions between parallel paths and compatible full traces. Contraction of a beta redex commutes with parallel reduction of its body and argument by a checked substitution lemma. The proof also handles conditional contraction alongside reductions of the selected or discarded branch.
+
+The theorem `stlc-full-normal-unique` proves that any two full normal forms reached from the same source are equal as LF expressions. Full normal forms cannot step, so both paths from the normal forms to their join have the same endpoints as their sources. The separate theorem `stlc-full-reduce-normal` uses strong normalization and preservation to construct a full normal form of the original type for any closed well-typed term.
+
 ## Load order
 
 Load `math/nat.elf` and `pl/stlc.elf`, then these files in order. The open theorem also uses the typing telescope from [call-by-value normalization](stlc-normalization.md), so load that development before step 19.
@@ -42,3 +48,6 @@ Load `math/nat.elf` and `pl/stlc.elf`, then these files in order. The open theor
 18. [Extraction and closed strong normalization](../pl/stlc-full-strong-normalization.elf)
 19. [Strong normalization for open typing telescopes](../pl/stlc-full-open-normalization.elf)
 20. [Strong normalization queries](../pl/stlc-full-strong-examples.elf)
+21. [Parallel reduction, substitution, and diamond](../pl/stlc-full-parallel.elf)
+22. [Confluence, uniqueness, and existence of typed normal forms](../pl/stlc-full-confluence.elf)
+23. [Queries for a beta and argument-reduction peak](../pl/stlc-full-confluence-examples.elf)
