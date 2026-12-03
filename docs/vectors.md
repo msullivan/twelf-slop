@@ -74,3 +74,19 @@ agree at each position. It is equivalent to vector equality and
 equates the results of any two bounded lookups at a matching index.
 `vec-lookup-extensional` also derives vector equality directly
 from an LF premise that equates every pair of such lookups.
+
+## Indexed enumeration
+
+[The generic enumeration](../templates/vec-enumerate.gelf) returns
+an ordinary list of index–element pairs, with exactly as many
+entries as the vector. The tags start at the supplied offset and
+increase by one. Each bounded vector lookup corresponds to a list
+lookup at the same position, and its tag is the sum of the offset
+and position. Each listed pair gives the corresponding vector
+lookup and bound.
+
+[Forgetting all tags](../templates/vec-enumerate-list.gelf) gives
+exactly the ordinary vector-to-list conversion.
+[The natural instance](../instances/vector-enumeration.elf.in)
+checks enumeration from a nonzero offset, both lookup directions,
+projection back to ordinary elements, and the empty vector.
