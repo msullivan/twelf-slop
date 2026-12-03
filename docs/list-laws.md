@@ -63,3 +63,12 @@ and every rejected element fails, and that the two lengths add to the
 source length. Concatenating the accepted side before the rejected side
 gives a permutation of the source. The bit example checks the partition
 of `[1, 0, 1]` into `[1, 1]` and `[0]` with all these witnesses.
+
+[Generic stable deduplication](../templates/list-dedup.gelf) uses the
+supplied decidable equality and the generic membership decider. The
+output is a duplicate-free subsequence with exactly the source
+members. Its first-occurrence certificate checks every source position
+against the complete earlier prefix. It keeps a position precisely
+when its element has no earlier occurrence. A second pass preserves
+the result. The bit instance checks empty input and `[1, 0, 1]` becoming
+`[1, 0]`.

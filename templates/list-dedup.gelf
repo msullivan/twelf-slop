@@ -1,0 +1,454 @@
+%% Stable first-occurrence deduplication of lists with decidable equality
+%% misc-slop contributors
+%% param el : type
+%% param unequal : el -> el -> type
+%% param impossible : type
+%% param refute : unequal X X -> impossible
+%% param comparison : el -> el -> type
+%% param equal : comparison X X
+%% param different : unequal X Y -> comparison X Y
+%% param compare : {X : el} {Y : el} comparison X Y -> type
+%% requires el : list, membership, membership-decision, append-laws, and subsequence templates instantiated for el
+%% requires comparison : equal and different exhaust the closed cases
+%% requires compare : %mode +First +Second -Comparison; %worlds (); %total
+%% requires refute : %mode +Inequality -Contradiction; %worlds (); %total
+%% requires impossible : no closed inhabitants
+
+
+dedup-from-${el} : list-${el} -> list-${el} -> list-${el} -> type.
+
+dedup-from-${el}/nil : dedup-from-${el} S list-${el}/nil list-${el}/nil.
+
+dedup-from-${el}/keep : absent-${el} X S -> dedup-from-${el} (list-${el}/cons X S) L R
+                         -> dedup-from-${el} S (list-${el}/cons X L) (list-${el}/cons X R).
+
+dedup-from-${el}/skip : member-${el} X S -> dedup-from-${el} S L R
+                         -> dedup-from-${el} S (list-${el}/cons X L) R.
+
+
+%% A list with previously seen elements deduplicates in left-to-right input order.
+
+dedup-build-${el} : {s : list-${el}} {l : list-${el}} {r : list-${el}} dedup-from-${el} s l r -> type.
+%mode dedup-build-${el} +Seen +Input -Result -Deduplication.
+
+
+%% A head is omitted if present in the seen list, or emitted and recorded if absent.
+
+dedup-step-${el} :
+ {s : list-${el}} {x : ${el}} {l : list-${el}} membership-${el} x s
+ -> {r : list-${el}} dedup-from-${el} s (list-${el}/cons x l) r -> type.
+%mode dedup-step-${el} +Seen +Head +Tail +HeadDecision -Result -Deduplication.
+
+-empty : dedup-build-${el} S list-${el}/nil list-${el}/nil dedup-from-${el}/nil.
+
+-cons : dedup-build-${el} S (list-${el}/cons X L) R D
+         <- member-decide-${el} X S Decision
+         <- dedup-step-${el} S X L Decision R D.
+
+-keep : dedup-step-${el} S X L (membership-${el}/out Fresh) (list-${el}/cons X R) (dedup-from-${el}/keep Fresh Tail)
+         <- dedup-build-${el} (list-${el}/cons X S) L R Tail.
+
+-skip : dedup-step-${el} S X L (membership-${el}/in Seen) R (dedup-from-${el}/skip Seen Tail)
+         <- dedup-build-${el} S L R Tail.
+
+%worlds () (dedup-build-${el} _ _ _ _) (dedup-step-${el} _ _ _ _ _ _).
+%total (L M) (dedup-build-${el} _ L _ _) (dedup-step-${el} _ _ M _ _ _).
+
+
+%% Stable deduplication starts with no previously seen elements.
+
+dedup-${el} : {l : list-${el}} {r : list-${el}} dedup-from-${el} list-${el}/nil l r -> type.
+%mode dedup-${el} +Input -Result -Deduplication.
+
+-start : dedup-${el} L R D
+          <- dedup-build-${el} list-${el}/nil L R D.
+
+%worlds () (dedup-${el} _ _ _).
+%total {} (dedup-${el} _ _ _).
+
+
+%% The deduplicated output is a subsequence of the source.
+
+dedup-subsequence-${el} : dedup-from-${el} S L R -> subsequence-${el} R L -> type.
+%mode dedup-subsequence-${el} +Deduplication -Subsequence.
+
+-empty : dedup-subsequence-${el} dedup-from-${el}/nil subsequence-${el}/empty.
+
+-keep : dedup-subsequence-${el} (dedup-from-${el}/keep Fresh Tail) (subsequence-${el}/keep Sub)
+         <- dedup-subsequence-${el} Tail Sub.
+
+-skip : dedup-subsequence-${el} (dedup-from-${el}/skip Seen Tail) (subsequence-${el}/skip Sub)
+         <- dedup-subsequence-${el} Tail Sub.
+
+%worlds () (dedup-subsequence-${el} _ _).
+%total D (dedup-subsequence-${el} D _).
+
+
+%% Every member of the deduplicated list occurs in the source.
+
+dedup-origin-${el} : dedup-from-${el} S L R -> member-${el} K R -> member-${el} K L -> type.
+%mode dedup-origin-${el} +Deduplication +OutputMember -SourceMember.
+
+-head : dedup-origin-${el} (dedup-from-${el}/keep Fresh Tail) member-${el}/here member-${el}/here.
+
+-tail : dedup-origin-${el} (dedup-from-${el}/keep Fresh Tail) (member-${el}/there In) (member-${el}/there Out)
+         <- dedup-origin-${el} Tail In Out.
+
+-skip : dedup-origin-${el} (dedup-from-${el}/skip Seen Tail) In (member-${el}/there Out)
+         <- dedup-origin-${el} Tail In Out.
+
+%worlds () (dedup-origin-${el} _ _ _).
+%total D (dedup-origin-${el} D _ _).
+
+
+%% A contradiction entails membership in any supplied list.
+
+dedup-false-member-${el} : {k : ${el}} {l : list-${el}} ${impossible} -> member-${el} k l -> type.
+%mode dedup-false-member-${el} +Key +List +Contradiction -Membership.
+
+%worlds () (dedup-false-member-${el} _ _ _ _).
+%total {} (dedup-false-member-${el} _ _ _ _).
+
+
+%% Every source member not initially seen survives deduplication.
+
+dedup-survives-${el} :
+ {k : ${el}} {r : list-${el}} dedup-from-${el} S L r -> member-${el} k L -> absent-${el} k S
+ -> member-${el} k r -> type.
+%mode dedup-survives-${el} +Key +Result +Deduplication +SourceMember +InitiallyAbsent -ResultMember.
+
+
+%% A kept head accounts for its own key, and other keys survive in the tail.
+
+dedup-survives-step-${el} :
+ {k : ${el}} {x : ${el}} {r : list-${el}} ${comparison} k x
+ -> dedup-from-${el} (list-${el}/cons x S) L r -> member-${el} k L -> absent-${el} k S
+ -> member-${el} k (list-${el}/cons x r) -> type.
+%mode dedup-survives-step-${el} +Key +Head +TailResult +Comparison +TailDeduplication
+                                +TailMember +InitiallyAbsent -ResultMember.
+
+-keep-head : dedup-survives-${el} K (list-${el}/cons K R) (dedup-from-${el}/keep Head Tail)
+              member-${el}/here Fresh member-${el}/here.
+
+-keep-tail : dedup-survives-${el} K (list-${el}/cons X R) (dedup-from-${el}/keep Head Tail)
+              (member-${el}/there Member) Fresh Result
+              <- ${compare} K X Compare
+              <- dedup-survives-step-${el} K X R Compare Tail Member Fresh Result.
+
+-skip-head : dedup-survives-${el} K R (dedup-from-${el}/skip Seen Tail) member-${el}/here Fresh Result
+              <- absent-member-conflict-${el} Fresh Seen False
+              <- dedup-false-member-${el} K R False Result.
+
+-skip-tail : dedup-survives-${el} K R (dedup-from-${el}/skip Seen Tail) (member-${el}/there Member) Fresh Result
+              <- dedup-survives-${el} K R Tail Member Fresh Result.
+
+-same : dedup-survives-step-${el} K K R ${equal} Tail Member Fresh member-${el}/here.
+
+-different : dedup-survives-step-${el} K X R (${different} Apart) Tail Member Fresh (member-${el}/there Result)
+              <- dedup-survives-${el} K R Tail Member (absent-${el}/cons Fresh Apart) Result.
+
+%worlds () (dedup-survives-${el} _ _ _ _ _ _) (dedup-survives-step-${el} _ _ _ _ _ _ _ _).
+%total (D E) (dedup-survives-${el} _ _ D _ _ _) (dedup-survives-step-${el} _ _ _ _ E _ _ _).
+
+
+%% With no keys initially seen, each source member occurs in the result.
+
+dedup-member-${el} : {k : ${el}} {r : list-${el}} dedup-from-${el} list-${el}/nil L r
+                       -> member-${el} k L -> member-${el} k r -> type.
+%mode dedup-member-${el} +Key +Result +Deduplication +SourceMember -ResultMember.
+
+-member : dedup-member-${el} K R D Before After
+           <- dedup-survives-${el} K R D Before absent-${el}/nil After.
+
+%worlds () (dedup-member-${el} _ _ _ _ _).
+%total {} (dedup-member-${el} _ _ _ _ _).
+
+
+%% A contradiction entails the requested inequality.
+
+dedup-false-unequal-${el} : {k : ${el}} {x : ${el}} ${impossible} -> ${unequal} k x -> type.
+%mode dedup-false-unequal-${el} +First +Second +Contradiction -Inequality.
+
+%worlds () (dedup-false-unequal-${el} _ _ _ _).
+%total {} (dedup-false-unequal-${el} _ _ _ _).
+
+
+%% A seen key is unequal to a fresh key.
+
+dedup-seen-fresh-${el} :
+ {k : ${el}} {x : ${el}} ${comparison} k x -> member-${el} k S -> absent-${el} x S -> ${unequal} k x -> type.
+%mode dedup-seen-fresh-${el} +SeenKey +FreshKey +Comparison +Seen +Fresh -Inequality.
+
+-apart : dedup-seen-fresh-${el} K X (${different} Apart) Seen Fresh Apart.
+
+-equal : dedup-seen-fresh-${el} K K ${equal} Seen Fresh Apart
+          <- absent-member-conflict-${el} Fresh Seen False
+          <- dedup-false-unequal-${el} K K False Apart.
+
+%worlds () (dedup-seen-fresh-${el} _ _ _ _ _ _).
+%total {} (dedup-seen-fresh-${el} _ _ _ _ _ _).
+
+
+%% The output omits every key that was initially seen.
+
+dedup-excludes-seen-${el} : {k : ${el}} dedup-from-${el} S L R -> member-${el} k S -> absent-${el} k R -> type.
+%mode dedup-excludes-seen-${el} +Key +Deduplication +Seen -AbsentResult.
+
+-empty : dedup-excludes-seen-${el} K dedup-from-${el}/nil Seen absent-${el}/nil.
+
+-skip : dedup-excludes-seen-${el} K (dedup-from-${el}/skip Prior Tail) Seen Out
+         <- dedup-excludes-seen-${el} K Tail Seen Out.
+
+-keep : dedup-excludes-seen-${el} K
+         (dedup-from-${el}/keep (Fresh : absent-${el} X S) Tail) Seen (absent-${el}/cons Out Apart)
+         <- ${compare} K X Compare
+         <- dedup-seen-fresh-${el} K X Compare Seen Fresh Apart
+         <- dedup-excludes-seen-${el} K Tail (member-${el}/there Seen) Out.
+
+%worlds () (dedup-excludes-seen-${el} _ _ _ _).
+%total D (dedup-excludes-seen-${el} _ D _ _).
+
+
+list-distinct-${el} : list-${el} -> type.
+
+list-distinct-${el}/nil : list-distinct-${el} list-${el}/nil.
+
+list-distinct-${el}/cons : absent-${el} X L -> list-distinct-${el} L
+                            -> list-distinct-${el} (list-${el}/cons X L).
+
+
+%% Every deduplicated output is duplicate-free.
+
+dedup-distinct-${el} : dedup-from-${el} S L R -> list-distinct-${el} R -> type.
+%mode dedup-distinct-${el} +Deduplication -Distinct.
+
+-empty : dedup-distinct-${el} dedup-from-${el}/nil list-distinct-${el}/nil.
+
+-skip : dedup-distinct-${el} (dedup-from-${el}/skip Seen Tail) Distinct
+         <- dedup-distinct-${el} Tail Distinct.
+
+-keep : dedup-distinct-${el} (dedup-from-${el}/keep (Fresh : absent-${el} X S) Tail)
+         (list-distinct-${el}/cons Absent Distinct)
+         <- dedup-excludes-seen-${el} X Tail member-${el}/here Absent
+         <- dedup-distinct-${el} Tail Distinct.
+
+%worlds () (dedup-distinct-${el} _ _).
+%total D (dedup-distinct-${el} D _).
+
+
+%% Comparing the reverse pair turns an inequality into its symmetric orientation.
+
+dedup-unequal-turn-${el} :
+ {x : ${el}} {y : ${el}} ${unequal} x y -> ${comparison} y x -> ${unequal} y x -> type.
+%mode dedup-unequal-turn-${el} +First +Second +Inequality +ReverseComparison -ReverseInequality.
+
+-apart : dedup-unequal-turn-${el} X Y Before (${different} After) After.
+
+-equal : dedup-unequal-turn-${el} X X Before ${equal} After
+          <- ${refute} Before False
+          <- dedup-false-unequal-${el} X X False After.
+
+%worlds () (dedup-unequal-turn-${el} _ _ _ _ _).
+%total {} (dedup-unequal-turn-${el} _ _ _ _ _).
+
+
+dedup-fresh-list-${el} : list-${el} -> list-${el} -> type.
+
+dedup-fresh-list-${el}/nil : dedup-fresh-list-${el} S list-${el}/nil.
+
+dedup-fresh-list-${el}/cons : absent-${el} X S -> dedup-fresh-list-${el} S L
+                               -> dedup-fresh-list-${el} S (list-${el}/cons X L).
+
+
+%% All elements of a list are fresh with respect to the empty seen list.
+
+dedup-empty-fresh-${el} : {l : list-${el}} dedup-fresh-list-${el} list-${el}/nil l -> type.
+%mode dedup-empty-fresh-${el} +List -AllFresh.
+
+-empty : dedup-empty-fresh-${el} list-${el}/nil dedup-fresh-list-${el}/nil.
+
+-cons : dedup-empty-fresh-${el} (list-${el}/cons X L) (dedup-fresh-list-${el}/cons absent-${el}/nil Tail)
+         <- dedup-empty-fresh-${el} L Tail.
+
+%worlds () (dedup-empty-fresh-${el} _ _).
+%total L (dedup-empty-fresh-${el} L _).
+
+
+%% Prepending to the seen list preserves freshness of a list from which the new seen element is absent.
+
+dedup-fresh-grow-${el} : {x : ${el}} absent-${el} x L -> dedup-fresh-list-${el} S L
+                           -> dedup-fresh-list-${el} (list-${el}/cons x S) L -> type.
+%mode dedup-fresh-grow-${el} +NewSeen +Absent +AllFresh -StillFresh.
+
+-empty : dedup-fresh-grow-${el} X absent-${el}/nil dedup-fresh-list-${el}/nil dedup-fresh-list-${el}/nil.
+
+-cons : dedup-fresh-grow-${el} X (absent-${el}/cons Absent Apart)
+         (dedup-fresh-list-${el}/cons (Fresh : absent-${el} Y S) Tail)
+         (dedup-fresh-list-${el}/cons (absent-${el}/cons Fresh Reverse) Rest)
+         <- ${compare} Y X Compare
+         <- dedup-unequal-turn-${el} X Y Apart Compare Reverse
+         <- dedup-fresh-grow-${el} X Absent Tail Rest.
+
+%worlds () (dedup-fresh-grow-${el} _ _ _ _).
+%total D (dedup-fresh-grow-${el} _ D _ _).
+
+
+%% Deduplicating a wholly fresh duplicate-free list retains every element.
+
+dedup-keep-all-${el} : list-distinct-${el} L -> dedup-fresh-list-${el} S L -> dedup-from-${el} S L L -> type.
+%mode dedup-keep-all-${el} +Distinct +AllFresh -IdentityDeduplication.
+
+-empty : dedup-keep-all-${el} list-distinct-${el}/nil dedup-fresh-list-${el}/nil dedup-from-${el}/nil.
+
+-cons : dedup-keep-all-${el} (list-distinct-${el}/cons Absent Distinct)
+         (dedup-fresh-list-${el}/cons (Fresh : absent-${el} X S) Clear)
+         (dedup-from-${el}/keep Fresh D)
+         <- dedup-fresh-grow-${el} X Absent Clear More
+         <- dedup-keep-all-${el} Distinct More D.
+
+%worlds () (dedup-keep-all-${el} _ _ _).
+%total D (dedup-keep-all-${el} D _ _).
+
+
+%% The result of stable deduplication remains unchanged on a second pass.
+
+dedup-idempotent-${el} : {r : list-${el}} dedup-from-${el} list-${el}/nil L r
+                          -> dedup-from-${el} list-${el}/nil r r -> type.
+%mode dedup-idempotent-${el} +Result +Deduplication -SecondPass.
+
+-again : dedup-idempotent-${el} R D Again
+          <- dedup-distinct-${el} D Distinct
+          <- dedup-empty-fresh-${el} R Fresh
+          <- dedup-keep-all-${el} Distinct Fresh Again.
+
+%worlds () (dedup-idempotent-${el} _ _ _).
+%total {} (dedup-idempotent-${el} _ _ _).
+
+
+dedup-history-${el} : list-${el} -> list-${el} -> type.
+
+dedup-history-${el}/empty : dedup-history-${el} list-${el}/nil list-${el}/nil.
+
+dedup-history-${el}/keep : dedup-history-${el} S P
+                            -> dedup-history-${el} (list-${el}/cons X S) (list-${el}/cons X P).
+
+dedup-history-${el}/skip : member-${el} X S -> dedup-history-${el} S P
+                            -> dedup-history-${el} S (list-${el}/cons X P).
+
+
+%% A recorded seen element occurs in the complete processed prefix.
+
+dedup-history-origin-${el} : dedup-history-${el} S P -> member-${el} X S -> member-${el} X P -> type.
+%mode dedup-history-origin-${el} +History +Seen -EarlierOccurrence.
+
+-keep-head : dedup-history-origin-${el} (dedup-history-${el}/keep History) member-${el}/here member-${el}/here.
+
+-keep-tail : dedup-history-origin-${el} (dedup-history-${el}/keep History)
+              (member-${el}/there Seen) (member-${el}/there Earlier)
+              <- dedup-history-origin-${el} History Seen Earlier.
+
+-skip : dedup-history-origin-${el} (dedup-history-${el}/skip Head History) Seen (member-${el}/there Earlier)
+         <- dedup-history-origin-${el} History Seen Earlier.
+
+%worlds () (dedup-history-origin-${el} _ _ _).
+%total D (dedup-history-origin-${el} D _ _).
+
+
+%% Every element in the complete processed prefix has a representative in the seen list.
+
+dedup-history-member-${el} : dedup-history-${el} S P -> member-${el} X P -> member-${el} X S -> type.
+%mode dedup-history-member-${el} +History +EarlierOccurrence -Seen.
+
+-keep-head : dedup-history-member-${el} (dedup-history-${el}/keep History) member-${el}/here member-${el}/here.
+
+-keep-tail : dedup-history-member-${el} (dedup-history-${el}/keep History)
+              (member-${el}/there Earlier) (member-${el}/there Seen)
+              <- dedup-history-member-${el} History Earlier Seen.
+
+-skip-head : dedup-history-member-${el} (dedup-history-${el}/skip Seen History) member-${el}/here Seen.
+
+-skip-tail : dedup-history-member-${el} (dedup-history-${el}/skip Head History)
+              (member-${el}/there Earlier) Seen
+              <- dedup-history-member-${el} History Earlier Seen.
+
+%worlds () (dedup-history-member-${el} _ _ _).
+%total D (dedup-history-member-${el} D _ _).
+
+
+%% A contradiction entails absence from any supplied list.
+
+dedup-false-absent-${el} : {k : ${el}} {l : list-${el}} ${impossible} -> absent-${el} k l -> type.
+%mode dedup-false-absent-${el} +Key +List +Contradiction -Absence.
+
+%worlds () (dedup-false-absent-${el} _ _ _ _).
+%total {} (dedup-false-absent-${el} _ _ _ _).
+
+
+%% A fresh element has no earlier occurrence in the processed prefix.
+
+dedup-history-fresh-${el} :
+ {k : ${el}} {p : list-${el}} dedup-history-${el} S p -> absent-${el} k S
+ -> membership-${el} k p -> absent-${el} k p -> type.
+%mode dedup-history-fresh-${el} +Key +EarlierPrefix +History +Fresh +PrefixDecision -NoEarlierOccurrence.
+
+-absent : dedup-history-fresh-${el} K P History Fresh (membership-${el}/out Before) Before.
+
+-present : dedup-history-fresh-${el} K P History Fresh (membership-${el}/in Earlier) Before
+            <- dedup-history-member-${el} History Earlier Seen
+            <- absent-member-conflict-${el} Fresh Seen False
+            <- dedup-false-absent-${el} K P False Before.
+
+%worlds () (dedup-history-fresh-${el} _ _ _ _ _ _).
+%total {} (dedup-history-fresh-${el} _ _ _ _ _ _).
+
+
+%{ The first argument is the complete processed prefix in reverse order.
+   A kept head must be absent from it and a skipped head must occur in it.
+   Each constructor advances over one source position. }%
+
+dedup-first-occurrences-${el} : list-${el} -> list-${el} -> list-${el} -> type.
+
+dedup-first-occurrences-${el}/empty : dedup-first-occurrences-${el} P list-${el}/nil list-${el}/nil.
+
+dedup-first-occurrences-${el}/keep : absent-${el} X P
+                                     -> dedup-first-occurrences-${el} (list-${el}/cons X P) L R
+                                     -> dedup-first-occurrences-${el} P (list-${el}/cons X L) (list-${el}/cons X R).
+
+dedup-first-occurrences-${el}/skip : member-${el} X P
+                                     -> dedup-first-occurrences-${el} (list-${el}/cons X P) L R
+                                     -> dedup-first-occurrences-${el} P (list-${el}/cons X L) R.
+
+
+%% Each deduplication step keeps exactly first occurrences relative to the complete processed prefix.
+
+dedup-certify-first-${el} :
+ {p : list-${el}} dedup-history-${el} S p -> dedup-from-${el} S L R -> dedup-first-occurrences-${el} p L R -> type.
+%mode dedup-certify-first-${el} +EarlierPrefix +History +Deduplication -FirstOccurrenceTrace.
+
+-empty : dedup-certify-first-${el} P History dedup-from-${el}/nil dedup-first-occurrences-${el}/empty.
+
+-skip : dedup-certify-first-${el} P History (dedup-from-${el}/skip (Seen : member-${el} X S) Tail)
+         (dedup-first-occurrences-${el}/skip Earlier Trace)
+         <- dedup-history-origin-${el} History Seen Earlier
+         <- dedup-certify-first-${el} (list-${el}/cons X P) (dedup-history-${el}/skip Seen History) Tail Trace.
+
+-keep : dedup-certify-first-${el} P History (dedup-from-${el}/keep (Fresh : absent-${el} X S) Tail)
+         (dedup-first-occurrences-${el}/keep Before Trace)
+         <- member-decide-${el} X P Decision
+         <- dedup-history-fresh-${el} X P History Fresh Decision Before
+         <- dedup-certify-first-${el} (list-${el}/cons X P) (dedup-history-${el}/keep History) Tail Trace.
+
+%worlds () (dedup-certify-first-${el} _ _ _ _).
+%total D (dedup-certify-first-${el} _ _ D _).
+
+
+%% Stable deduplication from an empty seen list emits all and only first occurrences in source order.
+
+dedup-first-${el} : dedup-from-${el} list-${el}/nil L R -> dedup-first-occurrences-${el} list-${el}/nil L R -> type.
+%mode dedup-first-${el} +Deduplication -FirstOccurrenceTrace.
+
+-first : dedup-first-${el} D Trace
+          <- dedup-certify-first-${el} list-${el}/nil dedup-history-${el}/empty D Trace.
+
+%worlds () (dedup-first-${el} _ _).
+%total {} (dedup-first-${el} _ _).
