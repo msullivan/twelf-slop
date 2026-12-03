@@ -92,7 +92,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 
 | Area | Checked result | Next theorem |
 | --- | --- | --- |
-| Turing complexity | Footprint growth, exact analysis of several compiled routines, and a simulation time lower bound | A polynomial upper bound for the complete multitape simulation |
+| Turing complexity | Exact tape routine costs and a fixed-arity quadratic upper bound for native simulation | Cost the input encoding and prove a machine-model invariance theorem for polynomial time |
 | Finite combinatorics | Pigeonhole collisions, right inverses, and injectivity–surjectivity equivalence at equal sizes | Count permutations by a checked rank bijection |
 | Sorting | Stable insertion sort with a sharp triangular comparison bound | Stable merge sort and its comparison bound |
 | Automata | DFA equivalence with shortest distinguishing words | DFA minimization with distinguishing witnesses for inequivalent states |
