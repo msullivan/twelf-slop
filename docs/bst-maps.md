@@ -295,3 +295,26 @@ exclusion of a present upper endpoint. It also checks exact search
 counts for an absent-key rank and a successful selection.
 Build `build/bst-interval.elf` and load it after
 `build/bst-order-statistics.elf` and `math/vandermonde-sum.elf`.
+
+## Half-open range reporting
+
+[Range reporting](../templates/bst-range.gelf) takes nondecreasing
+endpoints, an ordered tree and its size certificate. `bst-range-build`
+computes the endpoint ranks and selects each successive index between
+them. `bst-range-report-slice` certifies an inorder decomposition into
+prefix, report and suffix. The prefix length is the lower rank, and the
+report length is the difference between the endpoint ranks.
+
+[Membership](../templates/bst-range-membership.gelf) characterizes the
+pairs in the report. `bst-range-member-sound` produces the original
+tree binding and proof that the key is in `[lo, hi)`.
+`bst-range-member-complete` puts every such binding in the report,
+using the ordered-tree, size and inorder certificates. The proofs use
+the strict rank inequality for a present key followed by a strictly
+greater key. The upper endpoint may be absent.
+
+Reporting uses repeated selection, and the builder constructs the
+structural interval count certificate. The example checks an excluded
+present upper endpoint, two absent endpoints, and an empty report for
+equal endpoints. Build `build/bst-range.elf` and load it after
+`build/bst-interval.elf`.
