@@ -63,6 +63,7 @@ with additional internal type checks enabled.
 - [Register operations on Turing tapes](docs/register-to-tm.md)
 - [Exact-suffix register operations on a Turing tape](docs/register-direct.md)
 - [Lowering partial recursion to primitive stacks](docs/register-lowering.md)
+- [Compiling stack programs to the generic multitape model](docs/register-multitape.md)
 - [Arity-indexed multitape machines and marked-word simulation](docs/multitape.md)
 - [Embedding one tape into any positive tape arity](docs/multitape-one.md)
 - [Finite-alphabet single-tape machines](docs/generic-alphabet-tm.md)

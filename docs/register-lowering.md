@@ -72,45 +72,15 @@ checked table examples execute successor at zero and a loop that
 removes a one from the first stack. Load
 `register-lower-table.elf`, `register-lower-table-proof.elf`, and
 `register-lower-table-pr.elf` in that order after the stack compiler.
-The existing single-tape `tm-table` model requires a further tape
-encoding and simulation.
+## Compiling to the generic tape model
 
-## Physical three-tape machines
-
-[The tape encoding](../computability/register-lower-tapes.elf)
-puts each stack on its own ordinary two-way tape. The head scans a
-marker. Marker one means the cell to its left holds a stack symbol.
-Marker zero identifies the bottom and has a blank to its left. The
-right side holds blank cells, including any amount of explicit
-padding. Push and pop write or clear two cells. A top test moves
-left to inspect the payload and returns right to the marker.
-
-[The physical table compiler](../computability/register-lower-tape-table.elf)
-expands each stack row into up to three instructions. Instructions
-see the three scanned symbols and write and move each head
-independently. A compile-time phase records which instruction in a
-row's block is active. The input and output of each block use the
-entry phase and encode the complete stack store.
-
-[`rtm-forward` and `rtm-reflect`](../computability/register-lower-tape-proof.elf)
-relate halting runs of a stack table and its physical machine in
-both directions. The proofs use the row correspondence from
-[tape lookup](../computability/register-lower-tape-lookup.elf) and the
-individual row simulations from
-[tape steps](../computability/register-lower-tape-steps.elf).
-The tape reflection theorem accounts for the exact halt address,
-phase, and final tape contents.
-
-[`rtm-pr-machine`, `rtm-pr-forward`, and `rtm-pr-reflect`](../computability/register-lower-tape-pr.elf)
-compile all partial-recursive functions to finite three-tape
-machines and check agreement on termination and output. The
-successor query exercises both directions.
-
-Load `turing-determinism.elf` alongside `turing.elf`. After the
-finite stack table files, load `register-lower-tapes.elf`,
-`register-lower-tape-table.elf`, `register-lower-tape-lookup.elf`,
-`register-lower-tape-steps.elf`, `register-lower-tape-proof.elf`, and
-`register-lower-tape-pr.elf` in that order.
+[The multitape backend](register-multitape.md) compiles each finite
+three-stack table directly to `mt-table` at arity three. It places
+each stack on one tape and emits ordinary rows of the
+[arity-indexed multitape model](multitape.md). The preservation and
+reflection proofs recover the complete encoded output store. Composing
+them with the stack compiler gives both directions of halting and
+result agreement for partial-recursive programs.
 
 ## Interleaved layout on one tape
 
@@ -129,7 +99,7 @@ configuration of any halting execution from a valid encoding. The
 query tests the second column.
 
 Load `register-lower-single-layout.elf`, `register-lower-single-travel.elf`,
-and `register-lower-single-peek.elf` after the three-tape files.
+and `register-lower-single-peek.elf` after `register-lower-tape-common.elf`.
 [The native insertion macros](../computability/register-lower-single-push.elf)
 push any of the three symbols onto any column. Their
 [finite tables](../computability/register-lower-single-push-code.elf)

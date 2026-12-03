@@ -120,8 +120,9 @@ verified composition and unary addition examples.
 
 The [staged compiler](register-lowering.md) independently preserves and
 reflects halting and results through finite three-stack transition
-tables and physical three-tape machines. It also checks a one-tape
-encoding and native stack-head operations for the intermediate stack model.
+tables and [generic multitape machines at arity three](register-multitape.md).
+The stack backend emits rows of the same arity-indexed model used
+for arbitrary finite tape counts.
 
 The [general multitape development](multitape.md) proves a separate
 theorem for arbitrary finite tape counts. It compiles every multitape
