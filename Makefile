@@ -25,7 +25,8 @@ build/collections.elf: instances/collections.elf.in templates/vec.gelf templates
 
 build/algebra.elf: instances/algebra.elf.in build/gelf \
     templates/monoid.gelf templates/group.gelf templates/ring.gelf \
-    templates/field.gelf templates/lattice.gelf templates/lattice-duality.gelf
+    templates/field.gelf templates/lattice.gelf templates/lattice-duality.gelf \
+    templates/lattice-distributivity.gelf
 	build/gelf $< > $@.tmp
 	mv $@.tmp $@
 

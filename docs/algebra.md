@@ -55,3 +55,14 @@ multiplication. It also checks the two-element lattice, with AND for
 meet and OR for join. The supplied laws check all finite cases, with
 right distributivity derived from left distributivity and commutativity.
 The field distinguishes zero and one by coverage of the equality family.
+
+## Distributive lattices
+
+[Dual distributivity](../templates/lattice-distributivity.gelf) uses
+distributivity of meet over join to derive distributivity of join over
+meet. For every derivation of `(x ∨ y) ∧ (x ∨ z)` and supplied inner
+meet and join derivations, it constructs a derivation for `x ∨ (y ∧ z)`
+with the same result. The proof applies the given distributive law
+twice and uses absorption to remove redundant operands. The Boolean
+instance checks the given law by eight cases, then specializes the
+generic proof to obtain its dual.
