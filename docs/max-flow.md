@@ -54,8 +54,7 @@ unreachable endpoint, so the resulting cut is closed.
 The query starts with a zero flow on a three-vertex network and finds
 a two-edge residual path. A second query starts with two units on
 that path and certifies optimality through the reachable cut.
-The search operates on a supplied feasible flow. Building arc annotations
-from search results and iterating to a maximum remain open here.
+The search operates on a supplied feasible flow.
 
 Load `max-flow.elf`, `max-flow-duality.elf`,
 `max-flow-residual.elf`, and `max-flow-search.elf` in that order
@@ -78,3 +77,26 @@ when one unit from the current vertex back to the source is added
 to the tallies. At the sink this is equivalent to increasing the
 flow value. The query checks an augmentation that cancels flow on one
 arc and adds it on another. [Unit augmentation proof](../math/max-flow-augment.elf)
+
+## Maximum-flow/minimum-cut solver
+
+Load `max-flow-annotate.elf` and then `max-flow-solve.elf`. The
+closed-world total `mf-path-annotation` converts a residual graph path
+to a capacity-valid `mf-unit-path`. It uses the graph library's
+edge-consuming trail representation. Each remaining residual entry
+identifies an original arc position and direction. Consuming an entry
+updates that arc by one unit and retains any unused opposite direction,
+which remains valid. This also accounts for parallel arcs.
+
+The closed-world total `mf-solve` takes a network with a source and
+sink and returns a matching feasible flow and cut in `mf-solution`.
+It starts from the zero flow and uses the capacity of the cut
+containing just the source as initial fuel. Each augmentation raises
+the value by one and decreases the remaining fuel by one. Weak duality
+rules out a residual path when the fuel reaches zero. If search finds
+no path, its reachable cut supplies the optimality certificate. The
+number of unit augmentations is bounded by that cut's capacity.
+
+The solver queries verify a result of two on the three-vertex network
+and zero on a network with no arcs.
+[Path annotation proof](../math/max-flow-annotate.elf) · [Solver and examples](../math/max-flow-solve.elf)
