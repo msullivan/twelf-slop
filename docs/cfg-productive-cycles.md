@@ -43,3 +43,5 @@ For the total search and explicit size bound, additionally load `cfg-general-lan
 14. `computability/cfg-derivation-multiplicity-examples.elf`
 
 The decision queries cover the unit loop, the epsilon-enabled binary loop, and the epsilon-only grammar. The latter receives a production-count cap of one.
+
+The [original derivation enumerator and occurrence-tree count](cfg-original-derivation-count.md) extend the bounded result to a complete finite derivation list and an exact duplicate-free occurrence catalog.
