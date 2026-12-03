@@ -26,6 +26,11 @@ of the comparison dispatch and insertion by mutual induction on the list.
   constructs the subsequence at any key. `sort-stable` transports each
   input subsequence proof into an output subsequence proof with exactly
   the same list of elements, in the same order, including their payloads.
+- If the comparison outcomes are exclusive, `sort-unique` proves that
+  any two sorting derivations for the same input produce equal lists.
+  If the key membership outcomes are exclusive, `sort-key-unique` makes
+  each key projection functional. `sort-same-key-order` checks equality
+  of independently constructed input and output projections.
 
 The [tagged-entry instance](../instances/sorting.elf.in) orders by a
 natural-number rank and carries a separate identity. Its checked query
