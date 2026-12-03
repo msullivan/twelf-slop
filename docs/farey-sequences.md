@@ -193,3 +193,32 @@ order, corresponding to `3/8`, `2/5`, and `3/7`. At bound four the
 same open interval is empty. Load the three interval modules in the
 order linked above, after `farey-length-fibers.elf`, `farey-length.elf`,
 and `farey-symmetry-index.elf`.
+
+## Global cutoff rank
+
+[math/farey-cutoff-search.elf](../math/farey-cutoff-search.elf) locates
+a reduced cutoff in the Stern–Brocot subdivision. The cutoff may
+have denominator greater than the Farey bound. An exact hit names
+the matching vertex. A strict interior hit at a terminal edge
+names its two neighboring vertices. A left turn retains the
+current offset. A right turn adds the number of edges in the
+left child. `nat-sb-flatten-span-open-size` identifies that
+offset with one plus the number of interior vertices in the
+isolated left interval, so it also equals one plus the count
+of the weighted coprime pairs for that interval.
+
+[math/farey-cutoff-order.elf](../math/farey-cutoff-order.elf) proves the
+exact global count. `nat-sb-farey-cutoff-witness` computes a unique
+rank `I` for any reduced cutoff in `[0,1]). A vertex is strictly
+smaller than the cutoff exactly when its zero-based index `J`
+satisfies `J < I`, and the prefix theorem constructs a vertex at
+every such index in the emitted list. Thus `I` is the number
+of strictly smaller terms. `nat-sb-farey-exact-rank` gives the
+same index as the member's ordinal when its denominator is
+within the bound.
+
+In `F4`, the queries give ranks 0 for `0/1`, 1 for `1/5`,
+4 for both `3/5` and `2/3`, and 6 for `1/1`. The fractions
+`1/5` and `3/5` are absent from that sequence and receive
+their insertion positions. Load the cutoff modules in the order
+linked above, after `farey-interval-count.elf`.
