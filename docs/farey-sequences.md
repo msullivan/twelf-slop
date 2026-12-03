@@ -282,3 +282,23 @@ The queries in `F4` count one fraction between `1/3` and
 two with either mixed convention. The equal-cutoff examples
 check the empty open interval and the closed singleton.
 Load this module after `farey-cutoff-order.elf`.
+
+## An arithmetic sum over denominators
+
+[math/farey-denominator-sum.elf](../math/farey-denominator-sum.elf)
+constructs the finite sum over denominators `1 ≤ d ≤ B`. Each
+summand counts integers `0 ≤ n ≤ d` such that `gcd(n,d) = 1`
+and `n/d` meets both endpoint comparisons. Each comparison is
+computed by cross multiplication. The endpoint flags in this
+module describe membership directly, so `strict` means open
+on either side. Equal reduced fractions are identified by their
+numerators and denominators.
+
+`nat-sb-den-reject-refutes` proves that a rejected pair violates
+the acceptance predicate. `nat-sb-den-sum-rank` assigns a finite
+index to any accepted pair within the bounds, and
+`nat-sb-den-sum-unrank` and `nat-sb-den-sum-sound` recover an
+accepted bounded pair at each index of the sum. The queries
+independently compute the four counts for the interval between
+`1/3` and `2/3` at bound 4. Load this module after
+`farey-rank-interval.elf`.
