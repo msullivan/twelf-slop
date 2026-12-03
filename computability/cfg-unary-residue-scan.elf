@@ -1,0 +1,155 @@
+%% Assemble a regular expression from a finite scan of unary residue progressions
+%% Twelf development contributors
+
+%% An empty residue contributes the empty language; a witness contributes its whole forward progression.
+ub-residue-arm : re-symbol -> nat -> ub-residue-result -> nat -> re-form -> type.
+%mode ub-residue-arm +Symbol +Period +Result -Anchor -Expression.
+
+ub-residue-arm/none : ub-residue-arm C P ub-residue-result/none nat/z re-form/empty.
+ub-residue-arm/found : ub-residue-arm C P (ub-residue-result/found W L) L R
+                        <- ub-progression-form-build C L P R Form.
+
+%worlds () (ub-residue-arm _ _ _ _ _).
+%total {} (ub-residue-arm _ _ _ _ _).
+
+
+%% Scan consecutive starting points, combining the residue arms and summing all chosen anchor lengths.
+ub-residue-scan : cfg-machine -> re-symbol -> nat -> nat -> nat -> nat -> re-form -> type.
+%mode ub-residue-scan +Grammar +Symbol +Start +Period +Count -AnchorBound -Expression.
+
+ub-residue-scan/z : ub-residue-scan M C Start P nat/z nat/z re-form/empty.
+ub-residue-scan/s : ub-residue-scan M C Start P (nat/s K) Cap (re-form/or A R)
+                     <- ub-residue-search M C Start P Outcome
+                     <- ub-residue-arm C P Outcome L A
+                     <- ub-residue-scan M C (nat/s Start) P K TailCap R
+                     <- nat-add-witness L TailCap Cap Sum.
+
+%worlds () (ub-residue-scan _ _ _ _ _ _ _).
+%total K (ub-residue-scan _ _ _ _ K _ _).
+
+
+%% A progression member's supplied length has the exact product-plus-base equation.
+ub-progression-at-length :
+   ub-progression C Base P W -> de-length W L
+   -> {K : nat} {D : nat} nat-mul K P D -> nat-add Base D L -> dp-mono C L W -> type.
+%mode ub-progression-at-length +Progression +Length -Quotient -Difference -Product -Sum -Monochrome.
+
+- : ub-progression-at-length (ub-progression/by Mono (Prod : nat-mul K P D) Sum)
+     Length K D Prod Exact Word
+     <- dp-mono-length Mono Original
+     <- de-length-unique Original Length Equal
+     <- nb-sum-align Equal Sum Exact
+     <- dp-mono-cast Equal Mono Word.
+
+%worlds () (ub-progression-at-length _ _ _ _ _ _ _).
+%total {} (ub-progression-at-length _ _ _ _ _ _ _).
+
+
+%% Extract the monochrome certificate for any word in a progression.
+ub-progression-mono : ub-progression C Base P W -> {N : nat} dp-mono C N W -> type.
+%mode ub-progression-mono +Progression -Length -Word.
+
+- : ub-progression-mono (ub-progression/by (D : dp-mono C N W) Product Sum) N D.
+
+%worlds () (ub-progression-mono _ _ _).
+%total {} (ub-progression-mono _ _ _).
+
+
+%% A residue arm beginning at a grammar witness above the threshold matches only words accepted by the grammar.
+ub-residue-arm-sound :
+   ub-period-policy M B P -> nat-le (nat/s B) Start -> ub-residue-spec M C Start P Outcome
+   -> ub-residue-arm C P Outcome Cap R -> re-match R W -> {L : nat} dp-mono C L W -> cfg-language M W -> type.
+%mode ub-residue-arm-sound +Policy +Long +Residue +Arm +Match -Length -Monochrome -Accepted.
+
+- : ub-residue-arm-sound Policy Long (ub-residue-spec/found Member Progression Length)
+     (ub-residue-arm/found (D : ub-progression-form-build C Cap P R Form))
+     Match L Mono Accepted
+     <- ub-progression-at-length Progression Length Q Difference Product Add Witness
+     <- graph-le-add Add AboveStart
+     <- graph-le-trans Long AboveStart AboveThreshold
+     <- ub-progression-reflect Form Match AtAnchor
+     <- ub-progression-mono AtAnchor L Mono
+     <- ub-progression-accepted Policy Member Witness AboveThreshold AtAnchor Accepted.
+
+%worlds () (ub-residue-arm-sound _ _ _ _ _ _ _ _).
+%total {} (ub-residue-arm-sound _ _ _ _ _ _ _ _).
+
+
+%% Every word in the union of the scanned arms is monochrome and accepted by the grammar.
+ub-residue-scan-sound :
+   ub-period-policy M B P -> nat-le (nat/s B) Start -> ub-residue-scan M C Start P K Cap R
+   -> re-match R W -> {L : nat} dp-mono C L W -> cfg-language M W -> type.
+%mode ub-residue-scan-sound +Policy +Long +Scan +Match -Length -Monochrome -Accepted.
+
+-left : ub-residue-scan-sound Policy Long (ub-residue-scan/s Sum Tail Arm Head)
+         (re-match/left Match) L Mono Accepted
+         <- ub-residue-search-spec Head Spec
+         <- ub-residue-arm-sound Policy Long Spec Arm Match L Mono Accepted.
+-right : ub-residue-scan-sound Policy Long (ub-residue-scan/s Sum Tail Arm Head)
+          (re-match/right Match) L Mono Accepted
+          <- pr-code-le-weaken Long Next
+          <- ub-residue-scan-sound Policy Next Tail Match L Mono Accepted.
+
+%worlds () (ub-residue-scan-sound _ _ _ _ _ _ _).
+%total D (ub-residue-scan-sound _ _ D _ _ _ _).
+
+
+%% Contradiction supplies a regular-expression match for the specified expression and word.
+ub-match-absurd : graph-impossible -> {R : re-form} {W : re-word} re-match R W -> type.
+%mode ub-match-absurd +Impossible +Expression +Word -Match.
+
+%worlds () (ub-match-absurd _ _ _ _).
+%total {} (ub-match-absurd _ _ _ _).
+
+
+%% A grammar member in a scanned residue and no shorter than its anchor belongs to the contributed arm.
+ub-residue-arm-complete :
+   nat-le (nat/s nat/z) P -> ub-residue-spec M C Start P Outcome -> ub-residue-arm C P Outcome Cap R
+   -> ub-progression C Start P W -> cfg-language M W -> de-length W L -> nat-le Cap L -> re-match R W -> type.
+%mode ub-residue-arm-complete +PositivePeriod +Residue +Arm +Progression +Accepted +Length +Late -Match.
+
+-none : ub-residue-arm-complete Positive (Spec : ub-residue-spec M C Start P ub-residue-result/none)
+         ub-residue-arm/none Progression (Member : cfg-language M W) Length Late Match
+         <- ub-residue-refute Spec Member Progression Impossible
+         <- ub-match-absurd Impossible re-form/empty W Match.
+-found : ub-residue-arm-complete Positive (ub-residue-spec/found Witness Earlier EarlierLength)
+          (ub-residue-arm/found (D : ub-progression-form-build C Cap P R Form))
+          Before Member Length Late Match
+          <- ub-progression-at-length Earlier EarlierLength QA DA PA StartA MonoA
+          <- ub-progression-at-length Before Length QB DB PB StartB MonoB
+          <- ub-progression-difference Positive PA PB StartA StartB Late Gap Diff Mult Exact
+          <- ub-progression-complete Form (ub-progression/by MonoB Mult Exact) Match.
+
+%worlds () (ub-residue-arm-complete _ _ _ _ _ _ _ _).
+%total {} (ub-residue-arm-complete _ _ _ _ _ _ _ _).
+
+
+%% Every late grammar member in a listed residue matches the union of the scanned arms.
+ub-residue-scan-complete :
+   nat-le (nat/s nat/z) P -> ub-residue-scan M C Start P K Cap R
+   -> nat-lt Offset K -> nat-add Start Offset Base
+   -> ub-progression C Base P W -> cfg-language M W -> de-length W L -> nat-le Cap L
+   -> re-match R W -> type.
+%mode ub-residue-scan-complete +PositivePeriod +Scan +OffsetInRange +Base +Progression +Accepted
+                                +Length +Late -Match.
+
+-here : ub-residue-scan-complete Positive
+         (ub-residue-scan/s (Add : nat-add-witness ArmCap TailCap Cap Sum) Tail Arm Head)
+         nat-lt/z Base Progression Member Length Late (re-match/left Match)
+         <- nat-add-zero-eq Base Equal
+         <- ub-progression-base-align Equal Progression AtStart
+         <- graph-le-add Sum ArmBound
+         <- graph-le-trans ArmBound Late AtArm
+         <- ub-residue-search-spec Head Spec
+         <- ub-residue-arm-complete Positive Spec Arm AtStart Member Length AtArm Match.
+-later : ub-residue-scan-complete Positive
+          (ub-residue-scan/s (Add : nat-add-witness ArmCap TailCap Cap Sum) Tail Arm Head)
+          (nat-lt/s InRange) Base Progression Member Length Late (re-match/right Match)
+          <- nat-add-shift-left Base Shifted
+          <- nat-add-comm Sum Reverse
+          <- graph-le-add Reverse TailBound
+          <- graph-le-trans TailBound Late AtTail
+          <- ub-residue-scan-complete Positive Tail InRange Shifted Progression Member Length AtTail Match.
+
+%worlds () (ub-residue-scan-complete _ _ _ _ _ _ _ _ _).
+%total D (ub-residue-scan-complete _ D _ _ _ _ _ _ _).
