@@ -1,0 +1,132 @@
+%% Polynomial native runtime transfer for arbitrary stack tables
+%% Twelf development contributors
+
+%% Two moving-tick counts for the same multitape halt are equal.
+rg-move-count-unique : mc-halt-moves Run X -> mc-halt-moves Run Y -> nat-eq X Y -> type.
+%mode rg-move-count-unique +First +Second -Equal.
+
+-stop : rg-move-count-unique mc-halt-moves/stop mc-halt-moves/stop nat-eq/refl.
+
+-next : rg-move-count-unique (mc-halt-moves/next D) (mc-halt-moves/next E) Eq
+         <- rg-move-count-unique D E Prev
+         <- nat-eq-succ Prev Eq.
+
+%worlds () (rg-move-count-unique _ _ _).
+%total D (rg-move-count-unique D _ _).
+
+
+%% Equal numbers give a weak bound in the same direction.
+rg-equal-le : {X : nat} nat-eq X Y -> nat-le X Y -> type.
+%mode rg-equal-le +Number +Equal -Bound.
+
+- : rg-equal-le X nat-eq/refl D
+     <- mc-le-refl X D.
+
+%worlds () (rg-equal-le _ _ _).
+%total {} (rg-equal-le _ _ _).
+
+
+%% The compiled simulator's per-tick cap is monotone in its footprint ceiling.
+rg-tick-cap-monotone :
+   {N : nat} nat-le A B -> mc-tick-cap N A Small -> mc-tick-cap N B Large -> nat-le Small Large -> type.
+%mode rg-tick-cap-monotone +Arity +Order +Small +Large -Bound.
+
+- : rg-tick-cap-monotone N Order
+     (mc-tick-cap/at (R1 : nat-mul N mg-n5 RO1) A1 P1 E1 D1 U1 W1 T1 B1 S1)
+     (mc-tick-cap/at R2 A2 P2 E2 D2 U2 W2 T2 B2 S2)
+     (nat-le/s Bound)
+     <- nat-mul-unique R1 R2 REq
+     <- rg-equal-le RO1 REq RO
+     <- mc-le-refl N SameN
+     <- graph-add-monotone Order RO A1 A2 Read
+     <- graph-add-monotone Order SameN P1 P2 Prefix
+     <- graph-add-monotone Prefix SameN E1 E2 EndPrefix
+     <- graph-add-monotone (nat-le/s Prefix) (nat-le/s Prefix) D1 D2 Double
+     <- graph-add-monotone (nat-le/s (nat-le/s Prefix))
+         (nat-le/s (nat-le/s (nat-le/s (nat-le/s (nat-le/s (nat-le/s (nat-le/s (nat-le/s Double))))))))
+         U1 U2 Unit
+     <- red-mul-monotone SameN Unit W1 W2 Edit
+     <- graph-add-monotone Edit (nat-le/s (nat-le/s (nat-le/s EndPrefix))) T1 T2 Tail
+     <- graph-add-monotone (nat-le/s (nat-le/s (nat-le/s Prefix))) (nat-le/s Tail) B1 B2 Back
+     <- graph-add-monotone Read Back S1 S2 Bound.
+
+%worlds () (rg-tick-cap-monotone _ _ _ _ _).
+%total {} (rg-tick-cap-monotone _ _ _ _ _).
+
+
+rg-native-envelope : nat -> nat -> nat -> nat -> type.
+
+rg-native-envelope/at :
+   nat-mul Steps rg-three-moves UpperMoves -> nat-mul UpperMoves N Growth
+   -> nat-add Footprint Growth Ceiling -> mc-tick-cap N Ceiling Tick
+   -> nat-mul (nat/s UpperMoves) Tick Marked
+   -> nat-mul ac-ten (mp-up3 mg-size) Factor -> nat-mul Marked Factor Cap
+   -> rg-native-envelope N Footprint Steps Cap.
+
+
+%% Replacing the actual multitape moves by the three-per-source-step
+%% budget increases the single-tape execution bound.
+rg-native-envelope-raise :
+   {N : nat} {Footprint : nat} {Steps : nat} {Top : nat}
+   nat-mul Steps rg-three-moves Top -> nat-le Moves Top
+   -> nat-mul Moves N Growth -> nat-add Footprint Growth Ceiling
+   -> mc-tick-cap N Ceiling Tick -> nat-mul (nat/s Moves) Tick Marked
+   -> {Factor : nat} nat-mul ac-ten (mp-up3 mg-size) Factor
+   -> nat-mul Marked Factor Cap
+   -> {Big : nat} rg-native-envelope N Footprint Steps Big -> nat-le Cap Big -> type.
+%mode rg-native-envelope-raise +Arity +Footprint +Steps +MoveCap +MoveBudget +MovesLe
+                              +Growth +Ceiling +Tick +Marked +Factor +FactorWitness +Cap
+                              -Larger -Envelope -Monotone.
+
+- : rg-native-envelope-raise N Footprint Steps Top UpperMoves MoveLe Growth Ceiling Tick Marked Factor F Cap
+     Big (rg-native-envelope/at UpperMoves Growth' Ceiling' Tick' Marked' F Larger) Bound
+     <- mc-le-refl N EqN
+     <- mc-le-refl Footprint EqF
+     <- mc-le-refl Factor EqFactor
+     <- nat-mul-witness Top N G Growth'
+     <- red-mul-monotone MoveLe EqN Growth Growth' GrowthLe
+     <- nat-add-witness Footprint G CeilingN Ceiling'
+     <- graph-add-monotone EqF GrowthLe Ceiling Ceiling' CeilingLe
+     <- mc-tick-cap-build N CeilingN TickN Tick'
+     <- rg-tick-cap-monotone N CeilingLe Tick Tick' TickLe
+     <- nat-mul-witness (nat/s Top) TickN MarkedN Marked'
+     <- red-mul-monotone (nat-le/s MoveLe) TickLe Marked Marked' MarkedLe
+     <- nat-mul-witness MarkedN Factor Big Larger
+     <- red-mul-monotone MarkedLe EqFactor Cap Larger Bound.
+
+%worlds () (rg-native-envelope-raise _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (rg-native-envelope-raise _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Given the code, encoded input, input footprint and halting stack run,
+%% produce a native single-tape halt bounded polynomially in the stack
+%% instruction count and input footprint, for every fixed arity.
+rg-forward-ternary-counted :
+   {N : nat} {Source : rl-table N} {C : rl-conf N} {H : rl-conf N}
+   {Table : mt-table N} {Begin : mt-conf N} {Compiler : rg-compile N Source Map Table} {Code : mp-ternary-compile Table Native}
+   {D : rl-halts Source C H} rg-config Map C Begin -> mp-ternary-encoding Code Begin Start
+   -> {Size : nat} mc-config-size Begin Size
+   -> {Final : mt-conf N} rg-config Map H Final
+   -> {Out : tm-config} mp-ternary-output Final Out
+   -> {Run : tm-halts Native Start Out} {Steps : nat} {Moves : nat} {Time : nat} {Cap : nat}
+   rg-stack-cost D Steps Moves -> tm-halt-time Run Time
+   -> rg-native-envelope N Size Steps Cap -> nat-le Time Cap -> type.
+%mode rg-forward-ternary-counted +Arity +Source +SourceStart +SourceEnd +Multitape +Initial +StackCompiler +NativeCompiler +StackRun
+                               +StackEncoding +NativeEncoding +Footprint +FootprintProof
+                               -MultitapeFinal -StackFinal -Output -OutputEncoding -Halt
+                               -Steps -WeightedMoves -Time -Cap -ExactSourceCost -ExactTicks -Budget -Bound.
+
+- : rg-forward-ternary-counted N Source C H Table Begin Compiler Code D Input Enc Size Footprint
+     Final StackFinal Out End Run Steps Moves Time Cap StackCost Count Budget Result
+     <- rg-forward-counted Compiler D Input Final StackFinal NativeRun Steps Moves Top
+         StackCost NativeCount UpperMoves Weighted
+     <- mc-mp-ternary-upper N Table Begin Final Code Enc NativeRun Footprint End Run Count ActMoves
+         G0 GProd C0 CSum T0 Tick M0 MProd Factor FProd B0 BProd Bound
+     <- rg-move-count-unique NativeCount ActMoves Eq
+     <- mc-le-align-left Eq Weighted ActWeighted
+     <- rg-native-envelope-raise N Size Steps Top UpperMoves ActWeighted
+         GProd CSum Tick MProd Factor FProd BProd Cap Budget More
+     <- graph-le-trans Bound More Result.
+
+%worlds () (rg-forward-ternary-counted _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (rg-forward-ternary-counted _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

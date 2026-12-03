@@ -1,0 +1,81 @@
+%% Exact stack-table simulation costs on native multitape machines
+%% Twelf development contributors
+
+%abbrev rg-three-moves = nat/s (nat/s (nat/s nat/z)).
+%abbrev rg-add-three = nat-add/s (nat-add/s (nat-add/s nat-add/z)).
+
+rg-stack-cost : rl-halts T C H -> nat -> nat -> type.
+
+rg-stack-cost/stop : rg-stack-cost (rl-halts/stop Lookup) nat/z nat/z.
+
+rg-stack-cost/next :
+   rg-action-cost Act K -> rg-stack-cost Tail Steps Moves -> nat-add K Moves Total
+   -> rg-stack-cost (rl-halts/next Tail (rl-tick/at Act Lookup)) (nat/s Steps) Total.
+
+
+%% Joining a moving path and a halt gives the sum of their moving counts.
+rg-continue-counted :
+   {D : rg-path T A B} {Halt : mt-halts T B H}
+   rg-path-moves D X -> mc-halt-moves Halt Y -> nat-add X Y Total
+   -> {Run : mt-halts T A H} mc-halt-moves Run Total -> type.
+%mode rg-continue-counted +Prefix +Suffix +PrefixCount +SuffixCount +Sum -Run -TotalCount.
+
+-nil : rg-continue-counted rg-path/nil Halt rg-path-moves/nil Count nat-add/z Halt Count.
+
+-next : rg-continue-counted (rg-path/next Tail Tick) Halt (rg-path-moves/next Moves) Count
+         (nat-add/s Add) (mt-halts/next Run Tick) (mc-halt-moves/next Total)
+         <- rg-continue-counted Tail Halt Moves Count Add Run Total.
+
+%worlds () (rg-continue-counted _ _ _ _ _ _ _).
+%total D (rg-continue-counted D _ _ _ _ _ _).
+
+
+%% Each source instruction's assigned cost is at most three moving ticks.
+rg-action-cost-bound : rg-action-cost Act N -> nat-le N rg-three-moves -> type.
+%mode rg-action-cost-bound +Cost -Bound.
+
+-jump : rg-action-cost-bound rg-action-cost/jump (nat-le/s nat-le/z).
+
+-edit : rg-action-cost-bound rg-action-cost/edit (nat-le/s (nat-le/s (nat-le/s nat-le/z))).
+
+-no : rg-action-cost-bound rg-action-cost/no (nat-le/s (nat-le/s nat-le/z)).
+
+-yes : rg-action-cost-bound rg-action-cost/yes (nat-le/s (nat-le/s nat-le/z)).
+
+%worlds () (rg-action-cost-bound _ _).
+%total {} (rg-action-cost-bound _ _).
+
+
+%% From every halting stack-table run and its initial encoding, build
+%% the compiled native run with exactly the weighted source cost and
+%% at most three moving ticks per source instruction.
+rg-forward-counted :
+   rg-compile N Source Map T -> {D : rl-halts Source C H} rg-config Map C Start
+   -> {End : mt-conf N} rg-config Map H End -> {Run : mt-halts T Start End}
+   {Steps : nat} {Moves : nat} {Cap : nat} rg-stack-cost D Steps Moves
+   -> mc-halt-moves Run Moves -> nat-mul Steps rg-three-moves Cap -> nat-le Moves Cap -> type.
+%mode rg-forward-counted +Compiler +SourceRun +Encoding -Final -FinalEncoding -NativeRun
+                           -SourceSteps -NativeMoves -Cap -ExactStackCost -ExactNativeCost -Product -Bound.
+
+-stop : rg-forward-counted Compiler (rl-halts/stop Lookup)
+         (rg-config/at (Enc : rg-encoded _ W) Name) _ (rg-config/at Enc Name) (mt-halts/stop Stop)
+         nat/z nat/z nat/z rg-stack-cost/stop mc-halt-moves/stop nat-mul/z nat-le/z
+         <- rg-compiled-lookup Compiler Lookup Name Block
+         <- rg-stop-row Block Row
+         <- rg-stop-tick Row W Stop.
+
+-next : rg-forward-counted Compiler (rl-halts/next SourceRun (rl-tick/at Act Lookup))
+         (rg-config/at Enc Name) End Output Run (nat/s Steps) Moves (nat/s (nat/s (nat/s PrevCap)))
+         (rg-stack-cost/next ActionCost StackCost Added) NativeCost
+         (nat-mul/s rg-add-three Product) Bound
+         <- rg-compiled-lookup Compiler Lookup Name Block
+         <- rg-block-forward-counted Block Act Enc Middle Prefix LocalCost ActionCost PrefixCost
+         <- rg-forward-counted Compiler SourceRun Middle End Output Suffix Steps Rest PrevCap
+             StackCost SuffixCost Product PrevBound
+         <- nat-add-witness LocalCost Rest Moves Added
+         <- rg-continue-counted Prefix Suffix PrefixCost SuffixCost Added Run NativeCost
+         <- rg-action-cost-bound ActionCost LocalBound
+         <- graph-add-monotone LocalBound PrevBound Added rg-add-three Bound.
+
+%worlds () (rg-forward-counted _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (rg-forward-counted _ D _ _ _ _ _ _ _ _ _ _ _).

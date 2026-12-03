@@ -61,3 +61,27 @@ ordinary single-tape `tm-table`. The closed-world total
 evaluation derivation. `rg-ternary-reflect` recovers an evaluation,
 result register, and final configuration encoding from a halting run.
 Both directions are total in closed worlds.
+
+## Exact instruction and native running costs
+
+`rg-block-forward-counted` records the exact path length of each
+compiled instruction. A jump uses one multitape move, a test uses two,
+and an edit uses three. The existing uncosted theorem forgets these
+witnesses. `rg-forward-counted` lifts the count to any halting stack
+table run, giving the exact weighted sum and a bound of three moving
+ticks per source instruction. The final multitape stop is separate.
+
+`rg-forward-ternary-counted` composes that bound with the verified
+marked-word simulator and alphabet lowering. From a halting stack run
+with `S` source instructions, a stack encoding of initial footprint
+`F`, and the two compiler witnesses, it constructs an ordinary
+single-tape halt. Its `rg-native-envelope` uses the common source
+ceiling `F + 3*S*N` for arity `N`, counts at most `3*S+1` multitape
+ticks including stop, and applies the native simulation and alphabet
+overheads. For fixed arity the envelope is polynomial in `F` and `S`.
+The bound starts from the encoded initial tape.
+
+Load [the exact stack run count](../computability/register-mt-cost.elf)
+after `register-mt-correct.elf` and `multitape-cost-footprint.elf`.
+Load [the ternary cost transfer](../computability/register-ternary-cost.elf)
+after that signature and `multitape-cost-ternary.elf`.
