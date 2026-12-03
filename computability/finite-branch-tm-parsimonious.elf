@@ -1,0 +1,299 @@
+%% Exact occurrence paths and models of a fixed Cook--Levin tableau
+%% Twelf development contributors
+
+fps-raw-policy : nat -> red-poly -> red-poly =
+    [Double] [SourceCap]
+    red-poly/add (red-poly/const red-two)
+      (red-poly/mul (red-poly/add (red-poly/const red-one) SourceCap)
+        (red-poly/const (fnb-uniform-factor Double))).
+
+
+%% The raw replay policy is exactly two plus the product of the
+%% successor source cap and the masked controller's fixed factor.
+fps-policy-value :
+    {Double:nat} red-poly-eval P N Cap
+ -> {Product:nat} nat-mul (nat/s Cap) (fnb-uniform-factor Double) Product
+ -> red-poly-eval (fps-raw-policy Double P) N (nat/s (nat/s Product)) -> type.
+%mode fps-policy-value +Factor +SourceCap -Product -Multiply -RawCap.
+
+-at : fps-policy-value Double (Source:red-poly-eval P N Cap) Product Multiply
+       (red-poly-eval/add (nat-add/s (nat-add/s nat-add/z))
+         (red-poly-eval/mul Multiply red-poly-eval/const
+           (red-poly-eval/add (nat-add/s nat-add/z) Source red-poly-eval/const))
+         red-poly-eval/const)
+     <- nat-mul-witness (nat/s Cap) (fnb-uniform-factor Double) Product Multiply.
+
+%worlds () (fps-policy-value _ _ _ _ _).
+%total {} (fps-policy-value _ _ _ _ _).
+
+
+fps-program :
+    fnb-table -> nat -> nat -> red-poly -> red-poly -> tm-table -> red-poly -> type.
+
+fps-program/at :
+    fnb-masked-controller-code Source Accept Width Machine
+ -> fnb-uniform-address Source Accept Entry Dispatch
+ -> nat-mul Width red-two Double
+ -> bncc-cook-program Machine Dispatch fnb-accept-state (fps-raw-policy Double Policy) Table Clock
+ -> fps-program Source Entry Accept Policy (fps-raw-policy Double Policy) Table Clock.
+
+
+%% Compile the masked source controller and the canonical native
+%% verifier at a fixed menu width and polynomial source cap.
+fps-program-build :
+    {Source:fnb-table} {Entry:nat} {Accept:nat} {Policy:red-poly}
+    {RawPolicy:red-poly} {Table:tm-table} {Clock:red-poly}
+    fps-program Source Entry Accept Policy RawPolicy Table Clock -> type.
+%mode fps-program-build +Source +Entry +Accept +Policy -RawPolicy -Table -Clock -Program.
+
+-at : fps-program-build Source Entry Accept Policy (fps-raw-policy Double Policy) Table Clock
+       (fps-program/at Code Map WidthProof Cook)
+     <- fnb-table-width-build Source Width WidthBound
+     <- fnb-masked-controller-build Source Accept WidthBound Machine Code
+     <- fnb-uniform-address-build Source Accept Entry Dispatch Map
+     <- nat-mul-witness Width red-two Double WidthProof
+     <- bncc-cook-build Machine Dispatch fnb-accept-state (fps-raw-policy Double Policy) Table Clock Cook.
+
+%worlds () (fps-program-build _ _ _ _ _ _ _ _).
+%total {} (fps-program-build _ _ _ _ _ _ _ _).
+
+
+fps-tableau :
+    fps-program Source Entry Accept Policy RawPolicy Table Clock
+ -> re-word -> tm-tape -> nat
+ -> cl-verifier-packed Table nat/z Input (nat/s RawCap) Time Packed
+ -> bn-machine -> nat -> nat -> type.
+
+fps-tableau/at :
+    cl-certificate N Input -> bsp-word W Input -> red-tape-word W Data
+ -> red-poly-eval Policy N Cap -> red-poly-eval (fps-raw-policy Double Policy) N RawCap -> red-poly-eval Clock N Time
+ -> {Compile:cl-verifier-packed Table nat/z Input (nat/s RawCap) Time Packed}
+    fps-tableau (fps-program/at (Code:fnb-masked-controller-code Source Accept Width Machine)
+      (Map:fnb-uniform-address Source Accept Entry Dispatch) (WidthProof:nat-mul Width red-two Double)
+      (Cook:bncc-cook-program Machine Dispatch fnb-accept-state (fps-raw-policy Double Policy) Table Clock)) W Data Cap
+      Compile Machine Dispatch Width.
+
+
+fps-pair :
+    {Setup:fps-tableau (Program:fps-program Source Entry Accept Policy RawPolicy Table Clock)
+       W Data Cap Compile Machine Dispatch Width}
+    fnb-halts Source (tm-config/at Entry Data) (tm-config/at Accept Final) Moves -> tab-bits -> type.
+
+fps-pair/at :
+    fnb-masked-path-certificate Machine (tm-config/at Dispatch Data) Width RawCap Enc
+      (Path:fnb-halts Source (tm-config/at Entry Data) (tm-config/at Accept Final) Moves)
+ -> cl-packed-certificate-pair Compile Enc Guess
+ -> fps-pair (Setup:fps-tableau (Program:fps-program Source Entry Accept Policy RawPolicy Table Clock)
+      W Data SourceCap (Compile:cl-verifier-packed Table nat/z Input (nat/s RawCap) Time Packed) Machine Dispatch Width)
+      Path Guess.
+
+
+%% Match a checked halting-verifier run's moving cap with the
+%% fixed tableau's cap without changing the encoded certificate.
+fps-halt-align :
+    nat-eq A B -> bncc-cook-halt T Input Cert Length A -> bncc-cook-halt T Input Cert Length B -> type.
+%mode fps-halt-align +Equal +Run -Aligned.
+
+-at : fps-halt-align nat-eq/refl Halt Halt.
+
+%worlds () (fps-halt-align _ _ _).
+%total {} (fps-halt-align _ _ _).
+
+
+%% A checked native Cook--Levin run is an exact-certificate
+%% tableau acceptance witness indexed by the same literal stack.
+fps-tableau-accept :
+    bncc-cook-halt T Input Cert Length Time -> cl-exact-certificate-accepts T nat/z Input Length Time Cert
+ -> type.
+%mode fps-tableau-accept +Run -Accept.
+
+-at : fps-tableau-accept (bncc-cook-halt/at Start Run Bits Layout Count Fits)
+       (cl-exact-certificate-accepts/at Bits Layout Run Count Fits).
+
+%worlds () (fps-tableau-accept _ _).
+%total {} (fps-tableau-accept _ _).
+
+
+%% Reflect an exact tableau certificate to an actual native
+%% Cook--Levin halt with its original stack and clock.
+fps-tableau-halt :
+    cl-exact-certificate-accepts T nat/z Input Length Time Cert -> bncc-cook-halt T Input Cert Length Time
+ -> type.
+%mode fps-tableau-halt +Accept -Run.
+
+-at : fps-tableau-halt (cl-exact-certificate-accepts/at Bits Layout Run Count Fits)
+       (bncc-cook-halt/at _ Run Bits Layout Count Fits).
+
+%worlds () (fps-tableau-halt _ _).
+%total {} (fps-tableau-halt _ _).
+
+
+%% Transport the exact path certificate to the evaluated raw cap
+%% of the fixed tableau, preserving the encoded bits.
+fps-path-cap-align :
+    nat-eq A B -> fnb-masked-path-certificate M Start Width A Enc Path
+ -> fnb-masked-path-certificate M Start Width B Enc Path -> type.
+%mode fps-path-cap-align +Equality +Certificate -Aligned.
+
+-at : fps-path-cap-align nat-eq/refl Certificate Certificate.
+
+%worlds () (fps-path-cap-align _ _ _).
+%total {} (fps-path-cap-align _ _ _).
+
+
+%% Extract the native binary certificate for the exact same
+%% encoded stack already paired with the source occurrence path.
+fps-native-certificate :
+    red-tape-word W Data
+ -> fnb-masked-path-certificate M (tm-config/at Q Data) Width Budget Enc Path
+ -> {Trace:re-word} bncc-certificate M Q fnb-accept-state W Budget Enc Trace -> type.
+%mode fps-native-certificate +DataTape +PathCertificate -Trace -NativeCertificate.
+
+-at : fps-native-certificate Data (fnb-masked-path-certificate/at Native Grammar) _
+       (bncc-certificate/at Data Native).
+
+%worlds () (fps-native-certificate _ _ _ _).
+%total {} (fps-native-certificate _ _ _ _).
+
+
+%% Every source occurrence path inside the fixed cap supplies a
+%% satisfying model of the fixed tableau and its exact SAT word.
+fps-forward :
+    {Setup:fps-tableau (Program:fps-program Source Entry Accept Policy RawPolicy Table Clock) W Data Cap (Compile:cl-verifier-packed Table nat/z Raw (nat/s RawCap) TimeCap Packed) Machine Dispatch Width}
+    {Path:fnb-halts Source (tm-config/at Entry Data) (tm-config/at Accept Final) Moves}
+    nat-le Moves Cap
+ -> {Guess:tab-bits} sv-native-clock-accept Packed Guess -> fps-pair Setup Path Guess -> type.
+%mode fps-forward +Setup +Path +Fits -Guess -NativeSAT -Pair.
+
+-at : fps-forward
+       (fps-tableau/at Input Bits DataWord SourceCap RawEval Time
+         (Compile:cl-verifier-packed Table nat/z Raw (nat/s RawCap) TimeCap Packed):
+         fps-tableau (fps-program/at
+           (Code:fnb-masked-controller-code Source Accept Width Machine) Map
+           (WidthProof:nat-mul Width red-two Double) Cook) W Data Cap Compile Machine Dispatch Width)
+       Path Fits Guess SAT (fps-pair/at PathCert Model)
+     <- fps-policy-value Double SourceCap _ Product Policy
+     <- pt-tape-padding-refl Data Pad
+     <- fnb-masked-certificate-forward Code Map Pad Path WidthProof Fits Product _ Certificate _
+     <- cl-poly-eval-unique Policy RawEval Equal
+     <- fps-path-cap-align Equal Certificate PathCert
+     <- fps-native-certificate DataWord PathCert _ Native
+     <- bncc-cook-forward Cook Input Bits RawEval Native _ Measured Halt
+     <- cl-poly-eval-unique Measured Time TimeEqual
+     <- fps-halt-align TimeEqual Halt Bounded
+     <- fps-tableau-accept Bounded Exact
+     <- cl-packed-certificate-forward Table nat/z TimeCap Compile Exact Guess SAT Model.
+
+%worlds () (fps-forward _ _ _ _ _ _).
+%total {} (fps-forward _ _ _ _ _ _).
+
+
+fps-recovered :
+    fps-tableau (Program:fps-program Source Entry Accept Policy RawPolicy Table Clock) W Data Cap Compile Machine Dispatch Width
+ -> tab-bits -> type.
+
+fps-recovered/at :
+    {Path:fnb-halts Source (tm-config/at Entry Data) (tm-config/at Accept Final) Moves}
+    nat-le Moves Cap -> fps-pair Setup Path Guess
+ -> fps-recovered (Setup:fps-tableau (Program:fps-program Source Entry Accept Policy RawPolicy Table Clock) W Data Cap Compile Machine Dispatch Width) Guess.
+
+
+%% Align a recovered canonical certificate with the cap computed
+%% directly from the bounded source machine's move policy.
+fps-native-cap-align :
+    nat-eq A B -> bn-canonical-certificate M Start Accept A Enc Trace
+ -> bn-canonical-certificate M Start Accept B Enc Trace -> type.
+%mode fps-native-cap-align +Equality +Certificate -Aligned.
+
+-at : fps-native-cap-align nat-eq/refl Native Native.
+
+%worlds () (fps-native-cap-align _ _ _).
+%total {} (fps-native-cap-align _ _ _).
+
+
+%% A native accepted SAT word recovers a bounded occurrence path
+%% and retains the exact model and the encoded branch certificate.
+fps-back :
+    {Setup:fps-tableau Program W Data Cap (Compile:cl-verifier-packed Table nat/z Raw (nat/s RawCap) TimeCap Packed) Machine Dispatch Width}
+    sv-native-clock-accept Packed Guess -> fps-recovered Setup Guess -> type.
+%mode fps-back +Setup +NativeSAT -Path.
+
+-at : fps-back
+       (fps-tableau/at Input Bits DataWord SourceCap RawEval Time
+         (Compile:cl-verifier-packed Table nat/z Raw (nat/s RawCap) TimeCap Packed):
+         fps-tableau (fps-program/at
+           (Code:fnb-masked-controller-code Source Accept Width Machine) Map
+           (WidthProof:nat-mul Width red-two Double) Cook) W Data Cap Compile Machine Dispatch Width)
+       SAT (fps-recovered/at Path Fits (fps-pair/at Certificate Model))
+     <- cl-packed-certificate-back Compile SAT _ Accepted Model
+     <- fps-tableau-halt Accepted Halt
+     <- bncc-cook-back Cook Input Bits RawEval Time Halt
+          (bncc-reflection/at _ (bncc-certificate/at RecoveredTape Native))
+     <- red-tape-word-unique DataWord RecoveredTape TapeEqual
+     <- bncc-certificate-start-align TapeEqual Native Aligned
+     <- fps-policy-value Double SourceCap _ Product Policy
+     <- cl-poly-eval-unique RawEval Policy Equal
+     <- fps-native-cap-align Equal Aligned Capped
+     <- pt-tape-padding-refl Data Pad
+     <- fnb-masked-certificate-bounded-back Code Map Pad WidthProof Product Capped
+          (fnb-masked-bounded-certificate-result/at Path Fits SourceCertificate)
+     <- cl-poly-eval-unique Policy RawEval BackEqual
+     <- fps-path-cap-align BackEqual SourceCertificate Certificate.
+
+%worlds () (fps-back _ _ _).
+%total {} (fps-back _ _ _).
+
+
+%% Equal encoded stacks transport their associated model witness.
+fps-model-align :
+    cl-stack-eq Enc Other -> cl-packed-certificate-pair Compile Enc Guess
+ -> cl-packed-certificate-pair Compile Other Guess -> type.
+%mode fps-model-align +Equal +Model -Aligned.
+
+-at : fps-model-align cl-stack-eq/refl Model Model.
+
+%worlds () (fps-model-align _ _ _).
+%total {} (fps-model-align _ _ _).
+
+
+%% Equal encoded stacks transport their path-certificate witness.
+fps-path-align :
+    cl-stack-eq Enc Other
+ -> fnb-masked-path-certificate M Start Width RawCap Enc Path
+ -> fnb-masked-path-certificate M Start Width RawCap Other Path -> type.
+%mode fps-path-align +Equal +Certificate -Aligned.
+
+-at : fps-path-align cl-stack-eq/refl Path Path.
+
+%worlds () (fps-path-align _ _ _).
+%total {} (fps-path-align _ _ _).
+
+
+%% One bounded source occurrence path gives one literal SAT word,
+%% with no independently chosen model bits.
+fps-model-unique :
+    fps-pair Setup Path Guess -> fps-pair Setup Path Other -> sv-guess-eq Guess Other -> type.
+%mode fps-model-unique +First +Second -Equal.
+
+-at : fps-model-unique (fps-pair/at First Model) (fps-pair/at Second Other) Equal
+     <- fnb-masked-certificate-word-unique First Second Same
+     <- fps-model-align Same Model Aligned
+     <- cl-packed-certificate-word-unique Aligned Other Equal.
+
+%worlds () (fps-model-unique _ _ _).
+%total {} (fps-model-unique _ _ _).
+
+
+%% One literal SAT word fixes the entire accepting source path,
+%% including which occurrence of an identical action was chosen.
+fps-path-unique :
+    fps-pair Setup First Guess -> fps-pair Setup Second Guess -> fnb-masked-path-eq First Second -> type.
+%mode fps-path-unique +First +Second -Equal.
+
+-at : fps-path-unique (fps-pair/at First Model) (fps-pair/at Second Other) Equal
+     <- cl-packed-certificate-source-unique Model Other Same
+     <- fps-path-align Same First Aligned
+     <- fnb-masked-certificate-path-unique Aligned Second Equal.
+
+%worlds () (fps-path-unique _ _ _).
+%total {} (fps-path-unique _ _ _).

@@ -39,3 +39,14 @@ SAT certificate verification. Accepted source certificates and
 accepted literal SAT assignment words are in bijection for the fixed
 packed compilation. This counts distinct words across the two stages.
 [Packed certificate bijection](../computability/cook-levin-packed-bijection.elf)
+
+## Finite-menu occurrence paths
+
+A fixed tableau for the masked finite-menu controller accepts
+exactly the canonical certificates for bounded source paths. The
+path-to-model and model-to-path theorems retain the same encoded
+certificate at the concrete halting verifier and the same literal
+SAT word at the packed tableau. One path determines one SAT word
+and one SAT word determines the exact source occurrence path,
+including duplicated actions at different menu positions.
+[Bounded occurrence path and packed SAT word](../computability/finite-branch-tm-parsimonious.elf)
