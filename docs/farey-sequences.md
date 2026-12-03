@@ -135,3 +135,30 @@ have their own Peano representation costs.
 Direct queries check zero calls for `F1` and five calls for `F4`,
 with both lists checked exactly. Load the two execution modules in
 the order linked above, after `farey-successor-sequence.elf`.
+
+## Reflection and the middle fraction
+
+[math/farey-symmetry.elf](../math/farey-symmetry.elf) checks that the
+complement of a reduced fraction `n/d` is the reduced fraction
+`(d-n)/d`. The complement leaves the denominator unchanged.
+Reflecting the endpoints of an edge and reversing their order
+preserves determinant one and the denominator cutoff. Reflecting
+all edges in reverse order therefore gives another certified frontier
+from `0/1` to `1/1`.
+
+[math/farey-symmetry-index.elf](../math/farey-symmetry-index.elf) verifies
+that two certified frontiers have the same vertex at each ordinal.
+Their next vertices must agree because a smaller next vertex would
+be an admissible fraction inside the larger next edge, contradicting
+its denominator cutoff. `nat-sb-sequence-reflect` proves that if
+index `i` in a list of length `L` contains `n/d`, then index
+`j = L-1-i` contains `(d-n)/d`. It returns addition witnesses
+for `i+j = L-1` and `n+(d-n) = d`.
+
+For every bound at least two, `nat-sb-farey-midpoint` identifies
+`1/2` as the unique middle vertex. Reflection fixes its numerator
+and denominator, so its index satisfies `i+i = L-1`. In particular,
+the length is odd. Queries check that `1/4` and `3/4` occur at
+indices 1 and 5 in `F4`, and that `1/2` has indices 1 and 3 in
+`F2` and `F4`, respectively. Load the two symmetry modules in the
+order linked above, after `farey-successor.elf` and `farey-length.elf`.
