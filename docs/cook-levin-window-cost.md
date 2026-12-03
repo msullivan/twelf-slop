@@ -14,3 +14,14 @@ actual structured runs and account for the cursor edits and tests.
 The fixed pair adjustment of displacement (K) has exact cost
 (4K+1). The local cap hypotheses can be instantiated with bounds
 for the guard and clause writer at the applicable variable indices.
+
+[The arbitrary guard meter](../computability/cook-levin-emit-guard-many-cost.elf)
+uses the formula arity (M) as an upper bound on each runtime literal
+index. A guard with (q) literals costs at most ((40q+7)(M+1))
+ticks to write and restore, including the clause-list tag.
+[The local clause meters](../computability/cook-levin-emit-body-cost.elf)
+instantiate this cap for guarded unit and copy bodies. A unit takes
+at most ((40q+35)(M+1)) ticks. A copy clause takes at most
+((40q+59)(M+1)), and a guarded equality packet with both clauses
+takes at most ((80q+119)(M+1)). The guarded equality cap can be
+computed once for each static guard pattern and formula arity.

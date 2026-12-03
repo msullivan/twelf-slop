@@ -79,3 +79,14 @@ emitter.
 immutable tape-cell count `C`. The four ordered outputs are
 `J`, `T*J`, `T`, and `C`, intended for head-controller banks
 9–12. The same six work banks and unary input length are restored.
+
+`cg-native-init-run` links the four-move boot, native length
+controller, and priced geometry arithmetic on eleven active tapes.
+Its initial tape order places the literal input after the four
+destination lanes. All work tapes start physically blank. Its final
+encoding contains `J`, `T*J`, `T`, and `C` in the first
+four lanes, the anchored literal input, and the measured unary
+length followed by the reusable workspace. Its returned polynomial
+bounds the complete execution including the two phase handoffs,
+compiler overhead, and final stop. Compilation takes the checked
+structured-to-native table witness for the fixed arithmetic program.
