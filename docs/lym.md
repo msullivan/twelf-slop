@@ -39,3 +39,19 @@ antichain. Each marked chain carries a visit witness, and the
 antichain certificate makes the sets of marked chains disjoint.
 The merged tally is therefore bounded by the number of chains.
 [Antichain coverage](../math/lym-cover.elf)
+
+`lym-denominators.elf` verifies that each visit count is
+K! (N-K)! and that multiplying it by the corresponding binomial
+coefficient gives the positive common denominator N!.
+
+`lym-inequality` takes any closed certified antichain in the
+N-dimensional Boolean lattice and constructs a numerator, a
+positive factorial denominator, and evidence that the numerator
+is at most the denominator. The sum certificate records the
+binomial coefficient for every subset and shows that its weight
+divided by the common denominator equals the reciprocal of that
+coefficient. The example with two incomparable subsets of ranks
+one and two has numerator four over six. The empty carrier's
+one-member antichain gives equality.
+[Denominator arithmetic](../math/lym-denominators.elf) ·
+[LYM inequality](../math/lym.elf)
