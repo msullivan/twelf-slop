@@ -108,3 +108,9 @@ witness at every scalar and source candidate. Conversely, a
 pointwise witness supplier transfers every source evaluation to the
 target. Two opposed matrices give the corresponding two directions
 for graph equality.
+
+[One fixed inclusion matrix](../computability/pr-extensional-uniform.elf)
+makes both program codes free numeric arguments of a single
+primitive-recursive predicate. Its first two arguments can be
+swapped to state graph equality. The transport between this matrix
+and the code-specialized version preserves every numeric result.
