@@ -1,0 +1,149 @@
+%% Checked one-tape moves over a known row of cells
+%% Authors: Twelf development contributors
+
+
+slt-row-at : tm-table -> nat -> tm-action -> tm-action -> tm-action -> type.
+
+slt-row-at/z : slt-row-at (tm-table/row A B C T) nat/z A B C.
+
+slt-row-at/s : slt-row-at (tm-table/row _ _ _ T) (nat/s Q) A B C
+                <- slt-row-at T Q A B C.
+
+
+slt-choice : tm-symbol -> tm-action -> tm-action -> tm-action -> tm-action -> type.
+
+slt-choice/blank : slt-choice tm-symbol/blank A B C A.
+slt-choice/zero  : slt-choice tm-symbol/zero A B C B.
+slt-choice/one   : slt-choice tm-symbol/one A B C C.
+
+
+slt-row-lookup : slt-row-at T Q A B C -> slt-choice X A B C Action
+                  -> tm-lookup T Q X Action -> type.
+%mode slt-row-lookup +Row +Symbol -Lookup.
+
+-blank : slt-row-lookup slt-row-at/z slt-choice/blank tm-lookup/blank.
+
+-zero  : slt-row-lookup slt-row-at/z slt-choice/zero tm-lookup/zero.
+
+-one   : slt-row-lookup slt-row-at/z slt-choice/one tm-lookup/one.
+
+-s     : slt-row-lookup (slt-row-at/s Row) Choose (tm-lookup/s Lookup)
+          <- slt-row-lookup Row Choose Lookup.
+
+%worlds () (slt-row-lookup _ _ _).
+%total D (slt-row-lookup D _ _).
+
+
+slt-copy-choice : {Q : nat} {D : tm-dir} {X : tm-symbol}
+                   slt-choice X (tm-action/move Q tm-symbol/blank D)
+                                (tm-action/move Q tm-symbol/zero D)
+                                (tm-action/move Q tm-symbol/one D)
+                                (tm-action/move Q X D) -> type.
+%mode slt-copy-choice +Target +Direction +Symbol -Action.
+
+-blank : slt-copy-choice _ _ tm-symbol/blank slt-choice/blank.
+
+-zero  : slt-copy-choice _ _ tm-symbol/zero slt-choice/zero.
+
+-one   : slt-copy-choice _ _ tm-symbol/one slt-choice/one.
+
+%worlds () (slt-copy-choice _ _ _ _).
+%total {} (slt-copy-choice _ _ _ _).
+
+
+slt-copy-tick : slt-row-at T Q (tm-action/move Q' tm-symbol/blank D)
+                               (tm-action/move Q' tm-symbol/zero D)
+                               (tm-action/move Q' tm-symbol/one D)
+                 -> tm-shift D (tm-tape/at L X R) X U
+                 -> tm-tick T (tm-config/at Q (tm-tape/at L X R))
+                      (tm-outcome/next (tm-config/at Q' U)) -> type.
+%mode slt-copy-tick +Row +Move -Tick.
+
+-tick : slt-copy-tick
+          (Row : slt-row-at _ _ (tm-action/move Q' tm-symbol/blank D) _ _)
+          (Move : tm-shift D (tm-tape/at _ X _) X _)
+          (tm-tick/at (tm-act/move Move) Lookup)
+         <- slt-copy-choice Q' D X Choose
+         <- slt-row-lookup Row Choose Lookup.
+
+%worlds () (slt-copy-tick _ _ _).
+%total {} (slt-copy-tick _ _ _).
+
+
+slt-copy-row = [D] [Q] tm-table/row (tm-action/move Q tm-symbol/blank D)
+                                     (tm-action/move Q tm-symbol/zero D)
+                                     (tm-action/move Q tm-symbol/one D).
+
+
+slt-copy-route : tm-table -> nat -> tm-dir -> nat -> nat -> type.
+
+slt-copy-route/zero : slt-copy-route T Q D nat/z Q.
+
+slt-copy-route/step : slt-copy-route T Q D (nat/s N) End
+                       <- slt-row-at T Q (tm-action/move Q' tm-symbol/blank D)
+                                          (tm-action/move Q' tm-symbol/zero D)
+                                          (tm-action/move Q' tm-symbol/one D)
+                       <- slt-copy-route T Q' D N End.
+
+
+slt-walk : tm-dir -> nat -> tm-tape -> tm-tape -> type.
+
+slt-walk/zero : slt-walk D nat/z T T.
+
+slt-walk/step : slt-walk D (nat/s N) (tm-tape/at L X R) End
+                 <- tm-shift D (tm-tape/at L X R) X Mid
+                 <- slt-walk D N Mid End.
+
+
+slt-advance : nat -> tm-tape -> tm-tape -> type.
+
+slt-advance/zero : slt-advance nat/z T T.
+
+slt-advance/step : slt-advance (nat/s N)
+                    (tm-tape/at L X (tm-stack/cons Y R)) End
+                    <- slt-advance N (tm-tape/at (tm-stack/cons X L) Y R) End.
+
+
+slt-walk-snoc : slt-walk D N T (tm-tape/at L X R)
+                 -> tm-shift D (tm-tape/at L X R) X End
+                 -> slt-walk D (nat/s N) T End -> type.
+%mode slt-walk-snoc +Walk +Final -Joined.
+
+-z : slt-walk-snoc slt-walk/zero Step (slt-walk/step slt-walk/zero Step).
+
+-s : slt-walk-snoc (slt-walk/step Tail Move) Step (slt-walk/step Rest Move)
+      <- slt-walk-snoc Tail Step Rest.
+
+%worlds () (slt-walk-snoc _ _ _).
+%total D (slt-walk-snoc D _ _).
+
+
+slt-advance-walks : slt-advance N T U -> slt-walk tm-dir/right N T U
+                      -> slt-walk tm-dir/left N U T -> type.
+%mode slt-advance-walks +Advance -Right -Left.
+
+-z : slt-advance-walks slt-advance/zero slt-walk/zero slt-walk/zero.
+
+-s : slt-advance-walks (slt-advance/step Rest)
+      (slt-walk/step Right (tm-shift/right tm-pop/cons)) Left
+      <- slt-advance-walks Rest Right Back
+      <- slt-walk-snoc Back (tm-shift/left tm-pop/cons) Left.
+
+%worlds () (slt-advance-walks _ _ _).
+%total D (slt-advance-walks D _ _).
+
+
+slt-route-halt : slt-copy-route T Q D N Q' -> slt-walk D N Tape Tape'
+                   -> tm-halts T (tm-config/at Q' Tape') End
+                   -> tm-halts T (tm-config/at Q Tape) End -> type.
+%mode slt-route-halt +Route +Walk +Continuation -Run.
+
+-z : slt-route-halt slt-copy-route/zero slt-walk/zero D D.
+
+-s : slt-route-halt (slt-copy-route/step Rest Row) (slt-walk/step Walk Step) D
+      (tm-halts/next Path Tick)
+      <- slt-copy-tick Row Step Tick
+      <- slt-route-halt Rest Walk D Path.
+
+%worlds () (slt-route-halt _ _ _ _).
+%total D (slt-route-halt D _ _ _).

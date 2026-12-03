@@ -111,3 +111,24 @@ finite stack table files, load `register-lower-tapes.elf`,
 `register-lower-tape-table.elf`, `register-lower-tape-lookup.elf`,
 `register-lower-tape-steps.elf`, `register-lower-tape-proof.elf`, and
 `register-lower-tape-pr.elf` in that order.
+
+## Interleaved layout on one tape
+
+[The interleaved encoding](../computability/register-lower-single-layout.elf)
+stores three top-first stack columns on one ordinary tape. Every row
+has a guard and three marker-payload pairs. A marker distinguishes a
+stored blank from an absent element. The starting guard is zero and
+the following row guards are blank.
+
+[The native branch macros](../computability/register-lower-single-peek.elf)
+are finite `tm-table` values. Each reads one column's top payload,
+returns to the starting guard without changing the tape, and stops
+at one of two addresses. `slt-peek-run` constructs the corresponding
+halting execution, and `slt-peek-reflect` identifies the exact final
+configuration of any halting execution from a valid encoding. The
+query tests the second column.
+
+Load `register-lower-single-layout.elf`, `register-lower-single-travel.elf`,
+and `register-lower-single-peek.elf` after the three-tape files.
+Interleaved updates and composition into a complete single-tape
+machine remain open.
