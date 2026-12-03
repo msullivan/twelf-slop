@@ -37,6 +37,7 @@ with additional internal type checks enabled.
 - [Rational equality and field laws](docs/rational-laws.md)
 - [Vectors, finite sets, bags, and trees](docs/collections.md)
 - [Indexed vector operations and laws](docs/vectors.md)
+- [Generic list membership and permutation](docs/list-laws.md)
 - [Generic algebra and lattices](docs/algebra.md)
 - [Chinese remainder theorem](docs/crt.md)
 - [Residue fields for arbitrary primes](docs/prime-residue.md)
@@ -158,8 +159,8 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | --- | --- | --- |
 | Turing complexity | Fixed-positive-arity polynomial simulation from literal binary input through final readout | Extend the raw-input result to certificate verifiers |
 | Finite combinatorics | Pigeonhole collisions, right inverses, and injectivity–surjectivity equivalence at equal sizes | Count permutations by a checked rank bijection |
-| Generic lists | Append with right identity, element-wise map, and verified stable sorting | Verify length, indexing, split, reverse, membership, permutation, folds, and filtering |
-| Indexed vectors | Append, indexed lookup and update, split round trips, and reverse involution | Relate lookup to concatenation and reverse |
+| Generic lists | Append, element-wise map, length, indexing, split, reverse, membership, permutation, and stable sorting | Verify folds and filtering |
+| Indexed vectors | Append, indexed lookup and update, split round trips, reverse involution, and lookup laws for concatenation and reverse | Verify indexed map and zip |
 | Finite sets and bags | Checked membership, multiplicity lookup, and insertion | Verify deletion, union and intersection with extensional membership or multiplicity laws |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
 | Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, and an exponential DFA state lower bound | Construct a DFA from a finite right-congruence presentation |
