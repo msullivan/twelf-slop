@@ -1,0 +1,240 @@
+%% Counted run correspondence for the observable binary verifier
+%% Twelf development contributors
+
+
+bm-exit : mt-conf bn-two -> nat -> mt-conf bm-three -> nat -> type.
+bm-exit/reject-zero : bm-exit (mt-conf/at nat/z T) N (bn-marker-conf nat/z bn-marker-blank T) N.
+bm-exit/reject-ordinary : bm-exit (mt-conf/at (bn-shift Q) T) N (bn-marker-conf (bn-shift Q) bn-marker-blank T) N.
+bm-exit/accept :
+    bm-exit (mt-conf/at bn-one (bn-pair D (tm-tape/at L tm-symbol/blank R))) N
+      (bn-marker-conf nat/z bn-marker-one (bn-pair D (tm-tape/at L tm-symbol/blank R))) (nat/s N).
+
+%% Incrementing the count of an earlier move on both executions preserves the exit condition.
+bm-exit-shift : bm-exit E N H M -> bm-exit E (nat/s N) H (nat/s M) -> type.
+%mode bm-exit-shift +Original -Shifted.
+-zero : bm-exit-shift bm-exit/reject-zero bm-exit/reject-zero.
+-ordinary : bm-exit-shift bm-exit/reject-ordinary bm-exit/reject-ordinary.
+-accept : bm-exit-shift bm-exit/accept bm-exit/accept.
+%worlds () (bm-exit-shift _ _).
+%total {} (bm-exit-shift _ _).
+
+%% A rejecting native stop leaves the marker blank. An accepting native stop adds one move
+%% to set the marker and preserves the final contents and heads of both ordinary tapes.
+bm-forward-stop :
+    bn-observable-native S U
+    -> bm-outcome (mt-conf/at Q T) mt-outcome/stop B
+    -> mt-tick U (bn-marker-conf Q bn-marker-blank T) B
+    -> {h : mt-conf bm-three} {n : nat}
+       {run : mt-halts U (bn-marker-conf Q bn-marker-blank T) h} mc-halt-moves run n
+    -> bm-exit (mt-conf/at Q T) nat/z h n -> type.
+%mode bm-forward-stop +Compilation +Outcome +Tick -End -Moves -Run -Count -Exit.
+
+-zero : bm-forward-stop _ bm-outcome/reject-zero Tick _ nat/z (mt-halts/stop Tick)
+          mc-halt-moves/stop bm-exit/reject-zero.
+-ordinary : bm-forward-stop _ bm-outcome/reject-ordinary Tick _ nat/z (mt-halts/stop Tick)
+              mc-halt-moves/stop bm-exit/reject-ordinary.
+-accept : bm-forward-stop (bn-observable-native/at (Build : bm-lift-table Rows Lifted))
+            (bm-outcome/accept : bm-outcome (mt-conf/at bn-one (bn-pair Data (tm-tape/at L tm-symbol/blank R))) mt-outcome/stop _)
+            Tick _ (nat/s nat/z) (mt-halts/next (mt-halts/stop Stop) Tick)
+            (mc-halt-moves/next mc-halt-moves/stop) bm-exit/accept
+           <- bn-marker-terminal Lifted (bn-pair Data (tm-tape/at L tm-symbol/blank R)) Stop.
+
+%worlds () (bm-forward-stop _ _ _ _ _ _ _ _).
+%total {} (bm-forward-stop _ _ _ _ _ _ _ _).
+
+%% A moving native step lifts to exactly one marked move, with a blank marker and identical
+%% successor ordinary tapes.
+bm-forward-move :
+    bm-outcome C (mt-outcome/next (mt-conf/at Q T)) B
+    -> mt-tick U Start B
+    -> mt-tick U Start (mt-outcome/next (bn-marker-conf Q bn-marker-blank T)) -> type.
+%mode bm-forward-move +Outcome +Tick -Move.
+-next : bm-forward-move bm-outcome/move Tick Tick.
+%worlds () (bm-forward-move _ _ _).
+%total {} (bm-forward-move _ _ _).
+
+%% A counted native halt lifts to a marked halt with the same ordinary tapes. Accepting
+%% runs add one move and halt with a one marker. Rejecting runs keep their original count.
+bn-marker-forward :
+    bn-observable-native S U -> {q : nat} {t : mt-tapes bn-two}
+    {old : mt-halts S (mt-conf/at q t) E} mc-halt-moves old N
+    -> {h : mt-conf bm-three} {n : nat}
+       {run : mt-halts U (bn-marker-conf q bn-marker-blank t) h} mc-halt-moves run n
+    -> bm-exit E N h n -> type.
+%mode bn-marker-forward +Compilation +State +Tapes +Original +OriginalCount -End -Moves -Run -Count -Exit.
+
+-stop : bn-marker-forward C Q T (mt-halts/stop Tick) mc-halt-moves/stop H N D Count Exit
+        <- bn-marker-step C Q T Tick B Marked Pair
+        <- bm-forward-stop C Pair Marked H N D Count Exit.
+
+-next : bn-marker-forward C Q T (mt-halts/next Rest Tick) (mc-halt-moves/next Count)
+          H (nat/s N) (mt-halts/next D Marked) (mc-halt-moves/next Count') Exit
+        <- bn-marker-step C Q T Tick B Lift Pair
+        <- bm-forward-move Pair Lift Marked
+        <- bn-marker-forward C Q' T' (Rest : mt-halts S (mt-conf/at Q' T') E) Count H N D Count' Raw
+        <- bm-exit-shift Raw Exit.
+
+%worlds () (bn-marker-forward _ _ _ _ _ _ _ _ _ _).
+%total D (bn-marker-forward _ _ _ D _ _ _ _ _ _).
+
+
+bm-reflected : mt-table bn-two -> mt-conf bn-two -> mt-conf bm-three -> nat -> type.
+bm-reflected/at : {d : mt-halts S C E} mc-halt-moves d N -> bm-exit E N H M -> bm-reflected S C H M.
+
+%% Contradictory observations admit any reflected result.
+bm-reflect-absurd : mt-tick-impossible -> {s : mt-table bn-two} {c : mt-conf bn-two}
+                    {h : mt-conf bm-three} {n : nat} bm-reflected s c h n -> type.
+%mode bm-reflect-absurd +Impossible +Source +Start +End +Moves -Reflection.
+%worlds () (bm-reflect-absurd _ _ _ _ _ _).
+%total {} (bm-reflect-absurd _ _ _ _ _ _).
+
+%% A marked stopping observation reflects an original rejecting stop with zero moves.
+bm-reflect-stop :
+    {s : mt-table bn-two} {q : nat} {t : mt-tapes bn-two}
+    mt-tick s (mt-conf/at q t) O -> bm-outcome (mt-conf/at q t) O B
+    -> mt-outcome-eq mt-outcome/stop B
+    -> bm-reflected s (mt-conf/at q t) (bn-marker-conf q bn-marker-blank t) nat/z -> type.
+%mode bm-reflect-stop +Source +State +Tapes +Tick +Outcome +Equality -Reflection.
+-zero : bm-reflect-stop S nat/z T D bm-outcome/reject-zero mt-outcome-eq/refl
+         (bm-reflected/at (mt-halts/stop D) mc-halt-moves/stop bm-exit/reject-zero).
+-ordinary : bm-reflect-stop S (bn-shift Q) T D bm-outcome/reject-ordinary mt-outcome-eq/refl
+         (bm-reflected/at (mt-halts/stop D) mc-halt-moves/stop bm-exit/reject-ordinary).
+-accept-absurd : bm-reflect-stop S bn-one (bn-pair Data (tm-tape/at L tm-symbol/blank R)) D bm-outcome/accept Eq Reflection
+                  <- mt-stop-next-absurd Eq Impossible
+                  <- bm-reflect-absurd Impossible S (mt-conf/at bn-one (bn-pair Data (tm-tape/at L tm-symbol/blank R))) (bn-marker-conf bn-one bn-marker-blank (bn-pair Data (tm-tape/at L tm-symbol/blank R))) nat/z Reflection.
+-move-absurd : bm-reflect-stop S Q T D bm-outcome/move Eq R
+                <- mt-stop-next-absurd Eq Impossible
+                <- bm-reflect-absurd Impossible S (mt-conf/at Q T) (bn-marker-conf Q bn-marker-blank T) nat/z R.
+%worlds () (bm-reflect-stop _ _ _ _ _ _ _).
+%total {} (bm-reflect-stop _ _ _ _ _ _ _).
+
+%% An impossible moving step admits both claimed equalities.
+bm-stopped-count-absurd : mt-tick-impossible -> {c : mt-conf K} {h : mt-conf K} {n : nat}
+                         mt-config-eq c h -> nat-eq nat/z n -> type.
+%mode bm-stopped-count-absurd +Impossible +Start +End +Moves -EndEquality -MoveEquality.
+%worlds () (bm-stopped-count-absurd _ _ _ _ _ _).
+%total {} (bm-stopped-count-absurd _ _ _ _ _ _).
+
+%% Any counted run from a configuration with a known stopping tick ends there with zero moves.
+bm-stopped-count : mt-tick U C mt-outcome/stop -> {d : mt-halts U C H} mc-halt-moves d N
+                   -> mt-config-eq C H -> nat-eq nat/z N -> type.
+%mode bm-stopped-count +Stop +Run +Count -EndEquality -MoveEquality.
+-stop : bm-stopped-count _ (mt-halts/stop _) mc-halt-moves/stop mt-config-eq/refl nat-eq/refl.
+-move : bm-stopped-count Stop (mt-halts/next Rest Tick : mt-halts U C H)
+          (mc-halt-moves/next Count : mc-halt-moves (mt-halts/next Rest Tick) (nat/s N)) E Eq
+        <- mt-tick-unique Stop Tick Same
+        <- mt-stop-next-absurd Same Impossible
+        <- bm-stopped-count-absurd Impossible C H (nat/s N) E Eq.
+
+%worlds () (bm-stopped-count _ _ _ _ _).
+%total {} (bm-stopped-count _ _ _ _ _).
+
+%% Equal final configurations and counts can replace the observed indices of a reflection.
+bm-reflected-align : mt-config-eq H H' -> nat-eq N N' -> bm-reflected S C H N
+                      -> bm-reflected S C H' N' -> type.
+%mode bm-reflected-align +EndEquality +MoveEquality +Original -Aligned.
+-refl : bm-reflected-align mt-config-eq/refl nat-eq/refl D D.
+%worlds () (bm-reflected-align _ _ _ _).
+%total {} (bm-reflected-align _ _ _ _).
+
+%% Prefix one native move to the reflected suffix and increment both execution counts.
+bm-reflected-prefix :
+    mt-tick S C (mt-outcome/next V) -> bm-reflected S V H N -> bm-reflected S C H (nat/s N) -> type.
+%mode bm-reflected-prefix +Tick +Suffix -Reflection.
+-next : bm-reflected-prefix Tick (bm-reflected/at D Count Exit)
+          (bm-reflected/at (mt-halts/next D Tick) (mc-halt-moves/next Count) E)
+        <- bm-exit-shift Exit E.
+%worlds () (bm-reflected-prefix _ _ _).
+%total {} (bm-reflected-prefix _ _ _).
+
+%% Every counted halt from a blank marker reflects a counted native halt with exactly
+%% the two ordinary tapes shown in the observed configuration and the classified exit count.
+bn-marker-reflect :
+    {s : mt-table bn-two} {u : mt-table bm-three} bn-observable-native s u
+    -> {q : nat} {t : mt-tapes bn-two} {n : nat}
+       {run : mt-halts u (bn-marker-conf q bn-marker-blank t) H} mc-halt-moves run n
+    -> bm-reflected s (mt-conf/at q t) H n -> type.
+%mode bn-marker-reflect +Source +Marked +Compilation +State +Tapes +Moves +Run +Count -Reflection.
+
+%% Classify an observed move using the lifted native tick. A normal move reflects its
+%% suffix, and an accepting move leaves a one marker and stops immediately.
+bm-reflect-moving :
+    {s : mt-table bn-two} {u : mt-table bm-three} bn-observable-native s u
+    -> {q : nat} {t : mt-tapes bn-two} {h : mt-conf bm-three} {n : nat}
+       {rest : mt-halts u V h} mc-halt-moves rest n
+    -> mt-tick s (mt-conf/at q t) O -> bm-outcome (mt-conf/at q t) O B
+    -> mt-outcome-eq B (mt-outcome/next V)
+    -> bm-reflected s (mt-conf/at q t) h (nat/s n) -> type.
+%mode bm-reflect-moving +Source +Marked +Compilation +State +Tapes +End +SuffixMoves +Suffix +Count +Tick +Outcome +Equality -Reflection.
+
+-stop : bn-marker-reflect S U C Q T nat/z (mt-halts/stop Tick) mc-halt-moves/stop R
+        <- mt-tick-proof S (mt-conf/at Q T) Source
+        <- bn-marker-step C Q T Source B Marked Pair
+        <- mt-tick-unique Tick Marked Eq
+        <- bm-reflect-stop S Q T Source Pair Eq R.
+
+-next : bn-marker-reflect S U C Q T (nat/s N) (mt-halts/next Rest Tick : mt-halts U _ H)
+          (mc-halt-moves/next Count) R
+        <- mt-tick-proof S (mt-conf/at Q T) Source
+        <- bn-marker-step C Q T Source B Marked Pair
+        <- mt-tick-unique Marked Tick Eq
+        <- bm-reflect-moving S U C Q T H N Rest Count Source Pair Eq R.
+
+-normal : bm-reflect-moving S U C Q T H N Rest Count
+             (Source : mt-tick S (mt-conf/at Q T) (mt-outcome/next (mt-conf/at Q' T')))
+             bm-outcome/move mt-outcome-eq/refl R
+          <- bn-marker-reflect S U C Q' T' N Rest Count Sub
+          <- bm-reflected-prefix Source Sub R.
+
+-accept : bm-reflect-moving (bn-native-table Rows) (bn-marker-table Lifted) (bn-observable-native/at (Build : bm-lift-table Rows Lifted)) bn-one (bn-pair Data (tm-tape/at L tm-symbol/blank R)) H N
+             Rest Count Source bm-outcome/accept mt-outcome-eq/refl Reflection
+          <- bn-marker-terminal Lifted (bn-pair Data (tm-tape/at L tm-symbol/blank R)) Stop
+          <- bm-stopped-count Stop Rest Count EndEq CountEq
+          <- nat-eq-succ CountEq CountEq'
+          <- bm-reflected-align EndEq CountEq'
+               (bm-reflected/at (mt-halts/stop Source) mc-halt-moves/stop bm-exit/accept) Reflection.
+
+-zero-absurd : bm-reflect-moving S U C nat/z T H N Rest Count Source bm-outcome/reject-zero Eq R
+          <- mt-stop-next-absurd Eq Impossible
+          <- bm-reflect-absurd Impossible S (mt-conf/at nat/z T) H (nat/s N) R.
+
+-ordinary-absurd : bm-reflect-moving S U C (bn-shift Q) T H N Rest Count Source bm-outcome/reject-ordinary Eq R
+          <- mt-stop-next-absurd Eq Impossible
+          <- bm-reflect-absurd Impossible S (mt-conf/at (bn-shift Q) T) H (nat/s N) R.
+
+%worlds () (bn-marker-reflect _ _ _ _ _ _ _ _ _) (bm-reflect-moving _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total (N M) (bn-marker-reflect _ _ _ _ _ N _ _ _) (bm-reflect-moving _ _ _ _ _ _ M _ _ _ _ _ _).
+
+
+bm-accepted : mt-table bn-two -> mt-conf bn-two -> mt-tapes bn-two -> nat -> type.
+bm-accepted/at :
+    {run : mt-halts S C (mt-conf/at bn-one (bn-pair D (tm-tape/at L tm-symbol/blank R)))}
+    mc-halt-moves run N -> bm-accepted S C (bn-pair D (tm-tape/at L tm-symbol/blank R)) (nat/s N).
+
+%% A reflection ending with an isolated one on the marker tape supplies the original
+%% accepting halt and a witness that its move count is exactly one lower.
+bm-reflected-one :
+    bm-reflected S C (bn-marker-conf Q bn-marker-one T) N -> bm-accepted S C T N -> type.
+%mode bm-reflected-one +Reflection -Accepted.
+
+-accept : bm-reflected-one (bm-reflected/at Run Count bm-exit/accept) (bm-accepted/at Run Count).
+
+%worlds () (bm-reflected-one _ _).
+%total {} (bm-reflected-one _ _).
+
+%% When a counted marked halt from a blank marker ends with isolated one, recover
+%% its original accepting halt with the same ordinary tapes and one fewer move.
+bn-marker-accept-reflect :
+    {s : mt-table bn-two} {u : mt-table bm-three} bn-observable-native s u
+    -> {q : nat} {t : mt-tapes bn-two} {n : nat}
+       {run : mt-halts u (bn-marker-conf q bn-marker-blank t) (bn-marker-conf Q bn-marker-one T)}
+       mc-halt-moves run n
+    -> bm-accepted s (mt-conf/at q t) T n -> type.
+%mode bn-marker-accept-reflect +Source +Marked +Compilation +State +Tapes +Moves +Run +Count -Accepted.
+
+-reflect : bn-marker-accept-reflect S U C Q T N Run Count Accepted
+           <- bn-marker-reflect S U C Q T N Run Count Reflection
+           <- bm-reflected-one Reflection Accepted.
+
+%worlds () (bn-marker-accept-reflect _ _ _ _ _ _ _ _ _).
+%total {} (bn-marker-accept-reflect _ _ _ _ _ _ _ _ _).
