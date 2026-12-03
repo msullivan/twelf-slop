@@ -1,0 +1,297 @@
+%% Constant-length ternary postlude for the observable verifier
+%% Twelf development contributors
+
+bmr-stop-row : tm-table -> tm-table =
+    [rest] tm-table/row tm-action/stop tm-action/stop tm-action/stop rest.
+bmr-scan-row : nat -> tm-table -> tm-table =
+    [next] [rest] tm-table/row
+       (tm-action/move next tm-symbol/blank tm-dir/right)
+       (tm-action/move next tm-symbol/zero tm-dir/right)
+       (tm-action/move next tm-symbol/one tm-dir/right) rest.
+bmr-branch-rows : nat -> tm-table =
+    [q] tm-table/row tm-action/stop
+       (tm-action/move (nat/s q) tm-symbol/zero tm-dir/left)
+       (tm-action/move (nat/s (nat/s q)) tm-symbol/one tm-dir/left)
+       (bmr-stop-row (bmr-stop-row tm-table/nil)).
+
+bmr-rows : nat -> nat -> tm-table -> type.
+bmr-rows/done : bmr-rows nat/z Q (bmr-branch-rows Q).
+bmr-rows/scan : bmr-rows N (nat/s Q) Rest
+               -> bmr-rows (nat/s N) Q (bmr-scan-row (nat/s Q) Rest).
+
+
+%% Build one scan row per movement, followed by the explicitly distinct zero and one branches.
+bmr-build :
+    {n : nat} {q : nat} {table : tm-table} bmr-rows n q table -> type.
+%mode bmr-build +Moves +Entry -Table -Rows.
+
+-done : bmr-build nat/z Q (bmr-branch-rows Q) bmr-rows/done.
+-scan : bmr-build (nat/s N) Q (bmr-scan-row (nat/s Q) Rest) (bmr-rows/scan Rows)
+        <- bmr-build N (nat/s Q) Rest Rows.
+
+%worlds () (bmr-build _ _ _ _).
+%total N (bmr-build N _ _ _).
+
+
+bmr-cursor : tm-table -> nat -> tm-table -> type.
+bmr-cursor/first : bmr-cursor T nat/z T.
+bmr-cursor/later : bmr-cursor T Q S -> bmr-cursor (tm-table/row A B C T) (nat/s Q) S.
+
+
+%% Passing one row advances the address of the remaining suffix in the same table.
+bmr-cursor-step : bmr-cursor T Q (tm-table/row A B C Rest) -> bmr-cursor T (nat/s Q) Rest -> type.
+%mode bmr-cursor-step +Current -Next.
+
+-first : bmr-cursor-step bmr-cursor/first (bmr-cursor/later bmr-cursor/first).
+-later : bmr-cursor-step (bmr-cursor/later Tail) (bmr-cursor/later Next)
+         <- bmr-cursor-step Tail Next.
+
+%worlds () (bmr-cursor-step _ _).
+%total D (bmr-cursor-step D _).
+
+
+%% A first-row selection in a suffix gives the same action at its recorded full-table address.
+bmr-row-lookup : bmr-cursor T Q S -> tm-lookup S nat/z X A -> tm-lookup T Q X A -> type.
+%mode bmr-row-lookup +Cursor +SuffixLookup -FullLookup.
+
+-first : bmr-row-lookup bmr-cursor/first Look Look.
+-later : bmr-row-lookup (bmr-cursor/later Cur) Local (tm-lookup/s Look)
+         <- bmr-row-lookup Cur Local Look.
+
+%worlds () (bmr-row-lookup _ _ _).
+%total D (bmr-row-lookup D _ _).
+
+
+%% On any current symbol the scan row keeps that symbol and moves right.
+bmr-scan-lookup :
+    {next : nat} {rest : tm-table} {x : tm-symbol}
+    tm-lookup (bmr-scan-row next rest) nat/z x (tm-action/move next x tm-dir/right) -> type.
+%mode bmr-scan-lookup +Next +Rest +Read -Lookup.
+-blank : bmr-scan-lookup Q T tm-symbol/blank tm-lookup/blank.
+-zero : bmr-scan-lookup Q T tm-symbol/zero tm-lookup/zero.
+-one : bmr-scan-lookup Q T tm-symbol/one tm-lookup/one.
+%worlds () (bmr-scan-lookup _ _ _ _).
+%total {} (bmr-scan-lookup _ _ _ _).
+
+
+%% A stopping row stops on every current symbol.
+bmr-stop-lookup : {rest : tm-table} {x : tm-symbol} tm-lookup (bmr-stop-row rest) nat/z x tm-action/stop -> type.
+%mode bmr-stop-lookup +Rest +Read -Lookup.
+-blank : bmr-stop-lookup T tm-symbol/blank tm-lookup/blank.
+-zero : bmr-stop-lookup T tm-symbol/zero tm-lookup/zero.
+-one : bmr-stop-lookup T tm-symbol/one tm-lookup/one.
+%worlds () (bmr-stop-lookup _ _ _).
+%total {} (bmr-stop-lookup _ _ _).
+
+
+bmr-answer : tm-symbol -> type.
+bmr-answer/zero : bmr-answer tm-symbol/zero.
+bmr-answer/one : bmr-answer tm-symbol/one.
+
+bmr-window : nat -> tm-tape -> tm-symbol -> type.
+bmr-window/now : bmr-window nat/z (tm-tape/at L X R) X.
+bmr-window/right : bms-stack-read N R X -> bmr-window (nat/s N) (tm-tape/at L Cur R) X.
+
+bmr-exit : nat -> nat -> tm-symbol -> nat -> type.
+bmr-exit/zero : bmr-exit nat/z Q tm-symbol/zero (nat/s Q).
+bmr-exit/one : bmr-exit nat/z Q tm-symbol/one (nat/s (nat/s Q)).
+bmr-exit/scan : bmr-exit N (nat/s Q) X Exit -> bmr-exit (nat/s N) Q X Exit.
+
+bmr-final-bit : tm-tape -> tm-symbol -> type.
+bmr-final-bit/at : bmr-final-bit (tm-tape/at L X (tm-stack/cons B R)) B.
+
+
+%% The correct branch leaves the marker immediately to the right of the final head.
+%% Zero and one take distinct adjacent addresses and cost one move and one stopping tick.
+bmr-branch-run :
+    {table : tm-table} {q : nat} bmr-cursor table q (bmr-branch-rows q)
+ -> {tape : tm-tape} bmr-window nat/z tape B -> bmr-answer B
+ -> {end : nat} {out : tm-tape} bmr-exit nat/z q B end -> bmr-final-bit out B
+ -> {run : tm-halts table (tm-config/at q tape) (tm-config/at end out)}
+    tm-halt-time run bn-two -> type.
+%mode bmr-branch-run +Table +Address +Cursor +Tape +Window +Answer -Exit -Out -Branch -Bit -Run -Time.
+
+-zero : bmr-branch-run Table Q Cursor (tm-tape/at L tm-symbol/zero R) bmr-window/now bmr-answer/zero
+         (nat/s Q) (tm-tape/at L' X (tm-stack/cons tm-symbol/zero R)) bmr-exit/zero bmr-final-bit/at
+         (tm-halts/next (tm-halts/stop (tm-tick/at tm-act/stop Stop)) (tm-tick/at (tm-act/move (tm-shift/left Pop)) Jump))
+         (tm-halt-time/next tm-halt-time/stop)
+        <- mt-pop-proof L (Pop : tm-pop L X L')
+        <- bmr-row-lookup Cursor tm-lookup/zero Jump
+        <- bmr-cursor-step Cursor StopCursor
+        <- bmr-stop-lookup (bmr-stop-row tm-table/nil) X Lookup
+        <- bmr-row-lookup StopCursor Lookup Stop.
+
+-one : bmr-branch-run Table Q Cursor (tm-tape/at L tm-symbol/one R) bmr-window/now bmr-answer/one
+         (nat/s (nat/s Q)) (tm-tape/at L' X (tm-stack/cons tm-symbol/one R)) bmr-exit/one bmr-final-bit/at
+         (tm-halts/next (tm-halts/stop (tm-tick/at tm-act/stop Stop)) (tm-tick/at (tm-act/move (tm-shift/left Pop)) Jump))
+         (tm-halt-time/next tm-halt-time/stop)
+        <- mt-pop-proof L (Pop : tm-pop L X L')
+        <- bmr-row-lookup Cursor tm-lookup/one Jump
+        <- bmr-cursor-step Cursor MiddleCursor
+        <- bmr-cursor-step MiddleCursor StopCursor
+        <- bmr-stop-lookup tm-table/nil X Lookup
+        <- bmr-row-lookup StopCursor Lookup Stop.
+
+%worlds () (bmr-branch-run _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bmr-branch-run _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% One right movement preserves the target bit and decreases its distance by one.
+bmr-window-step :
+    {tape : tm-tape} bmr-window (nat/s N) tape Bit
+ -> {put : tm-symbol} {out : tm-tape} tm-shift tm-dir/right tape put out
+ -> bmr-window N out Bit -> type.
+%mode bmr-window-step +Tape +Window +Write -NextTape -Move -NextWindow.
+
+-now : bmr-window-step (tm-tape/at L X (tm-stack/cons Bit R))
+       (bmr-window/right bms-stack-read/first) Put
+       (tm-tape/at (tm-stack/cons Put L) Bit R) (tm-shift/right tm-pop/cons) bmr-window/now.
+-later : bmr-window-step (tm-tape/at L X (tm-stack/cons Y R))
+         (bmr-window/right (bms-stack-read/next Read)) Put
+         (tm-tape/at (tm-stack/cons Put L) Y R) (tm-shift/right tm-pop/cons) (bmr-window/right Read).
+
+%worlds () (bmr-window-step _ _ _ _ _ _).
+%total {} (bmr-window-step _ _ _ _ _ _).
+
+
+%% A binary bit at distance n determines an actual postlude halt. It takes n+2 ticks
+%% and retains the same bit next to the final head at the corresponding branch address.
+bmr-run :
+    {table : tm-table} {q : nat} {n : nat} bmr-cursor table q S -> bmr-rows n q S
+ -> {tape : tm-tape} bmr-window n tape B -> bmr-answer B
+ -> {end : nat} {out : tm-tape} bmr-exit n q B end -> bmr-final-bit out B
+ -> {run : tm-halts table (tm-config/at q tape) (tm-config/at end out)}
+    tm-halt-time run (nat/s (nat/s n)) -> type.
+%mode bmr-run +Table +Address +Distance +Cursor +Rows +Tape +Window +Answer
+              -Exit -Out -Branch -Bit -Run -Time.
+
+-done : bmr-run T Q nat/z Cursor bmr-rows/done Tape Window Answer End Out Exit Bit Run Time
+        <- bmr-branch-run T Q Cursor Tape Window Answer End Out Exit Bit Run Time.
+
+-scan : bmr-run T Q (nat/s N) Cursor (bmr-rows/scan (Rows : bmr-rows N (nat/s Q) Tail))
+          (tm-tape/at L X R) Window Answer End Out (bmr-exit/scan Exit) Bit
+          (tm-halts/next Run (tm-tick/at (tm-act/move Shift) Lookup)) (tm-halt-time/next Time)
+        <- bmr-scan-lookup (nat/s Q) Tail X Local
+        <- bmr-row-lookup Cursor Local Lookup
+        <- bmr-cursor-step Cursor Next
+        <- bmr-window-step (tm-tape/at L X R) Window X Tape Shift Smaller
+        <- bmr-run T (nat/s Q) N Next Rows Tape Smaller Answer End Out Exit Bit Run Time.
+
+%worlds () (bmr-run _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total N (bmr-run _ _ N _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A fixed table entered at zero uses exactly 24 ticks to stop at its designated
+%% accept or reject address, preserving the physical marker beside its final head.
+bmr-postlude :
+    {table : tm-table} bmr-rows (nat/s bms-physical-index) nat/z table
+ -> {q : nat} {tape : tm-tape} bms-output-bit (tm-config/at q tape) B -> bmr-answer B
+ -> {end : nat} {out : tm-tape} bmr-exit (nat/s bms-physical-index) nat/z B end
+ -> bmr-final-bit out B
+ -> {run : tm-halts table (tm-config/at nat/z tape) (tm-config/at end out)}
+    tm-halt-time run (nat/s (nat/s (nat/s bms-physical-index))) -> type.
+%mode bmr-postlude +Table +Rows +SimulatorExit +EncodedTape +Marker +Answer -Exit -Output -Branch -Bit -Run -Time.
+
+-run : bmr-postlude T Rows Q (tm-tape/at L tm-symbol/zero R)
+          (bms-output-bit/at Read) Answer End Out Exit Bit Run Time
+        <- bmr-run T nat/z (nat/s bms-physical-index) bmr-cursor/first Rows
+              (tm-tape/at L tm-symbol/zero R) (bmr-window/right Read) Answer End Out Exit Bit Run Time.
+
+%worlds () (bmr-postlude _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bmr-postlude _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+bmr-linked : tm-table -> nat -> tm-table -> type.
+bmr-linked/at :
+    bmr-rows (nat/s bms-physical-index) nat/z Reader
+ -> pt-sequence K T Reader Full -> nat-lt Q K
+ -> bmr-linked T Q Full.
+
+
+%% Link the fixed reader after a native phase and retain the original entry state.
+bmr-linked-build : {table : tm-table} {q : nat} {full : tm-table} bmr-linked table q full -> type.
+%mode bmr-linked-build +Table +Entry -LinkedTable -Link.
+
+-build : bmr-linked-build T Q Full (bmr-linked/at Rows Link Entry)
+         <- bmr-build (nat/s bms-physical-index) nat/z Reader Rows
+         <- pt-sequence-build T Reader (nat/s Q) K Full Min Link
+         <- mc-le-refl Q Refl
+         <- graph-le-lt Refl Next
+         <- pt-lt-widen Next Min Entry.
+
+%worlds () (bmr-linked-build _ _ _ _).
+%total {} (bmr-linked-build _ _ _ _).
+
+
+%% The physical output bit certifies that the simulator halt has an explicit right neighbor.
+bmr-marker-right : bms-output-bit (tm-config/at Q Tape) B -> pt-right-cell Tape -> type.
+%mode bmr-marker-right +Marker -Neighbor.
+-right : bmr-marker-right (bms-output-bit/at (bms-stack-read/next _)) pt-right-cell/at.
+%worlds () (bmr-marker-right _ _).
+%total {} (bmr-marker-right _ _).
+
+
+%% A linked reader extends a counted native halt by exactly 25 ticks, including
+%% the handoff. The final tape retains the same marker next to its head.
+bmr-linked-run :
+    bmr-linked T Q Full
+ -> {source : tm-halts T (tm-config/at Q Input) (tm-config/at Exit Middle)} tm-halt-time source N
+ -> bms-output-bit (tm-config/at Exit Middle) B -> bmr-answer B
+ -> {final : nat} {out : tm-tape} bmr-final-bit out B
+ -> {run : tm-halts Full (tm-config/at Q Input) (tm-config/at final out)}
+    {ticks : nat} tm-halt-time run ticks
+ -> nat-add N (nat/s (nat/s (nat/s (nat/s bms-physical-index)))) ticks -> type.
+%mode bmr-linked-run +Link +NativeHalt +NativeTime +Marker +Answer
+                     -Exit -Output -Bit -Run -Ticks -Time -Total.
+
+-run : bmr-linked-run (bmr-linked/at (Rows : bmr-rows (nat/s bms-physical-index) nat/z Reader) Link Start)
+        (Native : tm-halts T (tm-config/at Q Input) (tm-config/at Exit Middle)) Time Marker Answer
+        End Output Bit Run Ticks Count Total
+       <- bmr-postlude Reader Rows Exit Middle Marker Answer _ Output _ Bit Decode DecodeTime
+       <- bmr-marker-right Marker Neighbor
+       <- pt-sequence-run Link Start Time Neighbor DecodeTime End Run Count Total.
+
+%worlds () (bmr-linked-run _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bmr-linked-run _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+bmr-target : nat -> tm-symbol -> nat -> type.
+bmr-target/zero : bmr-target Q tm-symbol/zero (nat/s Q).
+bmr-target/one : bmr-target Q tm-symbol/one (nat/s (nat/s Q)).
+
+%% After n right moves from q, the reader branches to q+n+1 on zero
+%% and q+n+2 on one. The fixed reader's two local exit states are 23 and 24.
+bmr-exit-address :
+    nat-add N Q Last -> bmr-exit N Q B End -> bmr-target Last B End -> type.
+%mode bmr-exit-address +AddressAtRead +Branch -FinalAddress.
+
+-zero : bmr-exit-address nat-add/z bmr-exit/zero bmr-target/zero.
+-one : bmr-exit-address nat-add/z bmr-exit/one bmr-target/one.
+-scan : bmr-exit-address (nat-add/s Sum) (bmr-exit/scan Exit) Address
+        <- nat-add-right-succ Sum Shifted
+        <- bmr-exit-address Shifted Exit Address.
+
+%worlds () (bmr-exit-address _ _ _).
+%total D (bmr-exit-address _ D _).
+
+
+%abbrev bmr-link-overhead = nat/s (nat/s (nat/s (nat/s bms-physical-index))).
+
+bmr-clock : red-poly -> red-poly =
+    [clock] red-poly/add clock (pt-const bmr-link-overhead).
+
+
+%% A clock bounding the original simulator extends to the linked simulator by adding 25.
+bmr-clock-bound :
+    nat-add T bmr-link-overhead Linked -> red-poly-eval P N Cap -> nat-le T Cap
+ -> {bound : nat} red-poly-eval (bmr-clock P) N bound -> nat-le Linked bound -> type.
+%mode bmr-clock-bound +LinkedCount +SourceClock +SourceFits -Bound -Clock -Fits.
+
+-bound : bmr-clock-bound Count Eval (Fits : nat-le T Cap) Bound
+          (red-poly-eval/add Sum red-poly-eval/const Eval) Within
+         <- nat-add-witness Cap bmr-link-overhead Bound Sum
+         <- mc-le-refl bmr-link-overhead Refl
+         <- graph-add-monotone Fits Refl Count Sum Within.
+
+%worlds () (bmr-clock-bound _ _ _ _ _ _).
+%total {} (bmr-clock-bound _ _ _ _ _ _).

@@ -37,3 +37,20 @@ Load these files after `binary-nondeterministic-single-split.elf` and
 1. `computability/binary-nondeterministic-marker-single.elf`
 2. `computability/binary-nondeterministic-marker-readout.elf`
 3. `computability/binary-nondeterministic-marker-single-runs.elf`
+
+## Native readout postlude
+
+Load `computability/binary-nondeterministic-marker-postlude.elf` after
+these three files and the counted sequencing library. `bmr-build` fixes
+the reader table. `bmr-postlude` starts it at state zero on the actual
+simulator halt tape. It walks right 22 cells, takes one left step to its
+branch-specific stop state, then stops. The observed bit remains
+immediately right of the final head. The standalone halt takes 24 ticks
+and exits at state 23 for zero or state 24 for one.
+
+`bmr-linked-build` and `bmr-linked-run` append the reader to a supplied
+native phase, retaining its start address and adding 25 ticks in total.
+`bmr-clock-bound` extends any bound for that phase by the same constant.
+The linked lemma takes the simulator's actual halt and its observed
+physical bit, so it can be used with a front end that prepares the exact
+split launch.
