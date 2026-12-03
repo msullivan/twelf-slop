@@ -149,6 +149,7 @@ with additional internal type checks enabled.
 - [DFA emptiness and right quotients by regular languages](docs/automata-regular-quotient.md)
 - [Left and two-sided quotients by regular languages](docs/automata-regular-left-quotient.md)
 - [Reversal of binary words, regular expressions, and DFAs](docs/automata-reverse.md)
+- [DFA language finiteness and finite tries](docs/automata-finite-language.md)
 - [Certified context-free parsing](docs/cfg.md)
 - [Certified bottom-up CYK charts](docs/cfg-chart.md)
 - [Eliminating unit productions before CYK](docs/cfg-unit-normal.md)
