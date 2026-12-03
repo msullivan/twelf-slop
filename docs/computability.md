@@ -54,13 +54,28 @@ has a positive result before it can accept a candidate with result zero.
 
 ## Partial recursive functions compiled to lambda calculus
 
-[pr-to-lambda.elf](../computability/pr-to-lambda.elf) compiles zero,
-successor, projections and composition into pure untyped lambda terms.
-A compiled term takes a tuple encoded with Church pairs, and numbers
-are represented by Scott numerals. No target reduction rules are added.
+[pr-to-lambda.elf](../computability/pr-to-lambda.elf) compiles every
+partial recursive function code into a pure untyped lambda term. A
+compiled function takes a tuple encoded with Church pairs, and
+numbers are represented by Scott numerals. A call-by-value fixed-point
+combinator implements primitive recursion and unbounded minimization.
+The two branches of each numeral test are delayed under lambdas, so the
+unselected branch does not run.
 
-`pr-compile-sound` and `pr-compile-fns-sound` show that when a source
-function or tuple of functions has a terminating derivation, running
-its compiled counterpart on the encoded input returns the encoded
-source result. `pr-compile-index-sound` handles the pair traversals
-used by projections.
+- `pr-compile` and `pr-compile-fns` are total on function codes and
+  tuples of function codes. `pr-encode-nat` and `pr-encode-args` are
+  total on source numbers and input tuples.
+- `pr-compile-sound` and `pr-compile-fns-sound` turn a terminating
+  source derivation into a target evaluation with the encoded source
+  result. `pr-compile-search-sound` covers each candidate of a
+  minimization derivation.
+- `pr-compile-index-sound` verifies the pair traversals used by
+  projections.
+
+This establishes termination and result preservation from partial
+recursive functions to lambda calculus. A proof that termination of the
+compiled lambda program implies termination of the source remains open.
+The Turing machine development currently treats its table and tape
+directly. A full three-way equivalence also needs effective simulations
+between the machine model and the other models, with explicit agreement
+on numeric input and output.
