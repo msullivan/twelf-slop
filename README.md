@@ -63,6 +63,7 @@ with additional internal type checks enabled.
 ### Programming languages
 
 - [STLC and System F safety](docs/languages.md)
+- [STLC with mutable references](docs/stlc-ref.md)
 - [System F type synthesis and operational erasure](docs/typecheck.md)
 - [System Fω kinding, conversion, and term safety](docs/fomega.md)
 
