@@ -152,3 +152,19 @@ binomial equation in the quadratic ring, uses prime divisibility
 to remove the interior coefficients, and evaluates the two unit
 endpoint coefficients as the pure powers.
 [Additivity of the prime power](../math/quadratic-field-frobenius-add.elf)
+
+`fp2-frobenius` takes a canonical pair and a certified nonsquare
+parameter at an odd prime `P`. It returns a single pair representing
+both the power `X^P` and the conjugate. Fermat's theorem fixes the
+embedded base residues. Euler's nonsquare certificate and `T²=D`
+give `T^P=-T`. Additivity and the power rule for products then assemble
+the two coordinates.
+
+`fp2-trace-frobenius` verifies `X+X^P` is the embedded trace, and
+`fp2-norm-frobenius` verifies `X^(P+1)` is the embedded norm. A query
+checks `(1+T)^3=1+2T` and `(1+T)^4=2` at modulus three and radicand two.
+Load the power, binomial evaluation, binomial soundness, Frobenius
+additivity, Frobenius power, and Frobenius signatures in the order given
+in `sources.cfg`.
+[Constants and generator powers](../math/quadratic-field-frobenius-powers.elf) ·
+[Frobenius, trace, and norm](../math/quadratic-field-frobenius.elf)
