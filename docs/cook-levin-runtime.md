@@ -168,3 +168,12 @@ of the supplied phase polynomials, including the handoffs, and
 bounds that combined moving count. Load
 [the phase-chain proof](../computability/multitape-phase-chain.elf)
 after the native linker and `poly-reduction-polynomials.elf`.
+
+`cl-ro-after-emitter` removes the need for a separate physical
+readout invariant when the emitter is a compiled stack program.
+From its final store encoding and an ordered selection of seven
+logical banks, it constructs the exact native readout execution.
+The selected store needs a packed word first and an empty last
+bank. The other banks may contain any stacks. Load
+[the store projection](../computability/cook-levin-readout-projection.elf)
+after the runtime lift and native SAT word signature.
