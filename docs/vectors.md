@@ -298,3 +298,16 @@ Together with transport, `ct-conjugacy-cycle-type` computes a multiset
 matching from a certified conjugator and arbitrary supplied canonical
 decompositions. The mixed-cycle example checks both directions for
 decompositions with different length orders.
+
+## Centralizer action on cycles
+
+[A commuting relabeling](../math/vector-permutation-centralizer-action.elf)
+sends each cycle onto a specific same-length cycle. Its action within
+that cycle is determined by the image of the first label. If that image
+has coordinate `r`, the image of coordinate `i` has coordinate
+`(r + i) mod m` for cycle length `m`.
+
+[Rotating a cycle to a chosen coordinate](../math/vector-permutation-centralizer-rotations.elf)
+builds a cycle starting at that label. It preserves duplicate-freeness,
+the source domain of the cut, and its exact remainder. The example
+checks the rotation by one of a three-cycle.
