@@ -177,3 +177,9 @@ injectivity lets the walk remove a target once its predecessor has
 been recorded. When the walk returns to the start, the remaining
 points form a closed domain for the next cycle. Examples check a
 three-cycle and the empty permutation.
+
+[Cycle length tallying](../math/vector-permutation-cycle-lengths.elf)
+computes the list of positive cycle lengths, the cycle count `c`, and
+the sum `e` of the lengths minus one per cycle. It certifies the exact
+equation `n = c + e`. The tally queries cover one three-cycle and the
+three singleton cycles of the identity.
