@@ -4,6 +4,7 @@ TWELF_SERVER ?= $(shell command -v twelf-server 2>/dev/null || printf "%s/.local
 GELF_SIGNATURES := build/lists.elf build/list-structural.elf build/collections.elf build/algebra.elf \
     build/rational-field.elf build/polynomials.elf build/polynomials-rational.elf build/sorting.elf build/merge-sort.elf \
     build/finite-lagrange.elf build/necklace-polya.elf
+GELF_SIGNATURES += build/list-laws.elf
 
 .PHONY: all check test-gelf smlnj
 all: build/gelf
@@ -24,6 +25,7 @@ $(GELF_SIGNATURES): build/%.elf: instances/%.elf.in build/gelf
 	build/gelf "$<" > "$$temporary" && mv "$$temporary" "$@"
 
 build/lists.elf: templates/list.gelf templates/list-map.gelf
+build/list-laws.elf: templates/list-membership.gelf templates/list-membership-decision.gelf templates/list-permutation.gelf
 
 build/list-structural.elf: templates/list-structural.gelf templates/list-append-laws.gelf templates/list-reverse-laws.gelf templates/list-split-laws.gelf templates/list-lookup-laws.gelf
 
