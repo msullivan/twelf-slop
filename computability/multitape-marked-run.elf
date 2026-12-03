@@ -1,0 +1,326 @@
+%% Halting correspondence for the marked-word simulator
+%% Authors: Twelf development contributors
+
+%{ A macro step scans the single marked word, selects a row of the
+   finite source table, and edits the word. The phases operate on
+   cells and separators. They do not manipulate tape vectors. }%
+
+
+mw-conf : type.
+
+mw-conf/at : nat -> mw-word -> mw-conf.
+
+
+mw-outcome : type.
+
+mw-outcome/stop : mw-outcome.
+mw-outcome/next : mw-conf -> mw-outcome.
+
+
+mw-act : mt-action N -> mw-word -> mw-outcome -> type.
+
+mw-act/stop : mw-act mt-action/stop Word mw-outcome/stop.
+
+mw-act/go : mw-act (mt-action/go Q Edits) Word (mw-outcome/next (mw-conf/at Q Word'))
+              <- mw-write Edits Word Word'.
+
+
+mw-tick : mt-table N -> mw-conf -> mw-outcome -> type.
+
+mw-tick/at : mw-tick Table (mw-conf/at Q Word) Out
+               <- mw-scan Word Symbols
+               <- mt-lookup Table Q Symbols Action
+               <- mw-act Action Word Out.
+
+
+mw-halts : mt-table N -> mw-conf -> mw-conf -> type.
+
+mw-halts/stop : mw-halts Table C C
+                 <- mw-tick Table C mw-outcome/stop.
+
+mw-halts/next : mw-halts Table C End
+                 <- mw-tick Table C (mw-outcome/next D)
+                 <- mw-halts Table D End.
+
+
+mt-scan-proof : {T : mt-tapes N} mt-scan T Symbols -> type.
+%mode mt-scan-proof +Tapes -Scan.
+
+-nil : mt-scan-proof mt-tapes/nil mt-scan/nil.
+
+-cons : mt-scan-proof (mt-tapes/cons (tm-tape/at _ _ _) T) (mt-scan/cons D)
+         <- mt-scan-proof T D.
+
+%worlds () (mt-scan-proof _ _).
+%total T (mt-scan-proof T _).
+
+
+mt-pop-proof : {S : tm-stack} tm-pop S X T -> type.
+%mode mt-pop-proof +Stack -Pop.
+
+-nil : mt-pop-proof tm-stack/nil tm-pop/nil.
+
+-cons : mt-pop-proof (tm-stack/cons _ _) tm-pop/cons.
+
+%worlds () (mt-pop-proof _ _).
+%total {} (mt-pop-proof _ _).
+
+
+mt-move-proof : {D : mt-motion} {W : tm-symbol} {T : tm-tape} mt-move D W T T' -> type.
+%mode mt-move-proof +Motion +Write +Tape -Move.
+
+-stay : mt-move-proof mt-motion/stay _ (tm-tape/at _ _ _) mt-move/stay.
+
+-left : mt-move-proof (mt-motion/shift tm-dir/left) _ (tm-tape/at L _ _)
+         (mt-move/shift (tm-shift/left Pop))
+         <- mt-pop-proof L Pop.
+
+-right : mt-move-proof (mt-motion/shift tm-dir/right) _ (tm-tape/at _ _ R)
+          (mt-move/shift (tm-shift/right Pop))
+          <- mt-pop-proof R Pop.
+
+%worlds () (mt-move-proof _ _ _ _).
+%total {} (mt-move-proof _ _ _ _).
+
+
+mt-edit-proof : {E : mt-edits N} {T : mt-tapes N} mt-edit E T U -> type.
+%mode mt-edit-proof +Edits +Tapes -Edit.
+
+-nil : mt-edit-proof mt-edits/nil mt-tapes/nil mt-edit/nil.
+
+-cons : mt-edit-proof (mt-edits/cons W D E) (mt-tapes/cons T Rest)
+         (mt-edit/cons Run Head)
+         <- mt-move-proof D W T Head
+         <- mt-edit-proof E Rest Run.
+
+%worlds () (mt-edit-proof _ _ _).
+%total E (mt-edit-proof E _ _).
+
+
+mw-source-scan-cast : mw-symbols-eq A B -> mt-scan T B -> mt-scan T A -> type.
+%mode mw-source-scan-cast +Equality +Scan -Aligned.
+
+-refl : mw-source-scan-cast mw-symbols-eq/refl D D.
+
+%worlds () (mw-source-scan-cast _ _ _).
+%total {} (mw-source-scan-cast _ _ _).
+
+
+mw-scan-reflect : mw-encode T Word -> mw-scan Word Symbols -> mt-scan T Symbols -> type.
+%mode mw-scan-reflect +Encoding +Scan -Source.
+
+-scan : mw-scan-reflect (Input : mw-encode T _) Actual Source
+         <- mt-scan-proof T Natural
+         <- mw-scan-forward Input Natural Expected
+         <- mw-scan-unique mw-word-eq/refl Actual Expected Eq
+         <- mw-source-scan-cast Eq Natural Source.
+
+%worlds () (mw-scan-reflect _ _ _).
+%total {} (mw-scan-reflect _ _ _).
+
+
+mw-encode-cast : mw-word-eq U V -> mw-encode T V -> mw-encode T U -> type.
+%mode mw-encode-cast +Equality +Encoding -Aligned.
+
+-refl : mw-encode-cast mw-word-eq/refl D D.
+
+%worlds () (mw-encode-cast _ _ _).
+%total {} (mw-encode-cast _ _ _).
+
+
+mw-write-reflect : mw-encode T Input -> mw-write E Input Output -> mt-edit E T U
+                     -> mw-encode U Output -> type.
+%mode mw-write-reflect +Encoding +Write -Source -Output.
+
+-write : mw-write-reflect (Input : mw-encode T _) (Actual : mw-write E _ _) Move Output
+          <- mt-edit-proof E T Move
+          <- mw-write-forward Input Move ExpectedWord ExpectedWrite
+          <- mw-write-unique mw-word-eq/refl Actual ExpectedWrite Eq
+          <- mw-encode-cast Eq ExpectedWord Output.
+
+%worlds () (mw-write-reflect _ _ _ _).
+%total {} (mw-write-reflect _ _ _ _).
+
+
+mw-outlike : mt-outcome N -> mw-outcome -> type.
+
+mw-outlike/stop : mw-outlike mt-outcome/stop mw-outcome/stop.
+
+mw-outlike/next : mw-outlike (mt-outcome/next (mt-conf/at Q T)) (mw-outcome/next (mw-conf/at Q W))
+                   <- mw-encode T W.
+
+
+mw-act-forward : mw-encode T Word -> mt-act A T Result
+                   -> mw-act A Word Out -> mw-outlike Result Out -> type.
+%mode mw-act-forward +Encoding +Act -WordAct -Outcome.
+
+-stop : mw-act-forward _ mt-act/stop mw-act/stop mw-outlike/stop.
+
+-go : mw-act-forward Input (mt-act/go Edit) (mw-act/go Run) (mw-outlike/next Out)
+       <- mw-write-forward Input Edit Out Run.
+
+%worlds () (mw-act-forward _ _ _ _).
+%total {} (mw-act-forward _ _ _ _).
+
+
+mw-act-reflect : mw-encode T Word -> mw-act A Word Out
+                   -> mt-act A T Result -> mw-outlike Result Out -> type.
+%mode mw-act-reflect +Encoding +WordAct -Act -Outcome.
+
+-stop : mw-act-reflect _ mw-act/stop mt-act/stop mw-outlike/stop.
+
+-go : mw-act-reflect Input (mw-act/go Run) (mt-act/go Edit) (mw-outlike/next Out)
+       <- mw-write-reflect Input Run Edit Out.
+
+%worlds () (mw-act-reflect _ _ _ _).
+%total {} (mw-act-reflect _ _ _ _).
+
+
+mw-tick-forward : mw-encode T W -> mt-tick Table (mt-conf/at Q T) Result
+                   -> mw-tick Table (mw-conf/at Q W) Out -> mw-outlike Result Out -> type.
+%mode mw-tick-forward +Encode +Tick -WordTick -Outcome.
+
+-tick : mw-tick-forward E (mt-tick/at Act Look Scan) (mw-tick/at Edit Look Read) Result
+         <- mw-scan-forward E Scan Read
+         <- mw-act-forward E Act Edit Result.
+
+%worlds () (mw-tick-forward _ _ _ _).
+%total {} (mw-tick-forward _ _ _ _).
+
+
+mw-tick-reflect : mw-encode T W -> mw-tick Table (mw-conf/at Q W) Out
+                   -> mt-tick Table (mt-conf/at Q T) Result -> mw-outlike Result Out -> type.
+%mode mw-tick-reflect +Encode +WordTick -Tick -Outcome.
+
+-tick : mw-tick-reflect E (mw-tick/at Edit Look Read) (mt-tick/at Act Look Scan) Result
+         <- mw-scan-reflect E Read Scan
+         <- mw-act-reflect E Edit Act Result.
+
+%worlds () (mw-tick-reflect _ _ _ _).
+%total {} (mw-tick-reflect _ _ _ _).
+
+
+mw-forward-stop : mw-outlike mt-outcome/stop O -> mw-tick T C O -> mw-halts T C C -> type.
+%mode mw-forward-stop +Outcome +Tick -Halt.
+
+-stop : mw-forward-stop mw-outlike/stop D (mw-halts/stop D).
+
+%worlds () (mw-forward-stop _ _ _).
+%total {} (mw-forward-stop _ _ _).
+
+
+mw-forward-next : mw-outlike (mt-outcome/next (mt-conf/at Q T)) O -> mw-tick Table C O
+                   -> mw-encode T W -> mw-tick Table C (mw-outcome/next (mw-conf/at Q W))
+                   -> type.
+%mode mw-forward-next +Outcome +Tick -Encoding -Aligned.
+
+-next : mw-forward-next (mw-outlike/next E) D E D.
+
+%worlds () (mw-forward-next _ _ _ _).
+%total {} (mw-forward-next _ _ _ _).
+
+
+mw-halts-forward : mw-encode Input Word
+                     -> mt-halts Table (mt-conf/at Start Input) (mt-conf/at Exit Output)
+                     -> mw-encode Output Result
+                     -> mw-halts Table (mw-conf/at Start Word) (mw-conf/at Exit Result)
+                     -> type.
+%mode mw-halts-forward +Encoding +Run -Output -WordRun.
+
+-stop : mw-halts-forward E (mt-halts/stop D) E Run
+         <- mw-tick-forward E D Tick Case
+         <- mw-forward-stop Case Tick Run.
+
+-next : mw-halts-forward E (mt-halts/next Rest Tick) Out (mw-halts/next Tail Move)
+         <- mw-tick-forward E Tick D Case
+         <- mw-forward-next Case D Next Move
+         <- mw-halts-forward Next Rest Out Tail.
+
+%worlds () (mw-halts-forward _ _ _ _).
+%total D (mw-halts-forward _ D _ _).
+
+
+mw-reflect-stop : mw-outlike O mw-outcome/stop -> mt-tick T C O -> mt-halts T C C -> type.
+%mode mw-reflect-stop +Outcome +Tick -Halt.
+
+-stop : mw-reflect-stop mw-outlike/stop D (mt-halts/stop D).
+
+%worlds () (mw-reflect-stop _ _ _).
+%total {} (mw-reflect-stop _ _ _).
+
+
+mw-reflect-next : mw-outlike O (mw-outcome/next Next) -> mt-tick Table C O
+                   -> mw-halts Table Next (mw-conf/at Exit Result)
+                   -> mw-encode T W -> mt-tick Table C (mt-outcome/next (mt-conf/at Q T))
+                   -> mw-halts Table (mw-conf/at Q W) (mw-conf/at Exit Result) -> type.
+%mode mw-reflect-next +Outcome +Tick +Suffix -Encoding -Aligned -AlignedSuffix.
+
+-next : mw-reflect-next (mw-outlike/next E) D Tail E D Tail.
+
+%worlds () (mw-reflect-next _ _ _ _ _ _).
+%total {} (mw-reflect-next _ _ _ _ _ _).
+%reduces Tail = D (mw-reflect-next _ _ D _ _ Tail).
+
+
+mw-halts-reflect : mw-encode Input Word
+                     -> mw-halts Table (mw-conf/at Start Word) (mw-conf/at Exit Result)
+                     -> mt-halts Table (mt-conf/at Start Input) (mt-conf/at Exit Output)
+                     -> mw-encode Output Result -> type.
+%mode mw-halts-reflect +Encoding +WordRun -Run -Output.
+
+-stop : mw-halts-reflect E (mw-halts/stop D) Run E
+         <- mw-tick-reflect E D Tick Case
+         <- mw-reflect-stop Case Tick Run.
+
+-next : mw-halts-reflect E (mw-halts/next Rest Tick) (mt-halts/next Tail Move) Out
+         <- mw-tick-reflect E Tick D Case
+         <- mw-reflect-next Case D Rest Next Move Aligned
+         <- mw-halts-reflect Next Aligned Tail Out.
+
+%worlds () (mw-halts-reflect _ _ _ _).
+%total D (mw-halts-reflect _ D _ _).
+
+
+mw-example-input =
+  mt-tapes/cons (tm-tape/at tm-stack/nil tm-symbol/one tm-stack/nil)
+    (mt-tapes/cons (tm-tape/at (tm-stack/cons tm-symbol/zero tm-stack/nil)
+       tm-symbol/blank tm-stack/nil) mt-tapes/nil).
+
+mw-example-output =
+  mt-tapes/cons (tm-tape/at (tm-stack/cons tm-symbol/zero tm-stack/nil)
+    tm-symbol/blank tm-stack/nil)
+    (mt-tapes/cons (tm-tape/at tm-stack/nil tm-symbol/zero
+      (tm-stack/cons tm-symbol/one tm-stack/nil)) mt-tapes/nil).
+
+mw-example-moves =
+  mt-edits/cons tm-symbol/zero (mt-motion/shift tm-dir/right)
+    (mt-edits/cons tm-symbol/one (mt-motion/shift tm-dir/left) mt-edits/nil).
+
+mw-example-leaf = mt-row/leaf (mt-action/go (nat/s nat/z) mw-example-moves).
+
+mw-example-branch = mt-row/branch mw-example-leaf mw-example-leaf mw-example-leaf.
+
+mw-example-table = mt-table/row
+  (mt-row/branch mw-example-branch mw-example-branch mw-example-branch) mt-table/nil.
+
+mw-example-source : mt-halts mw-example-table (mt-conf/at nat/z mw-example-input)
+                      (mt-conf/at (nat/s nat/z) mw-example-output) =
+  mt-halts/next
+    (mt-halts/stop
+      (mt-tick/at mt-act/stop (mt-lookup/s mt-lookup/nil) (mt-scan/cons (mt-scan/cons mt-scan/nil))))
+    (mt-tick/at (mt-act/go (mt-edit/cons
+        (mt-edit/cons mt-edit/nil (mt-move/shift (tm-shift/left tm-pop/cons)))
+        (mt-move/shift (tm-shift/right tm-pop/nil))))
+      (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf)))
+      (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+mw-example : mw-halts mw-example-table (mw-conf/at nat/z Input)
+                (mw-conf/at (nat/s nat/z) Output)
+                -> mw-encode mw-example-output Output -> type.
+
+mw-example/run : mw-example WordRun Encoded
+                  <- mw-encode-build mw-example-input Input
+                  <- mw-halts-forward Input mw-example-source Encoded WordRun
+                  <- mw-halts-reflect Input WordRun _ Encoded.
+
+%query 1 1 mw-example WordRun Encoded.

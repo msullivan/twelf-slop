@@ -1,0 +1,163 @@
+%% Deterministic finite-arity Turing machines
+%% Authors: Twelf development contributors
+
+%{ A row is a complete ternary decision tree with one level per tape.
+   Each leaf stops or supplies all head writes and moves. A missing
+   row stops. Tape vectors and actions have the machine's arity. }%
+
+
+mt-tapes : nat -> type.
+
+mt-tapes/nil  : mt-tapes nat/z.
+mt-tapes/cons : tm-tape -> mt-tapes N -> mt-tapes (nat/s N).
+
+
+mt-symbols : nat -> type.
+
+mt-symbols/nil  : mt-symbols nat/z.
+mt-symbols/cons : tm-symbol -> mt-symbols N -> mt-symbols (nat/s N).
+
+
+mt-motion : type.
+
+mt-motion/stay : mt-motion.
+mt-motion/shift : tm-dir -> mt-motion.
+
+
+mt-edits : nat -> type.
+
+mt-edits/nil  : mt-edits nat/z.
+mt-edits/cons : tm-symbol -> mt-motion -> mt-edits N -> mt-edits (nat/s N).
+
+
+mt-action : nat -> type.
+
+mt-action/stop : mt-action N.
+mt-action/go   : nat -> mt-edits N -> mt-action N.
+
+
+mt-row : nat -> nat -> type.
+
+mt-row/leaf   : mt-action N -> mt-row N nat/z.
+mt-row/branch : mt-row N K -> mt-row N K -> mt-row N K -> mt-row N (nat/s K).
+
+
+mt-table : nat -> type.
+
+mt-table/nil : mt-table N.
+mt-table/row : mt-row N N -> mt-table N -> mt-table N.
+
+
+mt-conf : nat -> type.
+
+mt-conf/at : nat -> mt-tapes N -> mt-conf N.
+
+
+mt-outcome : nat -> type.
+
+mt-outcome/stop : mt-outcome N.
+mt-outcome/next : mt-conf N -> mt-outcome N.
+
+
+mt-select : mt-row N K -> mt-symbols K -> mt-action N -> type.
+%mode mt-select +Row +Symbols -Action.
+
+mt-select/leaf : mt-select (mt-row/leaf A) mt-symbols/nil A.
+
+mt-select/blank : mt-select (mt-row/branch B Z O) (mt-symbols/cons tm-symbol/blank S) A
+                   <- mt-select B S A.
+
+mt-select/zero : mt-select (mt-row/branch B Z O) (mt-symbols/cons tm-symbol/zero S) A
+                  <- mt-select Z S A.
+
+mt-select/one : mt-select (mt-row/branch B Z O) (mt-symbols/cons tm-symbol/one S) A
+                 <- mt-select O S A.
+
+%worlds () (mt-select _ _ _).
+%total S (mt-select _ S _).
+
+
+mt-lookup : mt-table N -> nat -> mt-symbols N -> mt-action N -> type.
+%mode mt-lookup +Table +State +Symbols -Action.
+
+mt-lookup/nil : mt-lookup mt-table/nil _ _ mt-action/stop.
+
+mt-lookup/z : mt-lookup (mt-table/row R T) nat/z S A
+               <- mt-select R S A.
+
+mt-lookup/s : mt-lookup (mt-table/row R T) (nat/s Q) S A
+               <- mt-lookup T Q S A.
+
+%worlds () (mt-lookup _ _ _ _).
+%total T (mt-lookup T _ _ _).
+
+
+mt-scan : mt-tapes N -> mt-symbols N -> type.
+%mode mt-scan +Tapes -Symbols.
+
+mt-scan/nil : mt-scan mt-tapes/nil mt-symbols/nil.
+
+mt-scan/cons : mt-scan (mt-tapes/cons (tm-tape/at L X R) T) (mt-symbols/cons X S)
+                <- mt-scan T S.
+
+%worlds () (mt-scan _ _).
+%total T (mt-scan T _).
+
+
+mt-move : mt-motion -> tm-symbol -> tm-tape -> tm-tape -> type.
+%mode mt-move +Motion +Write +Tape -NewTape.
+
+mt-move/stay : mt-move mt-motion/stay W (tm-tape/at L X R) (tm-tape/at L W R).
+
+mt-move/shift : mt-move (mt-motion/shift D) W T U
+                 <- tm-shift D T W U.
+
+%worlds () (mt-move _ _ _ _).
+%total {} (mt-move _ _ _ _).
+
+
+mt-edit : mt-edits N -> mt-tapes N -> mt-tapes N -> type.
+%mode mt-edit +Edits +Tapes -NewTapes.
+
+mt-edit/nil : mt-edit mt-edits/nil mt-tapes/nil mt-tapes/nil.
+
+mt-edit/cons : mt-edit (mt-edits/cons W D Edits) (mt-tapes/cons T Tapes) (mt-tapes/cons U Result)
+                <- mt-move D W T U
+                <- mt-edit Edits Tapes Result.
+
+%worlds () (mt-edit _ _ _).
+%total E (mt-edit E _ _).
+
+
+mt-act : mt-action N -> mt-tapes N -> mt-outcome N -> type.
+%mode mt-act +Action +Tapes -Outcome.
+
+mt-act/stop : mt-act mt-action/stop T mt-outcome/stop.
+
+mt-act/go : mt-act (mt-action/go Q Edits) T (mt-outcome/next (mt-conf/at Q U))
+             <- mt-edit Edits T U.
+
+%worlds () (mt-act _ _ _).
+%total {} (mt-act _ _ _).
+
+
+mt-tick : mt-table N -> mt-conf N -> mt-outcome N -> type.
+%mode mt-tick +Table +Config -Outcome.
+
+mt-tick/at : mt-tick Table (mt-conf/at Q T) Out
+               <- mt-scan T Symbols
+               <- mt-lookup Table Q Symbols Action
+               <- mt-act Action T Out.
+
+%worlds () (mt-tick _ _ _).
+%total {} (mt-tick _ _ _).
+
+
+mt-halts : mt-table N -> mt-conf N -> mt-conf N -> type.
+
+mt-halts/stop : mt-halts Table C C
+                 <- mt-tick Table C mt-outcome/stop.
+
+mt-halts/next : mt-halts Table C End
+                 <- mt-tick Table C (mt-outcome/next D)
+                 <- mt-halts Table D End.
