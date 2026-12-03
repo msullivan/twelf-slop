@@ -20,3 +20,12 @@ Two ranks for the same path agree. Two paths at the same rank agree
 as proof objects, including their terminal tapes and moving counts.
 [Ranks](../computability/finite-branch-tm-accept-rank.elf) ·
 [Uniqueness](../computability/finite-branch-tm-accept-rank-unique.elf)
+
+Original finite-menu halts and ranked occurrence paths have checked
+conversions in both directions. Each preserves the final tape, exact
+moving count, and menu choices. Positive counts construct a real
+accepting halt. A zero count refutes any supplied accepting halt at
+that budget by ruling out its rank. Three closed queries exercise two
+identical stop actions at separate menu positions and recover each
+different original choice from its rank.
+[Original halts and bounded decision](../computability/finite-branch-tm-accept-enumeration.elf)
