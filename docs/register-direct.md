@@ -63,3 +63,16 @@ tail certificates refer to the same cells beyond the original guard.
 
 Load this file after `register-to-tm-indexed-copy.elf`,
 `register-to-tm-tail.elf`, and `register-to-tm-sequence.elf`.
+
+## Cloning a register bank
+
+[register-to-tm-clone.elf](../computability/register-to-tm-clone.elf)
+builds and verifies a native frame entry operation that prepends a fixed
+number of registers in their original order. It copies the last
+register first. At each step the newly prepended register compensates
+for moving one index to the left in the original bank, allowing every
+copy to use the same table. The total theorem `rrtm-clone-correct`
+tracks the copied values and preserves the original tape word
+including any fixed prefix before the selected bank.
+
+Load this file after `register-to-tm-framed.elf`.
