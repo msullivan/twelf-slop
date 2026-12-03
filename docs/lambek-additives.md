@@ -114,3 +114,25 @@ reached sequent enumerates at most B candidates, each exact count
 is at most U(F,B) at fuel F, where U(0,B) = 1 and
 U(F+1,B) = 1 + B(1 + 2U(F,B)). This counts all branches and uses the
 fact that each candidate has at most two premises.
+
+[Local candidate bounds](../logic/lambek-additives-search-local-cap.elf)
+allow up to N+2 right candidates for an antecedent of length N.
+At each nonempty suffix, the left-rule budget allows up to N+2
+head choices and N+2 residual split probes when the suffix tail has
+length N. Thus L(0) = 0, L(N+1) = L(N) + 2(N+2), and the whole
+allowance is B(N) = N+2 + L(N), which evaluates to N²+4N+2.
+Twelf uses the recurrence witnesses.
+
+[Antecedent width](../logic/lambek-additives-search-width.elf) proves
+that each premise adds at most one position. Therefore, for an
+initial antecedent of length X and weight W, the [closed workload
+theorem](../logic/lambek-additives-search-workload.elf) bounds both
+exact counts by U(W+1,B) with B = B(X+W+1). It uses the actual
+decision-fuel run and its initial weight proof. The exponential
+corollary bounds each count by (1+3B)^(W+1).
+
+Load these five workload files in the order above, after the
+search declarations and the MALL count and exponential arithmetic.
+The examples check that disjunction left on two identical atoms
+takes three visits and three inspections, and that the corresponding
+conjunction-left sequent takes three visits and four inspections.
