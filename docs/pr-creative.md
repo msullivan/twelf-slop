@@ -114,3 +114,11 @@ makes both program codes free numeric arguments of a single
 primitive-recursive predicate. Its first two arguments can be
 swapped to state graph equality. The transport between this matrix
 and the code-specialized version preserves every numeric result.
+
+[Hardness of equality with zero](../computability/pr-extensional-hardness.elf)
+composes the specialized minimization compiler with the
+domain-normalizing code map. For any primitive-recursive
+witness predicate, every parameter admitting a witness at each
+scalar input maps to a program whose graph equals everywhere-zero.
+From equality for an actual image, the checker constructs a
+witness of the original predicate at each queried scalar input.
