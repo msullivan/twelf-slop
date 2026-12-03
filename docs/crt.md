@@ -134,3 +134,23 @@ solution modulo the period is itself a solution.
 The example queries solve the system with moduli 2, 4 and 6 and residues
 1, 1 and 3, obtaining 9. Changing the first residue to zero gives
 a checked conflict. Load after [crt-general.elf](../math/crt-general.elf).
+
+## Modular arithmetic algorithms
+
+[math/crt-modular.elf](../math/crt-modular.elf) proves that addition
+and multiplication respect congruence, and that a common coprime
+multiplier can be cancelled modulo a positive modulus. It also
+implements two modular exponentiation algorithms.
+
+- `nat-crt-powmod-witness` reduces after each multiplication, taking
+  a unary exponent.
+- `nat-crt-binary-powmod-witness` implements square-and-multiply
+  on a binary exponent. It uses one squaring per bit and one additional
+  multiplication per set bit, with reduction after each operation.
+
+The correctness theorems show that each result lies below the modulus
+and is congruent to ordinary natural exponentiation. The agreement
+theorem checks that both algorithms return the same canonical value
+when the binary exponent denotes the unary exponent. Queries check
+that 2 to the fifth power and 2 to the thirteenth power both have
+remainder 2 modulo 5. Load after [crt-general.elf](../math/crt-general.elf).
