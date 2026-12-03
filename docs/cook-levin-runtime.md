@@ -139,3 +139,16 @@ transfer consumes this form of moving-count budget.
 
 Load [the polynomial budget proofs](../computability/cook-levin-runtime-polynomial.elf)
 after `cook-levin-native-runtime.elf` and `cook-levin-policy-geometry.elf`.
+
+`cl-length-controller-build` constructs one native controller that
+adds the input anchor, initializes a blank unary counter, and counts
+the literal bits. `cl-length-controller-run` proves that the raw
+word remains intact, the counter encodes its length, and the machine
+takes exactly `3n+10` moving ticks followed by its explicit stop.
+`cl-length-poly-exact` gives the corresponding polynomial witness.
+`cl-length-controller-lift` places the input and counter tapes
+among any larger ordered layout and preserves every extra tape.
+
+Load [the linked length controller](../computability/cook-levin-native-length-chain.elf)
+after the input bootstrap, runtime-lift signature, and native
+length routine.
