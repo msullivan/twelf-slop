@@ -128,3 +128,8 @@ L(N+1) = L(N) + (N+1) + (N+2). The first increment covers rules at the
 head of the current suffix. The second covers all split probes on that
 suffix. Right conclusions add at most N+1 candidates, so the full
 allowance is B(N) = N+1 + L(N).
+
+[Premise width](../logic/lambek-search-width.elf) loads after the local
+candidate bounds. It proves that every premise has at most one more
+antecedent position than its conclusion. The proof uses lengths of
+contiguous splits and the common outside context of a replacement.
