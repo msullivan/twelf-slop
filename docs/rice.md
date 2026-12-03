@@ -27,3 +27,51 @@ binary program uses composition and primitive recursion, with no
 minimization in its code transformation. Load the numeric
 development after `computability/halting-code.elf` and the
 specialization signature.
+
+## Rice's theorem for unary programs
+
+[The strict gate](../computability/rice-gate.elf) transforms a unary
+program `P`, input `X`, and unary witness program `W` into a unary
+program which first evaluates `P(X)`, discards the value, and then
+runs `W` on its actual input. The two evaluation lemmas show that
+every terminating run has both parts and that the parts suffice to
+construct a run. The numeric transformation
+`rice-code-gate` operates on program codes and `X` without
+evaluating either source program.
+
+[Extensional equality certificates](../computability/rice-property.elf)
+provide the two gate cases used in the proof. A gate whose fixed
+application terminates agrees with its witness. A gate whose fixed
+application cannot terminate agrees with the everywhere-undefined
+program. `rice-equivalent-forward` and `rice-equivalent-back` prove
+that every certificate transports evaluations in both directions
+with the same result. Invariance under all extensional equalities
+implies invariance under these certificates.
+
+[The diagonal proof](../computability/rice-undecidable.elf)
+checks `rice-no-decider`. It takes a unary partial-recursive candidate
+classifier and three hypotheses.
+
+- The classifier computes zero or one at every valid unary code.
+- Its result is invariant under the certified extensional equalities.
+- At least one coded unary program receives each answer.
+
+The proof evaluates the classifier at the everywhere-undefined
+program and chooses a witness of the opposite class. It normalizes
+the undefined program's bit to zero. Its diagonal program computes
+the code of a gated copy of the witness. At the diagonal's own code,
+classifying that gate with a zero bit makes the fixed application
+terminate, so the gate equals the witness of the one class.
+Classifying it with a one bit makes the fixed application diverge,
+so the gate equals the undefined program of the zero class.
+Extensional transport in either case yields two different results
+of the same classifier application, which uniqueness refutes.
+
+This uses the existing partial-recursive halting diagonal and an
+explicit numeric gate compiler. It constructs no universal evaluator,
+and the proof does not infer a terminating run from its double
+negation. Load `computability/rice-gate.elf` after
+`computability/pr-specialize-code.elf`, then load
+`computability/rice-property.elf` and
+`computability/rice-undecidable.elf` after
+`computability/halting-diagonal.elf`.
