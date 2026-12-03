@@ -31,3 +31,12 @@ of the twice-reindexed program, Twelf constructs a fused
 index list, an actual numeric compilation of the original
 code with that list, and an evaluation at the same result.
 [Compiler fusion](../computability/pr-code-reindex-fusion.elf)
+
+The fused index list is computed by an actual
+primitive-recursive gather on the two packed index lists.
+Every guarded run of the twice-compiled code gives a
+guarded run of the fused code. Conversely, when both
+original layouts are in scope, every guarded fused run
+gives a run of the twice-compiled code at the same output.
+[Numeric gather](../computability/pr-code-gather-numeric.elf),
+[Fused universal execution](../computability/pr-code-reindex-fusion-numeric.elf)
