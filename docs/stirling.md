@@ -36,3 +36,11 @@ and seven for four elements into two blocks. The first example checks that
 rank one represents the partition with original positions zero and two in
 the same block and position one in the other block.
 [Examples](../math/stirling-examples.elf)
+
+`st-last-classify` deletes the final position, returning either an existing
+block of the prefix or a singleton created at that position.
+`st-last-reconstruct` appends either case. The split and reconstruction
+are unique, and the two cases are disjoint. In the existing-block case
+the prefix has the same block count. In the singleton case the prefix
+has one fewer block.
+[Last-position decomposition](../math/stirling-last.elf)
