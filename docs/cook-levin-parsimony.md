@@ -337,3 +337,13 @@ whole seven-slot group into one of the two coherent modes.
 an ordinary cycle boundary forces agreement across the adjacent groups.
 The private-scope file certifies private vertex membership in the
 emitted universe and zero contribution from all later set blocks.
+
+The order, group-back, adjacent-back, cycle-back, and block-scope
+files connect these equations to arbitrary exact-cover witnesses.
+Each occurrence row is uniquely located in the sorted source
+column. From an actual cover of a nonempty set block,
+`x3-nonempty-cover-back` recovers one coherent Boolean choice and
+the literal suffix of the actual selection. This theorem allows
+arbitrary choices in later blocks. The coverage projection theorem
+can then remove an earlier set block when restricting to later
+private elements.
