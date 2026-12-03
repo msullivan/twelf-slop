@@ -487,3 +487,8 @@ insertion across the source and image rows of a permutation table.
 `math/vector-derangement-table.elf` proves that predecessor codes
 translate to and from exhaustive permutation tables whose corresponding
 source and image labels differ at every position.
+
+`math/vector-derangement-vector.elf` moves between those tables and
+concrete finite index permutations. Table decoding composes the image
+order with the inverse source order, and checks that every resulting
+vector lookup matches the table.
