@@ -432,3 +432,14 @@ finite bound. The example counts the two square roots of one
 modulo six. The Möbius inversion theorem in this file takes
 only the coefficient reindexing certificate in addition to
 the certified census, incidence and weight data.
+
+`math/modular-mobius-reindex.elf` constructs the column
+reindexing certificate for every positive bound. In a column
+whose order `e` divides the bound `n`, the contributing
+rows `e | q | n` correspond bijectively to the divisors
+`n/q` of `n/e`. The proof enumerates the contributing
+quotients and shows that the column dot product equals the
+Möbius sum over that list. A column with `e ∤ n` has no
+contributing rows and evaluates to zero. The query at bound
+six verifies the target coefficient and all proper columns,
+including the nondivisors four and five.
