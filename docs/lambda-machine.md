@@ -82,12 +82,34 @@ higher-order term denoted by that de Bruijn term.
   that the resulting closure both carries the returned code and
   quotes to the recovered lambda value.
 
-The code interface takes a program and returns a closure code. A
-separate convention would be needed to lift this to a compiler from
-numeric functions expressed over a specific lambda numeral representation
-to functions on Peano inputs and outputs. The development uses denotation
-as a premise and currently has no internal reifier for arbitrary
-higher-order syntax.
+The code interface takes a program and returns a closure code. The
+development uses denotation as a premise and currently has no internal
+reifier for arbitrary higher-order syntax.
 
 Load `lambda-to-pr.elf` after `lambda-pr-step.elf` and
 `lambda-pr-run.elf`.
+
+## Scott numeral inputs and outputs
+
+[lambda-pr-scott.elf](../computability/lambda-pr-scott.elf) uses the same
+Scott numerals as the compiler from partial recursive functions to lambda
+calculus. `db-pr-scott` is a primitive recursive program that constructs
+the de Bruijn numeral code for a Peano input. The checked relation
+`db-scott-denote` connects that syntax to the higher-order numeral even
+when it occurs under binders.
+
+The binary partial recursive program `db-pr-apply` takes a closed
+program code and a number. It constructs the application to the Scott
+numeral and runs the interpreter. `db-pr-apply-sound` and
+`db-pr-apply-reflect` check that termination agrees in both directions
+and that the returned code represents a closure quoting to exactly
+the lambda result.
+
+If the lambda result is a Scott numeral, `db-pr-apply-numeric-result`
+connects the returned closure code to the represented Peano number
+through `db-pr-scott-output`. That relation is a specification of
+numeric results. An executable partial recursive decoder from closure
+codes to Peano numbers remains open.
+
+Load `lambda-pr-scott.elf` after `pr-to-lambda.elf` and
+`lambda-to-pr.elf`.
