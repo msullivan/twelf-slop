@@ -63,9 +63,11 @@ catalogs. The checked kernel interface proves that a parent element
 projects to the identity exactly when it belongs to the listed
 central subgroup.
 
-The earlier quotient examples check subgroup extraction from the
-exported order-two quotient of \(C_4\). Twelf checks the full
-tower by totality over the prime-power exponent.
+The focused query first exports the order-two central quotient of
+\(C_4\), then runs the runtime recursion on that output and obtains
+a one-element algebra. Twelf checks the full tower by totality over
+the prime-power exponent.
 [Runtime quotient laws](../math/runtime-group-cyclic-quotient-laws.elf) ·
 [Kernel](../math/runtime-group-cyclic-kernel.elf) ·
-[Quotient tower](../math/runtime-p-group-series.elf)
+[Quotient tower](../math/runtime-p-group-series.elf) ·
+[Focused quotient query](../math/runtime-p-group-series-examples.elf)
