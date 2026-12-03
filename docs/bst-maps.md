@@ -448,3 +448,28 @@ charge for copying list cells during concatenation.
 The examples cover two absent endpoints and an equal-endpoint empty
 report. Load `build/bst-avl-cache-range.elf` after
 `build/bst-avl-cached.elf` and `build/bst-range-pruned.elf`.
+
+## Split at a key
+
+[BST splitting](../templates/bst-split.gelf) follows the pivot search
+path and returns a lower tree, the optional pivot value, and an
+upper tree. On an ordered input with the pivot within the external
+bounds, both output trees retain their original outer bound and
+are strictly separated by the pivot. The pivot option agrees with
+lookup in the original tree. Starting with unbounded endpoints
+allows any pivot. The theorem certifies BST order. Split may
+change balance even on an AVL input.
+
+The [partition proofs](../templates/bst-split-membership.gelf) show
+that every returned binding came from the original tree and every
+binding strictly on a side is retained on that side. Lookups strictly
+below or above the pivot agree with the original tree in the
+corresponding partition, including misses. The
+[inorder theorem](../templates/bst-split-inorder.gelf) identifies the
+original inorder list as the lower inorder list, the optional pivot
+binding, and the upper inorder list. The size equation counts that
+pivot exactly when it is present.
+
+The examples split the tree with keys 0, 2, and 4 at a present pivot
+and a missing pivot. Load `build/bst-split.elf` after
+`build/bst-delete.elf` and `build/bst-range.elf`.
