@@ -1,0 +1,76 @@
+%% A fixed scan with separate packets at the tape boundaries
+%% Twelf development contributors
+
+ce-edge-count-dec = ce-scan-atom rl-edit/keep (rl-edit/pop tm-symbol/one).
+
+ce-edge-marker-dec =
+  rl-code/seq (ce-scan-atom (rl-edit/pop tm-symbol/one) rl-edit/keep)
+    (rl-code/seq (ce-scan-atom (rl-edit/pop tm-symbol/one) rl-edit/keep)
+      (ce-scan-atom (rl-edit/pop tm-symbol/one) rl-edit/keep)).
+
+ce-edge-scan : rl-code ce-nine -> rl-code ce-nine -> rl-code ce-nine -> rl-code ce-nine =
+  [High] [Middle] [Low]
+  rl-code/seq ce-scan-dec (rl-code/seq High (rl-code/seq ce-edge-count-dec
+    (rl-code/seq (ce-scan Middle) (rl-code/seq ce-edge-marker-dec Low)))).
+
+%abbrev ce-edge-marker = [P : tm-stack]
+  tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one P)).
+%abbrev ce-edge-one = [N : tm-stack] tm-stack/cons tm-symbol/one N.
+%abbrev ce-edge-zero = [N : tm-stack] tm-stack/cons tm-symbol/blank N.
+
+%abbrev ce-edge-marker-exec =
+  rl-run/seq (rl-run/seq (ce-scan-atom-run rl-edit-run/pop rl-edit-run/keep)
+                        (ce-scan-atom-run rl-edit-run/pop rl-edit-run/keep))
+              (ce-scan-atom-run rl-edit-run/pop rl-edit-run/keep).
+%abbrev ce-edge-count-exec = ce-scan-atom-run rl-edit-run/keep rl-edit-run/pop.
+
+%abbrev ce-edge-both-exec =
+  rl-run/seq (rl-run/seq (ce-scan-atom-run rl-edit-run/pop rl-edit-run/keep)
+                        (ce-scan-atom-run rl-edit-run/pop rl-edit-run/keep))
+              (ce-scan-atom-run rl-edit-run/pop rl-edit-run/pop).
+
+
+%% The two boundary packets run once each, and a fixed interior packet
+%% scans all other positions. The windows are ordered from left to
+%% right in the output even though the code emits them right to left.
+ce-edge-scan-run :
+   {I : tm-stack} {S : tm-stack} {T : tm-stack} {W : tm-stack} {G : tm-stack} {H : tm-stack}
+   {BaseBank : tm-stack} rl-reg Base PB BaseBank
+ -> rl-reg Count NB N -> ce-scan-cursor Count (ce-edge-marker BaseBank) P
+ -> {Raw : tm-stack} {HighOut : tm-stack} {MiddleOut : tm-stack} {Out : tm-stack}
+    sv-native-word Tail Raw
+ -> ce-block-code HighFormula Tail HighBits HighCost -> sv-native-word HighBits HighOut
+ -> rl-run High (ce-scan-store Raw I S T W G P (ce-edge-one N) H)
+      (ce-scan-store HighOut I S T W G P (ce-edge-one N) H)
+ -> ce-block-code MidFormula HighBits MidBits MidCost
+ -> rl-run (ce-scan Middle) (ce-scan-store HighOut I S T W G P N H)
+      (ce-scan-store MiddleOut I S T W G (ce-edge-marker BaseBank) (ce-edge-zero NB) H)
+ -> ce-block-code LowFormula MidBits Bits LowCost
+ -> sv-native-word Bits Out
+ -> rl-run Low (ce-scan-store MiddleOut I S T W G BaseBank (ce-edge-zero NB) H)
+      (ce-scan-store Out I S T W G BaseBank (ce-edge-zero NB) H)
+ -> {RestFormula : sat-cnf M} sat-append MidFormula HighFormula RestFormula
+ -> {F : sat-cnf M} sat-append LowFormula RestFormula F
+ -> {Cost : nat} ce-block-code F Tail Bits Cost
+ -> rl-run (ce-edge-scan High Middle Low)
+      (ce-scan-store Raw I S T W G (ce-edge-marker P) (ce-edge-one (ce-edge-one N)) H)
+      (ce-scan-store Out I S T W G BaseBank (ce-edge-zero NB) H) -> type.
+%mode ce-edge-scan-run +I +S +T +W +G +H +Base +BaseReg +Count +Cursor
+                       +Raw +HighOut +MiddleOut +Out +Native +HighCode +HighNative +High
+                       +MiddleCode +Middle +LowCode +LowNative +Low
+                       -Rest -RestJoin -F -Join -Cost -Code -Run.
+
+- : ce-edge-scan-run I S T W G H B Base Count Cursor Raw HighOut MiddleOut Out Native
+     (HC : ce-block-code HF Tail HB HK) HN High (MC : ce-block-code MF HB MB MK) Mid
+     (LC : ce-block-code LF MB Bits LK) LN Low Rest RJoin F Join Cost Code
+     (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq Low ce-edge-marker-exec) Mid)
+       ce-edge-count-exec) High) ce-edge-both-exec)
+     <- sat-append-build MF HF Rest RJoin
+     <- sat-append-build LF Rest F Join
+     <- nat-add-witness MK HK RK RSum
+     <- ce-block-append RJoin MC HC RSum RC
+     <- nat-add-witness LK RK Cost Sum
+     <- ce-block-append Join LC RC Sum Code.
+
+%worlds () (ce-edge-scan-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-edge-scan-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
