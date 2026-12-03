@@ -110,3 +110,8 @@ Insertion replaces a matching binding or adds a fresh key. Removal
 deletes the matching binding or leaves an absent key unchanged. Both
 writes preserve unique keys, make lookup at the written key match
 the supplied option, and preserve lookups at all other keys.
+
+Writes at distinct keys commute extensionally on unique-key maps:
+the two write orders have the same lookup at every key. This includes
+two insertions, two removals, or an insertion and a removal. The
+checked natural-key, bit-value example inserts two keys in both orders.
