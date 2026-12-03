@@ -32,3 +32,6 @@ gives the occurrence of any translation in the list.
 
 The C4 instance checks the subset {0,2}. Its orbit is {0,2} and {1,3},
 its stabilizer is {0,2}, and the exact size equation is 2 · 2 = 4.
+It also checks that translation by 1 locates the second orbit position.
+The adjacent pair {0,1} separately checks the full orbit size 4 and
+a trivial stabilizer of size 1.
