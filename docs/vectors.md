@@ -159,3 +159,21 @@ the generated path to `B` induces one swap of the values gathered from
 `A`. Concatenating the path to `A` with that induced path shows why the
 parities add modulo two. The examples generate a two-swap path to a
 three-cycle and compose two odd transpositions to obtain an even identity.
+
+## Cycle decomposition
+
+[Cycle decomposition](../math/vector-permutation-cycles.elf) follows
+successor lookups to partition the bounded domain of any certified index
+permutation. Each returned nonempty list is duplicate-free. The vector
+maps each point to the next and the last point back to the first.
+`pc-decomposition-locate` and `pc-decomposition-origin` certify exact
+coverage of the original domain. `pc-decomposition-disjoint` certifies
+that the first cycle and any later cycle have no common point. The same
+lemma applies to each recursive suffix of the decomposition.
+
+During a walk, [live successor tables](../math/vector-permutation-cycle-frontier.elf)
+track the still-available targets and the start point. Permutation
+injectivity lets the walk remove a target once its predecessor has
+been recorded. When the walk returns to the start, the remaining
+points form a closed domain for the next cycle. Examples check a
+three-cycle and the empty permutation.
