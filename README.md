@@ -35,6 +35,13 @@ with additional internal type checks enabled.
 - [Rational equality and field laws](docs/rational-laws.md)
 - [Vectors, finite sets, bags, and trees](docs/collections.md)
 - [Generic algebra and lattices](docs/algebra.md)
+- [Chinese remainder theorem](docs/crt.md)
+- [Finite graph search and shortest paths](docs/graphs.md)
+- [Generic polynomial arithmetic](docs/polynomials.md)
+
+### Logic
+
+- [Linear logic and cut elimination](docs/linear-logic.md)
 
 ### Programming languages
 
@@ -53,3 +60,6 @@ with additional internal type checks enabled.
 - [Partial-recursive iteration and minimization](docs/lambda-pr-run.md)
 - [Compilation from partial recursion to register programs](docs/pr-register.md)
 - [Register operations on Turing tapes](docs/register-to-tm.md)
+- [Exact-suffix register operations on a Turing tape](docs/register-direct.md)
+- [Finite automata and regular-expression matching](docs/automata.md)
+- [Undecidability of halting](docs/halting.md)
