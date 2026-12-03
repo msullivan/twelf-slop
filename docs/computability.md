@@ -34,3 +34,20 @@ reads a blank. The whole configuration is available at halt.
 - `tm-run-sound` proves that a successful bounded run witnesses a
   finite halt in the unbounded semantics. `tm-run-complete` constructs
   enough fuel for any finite halting derivation.
+
+## Partial recursive functions
+
+[partial-recursive.elf](../computability/partial-recursive.elf) defines
+zero, successor, projection, composition, primitive recursion and
+unbounded minimization. Function codes, tuples and projection indices
+carry arities, so an out-of-bounds projection or a composition with
+incompatible arities cannot be formed. Evaluation is partial. In
+particular a minimization proof must show that every earlier candidate
+has a positive result before it can accept a candidate with result zero.
+
+- `pr-get` is total for a valid index and tuple. `pr-get-unique` proves
+  that two projection derivations return the same number.
+- `pr-eval-unique`, `pr-eval-fns-unique` and `pr-search-unique` prove
+  uniqueness of the result whenever evaluations terminate. Their mutual
+  induction decreases on the first derivation. The mixed minimization
+  cases contradict uniqueness for the candidate already tested.
