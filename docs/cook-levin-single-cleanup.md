@@ -18,3 +18,9 @@ queries cover a one-cell prefix with empty and one-bit outputs.
 Load the cleanup after the fixed compaction table, the blank-gap
 sweep, the occupied binary strip proofs, and the reverse-copy signature.
 [`cook-levin-single-output-cleanup.elf`](../computability/cook-levin-single-output-cleanup.elf)
+
+The companion price builder computes this exact cost from three lengths.
+The monotonicity lemma gives an upper bound when any of those lengths is
+replaced by an upper bound. Load the cost proofs after the cleanup
+and `math/graph-finite.elf`.
+[`cook-levin-single-output-cleanup-cost.elf`](../computability/cook-levin-single-output-cleanup-cost.elf)
