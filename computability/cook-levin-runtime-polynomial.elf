@@ -138,6 +138,31 @@ cl-rp-base-weight-eval :
 %total {} (cl-rp-base-weight-eval _ _ _ _ _ _).
 
 
+%% At a specific fixed control width, the literal packed-word length
+%% is bounded by the polynomial chosen before runtime input is supplied.
+cl-rpw-packed-eval :
+   {Budget : cl-poly-verifier-word-budget P B Input Word} cl-rpw-geometry Budget K
+   -> {N : nat} cl-stack-length Input N
+   -> {Cap : nat} red-poly-eval (cl-rp-packed-budget K P B) N Cap
+   -> {Bits : nat} tab-length Word Bits -> nat-le Bits Cap -> type.
+%mode cl-rpw-packed-eval +Geometry +Width -InputLength -Count -Cap -Value -Bits -Length -Bound.
+
+- : cl-rpw-packed-eval
+     (cl-poly-verifier-word-budget/intro (Count : cl-stack-length Input N) Cert Time Margin Right Cells Tape Row
+       (Shape : cl-native-size-budget T K CellCount J Arity Base) Weight Product Header Length Bound)
+     cl-rpw-geometry/at N Count _ Eval _ Length Bound
+     <- cl-rp-cells-eval Cert Time Margin Right Cells Cell
+     <- cp-width-eval Cert Time Margin Right Cells Tape Row Width
+     <- cl-rp-base-weight-eval Shape Time Cell Width WeightEval ArityEval
+     <- cl-rp-eval-next ArityEval Larger
+     <- cl-rp-eval-next Larger Factor
+     <- cl-rp-eval-next (red-poly-eval/mul Product Factor (red-poly-eval/add Weight Width WeightEval)) Body
+     <- cl-rp-eval-next (red-poly-eval/add Header Body ArityEval) Eval.
+
+%worlds () (cl-rpw-packed-eval _ _ _ _ _ _ _ _ _).
+%total {} (cl-rpw-packed-eval _ _ _ _ _ _ _ _ _).
+
+
 %% From the checked word geometry, obtain its fixed-width polynomial
 %% evaluation and the associated bound on the packed length.
 cl-rp-packed-cap-eval :
@@ -147,17 +172,9 @@ cl-rp-packed-cap-eval :
    -> {Bits : nat} tab-length Word Bits -> nat-le Bits Cap -> type.
 %mode cl-rp-packed-cap-eval +Geometry -Control -InputLength -InputCount -Cap -Value -Bits -Length -Bound.
 
-- : cl-rp-packed-cap-eval
-     (cl-poly-verifier-word-budget/intro (Count : cl-stack-length Input N) Cert Time Margin Right Cells Tape Row
-       (Shape : cl-native-size-budget T K CellCount J Arity Base) Weight Product Header Length Bound)
-     K N Count _ Eval _ Length Bound
-     <- cl-rp-cells-eval Cert Time Margin Right Cells Cell
-     <- cp-width-eval Cert Time Margin Right Cells Tape Row Width
-     <- cl-rp-base-weight-eval Shape Time Cell Width WeightEval ArityEval
-     <- cl-rp-eval-next ArityEval Larger
-     <- cl-rp-eval-next Larger Factor
-     <- cl-rp-eval-next (red-poly-eval/mul Product Factor (red-poly-eval/add Weight Width WeightEval)) Body
-     <- cl-rp-eval-next (red-poly-eval/add Header Body ArityEval) Eval.
+- : cl-rp-packed-cap-eval Geometry K N Count Cap Eval Bits Length Bound
+     <- cl-rpw-geometry-build Geometry K Fixed
+     <- cl-rpw-packed-eval Geometry Fixed N Count Cap Eval Bits Length Bound.
 
 %worlds () (cl-rp-packed-cap-eval _ _ _ _ _ _ _ _ _).
 %total {} (cl-rp-packed-cap-eval _ _ _ _ _ _ _ _ _).
@@ -186,6 +203,33 @@ cl-rp-moving-cap-eval :
 %total {} (cl-rp-moving-cap-eval _ _ _ _ _ _ _).
 
 
+%% The clock polynomial stays fixed at the chosen control width and
+%% the two stage polynomials while input, execution, and word vary.
+cl-rpw-compose :
+   {Geometry : cl-poly-verifier-word-budget P B Input W} cl-rpw-geometry Geometry K
+   -> {N : nat} cl-stack-length Input N -> red-poly-eval Init N InitCap -> red-poly-eval Emit N EmitCap
+   -> nat-le InitMoves InitCap -> nat-le EmitMoves EmitCap
+   -> tab-length W Bits -> nat-mul Bits rg-three-moves Copy
+   -> nat-add (nat/s EmitMoves) (nat/s (nat/s (nat/s Copy))) Tail
+   -> nat-add (nat/s InitMoves) Tail Moves
+   -> {Cap : nat} red-poly-eval (cl-rp-moving-budget K P B Init Emit) N Cap
+   -> nat-le Moves Cap -> type.
+%mode cl-rpw-compose +Geometry +ControlWidth +Length +Count +InitPoly +EmitPoly +InitBound +EmitBound
+                     +OutputLength +ReadCost +TailCost +AllCost -Cap -Value -Bound.
+
+- : cl-rpw-compose Geometry Fixed N Count Init Emit IBound EBound Length Copy Tail All Cap Eval Bound
+     <- cl-rpw-packed-eval Geometry Fixed Recorded RecordedCount WordCap WordEval Actual ActualLength WordBound
+     <- cl-stack-length-unique Count RecordedCount Eq
+     <- red-poly-input-align Eq WordEval Packed
+     <- cl-runtime-length-align ActualLength Length WordBound BitsBound
+     <- cl-runtime-tick-bound IBound EBound BitsBound Copy Tail All TripleCap Product TailCap TailSum Cap Sum
+         (nat-le/s Bound)
+     <- cl-rp-moving-cap-eval Packed Init Emit Product TailSum Sum Eval.
+
+%worlds () (cl-rpw-compose _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-rpw-compose _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
 %% The declared source-length polynomial bounds the linked native
 %% moving count when the initialization and emission budgets evaluate
 %% on the same literal input and readout costs 3n+3.
@@ -202,13 +246,8 @@ cl-rp-compose :
                     +OutputLength +ReadCost +TailCost +AllCost -Control -Cap -Value -Bound.
 
 - : cl-rp-compose Geometry N Count Init Emit IBound EBound Length Copy Tail All K Cap Eval Bound
-     <- cl-rp-packed-cap-eval Geometry K Recorded RecordedCount WordCap WordEval Actual ActualLength WordBound
-     <- cl-stack-length-unique Count RecordedCount Eq
-     <- red-poly-input-align Eq WordEval Packed
-     <- cl-runtime-length-align ActualLength Length WordBound BitsBound
-     <- cl-runtime-tick-bound IBound EBound BitsBound Copy Tail All
-         TripleCap Product TailCap TailSum Cap Sum (nat-le/s Bound)
-     <- cl-rp-moving-cap-eval Packed Init Emit Product TailSum Sum Eval.
+     <- cl-rpw-geometry-build Geometry K Fixed
+     <- cl-rpw-compose Geometry Fixed N Count Init Emit IBound EBound Length Copy Tail All Cap Eval Bound.
 
 %worlds () (cl-rp-compose _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
 %total {} (cl-rp-compose _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

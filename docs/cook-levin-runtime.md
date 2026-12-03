@@ -235,3 +235,10 @@ after the literal, block, and guard writer signatures, then
 [the clause-order proof](../computability/cook-levin-emit-order.elf)
 after the transition-row and open-header writers and verifier size
 lemmas.
+
+`cl-ser-verifier-packed-fixed` retains the exact selected control
+width when connecting the emitter to the declarative reduction.
+`cl-rpw-exit/at` carries that width through the designated-exit
+wrapper, and `cl-nr-run-fixed` uses it in the final polynomial.
+This interface lets the same width and stage polynomials apply
+across every input to a fixed controller.

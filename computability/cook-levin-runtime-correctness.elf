@@ -102,6 +102,104 @@ cl-nr-emitter-cost :
 %total {} (cl-nr-emitter-cost _ _ _ _ _ _).
 
 
+cl-rpw-exit :
+   cl-exit-sat-reduce T Q Accept P B Input Word -> nat -> type.
+
+cl-rpw-exit/at :
+   cl-rpw-packed Packed K
+   -> cl-rpw-exit
+     (cl-exit-sat-reduce/at Exits (cl-poly-verifier-reduce/intro N CertLen Time Count Cert Clock Packed)) K.
+
+
+%% Retain the selected control width of the designated-exit reduction.
+cl-rpw-exit-build :
+   {Compile : cl-exit-sat-reduce T Q Accept P B Input Word}
+   {K : nat} cl-rpw-exit Compile K -> type.
+%mode cl-rpw-exit-build +Compile -Width -Selected.
+
+- : cl-rpw-exit-build
+     (cl-exit-sat-reduce/at Exits (cl-poly-verifier-reduce/intro N CertLen Time Count Cert Clock Packed))
+     K (cl-rpw-exit/at Selected)
+     <- cl-rpw-packed-build Packed K Selected.
+
+%worlds () (cl-rpw-exit-build _ _ _).
+%total {} (cl-rpw-exit-build _ _ _).
+
+
+%% The designated-exit reduction's packed size uses its selected
+%% control width, so an emitter parametric in input has a fixed cap.
+cl-rpw-exit-budget :
+   {Word : tab-bits} {Compile : cl-exit-sat-reduce T Q Accept P B Input Word}
+   cl-rpw-exit Compile K -> {Geometry : cl-poly-verifier-word-budget P B Input Word}
+   cl-rpw-geometry Geometry K -> type.
+%mode cl-rpw-exit-budget +PackedWord +Compile +SelectedWidth -Geometry -GeometryWidth.
+
+- : cl-rpw-exit-budget Word
+     (cl-exit-sat-reduce/at Exits (cl-poly-verifier-reduce/intro N CertLen Time Count Cert Clock Packed))
+     (cl-rpw-exit/at Selected) Geometry Fixed
+     <- cl-rpw-policy-size Time Word Count Cert Clock Packed Selected Geometry Fixed.
+
+%worlds () (cl-rpw-exit-budget _ _ _ _ _).
+%total {} (cl-rpw-exit-budget _ _ _ _ _).
+
+
+%% Given a raw-input initializer and a structured emitter execution,
+%% run the linked native reduction on those literal tapes. The actual
+%% output is the packed word of the designated-exit reduction, and the
+%% native clock is bounded by an explicit polynomial at the same input length.
+cl-nr-run-fixed :
+   {N : nat} {Initializing : mt-table (nat/s N)} {Native : mt-table (nat/s N)}
+   {Plan : mi-plan ro-seven (nat/s N)} {Code : rl-code (nat/s N)}
+   cl-nr-program Initializing InitEntry Plan Code Native Entry
+   -> {Original : mt-tapes (nat/s N)} cl-nr-input Literal SourceWord Len Original
+   -> {Ready : mt-tapes (nat/s N)} {RunInit : mt-halts Initializing (mt-conf/at InitEntry Original) (mt-conf/at InitExit Ready)}
+   mc-halt-moves RunInit InitMoves -> {InitRow : mt-row (nat/s N) (nat/s N)} {InitTail : mt-table (nat/s N)}
+   rg-prefix Initializing InitExit (mt-table/row InitRow InitTail)
+   -> {Start : rl-store (nat/s N)} {Finish : rl-store (nat/s N)} rg-encoded Start Ready
+   -> {Action : rl-run Code Start Finish} rg-structured-cost Action GivenSteps GivenWeight
+   -> cl-ro-store-place Plan Small Finish -> {W : tab-bits} cl-ro-ready W Small
+   -> {Reduction : cl-exit-sat-reduce V Q Accept Certificate Clock SourceWord W}
+   {K : nat} cl-rpw-exit Reduction K
+   -> red-poly-eval InitPolicy Len InitCap -> nat-le InitMoves InitCap
+   -> red-poly-eval EmitPolicy Len EmitCap -> nat-le GivenWeight EmitCap
+   -> {Output : mt-tapes (nat/s N)} {Lane : nat} cl-runtime-word-tape Lane W Output
+   -> {Run : mt-halts Native (mt-conf/at Entry Original) (mt-conf/at ro-three Output)}
+   {Moves : nat} mc-halt-moves Run Moves
+   -> {Budget : nat}
+   red-poly-eval (cl-rp-moving-budget K Certificate Clock InitPolicy (cl-rp-next EmitPolicy)) Len Budget
+   -> nat-le Moves Budget
+   -> {R : mt-row (nat/s N) (nat/s N)} {T : mt-table (nat/s N)}
+   rg-prefix Native ro-three (mt-table/row R T) -> type.
+%mode cl-nr-run-fixed +Arity +InitTable +Native +Placement +Code +Program +RawTapes +LiteralInput
+       +PreparedTapes +InitRun +InitMoves +InitRow +InitTail +InitStop +InitialStore +FinalStore +EncodedInit +EmitRun +EmitterCost
+       +SelectedBanks +Word +PackedOutput +Correctness +ControlWidth +FixedWidth +InitPolicy +InitBound +EmitPolicy +EmitBound
+       -Tapes -OutputLane -WordTape -Halt -Moves -ExactCount -Cap -Polynomial -TimeBound
+       -StopRow -Suffix -ExplicitStop.
+
+- : cl-nr-run-fixed N Initializing Native Plan Code
+     (cl-nr-program/at (Emitter : cl-er-controller Plan Code Emit EmitEntry) (ml-link/intro Patch Append) Shift)
+     Original (cl-nr-input/at Literal Binary RedLen (SourceLen : cl-stack-length SourceWord Len))
+     Ready RunInit InitMoves InitRow InitTail InitStop Start Finish Encoded Action Given Places W Packed Reduction K Fixed
+     InitPolicy InitBound EmitPolicy EmitBound Output Lane Word Run Moves Exact Budget Poly Bound
+     StopRow Tail Stop
+     <- cl-er-run (nat/s N) Code Emit Plan Emitter Start Finish Action Ready Encoded Places Packed Output Lane Word
+          EmitRun Steps Weight Cost Bits Triple Count Product EmitMoves EmitSum EmitCost StopRow _ EmitStop
+     <- ml-link-halts (ml-link/intro Patch Append) RunInit InitMoves InitStop EmitRun EmitCost EmitStop
+          Observed ActualShift Linked Moves BothSum LinkedCost
+     <- nat-add-unique ActualShift Shift Eq
+     <- cl-runtime-align-run Eq Linked LinkedCost Run Exact
+     <- ml-append-stop-row Append EmitStop Tail Stop
+     <- cl-rpw-exit-budget W Reduction Fixed Geometry GeometryWidth
+     <- cl-nr-emitter-cost Cost Given EmitBound EmitPolicy NativeEmitBound NativeEmitPolicy
+     <- cl-rpw-compose Geometry GeometryWidth Len SourceLen InitPolicy NativeEmitPolicy InitBound NativeEmitBound
+          Count Product EmitSum BothSum Budget Poly Bound.
+
+%worlds () (cl-nr-run-fixed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+              _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-nr-run-fixed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+             _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
 %% Given a raw-input initializer and a structured emitter execution,
 %% run the linked native reduction on those literal tapes. The actual
 %% output is the packed word of the designated-exit reduction, and the
@@ -134,23 +232,15 @@ cl-nr-run :
        -Tapes -OutputLane -WordTape -Halt -Moves -ExactCount -ControlWidth -Cap -Polynomial -TimeBound
        -StopRow -Suffix -ExplicitStop.
 
-- : cl-nr-run N Initializing Native Plan Code
-     (cl-nr-program/at (Emitter : cl-er-controller Plan Code Emit EmitEntry) (ml-link/intro Patch Append) Shift)
-     Original (cl-nr-input/at Literal Binary RedLen (SourceLen : cl-stack-length SourceWord Len))
+- : cl-nr-run N Initializing Native Plan Code Program Original Literal
      Ready RunInit InitMoves InitRow InitTail InitStop Start Finish Encoded Action Given Places W Packed Reduction
      InitPolicy InitBound EmitPolicy EmitBound Output Lane Word Run Moves Exact K Budget Poly Bound
      StopRow Tail Stop
-     <- cl-er-run (nat/s N) Code Emit Plan Emitter Start Finish Action Ready Encoded Places Packed Output Lane Word
-          EmitRun Steps Weight Cost Bits Triple Count Product EmitMoves EmitSum EmitCost StopRow _ EmitStop
-     <- ml-link-halts (ml-link/intro Patch Append) RunInit InitMoves InitStop EmitRun EmitCost EmitStop
-          Observed ActualShift Linked Moves BothSum LinkedCost
-     <- nat-add-unique ActualShift Shift Eq
-     <- cl-runtime-align-run Eq Linked LinkedCost Run Exact
-     <- ml-append-stop-row Append EmitStop Tail Stop
-     <- cl-runtime-packed-bound W Reduction _ _ _ _ Geometry
-     <- cl-nr-emitter-cost Cost Given EmitBound EmitPolicy NativeEmitBound NativeEmitPolicy
-     <- cl-rp-compose Geometry Len SourceLen InitPolicy NativeEmitPolicy InitBound NativeEmitBound
-          Count Product EmitSum BothSum K Budget Poly Bound.
+     <- cl-rpw-exit-build Reduction K Fixed
+     <- cl-nr-run-fixed N Initializing Native Plan Code Program Original Literal
+          Ready RunInit InitMoves InitRow InitTail InitStop Start Finish Encoded Action Given Places W Packed Reduction K Fixed
+          InitPolicy InitBound EmitPolicy EmitBound Output Lane Word Run Moves Exact Budget Poly Bound
+          StopRow Tail Stop.
 
 %worlds () (cl-nr-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
               _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
