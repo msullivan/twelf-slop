@@ -450,3 +450,14 @@ Möbius weights occur at `p^k` with weight one and at
 `p^(k−1)` with weight minus one. The pointwise lookup theorem
 identifies the weight at any supplied divisor with the arithmetic
 Möbius value of its quotient.
+
+`math/modular-mobius-composition.elf` combines the numerical
+divisor census and the checked column reindexing. For every
+positive modulus and target order `n`,
+`nat-modular-mobius-build` returns the signed sum
+`Σ_{q|n} μ(n/q) R(q)`, the natural number of units of exact
+order `n`, and a proof that they agree under the natural-to-integer
+embedding. It builds the censuses, incidence, and weights from
+the modulus and order alone. The examples give one unit of
+order two modulo four, one unit of order one modulo one, and
+zero units of order four modulo one.
