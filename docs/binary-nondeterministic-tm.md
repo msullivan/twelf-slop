@@ -118,3 +118,9 @@ Iterating the framed round yields the complete marked certificate
 context with the original input still available to encode. The
 path's count is the sum of the individual round budgets.
 [binary-nondeterministic-single-loop.elf](../computability/binary-nondeterministic-single-loop.elf)
+
+The fixed raw bootstrap materializes a terminating blank for the
+certificate, chooses its empty or nonempty writer, and returns to the
+left boundary. For input length `n` and certificate length `k`, it
+uses exactly `2n+2k+7` moves and preserves the original bit sequences.
+[binary-nondeterministic-single-bootstrap.elf](../computability/binary-nondeterministic-single-bootstrap.elf)
