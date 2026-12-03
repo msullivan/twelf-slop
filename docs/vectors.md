@@ -26,3 +26,10 @@ The template also provides append-at-end and reversal. Reversal
 constructs a vector of the same length, has a unique result, and
 reverses back to its input. The natural-vector examples check
 splitting into two singleton vectors and reversing a two-element vector.
+
+Lookup on a concatenation preserves left indices and adds the left
+length to every right index. Appending one last element preserves
+all earlier lookups and puts the new element at the original
+length. Reversal moves the element at index `i` to the index `j`
+whose successor satisfies `i + (j + 1) = length`. The mirror-index
+procedure computes that index from the original bound.
