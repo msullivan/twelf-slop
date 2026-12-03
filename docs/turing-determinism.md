@@ -29,3 +29,23 @@ representations of the infinite tape.
 
 Load `math/nat.elf`, `computability/turing.elf`, then
 `computability/turing-determinism.elf`.
+
+## Exact halting fuel
+
+`tm-halt-time` counts the ticks of any finite halting derivation,
+including the final stop. In particular, a machine that halts
+immediately needs one unit of fuel, since fuel zero always times out.
+
+- `tm-fuel-sufficient` shows that every fuel at least the halting time
+  runs to the same halt configuration.
+- `tm-fuel-necessary` shows that any successful bounded run for that
+  machine and input has fuel at least the halting time. Its proof
+  uses tick uniqueness to rule out a stop/move disagreement and to
+  align successor configurations.
+- `tm-fuel-timeout-before` constructs the timeout outcome for every
+  strictly smaller fuel. Bounded run uniqueness identifies any other
+  derivation at that fuel with the timeout.
+- `tm-halt-time-unique` shows that every finite halting derivation from
+  the same table and input has the same tick count. A sufficient run
+  at each count gives two bounds by necessity, and antisymmetry
+  equates the counts.
