@@ -167,12 +167,12 @@ build/sylow-p-fixed.elf: templates/sylow-runtime-subgroup.gelf templates/sylow-r
     templates/sylow-fiber-labels.gelf templates/sylow-p-fixed-point.gelf
 
 build/sylow-normalizer.elf: templates/group-conjugate-masks.gelf templates/group-subset-action.gelf \
-    templates/group-subset-stabilizer.gelf templates/sylow-stabilizer-subgroup.gelf templates/sylow- \
-    normalizer.gelf templates/group-subset-translation-fibers.gelf templates/finite-runtime- \
-    classes.gelf templates/group-subset-orbit-list.gelf
+    templates/group-subset-stabilizer.gelf templates/sylow-stabilizer-subgroup.gelf \
+    templates/sylow-normalizer.gelf templates/group-subset-translation-fibers.gelf \
+    templates/finite-runtime-classes.gelf templates/group-subset-orbit-list.gelf
 
-build/sylow-subgroup-product.elf: templates/sylow-product-algebra.gelf templates/sylow-product- \
-    enumeration.gelf templates/sylow-product-cardinality.gelf
+build/sylow-subgroup-product.elf: templates/sylow-product-algebra.gelf \
+    templates/sylow-product-enumeration.gelf templates/sylow-product-cardinality.gelf
 
 build/sylow-normalizer-product.elf: templates/sylow-normalizer-product.gelf
 
