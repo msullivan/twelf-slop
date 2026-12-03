@@ -52,3 +52,12 @@ and the summed interval, ordered first by block count. Ranking is
 functional and injective across block counts. The checked three-element
 example has Bell count five and returns the partition `[0,1,0]` at rank two.
 [Bell counts, ranks, and example](../math/stirling-bell.elf)
+
+`st-last-recurrence` proves the corresponding numeric identity for the
+same completion counts used by ranking. In particular,
+`S(n+1,k) = k*S(n,k) + S(n,k-1)` when `k > 0`. The proof applies to
+suffixes with any number of already active blocks. It regroups the two
+branches of the checked completion recurrence, and `st-stirling-zero`
+handles positive lengths and zero blocks. The checked four-element
+example gives six existing-block placements and one singleton placement.
+[Traditional recurrence](../math/stirling-last-recurrence.elf)
