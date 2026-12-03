@@ -111,3 +111,15 @@ state frame cleanup. The budget evaluator starts at one unit and
 adds (19+W(U+18)) per state. The computed unit total is multiplied
 by (N+1), where (N) also bounds the one-past-tape index. These
 meters concern the row writer after its banks have been prepared.
+
+Load `cook-levin-emit-accept-cost-prepare.elf` and
+`cook-levin-emit-accept-cost-complete.elf` after the row meter.
+`ce-accept-program-meter-at-arity` gives the exact structured count
+and a polynomial tick bound for the complete seven-bank program,
+including preparation from the three input registers. Its only
+numerical ceiling hypothesis is that (N) bounds the destination arity.
+The checked bound is (N+1) times the sum of the fixed preparation
+coefficient, the row units described above, and one sequence unit.
+For two or more states, the repeat bank initializer uses (1+42(K-1))
+units and the guard bank initializer uses (1+46(K-1)). Each uses one
+unit for one state and nine for zero states.

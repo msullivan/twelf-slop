@@ -1,0 +1,163 @@
+%% Exact cost and polynomial bound for the complete acceptance stage
+%% Twelf development contributors
+
+ce-accept-program-budget :
+   ce-accept-program T K P -> nat -> nat -> type.
+
+ce-accept-program-budget/by :
+   ce-accept-all-prep-budget K Setup -> ce-accept-row-budget Row CellSum
+   -> ce-accept-program-budget
+        (ce-accept-program/by (Prep : ce-accept-prep-plan K Init) Row) Setup CellSum.
+
+
+%% The initialization budget and sum of per-state cell coefficients are
+%% constants determined by the fixed compiled acceptance program.
+ce-accept-program-budget-build :
+   {P : ce-accept-program T K Code} {Setup : nat} {CellSum : nat}
+   ce-accept-program-budget P Setup CellSum -> type.
+%mode ce-accept-program-budget-build +Program -Setup -CellSum -Budget.
+
+- : ce-accept-program-budget-build (ce-accept-program/by (Prep : ce-accept-prep-plan K Init) Row)
+     Setup CellSum (ce-accept-program-budget/by InitBudget RowBudget)
+     <- ce-accept-all-prep-budget-build K Setup InitBudget
+     <- ce-accept-row-budget-build Row CellSum RowBudget.
+
+%worlds () (ce-accept-program-budget-build _ _ _ _).
+%total {} (ce-accept-program-budget-build _ _ _ _).
+
+
+%% An equal lower operand satisfies the same numerical ceiling.
+ce-accept-add-bound-right : nat-eq A B -> nat-le A N -> nat-le B N -> type.
+%mode ce-accept-add-bound-right +Equal +Bound -Transported.
+
+- : ce-accept-add-bound-right nat-eq/refl D D.
+
+%worlds () (ce-accept-add-bound-right _ _ _).
+%total {} (ce-accept-add-bound-right _ _ _).
+
+
+ce-accept-program-units : ce-accept-program-budget P Setup CellSum -> nat -> nat -> type.
+
+ce-accept-program-units/by :
+   ce-accept-row-units (B : ce-accept-row-budget Row CellSum) W R
+   -> nat-add Setup R Total
+   -> ce-accept-program-units
+        (ce-accept-program-budget/by Init B : ce-accept-program-budget (ce-accept-program/by Prep Row) Setup CellSum)
+        W (nat/s Total).
+
+
+%% The complete acceptance program, including bank preparation, has an
+%% exact structured cost. At ceiling N its weighted ticks are at most
+%% (N+1) times one sequence unit plus the setup and row unit budgets.
+ce-accept-program-meter :
+   {CostPlan : ce-accept-program-budget (P : ce-accept-program T K Code) Setup CellSum}
+   {D : nat-mul W cl-three M} {Layout : tab-shape K M J} {Outer : tab-shape Ctrl J Arity}
+   nat-add K Ctrl Start -> nat-add M Start Limit
+   -> rl-reg Limit OR Off -> rl-reg W WR Width -> rl-reg Ctrl GR Guard
+   -> {N : nat} nat-le Arity N -> nat-le Limit N -> nat-le W N
+   -> {Raw : tm-stack} sv-native-word Tail Raw
+   -> {Run : rl-run Code (ce-store7 Raw ce-blank-bank Off tm-stack/nil Width Guard tm-stack/nil) End}
+   {Total : nat} ce-accept-program-units CostPlan W Total
+   -> ce-open-meter N Total Run -> type.
+%mode ce-accept-program-meter +Budget +Product +Layout +Outer +Start +End +Offset +Width +Guard
+                               +Ceiling +ArityBound +EndBound +WidthBound +Raw +Suffix +Run
+                               -Total -Units -Meter.
+
+- : ce-accept-program-meter
+     (ce-accept-program-budget/by PrepBudget RowBudget
+       : ce-accept-program-budget (ce-accept-program/by Prep Row) Setup CellSum)
+     D Layout Outer Start End (Off : rl-reg Limit OR Offset) (Count : rl-reg W WR Width)
+     (Guard : rl-reg Ctrl GR GuardBank) N AB EB WB Raw Suffix Run
+     (nat/s Total) (ce-accept-program-units/by Units Sum) Meter
+     <- ce-accept-row-emission-limit Row D Layout Outer OR WR GR Raw Suffix
+          _ _ _ _ _ _ Start' End' _ _ _ EO EW EG Input CommonLimit
+          _ _ _ _ _ Emit
+     <- nat-add-unique Start Start' SameStart
+     <- nat-add-respects-right SameStart End End' SameEnd
+     <- ce-register-cast SameEnd Off Off'
+     <- ce-accept-add-bound-right SameEnd EB EB'
+     <- nat-add-comm End RevEnd
+     <- graph-le-add RevEnd StartToEnd
+     <- graph-le-trans StartToEnd EB StartBound
+     <- ce-accept-prep-run Prep Raw Off' Count Guard _ PO _ PW _ PG Init
+     <- ce-accept-prep-meter Prep PrepBudget Raw Off Count Guard N EB WB Start StartBound Init SetupMeter
+     <- ce-accept-repeat-unique rl-stack-eq/refl PO EO OffsetsEq
+     <- ce-accept-repeat-unique rl-stack-eq/refl PW EW WidthsEq
+     <- ce-accept-range-unique rl-stack-eq/refl PG EG GuardsEq
+     <- ce-accept-store-geometry-eq Raw OffsetsEq WidthsEq GuardsEq StoreEq
+     <- ce-run-out-cast StoreEq Init Ready
+     <- ce-accept-meter-transfer SetupMeter Ready ReadyMeter
+     <- ce-accept-row-units-build RowBudget W RowUnits Units
+     <- ce-accept-row-meter Units CommonLimit N AB EB' Raw Suffix Emit RowMeter
+     <- nat-add-witness Setup RowUnits Total Sum
+     <- ce-open-meter-seq ReadyMeter RowMeter Sum Canonical
+     <- ce-accept-meter-transfer Canonical Run Meter.
+
+%worlds () (ce-accept-program-meter _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-accept-program-meter _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The total arity of a prefix shape is the sum of its two widths.
+ce-accept-shape-sum : {S : tab-shape K M N} nat-add K M N -> type.
+%mode ce-accept-shape-sum +Shape -Sum.
+
+-zero : ce-accept-shape-sum tab-shape/zero nat-add/z.
+
+-next : ce-accept-shape-sum (tab-shape/succ S) (nat-add/s Add)
+          <- ce-accept-shape-sum S Add.
+
+%worlds () (ce-accept-shape-sum _ _).
+%total S (ce-accept-shape-sum S _).
+
+
+%% The end index of a relocated acceptance tape equals the destination
+%% arity, and its cell count is no larger than that arity.
+ce-accept-geometry-arity :
+   nat-mul W cl-three M -> {Layout : tab-shape K M J} {Outer : tab-shape Ctrl J Arity}
+   nat-add K Ctrl Start -> nat-add M Start Limit
+   -> nat-eq Arity Limit -> nat-le W Arity -> type.
+%mode ce-accept-geometry-arity +Product +Layout +Outer +Start +End -EndIndex -WidthBound.
+
+- : ce-accept-geometry-arity D Layout Outer Start End Eq Width
+     <- ce-accept-shape-sum Layout S
+     <- nat-add-comm S A
+     <- ce-accept-shape-sum Outer Prefix
+     <- nat-add-comm Prefix B
+     <- nat-add-assoc A B Start' End'
+     <- nat-add-unique Start' Start EqualStart
+     <- nat-add-respects-right EqualStart End' End Eq
+     <- ce-open-units-lower D W
+     <- ce-accept-shape-bounds Layout _ Tape
+     <- ce-accept-shape-bounds Outer _ Row
+     <- graph-le-trans W Tape Local
+     <- graph-le-trans Local Row Width.
+
+%worlds () (ce-accept-geometry-arity _ _ _ _ _ _ _).
+%total {} (ce-accept-geometry-arity _ _ _ _ _ _ _).
+
+
+%% A ceiling on the destination arity by itself suffices for the
+%% complete acceptance stage's structured execution bound.
+ce-accept-program-meter-at-arity :
+   {CostPlan : ce-accept-program-budget (P : ce-accept-program T K Code) Setup CellSum}
+   {D : nat-mul W cl-three M} {Layout : tab-shape K M J} {Outer : tab-shape Ctrl J Arity}
+   nat-add K Ctrl Start -> nat-add M Start Limit
+   -> rl-reg Limit OR Off -> rl-reg W WR Width -> rl-reg Ctrl GR Guard
+   -> {N : nat} nat-le Arity N
+   -> {Raw : tm-stack} sv-native-word Tail Raw
+   -> {Run : rl-run Code (ce-store7 Raw ce-blank-bank Off tm-stack/nil Width Guard tm-stack/nil) End}
+   {Total : nat} ce-accept-program-units CostPlan W Total
+   -> ce-open-meter N Total Run -> type.
+%mode ce-accept-program-meter-at-arity +Budget +Product +Layout +Outer +Start +End +Offset +Width +Guard
+                                        +Ceiling +ArityBound +Raw +Suffix +Run -Total -Units -Meter.
+
+- : ce-accept-program-meter-at-arity Budget D Shape Outer Start End Offset Width Guard
+     N Arity Raw Suffix Run Total Units Meter
+     <- ce-accept-geometry-arity D Shape Outer Start End EqualEnd WidthArity
+     <- ce-accept-add-bound-right EqualEnd Arity EndCeiling
+     <- graph-le-trans WidthArity Arity WidthCeiling
+     <- ce-accept-program-meter Budget D Shape Outer Start End Offset Width Guard
+          N Arity EndCeiling WidthCeiling Raw Suffix Run Total Units Meter.
+
+%worlds () (ce-accept-program-meter-at-arity _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-accept-program-meter-at-arity _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
