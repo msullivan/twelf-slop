@@ -91,6 +91,7 @@ with additional internal type checks enabled.
 - [Packed SAT and its native certificate verifier](docs/sat-packed-verifier.md)
 - [Cook–Levin tableau construction](docs/cook-levin.md)
 - [Cook–Levin on one ternary tape](docs/cook-levin-single-literal.md)
+- [Binary nondeterministic machines and literal branch certificates](docs/binary-nondeterministic-tm.md)
 - [Cook–Levin outputs and native SAT acceptance](docs/cook-levin-native-sat-interface.md)
 - [Concrete runtime components for the SAT compiler](docs/cook-levin-runtime.md)
 - [Runtime transition clause emitter](docs/cook-levin-runtime-emitter.md)
@@ -107,6 +108,7 @@ with additional internal type checks enabled.
 
 - [STLC and System F safety](docs/languages.md)
 - [STLC call-by-value normalization](docs/stlc-normalization.md)
+- [Bidirectional elaboration into explicit System F](docs/system-f-elaboration.md)
 - [Full STLC reduction and accessibility certificates](docs/stlc-full-reduction.md)
 - [Decidable full STLC conversion](docs/stlc-conversion.md)
 - [STLC with mutable references](docs/stlc-ref.md)
@@ -200,4 +202,4 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, recognizer–enumerator equivalence, constructive Π₂ completeness of unary totality, and Σ₂ completeness of witnessed unary gaps | Check effective inseparability of diagonal output sets |
 | Complexity classes | Cook–Levin for polynomially bounded native verification with designated accepting exits. A fixed native transducer writes packed SAT in polynomial time | Recover ordinary packed output from the single-tape simulation |
 | Context-free languages | Certified CYK with a cubic candidate bound and normalization for arbitrary finite binary grammars | Extend the grammar pipeline to arbitrary finite terminal alphabets |
-| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with principal fixed-environment typings after fresh extension, plus strong normalization, confluence, and decidable conversion for full STLC | Verify a certified elaborator for annotated polymorphic terms |
+| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with principal fixed-environment typings after fresh extension, plus strong normalization, confluence, and decidable conversion for full STLC and annotated System F elaboration | Verify bidirectional elaboration with higher-kinded type constructors |
