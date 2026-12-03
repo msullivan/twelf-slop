@@ -19,8 +19,7 @@ Twelf checks totality on every rectangular matrix, including matrices with
 no rows or no columns. The result type certifies the echelon shape: a pivot
 row has a nonzero leading entry and appears above rows whose active portion
 starts in a later column. A transcript connects the input to that result
-through row choices and certified cancellations. There is no back
-substitution or separate theorem about equation-system solutions yet.
+through row choices and certified cancellations. The forward phase does not perform back substitution.
 
 [The checked two-element field instance](../instances/polynomials.elf.in)
 includes a rank-two example where the first pivot is in the second row.
@@ -33,3 +32,23 @@ a query for rows `[2, 1]` and `[1, 1]`, where subtracting half the pivot
 row leaves the second pivot `1/2`. Load the generated signature after
 `math/rat-laws-distribute.elf` and `build/rational-field.elf` along
 with their dependencies.
+
+## Solution equivalence over the two-element field
+
+[The solution proof](../math/gaussian-f2.elf) interprets each row as a
+homogeneous equation whose left side is a dot product with the proposed
+solution vector. It derives the linearity needed for a row update:
+if the old row is the residual row plus a scalar multiple of the pivot
+row, its dot product is the residual dot product plus the same scalar
+multiple of the pivot dot product. This is proved by induction over the
+coefficient vectors using the checked field laws. Consequently, for a
+vector satisfying the pivot equation, the old and residual row equations
+are equivalent. A similar argument for removing an all-zero column
+shows why each implicit zero in the staircase is sound.
+
+Twelf checks that `bit-gauss-preserves-solutions` turns a solution of the
+input matrix into a solution of the resulting echelon system and that
+`bit-gauss-reflects-solutions` recovers the original solution. The proofs
+handle arbitrary input matrices, solution vectors, and reduction
+transcripts over the two-element field. Load the proof after
+`build/polynomials.elf`.
