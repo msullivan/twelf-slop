@@ -1,0 +1,369 @@
+%% Forward simulation by the assembled finite-menu binary controller
+%% Twelf development contributors
+
+%% Prepend a native path to a halting computation, adding its
+%% moving ticks to the halting computation's moving count.
+fnb-path-prepend-run :
+    fnb-native-path M Start Mid K -> bn-halts M Mid End N
+ -> {Moves:nat} nat-add K N Moves -> bn-halts M Start End Moves -> type.
+%mode fnb-path-prepend-run +Path +Tail -Count -Sum -Run.
+
+-done : fnb-path-prepend-run fnb-native-path/done Tail _ nat-add/z Tail.
+
+-move : fnb-path-prepend-run (fnb-native-path/move Step Path) Tail (nat/s N)
+         (nat-add/s Sum) (bn-halts/next Step Run)
+       <- fnb-path-prepend-run Path Tail N Sum Run.
+
+%worlds () (fnb-path-prepend-run _ _ _ _ _).
+%total D (fnb-path-prepend-run D _ _ _ _).
+
+
+fnb-native-selection :
+    fnb-table -> nat -> nat -> tm-symbol -> bn-machine -> nat -> tm-tape -> fnb-menu N -> tm-action -> type.
+
+fnb-native-selection/at :
+    fnb-translate-action T Accept Source X Action Native
+ -> cn-tape-pad (tm-tape/at L X R) (tm-tape/at L' X R')
+ -> fnb-native-path (bn-machine/at Zero One)
+      (tm-sweep-at Dispatch L X R) (tm-sweep-at Q L' X R') (nat/s (nat/s Moves))
+ -> tm-lookup Zero Q X Native
+ -> nat-mul N red-two Width -> nat-le Moves Width
+ -> fnb-native-selection T Accept Source X (bn-machine/at Zero One)
+      Dispatch (tm-tape/at L X R) (Menu:fnb-menu N) Action.
+
+
+%% From a present source choice at a dispatcher, reach a native
+%% row with its translated action and a tape differing only by
+%% exterior blanks. Beyond dispatch, the path uses at most twice
+%% the menu width in moving steps.
+fnb-placed-choice :
+    fnb-placed-menu T Accept Source Dispatch X Menu M
+ -> fnb-choice Menu Action -> {L:tm-stack} {R:tm-stack}
+    fnb-native-selection T Accept Source X M Dispatch (tm-tape/at L X R) Menu Action -> type.
+%mode fnb-placed-choice +Placement +Choice +Left +Right -Selection.
+
+-at : fnb-placed-choice
+       (fnb-placed-menu/at (Route:fnb-dispatch-target Entry X B Z O Start Bounce) DZ DO
+         (fnb-guarded-menu/at (fnb-guarded-span/at Product Address Positive) Translate Code)
+         Zero One)
+       Choice Left Right (fnb-native-selection/at Action Pad Path Lookup Product Bound)
+     <- fnb-translate-choice-forward Translate Choice _ NativeChoice Action
+     <- fnb-dispatch-forward Route DZ DO Left Right DispatchRight FirstPad Dispatch
+     <- fnb-local-select Code Zero One NativeChoice Left X DispatchRight
+          _ _ _ _ SecondPad Count Choose Lookup
+     <- fnb-choice-skip-bound Count Product Bound
+     <- pt-tape-padding-compose FirstPad SecondPad Pad
+     <- fnb-native-path-prepend-skip Dispatch Choose Path.
+
+%worlds () (fnb-placed-choice _ _ _ _ _).
+%total {} (fnb-placed-choice _ _ _ _ _).
+
+
+%% The controller's accepting row always stops; this gives the
+%% exact zero-moving-tick halt from the shared accepting address.
+fnb-terminal-accept-halt :
+    fnb-controller-code T Accept M
+ -> {L:tm-stack} {X:tm-symbol} {R:tm-stack}
+    bn-halts M (tm-sweep-at fnb-accept-state L X R) (tm-sweep-at fnb-accept-state L X R) nat/z
+ -> type.
+%mode fnb-terminal-accept-halt +Code +Left +Scan +Right -Halt.
+
+-at : fnb-terminal-accept-halt
+       (fnb-controller-code/at Limit
+         (Layout:fnb-controller-layout T Accept T nat/z fnb-first-dispatch Menu D Left Right))
+       L X R (bn-halts/stop (bn-select/zero (tm-tick/at tm-act/stop Lookup)))
+     <- fnb-stop-row-look
+          (fnb-local-bounce fnb-accept-state
+            (fnb-stop-row (fnb-local-bounce fnb-reject-state (D Left))))
+          X Lookup.
+
+%worlds () (fnb-terminal-accept-halt _ _ _ _ _).
+%total {} (fnb-terminal-accept-halt _ _ _ _ _).
+
+
+%% Selecting a compiled accepting stop moves right to its shared
+%% bounce, returns left to the accepting row, and halts there.
+fnb-selected-accept-halt :
+    fnb-controller-code T Accept (bn-machine/at Zero One)
+ -> tm-lookup Zero Q X (pt-keep-action fnb-accept-bounce tm-dir/right X)
+ -> {L:tm-stack} {R:tm-stack} {R':tm-stack}
+    cn-tape-pad (tm-tape/at L X R) (tm-tape/at L X R')
+ -> bn-halts (bn-machine/at Zero One) (tm-sweep-at Q L X R)
+      (tm-sweep-at fnb-accept-state L X R') red-two -> type.
+%mode fnb-selected-accept-halt +Code +Choice +Left +Right -NewRight -Padding -Halt.
+
+-cell : fnb-selected-accept-halt
+         (Code:fnb-controller-code T Accept
+           (bn-machine/at (fnb-controller-terminals A) (fnb-controller-terminals B)))
+         Choice L (tm-stack/cons Y Tail) (tm-stack/cons Y Tail) Pad
+         (bn-halts/next (bn-select/zero (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) Choice))
+           (bn-halts/next (bn-select/zero
+             (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) (tm-lookup/s Back)))
+             Halt))
+       <- fnb-local-bounce-lookup fnb-accept-state
+            (fnb-stop-row (fnb-local-bounce fnb-reject-state A)) Y Back
+       <- fnb-terminal-accept-halt Code L X (tm-stack/cons Y Tail) Halt
+       <- pt-tape-padding-refl (tm-tape/at L X (tm-stack/cons Y Tail)) Pad.
+
+-edge : fnb-selected-accept-halt
+         (Code:fnb-controller-code T Accept
+           (bn-machine/at (fnb-controller-terminals A) (fnb-controller-terminals B)))
+         (Choice:tm-lookup (fnb-controller-terminals A) Q X
+           (pt-keep-action fnb-accept-bounce tm-dir/right X))
+         L tm-stack/nil (tm-stack/cons tm-symbol/blank tm-stack/nil)
+         (cn-tape-pad/at Left (cn-stack-pad/blank cn-stack-pad/nil))
+         (bn-halts/next (bn-select/zero (tm-tick/at (tm-act/move (tm-shift/right tm-pop/nil)) Choice))
+           (bn-halts/next (bn-select/zero
+             (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) (tm-lookup/s Back)))
+             Halt))
+       <- fnb-local-bounce-lookup fnb-accept-state
+            (fnb-stop-row (fnb-local-bounce fnb-reject-state A)) tm-symbol/blank Back
+       <- fnb-terminal-accept-halt Code L X (tm-stack/cons tm-symbol/blank tm-stack/nil) Halt
+       <- cn-stack-pad-refl L Left.
+
+%worlds () (fnb-selected-accept-halt _ _ _ _ _ _ _).
+%total {} (fnb-selected-accept-halt _ _ _ _ _ _ _).
+
+
+%% The translated moving action takes one native tick to the mapped
+%% destination and performs the original tape update up to padding.
+fnb-translated-move :
+    fnb-translate-action T Accept Source X A Native
+ -> cn-tape-pad Tape (tm-tape/at L X R)
+ -> tm-act A Tape (tm-outcome/next (tm-config/at Q Next))
+ -> tm-lookup Zero At X Native -> {One:tm-table} {Addr:nat} {Physical:tm-tape}
+    fnb-source-address T Accept Q Addr
+ -> bn-select (bn-machine/at Zero One) (tm-sweep-at At L X R) re-symbol/zero
+      (tm-outcome/next (tm-config/at Addr Physical))
+ -> cn-tape-pad Next Physical -> type.
+%mode fnb-translated-move +Translation +Pad +Action +Lookup +One
+  -Address -Physical -Map -Tick -ResultPadding.
+
+-at : fnb-translated-move (fnb-translate-action/move Map) (cn-tape-pad/at L R)
+       (tm-act/move Shift) Lookup One _ _ Map
+       (bn-select/zero (tm-tick/at (tm-act/move Actual) Lookup)) Pad
+     <- cn-shift-forward (cn-tape-pad/at L R) Shift _ Actual Pad.
+
+%worlds () (fnb-translated-move _ _ _ _ _ _ _ _ _ _).
+%total {} (fnb-translated-move _ _ _ _ _ _ _ _ _ _).
+
+
+%% A contradiction at the action translation indexes discharges
+%% the impossible rejection of a source stop at its accepting state.
+fnb-action-equal-absurd :
+    collection-false -> {A:tm-action} {B:tm-action} tm-action-eq A B -> type.
+%mode fnb-action-equal-absurd +Impossible +ActionA +ActionB -Equal.
+
+%worlds () (fnb-action-equal-absurd _ _ _ _).
+%total {} (fnb-action-equal-absurd _ _ _ _).
+
+
+%% A compiled source stop at the designated accepting source state
+%% always routes to the shared acceptance bounce.
+fnb-translated-accept-stop :
+    fnb-translate-action T Accept Accept X tm-action/stop A
+ -> tm-action-eq A (pt-keep-action fnb-accept-bounce tm-dir/right X) -> type.
+%mode fnb-translated-accept-stop +Translation -Equal.
+
+-accept : fnb-translated-accept-stop fnb-translate-action/accept tm-action-eq/refl.
+
+-impossible : fnb-translated-accept-stop
+               (fnb-translate-action/reject (Apart:collection-key-apart Accept Accept)
+                  : fnb-translate-action T Accept Accept X tm-action/stop
+                      (pt-keep-action fnb-reject-bounce tm-dir/right X))
+               Equal
+             <- collection-key-apart-irreflexive Apart Impossible
+             <- fnb-action-equal-absurd Impossible (pt-keep-action fnb-reject-bounce tm-dir/right X)
+                  (pt-keep-action fnb-accept-bounce tm-dir/right X) Equal.
+
+%worlds () (fnb-translated-accept-stop _ _).
+%total {} (fnb-translated-accept-stop _ _).
+
+
+%% Reindex a native lookup by an equal action.
+fnb-lookup-action-align :
+    tm-action-eq A B -> tm-lookup T Q X A -> tm-lookup T Q X B -> type.
+%mode fnb-lookup-action-align +Equal +Lookup -Aligned.
+
+-refl : fnb-lookup-action-align tm-action-eq/refl Lookup Lookup.
+
+%worlds () (fnb-lookup-action-align _ _ _).
+%total {} (fnb-lookup-action-align _ _ _).
+
+
+fnb-forward-result : bn-machine -> tm-config -> tm-tape -> type.
+
+fnb-forward-result/at :
+    bn-halts M Start (tm-config/at fnb-accept-state Physical) Moves
+ -> cn-tape-pad Final Physical -> fnb-forward-result M Start Final.
+
+
+%% A positive forward result follows from the contradiction in
+%% an impossible source run.
+fnb-forward-impossible :
+    collection-false -> {M:bn-machine} {Start:tm-config} {Final:tm-tape}
+    fnb-forward-result M Start Final -> type.
+%mode fnb-forward-impossible +Impossible +NativeMachine +Start +Final -Result.
+
+%worlds () (fnb-forward-impossible _ _ _ _ _).
+%total {} (fnb-forward-impossible _ _ _ _ _).
+
+
+%% An empty finite menu has no selector.
+fnb-empty-choice-impossible : fnb-choice fnb-menu/nil A -> collection-false -> type.
+%mode fnb-empty-choice-impossible +Choice -Impossible.
+
+%worlds () (fnb-empty-choice-impossible _ _).
+%total {} (fnb-empty-choice-impossible _ _).
+
+
+%% An absent source row has only its default stop choice, so
+%% a selected moving action at such a row is impossible.
+fnb-missing-move-impossible :
+    fnb-slot-menu fnb-slot/missing X Menu -> fnb-choice Menu A
+ -> tm-act A Tape (tm-outcome/next Next) -> collection-false -> type.
+%mode fnb-missing-move-impossible +Menu +Choice +Action -Impossible.
+
+-next : fnb-missing-move-impossible fnb-slot-menu/missing
+         (fnb-choice/next Choice) Act Impossible
+       <- fnb-empty-choice-impossible Choice Impossible.
+
+%worlds () (fnb-missing-move-impossible _ _ _ _).
+%total {} (fnb-missing-move-impossible _ _ _ _).
+
+
+%% From a selected source acceptance action, dispatch, select,
+%% bounce to the reserved terminal, and halt there, preserving
+%% the source tape up to exterior blanks.
+fnb-forward-selected-stop :
+    fnb-controller-code T Accept M
+ -> fnb-native-selection T Accept Accept X M Addr Physical Menu tm-action/stop
+ -> cn-tape-pad Original Physical
+ -> fnb-forward-result M (tm-config/at Addr Physical) Original -> type.
+%mode fnb-forward-selected-stop +Code +Selection +Padding -Result.
+
+-at : fnb-forward-selected-stop
+       (Code:fnb-controller-code T Accept (bn-machine/at Zero One))
+       (fnb-native-selection/at Translation ChoicePad
+         (Path:fnb-native-path _ (tm-sweep-at Dispatch ActiveL X ActiveR) (tm-sweep-at Q L X R) (nat/s (nat/s K)))
+         (Lookup:tm-lookup Zero Q X Native) Product Fits)
+       Before (fnb-forward-result/at Run Pad)
+     <- fnb-translated-accept-stop Translation Equal
+     <- fnb-lookup-action-align Equal Lookup Routed
+     <- fnb-selected-accept-halt Code Routed L R _ StopPad Halt
+     <- pt-tape-padding-compose ChoicePad StopPad After
+     <- pt-tape-padding-compose Before After Pad
+     <- fnb-path-prepend-run Path Halt _ _ Run.
+
+%worlds () (fnb-forward-selected-stop _ _ _ _).
+%total {} (fnb-forward-selected-stop _ _ _ _).
+
+
+%% Add the local dispatch, selector, and moving action to the native
+%% halting run for the remaining source computation.
+fnb-forward-selected-move :
+    fnb-native-path M Start Mid K
+ -> bn-select M Mid re-symbol/zero (tm-outcome/next Next)
+ -> fnb-forward-result M Next Final -> fnb-forward-result M Start Final -> type.
+%mode fnb-forward-selected-move +Path +Tick +Suffix -Result.
+
+-at : fnb-forward-selected-move Path Tick (fnb-forward-result/at Tail Pad)
+       (fnb-forward-result/at Run Pad)
+     <- fnb-path-prepend-run Path (bn-halts/next Tick Tail) _ _ Run.
+
+%worlds () (fnb-forward-selected-move _ _ _ _).
+%total {} (fnb-forward-selected-move _ _ _ _).
+
+
+%% Dispatch and select a moving source action, then follow the
+%% compiled movement to the mapped native successor. The helper
+%% retains the prefix path, the next state map, and the padded tape.
+fnb-forward-move-prefix :
+    fnb-native-selection T Accept Source X M Addr Physical Menu A
+ -> cn-tape-pad Original Physical
+ -> tm-act A Original (tm-outcome/next (tm-config/at Q Next))
+ -> {Selected:tm-config} {K:nat} fnb-native-path M (tm-config/at Addr Physical) Selected K
+ -> {Addr':nat} {Physical':tm-tape} fnb-source-address T Accept Q Addr'
+ -> bn-select M Selected re-symbol/zero (tm-outcome/next (tm-config/at Addr' Physical'))
+ -> cn-tape-pad Next Physical' -> type.
+%mode fnb-forward-move-prefix +Selection +Padding +Action
+  -Chosen -PrefixTicks -Prefix -NextAddr -NextTape -NextMap -Move -NextPadding.
+
+-at : fnb-forward-move-prefix
+       (fnb-native-selection/at Translation ChoicePad
+         (Path:fnb-native-path (bn-machine/at Zero One)
+           (tm-sweep-at Addr L X R) (tm-sweep-at At L' X R') (nat/s (nat/s K)))
+         (Lookup:tm-lookup Zero At X Action) Product Fits)
+       Before Act _ _ Path Addr' Physical' Map Tick After
+     <- pt-tape-padding-compose Before ChoicePad Pad
+     <- fnb-translated-move Translation Pad Act Lookup One Addr' Physical' Map Tick After.
+
+%worlds () (fnb-forward-move-prefix _ _ _ _ _ _ _ _ _ _ _).
+%total {} (fnb-forward-move-prefix _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% An accepting finite-menu halt from a mapped start produces
+%% an actual accepting halt of the fixed binary controller, with
+%% the final tape preserved up to exterior blank padding.
+fnb-controller-forward :
+    fnb-controller-code T Accept Native
+ -> fnb-source-address T Accept Q Addr
+ -> cn-tape-pad Original Physical
+ -> fnb-halts T (tm-config/at Q Original) (tm-config/at Accept Final) Moves
+ -> fnb-forward-result Native (tm-config/at Addr Physical) Final -> type.
+%mode fnb-controller-forward +Code +StateMap +InputPadding +SourceRun -Result.
+
+-absent-accept : fnb-controller-forward Code
+                  (fnb-source-address/at Slot fnb-slot-address/accept)
+                  (Pad:cn-tape-pad Original (tm-tape/at L X R))
+                  (fnb-halts/stop Stop) (fnb-forward-result/at Halt Pad)
+                <- fnb-terminal-accept-halt Code L X R Halt.
+
+-absent-reject : fnb-controller-forward (Code:fnb-controller-code T Accept Native)
+                  (fnb-source-address/at Slot (fnb-slot-address/reject Apart))
+                  (Pad:cn-tape-pad Original Physical)
+                  (fnb-halts/stop Stop) Result
+                <- collection-key-apart-irreflexive Apart Impossible
+                <- fnb-forward-impossible Impossible Native
+                     (tm-config/at fnb-reject-state Physical) Original Result.
+
+-absent-move-accept : fnb-controller-forward (Code:fnb-controller-code T Accept Native)
+                      (fnb-source-address/at Slot fnb-slot-address/accept)
+                      (Pad:cn-tape-pad (tm-tape/at L X R) Physical)
+                      (fnb-halts/next (fnb-select/at Lookup Choice Act)
+                        (Tail:fnb-halts T Next (tm-config/at Accept Final) N))
+                      Result
+                    <- fnb-slot-menu-forward Slot Lookup View
+                    <- fnb-missing-move-impossible View Choice Act Impossible
+                    <- fnb-forward-impossible Impossible Native
+                         (tm-config/at fnb-accept-state Physical) Final Result.
+
+-absent-move-reject : fnb-controller-forward (Code:fnb-controller-code T Accept Native)
+                      (fnb-source-address/at Slot (fnb-slot-address/reject Apart))
+                      (Pad:cn-tape-pad (tm-tape/at L X R) Physical)
+                      (fnb-halts/next (fnb-select/at Lookup Choice Act)
+                        (Tail:fnb-halts T Next (tm-config/at Accept Final) N))
+                      Result
+                    <- fnb-slot-menu-forward Slot Lookup View
+                    <- fnb-missing-move-impossible View Choice Act Impossible
+                    <- fnb-forward-impossible Impossible Native
+                         (tm-config/at fnb-reject-state Physical) Final Result.
+
+-stop : fnb-controller-forward Code (fnb-source-address/at Slot fnb-slot-address/row)
+         (cn-tape-pad/at (LP:cn-stack-pad L L') (RP:cn-stack-pad R R'))
+         (fnb-halts/stop (fnb-select/at Lookup Choice tm-act/stop)) Result
+       <- fnb-controller-menu Code Slot Lookup Place
+       <- fnb-placed-choice Place Choice L' R' Select
+       <- fnb-forward-selected-stop Code Select (cn-tape-pad/at LP RP) Result.
+
+-move : fnb-controller-forward Code (fnb-source-address/at Slot fnb-slot-address/row)
+         (cn-tape-pad/at (LP:cn-stack-pad L L') (RP:cn-stack-pad R R'))
+         (fnb-halts/next (fnb-select/at Lookup Choice Act) Tail) Result
+       <- fnb-controller-menu Code Slot Lookup Place
+       <- fnb-placed-choice Place Choice L' R' Select
+       <- fnb-forward-move-prefix Select (cn-tape-pad/at LP RP) Act _ _ Path _ _ Map Tick Pad
+       <- fnb-controller-forward Code Map Pad Tail Next
+       <- fnb-forward-selected-move Path Tick Next Result.
+
+%worlds () (fnb-controller-forward _ _ _ _ _).
+%total D (fnb-controller-forward _ _ _ D _).

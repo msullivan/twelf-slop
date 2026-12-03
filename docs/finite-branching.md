@@ -75,3 +75,11 @@ of every present source row and scan symbol. Each menu ends in an
 explicit exhaustion stop in both arms, so exhaustion cannot fall
 through into the next block.
 [finite-branch-tm-controller.elf](../computability/finite-branch-tm-controller.elf)
+
+Forward whole-controller simulation turns an accepting source halt
+from any mapped state into an actual binary halt at the reserved
+acceptance address. Each logical move dispatches and selects its
+menu action, then performs the relabeled physical move. The result
+relates the final tapes by exterior blank padding. A source stop at
+an absent accepting state halts directly at the accepting row.
+[finite-branch-tm-controller-forward.elf](../computability/finite-branch-tm-controller-forward.elf)
