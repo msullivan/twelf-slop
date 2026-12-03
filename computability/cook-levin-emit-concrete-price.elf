@@ -1,0 +1,259 @@
+%% Fixed raw-input polynomials for the structured tableau writers
+%% Twelf development contributors
+
+
+ce-concrete-initial-clock : red-poly -> red-poly -> red-poly =
+   [Width] [Vars]
+   red-poly/mul
+     (red-poly/add (red-poly/const ce-nine)
+       (red-poly/mul Width (red-poly/const ce-open-packet-loop-units)))
+     (red-poly/add (red-poly/const uc-one) Vars).
+
+
+ce-concrete-accept-clock : nat -> nat -> nat -> red-poly -> red-poly =
+   [Setup] [States] [CellCoefficient] [Vars]
+   red-poly/mul
+     (red-poly/add (red-poly/const (ce-accept-plus-32 nat/z))
+       (red-poly/add (red-poly/mul Vars (red-poly/const CellCoefficient))
+         (red-poly/add (red-poly/const Setup)
+           (red-poly/mul (red-poly/const States) (red-poly/const ce-accept-nineteen)))))
+     (red-poly/add (red-poly/const uc-one) Vars).
+
+
+ce-concrete-header-clock : red-poly -> red-poly =
+   [Vars] red-poly/add (red-poly/const ce-header-six)
+     (red-poly/mul Vars (red-poly/const ce-header-five)).
+
+
+%abbrev ce-concrete-add-nine =
+  nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s
+    (nat-add/s (nat-add/s (nat-add/s nat-add/z)))))))).
+
+
+%% The initial packet units and cleanup together add nine to the
+%% width-scaled packet coefficient.
+ce-concrete-initial-units :
+   nat-add (nat/s (nat/s B)) ce-header-six U -> nat-add ce-nine B (nat/s U) -> type.
+%mode ce-concrete-initial-units +RawSum -Coefficient.
+
+-at : ce-concrete-initial-units Sum Coefficient
+        <- nat-add-comm ce-header-add-six Successors
+        <- nat-add-unique Successors Sum Eq
+        <- nat-eq-succ Eq Raised
+        <- nat-gcd-add-transport Raised ce-concrete-add-nine Coefficient.
+
+%worlds () (ce-concrete-initial-units _ _).
+%total {} (ce-concrete-initial-units _ _).
+
+
+%% The full fourteen-lane initial writer costs at most
+%% (195*Width+9)(Vars+1), on the original raw-input length.
+ce-concrete-initial-price :
+   red-poly-eval Width Raw J -> red-poly-eval Vars Raw N
+   -> nat-mul J ce-open-packet-loop-units PacketUnits
+   -> nat-add (nat/s (nat/s PacketUnits)) ce-header-six Units
+   -> ce-open-meter N (nat/s Units) Run
+   -> ce-concrete-priced-run (ce-concrete-initial-clock Width Vars) Raw Run -> type.
+%mode ce-concrete-initial-price +WidthValue +VarsValue +PacketProduct +CleanupUnits +Meter -Price.
+
+-at : ce-concrete-initial-price Width Vars Packets Sum
+        (ce-open-meter/at Cost Product Bound)
+        (ce-concrete-priced-run/at Cost
+          (red-poly-eval/mul Product (red-poly-eval/add rg-add-one Vars red-poly-eval/const)
+            (red-poly-eval/add Coefficient
+              (red-poly-eval/mul Packets red-poly-eval/const Width) red-poly-eval/const))
+          Bound)
+        <- ce-concrete-initial-units Sum Coefficient.
+
+%worlds () (ce-concrete-initial-price _ _ _ _ _ _).
+%total {} (ce-concrete-initial-price _ _ _ _ _ _).
+
+
+%% Re-express the certified quadratic acceptance bound as an evaluation
+%% of the fixed stage polynomial at the original input length.
+ce-concrete-accept-evaluation :
+   ce-accept-quadratic (Budget : ce-accept-host-budget (Plan : ce-accept-host-plan T K P) Setup Cells) N Cap
+   -> red-poly-eval Vars Raw N
+   -> red-poly-eval (ce-concrete-accept-clock Setup K Cells Vars) Raw Cap -> type.
+%mode ce-concrete-accept-evaluation +Quadratic +VarsValue -Price.
+
+-at : ce-concrete-accept-evaluation
+        (ce-accept-quadratic/by StateSum SetupSum CellProd Coeff Product) Vars
+        (red-poly-eval/mul Product (red-poly-eval/add rg-add-one Vars red-poly-eval/const)
+          (red-poly-eval/add ce-accept-add-thirty-two
+            (red-poly-eval/add Coeff
+              (red-poly-eval/add SetupSum
+                (red-poly-eval/mul StateSum red-poly-eval/const red-poly-eval/const) red-poly-eval/const)
+              (red-poly-eval/mul CellProd red-poly-eval/const Vars))
+            red-poly-eval/const)).
+
+%worlds () (ce-concrete-accept-evaluation _ _ _).
+%total {} (ce-concrete-accept-evaluation _ _ _).
+
+
+%% The fixed acceptance writer's price uses the precompiled setup and
+%% per-cell coefficients, one variable-arity polynomial, and the
+%% supplied lower bound on that polynomial's evaluation.
+ce-concrete-accept-price :
+   {Budget : ce-accept-host-budget (Plan : ce-accept-host-plan Table K P) Setup Coefficient}
+   {Width : nat-mul Cells cl-three TapeWidth} {Shape : tab-shape K TapeWidth RowWidth}
+   rl-reg RowWidth tm-stack/nil J -> rl-reg Cells tm-stack/nil C
+   -> {D : tm-stack} {R : tm-stack} {Raw : tm-stack} sv-native-word Body Raw
+   -> {N : nat} nat-le RowWidth N
+   -> {Run : rl-run P (ce-accept-host-baseline Raw J D R C) End}
+   red-poly-eval Vars Length N
+   -> ce-concrete-priced-run (ce-concrete-accept-clock Setup K Coefficient Vars) Length Run -> type.
+%mode ce-concrete-accept-price +StaticBudget +Triples +Shape +Stride +Cells +Offset +Rows
+                              +Raw +Body +Vars +LowerBound +Run +VarsValue -Price.
+
+-at : ce-concrete-accept-price Budget Width Shape Stride Cells D R Raw Word N Bound Run Vars
+        (ce-concrete-priced-run/at Cost Evaluation Within)
+        <- ce-accept-host-quadratic-meter Budget Width Shape Stride Cells D R Raw Word N Bound Run
+             _ _ Cost _ Quadratic Within
+        <- ce-concrete-accept-evaluation Quadratic Vars Evaluation.
+
+%worlds () (ce-concrete-accept-price _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-concrete-accept-price _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The protected header's exact cost 5M+6 evaluates a fixed polynomial
+%% of the arity, measured at the original input length.
+ce-concrete-header-price :
+   red-poly-eval Vars Raw M -> nat-mul M ce-header-five W
+   -> rg-structured-cost Run Steps (ce-initial-plus-six W)
+   -> ce-concrete-priced-run (ce-concrete-header-clock Vars) Raw Run -> type.
+%mode ce-concrete-header-price +VarsValue +Product +ExactCost -Price.
+
+-at : ce-concrete-header-price Vars Product Cost
+        (ce-concrete-priced-run/at Cost
+          (red-poly-eval/add ce-header-add-six
+            (red-poly-eval/mul Product red-poly-eval/const Vars) red-poly-eval/const)
+          Bound)
+        <- graph-le-refl _ Bound.
+
+%worlds () (ce-concrete-header-price _ _ _ _).
+%total {} (ce-concrete-header-price _ _ _ _).
+
+
+ce-concrete-sequence-clock : red-poly -> red-poly -> red-poly =
+   [A] [B] red-poly/add (red-poly/const uc-one) (red-poly/add A B).
+
+
+ce-concrete-whole-clock : red-poly -> red-poly -> red-poly -> red-poly -> red-poly =
+   [Initial] [Transition] [Acceptance] [Vars]
+   ce-concrete-sequence-clock
+     (ce-concrete-sequence-clock Initial (ce-concrete-sequence-clock Transition Acceptance))
+     (ce-concrete-header-clock Vars).
+
+
+%% Sequencing two priced closed executions adds their fixed caps and
+%% a single sequencing tick at the same raw input length.
+ce-concrete-price-sequence :
+   ce-concrete-priced-run A Raw First -> ce-concrete-priced-run B Raw Second
+   -> ce-concrete-priced-run (ce-concrete-sequence-clock A B) Raw (rl-run/seq Second First) -> type.
+%mode ce-concrete-price-sequence +First +Second -Combined.
+
+-at : ce-concrete-price-sequence
+        (ce-concrete-priced-run/at First AValue AWithin)
+        (ce-concrete-priced-run/at Second BValue BWithin)
+        (ce-concrete-priced-run/at Cost
+          (red-poly-eval/add rg-add-one (red-poly-eval/add Sum BValue AValue) red-poly-eval/const)
+          Bound)
+        <- ce-controller-cap-seq (ce-controller-cap/at First AWithin)
+             (ce-controller-cap/at Second BWithin) _ Sum (ce-controller-cap/at Cost Bound).
+
+%worlds () (ce-concrete-price-sequence _ _ _).
+%total {} (ce-concrete-price-sequence _ _ _).
+
+
+%% The protected arity bank is inert for the body and preserves its
+%% exact cost and fixed price.
+ce-concrete-protect-price :
+   ce-pad-code P Q -> ce-concrete-priced-run Price Length (Run : rl-run P Before After)
+   -> ce-add-stack Before M Start -> ce-add-stack After M End
+   -> {Padded : rl-run Q Start End} ce-concrete-priced-run Price Length Padded -> type.
+%mode ce-concrete-protect-price +Padding +Price +Start +End -Run -Lifted.
+
+-at : ce-concrete-protect-price Pad (ce-concrete-priced-run/at Cost Polynomial Bound) Start End Run
+        (ce-concrete-priced-run/at Exact Polynomial Bound)
+        <- ce-open-pad-cost Pad Cost Start _ Located _ Lifted
+        <- ce-store-extend-unique Located End Equal
+        <- ce-row-cost-cast Equal Lifted Run Exact.
+
+%worlds () (ce-concrete-protect-price _ _ _ _ _ _).
+%total {} (ce-concrete-protect-price _ _ _ _ _ _).
+
+
+%% Join three fixed priced body stages and the computed header into
+%% one execution with the fixed whole-writer polynomial. The header
+%% preserves the acceptance-stage geometry and empties the arity bank.
+ce-concrete-pipeline-priced :
+   {j : tm-stack} {d : tm-stack} {r : tm-stack} {c : tm-stack} {raw : tm-stack}
+   ce-initial-pipeline I T A P
+   -> ce-concrete-priced-run InitClock Length (Initial : rl-run I Begin InitialEnd)
+   -> ce-concrete-priced-run TransClock Length (Transition : rl-run T InitialEnd TransitionEnd)
+   -> {accept : rl-run A TransitionEnd (ce-initial-ready raw j d r c)}
+   ce-concrete-priced-run AcceptClock Length accept
+   -> {counter : tm-stack} rl-reg M tm-stack/nil counter -> red-poly-eval Vars Length M
+   -> ce-add-stack Begin counter Launch -> sv-native-word Body raw
+   -> {packed : tab-bits} tab-header M Body packed
+   -> {out : tm-stack} sv-native-word packed out
+   -> {run : rl-run P Launch (ce-initial-header-store out j d r c ce-blank-bank)}
+   ce-concrete-priced-run (ce-concrete-whole-clock InitClock TransClock AcceptClock Vars) Length run -> type.
+%mode ce-concrete-pipeline-priced +Stride +Offset +Rows +Cells +Raw +Plan +Initial +Transition
+                                  +AcceptanceRun +Acceptance +Counter +Arity +ArityValue
+                                  +Launch +NativeBody -Packed -Header -Out -NativePacked -Run -Price.
+
+-at : ce-concrete-pipeline-priced J D R C Raw (ce-initial-pipeline/at Padding HeaderPlan)
+        Initial Transition AcceptRun Acceptance Counter Arity Vars Launch Native
+        Packed Header Out Word (rl-run/seq HeaderRun BodyRun) Price
+        <- ce-concrete-price-sequence Transition Acceptance Remaining
+        <- ce-concrete-price-sequence Initial Remaining Body
+        <- ce-concrete-protect-price Padding Body Launch ce-initial-arity-placement BodyRun Protected
+        <- ce-initial-header-run HeaderPlan J D R C Raw Native Counter Arity Packed Header Out Word HeaderRun
+             _ Product _ Cost _
+        <- ce-concrete-header-price Vars Product Cost HeaderPrice
+        <- ce-concrete-price-sequence Protected HeaderPrice Price.
+
+%worlds () (ce-concrete-pipeline-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-concrete-pipeline-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Construct the exact initial phase and its fixed polynomial price from
+%% the runtime template and the evaluated width and variable polynomials.
+ce-concrete-launch-priced :
+   {code : rl-code ce-fourteen} ce-initial-program code
+   -> {time : nat} {offset : nat} {width : nat} {vars : nat}
+   nat-mul time width offset -> nat-mul (nat/s time) width vars
+   -> red-poly-eval Width Length width -> red-poly-eval Vars Length vars
+   -> {pattern : tab-open width} {packets : tm-stack} ce-open-template pattern tm-stack/nil packets
+   -> {high : tm-stack} rl-reg vars tm-stack/nil high
+   -> {j : tm-stack} {d : tm-stack} {r : tm-stack} {c : tm-stack}
+   rl-reg offset tm-stack/nil d
+   -> {local : sat-cnf width} tab-open-cnf pattern local
+   -> {shape : tab-shape offset width vars} {shifted : sat-cnf vars} ce-shift-form shape local shifted
+   -> {bits : tab-bits} {size : nat} ce-block-code shifted (tab-bits/zero tab-bits/nil) bits size
+   -> {out : tm-stack} sv-native-word bits out
+   -> {run : rl-run code (ce-initial-host ce-concrete-terminal high packets j d r c)
+                         (ce-initial-ready out j d r c)}
+   ce-concrete-priced-run (ce-concrete-initial-clock Width Vars) Length run -> type.
+%mode ce-concrete-launch-priced +Code +Plan +Time +Offset +Width +Variables +OffsetProduct +ArityProduct
+                                +WidthValue +ArityValue +Pattern +Packets +EncodedTemplate +High
+                                +HighCounter +StrideBank +OffsetBank +RowsBank +CellsBank +OffsetCounter
+                                -LocalFormula -OpenFormula -Shape -ShiftedFormula -Shift -Bits -Size
+                                -Block -Out -NativeWord -Run -Price.
+
+-at : ce-concrete-launch-priced Code Plan Time Offset Width Vars OffsetProduct VarsProduct
+        WidthValue VarsValue Open Tape Template High Arity J D R C OffsetReg
+        Local Formula Shape Shifted Shift Bits Size Block Out Word Run Price
+        <- ce-concrete-last-shape OffsetProduct VarsProduct Shape
+        <- tab-open-build Open Local Formula
+        <- tab-shift-build Shape Local Shifted Standard
+        <- ce-shift-tab Standard Shift
+        <- ce-initial-exact Code Plan Offset Width Vars Shape Open Local Shifted Formula Shift
+             High Arity Tape Template ce-concrete-terminal (sv-native-word/zero sv-native-word/nil)
+             J D R C OffsetReg Bits Size Block Out Word Run _ PacketProduct _ Coefficient Meter
+        <- ce-concrete-initial-price WidthValue VarsValue PacketProduct Coefficient Meter Price.
+
+%worlds () (ce-concrete-launch-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-concrete-launch-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

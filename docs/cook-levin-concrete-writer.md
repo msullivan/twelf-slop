@@ -35,3 +35,14 @@ structured counts, native tick counts, and the supplied
 polynomial price. Its proof is independent of the contents of
 those lanes.
 [Twenty-two-lane host lift](../computability/cook-levin-emit-concrete-lift.elf)
+
+The priced variant evaluates each stage polynomial at the raw input
+length. The initial cap is (195·Width+9)(Vars+1), and the header
+uses exactly 5·Vars+6 ticks. The acceptance cap uses the static
+setup and per-cell coefficients of its compiled program. The
+whole-writer cap adds those three polynomials, the supplied
+transition polynomial, and three sequencing ticks.
+`ce-concrete-finish-priced` retains this polynomial while
+certifying the exact canonical packed reduction.
+[Stage prices](../computability/cook-levin-emit-concrete-price.elf) ·
+[Priced canonical reduction](../computability/cook-levin-emit-concrete-priced-finish.elf)
