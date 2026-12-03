@@ -45,3 +45,20 @@ theorem. The finite bound is deliberately simple and grows
 exponentially with the edge-list length. The checker also runs examples
 covering a two-edge shortest path in a cyclic graph, an unreachable
 pair, and a zero-length shortest path.
+
+[graph-trails.elf](../math/graph-trails.elf) improves the search budget to
+the number of edge occurrences. Load it after `graph-finite.elf`.
+The shortening procedure maintains a trail together with its unspent
+edge occurrences. Extending it consumes one matching occurrence. If
+none is left, the procedure finds a prefix ending at an earlier use
+of the edge. This deletes a cycle and still reaches the intended
+endpoint. Duplicate rows are distinct resources, so the result never
+uses a row more than once even when labels coincide.
+
+Twelf checks `graph-shorten-linear`, which proves that every path can
+be replaced by one of at most this edge count. The total
+`graph-linear-search` uses that count as its automatic budget, and
+`graph-linear-miss-sound` excludes paths of all lengths from its
+rejection certificate. The layer recurrence still recomputes prefix
+queries. An example shortens a six-edge walk with repeated cycles to
+its two-edge route.
