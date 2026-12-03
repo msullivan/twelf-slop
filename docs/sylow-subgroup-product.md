@@ -30,3 +30,11 @@ subgroup, exact product and intersection enumerations, and both
 multiplication witnesses at the common size. Load the generated
 [C4 instance](../instances/sylow-subgroup-product.elf.in) after
 the Sylow containment signature.
+
+[Maximal p-subgroups](../templates/sylow-product-maximal.gelf)
+derives that PH has prime-power order if both input subgroups do.
+If H has full Sylow order, containment bounds the order of PH by
+that of H. Since H embeds into PH, their elements coincide. The
+checked theorem `sp-normalized-sylow-include` therefore embeds P
+into H itself. If P also has full Sylow order,
+`sp-normalized-sylow-equal` produces both literal inclusions.
