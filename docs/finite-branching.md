@@ -97,3 +97,15 @@ machine accepts exactly the same unbounded literal-word language,
 using the same canonical initial tape. An exact claim about a source
 polynomial cutoff requires additional clock enforcement.
 [finite-branch-tm-controller-acceptance.elf](../computability/finite-branch-tm-controller-acceptance.elf)
+
+If every menu has width at most `D`, a source accept after `m`
+moving steps compiles to a native acceptance within
+`(m+1)(2D+4)` moving steps. The bound includes dispatch, the
+selected move, and the final route into acceptance. The bounded
+API turns source acceptance within `P(n)` into native acceptance
+within `(P(n)+1)(2D+4)`, and native acceptance within any given
+polynomial into source acceptance within that same polynomial.
+The two directions therefore certify polynomial overhead and a
+sound reverse clock bound. Because selector costs vary by choice,
+they do not assert equality of the two languages at a rescaled cutoff.
+[finite-branch-tm-controller-clock.elf](../computability/finite-branch-tm-controller-clock.elf)

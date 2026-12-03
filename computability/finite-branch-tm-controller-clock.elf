@@ -1,0 +1,333 @@
+%% A polynomial moving-step bound for the finite-menu binary controller
+%% Twelf development contributors
+
+%abbrev fnb-four-plus = [n:nat] nat/s (nat/s (nat/s (nat/s n))).
+
+
+fnb-forward-budget : fnb-forward-result M Start Final -> nat -> type.
+
+fnb-forward-budget/at :
+    nat-le Clock Bound -> fnb-forward-budget (fnb-forward-result/at (Run:bn-halts M Start (tm-config/at fnb-accept-state End) Clock) Pad) Bound.
+
+
+%% A menu's two-tick skip bound widens to twice the global width.
+%% Adding the two dispatcher moves prices the whole selector prefix.
+fnb-choice-path-fit :
+    nat-le N Width -> nat-mul N red-two Local -> nat-mul Width red-two Global
+ -> nat-le Skips Local -> nat-le (nat/s (nat/s Skips)) (nat/s (nat/s Global)) -> type.
+%mode fnb-choice-path-fit +WidthBound +LocalDouble +GlobalDouble +SkipsBound -PrefixBound.
+
+-at : fnb-choice-path-fit Below Local Global Skips (nat-le/s (nat-le/s Bound))
+     <- red-mul-monotone Below (nat-le/s (nat-le/s nat-le/z)) Local Global Scaled
+     <- graph-le-trans Skips Scaled Bound.
+
+%worlds () (fnb-choice-path-fit _ _ _ _ _).
+%total {} (fnb-choice-path-fit _ _ _ _ _).
+
+
+%% A selector prefix followed by the single translated moving
+%% action and a bounded suffix fits one global simulation block
+%% plus the suffix budget.
+fnb-step-count-bound :
+    nat-le Prefix (nat/s (nat/s Global))
+ -> nat-add Prefix (nat/s TailMoves) Cost -> nat-le TailMoves TailCap
+ -> nat-add (fnb-four-plus Global) TailCap Cap -> nat-le Cost Cap -> type.
+%mode fnb-step-count-bound +PrefixBound +Sum +TailBound +CapSum -Bound.
+
+-at : fnb-step-count-bound PrefixBound Sum TailBound CapSum Bound
+     <- nat-add-shift-left Sum PlusMove
+     <- nat-half-le-widen (nat-le/s PrefixBound) StepBound
+     <- graph-add-monotone StepBound TailBound PlusMove CapSum Bound.
+
+%worlds () (fnb-step-count-bound _ _ _ _ _).
+%total {} (fnb-step-count-bound _ _ _ _ _).
+
+
+%% The final accepting stop pays for the selector prefix plus
+%% its right-left route into the terminal. It fits one global block.
+fnb-stop-count-bound :
+    nat-le Prefix (nat/s (nat/s Global)) -> nat-add Prefix red-two Cost
+ -> nat-le Cost (fnb-four-plus Global) -> type.
+%mode fnb-stop-count-bound +PrefixBound +Sum -Bound.
+
+-at : fnb-stop-count-bound (PrefixBound:nat-le Prefix (nat/s (nat/s Global))) Sum Bound
+     <- nat-add-right-zero (nat/s (nat/s Global)) Zero
+     <- nat-add-right-succ Zero Once
+     <- nat-add-right-succ Once Twice
+     <- graph-add-monotone PrefixBound (nat-le/s (nat-le/s nat-le/z)) Sum Twice Bound.
+
+%worlds () (fnb-stop-count-bound _ _ _).
+%total {} (fnb-stop-count-bound _ _ _).
+
+
+%% Increase the native bound while retaining the same run witness.
+fnb-forward-budget-widen :
+    fnb-forward-budget Result A -> nat-le A B -> fnb-forward-budget Result B -> type.
+%mode fnb-forward-budget-widen +Budget +Increase -NewBudget.
+
+-at : fnb-forward-budget-widen (fnb-forward-budget/at Old) Increase (fnb-forward-budget/at Bound)
+     <- graph-le-trans Old Increase Bound.
+
+%worlds () (fnb-forward-budget-widen _ _ _).
+%total {} (fnb-forward-budget-widen _ _ _).
+
+
+%abbrev fnb-simulation-policy =
+    [p:red-poly] [double-width:nat]
+    red-poly/mul (red-poly/add (red-poly/const red-one) p)
+      (red-poly/const (fnb-four-plus double-width)).
+
+
+%% Package the actual native accepting computation within the
+%% polynomial obtained by scaling the original bound plus one.
+fnb-priced-native-accept :
+    red-tape-word Input Tape -> red-length Input N
+ -> red-poly-eval Policy N SourceCap
+ -> nat-mul (nat/s SourceCap) (fnb-four-plus Double) NativeCap
+ -> fnb-forward-budget (Result:fnb-forward-result Native (tm-config/at Entry Tape) Final) NativeCap
+ -> bn-accepts Native Entry fnb-accept-state (fnb-simulation-policy Policy Double) Input -> type.
+%mode fnb-priced-native-accept +Input +Length +SourceBound +Product +RunBound -Accepts.
+
+-at : fnb-priced-native-accept Input Length Eval Product
+       (fnb-forward-budget/at Fits
+         : fnb-forward-budget (fnb-forward-result/at Run Pad) NativeCap)
+       (bn-accepts/at Input Length
+         (red-poly-eval/mul Product red-poly-eval/const
+           (red-poly-eval/add (nat-add/s nat-add/z) Eval red-poly-eval/const))
+         Run Fits).
+
+%worlds () (fnb-priced-native-accept _ _ _ _ _ _).
+%total {} (fnb-priced-native-accept _ _ _ _ _ _).
+
+
+
+
+%% Perform a selected finite-menu accepting stop and retain
+%% a native halt within one global clock block.
+fnb-priced-selected-stop :
+    fnb-controller-code T Accept M
+ -> fnb-native-selection T Accept Accept X M Addr Physical (Menu:fnb-menu N) tm-action/stop
+ -> cn-tape-pad Original Physical -> nat-le N Width -> nat-mul Width red-two Double
+ -> {Result:fnb-forward-result M (tm-config/at Addr Physical) Original}
+    fnb-forward-budget Result (fnb-four-plus Double) -> type.
+%mode fnb-priced-selected-stop +Code +Selection +Padding +MenuBound +Double -Result -Budget.
+
+-at : fnb-priced-selected-stop (Code:fnb-controller-code T Accept (bn-machine/at Zero One))
+       (fnb-native-selection/at Translation ChoicePad
+         (Path:fnb-native-path (bn-machine/at Zero One)
+           (tm-sweep-at Dispatch ActiveL X ActiveR) (tm-sweep-at Q L X R) (nat/s (nat/s K)))
+         (Lookup:tm-lookup Zero Q X Native) Local Skips)
+       Before Width Double (fnb-forward-result/at Run Pad) (fnb-forward-budget/at Bound)
+     <- fnb-translated-accept-stop Translation Equal
+     <- fnb-lookup-action-align Equal Lookup Routed
+     <- fnb-selected-accept-halt Code Routed L R _ StopPad Halt
+     <- pt-tape-padding-compose ChoicePad StopPad After
+     <- pt-tape-padding-compose Before After Pad
+     <- fnb-path-prepend-run Path Halt _ Sum Run
+     <- fnb-choice-path-fit Width Local Double Skips PrefixBound
+     <- fnb-stop-count-bound PrefixBound Sum Bound.
+
+%worlds () (fnb-priced-selected-stop _ _ _ _ _ _ _).
+%total {} (fnb-priced-selected-stop _ _ _ _ _ _ _).
+
+
+%% Construct a moving prefix and price its dispatch and selector.
+%% The selected action takes one additional tick.
+fnb-priced-move-prefix :
+    fnb-native-selection T Accept Source X M Addr Physical (Menu:fnb-menu N) A
+ -> cn-tape-pad Original Physical
+ -> tm-act A Original (tm-outcome/next (tm-config/at Q Next))
+ -> nat-le N Width -> nat-mul Width red-two Double
+ -> {Selected:tm-config} {K:nat} fnb-native-path M (tm-config/at Addr Physical) Selected K
+ -> nat-le K (nat/s (nat/s Double))
+ -> {Addr':nat} {Physical':tm-tape} fnb-source-address T Accept Q Addr'
+ -> bn-select M Selected re-symbol/zero (tm-outcome/next (tm-config/at Addr' Physical'))
+ -> cn-tape-pad Next Physical' -> type.
+%mode fnb-priced-move-prefix +Selection +Padding +Action +MenuBound +Double
+  -Chosen -PrefixTicks -Prefix -PrefixBound -NextAddr -NextTape -NextMap -Move -NextPadding.
+
+-at : fnb-priced-move-prefix
+       (fnb-native-selection/at Translation ChoicePad
+         (Path:fnb-native-path (bn-machine/at Zero One)
+           (tm-sweep-at Addr L X R) (tm-sweep-at At L' X R') (nat/s (nat/s K)))
+         (Lookup:tm-lookup Zero At X Native) Local Skips)
+       Before Act Width Double _ _ Path Bound Addr' Physical' Map Tick After
+     <- pt-tape-padding-compose Before ChoicePad Pad
+     <- fnb-translated-move Translation Pad Act Lookup One Addr' Physical' Map Tick After
+     <- fnb-choice-path-fit Width Local Double Skips Bound.
+
+%worlds () (fnb-priced-move-prefix _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (fnb-priced-move-prefix _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Compose a priced prefix and move with the priced native
+%% suffix, preserving its accepting endpoint and final tape padding.
+fnb-priced-move-append :
+    fnb-native-path M Start Mid K -> nat-le K (nat/s (nat/s Double))
+ -> bn-select M Mid re-symbol/zero (tm-outcome/next Next)
+ -> fnb-forward-budget (Tail:fnb-forward-result M Next Final) TailCap
+ -> nat-add (fnb-four-plus Double) TailCap Cap
+ -> {Result:fnb-forward-result M Start Final} fnb-forward-budget Result Cap -> type.
+%mode fnb-priced-move-append +Path +PrefixBound +Tick +Tail +CapSum -Result -Bound.
+
+-at : fnb-priced-move-append Path PrefixBound Tick
+       (fnb-forward-budget/at TailBound
+         : fnb-forward-budget (fnb-forward-result/at Tail Pad) TailCap)
+       CapSum (fnb-forward-result/at Run Pad) (fnb-forward-budget/at Bound)
+     <- fnb-path-prepend-run Path (bn-halts/next Tick Tail) _ Sum Run
+     <- fnb-step-count-bound PrefixBound Sum TailBound CapSum Bound.
+
+%worlds () (fnb-priced-move-append _ _ _ _ _ _ _).
+%total {} (fnb-priced-move-append _ _ _ _ _ _ _).
+
+
+%% A contradiction discharges a priced native witness in an
+%% impossible source acceptance case.
+fnb-priced-run-impossible :
+    collection-false -> {M:bn-machine} {Start:tm-config} {Final:tm-tape} {Cap:nat}
+    {Result:fnb-forward-result M Start Final} fnb-forward-budget Result Cap -> type.
+%mode fnb-priced-run-impossible +Impossible +Machine +Start +Final +Cap -Result -Bound.
+
+%worlds () (fnb-priced-run-impossible _ _ _ _ _ _ _).
+%total {} (fnb-priced-run-impossible _ _ _ _ _ _ _).
+
+
+%% Construct an actual native accepting witness for an accepting
+%% finite-menu source run of m moves, with (m+1)*(2*D+4) moving
+%% ticks as a checked bound, and without a supplied simulation proof.
+fnb-controller-priced-run :
+    fnb-controller-code T Accept Native -> fnb-source-address T Accept Q Addr
+ -> cn-tape-pad Original Physical
+ -> fnb-halts T (tm-config/at Q Original) (tm-config/at Accept Final) Moves
+ -> fnb-table-width T D -> nat-mul D red-two Double
+ -> nat-mul (nat/s Moves) (fnb-four-plus Double) Cap
+ -> {Result:fnb-forward-result Native (tm-config/at Addr Physical) Final}
+    fnb-forward-budget Result Cap -> type.
+%mode fnb-controller-priced-run +Code +Map +Padding +SourceRun +Width +Double +Cap -Result -Bound.
+
+-absent-accept : fnb-controller-priced-run Code
+                  (fnb-source-address/at Slot fnb-slot-address/accept)
+                  (Pad:cn-tape-pad Original (tm-tape/at L X R))
+                  (fnb-halts/stop Stop) Width Double Cap
+                  (fnb-forward-result/at Halt Pad) (fnb-forward-budget/at nat-le/z)
+                <- fnb-terminal-accept-halt Code L X R Halt.
+
+-absent-reject : fnb-controller-priced-run (Code:fnb-controller-code T Accept Native)
+                  (fnb-source-address/at Slot (fnb-slot-address/reject Apart))
+                  (Pad:cn-tape-pad Original Physical) (fnb-halts/stop Stop)
+                  Width Double (Cap:nat-mul (nat/s nat/z) (fnb-four-plus W) Limit) Result Bound
+                <- collection-key-apart-irreflexive Apart Impossible
+                <- fnb-priced-run-impossible Impossible Native (tm-config/at fnb-reject-state Physical)
+                     Original Limit Result Bound.
+
+-absent-move-accept : fnb-controller-priced-run (Code:fnb-controller-code T Accept Native)
+                      (fnb-source-address/at Slot fnb-slot-address/accept)
+                      (Pad:cn-tape-pad (tm-tape/at L X R) Physical)
+                      (fnb-halts/next (fnb-select/at Lookup Choice Act)
+                        (Tail:fnb-halts T Next (tm-config/at Accept Final) N))
+                      Width Double (Cap:nat-mul (nat/s (nat/s N)) (fnb-four-plus W) Limit) Result Bound
+                    <- fnb-slot-menu-forward Slot Lookup View
+                    <- fnb-missing-move-impossible View Choice Act Impossible
+                    <- fnb-priced-run-impossible Impossible Native (tm-config/at fnb-accept-state Physical)
+                         Final Limit Result Bound.
+
+-absent-move-reject : fnb-controller-priced-run (Code:fnb-controller-code T Accept Native)
+                      (fnb-source-address/at Slot (fnb-slot-address/reject Apart))
+                      (Pad:cn-tape-pad (tm-tape/at L X R) Physical)
+                      (fnb-halts/next (fnb-select/at Lookup Choice Act)
+                        (Tail:fnb-halts T Next (tm-config/at Accept Final) N))
+                      Width Double (Cap:nat-mul (nat/s (nat/s N)) (fnb-four-plus W) Limit) Result Bound
+                    <- fnb-slot-menu-forward Slot Lookup View
+                    <- fnb-missing-move-impossible View Choice Act Impossible
+                    <- fnb-priced-run-impossible Impossible Native (tm-config/at fnb-reject-state Physical)
+                         Final Limit Result Bound.
+
+-stop : fnb-controller-priced-run Code (fnb-source-address/at Slot fnb-slot-address/row)
+         (cn-tape-pad/at (LP:cn-stack-pad L L') (RP:cn-stack-pad R R'))
+         (fnb-halts/stop (fnb-select/at Lookup Choice tm-act/stop))
+         Width Double (nat-mul/s Sum nat-mul/z) Result Bound
+       <- fnb-controller-menu Code Slot Lookup Place
+       <- fnb-placed-choice Place Choice L' R' Select
+       <- fnb-lookup-bound Width Lookup MenuBound
+       <- fnb-priced-selected-stop Code Select (cn-tape-pad/at LP RP) MenuBound Double Result StopBudget
+       <- graph-le-add Sum Fits
+       <- fnb-forward-budget-widen StopBudget Fits Bound.
+
+-move : fnb-controller-priced-run Code (fnb-source-address/at Slot fnb-slot-address/row)
+         (cn-tape-pad/at (LP:cn-stack-pad L L') (RP:cn-stack-pad R R'))
+         (fnb-halts/next (fnb-select/at Lookup Choice Act) Tail)
+         Width Double (nat-mul/s Sum TailCap) Result Bound
+       <- fnb-controller-menu Code Slot Lookup Place
+       <- fnb-placed-choice Place Choice L' R' Select
+       <- fnb-lookup-bound Width Lookup MenuBound
+       <- fnb-priced-move-prefix Select (cn-tape-pad/at LP RP) Act MenuBound Double
+            _ _ Path PrefixBound _ _ Map Tick Pad
+       <- fnb-controller-priced-run Code Map Pad Tail Width Double TailCap _ TailBound
+       <- fnb-priced-move-append Path PrefixBound Tick TailBound Sum Result Bound.
+
+%worlds () (fnb-controller-priced-run _ _ _ _ _ _ _ _ _).
+%total D (fnb-controller-priced-run _ _ _ D _ _ _ _ _).
+
+
+%% Compile P(n)-bounded finite-menu acceptance of the same
+%% literal word into binary acceptance within (P(n)+1)*(2*D+4).
+fnb-fixed-controller-bounded-forward :
+    fnb-fixed-controller T Q Accept Native Entry
+ -> fnb-table-width T D -> nat-mul D red-two Double
+ -> fnb-bounded-accepts T Q Accept Policy Input
+ -> bn-accepts Native Entry fnb-accept-state (fnb-simulation-policy Policy Double) Input -> type.
+%mode fnb-fixed-controller-bounded-forward +Code +Width +Double +SourceAccepts -NativeAccepts.
+
+-at : fnb-fixed-controller-bounded-forward (fnb-fixed-controller/at Code Map)
+       Width (Double:nat-mul D red-two W)
+       (fnb-bounded-accepts/at (Input:red-tape-word Word Tape) Length
+         (Eval:red-poly-eval Policy N SourceCap)
+         (Run:fnb-halts T (tm-config/at Q Tape) (tm-config/at Accept Final) Moves)
+         Fits)
+       Accepts
+     <- pt-tape-padding-refl Tape Pad
+     <- nat-mul-witness (nat/s Moves) (fnb-four-plus W) _ Actual
+     <- fnb-controller-priced-run Code Map Pad Run Width Double Actual _ Bound
+     <- nat-mul-witness (nat/s SourceCap) (fnb-four-plus W) _ Cap
+     <- graph-le-refl (fnb-four-plus W) Refl
+     <- red-mul-monotone (nat-le/s Fits) Refl Actual Cap Increased
+     <- fnb-forward-budget-widen Bound Increased FinalBound
+     <- fnb-priced-native-accept Input Length Eval Cap FinalBound Accepts.
+
+%worlds () (fnb-fixed-controller-bounded-forward _ _ _ _ _).
+%total {} (fnb-fixed-controller-bounded-forward _ _ _ _ _).
+
+
+%% Package a reflected run using the original literal input and
+%% the same polynomial clock as the given native accepting run.
+fnb-priced-back-accept :
+    red-tape-word Input Tape -> red-length Input N -> red-poly-eval Policy N Cap
+ -> fnb-back-result T Accept (tm-config/at Q Tape) Cap
+ -> fnb-bounded-accepts T Q Accept Policy Input -> type.
+%mode fnb-priced-back-accept +Input +Length +Budget +SourceResult -Accepts.
+
+-at : fnb-priced-back-accept Input Length Eval (fnb-back-result/at Run Bound)
+       (fnb-bounded-accepts/at Input Length Eval Run Bound).
+
+%worlds () (fnb-priced-back-accept _ _ _ _ _).
+%total {} (fnb-priced-back-accept _ _ _ _ _).
+
+
+%% Native acceptance at a supplied polynomial bound reflects to
+%% source acceptance within that same bound on the canonical tape.
+fnb-fixed-controller-bounded-back :
+    fnb-fixed-controller T Q Accept Native Entry
+ -> bn-accepts Native Entry fnb-accept-state Policy Input
+ -> fnb-bounded-accepts T Q Accept Policy Input -> type.
+%mode fnb-fixed-controller-bounded-back +Code +NativeAccepts -SourceAccepts.
+
+-at : fnb-fixed-controller-bounded-back (fnb-fixed-controller/at Code Map)
+       (bn-accepts/at (Input:red-tape-word Word Tape) Length
+         (Eval:red-poly-eval Policy N Cap) Run Bound)
+       Accepts
+     <- pt-tape-padding-refl Tape Pad
+     <- fnb-controller-back Code Map Pad Run Cap Bound Result
+     <- fnb-priced-back-accept Input Length Eval Result Accepts.
+
+%worlds () (fnb-fixed-controller-bounded-back _ _ _).
+%total {} (fnb-fixed-controller-bounded-back _ _ _).
