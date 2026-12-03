@@ -1,8 +1,13 @@
 # Finite-arity to single-tape Turing machine compilation
 
-[The composed compiler](../computability/multitape-to-turing.elf) is total
-on finite transition tables at every tape arity. It produces a finite
-table for the project's ternary, single-head, single-tape model.
+[The composed compiler](../computability/multitape-to-turing-build.elf)
+is total on finite transition tables at every tape arity.
+`mp-ternary-compile-build` produces the ternary single-tape
+transition table and its `mp-ternary-compile` certificate.
+The certificate records the marked-word plan and assembly, and
+the checked layout of the compiled alphabet. For the table alone,
+use `mp-ternary-compile-table` in `multitape-to-turing.elf`.
+Load `multitape-to-turing-build.elf` immediately afterward.
 `mp-ternary-encode` constructs the initial native tape for every source
 configuration. `mp-ternary-preserve` and `mp-ternary-reflect` establish
 that halting agrees in both directions and that the native final tape
