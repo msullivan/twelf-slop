@@ -109,3 +109,19 @@ in the orbit. The same Gelf invocation file generates the
 Lagrange and orbit signatures in dependency order. The build
 target also depends on `finite-action-fiber.gelf`,
 `finite-orbit-action.gelf`, and `finite-orbit-stabilizer.gelf`.
+
+## Nested runtime subgroups
+
+`templates/sylow-runtime-lagrange-classes.gelf` constructs the left cosets of
+a certified runtime subgroup `P` inside a certified runtime subgroup `N`,
+given an embedding of their finite enumerations. Equivalence is witnessed
+by `y = xh` with `h` in `P`. The class enumeration translates the elements
+of `P` by `x`, proves closure in `N`, and uses cancellation to retain
+distinctness. These classes instantiate the existing finite runtime
+partition. Each has exactly `|P|` positions.
+
+`templates/sylow-runtime-lagrange.gelf` tallies the partition and returns
+the explicit index and equation `|N| = [N:P] · |P|`. Its
+`sc-runtime-subgroup-divides-*` corollary returns a `nat-factor` certificate.
+The generated C4 instance checks that the trivial subgroup has index two
+in the proper subgroup containing zero and two.
