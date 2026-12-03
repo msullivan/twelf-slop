@@ -1,0 +1,176 @@
+%% Positional literal deletion and executable structural checking
+%% Twelf development contributors
+
+sat-num-delete : nat -> sat-clause N -> sat-literal N -> sat-clause N -> type.
+sat-num-delete/first : sat-num-delete nat/z (sat-clause/cons L C) L C.
+sat-num-delete/next : sat-num-delete I C L D
+                       -> sat-num-delete (nat/s I) (sat-clause/cons H C) L (sat-clause/cons H D).
+
+sat-num-no-literal : nat -> sat-clause N -> type.
+sat-num-no-literal/nil : sat-num-no-literal I sat-clause/nil.
+sat-num-no-literal/next : sat-num-no-literal I C -> sat-num-no-literal (nat/s I) (sat-clause/cons H C).
+
+sat-num-delete-result : nat -> sat-clause N -> type.
+sat-num-delete-result/yes : sat-num-delete I C L D -> sat-num-delete-result I C.
+sat-num-delete-result/no : sat-num-no-literal I C -> sat-num-delete-result I C.
+
+
+%% Prepending an untouched literal shifts any deletion decision.
+sat-num-delete-shift :
+   {H : sat-literal N} sat-num-delete-result I C -> sat-num-delete-result (nat/s I) (sat-clause/cons H C) -> type.
+%mode sat-num-delete-shift +Head +Result -Shifted.
+
+-yes : sat-num-delete-shift H (sat-num-delete-result/yes D) (sat-num-delete-result/yes (sat-num-delete/next D)).
+-no : sat-num-delete-shift H (sat-num-delete-result/no D) (sat-num-delete-result/no (sat-num-no-literal/next D)).
+
+%worlds () (sat-num-delete-shift _ _ _).
+%total {} (sat-num-delete-shift _ _ _).
+
+
+%% Delete a literal at the requested position or report a missing position.
+sat-num-delete-check : {I : nat} {C : sat-clause N} sat-num-delete-result I C -> type.
+%mode sat-num-delete-check +Position +Clause -Result.
+
+-nil : sat-num-delete-check I sat-clause/nil (sat-num-delete-result/no sat-num-no-literal/nil).
+-first : sat-num-delete-check nat/z (sat-clause/cons L C) (sat-num-delete-result/yes sat-num-delete/first).
+-next : sat-num-delete-check (nat/s I) (sat-clause/cons H C) Shifted
+          <- sat-num-delete-check I C Tail
+          <- sat-num-delete-shift H Tail Shifted.
+
+%worlds () (sat-num-delete-check _ _ _).
+%total C (sat-num-delete-check _ C _).
+
+
+%% A positional deletion determines an ordinary deletion proof.
+sat-num-delete-forget : sat-num-delete I C L D -> sat-remove-lit L C D -> type.
+%mode sat-num-delete-forget +Positional -Removal.
+
+-first : sat-num-delete-forget sat-num-delete/first sat-remove-lit/head.
+-next : sat-num-delete-forget (sat-num-delete/next D) (sat-remove-lit/tail E)
+          <- sat-num-delete-forget D E.
+
+%worlds () (sat-num-delete-forget _ _).
+%total D (sat-num-delete-forget D _).
+
+
+%% Encode the particular deleted occurrence of a proof, including in
+%% clauses that repeat the same literal.
+sat-num-delete-encode : sat-remove-lit L C D -> {I : nat} sat-num-delete I C L D -> type.
+%mode sat-num-delete-encode +Removal -Position -Positional.
+
+-first : sat-num-delete-encode sat-remove-lit/head nat/z sat-num-delete/first.
+-next : sat-num-delete-encode (sat-remove-lit/tail D) (nat/s I) (sat-num-delete/next E)
+          <- sat-num-delete-encode D I E.
+
+%worlds () (sat-num-delete-encode _ _ _).
+%total D (sat-num-delete-encode D _ _).
+
+
+sat-num-nonmember : sat-literal N -> sat-clause N -> type.
+sat-num-nonmember/nil : sat-num-nonmember L sat-clause/nil.
+sat-num-nonmember/cons :
+   sat-dag-literal-neq H L -> sat-num-nonmember L C -> sat-num-nonmember L (sat-clause/cons H C).
+
+sat-num-member-result : sat-literal N -> sat-clause N -> type.
+sat-num-member-result/yes : sat-member-lit L C -> sat-num-member-result L C.
+sat-num-member-result/no : sat-num-nonmember L C -> sat-num-member-result L C.
+
+
+%% Extend the result of a membership check by one head literal.
+sat-num-member-cons :
+   sat-dag-literal-comparison H L -> sat-num-member-result L C -> sat-num-member-result L (sat-clause/cons H C)
+   -> type.
+%mode sat-num-member-cons +Head +Tail -Result.
+
+-head : sat-num-member-cons sat-dag-literal-comparison/same Tail (sat-num-member-result/yes sat-member-lit/head).
+-tail : sat-num-member-cons (sat-dag-literal-comparison/different _) (sat-num-member-result/yes D)
+          (sat-num-member-result/yes (sat-member-lit/tail D)).
+-none : sat-num-member-cons (sat-dag-literal-comparison/different Neq) (sat-num-member-result/no D)
+          (sat-num-member-result/no (sat-num-nonmember/cons Neq D)).
+
+%worlds () (sat-num-member-cons _ _ _).
+%total {} (sat-num-member-cons _ _ _).
+
+
+%% Decide whether a literal occurs in an ordered clause.
+sat-num-member-check :
+   {L : sat-literal N} {C : sat-clause N} sat-num-member-result L C -> type.
+%mode sat-num-member-check +Literal +Clause -Result.
+
+-nil : sat-num-member-check L sat-clause/nil (sat-num-member-result/no sat-num-nonmember/nil).
+-cons : sat-num-member-check L (sat-clause/cons H C) Result
+          <- sat-dag-literal-compare H L Compare
+          <- sat-num-member-check L C Tail
+          <- sat-num-member-cons Compare Tail Result.
+
+%worlds () (sat-num-member-check _ _ _).
+%total C (sat-num-member-check _ C _).
+
+
+sat-num-not-included : sat-clause N -> sat-clause N -> type.
+sat-num-not-included/by : sat-member-lit L C -> sat-num-nonmember L D -> sat-num-not-included C D.
+
+sat-num-inclusion-result : sat-clause N -> sat-clause N -> type.
+sat-num-inclusion-result/yes : sat-clause-inclusion C D -> sat-num-inclusion-result C D.
+sat-num-inclusion-result/no : sat-num-not-included C D -> sat-num-inclusion-result C D.
+
+
+%% Combine the checks for the first premise literal and the suffix.
+sat-num-inclusion-cons :
+   sat-num-member-result L D -> sat-num-inclusion-result C D -> sat-num-inclusion-result (sat-clause/cons L C) D
+   -> type.
+%mode sat-num-inclusion-cons +Head +Tail -Result.
+
+-yes : sat-num-inclusion-cons (sat-num-member-result/yes H) (sat-num-inclusion-result/yes T)
+         (sat-num-inclusion-result/yes (sat-clause-inclusion/cons H T)).
+-bad-head : sat-num-inclusion-cons (sat-num-member-result/no Absent) Tail
+              (sat-num-inclusion-result/no (sat-num-not-included/by sat-member-lit/head Absent)).
+-bad-tail : sat-num-inclusion-cons (sat-num-member-result/yes H)
+              (sat-num-inclusion-result/no (sat-num-not-included/by M Absent))
+              (sat-num-inclusion-result/no (sat-num-not-included/by (sat-member-lit/tail M) Absent)).
+
+%worlds () (sat-num-inclusion-cons _ _ _).
+%total {} (sat-num-inclusion-cons _ _ _).
+
+
+%% Reconstruct a structural rule or exhibit a literal of its premise
+%% missing from the claimed conclusion.
+sat-num-inclusion-check :
+   {C : sat-clause N} {D : sat-clause N} sat-num-inclusion-result C D -> type.
+%mode sat-num-inclusion-check +Premise +Conclusion -Result.
+
+-nil : sat-num-inclusion-check sat-clause/nil D (sat-num-inclusion-result/yes sat-clause-inclusion/nil).
+-cons : sat-num-inclusion-check (sat-clause/cons L C) D Result
+          <- sat-num-member-check L D H
+          <- sat-num-inclusion-check C D T
+          <- sat-num-inclusion-cons H T Result.
+
+%worlds () (sat-num-inclusion-check _ _ _).
+%total C (sat-num-inclusion-check C _ _).
+
+
+%% A literal cannot have both a membership and an absence certificate.
+sat-num-member-conflict : sat-member-lit L C -> sat-num-nonmember L C -> sat-contradiction -> type.
+%mode sat-num-member-conflict +Member +Absent -Impossible.
+
+-first : sat-num-member-conflict sat-member-lit/head (sat-num-nonmember/cons Neq _) Bad
+           <- sat-dag-literal-difference-absurd Neq Bad.
+
+-next : sat-num-member-conflict (sat-member-lit/tail M) (sat-num-nonmember/cons _ Absent) Bad
+          <- sat-num-member-conflict M Absent Bad.
+
+%worlds () (sat-num-member-conflict _ _ _).
+%total D (sat-num-member-conflict D _ _).
+
+
+%% A missing reachable literal disproves the proposed structural rule.
+sat-num-inclusion-conflict :
+   sat-clause-inclusion C D -> sat-num-not-included C D -> sat-contradiction -> type.
+%mode sat-num-inclusion-conflict +Included +Missing -Impossible.
+
+- : sat-num-inclusion-conflict Included (sat-num-not-included/by Source Absent) Bad
+     <- sat-inclusion-member Included Source Target
+     <- sat-num-member-conflict Target Absent Bad.
+
+%worlds () (sat-num-inclusion-conflict _ _ _).
+%total {} (sat-num-inclusion-conflict _ _ _).
