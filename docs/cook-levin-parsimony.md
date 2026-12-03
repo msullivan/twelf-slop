@@ -291,3 +291,15 @@ selected triples, and requires count one for every universe element.
 `logic/exact-three-cover-count-unique.elf` checks determinism of these
 counts. `logic/exact-three-cover-selection.elf` links the seven
 selection slots in a cycle group to the actual emitted triple list.
+
+`logic/exact-three-cover-row-provenance.elf` checks that each source
+set incidence yields exactly one matching occurrence group and
+that an absent incidence yields none. The real-count, coherent, and
+assembled-real files connect the groups' actual emitted triples to
+source selections. For any coherent expansion of a source selection,
+`x3-compiled-real-count` proves that the number of selected triples
+containing each copy of an original element equals the number of
+selected original sets containing that element. The proof counts
+memberships in the actual emitted triples. The remaining cover
+correspondence must connect the assembled private vertices to the
+local alternating-cycle and empty-gadget constraints.
