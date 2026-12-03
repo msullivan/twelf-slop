@@ -253,3 +253,18 @@ developments, including `logic/sat-tableau-pin.elf`,
 4. [Head and symbol guards over variable views](../computability/cook-levin-head-guard.elf)
 5. [All guarded symbol cases at one head position](../computability/cook-levin-head-cnf.elf)
 6. [All head positions at a fixed state](../computability/cook-levin-step-tape.elf)
+
+## Complete adjacent-row transition CNF
+
+Each source state's tape formula is guarded by its old one-hot control
+bit. `cl-transition-build` uniformly compiles the two-row relation,
+with the new row first in the paired assignment.
+`cl-transition-forward` shows the compiled CNF is true for a full
+Boolean tick from a represented old row. `cl-transition-back` recovers
+a full Boolean tick from any satisfying pair with a represented old
+row. It assumes no validity of the new assignment. The writes and
+copies reconstruct a valid code for it.
+
+Load [old-control selection](../computability/cook-levin-step-control.elf)
+and [the paired transition CNF](../computability/cook-levin-transition-cnf.elf)
+after `cook-levin-step-tape.elf`.

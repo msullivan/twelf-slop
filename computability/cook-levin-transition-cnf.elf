@@ -1,0 +1,112 @@
+%% CNF transition relation on two full Boolean configurations
+%% Twelf development contributors
+
+%{ The first half of each adjacent pair is the next configuration.
+   The initial configuration and every accepted transition enforce
+   validity of the old row used by the following transition. }%
+
+cl-transition-cnf :
+   tm-table -> tab-shape K M J -> tab-shape J J Z -> nat-mul N cl-three M -> sat-cnf Z -> type.
+
+cl-transition-cnf/intro :
+   tab-vars-views Pair New Old -> tab-vars-slice Shape Old OldControl OldTape
+   -> tab-vars-slice Shape New NewControl NewTape
+   -> cl-step-control T nat/z Width (cl-case-views/at OldControl OldTape NewControl NewTape)
+        OldControl F
+   -> cl-transition-cnf T Shape Pair Width F.
+
+
+%% Uniformly compile the full two-row Boolean transition predicate.
+cl-transition-build :
+   {T : tm-table} {K : nat} {M : nat} {J : nat} {Shape : tab-shape K M J}
+   {Pair : tab-shape J J Z} {Width : nat-mul N cl-three M} cl-table-fits K T
+   -> {F : sat-cnf Z} cl-transition-cnf T Shape Pair Width F -> type.
+%mode cl-transition-build +Table +ControlWidth +TapeWidth +FrameWidth +FrameLayout +PairLayout
+                           +Triples +TableFits -Formula -Compile.
+
+- : cl-transition-build T K M J S Pair Width Fits F (cl-transition-cnf/intro V O N D)
+     <- tab-vars-views-build J Pair New Old V
+     <- tab-vars-slice-build S Old OCtrl OTape O
+     <- tab-vars-slice-build S New NCtrl NTape N
+     <- cl-step-control-build T nat/z K M Width (cl-case-views/at OCtrl OTape NCtrl NTape)
+         OCtrl Fits F D.
+
+%worlds () (cl-transition-build _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-transition-build _ _ _ _ _ _ _ _ _ _).
+
+
+%% A frame witness exposes its control bits and its control/tape join.
+cl-frame-components :
+   cl-frame (Shape : tab-shape K M J) Q Tape Full -> {Bits : sat-assignment K} cl-control Q Bits
+   -> tab-join Shape Bits Tape Full -> type.
+%mode cl-frame-components +Frame -ControlBits -Encoding -Join.
+
+- : cl-frame-components (cl-frame/at (Code : cl-control Q Bits) Join) Bits Code Join.
+
+%worlds () (cl-frame-components _ _ _ _).
+%total {} (cl-frame-components _ _ _ _).
+
+
+%% Reading the paired views and splitting each frame gives the four
+%% register projections needed by the instruction constraints.
+cl-transition-read :
+   {Old : sat-assignment J} {New : sat-assignment J}
+   tab-vars-views Pair NV OV -> tab-vars-slice (Shape : tab-shape K M J) OV OC OT
+   -> tab-vars-slice Shape NV NC NT -> tab-join Pair New Old Whole
+   -> tab-join Shape OldC OldT Old -> tab-join Shape NewC NewT New
+   -> cl-case-read (cl-case-views/at OC OT NC NT) Whole OldC OldT NewC NewT
+   -> tab-vars-read OC Whole OldC -> type.
+%mode cl-transition-read +Old +New +Views +OldSplit +NewSplit +PairJoin +OldJoin +NewJoin
+                          -Projections -OldControl.
+
+- : cl-transition-read Old New V O N Pair OldJoin NewJoin (cl-case-read/at OC OT NC NT) OC
+     <- tab-vars-views-read New Old V Pair NewRead OldRead
+     <- tab-vars-slice-read O OldRead OldJoin OC OT
+     <- tab-vars-slice-read N NewRead NewJoin NC NT.
+
+%worlds () (cl-transition-read _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-transition-read _ _ _ _ _ _ _ _ _ _).
+
+
+%% A full Boolean tick from a represented old configuration makes the
+%% paired assignment satisfy the compiled transition CNF.
+cl-transition-forward :
+   {Whole : sat-assignment Z} {Old : sat-assignment J} {New : sat-assignment J}
+   {Width : nat-mul N cl-three M} cl-transition-cnf T (Shape : tab-shape K M J) Pair Width F
+   -> cl-window-frame Shape L R C Old -> cl-frame-tick T Shape Old New
+   -> tab-join Pair New Old Whole -> sat-true F Whole -> type.
+%mode cl-transition-forward +Assignment +OldFrame +NewFrame +Triples +Compile +Representation +Tick +Pair -Truth.
+
+- : cl-transition-forward Whole Old New Width (cl-transition-cnf/intro V O N D)
+     (cl-window-frame/at Q Tape Linear Bits Frame) Tick Pair Truth
+     <- cl-frame-components Frame OldC Code OldJoin
+     <- cl-frame-tick-back Frame Tick Q' T' Step After
+     <- cl-frame-components After NewC Code' NewJoin
+     <- cl-transition-read Old New V O N Pair OldJoin NewJoin Read Ctrl
+     <- cl-step-control-forward nat/z Q Whole OldC NewC Tape Width
+         D Read Ctrl Code nat-add/z Code Code' Bits Step Truth.
+
+%worlds () (cl-transition-forward _ _ _ _ _ _ _ _ _).
+%total {} (cl-transition-forward _ _ _ _ _ _ _ _ _).
+
+
+%% A satisfying paired assignment with a represented old configuration
+%% yields a full Boolean tick. No validity assumption is made on the
+%% new assignment; the selected action forces and reconstructs its code.
+cl-transition-back :
+   {Shape : tab-shape K M J} {Whole : sat-assignment Z} {Old : sat-assignment J} {New : sat-assignment J}
+   cl-transition-cnf T Shape Pair Width F -> cl-window-frame Shape L R C Old
+   -> tab-join Pair New Old Whole -> sat-true F Whole -> cl-frame-tick T Shape Old New -> type.
+%mode cl-transition-back +Layout +Assignment +OldFrame +NewFrame +Compile +Representation +Pair +Truth -Tick.
+
+- : cl-transition-back Shape Whole Old New (cl-transition-cnf/intro V O N D)
+     (cl-window-frame/at Q Tape Linear Bits Frame) Pair Truth
+     (cl-frame-tick/intro Q Tape Q' NewTape Frame Step (cl-frame/at NewCode NewJoin))
+     <- cl-frame-components Frame OldC Code OldJoin
+     <- tab-join-split Shape New NewC NewTape NewJoin
+     <- cl-transition-read Old New V O N Pair OldJoin NewJoin Read Ctrl
+     <- cl-step-control-back nat/z Q Whole Tape NewTape NewC D Read Ctrl Code
+         nat-add/z Code Bits Truth Q' NewCode Step.
+
+%worlds () (cl-transition-back _ _ _ _ _ _ _ _ _).
+%total {} (cl-transition-back _ _ _ _ _ _ _ _ _).
