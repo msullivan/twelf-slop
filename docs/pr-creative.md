@@ -369,3 +369,10 @@ with the same key and different values. Functionality guarantees
 both the static and numeric realizers realize exactly the
 listed pairs. A unary program containing the list supplies a
 functionality certificate by deterministic evaluation.
+
+[Deciding exact finite realization](../computability/pr-finite-graph-decision.elf)
+combines functionality checking with numeric code generation.
+For a functional list it returns a valid unary program code and
+a certificate that program evaluations and listed pairs agree
+in both directions. Otherwise it returns actual conflicting
+listed pairs, which no unary program can contain together.
