@@ -39,6 +39,7 @@ with additional internal type checks enabled.
 - [Finite graph search and shortest paths](docs/graphs.md)
 - [Constructive finite combinatorics](docs/combinatorics.md)
 - [Bipartite matching and Hall’s condition](docs/matching.md)
+- [Integral flows and residual cut certificates](docs/max-flow.md)
 - [Binomial coefficients and fixed-weight subsets](docs/binomial.md)
 - [Verified stable sorting](docs/sorting.md)
 - [Generic polynomial arithmetic](docs/polynomials.md)

@@ -60,9 +60,9 @@ their units. It includes exchange and omits mix and exponentials.
   natural-number proof that the number of logical steps is at most the
   initial weight. `ll-occurrence-path` extracts such a chain from a
   selected occurrence in a cut-free proof. The bound counts transitions
-  to premises, so it excludes terminal rules and exchange. A complete
-  decision procedure also needs finite enumeration of rule choices modulo
-  exchange.
+  to premises, so it excludes terminal rules and exchange. The
+  [decision procedure](linear-search.md) combines this bound with
+  exhaustive enumeration of rule choices modulo exchange.
 
 Load the files in the order above, with [nat.elf](../math/nat.elf)
 loaded before the resource analysis and the search bound.
