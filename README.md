@@ -38,12 +38,15 @@ with additional internal type checks enabled.
 - [Chinese remainder theorem](docs/crt.md)
 - [Finite graph search and shortest paths](docs/graphs.md)
 - [Constructive finite combinatorics](docs/combinatorics.md)
+- [Verified stable sorting](docs/sorting.md)
 - [Generic polynomial arithmetic](docs/polynomials.md)
 - [Generic Gaussian elimination](docs/gaussian.md)
 
 ### Logic
 
 - [Linear logic and cut elimination](docs/linear-logic.md)
+- [Constructive MALL proof search](docs/linear-search.md)
+- [Verified SAT certificates](docs/sat.md)
 
 ### Programming languages
 

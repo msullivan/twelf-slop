@@ -2,7 +2,7 @@ MLTON ?= mlton
 SML ?= sml
 TWELF_SERVER ?= $(shell command -v twelf-server 2>/dev/null || printf "%s/.local/bin/twelf-server" "$$HOME")
 GELF_SIGNATURES := build/lists.elf build/collections.elf build/algebra.elf \
-    build/rational-field.elf build/polynomials.elf build/polynomials-rational.elf
+    build/rational-field.elf build/polynomials.elf build/polynomials-rational.elf build/sorting.elf
 
 .PHONY: all check test-gelf smlnj
 all: build/gelf
@@ -32,6 +32,8 @@ build/algebra.elf: \
     templates/lattice-distributivity.gelf templates/pair.gelf templates/lattice-product.gelf
 
 build/rational-field.elf: templates/setoid-field.gelf
+
+build/sorting.elf: templates/list.gelf templates/stable-sort.gelf templates/sort-stability.gelf
 
 build/polynomials.elf build/polynomials-rational.elf: \
     templates/polynomial.gelf templates/polynomial-gcd.gelf templates/polynomial-symbolic.gelf \
