@@ -114,3 +114,8 @@ Load `math/finite-incidence-match.elf` and
 weighted partition files. The generated signature also requires
 `action-runtime-fiber.gelf`, `action-fiber-bijection.gelf`,
 `action-orbit-cardinality.gelf`, and `action-burnside.gelf`.
+
+A second action example adds one fixed point to the parity action,
+so its orbit lengths are two and one and its stabilizer orders
+are two and four. The automatic theorem computes total eight and
+two orbits.
