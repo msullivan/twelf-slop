@@ -134,7 +134,7 @@ build/group-conjugation.elf: templates/group-conjugation.gelf templates/action-o
 
 build/group-subset-action.elf: templates/group-subset-action.gelf templates/group-subset-stabilizer.gelf \
     templates/group-subset-stabilizer-bound.gelf templates/group-subset-coded-action.gelf \
-    templates/group-subset-orbits.gelf templates/group-subset-partition.gelf
+    templates/group-subset-orbits.gelf templates/group-subset-partition.gelf templates/group-sylow-prime-free-orbit.gelf
 
 build/necklace-binary-geometry.elf build/necklace-alphabet-geometry.elf: templates/cyclic-word-geometry.gelf
 
