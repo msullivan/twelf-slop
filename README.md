@@ -58,12 +58,15 @@ with additional internal type checks enabled.
 - [Verified SAT certificates](docs/sat.md)
 - [Bounded Boolean computation tableaux](docs/cook-levin.md)
 - [Proof-producing DPLL](docs/sat-dpll.md)
+- [DPLL refutations in factored resolution](docs/dpll-resolution.md)
+- [Certified 2-SAT](docs/two-sat.md)
 - [Graph 3-coloring via SAT](docs/coloring.md)
 
 ### Programming languages
 
 - [STLC and System F safety](docs/languages.md)
 - [STLC with mutable references](docs/stlc-ref.md)
+- [Typed call-by-value CPS translation](docs/stlc-cps.md)
 - [System F type synthesis and operational erasure](docs/typecheck.md)
 - [System Fω kinding, conversion, and term safety](docs/fomega.md)
 
@@ -94,9 +97,6 @@ with additional internal type checks enabled.
 - [Certified DFA minimization](docs/automata-min.md)
 - [Certified context-free parsing](docs/cfg.md)
 - [Certified bottom-up CYK charts](docs/cfg-chart.md)
-- [Typed call-by-value CPS translation](docs/stlc-cps.md)
-- [DPLL refutations in factored resolution](docs/dpll-resolution.md)
-- [Certified 2-SAT](docs/two-sat.md)
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
 - [Numeric universal evaluation and fixed-point proofs](docs/pr-universal.md)
