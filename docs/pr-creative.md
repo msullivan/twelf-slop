@@ -564,3 +564,11 @@ Their compiled union terminates everywhere, while no evaluation
 of their compiled intersection is possible. At each scalar the
 proof gives the actual evaluation and opposite gap.
 [Parity complement](../computability/pr-domain-parity-example.elf)
+
+A bounded or cofinite tail, together with supplied termination
+decisions through the cutoff, compiles to a unary
+primitive-recursive characteristic function. Every run returns
+a Boolean. A yes yields an actual source run and a no refutes
+any source run. The same construction gives an object program
+for the complement, with both operational directions checked.
+[Characteristic programs for finite exceptions](../computability/pr-domain-characteristic.elf)
