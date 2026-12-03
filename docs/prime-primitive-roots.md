@@ -168,3 +168,9 @@ the exponent of six from those of two and three.
 `λ(p)=p−1` and shows that `p−1` always divides `λ(p^k)` for
 positive `k`. It also supplies a reduction of the full prime-power
 formula to the remaining lower bound `p^(k−1) | λ(p^k)`.
+
+`math/carmichael-prime-square.elf` proves `λ(p²)=p(p−1)` for every
+prime. Its linear power expansion shows that `1+p` has a unit
+power at exponent `p` modulo `p²`. It is itself a unit and cannot
+have order one, so its exact order is `p`. The checked example
+constructs the order of four modulo nine.
