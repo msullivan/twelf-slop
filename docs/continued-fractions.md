@@ -106,3 +106,40 @@ the newest convergent below it. Each interval has width `1/2` and
 the exact endpoint errors are `2/5` and `1/10` in the corresponding
 order. Load the bracket module after `continued-fraction-convergents.elf`
 and `continued-fraction-rat.elf`.
+
+## Denominator separation and intermediate convergents
+
+[math/continued-fraction-farey.elf](../math/continued-fraction-farey.elf)
+proves a sharp denominator bound between adjacent convergents.
+Write `u/v` for the previous convergent and `p/q` for the newer one.
+A fraction `n/d` strictly between them has positive integer coordinates
+`a` and `b` with `n = a*p + b*u` and `d = a*q + b*v`. In ascending
+endpoint order, the cross differences give `a = n*v - u*d` and
+`b = p*d - n*q`. Reversing the endpoint order reverses the signs of
+these differences. `nat-cf-farey-coordinates` proves both cases by
+scaling the gap equations and canceling the common terms.
+
+- `nat-cf-farey-minimum` proves `d >= v + q`.
+  `nat-cf-farey-mediant` constructs the fraction `(u+p)/(v+q)` in the
+  interval, and `nat-cf-farey-minimum-unique` proves that its numerator
+  is forced at that denominator.
+- `nat-cf-farey-no-closer-lower` and `nat-cf-farey-no-closer-upper`
+  prove a one-sided best-approximation statement. With the adjacent
+  endpoints ordered increasingly and a target strictly inside their
+  interval, no fraction of denominator less than `v+q` lies strictly
+  between either endpoint and the target.
+- `nat-cf-intermediate-form` and `nat-cf-intermediate-witness` prove
+  that the positive intermediate fractions `(u+a*p)/(v+a*q)` are
+  exactly the interior fractions whose cross difference to the newer
+  convergent has magnitude one. `nat-cf-intermediate-coefficient-unique`
+  proves uniqueness of `a`. For `q > 0`, the coefficient and
+  denominator comparisons are equivalent:
+  `a < k` exactly when `v+a*q < v+k*q`.
+  The corresponding checked lemmas are
+  `nat-cf-intermediate-coefficient-order` and
+  `nat-cf-intermediate-denominator-order`.
+
+The queries check the mediant `1/3` between `0/1` and `1/2`, and
+recover coefficient two from intermediate fractions `2/5` and `3/5`
+in the two determinant orientations. Load the Farey module after
+`continued-fraction-brackets.elf`.
