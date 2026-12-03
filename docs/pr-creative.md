@@ -496,3 +496,20 @@ programs. The reduction maps negative diagonal halting to
 total programs and uses an actual positive-halting witness
 to bound the opposing image's domain.
 [Unboundedness is unrecognizable](../computability/pr-domain-unbounded-unrecognizable.elf)
+
+## Cofinite domains and witnessed arbitrarily far gaps
+
+One fixed four-argument primitive-recursive matrix characterizes
+cofinite domains as an existential cutoff, a universal scalar,
+and an existential candidate. The checker accepts automatically
+through the cutoff. Above it, every accepted candidate yields a
+genuine terminating evaluation. A cofinite program has an
+actual evaluation above any requested bound.
+[Cofinite-domain matrix](../computability/pr-domain-cofinite.elf)
+
+The same matrix characterizes positively witnessed coinfiniteness
+by reversing the quantifiers and using positive results. For
+every bound the certificate supplies a concrete input above it
+where every proposed witness fails. An upper bound on the domain
+gives such gaps, and positive cofiniteness contradicts them.
+[Witnessed coinfinite-domain matrix](../computability/pr-domain-coinfinite.elf)
