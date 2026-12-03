@@ -73,3 +73,9 @@ product unit from any pair of bounded factor units. The two uniqueness
 theorems make the shared `nat-tc-unit-triple` relation bijective on
 these bounded residues. Modulus one is included, with zero as its only
 canonical representative.
+
+`math/totient-crt-rank.elf` puts the units of every counted prefix in
+bijection with finite ordinals of the size recorded by the totient
+judgment. Its ranks enumerate the retained representatives in descending
+order. The checked ranking and unranking judgments are total and unique
+on their respective domains.
