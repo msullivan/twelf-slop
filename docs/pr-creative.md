@@ -175,3 +175,8 @@ acceptance is equivalent to containing one of those emitted finite
 graphs. A successful recognizer evaluation gives the rank and
 emission evaluation of the witness graph. This is the effective
 finite-witness direction of Rice–Shapiro.
+
+The checked boundary cases distinguish an enumerator with no
+outputs, which yields a recognizer with no accepting runs, from
+an enumerator emitting the empty graph, which accepts every valid
+program code.
