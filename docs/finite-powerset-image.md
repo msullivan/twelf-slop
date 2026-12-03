@@ -28,3 +28,9 @@ corresponding target index, and this lookup correspondence works in
 both directions. For the image, a target is selected exactly when
 some selected source maps to it. The reverse theorem returns a
 bounded source index with proofs of membership and of its map value.
+
+Load `math/finite-powerset-map-compose.elf` after the membership
+signature to compute composite finite maps. A composite lookup
+factors through the intermediate index, and successive lookups
+recover the same composite value. The corresponding direct images
+and reverse-order preimages compose with exact bit-vector equality.
