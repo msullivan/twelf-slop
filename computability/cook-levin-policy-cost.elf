@@ -1,0 +1,389 @@
+%% Polynomial instruction counts for the fixed unary policy code
+%% Twelf development contributors
+
+cp-unit-cost : red-poly = cp-one-poly.
+
+cp-sequence-cost : red-poly -> red-poly -> red-poly =
+    [p] [q] red-poly/add cp-one-poly (red-poly/add p q).
+
+cp-repeat-cost : red-poly -> red-poly -> red-poly =
+    [n] [body] red-poly/add cp-one-poly (red-poly/mul n (red-poly/add cp-one-poly body)).
+
+cp-linear-cost : red-poly -> red-poly =
+    [n] red-poly/add cp-one-poly (red-poly/mul n (red-poly/const sv-two)).
+
+cp-price : rl-run P S U -> red-poly -> nat -> type.
+
+cp-price/at :
+    red-poly-eval Cost N Steps -> rg-structured-cost Run Steps Weighted -> cp-price Run Cost N.
+
+cp-price-atom : cp-price (rl-run/atom Edits) cp-unit-cost N =
+    cp-price/at red-poly-eval/const rg-structured-cost/atom.
+
+cp-price-nop : cp-price rl-run/nop cp-unit-cost N =
+    cp-price/at red-poly-eval/const rg-structured-cost/nop.
+
+
+%% Combine cost witnesses without changing their input length. The
+%% sequence adds one instruction to the two separately measured runs.
+cp-price-sequence :
+    cp-price P BudgetL N -> cp-price Q BudgetR N
+ -> cp-price (rl-run/seq Q P) (cp-sequence-cost BudgetL BudgetR) N -> type.
+%mode cp-price-sequence +Left +Right -Sequence.
+
+-price-sequence : cp-price-sequence
+                   (cp-price/at (L:red-poly-eval A N X) OldL) (cp-price/at (R:red-poly-eval B N Y) OldR)
+                   (cp-price/at (red-poly-eval/add (nat-add/s nat-add/z) (red-poly-eval/add Adds R L) red-poly-eval/const) Cost)
+                  <- nat-add-witness X Y _ Adds
+                  <- cp-cost-sequence OldL OldR Adds _ Cost.
+
+%worlds () (cp-price-sequence _ _ _).
+%total {} (cp-price-sequence _ _ _).
+
+
+%% A loop with two instructions per element and one final test has
+%% the polynomial cost 2*count+1 at the same input length.
+cp-price-linear :
+    red-poly-eval Count N C -> nat-mul C sv-two Moves -> rg-structured-cost Run (nat/s Moves) Weight
+ -> cp-price Run (cp-linear-cost Count) N -> type.
+%mode cp-price-linear +Count +Product +Execution -Cost.
+
+-price-linear : cp-price-linear Count Product Cost
+                 (cp-price/at
+                   (red-poly-eval/add (nat-add/s nat-add/z)
+                     (red-poly-eval/mul Product red-poly-eval/const Count) red-poly-eval/const) Cost).
+
+%worlds () (cp-price-linear _ _ _ _).
+%total {} (cp-price-linear _ _ _ _).
+
+
+%% A loop with a fixed per-iteration polynomial body cost and one
+%% test per iteration yields the corresponding repeated cost polynomial.
+cp-price-repeat :
+    red-poly-eval Count N C -> red-poly-eval Body N A -> nat-mul C (nat/s A) Moves
+ -> rg-structured-cost Run (nat/s Moves) Weight -> cp-price Run (cp-repeat-cost Count Body) N -> type.
+%mode cp-price-repeat +Count +Body +Product +Execution -Cost.
+
+-price-repeat : cp-price-repeat Count Body Product Cost
+                 (cp-price/at (red-poly-eval/add (nat-add/s nat-add/z)
+                   (red-poly-eval/mul Product (red-poly-eval/add (nat-add/s nat-add/z) Body red-poly-eval/const) Count)
+                   red-poly-eval/const) Cost).
+
+%worlds () (cp-price-repeat _ _ _ _ _).
+%total {} (cp-price-repeat _ _ _ _ _).
+
+
+%% Rewriting the final input stack by equality preserves the very
+%% same structured execution and its counted instructions.
+cp-priced-input-align :
+    rl-stack-eq A A' -> {Run:rl-run P Start (cp-banks A B C D E F)} rg-structured-cost Run Steps Weight
+ -> {New:rl-run P Start (cp-banks A' B C D E F)} rg-structured-cost New Steps Weight -> type.
+%mode cp-priced-input-align +Equal +Run +Cost -AlignedRun -AlignedCost.
+
+-input-align : cp-priced-input-align rl-stack-eq/refl Run Cost Run Cost.
+
+%worlds () (cp-priced-input-align _ _ _ _ _).
+%total {} (cp-priced-input-align _ _ _ _ _).
+
+
+%% Rewriting the final expression stack by equality preserves the
+%% very same structured execution and its counted instructions.
+cp-priced-expr-align :
+    rl-stack-eq B B' -> {Run:rl-run P Start (cp-banks A B C D E F)} rg-structured-cost Run Steps Weight
+ -> {New:rl-run P Start (cp-banks A B' C D E F)} rg-structured-cost New Steps Weight -> type.
+%mode cp-priced-expr-align +Equal +Run +Cost -AlignedRun -AlignedCost.
+
+-expr-align : cp-priced-expr-align rl-stack-eq/refl Run Cost Run Cost.
+
+%worlds () (cp-priced-expr-align _ _ _ _ _).
+%total {} (cp-priced-expr-align _ _ _ _ _).
+
+
+cp-leaf-budget : red-poly =
+    cp-sequence-cost cp-unit-cost (cp-sequence-cost (cp-linear-cost red-poly/input) (cp-linear-cost red-poly/input)).
+
+
+%% The input leaf has one delimiter write and two linear unary scans.
+cp-leaf-priced :
+    cp-unary N cp-blank Input -> {Expr:tm-stack} {E:tm-stack} {F:tm-stack}
+    {Out:tm-stack} cp-unary N (cp-barrier Expr) Out
+ -> {Run:rl-run cp-leaf-input (cp-banks Input Expr cp-nil cp-nil E F) (cp-banks Input Out cp-nil cp-nil E F)}
+    cp-price Run cp-leaf-budget N -> type.
+%mode cp-leaf-priced +Input +Expr +E +F -Value -Encoding -Run -Cost.
+
+-copy : cp-leaf-priced (D:cp-unary N cp-blank Input) Expr E F Out Value (rl-run/seq (rl-run/seq Restore Copy) cp-tag-expr-step) Price
+         <- cp-input-copy-priced D rl-one/blank (cp-barrier Expr) cp-nil cp-nil E F Out Value _ Saved Copy _ CP _ CC
+         <- cp-input-restore-priced Saved rl-one/nil cp-blank Out cp-nil E F _ Restored Rewind _ RP _ RC
+         <- cp-unary-unique Restored D Eq
+         <- cp-priced-input-align Eq Rewind RC Restore RestoreCost
+         <- cp-price-linear red-poly-eval/input CP CC CopyPrice
+         <- cp-price-linear red-poly-eval/input RP RestoreCost RestorePrice
+         <- cp-price-sequence CopyPrice RestorePrice TailPrice
+         <- cp-price-sequence (cp-price-atom:cp-price cp-tag-expr-step cp-unit-cost N) TailPrice Price.
+
+%worlds () (cp-leaf-priced _ _ _ _ _ _ _ _).
+%total {} (cp-leaf-priced _ _ _ _ _ _ _ _).
+
+
+%% Retain the exact instruction count of the static constant pushes.
+cp-const-push-priced :
+    cp-const-push N P -> {A:tm-stack} {B:tm-stack} {E:tm-stack} {F:tm-stack}
+    {Out:tm-stack} cp-unary N B Out
+ -> {Run:rl-run P (cp-banks A B cp-nil cp-nil E F) (cp-banks A Out cp-nil cp-nil E F)}
+    {W:nat} {Cost:nat} nat-mul N sv-two Cost -> rg-structured-cost Run (nat/s Cost) W -> type.
+%mode cp-const-push-priced +Compile +A +B +E +F -Output -Encoding -Run -Weight -Moves -Product -Cost.
+
+-zero-const : cp-const-push-priced cp-const-push/zero A B E F B cp-unary/nil rl-run/nop (nat/s nat/z) nat/z nat-mul/z
+               rg-structured-cost/nop.
+
+-succ-const : cp-const-push-priced (cp-const-push/succ Compile) A B E F Out Encoding (rl-run/seq Run cp-inc-expr-step)
+               W (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Twice) Cost
+              <- cp-const-push-priced Compile A (tm-stack/cons tm-symbol/one B) E F Out Rest Run _ Moves Twice Tail
+              <- cp-unary-right-step Rest Encoding
+              <- cp-cost-sequence (rg-structured-cost/atom:rg-structured-cost cp-inc-expr-step _ _) Tail
+                   (nat-add/s nat-add/z) W Cost.
+
+%worlds () (cp-const-push-priced _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cp-const-push-priced D _ _ _ _ _ _ _ _ _ _ _).
+
+
+cp-add-budget : red-poly -> red-poly =
+    [right] cp-sequence-cost (cp-linear-cost right) (cp-sequence-cost cp-unit-cost (cp-linear-cost right)).
+
+
+%% The expression-addition code uses two unary traversals of the
+%% right operand, one delimiter edit, and two sequence jumps.
+cp-add-priced :
+    cp-unary A (cp-barrier Tail) Below -> cp-unary B (cp-barrier Below) Above
+ -> nat-add A B V -> red-poly-eval Q N B -> {Input:tm-stack} {E:tm-stack} {F:tm-stack}
+    {Out:tm-stack} cp-unary V (cp-barrier Tail) Out
+ -> {Run:rl-run cp-add (cp-banks Input Above cp-nil cp-nil E F) (cp-banks Input Out cp-nil cp-nil E F)}
+    cp-price Run (cp-add-budget Q) N -> type.
+%mode cp-add-priced +Left +Right +Sum +RightValue +Input +E +F -Output -Encoding -Run -Cost.
+
+-add-priced : cp-add-priced Left Right Sum (Eval:red-poly-eval Q N B) Input E F Out OutCode
+               (rl-run/seq (rl-run/seq Return cp-untag-expr-step) Stage) Price
+              <- cp-expr-stage-priced Right rl-one/blank Input cp-nil cp-nil E F _ Saved Stage _ SP _ SC
+              <- cp-expr-return-priced Saved rl-one/nil Input _ cp-nil E F Out Ext Return _ RP _ RC
+              <- nat-add-comm Sum Reverse
+              <- cp-unary-append Ext Left Reverse OutCode
+              <- cp-price-linear Eval SP SC StagePrice
+              <- cp-price-linear Eval RP RC ReturnPrice
+              <- cp-price-sequence (cp-price-atom:cp-price cp-untag-expr-step cp-unit-cost N) ReturnPrice Rest
+              <- cp-price-sequence StagePrice Rest Price.
+
+%worlds () (cp-add-priced _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cp-add-priced _ _ _ _ _ _ _ _ _ _ _).
+
+
+cp-product-body-budget : red-poly -> red-poly =
+    [left] cp-sequence-cost cp-unit-cost (cp-sequence-cost (cp-linear-cost left) (cp-linear-cost left)).
+
+
+%% The instruction count within a cost witness can be transported
+%% along equality of its polynomial evaluation.
+cp-priced-count-align :
+    nat-eq A B -> rg-structured-cost Run A W -> rg-structured-cost Run B W -> type.
+%mode cp-priced-count-align +Equal +Cost -Aligned.
+
+-align-count : cp-priced-count-align nat-eq/refl D D.
+
+%worlds () (cp-priced-count-align _ _ _).
+%total {} (cp-priced-count-align _ _ _).
+
+
+%% Extract a structured count at a previously evaluated value of the
+%% same price polynomial.
+cp-price-extract :
+    red-poly-eval P N Steps -> cp-price Run P N -> {W:nat} rg-structured-cost Run Steps W -> type.
+%mode cp-price-extract +Value +Cost -Weight -Exact.
+
+-extract : cp-price-extract Value (cp-price/at Actual Cost) _ Aligned
+            <- cl-poly-eval-unique Actual Value Same
+            <- cp-priced-count-align Same Cost Aligned.
+
+%worlds () (cp-price-extract _ _ _ _).
+%total {} (cp-price-extract _ _ _ _).
+
+
+%% One multiplication iteration decrements the outer counter, copies
+%% the unchanged left operand to the accumulator, and restores it.
+cp-product-body-priced :
+    cp-unary A (cp-barrier Tail) Factor -> red-poly-eval Left N A
+ -> {Acc:tm-stack} {Count:tm-stack} {E:tm-stack} {F:tm-stack}
+    {Mid:tm-stack} cp-unary A Acc Mid
+ -> {Run:rl-run cp-product-loop-body (cp-banks Acc Factor (tm-stack/cons tm-symbol/one Count) cp-nil E F)
+      (cp-banks Mid Factor Count cp-nil E F)} cp-price Run (cp-product-body-budget Left) N -> type.
+%mode cp-product-body-priced +Factor +Value +Accumulator +CountTail +E +F -Output -Unary -Run -Cost.
+
+-iteration : cp-product-body-priced (Factor:cp-unary A (cp-barrier Tail) L) (Value:red-poly-eval Left N A)
+              Acc Count E F Mid Added (rl-run/seq (rl-run/seq Restore Scan) cp-dec-factor-step) Price
+             <- cp-factor-scan-priced Factor rl-one/blank Acc Count cp-nil E F Mid Added _ Saved Scan _ SP _ SC
+             <- cp-factor-restore-priced Saved rl-one/nil Mid (cp-barrier Tail) Count E F _ Restored Renew _ RP _ RC
+             <- cp-unary-unique Restored Factor Eq
+             <- cp-priced-expr-align Eq Renew RC Restore RestoreCost
+             <- cp-price-linear Value SP SC ScanPrice
+             <- cp-price-linear Value RP RestoreCost RestorePrice
+             <- cp-price-sequence ScanPrice RestorePrice TailPrice
+             <- cp-price-sequence (cp-price-atom:cp-price cp-dec-factor-step cp-unit-cost N) TailPrice Price.
+
+%worlds () (cp-product-body-priced _ _ _ _ _ _ _ _ _ _).
+%total {} (cp-product-body-priced _ _ _ _ _ _ _ _ _ _).
+
+
+%% The multiplication loop repeats one measured body per right
+%% operand cell. Its output and native weighted instruction count
+%% use the same run.
+cp-product-loop-priced :
+    cp-unary A (cp-barrier Tail) Factor -> cp-unary B cp-nil Count -> nat-mul B A Product
+ -> red-poly-eval Left N A -> red-poly-eval (cp-product-body-budget Left) N BodySteps
+ -> {Acc:tm-stack} {E:tm-stack} {F:tm-stack} {Out:tm-stack} cp-unary Product Acc Out
+ -> {Run:rl-run cp-product-loop (cp-banks Acc Factor Count cp-nil E F) (cp-banks Out Factor cp-nil cp-nil E F)}
+    {Moves:nat} nat-mul B (nat/s BodySteps) Moves -> {Weight:nat} rg-structured-cost Run (nat/s Moves) Weight -> type.
+%mode cp-product-loop-priced +Factor +Count +Product +LeftValue +BodyValue +Accumulator +E +F
+                             -Output -Encoding -Run -Moves -MoveProduct -Weight -Cost.
+
+-loop-empty : cp-product-loop-priced Factor cp-unary/nil nat-mul/z Value Body Acc E F Acc cp-unary/nil
+               (rl-run/exit (cp-test-2 rl-one/nil)) nat/z nat-mul/z sv-two rg-structured-cost/exit.
+
+-loop-step : cp-product-loop-priced Factor (cp-unary/one (Count:cp-unary B cp-nil TailCount)) (nat-mul/s Plus Times)
+              Value (Body:red-poly-eval (cp-product-body-budget L) N Steps)
+              Acc E F Out Result (rl-run/again More Iter (cp-test-2 rl-one/one))
+              Moves (nat-mul/s Add MoveTimes) Weight Cost
+             <- cp-product-body-priced Factor Value Acc TailCount E F Mid Added Iter Price
+             <- cp-price-extract Body Price _ CostBody
+             <- cp-product-loop-priced Factor Count Times Value Body Mid E F Out Rest More Prev MoveTimes _ CostTail
+             <- nat-add-comm Plus Reverse
+             <- cp-unary-append Rest Added Reverse Result
+             <- nat-add-witness (nat/s Steps) Prev Moves Add
+             <- cp-cost-loop-step (cp-test-2 rl-one/one) CostBody CostTail Add Weight Cost.
+
+%worlds () (cp-product-loop-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cp-product-loop-priced _ D _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+cp-mul-budget : red-poly -> red-poly -> red-poly =
+    [left] [right] cp-sequence-cost (cp-linear-cost right)
+      (cp-sequence-cost cp-unit-cost (cp-sequence-cost cp-unit-cost
+        (cp-sequence-cost (cp-repeat-cost right (cp-product-body-budget left))
+          (cp-sequence-cost (cp-linear-cost left)
+            (cp-sequence-cost (cp-linear-cost (red-poly/mul left right)) cp-unit-cost))))).
+
+
+%% Multiplication charges the staging, repeated copying, cleanup,
+%% and final product transfer to the exact same structured run.
+cp-mul-priced :
+    cp-unary A (cp-barrier Tail) Below -> cp-unary B (cp-barrier Below) Above
+ -> red-poly-eval P N A -> red-poly-eval Q N B -> nat-mul A B V
+ -> {Input:tm-stack} {E:tm-stack} {F:tm-stack}
+    {Out:tm-stack} cp-unary V (cp-barrier Tail) Out
+ -> {Run:rl-run cp-mul (cp-banks Input Above cp-nil cp-nil E F) (cp-banks Input Out cp-nil cp-nil E F)}
+    cp-price Run (cp-mul-budget P Q) N -> type.
+%mode cp-mul-priced +Left +Right +LeftValue +RightValue +Product +Input +E +F -Output -Encoding -Run -Cost.
+
+-mul-priced : cp-mul-priced (Left:cp-unary A (cp-barrier Tail) Below) Right
+               (PV:red-poly-eval P N A) QV Times Input E F Out Value
+               (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq
+                 (rl-run/seq (rl-run/seq cp-untag-acc-step Return) Drop) Product) cp-tag-acc-step) cp-untag-expr-step) Stage)
+               Price
+              <- cp-expr-stage-priced Right rl-one/blank Input cp-nil cp-nil E F _ Count Stage _ SP _ SC
+              <- nat-mul-comm Times Reverse
+              <- red-poly-value (cp-product-body-budget P) N _ Body
+              <- cp-product-loop-priced Left Count Reverse PV Body (cp-barrier Input) E F Acc Prefix Product _ PP _ PC
+              <- cp-factor-drop-priced Left rl-one/blank Acc cp-nil cp-nil E F Drop _ DP _ DC
+              <- cp-product-return-priced Prefix rl-one/blank (cp-barrier Tail) cp-nil cp-nil E F Out Value Return _ RP _ RC
+              <- cp-price-linear QV SP SC StagePrice
+              <- cp-price-repeat QV Body PP PC ProductPrice
+              <- cp-price-linear PV DP DC DropPrice
+              <- cp-price-linear (red-poly-eval/mul Times QV PV) RP RC ReturnPrice
+              <- cp-price-sequence ReturnPrice (cp-price-atom:cp-price cp-untag-acc-step cp-unit-cost N) A1
+              <- cp-price-sequence DropPrice A1 A2
+              <- cp-price-sequence ProductPrice A2 A3
+              <- cp-price-sequence (cp-price-atom:cp-price cp-tag-acc-step cp-unit-cost N) A3 A4
+              <- cp-price-sequence (cp-price-atom:cp-price cp-untag-expr-step cp-unit-cost N) A4 A5
+              <- cp-price-sequence StagePrice A5 Price.
+
+%worlds () (cp-mul-priced _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cp-mul-priced _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+cp-constant-budget : nat -> red-poly =
+    [value] cp-sequence-cost cp-unit-cost (cp-linear-cost (red-poly/const value)).
+
+cp-policy-budget : red-poly -> red-poly -> type.
+
+cp-policy-budget/input : cp-policy-budget red-poly/input cp-leaf-budget.
+
+cp-policy-budget/const : cp-policy-budget (red-poly/const C) (cp-constant-budget C).
+
+cp-policy-budget/add :
+    cp-policy-budget P A -> cp-policy-budget Q B -> cp-policy-budget (red-poly/add P Q)
+      (cp-sequence-cost A (cp-sequence-cost B (cp-add-budget Q))).
+
+cp-policy-budget/mul :
+    cp-policy-budget P A -> cp-policy-budget Q B -> cp-policy-budget (red-poly/mul P Q)
+      (cp-sequence-cost A (cp-sequence-cost B (cp-mul-budget P Q))).
+
+
+%% Compute the exact structured instruction-count polynomial from the
+%% fixed arithmetic expression, independent of its run-time input length.
+cp-policy-budget-build : {P:red-poly} {Budget:red-poly} cp-policy-budget P Budget -> type.
+%mode cp-policy-budget-build +Policy -InstructionPolynomial -Budget.
+
+-input-budget : cp-policy-budget-build red-poly/input cp-leaf-budget cp-policy-budget/input.
+
+-const-budget : cp-policy-budget-build (red-poly/const C) (cp-constant-budget C) cp-policy-budget/const.
+
+-add-budget : cp-policy-budget-build (red-poly/add P Q) (cp-sequence-cost A (cp-sequence-cost B (cp-add-budget Q)))
+               (cp-policy-budget/add Left Right)
+              <- cp-policy-budget-build P A Left
+              <- cp-policy-budget-build Q B Right.
+
+-mul-budget : cp-policy-budget-build (red-poly/mul P Q) (cp-sequence-cost A (cp-sequence-cost B (cp-mul-budget P Q)))
+               (cp-policy-budget/mul Left Right)
+              <- cp-policy-budget-build P A Left
+              <- cp-policy-budget-build Q B Right.
+
+%worlds () (cp-policy-budget-build _ _ _).
+%total P (cp-policy-budget-build P _ _).
+
+
+%% A generated policy program computes its mathematical value on
+%% unary input and exercises exactly its independently compiled
+%% instruction-count polynomial.
+cp-policy-priced :
+    cp-policy-code P Code -> cp-policy-budget P Budget -> red-poly-eval P N V -> cp-unary N cp-blank Input
+ -> {Expr:tm-stack} {E:tm-stack} {F:tm-stack} {Out:tm-stack} cp-unary V (cp-barrier Expr) Out
+ -> {Run:rl-run Code (cp-banks Input Expr cp-nil cp-nil E F) (cp-banks Input Out cp-nil cp-nil E F)}
+    cp-price Run Budget N -> type.
+%mode cp-policy-priced +Compile +Budget +Polynomial +Input +Expr +E +F -Result -Encoding -Run -Cost.
+
+-input-priced : cp-policy-priced cp-policy-code/input cp-policy-budget/input red-poly-eval/input Input Expr E F Out Value Run Cost
+                 <- cp-leaf-priced Input Expr E F Out Value Run Cost.
+
+-const-priced : cp-policy-priced (cp-policy-code/const Const) cp-policy-budget/const (red-poly-eval/const:red-poly-eval _ N _)
+                 (InputCode:cp-unary N cp-blank Input) Expr E F Out Value (rl-run/seq Run cp-tag-expr-step) Price
+                <- cp-const-push-priced Const Input (cp-barrier Expr) E F Out Value Run _ _ Product Cost
+                <- cp-price-linear (red-poly-eval/const:red-poly-eval _ N _) Product Cost Tail
+                <- cp-price-sequence (cp-price-atom:cp-price cp-tag-expr-step cp-unit-cost N) Tail Price.
+
+-add-priced-run : cp-policy-priced (cp-policy-code/add Left Right) (cp-policy-budget/add A B)
+                   (red-poly-eval/add Sum Q P) (Input:cp-unary N cp-blank Raw) Expr E F Out Value
+                   (rl-run/seq (rl-run/seq Combine RunRight) RunLeft) Price
+                  <- cp-policy-priced Left A P Input Expr E F Middle First RunLeft PriceLeft
+                  <- cp-policy-priced Right B Q Input Middle E F _ Second RunRight PriceRight
+                  <- cp-add-priced First Second Sum Q Raw E F Out Value Combine CombinePrice
+                  <- cp-price-sequence PriceRight CombinePrice TailPrice
+                  <- cp-price-sequence PriceLeft TailPrice Price.
+
+-mul-priced-run : cp-policy-priced (cp-policy-code/mul Left Right) (cp-policy-budget/mul A B)
+                   (red-poly-eval/mul Times Q P) (Input:cp-unary N cp-blank Raw) Expr E F Out Value
+                   (rl-run/seq (rl-run/seq Combine RunRight) RunLeft) Price
+                  <- cp-policy-priced Left A P Input Expr E F Middle First RunLeft PriceLeft
+                  <- cp-policy-priced Right B Q Input Middle E F _ Second RunRight PriceRight
+                  <- cp-mul-priced First Second P Q Times Raw E F Out Value Combine CombinePrice
+                  <- cp-price-sequence PriceRight CombinePrice TailPrice
+                  <- cp-price-sequence PriceLeft TailPrice Price.
+
+%worlds () (cp-policy-priced _ _ _ _ _ _ _ _ _ _ _).
+%total D (cp-policy-priced D _ _ _ _ _ _ _ _ _ _).

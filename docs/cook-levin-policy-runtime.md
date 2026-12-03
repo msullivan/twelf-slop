@@ -37,3 +37,12 @@ blank margin. `cp-open-layout-execute` constructs the three execution
 witnesses from a literal input, three supplied unary counters, and
 the existing layout. Its resulting `ce-open-template` witness is the
 format consumed by the initial-row emitter.
+
+`cp-policy-budget-build` and `cp-geometry-budget-build` compile a
+fixed polynomial for the exact structured instruction count.
+`cp-policy-priced` and `cp-geometry-priced` attach its evaluation
+and the corresponding `rg-structured-cost` evidence to the same
+executions that produce the unary values. The cost includes
+assignment-copy loops, arithmetic, counter transfers, and cleanup.
+The weighted count supports the existing stack-to-native timing
+bridge.
