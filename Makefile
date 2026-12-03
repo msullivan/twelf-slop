@@ -12,7 +12,7 @@ GELF_SIGNATURES += build/necklace-alphabet-incidence.elf build/necklace-content-
     build/necklace-content-orbits.elf build/necklace-content-burnside.elf
 GELF_SIGNATURES += build/sylow-containment.elf build/sylow-p-fixed.elf build/sylow-runtime-lagrange.elf build/sylow-fixed-coset.elf build/group-sylow.elf build/group-subset-orbit.elf build/group-subset-action.elf build/group-conjugation.elf build/association-map-cost.elf build/association-map-domain.elf build/association-map-equality.elf build/association-map-operations.elf build/association-map.elf build/list-order.elf build/automata-monoid.elf build/list-update.elf build/list-flatten.elf build/list-scan.elf build/list-dedup.elf build/vector-list.elf build/list-partition.elf build/list-laws.elf build/vector-combination.elf build/galois.elf build/natural-lists.elf build/tree-structural.elf build/finite-iteration.elf build/tree-folds.elf build/tree-balanced.elf build/automata-nerode.elf
 
-GELF_SIGNATURES += build/group-central-quotient.elf build/group-central-cyclic.elf build/group-prime-cyclic.elf build/bst-maps.elf build/sylow-normalizer.elf build/sylow-subgroup-product.elf build/sylow-normalizer-product.elf build/sylow-count.elf build/sylow-congruence.elf build/bst-delete.elf build/bst-rotation.elf build/bst-avl.elf
+GELF_SIGNATURES += build/group-central-quotient.elf build/group-central-cyclic.elf build/group-prime-cyclic.elf build/bst-maps.elf build/sylow-normalizer.elf build/sylow-subgroup-product.elf build/sylow-normalizer-product.elf build/sylow-count.elf build/sylow-congruence.elf build/bst-delete.elf build/bst-rotation.elf build/bst-avl.elf build/bst-avl-delete.elf
 
 .PHONY: all check test-gelf smlnj
 all: build/gelf
@@ -80,6 +80,9 @@ build/bst-rotation.elf: templates/list.gelf templates/list-structural.gelf templ
 
 build/bst-avl.elf: templates/tree-measures.gelf templates/bst-avl.gelf templates/bst-avl-insert.gelf \
     templates/bst-avl-insert-laws.gelf
+
+build/bst-avl-delete.elf: templates/bst-avl-shrink.gelf templates/bst-avl-delete.gelf \
+    templates/bst-avl-delete-laws.gelf
 
 build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf templates/tree-traversal.gelf templates/tree-traversal-laws.gelf
 

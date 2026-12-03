@@ -119,3 +119,37 @@ tree of height two. The example then replaces its middle binding without
 changing its height. Build `build/bst-avl.elf` from
 `instances/bst-avl.elf.in` and load it after `build/bst-rotation.elf`
 and the natural maximum arithmetic.
+
+## AVL deletion
+
+[The shrink judgment](../templates/bst-avl-shrink.gelf) certifies that an
+AVL subtree either retains its height or loses one level. The rebuild
+judgments use the original child heights and the changed child's shrink
+witness. A two-level gap is handled by the existing one- or two-rotation
+rebalance. In particular, if the heavier child has two equal-height
+children, the single rotation preserves the parent's original height.
+
+[AVL deletion and extract-min](../templates/bst-avl-delete.gelf) are total
+on balanced input, with a nonempty tree required for extraction. Both
+return a balanced residual tree and an exact shrink witness. Root
+removal uses the minimum binding of its right subtree when present.
+Otherwise it returns the left child.
+
+[The deletion laws](../templates/bst-avl-delete-laws.gelf) show that AVL
+deletion factors through ordinary BST deletion and a certified sequence
+of rotations. The extract-min simulation also preserves the exact
+extracted binding. Consequently the AVL residual tree retains the
+original ordering bounds for deletion, and gains the extracted key as
+a strict lower bound for extract-min. Lookup is absent at the deleted
+key and unchanged at every distinct key. The simulation also lets
+callers transport the exact inorder list of the ordinary deletion
+result to the AVL result.
+
+The checked examples exercise a double rotation that lowers the height,
+a single rotation that keeps the height when the heavier child's
+children are equal in height, extract-min followed by rebalancing, and
+deletion of an internal root by its successor. The repeat deletion of an
+absent key retains the height.
+
+Build `build/bst-avl-delete.elf` from `instances/bst-avl-delete.elf.in`
+and load it after the ordinary deletion and AVL insertion signatures.
