@@ -50,3 +50,10 @@ SAT word at the packed tableau. One path determines one SAT word
 and one SAT word determines the exact source occurrence path,
 including duplicated actions at different menu positions.
 [Bounded occurrence path and packed SAT word](../computability/finite-branch-tm-parsimonious.elf)
+
+The occurrence catalog and exhaustive model census rank both
+sides of the correspondence. The same source index identifies
+one model index, and an equal model index identifies the same
+source index. These proofs use exact source halt equality and
+do not identify different menu entries with equal native actions.
+[Exact source and model ranks](../computability/finite-branch-tm-parsimonious-rank.elf)
