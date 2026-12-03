@@ -55,3 +55,10 @@ membership directions for positive canonical residues of exact order
 `p − 1`. The natural-number totient independently counts the exponents
 in `[0,N)` whose gcd with `N` is one, and its count is unique. Queries
 check `φ(1) = 1`, `φ(4) = 2`, and the full enumeration modulo two.
+
+[Totient of prime powers](../math/totient-prime-power.elf) gives the exact
+formula `φ(p^(e+1)) = (p−1)p^e` for a runtime prime. A positive prime-power
+modulus has the same coprime positions as its base prime. The proof
+counts those positions using the division countdown, which records one
+excluded multiple per complete block of `p` residues. A query checks
+`φ(8) = 4`.
