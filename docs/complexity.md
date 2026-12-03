@@ -76,3 +76,21 @@ prefix and the width of the untouched suffix add to the whole.
 Load the word-width signature after the scan and insertion
 signatures. It uses the `mw-segments` relation in the verified
 multitape compiler.
+
+## Assembled read phase
+
+[The linking proofs](../computability/multitape-cost-link.elf)
+show that relocation preserves the tick count, and that the bridges
+into and out of a local table each take exactly two ticks. The local
+table's stop is replaced by its exit bridge.
+
+[The read-sweep proof](../computability/multitape-cost-read.elf)
+applies these results inside the assembled simulator. For a source
+footprint of `S` explicit cells on `N` tapes, the linked path from
+the first reader to the selected action leaf takes exactly
+`S + 5*N` moves. Each tape contributes one separator and four
+bridge moves. This counts the whole read phase and leaves the
+subsequent execution of the selected action separate.
+
+Load the linking and read signatures in that order after the word-width
+signature.
