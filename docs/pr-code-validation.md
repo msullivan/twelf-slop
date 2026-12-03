@@ -89,3 +89,11 @@ queries exercise projection at index two, minimization with
 a successor body, and recursion with a successor step.
 [Class and width uniqueness](../computability/pr-code-arity-unique.elf),
 [Least arity and examples](../computability/pr-code-arity-minimum.elf)
+
+A nonempty class's least arity is at most the raw code.
+The primitive-recursive object search therefore checks
+only the arities from zero through that code. It returns
+zero when no arity is valid and the least arity plus one
+otherwise. The result certificate is recovered from any
+actual run. [Endpoint bound](../computability/pr-code-arity-bound.elf),
+[Numeric least-arity search](../computability/pr-code-arity-numeric.elf)
