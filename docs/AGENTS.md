@@ -20,6 +20,14 @@ results and definition-only models identifiable in the English documentation.
 Use concrete `%query` checks for examples and `%total` for universal claims.
 Avoid `%trustme`, `%assert`, and `%unsafe` in the checked configuration.
 
+Give every checked theorem an informal English statement in a Twelf comment
+immediately before its judgment declaration. State the hypotheses and the
+witness, equality, or refutation produced by the theorem. Mention restrictions
+such as closed inputs, a specific encoding, or a supplied certificate when they
+change the claim. For mutually checked judgments, state what each judgment
+proves. A short statement is enough for a helper lemma. Reuse an existing
+comment if it already states the result accurately.
+
 Generic templates start with `%% param` declarations for every supplied
 constant. Use `%% requires` for required modes, worlds, totality, or signature
 conditions. Document checked examples when adding a template. Commit source
