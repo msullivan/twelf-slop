@@ -54,3 +54,15 @@ all cells explicitly as packed numeric histories.
 [Object checker](../computability/pr-code-check-numeric.elf),
 [cell correctness](../computability/pr-code-check-table-correct.elf),
 [numeric histories](pr-course-values.md)
+
+The argument-value counter measures the arity of any raw
+numeric list, returning the exact unique argument encoding.
+It supports a guarded universal evaluator for arbitrary
+raw input pairs. On valid inputs, the guarded evaluator
+replays every source evaluation. Any actual guarded run
+recovers a program and its arguments at a common arity,
+together with the source evaluation at the same output.
+If the program code is rejected at the measured arity,
+a guarded evaluation would contradict that rejection.
+[Argument arity](../computability/pr-code-arg-count.elf),
+[Guarded universal evaluation](../computability/pr-universal-checked-input.elf)
