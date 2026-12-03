@@ -105,6 +105,7 @@ with additional internal type checks enabled.
 - [Packed CNF to 3-CNF normalization](docs/sat-three-cnf.md)
 - [SAT to clique with exact graph size](docs/sat-clique.md)
 - [Clique, independent set, and vertex cover](docs/clique-vertex-cover.md)
+- [Vertex cover to Boolean set cover](docs/vertex-set-cover.md)
 - [Certified 2-SAT](docs/two-sat.md)
 - [Graph 3-coloring via SAT](docs/coloring.md)
 
@@ -174,6 +175,7 @@ with additional internal type checks enabled.
 - [Intersection of a CNF grammar and a DFA](docs/cfg-dfa-intersection.md)
 - [CNF emptiness and inclusion in a regular language](docs/cfg-emptiness.md)
 - [Constructive CNF pumping lemma](docs/cfg-pumping.md)
+- [A DFA compiler for unary context-free languages](docs/cfg-unary-regular.md)
 - [A counterexample to context-freeness of the unary powers-of-two language](docs/cfg-noncontextfree-powers.md)
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
