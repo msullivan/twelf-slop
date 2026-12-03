@@ -55,3 +55,8 @@ left vertices competing for one right endpoint, the empty graph,
 and a cut that crosses a middle arc. In the crossing case the left
 endpoint enters the cover even though it is on the source side.
 [Duality proofs and examples](../math/matching-konig.elf)
+
+The finite-order development uses these equal-size matching and
+cover certificates to construct an antichain and a chain
+partition of equal size.
+[Constructive Dilworth theorem](dilworth.md)

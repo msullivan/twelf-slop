@@ -66,3 +66,25 @@ as witnesses.
 [Root paths](../math/dilworth-roots.elf) ·
 [Order comparisons](../math/dilworth-paths.elf) ·
 [Partition construction](../math/dilworth-partition.elf)
+
+## Constructive Dilworth theorem
+
+Load `dilworth.elf` last. `dw-solve` takes the finite Boolean
+matrix and its supplied transitivity and irreflexivity certificates.
+It returns a chain partition and an antichain of the same size,
+along with the König solution and the equation relating the size
+to the matching cardinality. The construction works with any
+numbering of the finite carrier. The strict matrix encodes the
+partial order by omitting equality.
+
+The closed-world total `dw-solved-witnesses` exposes both
+certificates. `dw-solved-antichain-maximum` bounds every competing
+antichain by the common size, and `dw-solved-chain-minimum` bounds
+every competing chain partition below by it. Chain partitions
+are represented by a surjective finite label map and comparable
+fibers. The constructive label map carries concrete paths to
+its matching starts.
+
+The queries check the empty poset, a two-element chain of width
+one, and a fork of width two.
+[Solver, optimality, and examples](../math/dilworth.elf)
