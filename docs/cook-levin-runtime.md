@@ -95,3 +95,21 @@ single-tape cells requires a whole-word reader.
 
 Load [the literal-input simulation](../computability/cook-levin-single-runtime.elf)
 after `poly-time-raw.elf`.
+
+## Canonical input bootstrap
+
+`cl-anchor-literal` adds the explicit left blank required by the
+native length and packet controllers in two moving ticks. The
+ordinary literal input convention already supplies the terminating
+blank. The theorem matches both literal-word representations and
+all three length witnesses.
+
+`cl-boot-empty-run` and `cl-boot-blank-run` initialize a fresh work
+tape as the stack encoding of the empty list or the singleton
+blank, respectively. They use two and four moving ticks. Each
+routine is a one-tape controller with an explicit stop row so it can
+be lifted into the required tape slot and linked to the next phase.
+
+Load [the bootstrap](../computability/cook-levin-input-anchor.elf)
+after `cook-levin-policy-native-input.elf` and
+`poly-reduction-native.elf`.

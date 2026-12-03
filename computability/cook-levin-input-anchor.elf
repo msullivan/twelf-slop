@@ -1,0 +1,283 @@
+%% Add the explicit blank anchor to a literal input tape
+%% Twelf development contributors
+
+%abbrev cl-anchor-one = nat/s nat/z.
+%abbrev cl-anchor-two = nat/s cl-anchor-one.
+
+%abbrev cl-anchor-config =
+   [Q : nat] [Tape : tm-tape] mt-conf/at Q (mt-tapes/cons Tape mt-tapes/nil).
+
+%abbrev cl-anchor-move =
+   [Q : nat] [X : tm-symbol] [D : tm-dir]
+   mt-row/leaf (mt-action/go Q (mt-edits/cons X (mt-motion/shift D) mt-edits/nil)).
+
+cl-anchor-stop : mt-row cl-anchor-one cl-anchor-one =
+   mt-row/branch (mt-row/leaf mt-action/stop)
+     (mt-row/leaf mt-action/stop) (mt-row/leaf mt-action/stop).
+
+cl-anchor-table : mt-table cl-anchor-one =
+   mt-table/row
+     (mt-row/branch (cl-anchor-move cl-anchor-one tm-symbol/blank tm-dir/left)
+       (cl-anchor-move cl-anchor-one tm-symbol/zero tm-dir/left)
+       (cl-anchor-move cl-anchor-one tm-symbol/one tm-dir/left))
+     (mt-table/row
+       (mt-row/branch (cl-anchor-move cl-anchor-two tm-symbol/blank tm-dir/right)
+         (cl-anchor-move cl-anchor-two tm-symbol/zero tm-dir/right)
+         (cl-anchor-move cl-anchor-two tm-symbol/one tm-dir/right))
+       (mt-table/row cl-anchor-stop mt-table/nil)).
+
+%abbrev cl-anchor-scan = mt-scan/cons mt-scan/nil.
+
+
+%% Each possible initial scanned symbol is preserved by the left move.
+cl-anchor-left :
+   {X : tm-symbol} {R : tm-stack}
+   mt-tick cl-anchor-table (cl-anchor-config nat/z (tm-tape/at tm-stack/nil X R))
+     (mt-outcome/next (cl-anchor-config cl-anchor-one
+       (tm-tape/at tm-stack/nil tm-symbol/blank (tm-stack/cons X R)))) -> type.
+%mode cl-anchor-left +Read +Right -Move.
+
+-blank : cl-anchor-left tm-symbol/blank R
+          (mt-tick/at (mt-act/go (mt-edit/cons mt-edit/nil (mt-move/shift (tm-shift/left tm-pop/nil))))
+            (mt-lookup/z (mt-select/blank mt-select/leaf)) cl-anchor-scan).
+
+-zero : cl-anchor-left tm-symbol/zero R
+         (mt-tick/at (mt-act/go (mt-edit/cons mt-edit/nil (mt-move/shift (tm-shift/left tm-pop/nil))))
+           (mt-lookup/z (mt-select/zero mt-select/leaf)) cl-anchor-scan).
+
+-one : cl-anchor-left tm-symbol/one R
+        (mt-tick/at (mt-act/go (mt-edit/cons mt-edit/nil (mt-move/shift (tm-shift/left tm-pop/nil))))
+          (mt-lookup/z (mt-select/one mt-select/leaf)) cl-anchor-scan).
+
+%worlds () (cl-anchor-left _ _ _).
+%total {} (cl-anchor-left _ _ _).
+
+
+%% The anchor controller stops at its explicit terminal row on any input symbol.
+cl-anchor-halt :
+   {X : tm-symbol} {R : tm-stack}
+   mt-tick cl-anchor-table
+     (cl-anchor-config cl-anchor-two
+       (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) X R)) mt-outcome/stop -> type.
+%mode cl-anchor-halt +Read +Right -Stop.
+
+-blank : cl-anchor-halt tm-symbol/blank R
+          (mt-tick/at mt-act/stop (mt-lookup/s (mt-lookup/s (mt-lookup/z
+            (mt-select/blank mt-select/leaf)))) cl-anchor-scan).
+
+-zero : cl-anchor-halt tm-symbol/zero R
+         (mt-tick/at mt-act/stop (mt-lookup/s (mt-lookup/s (mt-lookup/z
+           (mt-select/zero mt-select/leaf)))) cl-anchor-scan).
+
+-one : cl-anchor-halt tm-symbol/one R
+        (mt-tick/at mt-act/stop (mt-lookup/s (mt-lookup/s (mt-lookup/z
+          (mt-select/one mt-select/leaf)))) cl-anchor-scan).
+
+%worlds () (cl-anchor-halt _ _ _).
+%total {} (cl-anchor-halt _ _ _).
+
+
+%% Starting on the first literal cell with an implicit blank left side,
+%% the controller returns to the same cell with one explicit blank to
+%% its left. It takes two moving ticks and an explicit stop.
+cl-anchor-run :
+   {X : tm-symbol} {R : tm-stack}
+   {Run : mt-halts cl-anchor-table (cl-anchor-config nat/z (tm-tape/at tm-stack/nil X R))
+       (cl-anchor-config cl-anchor-two (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) X R))}
+   mc-halt-moves Run cl-anchor-two
+   -> rg-prefix cl-anchor-table cl-anchor-two (mt-table/row cl-anchor-stop mt-table/nil) -> type.
+%mode cl-anchor-run +Read +Right -Run -Cost -StopRow.
+
+- : cl-anchor-run X R (mt-halts/next (mt-halts/next (mt-halts/stop Stop)
+       (mt-tick/at (mt-act/go (mt-edit/cons mt-edit/nil (mt-move/shift (tm-shift/right tm-pop/cons))))
+         (mt-lookup/s (mt-lookup/z (mt-select/blank mt-select/leaf))) cl-anchor-scan)) Left)
+     (mc-halt-moves/next (mc-halt-moves/next mc-halt-moves/stop))
+     (rg-prefix/s (rg-prefix/s rg-prefix/z))
+     <- cl-anchor-left X R Left
+     <- cl-anchor-halt X R Stop.
+
+%worlds () (cl-anchor-run _ _ _ _ _).
+%total {} (cl-anchor-run _ _ _ _ _).
+
+
+%abbrev cl-anchor-three = nat/s cl-anchor-two.
+%abbrev cl-anchor-four = nat/s cl-anchor-three.
+
+cl-boot-empty-tape : tm-tape =
+   tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) tm-symbol/zero tm-stack/nil.
+
+cl-boot-blank-tape : tm-tape =
+   tm-tape/at (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/zero
+      (tm-stack/cons tm-symbol/blank tm-stack/nil))) tm-symbol/one tm-stack/nil.
+
+cl-boot-empty-code : rg-zip tm-stack/nil cl-boot-empty-tape =
+   rg-zip/at rl-tape-padding/nil rg-spine/nil.
+
+cl-boot-blank-code : rg-zip (tm-stack/cons tm-symbol/blank tm-stack/nil) cl-boot-blank-tape =
+   rg-zip/at rl-tape-padding/nil (rg-spine/cons rg-spine/nil).
+
+cl-boot-blank-cell : tm-tape = tm-tape/at tm-stack/nil tm-symbol/blank tm-stack/nil.
+
+%abbrev cl-boot-on-blank =
+   [Act : mt-row cl-anchor-one nat/z]
+   mt-row/branch Act (mt-row/leaf mt-action/stop) (mt-row/leaf mt-action/stop).
+
+%abbrev cl-boot-right =
+   [Q : nat] [X : tm-symbol] cl-boot-on-blank (cl-anchor-move Q X tm-dir/right).
+
+%abbrev cl-boot-marker =
+   [Q : nat] [X : tm-symbol] cl-boot-on-blank
+     (mt-row/leaf (mt-action/go Q (mt-edits/cons X mt-motion/stay mt-edits/nil))).
+
+cl-boot-empty-table : mt-table cl-anchor-one =
+   mt-table/row (cl-boot-right cl-anchor-one tm-symbol/blank)
+     (mt-table/row (cl-boot-marker cl-anchor-two tm-symbol/zero)
+       (mt-table/row cl-anchor-stop mt-table/nil)).
+
+cl-boot-blank-table : mt-table cl-anchor-one =
+   mt-table/row (cl-boot-right cl-anchor-one tm-symbol/blank)
+     (mt-table/row (cl-boot-right cl-anchor-two tm-symbol/zero)
+       (mt-table/row (cl-boot-right cl-anchor-three tm-symbol/blank)
+         (mt-table/row (cl-boot-marker cl-anchor-four tm-symbol/one)
+           (mt-table/row cl-anchor-stop mt-table/nil)))).
+
+%% A selected rightward write on the next fresh blank cell extends the
+%% written left stack by one known symbol.
+cl-boot-shift : {T : mt-table cl-anchor-one} {Q : nat} {X : tm-symbol} {L : tm-stack}
+   mt-lookup T Q (mt-symbols/cons tm-symbol/blank mt-symbols/nil)
+      (mt-action/go Next (mt-edits/cons X (mt-motion/shift tm-dir/right) mt-edits/nil))
+   -> mt-tick T (cl-anchor-config Q (tm-tape/at L tm-symbol/blank tm-stack/nil))
+        (mt-outcome/next (cl-anchor-config Next
+          (tm-tape/at (tm-stack/cons X L) tm-symbol/blank tm-stack/nil))) -> type.
+%mode cl-boot-shift +Table +State +Write +Left +Lookup -Move.
+
+- : cl-boot-shift T Q X L Lookup
+     (mt-tick/at (mt-act/go (mt-edit/cons mt-edit/nil (mt-move/shift (tm-shift/right tm-pop/nil))))
+       Lookup cl-anchor-scan).
+
+%worlds () (cl-boot-shift _ _ _ _ _ _).
+%total {} (cl-boot-shift _ _ _ _ _ _).
+
+
+%% The empty-stack bootstrap writes the zero marker and stops on it.
+cl-boot-empty-finish :
+   mt-tick cl-boot-empty-table
+      (cl-anchor-config cl-anchor-one
+        (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) tm-symbol/blank tm-stack/nil))
+      (mt-outcome/next (cl-anchor-config cl-anchor-two cl-boot-empty-tape))
+   -> mt-tick cl-boot-empty-table (cl-anchor-config cl-anchor-two cl-boot-empty-tape)
+        mt-outcome/stop -> type.
+%mode cl-boot-empty-finish -Marker -Stop.
+
+- : cl-boot-empty-finish
+     (mt-tick/at (mt-act/go (mt-edit/cons mt-edit/nil mt-move/stay))
+       (mt-lookup/s (mt-lookup/z (mt-select/blank mt-select/leaf))) cl-anchor-scan)
+     (mt-tick/at mt-act/stop (mt-lookup/s (mt-lookup/s (mt-lookup/z
+       (mt-select/zero mt-select/leaf)))) cl-anchor-scan).
+
+%worlds () (cl-boot-empty-finish _ _).
+%total {} (cl-boot-empty-finish _ _).
+
+
+%% From a fresh blank tape, the empty-stack bootstrap produces the
+%% exact native stack encoding with two moves and an explicit stop.
+cl-boot-empty-run :
+   {Run : mt-halts cl-boot-empty-table (cl-anchor-config nat/z cl-boot-blank-cell)
+            (cl-anchor-config cl-anchor-two cl-boot-empty-tape)}
+   mc-halt-moves Run cl-anchor-two
+   -> rg-prefix cl-boot-empty-table cl-anchor-two (mt-table/row cl-anchor-stop mt-table/nil) -> type.
+%mode cl-boot-empty-run -Run -Cost -StopRow.
+
+- : cl-boot-empty-run (mt-halts/next (mt-halts/next (mt-halts/stop Stop) Mark) Push)
+     (mc-halt-moves/next (mc-halt-moves/next mc-halt-moves/stop))
+     (rg-prefix/s (rg-prefix/s rg-prefix/z))
+     <- cl-boot-shift cl-boot-empty-table nat/z tm-symbol/blank tm-stack/nil
+         (mt-lookup/z (mt-select/blank mt-select/leaf)) Push
+     <- cl-boot-empty-finish Mark Stop.
+
+%worlds () (cl-boot-empty-run _ _ _).
+%total {} (cl-boot-empty-run _ _ _).
+
+
+%% From a fresh blank tape, the unary-counter bootstrap produces the
+%% native singleton-blank stack encoding with four moves and an explicit stop.
+cl-boot-blank-run :
+   {Run : mt-halts cl-boot-blank-table (cl-anchor-config nat/z cl-boot-blank-cell)
+            (cl-anchor-config cl-anchor-four cl-boot-blank-tape)}
+   mc-halt-moves Run cl-anchor-four
+   -> rg-prefix cl-boot-blank-table cl-anchor-four (mt-table/row cl-anchor-stop mt-table/nil) -> type.
+%mode cl-boot-blank-run -Run -Cost -StopRow.
+
+- : cl-boot-blank-run
+     (mt-halts/next (mt-halts/next (mt-halts/next (mt-halts/next
+       (mt-halts/stop (mt-tick/at mt-act/stop
+         (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z
+           (mt-select/one mt-select/leaf)))))) cl-anchor-scan))
+       (mt-tick/at (mt-act/go (mt-edit/cons mt-edit/nil mt-move/stay))
+         (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z
+           (mt-select/blank mt-select/leaf))))) cl-anchor-scan))
+       Payload) Base) Anchor)
+     (mc-halt-moves/next (mc-halt-moves/next (mc-halt-moves/next
+       (mc-halt-moves/next mc-halt-moves/stop))))
+     (rg-prefix/s (rg-prefix/s (rg-prefix/s (rg-prefix/s rg-prefix/z))))
+     <- cl-boot-shift cl-boot-blank-table nat/z tm-symbol/blank tm-stack/nil
+         (mt-lookup/z (mt-select/blank mt-select/leaf)) Anchor
+     <- cl-boot-shift cl-boot-blank-table cl-anchor-one tm-symbol/zero
+         (tm-stack/cons tm-symbol/blank tm-stack/nil)
+         (mt-lookup/s (mt-lookup/z (mt-select/blank mt-select/leaf))) Base
+     <- cl-boot-shift cl-boot-blank-table cl-anchor-two tm-symbol/blank
+         (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/blank tm-stack/nil))
+         (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/blank mt-select/leaf)))) Payload.
+
+%worlds () (cl-boot-blank-run _ _ _).
+%total {} (cl-boot-blank-run _ _ _).
+
+
+%% A canonical raw binary stack already contains an explicit terminal
+%% blank. Its two representations have matching input bits and lengths.
+cl-anchor-literal-stack :
+   red-word-stack W Raw -> {Bits : tab-bits} {Input : tm-stack} {N : nat}
+   sv-native-word Bits Raw -> cp-binary-input Bits Input -> red-length W N
+   -> cl-stack-length Input N -> tab-length Bits N -> type.
+%mode cl-anchor-literal-stack +Raw -Bits -Input -Length -NativeWord -SourceInput -RawLength -SourceLength -BitsLength.
+
+-nil : cl-anchor-literal-stack red-word-stack/nil tab-bits/nil tm-stack/nil nat/z
+        sv-native-word/nil cp-binary-input/nil red-length/nil cl-stack-length/nil tab-length/nil.
+
+-zero : cl-anchor-literal-stack (red-word-stack/cons Tail red-symbol/zero) (tab-bits/zero Bits)
+         (tm-stack/cons tm-symbol/zero Input) (nat/s N)
+         (sv-native-word/zero Raw) (cp-binary-input/zero Binary) (red-length/cons Len)
+         (cl-stack-length/cons LenInput) (tab-length/zero LenBits)
+         <- cl-anchor-literal-stack Tail Bits Input N Raw Binary Len LenInput LenBits.
+
+-one : cl-anchor-literal-stack (red-word-stack/cons Tail red-symbol/one) (tab-bits/one Bits)
+        (tm-stack/cons tm-symbol/one Input) (nat/s N)
+        (sv-native-word/one Raw) (cp-binary-input/one Binary) (red-length/cons Len)
+        (cl-stack-length/cons LenInput) (tab-length/one LenBits)
+        <- cl-anchor-literal-stack Tail Bits Input N Raw Binary Len LenInput LenBits.
+
+%worlds () (cl-anchor-literal-stack _ _ _ _ _ _ _ _ _).
+%total D (cl-anchor-literal-stack D _ _ _ _ _ _ _ _).
+
+
+%% Prepare the literal tape for the length and packet controllers.
+%% The anchor move preserves the raw bits and the explicit right blank.
+cl-anchor-literal :
+   {Tape : tm-tape} red-tape-word W Tape
+   -> {Bits : tab-bits} {Input : tm-stack} {N : nat} {X : tm-symbol} {R : tm-stack}
+   sv-native-word Bits (tm-stack/cons X R) -> cp-binary-input Bits Input
+   -> red-length W N -> cl-stack-length Input N -> tab-length Bits N
+   -> {Run : mt-halts cl-anchor-table (cl-anchor-config nat/z Tape)
+       (cl-anchor-config cl-anchor-two (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) X R))}
+   mc-halt-moves Run cl-anchor-two
+   -> rg-prefix cl-anchor-table cl-anchor-two (mt-table/row cl-anchor-stop mt-table/nil) -> type.
+%mode cl-anchor-literal +Tape +Word -Bits -Input -Length -Head -Right -NativeWord -SourceInput
+                        -RawLength -SourceLength -BitsLength -Run -Moves -StopRow.
+
+- : cl-anchor-literal (tm-tape/at tm-stack/nil X R) (red-tape-word/at Raw) Bits Input N X R
+     Native Binary Len LenInput LenBits Run Cost Stop
+     <- cl-anchor-literal-stack Raw Bits Input N Native Binary Len LenInput LenBits
+     <- cl-anchor-run X R Run Cost Stop.
+
+%worlds () (cl-anchor-literal _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-anchor-literal _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
