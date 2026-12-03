@@ -346,3 +346,11 @@ bounded units and decoding of valid coordinates. Projection and
 lifting handle product nodes. Bounded power logarithms and the
 sign decomposition handle the leaves. The uniqueness theorems
 verify both round trips.
+
+`math/unit-coordinate-multiplication.elf` proves that these
+coordinates give the product of the cyclic factors as a group:
+multiplication adds each exponent modulo its cyclic order,
+multiplies each sign, and combines coprime components by CRT. The
+checked example encodes and decodes five modulo twelve in the
+factors modulo four and three, then verifies that its square has
+the identity coordinates.
