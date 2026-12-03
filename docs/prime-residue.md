@@ -42,3 +42,16 @@ negative six modulo five to four.
 Load the canonical arithmetic, ring laws, and field development in
 that order after `math/crt-modular.elf`. Load signed normalization
 after those files and `math/int.elf`.
+
+## Binomial coefficients of prime degree
+
+[Pointed binomial counting](../math/binomial-pointed.elf) proves
+`(K+1) C(N+1,K+1) = (N+1) C(N,K)` by induction using Pascal's
+recurrence. The proof includes weights above the length, where
+the coefficient vanishes. [Prime-degree coefficients](../math/prime-binomial.elf)
+uses that identity and Euclid's lemma to prove that `P` divides
+`C(P,K)` whenever `P` is prime and `0 < K < P`.
+The alternate factor from Euclid's lemma would force the positive
+weight itself to be a multiple of `P), contrary to its bound.
+A query checks the coefficient of weight three for degree five.
+Load these two files after the field development and `math/binomial.elf`.
