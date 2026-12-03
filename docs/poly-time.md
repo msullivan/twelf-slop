@@ -57,6 +57,14 @@ tick per emitted cell. A directional binary sweep crosses a prefix of
 bits up to an explicit blank, using one tick per crossed bit and
 preserving the bits.
 
+`computability/poly-time-initialize-trim.elf` supplies a native phase
+that scans a nonempty binary buffer right of a blank pivot, erases its
+rightmost bit, and moves back to the unchanged pivot with that bit
+recorded in its control state. `computability/poly-time-initialize-buffer.elf`
+packages that phase for an ordinary binary word and proves that
+`pt-buffer-trim` uses exactly `2*n+2` moving ticks on an `n`-bit
+buffer. The shorter word and all cells left of the pivot are preserved.
+
 ## Executable readout
 
 `computability/poly-time-readout.elf` supplies a ternary table that

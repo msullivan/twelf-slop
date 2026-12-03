@@ -1,0 +1,180 @@
+%% Match an ordinary word and its last bit against the native raw buffer
+%% Twelf development contributors
+
+pt-raw-stack : re-word -> tm-stack -> tm-stack -> type.
+
+pt-raw-stack/nil : pt-raw-stack re-word/nil Tail Tail.
+
+pt-raw-stack/cons :
+    red-symbol B X -> pt-raw-stack W Tail Rest
+ -> pt-raw-stack (re-word/cons B W) Tail (tm-stack/cons X Rest).
+
+
+pt-word-snoc : re-word -> re-symbol -> re-word -> type.
+
+pt-word-snoc/last : pt-word-snoc re-word/nil B (re-word/cons B re-word/nil).
+
+pt-word-snoc/earlier :
+    pt-word-snoc P B W -> pt-word-snoc (re-word/cons A P) B (re-word/cons A W).
+
+
+%% Every nonempty word can be decomposed into a prefix and its final bit.
+pt-word-snoc-build :
+    {Head:re-symbol} {Tail:re-word} {P:re-word} {B:re-symbol}
+    pt-word-snoc P B (re-word/cons Head Tail) -> type.
+%mode pt-word-snoc-build +Head +Tail -Prefix -Bit -Witness.
+
+-last : pt-word-snoc-build B re-word/nil re-word/nil B pt-word-snoc/last.
+
+-earlier : pt-word-snoc-build A (re-word/cons H T) (re-word/cons A P) B (pt-word-snoc/earlier D)
+            <- pt-word-snoc-build H T P B D.
+
+%worlds () (pt-word-snoc-build _ _ _ _ _).
+%total T (pt-word-snoc-build _ T _ _ _).
+
+
+%% The initial ordinary word fits the raw buffer with its explicit blank.
+pt-word-raw : red-word-stack W Stack
+               -> pt-raw-stack W (tm-stack/cons tm-symbol/blank tm-stack/nil) Stack -> type.
+%mode pt-word-raw +Input -Buffer.
+
+-nil : pt-word-raw red-word-stack/nil pt-raw-stack/nil.
+
+-cons : pt-word-raw (red-word-stack/cons Rest Symbol) (pt-raw-stack/cons Symbol Buffer)
+         <- pt-word-raw Rest Buffer.
+
+%worlds () (pt-word-raw _ _).
+%total D (pt-word-raw D _).
+
+
+%% A nonempty raw buffer admits the corresponding machine trim. The
+%% surviving word is the prefix, and the erased cell becomes an extra blank.
+pt-buffer-cut :
+    pt-word-snoc Prefix B W -> pt-raw-stack W (tm-stack/cons tm-symbol/blank Pad) Input
+ -> {Short:tm-stack} pt-trim-cut Prefix B Input Short
+ -> pt-raw-stack Prefix (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Pad)) Short
+ -> type.
+%mode pt-buffer-cut +Decomposition +Buffer -Output -Trim -Shorter.
+
+-last : pt-buffer-cut pt-word-snoc/last (pt-raw-stack/cons Bit pt-raw-stack/nil)
+         _ (pt-trim-cut/last Bit) pt-raw-stack/nil.
+
+-earlier : pt-buffer-cut (pt-word-snoc/earlier Last) (pt-raw-stack/cons Digit Input)
+            (tm-stack/cons _ Rest) (pt-trim-cut/earlier Digit Cut) (pt-raw-stack/cons Digit Short)
+           <- pt-buffer-cut Last Input Rest Cut Short.
+
+%worlds () (pt-buffer-cut _ _ _ _ _).
+%total D (pt-buffer-cut D _ _ _ _).
+
+
+%% Removing the last bit decreases the input length by exactly one.
+pt-snoc-length :
+    pt-word-snoc Prefix B W -> red-length W (nat/s N) -> red-length Prefix N -> type.
+%mode pt-snoc-length +Decomposition +Length -PrefixLength.
+
+-last : pt-snoc-length pt-word-snoc/last (red-length/cons red-length/nil) red-length/nil.
+
+-earlier : pt-snoc-length (pt-word-snoc/earlier D) (red-length/cons (red-length/cons Rest))
+            (red-length/cons Short)
+           <- pt-snoc-length D (red-length/cons Rest) Short.
+
+%worlds () (pt-snoc-length _ _ _).
+%total D (pt-snoc-length D _ _).
+
+
+%% Tie the exact trim clock to twice the prefix length plus three ticks.
+pt-trim-clock-eval :
+    pt-trim-clock Prefix T -> red-length Prefix L
+ -> {Twice:nat} nat-add L L Twice -> nat-add Twice mg-n3 T -> type.
+%mode pt-trim-clock-eval +Clock +Length -Twice -Double -Total.
+
+-last : pt-trim-clock-eval pt-trim-clock/last red-length/nil nat/z nat-add/z nat-add/z.
+
+-earlier : pt-trim-clock-eval (pt-trim-clock/earlier Time) (red-length/cons Len)
+            (nat/s (nat/s _)) (nat-add/s Double) (nat-add/s (nat-add/s Count))
+           <- pt-trim-clock-eval Time Len _ Before Count
+           <- nat-add-right-succ Before Double.
+
+%worlds () (pt-trim-clock-eval _ _ _ _ _).
+%total D (pt-trim-clock-eval D _ _ _ _).
+
+
+%% Transport an exact path count along equality of times.
+pt-path-time-align :
+    nat-eq A B -> mc-tm-path-time Path A -> mc-tm-path-time Path B -> type.
+%mode pt-path-time-align +Eq +Time -Aligned.
+
+-refl : pt-path-time-align nat-eq/refl D D.
+
+%worlds () (pt-path-time-align _ _ _).
+%total {} (pt-path-time-align _ _ _).
+
+
+%% Rewrite a three-tick suffix into a two-tick suffix with a newer prefix.
+pt-trim-time-align :
+    nat-add Twice mg-n3 T -> mc-tm-path-time Path (nat/s T)
+ -> {D:nat} nat-add Twice red-two D -> mc-tm-path-time Path (nat/s (nat/s D)) -> type.
+%mode pt-trim-time-align +Triple +Time -Count -Pair -Aligned.
+
+-align : pt-trim-time-align Triple Time _ Pair Aligned
+          <- mc-add-right-unstep Triple _ Pair Equal
+          <- nat-eq-succ Equal Eq
+          <- pt-path-time-align Eq Time Aligned.
+
+%worlds () (pt-trim-time-align _ _ _ _ _).
+%total {} (pt-trim-time-align _ _ _ _ _).
+
+
+%% Execute a whole native trim from a pivot and any nonempty binary buffer.
+%% The result remembers the last bit, preserves the prefix beside the pivot
+%% and takes exactly twice the input length plus two moving ticks.
+pt-buffer-trim :
+    {H:re-symbol} {W:re-word} {L:nat} red-length (re-word/cons H W) L
+ -> pt-raw-stack (re-word/cons H W) (tm-stack/cons tm-symbol/blank Pad) Input
+ -> {Scratch:tm-stack}
+    {Prefix:re-word} {B:re-symbol} pt-word-snoc Prefix B (re-word/cons H W)
+ -> {Short:tm-stack}
+    pt-raw-stack Prefix (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Pad)) Short
+ -> {Q:nat} pt-trim-bit B Q
+ -> {Path:tm-sweep-path pt-trim-table (tm-sweep-at nat/z Scratch tm-symbol/blank Input)
+                                      (tm-sweep-at Q Scratch tm-symbol/blank Short)}
+    {D:nat} nat-add L L D -> {T:nat} nat-add D red-two T -> mc-tm-path-time Path T
+ -> type.
+%mode pt-buffer-trim +Head +Tail +Length +LengthProof +Buffer +Scratch
+                      -Prefix -Bit -Decomposition -Short -Survivor -State -Remembered
+                      -Path -Double -DoubleProof -Ticks -Sum -Count.
+
+-trim : pt-buffer-trim H W (nat/s N) (Length:red-length (re-word/cons H W) (nat/s N))
+         Input Scratch Prefix B Snoc Short Survives Q Remembered Path
+         (nat/s (nat/s Twice)) (nat-add/s More) _ (nat-add/s (nat-add/s PlusTwo)) Count
+        <- pt-word-snoc-build H W Prefix B Snoc
+        <- pt-buffer-cut Snoc Input Short Cut Survives
+        <- pt-trim-run Cut Scratch Q Remembered Path _ Clock Time
+        <- pt-snoc-length Snoc Length PrefixLength
+        <- pt-trim-clock-eval Clock PrefixLength Twice Double PlusThree
+        <- nat-add-right-succ Double More
+        <- pt-trim-time-align PlusThree Time _ PlusTwo Count.
+
+%worlds () (pt-buffer-trim _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-buffer-trim _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Remove the last bit of 101 in eight moves, leaving 10 and an extra blank.
+pt-buffer-trim-example : type.
+
+-test : pt-buffer-trim-example
+         <- pt-buffer-trim re-symbol/one
+              (re-word/cons re-symbol/zero (re-word/cons re-symbol/one re-word/nil))
+              mg-n3 (red-length/cons (red-length/cons (red-length/cons red-length/nil)))
+              (pt-raw-stack/cons red-symbol/one
+                (pt-raw-stack/cons red-symbol/zero (pt-raw-stack/cons red-symbol/one
+                  (pt-raw-stack/nil:pt-raw-stack re-word/nil
+                    (tm-stack/cons tm-symbol/blank tm-stack/nil) _))))
+              (tm-stack/cons tm-symbol/zero tm-stack/nil)
+              (re-word/cons re-symbol/one (re-word/cons re-symbol/zero re-word/nil))
+              re-symbol/one _
+              (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/zero
+                (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank tm-stack/nil))))
+              _ mg-n4 pt-trim-bit/one _ mg-n6 _ mg-n8 _ _.
+
+%query 1 1 pt-buffer-trim-example.
