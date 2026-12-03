@@ -1,0 +1,110 @@
+%% Native input-round composition across the blank pivot
+%% Twelf development contributors
+
+%% A moving trim lookup persists when the return actions on the pivot
+%% and the table suffix are replaced.
+pt-trim-lift-lookup :
+    tm-lookup pt-trim-table Q X (tm-action/move Next Y D)
+ -> {Zero:tm-action} {One:tm-action} {Tail:tm-table}
+    tm-lookup (pt-trim-prefix Zero One Tail) Q X (tm-action/move Next Y D) -> type.
+%mode pt-trim-lift-lookup +Original +ReturnZero +ReturnOne +Tail -Lifted.
+
+-q0-blank : pt-trim-lift-lookup tm-lookup/blank _ _ _
+                tm-lookup/blank.
+
+-q1-blank : pt-trim-lift-lookup (tm-lookup/s (tm-lookup/blank)) _ _ _
+                (tm-lookup/s (tm-lookup/blank)).
+
+-q1-zero : pt-trim-lift-lookup (tm-lookup/s (tm-lookup/zero)) _ _ _
+               (tm-lookup/s (tm-lookup/zero)).
+
+-q1-one : pt-trim-lift-lookup (tm-lookup/s (tm-lookup/one)) _ _ _
+              (tm-lookup/s (tm-lookup/one)).
+
+-q2-zero : pt-trim-lift-lookup (tm-lookup/s (tm-lookup/s (tm-lookup/zero))) _ _ _
+               (tm-lookup/s (tm-lookup/s (tm-lookup/zero))).
+
+-q2-one : pt-trim-lift-lookup (tm-lookup/s (tm-lookup/s (tm-lookup/one))) _ _ _
+              (tm-lookup/s (tm-lookup/s (tm-lookup/one))).
+
+-q3-zero : pt-trim-lift-lookup (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/zero)))) _ _ _
+               (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/zero)))).
+
+-q3-one : pt-trim-lift-lookup (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/one)))) _ _ _
+              (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/one)))).
+
+-q4-zero : pt-trim-lift-lookup (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/zero))))) _ _ _
+               (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/zero))))).
+
+-q4-one : pt-trim-lift-lookup (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/one))))) _ _ _
+              (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/one))))).
+
+%worlds () (pt-trim-lift-lookup _ _ _ _ _).
+%total {} (pt-trim-lift-lookup _ _ _ _ _).
+
+
+%% Attach continuations at either trim result without changing its path
+%% or its clock up to the return to the pivot.
+pt-trim-lift-path :
+    mc-tm-path-time (Path:tm-sweep-path pt-trim-table Start Final) T
+ -> {Zero:tm-action} {One:tm-action} {Tail:tm-table}
+    {Lift:tm-sweep-path (pt-trim-prefix Zero One Tail) Start Final} mc-tm-path-time Lift T
+ -> type.
+%mode pt-trim-lift-path +Original +ReturnZero +ReturnOne +Tail -Lifted -Time.
+
+-empty : pt-trim-lift-path mc-tm-path-time/refl _ _ _ tm-sweep-path/refl mc-tm-path-time/refl.
+
+-step : pt-trim-lift-path
+         (mc-tm-path-time/step Rest:mc-tm-path-time
+          (tm-sweep-path/step (tm-tick/at (tm-act/move Shift) Old) _) _)
+         Zero One Tail (tm-sweep-path/step (tm-tick/at (tm-act/move Shift) New) More)
+         (mc-tm-path-time/step Count)
+        <- pt-trim-lift-lookup Old Zero One Tail New
+        <- pt-trim-lift-path Rest Zero One Tail More Count.
+
+%worlds () (pt-trim-lift-path _ _ _ _ _ _).
+%total D (pt-trim-lift-path D _ _ _ _ _).
+
+
+pt-prefix-right : pt-bit-prefix Stack Rest N -> tm-stack -> tm-stack -> type.
+
+pt-prefix-right/end : pt-prefix-right pt-bit-prefix/end R R.
+
+pt-prefix-right/zero :
+    pt-prefix-right D R Out -> pt-prefix-right (pt-bit-prefix/zero D) R (tm-stack/cons tm-symbol/zero Out).
+
+pt-prefix-right/one :
+    pt-prefix-right D R Out -> pt-prefix-right (pt-bit-prefix/one D) R (tm-stack/cons tm-symbol/one Out).
+
+
+%% Move left across a reversed binary prefix constructed by an outgoing
+%% sweep. This restores the exact original order in front of any new tail.
+pt-sweep-reverse :
+    {Seq:pt-bit-prefix Stack Rest N} pt-swept Seq Base Above
+ -> tm-lookup T Q tm-symbol/zero (pt-keep-action Q tm-dir/left tm-symbol/zero)
+ -> tm-lookup T Q tm-symbol/one (pt-keep-action Q tm-dir/left tm-symbol/one)
+ -> tm-pop Above Head L -> tm-pop Base Target BaseTail -> {Raw:tm-stack}
+    {Output:tm-stack} pt-prefix-right Seq Raw Output
+ -> {Path:tm-sweep-path T (tm-sweep-at Q L Head Raw) (tm-sweep-at Q BaseTail Target Output)}
+    mc-tm-path-time Path N -> type.
+%mode pt-sweep-reverse +Prefix +Swept +Zero +One +Start +Final +Raw
+                       -Output -Restored -Path -Time.
+
+-end-nil : pt-sweep-reverse pt-bit-prefix/end pt-swept/end _ _ tm-pop/nil tm-pop/nil Raw
+            Raw pt-prefix-right/end tm-sweep-path/refl mc-tm-path-time/refl.
+
+-end-cons : pt-sweep-reverse pt-bit-prefix/end pt-swept/end _ _ tm-pop/cons tm-pop/cons Raw
+             Raw pt-prefix-right/end tm-sweep-path/refl mc-tm-path-time/refl.
+
+-zero : pt-sweep-reverse (pt-bit-prefix/zero Seq) (pt-swept/zero Swept) Zero One Start Final Raw
+         (tm-stack/cons tm-symbol/zero Restored) (pt-prefix-right/zero Code) Path Time
+        <- pt-sweep-reverse Seq Swept Zero One Start tm-pop/cons Raw Restored Code _ Count
+        <- pt-path-snoc Count (tm-tick/at (tm-act/move (tm-shift/left Final)) Zero) Path Time.
+
+-one : pt-sweep-reverse (pt-bit-prefix/one Seq) (pt-swept/one Swept) Zero One Start Final Raw
+        (tm-stack/cons tm-symbol/one Restored) (pt-prefix-right/one Code) Path Time
+       <- pt-sweep-reverse Seq Swept Zero One Start tm-pop/cons Raw Restored Code _ Count
+       <- pt-path-snoc Count (tm-tick/at (tm-act/move (tm-shift/left Final)) One) Path Time.
+
+%worlds () (pt-sweep-reverse _ _ _ _ _ _ _ _ _ _ _).
+%total D (pt-sweep-reverse D _ _ _ _ _ _ _ _ _ _).

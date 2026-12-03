@@ -64,6 +64,18 @@ recorded in its control state. `computability/poly-time-initialize-buffer.elf`
 packages that phase for an ordinary binary word and proves that
 `pt-buffer-trim` uses exactly `2*n+2` moving ticks on an `n`-bit
 buffer. The shorter word and all cells left of the pivot are preserved.
+`computability/poly-time-initialize-round.elf` verifies that changing
+the trim's continuation preserves its path and clock, and that a
+reverse sweep restores the order of crossed cells while retaining a
+new tail. `computability/poly-time-initialize-layout.elf` checks the
+branch and sweep lookups that select an ordinary data code or a head
+marker depending on whether any raw input remains.
+`computability/poly-time-initialize-phase.elf` executes one whole
+round up to the writer. It crosses the already encoded bits, shortens
+the raw buffer by one bit, and returns to the boundary in the state
+for that bit's writer. It preserves the existing encoded prefix and
+accounts exactly for both cross-prefix sweeps, the trim and the
+handoffs.
 
 ## Executable readout
 
@@ -108,6 +120,14 @@ polynomial for all binary inputs. Their pointwise witnesses contain an
 answer, a halting run and a bound. The total theorems `pt-embed-witness`
 and `pt-encode-witness` map those witnesses at each word. The corresponding
 episode theorems retain the answer in the result type.
+
+`computability/poly-time-clocked.elf` gives an executable single-tape
+polynomial clock on ordinary binary words. Its outcomes distinguish
+a binary decision, a halt on blank, and a timeout. `pt-clock-complete`
+and `pt-clock-sound` relate its bit outcomes to decision episodes. A
+fixed program can certify decision of every word by a total Twelf
+theorem over word inputs. `pt-clocked-all-words` demonstrates that
+interface for the four-tick program accepting every binary word.
 
 Completing the raw-input multitape-to-single-tape direction requires
 an executable initializer assembling the emitter and sweep primitives
