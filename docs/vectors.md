@@ -511,3 +511,18 @@ from the mask and a residual table with no equal entries.
 `math/vector-fixed-point-cuts.elf` checks that removing the fixed labels
 from both sides preserves the residual permutation. Reinserting them
 preserves a permutation of the full domain.
+
+`math/vector-fixed-point-unique.elf` proves that a full image table
+determines its mask and complementary table, and that they determine
+the full image table. `math/vector-fixed-point-rank.elf` pairs the
+binomial ordinal of the fixed mask with the derangement ordinal of the
+remaining entries. For a domain of size `n` and exactly `k` fixed points,
+the rank interval has size `binom(n,k) D(n−k)`. An oversized `k` has a
+zero binomial factor.
+
+`math/vector-fixed-point-distribution.elf` computes each concrete
+permutation's unique fixed-point tally and lifts the rank and unrank
+bijection to index vectors, with certified inverses. Examples check
+that four-point permutations with exactly one or two fixed points have
+counts eight and six, respectively. Exactly three and five give count
+zero, and exactly four gives count one.
