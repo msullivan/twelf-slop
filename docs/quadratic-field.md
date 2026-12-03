@@ -19,7 +19,7 @@ expressions modulo the base modulus](../math/residue-expressions.elf)
 and reuse [exact coordinate equations](../math/quadratic-field-equations.elf).
 
 [The norm proof](../math/quadratic-field-norm.elf) shows that
-`A²-D B²) is nonzero whenever the canonical pair is nonzero and
+`A²-D B²` is nonzero whenever the canonical pair is nonzero and
 `D` is a nonsquare in the prime field. If `B` is zero, a vanishing
 norm would make the positive square `A²` vanish. If `B` is
 positive, a vanishing norm would make `(A/B)²=D`. The
@@ -104,3 +104,17 @@ Load `math/quadratic-field-radicands.elf` after
 `math/quadratic-field-norm.elf`. Load
 `math/quadratic-field-isomorphism.elf` after the radicand proof and
 the quadratic inverse laws.
+
+## Trace and norm
+
+`fp2-conjugate-build` constructs the conjugate `(A,-B)` of a canonical
+pair. `fp2-trace-build` computes the trace `A+A` and
+`fp2-trace-conjugate` identifies its embedding with the sum of the
+pair and its conjugate. Trace preserves addition. The norm is the
+base-field residue whose embedding equals the product of the pair
+and its conjugate. `fp2-norm-coordinates` proves the explicit formula
+`N+D B²=A²` in base-field arithmetic. On an embedded field element
+`A`, trace doubles it and norm squares it. For a nonsquare parameter
+over an odd prime, a canonical pair has norm zero exactly when it is
+the zero pair.
+[Trace, norm, and their coordinate formulas](../math/quadratic-field-trace-norm.elf)
