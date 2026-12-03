@@ -291,3 +291,11 @@ code and queried scalar. Its minimization test checks that an
 index is in range and that the decoded key matches. Every
 evaluation gives a listed pair, and all listed pairs of a
 consistent graph give the exact listed output.
+
+[Primitive-recursive generation of graph realizer codes](../computability/pr-finite-graph-codegen.elf)
+specializes the uniform binary realizer at its numeric graph
+argument. On every numeral the generator returns a valid unary
+code, and any actual generator evaluation supplies its exact
+specialization certificate. The generated unary program
+inherits the forward and backward realization results at valid
+packed graph numbers.
