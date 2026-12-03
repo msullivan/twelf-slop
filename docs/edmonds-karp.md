@@ -149,3 +149,14 @@ position live afterward. It returns a shortest-prefix witness in
 the starting residual graph for the opposite direction. The proof
 locates the concrete position-restoring step inside the replay.
 [Shortest-prefix witness for a restoration](../math/edmonds-karp-reuse.elf)
+
+Load `edmonds-karp-trace.elf` to combine these certificates across
+finite augmentation traces. The closed-world total
+`ek-critical-repeat` takes two critical events at the same
+oriented arc position and a trace between them. The direction was
+absent after the first event and live before the second. Some
+intervening augmentation therefore crossed the position in the
+opposite direction. The second event's rank is at least two greater
+than the first. The closed-world total `ek-event-rank-bound`
+bounds each event rank using the arity of the network.
+[Trace and repeat-growth theorems](../math/edmonds-karp-trace.elf)
