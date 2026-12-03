@@ -437,3 +437,11 @@ even the weaker soundness condition that accepted programs have
 a missing input or refute pointwise totality. The proof reduces
 negative diagonal halting to actually empty specialized gates.
 [Empty domains are unrecognizable](../computability/pr-domain-empty-unrecognizable.elf)
+
+## Unbounded unary domains
+
+The prefix program on a valid original code and a scalar N
+evaluates exactly when the original program evaluates at every
+input from zero through N. Its checked trace gives the exact
+source evaluation at any chosen input below the prefix bound.
+[Verified unary prefixes](../computability/pr-domain-prefix.elf)
