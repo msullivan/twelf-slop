@@ -108,3 +108,12 @@ the native stop bit has length at most (N+1)(2D+3)+2.
 [Whole-path grammar](../computability/finite-branch-tm-masked-path.elf)
 [Whole-path inverse laws](../computability/finite-branch-tm-masked-inverses.elf)
 [Literal clock](../computability/finite-branch-tm-masked-budget.elf)
+
+For a source move cap K, the accepting occurrence paths correspond
+one-to-one to canonical accepted certificates of exact width
+(K+1)(2D+3)+3. The encoding retains the final native stop choice,
+then appends the one delimiter and unique zero fill. Decoding
+returns a source path whose moving count is at most K. The lower
+bound N(2D+3)+3 on raw replay length enforces that same cap.
+Both inverse laws are checked at the exact certificate width.
+[Fixed-width certificate correspondence](../computability/finite-branch-tm-masked-certificate.elf)
