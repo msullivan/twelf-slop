@@ -104,6 +104,7 @@ with additional internal type checks enabled.
 - [Certified DFA minimization](docs/automata-min.md)
 - [Canonical shortlex tables for minimal DFAs](docs/automata-canonical.md)
 - [Verified DFA partition refinement](docs/automata-refinement.md)
+- [DFA pumping and nonregularity of balanced blocks](docs/automata-pumping.md)
 - [Certified context-free parsing](docs/cfg.md)
 - [Certified bottom-up CYK charts](docs/cfg-chart.md)
 - [Eliminating unit productions before CYK](docs/cfg-unit-normal.md)
@@ -125,10 +126,10 @@ The [full configuration](sources.cfg) lists the checked signatures.
 
 | Area | Checked result | Next theorem |
 | --- | --- | --- |
-| Turing complexity | Exact tape routine costs and a fixed-arity quadratic upper bound for native simulation | Cost the input encoding and prove a machine-model invariance theorem for polynomial time |
+| Turing complexity | Fixed-arity quadratic native simulation and quadratic literal-input initialization | Link input, simulation, and readout into a single polynomial-time program |
 | Finite combinatorics | Pigeonhole collisions, right inverses, and injectivity–surjectivity equivalence at equal sizes | Count permutations by a checked rank bijection |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
-| Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, and verified partition refinement | Prove the constructive pumping lemma and a nonregularity example |
+| Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, and verified partition refinement | Prove an exponential DFA state lower bound |
 | Linear logic | MALL proof search modulo exchange with proof or refutation | A bound on the complete search, including its branch enumeration |
 | SAT | Proof-producing DPLL, shared resolution certificates, and 2-SAT via strongly connected components | Verify a numeric proof format with a checker that reconstructs local inference evidence |
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, and the Edmonds–Karp solver count bound | Verify reduction of bipartite matching to unit-capacity flow |
