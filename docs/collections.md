@@ -17,6 +17,12 @@ instantiate the two templates over natural numbers and check concrete queries.
 indexed by natural numbers, with absent entries beyond the end. Membership
 and insertion are total. Twelf checks that the inserted key is present and
 that repeating insertion of the same key yields the same representation.
+[Set operations](../math/finite-set-operations.elf) remove a key, compute
+union and intersection, and prove exact pointwise membership laws.
+Removal makes the requested key absent, preserves all distinct keys,
+and is idempotent. Union and intersection combine membership decisions
+by disjunction and conjunction, respectively. Examples check an empty
+input, clearing a singleton, and merging sets of unequal lengths.
 
 [Finite bags](../math/bag.elf) are finite sequences of counts indexed by
 natural numbers, with zero counts beyond the end. Looking up a count and
