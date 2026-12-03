@@ -14,3 +14,10 @@ lifts to a weakened evaluation with any extra arguments.
 Every actual weakened evaluation yields a source evaluation
 on the same prefix and with the same numeric output.
 [Projection semantics](../computability/pr-code-weak-projections.elf)
+
+The output arity range is exact. If the raw source is valid at
+the requested arity \(N\), its weakened code is valid at all and
+only ambient arities at least \(N\). If the raw source is invalid
+there, the result has no admissible arity.
+[Validity reflection](../computability/pr-code-weak-validity.elf),
+[Exact arity classification](../computability/pr-code-weak-arity.elf)
