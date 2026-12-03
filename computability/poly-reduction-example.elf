@@ -1,0 +1,188 @@
+%% Native reduction certificates and a parity example
+%% Twelf development contributors
+
+red-script : type.
+
+red-script/native : tm-table -> red-script.
+red-script/seq : red-script -> red-script -> red-script.
+
+
+red-run : red-script -> re-word -> re-word -> nat -> type.
+
+red-run/native : red-run (red-script/native T) I O C
+                  <- red-tape-word I A
+                  <- red-tape-word O B
+                  <- tm-halt-time
+                       (H : tm-halts T (tm-config/at nat/z A) (tm-config/at Q B)) C.
+
+red-run/seq : red-run (red-script/seq F G) I O V
+               <- red-run F I M T
+               <- red-run G M O U
+               <- nat-add T U V.
+
+
+red-certified : red-script -> dfa-machine -> dfa-machine -> red-poly ->
+                 re-word -> re-word -> nat -> type.
+
+red-certified/at : red-certified F A B P I O C
+                    <- red-run F I O C
+                    <- red-bound P I O C
+                    <- red-language-map A B I O.
+
+
+red-certified-compose : red-envelope P Q R
+                         -> red-certified F A B P I M T
+                         -> red-certified G B C Q M O U
+                         -> {V : nat} red-certified (red-script/seq F G) A C R I O V
+                         -> type.
+%mode red-certified-compose +Envelope +First +Second -Ticks -Certificate.
+
+- : red-certified-compose E
+     (red-certified/at A Bound1 Run1 : red-certified F LA LB P I M T)
+     (red-certified/at B Bound2 Run2 : red-certified G LB LC Q M O U)
+     V (red-certified/at Link Bound (red-run/seq Sum Run2 Run1))
+     <- nat-add-witness T U V Sum
+     <- red-bound-compose E Bound1 Bound2 Sum Bound
+     <- red-language-map-compose A B Link.
+
+%worlds () (red-certified-compose _ _ _ _ _).
+%total {} (red-certified-compose _ _ _ _ _).
+
+
+red-parity-table : dfa-table red-two red-two =
+  dfa-table/cons
+    (dfa-row/define re-bool/yes dfa-index/first (dfa-index/next dfa-index/first))
+    (dfa-table/cons
+      (dfa-row/define re-bool/no (dfa-index/next dfa-index/first) dfa-index/first)
+      dfa-table/nil).
+
+red-odd : dfa-machine = dfa-machine/define red-parity-table (dfa-index/next dfa-index/first).
+
+red-even : dfa-machine = dfa-machine/define red-parity-table dfa-index/first.
+
+
+red-lookup-build : {T : dfa-table K N} {I : dfa-index K} {R : dfa-row N}
+                    dfa-lookup T I R -> type.
+%mode red-lookup-build +T +I -R -D.
+
+-first : red-lookup-build (dfa-table/cons R T) dfa-index/first R dfa-lookup/first.
+
+-next : red-lookup-build (dfa-table/cons R T) (dfa-index/next I) S (dfa-lookup/next D)
+         <- red-lookup-build T I S D.
+
+%worlds () (red-lookup-build _ _ _ _).
+%total I (red-lookup-build _ I _ _).
+
+
+red-dfa-path-build : {T : dfa-table N N} {I : dfa-index N} {W : re-word}
+                     {J : dfa-index N} dfa-path T I W J -> type.
+%mode red-dfa-path-build +T +I +W -J -D.
+
+-nil : red-dfa-path-build T I re-word/nil I dfa-path/nil.
+
+-zero : red-dfa-path-build T I (re-word/cons re-symbol/zero W) J
+         (dfa-path/cons D (dfa-step/zero L))
+         <- red-lookup-build T I (dfa-row/define B Next Other) L
+         <- red-dfa-path-build T Next W J D.
+
+-one : red-dfa-path-build T I (re-word/cons re-symbol/one W) J
+        (dfa-path/cons D (dfa-step/one L))
+        <- red-lookup-build T I (dfa-row/define B Other Next) L
+        <- red-dfa-path-build T Next W J D.
+
+%worlds () (red-dfa-path-build _ _ _ _ _).
+%total W (red-dfa-path-build _ _ W _ _).
+
+
+red-prefix-odd : {W : re-word} red-language-map red-odd red-even W
+                                      (re-word/cons re-symbol/one W) -> type.
+%mode red-prefix-odd +W -Link.
+
+- : red-prefix-odd W (red-language-map/agree dfa-bool-eq/refl
+       (dfa-accept/eval L (dfa-path/cons D (dfa-step/one dfa-lookup/first)))
+       (dfa-accept/eval L D))
+     <- red-dfa-path-build red-parity-table (dfa-index/next dfa-index/first) W I D
+     <- red-lookup-build red-parity-table I (dfa-row/define B _ _) L.
+
+%worlds () (red-prefix-odd _ _).
+%total {} (red-prefix-odd _ _).
+
+
+red-prefix-even : {W : re-word} red-language-map red-even red-odd W
+                                       (re-word/cons re-symbol/one W) -> type.
+%mode red-prefix-even +W -Link.
+
+- : red-prefix-even W (red-language-map/agree dfa-bool-eq/refl
+       (dfa-accept/eval L (dfa-path/cons D (dfa-step/one (dfa-lookup/next dfa-lookup/first))))
+       (dfa-accept/eval L D))
+     <- red-dfa-path-build red-parity-table dfa-index/first W I D
+     <- red-lookup-build red-parity-table I (dfa-row/define B _ _) L.
+
+%worlds () (red-prefix-even _ _).
+%total {} (red-prefix-even _ _).
+
+
+red-prefix-execute : {W : re-word}
+                      red-run (red-script/native red-prepend-table) W
+                        (re-word/cons re-symbol/one W) red-four -> type.
+%mode red-prefix-execute +W -Run.
+
+- : red-prefix-execute W (red-run/native Time Output Input)
+     <- red-tape-word-build W Start Input
+     <- red-prefix-path Input End H Output Time.
+
+%worlds () (red-prefix-execute _ _).
+%total {} (red-prefix-execute _ _).
+
+
+red-odd-to-even : {W : re-word}
+                   red-certified (red-script/native red-prepend-table)
+                     red-odd red-even red-prefix-envelope W (re-word/cons re-symbol/one W)
+                     red-four -> type.
+%mode red-odd-to-even +W -Witness.
+
+- : red-odd-to-even W (red-certified/at Link Bound Run)
+     <- red-prefix-execute W Run
+     <- red-prefix-bound W Bound
+     <- red-prefix-odd W Link.
+
+%worlds () (red-odd-to-even _ _).
+%total {} (red-odd-to-even _ _).
+
+
+red-even-to-odd : {W : re-word}
+                   red-certified (red-script/native red-prepend-table)
+                     red-even red-odd red-prefix-envelope W (re-word/cons re-symbol/one W)
+                     red-four -> type.
+%mode red-even-to-odd +W -Witness.
+
+- : red-even-to-odd W (red-certified/at Link Bound Run)
+     <- red-prefix-execute W Run
+     <- red-prefix-bound W Bound
+     <- red-prefix-even W Link.
+
+%worlds () (red-even-to-odd _ _).
+%total {} (red-even-to-odd _ _).
+
+
+red-odd-through-even : {W : re-word} {P : red-poly} {C : nat}
+                        red-certified
+                          (red-script/seq (red-script/native red-prepend-table)
+                                          (red-script/native red-prepend-table)) red-odd red-odd
+                          P W (re-word/cons re-symbol/one (re-word/cons re-symbol/one W))
+                          C -> type.
+%mode red-odd-through-even +W -Envelope -Ticks -Certificate.
+
+- : red-odd-through-even W P C R
+     <- red-odd-to-even W A
+     <- red-even-to-odd (re-word/cons re-symbol/one W) B
+     <- red-envelope-build red-prefix-envelope red-prefix-envelope P E
+     <- red-certified-compose E A B C R.
+
+%worlds () (red-odd-through-even _ _ _ _).
+%total {} (red-odd-through-even _ _ _ _).
+
+
+%query 1 1 red-odd-to-even re-word/nil Certificate.
+%query 1 1 red-odd-through-even (re-word/cons re-symbol/one re-word/nil) P
+  (nat/s (nat/s (nat/s (nat/s red-four)))) Certificate.
