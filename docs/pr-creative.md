@@ -414,3 +414,11 @@ same fixed matrix with the two codes in either orientation.
 The hardness reverse check also produces a positive result of
 the original test for every supplied candidate at its
 recovered rejecting scalar.
+
+## Nonempty unary domains
+
+One fixed unary object program recognizes the valid unary codes
+whose programs have at least one defined value. Acceptance
+produces a concrete input, output, and source evaluation. The
+forward direction replays any such source evaluation.
+[Nonempty domain recognition](../computability/pr-domain-nonempty.elf)
