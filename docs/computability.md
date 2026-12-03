@@ -17,6 +17,10 @@ consideration are closed.
   term is a value and recovers a big-step derivation. Its key lemma,
   `ul-expand-eval`, prepends an individual step to a big-step computation.
 
+[lambda-determinism.elf](../computability/lambda-determinism.elf) checks
+`ul-eval-unique`, which equates the results of any two big-step derivations
+for the same closed term.
+
 ## Turing machines
 
 [turing.elf](../computability/turing.elf) defines a deterministic,
@@ -72,10 +76,23 @@ unselected branch does not run.
 - `pr-compile-index-sound` verifies the pair traversals used by
   projections.
 
-This establishes termination and result preservation from partial
-recursive functions to lambda calculus. A proof that termination of the
-compiled lambda program implies termination of the source remains open.
-The Turing machine development currently treats its table and tape
-directly. A full three-way equivalence also needs effective simulations
-between the machine model and the other models, with explicit agreement
-on numeric input and output.
+[pr-lambda-reflection.elf](../computability/pr-lambda-reflection.elf)
+checks the converse. `pr-compile-reflect` takes any terminating target
+evaluation on a canonically encoded input tuple and constructs a source
+evaluation whose result encodes the exact target value. The mutually
+recursive proofs `pr-compile-fns-reflect` and
+`pr-compile-search-reflect` recover evaluations of strict composition
+arguments and minimization searches, respectively. The induction measure
+is the target evaluation derivation. Inversion of the fixed-point,
+pair, and numeral-test wrappers yields strictly smaller derivations for
+the recursive calls.
+
+Together these results give termination equivalence and agreement on
+numeric results for compiled partial recursive functions. Load
+`lambda-determinism.elf` after `lambda.elf`, and
+`pr-lambda-reflection.elf` after `pr-to-lambda.elf`.
+
+A full equivalence between models also needs a way to simulate numeric
+lambda programs in the other direction and effective simulations to and
+from Turing machines, with a common interpretation of numeric inputs and
+outputs.
