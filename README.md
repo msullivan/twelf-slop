@@ -68,6 +68,7 @@ with additional internal type checks enabled.
 - [Constructive finite two-color Ramsey theorem](docs/finite-ramsey.md)
 - [Constructive Ramsey theorem for finitely many colors](docs/finite-color-ramsey.md)
 - [Constructive finite-color Ramsey theorem for triples](docs/triple-ramsey.md)
+- [Multinomial counting by exact word ranking](docs/multinomial.md)
 - [Finite-group Lagrange and orbit–stabilizer theorems](docs/finite-lagrange.md)
 - [Finite action counting and Burnside’s formula](docs/burnside.md)
 - [Binary necklace counting for all positive lengths](docs/necklaces.md)
@@ -194,9 +195,9 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Linear logic | MALL proof search modulo exchange with an eager-tree bound on sequent visits and candidate enumeration, and cut elimination for associative Lambek L* | Extend ordered proof search to Lambek L* |
 | SAT | Proof-producing DPLL, shared resolution certificates, and 2-SAT via strongly connected components | Verify a numeric proof format with a checker that reconstructs local inference evidence |
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, the Edmonds–Karp solver count bound, matching via unit-capacity flow, König duality, Dilworth and Mirsky dualities, Sperner’s theorem, the LYM inequality, and constructive Erdős–Szekeres with ties, and exact topological orders and certified all-pairs longest paths in finite acyclic graphs | Verify further finite graph algorithms |
-| Finite counting | Fixed-weight ranking, the binomial expansion, and Vandermonde’s identity | Verify multinomial counting by ranking words with prescribed letter counts |
+| Finite counting | Fixed-weight ranking, the binomial expansion, Vandermonde’s identity, and exact ranking of words with prescribed letter counts | Derive the factorial formula for the multinomial count |
 | Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, quadratic extensions over prime fields, and isomorphisms between odd-prime nonsquare presentations | Formalize trace and norm properties of extensions |
 | Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, recognizer–enumerator equivalence, constructive Π₂ completeness of unary totality, and Σ₂ completeness of witnessed unary gaps | Check effective inseparability of diagonal output sets |
 | Complexity classes | Cook–Levin for polynomially bounded native verification with designated accepting exits. A fixed native transducer writes packed SAT in polynomial time | Recover ordinary packed output from the single-tape simulation |
 | Context-free languages | Certified CYK with a cubic candidate bound and normalization for arbitrary finite binary grammars | Extend the grammar pipeline to arbitrary finite terminal alphabets |
-| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with principal fixed-environment typings after fresh extension strong normalization, confluence, and decidable conversion for full STLC | Verify a certified elaborator for annotated polymorphic terms |
+| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with principal fixed-environment typings after fresh extension, plus strong normalization, confluence, and decidable conversion for full STLC | Verify a certified elaborator for annotated polymorphic terms |
