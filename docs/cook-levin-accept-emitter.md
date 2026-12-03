@@ -77,3 +77,13 @@ Load `computability/cook-levin-emit-accept-duplicate.elf` and
 `computability/cook-levin-emit-accept-prepare.elf` after the parameters
 file. Their three-stack programs generate these exact banks from single
 runtime input registers, using two empty scratch stacks for each bank.
+
+Load `computability/cook-levin-emit-accept-lanes.elf` after
+`register-inert-placement.elf` and the initializer files. It places the
+three initializers in the emitter's seven lanes, reusing its two scratch
+banks. Load `computability/cook-levin-emit-accept-runtime.elf` last.
+`ce-accept-program-build` generates a single fixed program, and
+`ce-accept-program-run` checks the full native run from three single
+unary registers containing the tape endpoint, tape width, and first
+control column. It consumes those registers, preserves their tails,
+and prepends the exact relocated acceptance CNF with its packed bit count.
