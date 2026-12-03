@@ -221,3 +221,10 @@ stage. Its result proves positivity, distinctness, the independent
 model count, and the exact monotone arity and clause count. The packed
 census constructors explicitly tie their target census to the same
 formula that the encoder serialized.
+
+`computability/finite-branch-tm-parsimonious-monotone.elf` retains
+the actual single-tape Cook–Levin emission and its bounded accepting
+path count. The two packed postprocessing certificates link that
+original word to the final monotone word. They certify independent
+model counts, positive clauses with three distinct variables, and
+the exact structural budgets of the signed and monotone stages.
