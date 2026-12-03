@@ -125,3 +125,30 @@ and [the trace theorems](../computability/cook-levin-trace.elf) in that
 order after `computability/turing.elf`. The remaining bridge is a
 uniform Boolean encoding of the window transition and acceptance
 predicates.
+
+## Local Boolean tape transitions
+
+The finite tape window can be flattened into a chronological
+left-to-right row with exactly one marked head. A move writes at that
+mark and changes it to the adjacent cell. All other tape symbols and
+head bits are preserved. The checked linear model rejects moves past
+the ends of the window.
+
+Each row cell has one head bit and two symbol bits. A row of `K`
+cells has exactly `3*K` tape bits. The encoding uniquely determines
+its row at that width. `cl-bit-motion-forward` and
+`cl-bit-motion-back` connect local moves to Boolean motion in both
+directions. The reverse theorem starts from a valid encoded row and
+a valid symbol code, and returns a valid next row. A Boolean scan
+finds the code of the symbol at the marked head.
+
+`cl-boolean-tick-forward` and `cl-boolean-tick-back` extend this to
+one complete instruction lookup and local tape tick. These judgments
+retain the native control state as a natural-number index.
+
+Load the three signatures in this order, after the native window and
+trace signatures and `logic/sat.elf`.
+
+1. [Linear rows and local instructions](../computability/cook-levin-linear.elf)
+2. [Fixed-width tape bit encodings](../computability/cook-levin-row-bits.elf)
+3. [Correspondence of local and Boolean tape ticks](../computability/cook-levin-bit-motion.elf)
