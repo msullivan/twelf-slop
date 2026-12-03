@@ -57,3 +57,14 @@ formulas. In a cut-free proof of a corresponding sequent, the formulas
 remain in the old language via rule inversion at each context
 replacement. The checked example removes a cut on an additive
 conjunction from a derivation with an atomic antecedent and succedent.
+
+## Ordered antecedents for proof search
+
+Load [flattening](../logic/lambek-additives-order.elf),
+[ordered spans](../logic/lambek-additives-list-context.elf), and
+[ordered proofs](../logic/lambek-additives-list-proof.elf) after
+the extended proof judgments and context equations. The checked
+translations identify cut-free tree proofs with proofs on exactly
+their flattened, ordered antecedents. The disjunction-left rule
+uses a single ordered span for both replacements and realizes them
+back at a shared tree occurrence.
