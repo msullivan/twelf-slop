@@ -1,0 +1,23 @@
+# A first-order evaluator for lambda calculus
+
+[lambda-first-order.elf](../computability/lambda-first-order.elf) defines
+weak left-to-right call-by-value evaluation using de Bruijn indices and
+closures. Each term is indexed by the number of variables in scope, and
+its runtime environment has the same length. An abstraction captures
+its environment. Application runs that body in the captured environment
+extended with the argument value.
+
+`db-denote` interprets a de Bruijn term as an LF term. Under a lambda it
+extends its translation environment with a freshly bound LF variable.
+`db-quote` interprets a closure as an LF lambda, using the closed terms
+obtained by recursively interpreting its captured environment.
+
+`db-eval-sound` turns a closure evaluation into a higher-order
+`ul-eval` derivation. `db-eval-reflect` recovers a closure evaluation
+from any terminal `ul-eval` derivation for a term in the image of
+`db-denote`. Both directions produce the corresponding quote of the
+result, so they agree even for closures that capture free variables of
+their abstraction bodies.
+
+Load this file after `lambda.elf`, `lambda-determinism.elf`, and
+`partial-recursive.elf`.
