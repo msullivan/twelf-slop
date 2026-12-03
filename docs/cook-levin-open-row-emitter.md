@@ -64,3 +64,20 @@ proofs, using at most \(41(N+1)\) ticks for a unit or
 Load the meter, literal-meter, and packet-meter signatures in
 that order after `register-structured-cost.elf` and
 `cook-levin-emit-open-link.elf`.
+
+[Loop accounting](../computability/cook-levin-emit-open-meter-loop.elf)
+counts the marker branch, control-stack updates, and exit test.
+[The packet body](../computability/cook-levin-emit-open-meter-body.elf)
+uses at most (193(N+1)) ticks for any enabled packet.
+[The full row theorem](../computability/cook-levin-emit-open-meter-row.elf)
+constructs the exact packed output and a structured run of the complete
+loop. It proves the run uses at most ((195J+2)(N+1)) multitape
+ticks, where (J) is row width and (N) is the upper countdown
+index. For a tableau of time bound (T), (N=(T+1)J).
+The bound counts at most one packet per position, two guard ticks
+per packet, and two final guard ticks. An XOR slot occupies two
+positions and contributes one packet.
+[The seven-bank time theorem](../computability/cook-levin-emit-open-meter-link.elf)
+preserves the exact structured and multitape counts and both
+additional banks. Load loop, body, row, and link accounting in
+that order after packet accounting.
