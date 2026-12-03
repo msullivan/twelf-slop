@@ -124,3 +124,9 @@ head cell and includes the remaining segments and the end cell.
 
 Load the edit proof after the scanner, insertion, word-width, and
 linking signatures.
+
+[The linked edit sweep](../computability/multitape-cost-edit-sweep.elf)
+relocates each edit into the assembled machine and counts the two
+bridges at its boundaries. The linked edit costs three more ticks than
+its isolated run. The sweep's exact budget records the input suffix,
+emitted width, and cost for each edit, and adds their running times.
