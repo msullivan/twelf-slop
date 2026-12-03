@@ -83,3 +83,33 @@ maximality theorem constructs a quotient for every certified common divisor
 of both inputs into `g`, using the returned Bézout identity. These guarantees
 are symbolic ring equations. The algorithm does not expand the witnesses into
 dense coefficient arrays or normalize the gcd to be monic.
+
+## Evaluation, remainders, and linear factors
+
+`templates/polynomial-evaluation.gelf` defines positional evaluation of dense
+vectors and of every expression in the symbolic polynomial language. The
+most significant coefficient comes first. The power on its term equals the
+length of the remaining coefficient vector. Empty and zero-padded vectors
+are valid inputs.
+
+`templates/polynomial-evaluation-sound.gelf` proves uniqueness of evaluation up
+to coefficient equality and preservation of evaluation by every symbolic
+equality constructor. In the rational instance, the equality is
+cross-product equality on fraction representatives.
+
+`templates/polynomial-factor.gelf` proves the remainder theorem
+(`poly-*-remainder-value`). For any original long-division transcript with
+monic divisor `[1, -a]`, the coefficient of its width-one remainder equals the
+dividend's evaluation at `a`. `poly-*-linear-divide` computes the padded
+quotient, remainder coefficient, evaluation, and equality certificate.
+
+The two directions of the factor theorem are `poly-*-linear-root-factor` and
+`poly-*-linear-factor-root`. The forward direction uses the long-division
+quotient and erases its zero remainder in the symbolic equality. The reverse
+direction accepts any symbolic quotient and uses evaluation soundness and
+multiplication by zero. Both are instantiated in the generated F2 and
+rational signatures. Their generic interface assumes effective commutative
+ring operations respecting coefficient equality, a nonzero unit, and the
+existing total coefficient division operation used by long division. The
+proofs do not require a test for general coefficient equality or a
+no-zero-divisors law.
