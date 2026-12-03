@@ -60,6 +60,8 @@ with additional internal type checks enabled.
 - [Compilation from partial recursion to Turing machines](docs/pr-to-tm.md)
 - [Translation from Turing machines to partial recursion](docs/tm-to-pr.md)
 - [Direct compilation from Turing machines to lambda calculus](docs/tm-lambda-direct.md)
+- [The staged partial-recursive round trip](docs/pr-staged-to-lambda.md)
+- [Machine simulation costs](docs/complexity.md)
 - [Partial-recursive iteration and minimization](docs/lambda-pr-run.md)
 - [Compilation from partial recursion to register programs](docs/pr-register.md)
 - [Notes on the former direct unary-bank compiler](docs/register-direct.md)
