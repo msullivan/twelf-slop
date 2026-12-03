@@ -1,0 +1,29 @@
+# Concrete structured Cook–Levin writer
+
+`cook-levin-emit-concrete.elf` gives the fifteen-lane launch store
+and compiles the initial writer, fixed row reducer, supplied fixed
+one-row transition body, acceptance writer, and header as one
+program. Lane 14 holds the protected variable arity. The packet
+stream in lane 4 ends at an empty stack. Lanes 9–12 hold stride,
+offset, remaining rows, and cells.
+
+`ce-concrete-launch` computes the initial formula and the exact
+shift to the high row, then runs the initial writer and cleanup.
+`ce-concrete-transition-plan-run` specializes the checked outer
+row loop to the resulting baseline. It takes a transition schedule
+and returns exact shifted transition rows and the acceptance
+baseline. `ce-concrete-transition-meter` embeds an independently
+certified transition cap in the common stage meter.
+
+`ce-concrete-finish` takes the exact initial and transition runs,
+their clause encodings, and their meters. It constructs the
+acceptance and header runs, joins the stages, and certifies that
+the resulting native word is the canonical packed verifier
+reduction for the supplied layout and selected control width.
+The writer takes a supplied fixed row body and exact schedule and
+cost certificates for that body.
+
+Load the concrete writer after `cook-levin-emit-controller-rows.elf`,
+the four-stage pipeline, the acceptance host and its meter, the
+shifted action geometry, and the canonical serialization bridge.
+[Concrete writer](../computability/cook-levin-emit-concrete.elf)
