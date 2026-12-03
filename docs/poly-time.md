@@ -40,6 +40,23 @@ the compiled encoding of the ordinary multitape input. Its final tape
 codes the complete source tape vector, including the first head's answer.
 The running-time certificate for this episode covers the simulator ticks.
 
+## Size and construction helpers for the initial encoding
+
+`computability/poly-time-input-size.elf` constructs the canonical
+unpadded native input and evaluates its physical width exactly. For
+a word of length `n` and arity `N`, the native tape has
+`14 * (n + 2*N + 3)` represented cells, including the root, left
+guard and segment delimiters. `pt-sized-input` supplies the encoding
+relation used by the native compiler together with the exact
+natural-coefficient polynomial value.
+
+`computability/poly-time-initialize-primitives.elf` provides two timed
+native subroutines for initialization. A compiled fixed emitter writes
+a prescribed sequence of cells into the blank left region, taking one
+tick per emitted cell. A directional binary sweep crosses a prefix of
+bits up to an explicit blank, using one tick per crossed bit and
+preserving the bits.
+
 ## Executable readout
 
 `computability/poly-time-readout.elf` supplies a ternary table that
@@ -85,8 +102,9 @@ and `pt-encode-witness` map those witnesses at each word. The corresponding
 episode theorems retain the answer in the result type.
 
 Completing the raw-input multitape-to-single-tape direction requires
-executable initialization from the literal binary tape and a proof that
-the linked run accounts for its cost. The checked forward theorem
+an executable initializer assembling the emitter and sweep primitives
+from the literal binary tape, and a proof that the linked run accounts
+for its cost. The checked forward theorem
 combines simulation and readout in one native run beginning at the
 encoded input. The reverse embedding covers the ordinary binary input
 and decision conventions.

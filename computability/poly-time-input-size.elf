@@ -1,0 +1,197 @@
+%% Exact length of the canonical native input encoding
+%% Twelf development contributors
+
+%% The front bit writer emits one represented cell per bit.
+pt-front-width :
+    gat-word (Bits:gat-bits N) Tail Word -> mc-stack-size Tail S
+ -> mc-stack-size Word W -> nat-add N S W -> type.
+%mode pt-front-width +Writer +Tail -Word -Width.
+
+-nil : pt-front-width gat-word/nil Tail Tail nat-add/z.
+
+-cons : pt-front-width (gat-word/cons D) Tail (mc-stack-size/cons Width) (nat-add/s Sum)
+         <- pt-front-width D Tail Width Sum.
+
+%worlds () (pt-front-width _ _ _ _).
+%total D (pt-front-width D _ _ _).
+
+
+%% The reverse bit writer emits one represented cell per bit as well.
+pt-back-width :
+    gat-back (Bits:gat-bits N) Tail Word -> mc-stack-size Tail S
+ -> mc-stack-size Word W -> nat-add N S W -> type.
+%mode pt-back-width +Writer +Tail -Word -Width.
+
+-nil : pt-back-width gat-back/nil Tail Tail nat-add/z.
+
+-cons : pt-back-width (gat-back/cons D) (Tail:mc-stack-size _ S) Width Sum
+         <- pt-back-width D (mc-stack-size/cons Tail) Width More
+         <- mc-add-right-unstep More _ Rest Same
+         <- mc-add-align-back Same (nat-add/s Rest) Sum.
+
+%worlds () (pt-back-width _ _ _ _).
+%total D (pt-back-width D _ _ _).
+
+
+%% Build an unpadded native right stack and count the cells it emits.
+%% A guard and all the symbol bits have the same width at every symbol.
+pt-right-emit :
+    {R:gat-stack mg-size} {S:tm-stack} gat-right R S
+ -> {Word:mw-word} mg-word Word R -> mc-word-width Word W
+ -> {Cells:nat} mc-stack-size S Cells -> nat-mul W pt-block-size Cells -> type.
+%mode pt-right-emit +Stack -Native -Encoding +Word +WordEncoding +Width
+                    -Cells -Footprint -Product.
+
+-empty : pt-right-emit gat-stack/nil tm-stack/nil (gat-right/nil gat-pad/nil)
+          mw-word/nil mg-word/nil mc-word-width/nil nat/z mc-stack-size/nil nat-mul/z.
+
+-cons : pt-right-emit (gat-stack/cons I More) (tm-stack/cons tm-symbol/zero Written)
+         (gat-right/cons Code Right Front) (mw-word/cons C Tail) (mg-word/cons Rest Char)
+         (mc-word-width/cons Width) (nat/s P) (mc-stack-size/cons Size) (nat-mul/s (nat-add/s Count) Product)
+        <- pt-right-emit More Native Right Tail Rest Width _ TailSize Product
+        <- gat-symbol-build I Bits Code
+        <- gat-word-build Bits Native Written Front
+        <- pt-front-width Front TailSize (Size:mc-stack-size Written P) Count.
+
+%worlds () (pt-right-emit _ _ _ _ _ _ _ _ _).
+%total D (pt-right-emit _ _ _ _ D _ _ _ _).
+
+
+%% Transport a stack footprint along an equality of its count.
+pt-stack-size-align : nat-eq N N' -> mc-stack-size S N -> mc-stack-size S N' -> type.
+%mode pt-stack-size-align +Equality +Size -Aligned.
+
+-refl : pt-stack-size-align nat-eq/refl D D.
+
+%worlds () (pt-stack-size-align _ _ _).
+%total {} (pt-stack-size-align _ _ _).
+
+
+%% A block with one guard and all its bits has the fixed native block width.
+pt-guard-align :
+    nat-add mg-n13 red-one W -> mc-stack-size S W -> mc-stack-size S pt-block-size -> type.
+%mode pt-guard-align +Sum +Width -FixedWidth.
+
+-size : pt-guard-align Sum Width Aligned
+         <- nat-add-right-zero mg-n13 Add
+         <- nat-add-right-succ Add Fixed
+         <- nat-add-unique Sum Fixed Same
+         <- pt-stack-size-align Same Width Aligned.
+
+%worlds () (pt-guard-align _ _ _).
+%total {} (pt-guard-align _ _ _).
+
+
+%% Build the canonical left guard block with no blank padding.
+pt-left-guard :
+    {L:tm-stack} gat-left mg-guard-left L -> mc-stack-size L pt-block-size -> type.
+%mode pt-left-guard -Left -Codec -Width.
+
+-guard : pt-left-guard L
+          (gat-left/cons Code (gat-left/nil gat-pad/nil) Back) Size
+         <- gat-symbol-build (pr-index/first:gat-symbol mg-size) Bits Code
+         <- gat-back-build Bits (tm-stack/cons tm-symbol/zero tm-stack/nil) L Back
+         <- pt-back-width Back (mc-stack-size/cons mc-stack-size/nil) Width Sum
+         <- pt-guard-align Sum Width Size.
+
+%worlds () (pt-left-guard _ _ _).
+%total {} (pt-left-guard _ _ _).
+
+
+%% Emit the left guard, root block, and marked payload without padding.
+%% The measured tape uses two blocks beyond the marked word's count.
+pt-build-root-tape :
+    {Word:mw-word} {Cells:gat-stack mg-size} mg-word Word Cells -> mc-word-width Word W
+ -> {Tape:tm-tape} gat-tape-code (gat-tape/at mg-guard-left mg-root Cells) Tape
+ -> {Physical:nat} mc-tape-size Tape Physical -> nat-mul (nat/s (nat/s W)) pt-block-size Physical
+ -> type.
+%mode pt-build-root-tape +Word +Stack +WordEncoding +Width -Tape -Encoding -Count -Footprint -Product.
+
+-build : pt-build-root-tape Word Cells Enc Width (tm-tape/at L tm-symbol/zero R)
+          (gat-tape-code/at Left Root Right Front) (nat/s Physical)
+          (mc-tape-size/at Sum RSize LSize)
+          (nat-mul/s Total (nat-mul/s (nat-add/s WithBits) Product))
+         <- pt-left-guard L Left LSize
+         <- pt-right-emit Cells Payload Right Word Enc Width _ PayloadSize Product
+         <- gat-symbol-build mg-root Bits Root
+         <- gat-word-build Bits Payload R Front
+         <- pt-front-width Front PayloadSize (RSize:mc-stack-size R RightSize) WithBits
+         <- nat-add-witness pt-block-size RightSize Physical Sum
+         <- nat-add-right-succ Sum Total.
+
+%worlds () (pt-build-root-tape _ _ _ _ _ _ _ _ _).
+%total {} (pt-build-root-tape _ _ _ _ _ _ _ _ _).
+
+
+pt-input-width : nat -> red-poly =
+    [N: nat] red-poly/mul
+      (red-poly/add (red-poly/add (pt-source-size-poly N) (pt-const N)) (pt-const red-three))
+      (pt-const pt-block-size).
+
+
+%% Compile the entry address chosen by the marked layout into a native state.
+pt-marked-state :
+    mp-address Map Target Address -> {Limit:nat} {Q:nat} gat-state Limit Address Q -> type.
+%mode pt-marked-state +Address +Limit -State -Map.
+
+-state : pt-marked-state (D:mp-address Map Target Address) Limit Q Code
+         <- gat-state-build Limit Address Q Code.
+
+%worlds () (pt-marked-state _ _ _ _).
+%total {} (pt-marked-state _ _ _ _).
+
+
+%% A marked configuration has one separator per tape, a terminal marker,
+%% the root, and the left guard, in addition to all represented tape cells.
+pt-sized-input-marked :
+    {N:nat} {Source:mt-table N} {MarkedTable:gat-table mg-size} {C:mt-conf N}
+    {Plan:mp-compile Source MarkedTable} mp-encoding Plan C Mid
+ -> mc-config-size C Size -> {Alphabet:gat-compiled MarkedTable Native}
+    {Q:nat} {Tape:tm-tape} gat-encode Alphabet Mid (tm-config/at Q Tape)
+ -> {Cells:nat} mc-tape-size Tape Cells
+ -> {Seg:nat} nat-add Size N Seg -> {Width:nat} nat-add Seg red-three Width
+ -> nat-mul Width pt-block-size Cells -> type.
+%mode pt-sized-input-marked +Arity +Source +MarkedTable +Config +Plan +Encoding +Footprint +Compiler
+                            -Entry -Tape -Codec -Cells -CellSize -Seg -Segments -Width -Sum -Product.
+
+-marked : pt-sized-input-marked N Source MarkedTable (mt-conf/at Initial Tapes) (mp-compile/at Assembly Plan)
+           (mp-encoding/at (mp-encoded/at
+             (Code:mg-word Word Payload) (Marked:mw-segments Tapes mg-terminal Word) Address))
+           (mc-config-size/at Count) (gat-compiled/at (Limit:gat-table-size MarkedTable Rows) _ _ _)
+           Q Tape (gat-encode/at Maps Enc) Size NativeSize Seg Segments
+           (nat/s (nat/s W)) Total Product
+          <- mc-segments-width N Tapes Marked Count (mc-word-width/cons mc-word-width/nil)
+               (Width:mc-word-width Word W) Seg Segments Sum
+          <- nat-add-right-succ Sum Larger
+          <- nat-add-right-succ Larger Total
+          <- pt-build-root-tape Word Payload Code Width Tape Enc Size NativeSize Product
+          <- pt-marked-state Address Rows Q Maps.
+
+%worlds () (pt-sized-input-marked _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-sized-input-marked _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Construct the canonical native encoding of a binary word and evaluate its
+%% exact physical size. This counts emitted cells of the representation.
+pt-sized-input :
+    {N:nat} {Source:mt-table (nat/s N)} {Code:mp-ternary-compile Source Native}
+    {C:mt-conf (nat/s N)} pt-source-input W C -> red-length W L
+ -> {Q:nat} {Tape:tm-tape} mp-ternary-encoding Code C (tm-config/at Q Tape)
+ -> {Size:nat} mc-tape-size Tape Size -> red-poly-eval (pt-input-width (nat/s N)) L Size
+ -> type.
+%mode pt-sized-input +Arity +Source +Compiler +Config +Input +Length
+                     -Entry -Tape -Encoding -Count -Footprint -Value.
+
+-at : pt-sized-input N Source
+       (mp-ternary-compile/at (_:gat-compile Marked Native Alphabet) Plan)
+       C (Input:pt-source-input W C) Length Q Tape (mp-ternary-encoding/at Enc MarkedEnc)
+       Count TapeSize (red-poly-eval/mul Product red-poly-eval/const
+         (red-poly-eval/add Total red-poly-eval/const
+           (red-poly-eval/add Segments red-poly-eval/const SourceEval)))
+      <- pt-source-input-size Input Length _ Footprint SourceEval
+      <- mp-encode-native Plan C MarkedEnc
+      <- pt-sized-input-marked (nat/s N) Source Marked C Plan MarkedEnc Footprint Alphabet Q Tape Enc Count TapeSize
+           _ Segments _ Total Product.
+
+%worlds () (pt-sized-input _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-sized-input _ _ _ _ _ _ _ _ _ _ _ _).
