@@ -356,3 +356,11 @@ now extracts the coherent source selection from any actual exact
 cover of the compiled universe. It checks each block against the
 projected private coverage and preserves the literal suffix of the
 target selection through each step.
+
+The entry-forward and private-forward files check actual coverage by
+coherent selections, including the edge that closes a cycle. The
+active mode covers each entry through its current active edge. The
+inactive mode covers entries through their predecessor's outgoing
+edge, with the first entry supplied by the last edge. The complete
+private forward theorem covers both empty and nonempty blocks and
+preserves all later private coverage.
