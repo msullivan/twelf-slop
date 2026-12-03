@@ -44,7 +44,15 @@ their units. It includes exchange and omits mix and exponentials.
   empty-sequent consistency theorem also rules out an empty conclusion
   for the calculus with cut.
 
-Load the files in the order above.
+- [linear-resource.elf](../logic/linear-resource.elf) characterizes
+  derivability of purely atomic sequents, even when the input proof
+  uses cut. Every such sequent is structurally equivalent to exactly
+  one dual pair. It rules out a singleton atom and an initial pair
+  enlarged by any extra atom, including a repeated copy of either
+  member. Its size analysis uses the natural-number development.
+
+Load the files in the order above, with [nat.elf](../math/nat.elf)
+loaded before the resource analysis.
 
 The encoding uses ordinary LF and makes the linear contexts explicit.
 For another formulation of one-sided linear sequent rules, see
