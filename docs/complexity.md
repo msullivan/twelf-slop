@@ -143,3 +143,26 @@ these moving paths with the exact stop proof. `mc-mp-native-time`
 produces a native halting execution and an exact elapsed tick
 count for any halting source run, together with the component
 budgets and the source move count.
+
+## Polynomial upper bound
+
+[The upper-bound proof](../computability/multitape-cost-bound.elf)
+bounds the time for every source tick at a common footprint ceiling.
+For `N` tapes and ceiling `P`, `mc-tick-cap` gives the cap
+
+```text
+B(N, P) = 3*P + 8*N + 8 + N*(3*P + 3*N + 12).
+```
+
+An edit sees only the current segment and the remaining suffix. Its
+emitted width is at most that input suffix's width plus one, and an
+edge insertion walks across its suffix in both directions. The proof
+uses these bounds for each linked edit and adds both rewinds,
+the read sweep, and the two entry ticks. The same cap covers the
+final stop.
+
+If the source starts with explicit footprint `S` and makes `T`
+moving ticks, `mc-mp-native-upper` constructs a halting
+expanded-alphabet execution taking at most `(T + 1) * B(N, S + N*T)`
+ticks, including the stop. For any fixed arity this is
+`O((T + 1) * (S + T + 1))`.
