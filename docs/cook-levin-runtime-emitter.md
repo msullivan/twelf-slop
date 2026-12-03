@@ -44,6 +44,7 @@ last register empty.
 | `cook-levin-emit-site.elf`, `cook-levin-emit-action-geometry.elf`, `cook-levin-emit-action-run.elf`, `cook-levin-emit-head-run.elf` | The fixed head code executes all supported boundary paths and verifies its exact guarded candidate formula on runtime geometry and dynamic guards. |
 | `cook-levin-emit-wide-edge.elf`, `cook-levin-emit-state-run.elf` | Compile one complete fixed state controller with specialized edge packets, and preserve trailing geometry through the scan and cleanup. |
 | `cook-levin-emit-controller-rows.elf` | The fourteen-bank row loop keeps the runtime cell count available to its transition packet and uses fixed stride subtraction. |
+| `cook-levin-emit-interior-run.elf`, `cook-levin-emit-state-tape.elf`, `cook-levin-emit-transition-run.elf` | Execute every interior and boundary case of a fixed state program, then execute the statically compiled state sequence for one complete row pair. |
 
 The row loop takes code already compiled for a particular local CNF.
 The fixed-verifier reduction still needs a runtime driver that computes
