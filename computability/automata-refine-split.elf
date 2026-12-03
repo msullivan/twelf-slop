@@ -1,0 +1,125 @@
+%% Finding a distinguishing test when a partition is unstable
+%% Twelf development contributors
+
+dr-pair-check : dfa-table N N -> dr-tests -> dfa-index N -> dfa-index N -> type.
+
+dr-pair-check/closed : dr-closed-pair T Tests I J -> dr-pair-check T Tests I J.
+
+dr-pair-check/split : {W : re-word} de-disagreement (dfa-machine/define T I) (dfa-machine/define T J) W
+                       -> dr-pair-check T Tests I J.
+
+
+%% Prefixing a common input symbol carries a successor disagreement back to its source pair.
+dr-prefix-disagreement : dfa-step T I C K -> dfa-step T J C L
+                          -> de-disagreement (dfa-machine/define T K) (dfa-machine/define T L) W
+                          -> de-disagreement (dfa-machine/define T I) (dfa-machine/define T J)
+                                              (re-word/cons C W) -> type.
+%mode dr-prefix-disagreement +Left +Right +D -P.
+
+- : dr-prefix-disagreement A B (de-disagreement/at Diff Q P) (de-disagreement/at Diff QQ PP)
+     <- dm-accept-prefix A P PP
+     <- dm-accept-prefix B Q QQ.
+
+%worlds () (dr-prefix-disagreement _ _ _ _).
+%total {} (dr-prefix-disagreement _ _ _ _).
+
+
+%% If a common input leads to differing blocks, its prefixed test
+%% splits the source pair. If both successor pairs agree, the pair is closed.
+dr-check-successors : dfa-lookup T I (dfa-row/define A I0 I1)
+                       -> dfa-lookup T J (dfa-row/define B J0 J1) -> dfa-bool-eq A B
+                       -> dr-test-result T Tests I0 J0 -> dr-test-result T Tests I1 J1
+                       -> dr-pair-check T Tests I J -> type.
+%mode dr-check-successors +Left +Right +Bit +Zero +One -R.
+
+-zero-split : dr-check-successors A B Eq (dr-test-result/differs (dr-differ/by W _ D)) One
+               (dr-pair-check/split (re-word/cons re-symbol/zero W) Prefix)
+               <- dr-prefix-disagreement (dfa-step/zero A) (dfa-step/zero B) D Prefix.
+
+-one-split : dr-check-successors A B Eq (dr-test-result/agrees Z) (dr-test-result/differs (dr-differ/by W _ D))
+              (dr-pair-check/split (re-word/cons re-symbol/one W) Prefix)
+              <- dr-prefix-disagreement (dfa-step/one A) (dfa-step/one B) D Prefix.
+
+-closed : dr-check-successors A B Eq (dr-test-result/agrees Z) (dr-test-result/agrees O)
+           (dr-pair-check/closed (dr-closed-pair/by A B Eq Z O)).
+
+%worlds () (dr-check-successors _ _ _ _ _ _).
+%total {} (dr-check-successors _ _ _ _ _ _).
+
+
+%% The empty-word test checks the current acceptance bits. Check both
+%% successor pairs against the rest of the partition.
+dr-lookup-check : dr-agree T Tests I J -> dr-test-member Tests re-word/nil
+                   -> dfa-lookup T I X -> dfa-lookup T J Y
+                   -> dr-pair-check T Tests I J -> type.
+%mode dr-lookup-check +A +Empty +Left +Right -D.
+
+- : dr-lookup-check (Agree : dr-agree T Tests I J) Empty
+     (A : dfa-lookup T I (dfa-row/define BA I0 I1)) (B : dfa-lookup T J (dfa-row/define BB J0 J1)) R
+     <- dr-agree-test Agree Empty (dfa-accept/eval A dfa-path/nil)
+          (dfa-accept/eval B dfa-path/nil) Bit
+     <- dr-test-compare T Tests I0 J0 Z
+     <- dr-test-compare T Tests I1 J1 O
+     <- dr-check-successors A B Bit Z O R.
+
+%worlds () (dr-lookup-check _ _ _ _ _).
+%total {} (dr-lookup-check _ _ _ _ _).
+
+
+%% Check one live pair for stability, returning either closure or a fresh distinguishing test.
+dr-pair-check-build : dr-agree T Tests I J -> dr-test-member Tests re-word/nil
+                       -> dr-pair-check T Tests I J -> type.
+%mode dr-pair-check-build +Agree +Empty -R.
+
+- : dr-pair-check-build (Agree : dr-agree T Tests I J) Empty R
+     <- de-lookup-build T I _ A
+     <- de-lookup-build T J _ B
+     <- dr-lookup-check Agree Empty A B R.
+
+%worlds () (dr-pair-check-build _ _ _).
+%total {} (dr-pair-check-build _ _ _).
+
+
+dr-round : dfa-table N N -> dr-tests -> dr-pairs N K -> type.
+
+dr-round/closed : dr-closed T Tests Live -> dr-round T Tests Live.
+
+dr-round/split : {W : re-word} dr-member Live I J
+                  -> de-disagreement (dfa-machine/define T I) (dfa-machine/define T J) W
+                  -> dr-round T Tests Live.
+
+
+%% Combine the head pair's check with the tail's result, preserving a witness to a splitter.
+dr-round-add : dr-pair-check T Tests I J -> dr-round T Tests Tail
+                -> dr-round T Tests (dr-pairs/cons I J Tail) -> type.
+%mode dr-round-add +Head +Tail -D.
+
+-head-split : dr-round-add (dr-pair-check/split W D) Tail (dr-round/split W dr-member/here D).
+
+-tail-split : dr-round-add (dr-pair-check/closed A) (dr-round/split W M D)
+               (dr-round/split W (dr-member/skip M) D).
+
+-closed : dr-round-add (dr-pair-check/closed A) (dr-round/closed Rest)
+           (dr-round/closed (dr-closed/cons A Rest)).
+
+%worlds () (dr-round-add _ _ _).
+%total {} (dr-round-add _ _ _).
+
+
+%% Scan the live pairs, certifying stability or finding a pair and test that split it.
+dr-round-build : dr-active T Tests Full Live -> dr-test-member Tests re-word/nil
+                  -> dr-round T Tests Live -> type.
+%mode dr-round-build +A +Empty -R.
+
+-nil : dr-round-build dr-active/nil Empty (dr-round/closed dr-closed/nil).
+
+-drop : dr-round-build (dr-active/drop D Rest) Empty R
+         <- dr-round-build Rest Empty R.
+
+-keep : dr-round-build (dr-active/keep A Rest) Empty R
+         <- dr-pair-check-build A Empty Head
+         <- dr-round-build Rest Empty Tail
+         <- dr-round-add Head Tail R.
+
+%worlds () (dr-round-build _ _ _).
+%total A (dr-round-build A _ _).
