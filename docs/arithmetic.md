@@ -122,3 +122,10 @@ correspond bijectively to positive divisors `r` of `c`
 through `r·q = n`. The two constructors provide the
 required multiplications and divisibility proofs.
 The uniqueness lemmas certify both inverse directions.
+
+[math/mobius-list-reindex.elf](../math/mobius-list-reindex.elf)
+proves that two duplicate-free lists with the same entries
+give equal Möbius sums. `nat-mobius-list-reindex` uses
+membership certificates in both directions and deletes each
+matched entry before recursing. The query checks the two
+orders of the divisor list of 2.
