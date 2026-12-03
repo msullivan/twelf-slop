@@ -186,3 +186,22 @@ equals the formula certified by the exhaustive census.
 - [Factor shift and recurrence identity](../math/runtime-group-burnside-power-product.elf)
 - [Normalization arithmetic](../math/runtime-group-burnside-product-arithmetic.elf)
 - [Closed count and direct evaluator](../math/runtime-group-burnside-closed-count.elf)
+
+## Generation probability
+
+For a finite (p)-group, choose an ordered (s)-tuple uniformly from its
+underlying group. The probability of generating the group is zero for (s<r),
+where (r) is the Frattini rank. For (sge r) it is
+[
+  rac{prod_{0le i<r}(p^s-p^i)}{(p^r)^s}.
+]
+The empty product gives probability one in rank zero.
+
+`rgp-census-probability` certifies equality with the exact census count
+divided by (|G|^s) by cross multiplication. It also proves that both
+denominators are positive. `rgp-ratio-build` evaluates the same integer pair
+using only (p,r,s), and `rgp-independent-of-frattini` proves that two group
+censuses with those parameters have the same probability even when their
+group orders and Frattini orders differ. The returned numerator and
+denominator use the displayed formula. See
+[the generation probability proof](../math/runtime-group-generation-probability.elf).
