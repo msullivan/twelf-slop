@@ -52,3 +52,21 @@ Lambdas, applications and conditionals occur in let-free bodies
 and in let-free right-hand sides. General Algorithm W for lets
 inside these expression forms, including captures of monomorphic
 lambda parameters, is outside this theorem.
+
+## Generalization under environment substitution
+
+`pl/ml-w-generality.elf` uses the first-order instance
+characterization in `pl/ml-generalization-correct.elf`.
+It defines substitution on a scheme's free variables and
+checks its interaction with instantiation in both directions.
+
+`mw-generalization-widen` proves the generality direction
+used when later unification refines a let's environment.
+Given an environment Γ, type T, and substitution S, the
+scheme obtained by applying S to the free variables of
+`generalize(Γ, T)` admits every instance of
+`generalize(S(Γ), S(T))` under the same ambient assignment.
+It can admit additional instances because earlier quantified
+variables are preserved. `pl/ml-w-generality-examples.elf`
+checks this construction with one captured variable and one
+quantifiable variable.
