@@ -327,3 +327,13 @@ sum equals the actual selected-triple count, including any suffix
 contribution. Completing the global reduction requires showing
 that the private profiles enforce the previously checked local
 cycle constraints.
+
+The local-equations, profile-unique, and internal files reduce the
+actual count at each internal private vertex to the two choices that
+can cover it, then recover the exact-one equation on those choices.
+The five internal wire equations and one filler equation force the
+whole seven-slot group into one of the two coherent modes.
+`logic/exact-three-cover-entry.elf` checks that the actual count at
+an ordinary cycle boundary forces agreement across the adjacent groups.
+The private-scope file certifies private vertex membership in the
+emitted universe and zero contribution from all later set blocks.
