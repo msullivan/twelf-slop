@@ -20,3 +20,23 @@ between the second and third entries of the vector `(0, 1, 1)`.
 Load `math/nat.elf`, `computability/partial-recursive.elf`, and
 `math/pigeonhole.elf` in that order. The second file supplies the
 finite index type.
+
+## Finite injections
+
+[The injection development](../math/pigeonhole-injections.elf) defines
+a certificate obtained by repeatedly removing the first value and
+restricting the tail's codomain. Twelf checks the following.
+
+- `ph-injection-decide` constructs an injection certificate or a collision
+  for every finite map.
+- `ph-injection-refute` shows that both results cannot hold for the same map.
+- `ph-injection-size` and `ph-injection-prefix` give both directions of
+  the finite cardinality criterion. An injection from `M` to `N` exists
+  exactly when `M ≤ N`.
+- `ph-injection-square-onto` takes an injection between two finite sets
+  of equal size and a codomain value. It constructs a preimage and its
+  lookup derivation.
+
+The concrete query checks injectivity of `(2, 0, 1)`, exercising removal
+of a value other than the first codomain index. Load
+`math/pigeonhole-injections.elf` after `math/pigeonhole.elf`.
