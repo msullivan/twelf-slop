@@ -46,3 +46,6 @@ keeps its symbol and length.
 encoding of the concatenated list. `rle-join-count-EL` certifies that
 the result keeps the sum of the operand run counts or reduces it by
 exactly one at an equal boundary. The bit examples check both cases.
+
+[Adjacent grouping by mapped key](list-group-by.md) reuses these run
+boundaries while retaining the list's original values.
