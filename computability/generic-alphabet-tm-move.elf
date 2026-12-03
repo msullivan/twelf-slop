@@ -1,0 +1,135 @@
+%% Compile a write and move on an encoded source cell
+%% misc-slop contributors
+
+
+gat-move-layout :
+    {K : nat} gat-symbol K -> tm-dir -> nat -> nat -> nat -> tm-table -> nat -> tm-table -> type.
+
+gat-move-layout/right :
+    gat-symbol-code (W : gat-symbol K) B -> gat-writes B Write
+ -> gat-chain-layout tm-dir/right Write Q M M Arrival Start Rows
+ -> gat-arrive-right-layout K M E Target Tail Arrival
+ -> gat-move-layout K W tm-dir/right Q E Target Tail Start Rows.
+
+gat-move-layout/left :
+    gat-symbol-code (W : gat-symbol K) B -> gat-writes B Write
+ -> gat-keeps (Back : gat-script (nat/s (nat/s (nat/s K))))
+ -> gat-chain-layout tm-dir/right Write Q M RetreatAt RetreatRows Start Rows
+ -> gat-chain-layout tm-dir/left Back M P P Arrival RetreatAt RetreatRows
+ -> gat-arrive-left-layout K P E Target Tail Arrival
+ -> gat-move-layout K W tm-dir/left Q E Target Tail Start Rows.
+
+
+gat-move-build :
+    {K : nat} {W : gat-symbol K} {D : tm-dir} {Q : nat} {Target : nat} {Tail : tm-table}
+    {E : nat} {Start : nat} {Rows : tm-table} gat-move-layout K W D Q E Target Tail Start Rows
+ -> type.
+%mode gat-move-build +Alphabet +Write +Dir +First +Target +Tail -End -Entry -Rows -Layout.
+
+-right : gat-move-build K W tm-dir/right Q Target Tail E Start Rows
+           (gat-move-layout/right Code Writes Put Arrive)
+          <- gat-symbol-build W Bits Code
+          <- gat-writes-build Bits Script Writes
+          <- gat-span-build (nat/s K) Q M PutSpan
+          <- gat-arrive-right-build K M Target Tail E Arrival Arrive
+          <- gat-chain-build tm-dir/right Script PutSpan M Arrival Start Rows Put.
+
+-left : gat-move-build K W tm-dir/left Q Target Tail E Start Rows
+          (gat-move-layout/left Code Writes Keep Put Retreat Arrive)
+         <- gat-symbol-build W Bits Code
+         <- gat-writes-build Bits Script Writes
+         <- gat-keeps-build (nat/s (nat/s (nat/s K))) Back Keep
+         <- gat-span-build (nat/s K) Q M PutSpan
+         <- gat-span-build (nat/s (nat/s (nat/s K))) M P RetreatSpan
+         <- gat-arrive-left-build K P Target Tail E Arrival Arrive
+         <- gat-chain-build tm-dir/left Back RetreatSpan P Arrival RetreatAt RetreatRows Retreat
+         <- gat-chain-build tm-dir/right Script PutSpan RetreatAt RetreatRows Start Rows Put.
+
+%worlds () (gat-move-build _ _ _ _ _ _ _ _ _ _).
+%total {} (gat-move-build _ _ _ _ _ _ _ _ _ _).
+
+
+gat-move-code : {K : nat} gat-symbol K -> tm-dir -> tm-table -> nat -> nat -> type.
+
+gat-move-code/right :
+    gat-symbol-code (W : gat-symbol K) B -> gat-writes B Write
+ -> gat-chain-code tm-dir/right Write T Start M
+ -> gat-arrive-right-code K T M Target
+ -> gat-move-code K W tm-dir/right T Start Target.
+
+gat-move-code/left :
+    gat-symbol-code (W : gat-symbol K) B -> gat-writes B Write
+ -> gat-keeps (Back : gat-script (nat/s (nat/s (nat/s K))))
+ -> gat-chain-code tm-dir/right Write T Start M
+ -> gat-chain-code tm-dir/left Back T M P
+ -> gat-arrive-left-code K T P Target
+ -> gat-move-code K W tm-dir/left T Start Target.
+
+
+gat-move-verify :
+    gat-move-layout K W D Q E Target Tail Start Rows -> tm-link-append P Rows Q T
+ -> gat-move-code K W D T Start Target -> {P' : tm-table} tm-link-append P' Tail E T -> type.
+%mode gat-move-verify +Layout +Cursor -Code -Prefix -Suffix.
+
+-right : gat-move-verify (gat-move-layout/right Sym Writes Put Arrive) Cursor
+           (gat-move-code/right Sym Writes Write Arriving) _ Done
+          <- gat-chain-verify Put Cursor Write _ Mid
+          <- gat-arrive-right-verify Arrive Mid Arriving _ Done.
+
+-left : gat-move-verify (gat-move-layout/left Sym Writes Keeps Put Back Arrive) Cursor
+          (gat-move-code/left Sym Writes Keeps Write Retreat Arriving) _ Done
+         <- gat-chain-verify Put Cursor Write _ Mid
+         <- gat-chain-verify Back Mid Retreat _ AfterBack
+         <- gat-arrive-left-verify Arrive AfterBack Arriving _ Done.
+
+%worlds () (gat-move-verify _ _ _ _ _).
+%total {} (gat-move-verify _ _ _ _ _).
+
+
+gat-move-run :
+    gat-move-code K W D T Entry Target
+ -> gat-tape-code Tape (tm-tape/at L tm-symbol/zero Data)
+ -> gat-shift D Tape W Final -> tm-pop Data X R
+ -> {Out : tm-tape} gat-tape-code Final Out
+ -> tm-sweep-path T (tm-sweep-at Entry (tm-stack/cons tm-symbol/zero L) X R)
+      (tm-config/at Target Out) -> type.
+%mode gat-move-run +Code +Tape +Shift +DataHead -Output -Encoding -Path.
+
+-right : gat-move-run
+           (gat-move-code/right (Written : gat-symbol-code W B) Writes Put Arrival)
+           (gat-tape-code/at (Left : gat-left _ Stack) Current Right Word) (gat-shift/right Get) Pop
+           (tm-tape/at NewLeft tm-symbol/zero OutWord)
+           (gat-tape-code/at (gat-left/cons Written Left Reverse) NewSym NewRight NewWord) Path
+          <- gat-back-build B (tm-stack/cons tm-symbol/zero Stack) NewLeft Reverse
+          <- gat-arrive-right-run Arrival Right Get NewLeft _ _ NextPop _ _ OutWord
+               NewSym NewRight NewWord OnBlock
+          <- gat-pops-word Word PopOld
+          <- gat-put-right Writes PopOld Pop NextPop Reverse Write
+          <- gat-chain-run Put Write Before
+          <- tm-sweep-path-append Before OnBlock Path.
+
+-left : gat-move-run
+          (gat-move-code/left (Written : gat-symbol-code W B) Writes (gat-keeps/cons Keeps)
+            Put Retreat Arrival)
+          (gat-tape-code/at (Left : gat-left _ Stack) Current Right Word) (gat-shift/left Get) Pop
+          (tm-tape/at OutLeft tm-symbol/zero OutWord)
+          (gat-tape-code/at NewLeft NewSym (gat-right/cons Written Right' Data') NewWord) Path
+         <- gat-back-build B (tm-stack/cons tm-symbol/zero Stack) Reversed Reverse
+         <- gat-right-pop Right X R NextPop Right'
+         <- gat-pops-word Word PopOld
+         <- gat-put-right Writes PopOld Pop NextPop Reverse Write
+         <- gat-chain-run Put Write Before
+         <- gat-word-build B (tm-stack/cons X R) WrittenData Data'
+         <- gat-arrive-left-run Arrival Left Get tm-symbol/zero WrittenData _ _ OldLeftPop
+              _ OutLeft OutWord NewSym NewLeft NewWord OnBlock
+         <- tm-sweep-pop Reversed _ _ Last
+         <- gat-keep-left Keeps
+              (gat-word/cons Data' : gat-word (gat-bits/zero B) _ _)
+              (gat-back/cons Reverse : gat-back (gat-bits/zero B) _ _) Last OldLeftPop Back
+         <- gat-chain-run Retreat
+              (gat-script-run/cons gat-op-write/keep (tm-shift/left Last) Back) Return
+         <- tm-sweep-path-append Return OnBlock AfterWrite
+         <- tm-sweep-path-append Before AfterWrite Path.
+
+%worlds () (gat-move-run _ _ _ _ _ _ _).
+%total {} (gat-move-run _ _ _ _ _ _ _).

@@ -28,3 +28,15 @@ blocks or unallocated blank cells.
 Load the codec after the machine definition, the script assembler
 after the codec, `turing-link.elf` and
 `register-to-tm-sweeps.elf`, and the motion lemmas after the assembler.
+
+[The allocation routine](../computability/generic-alphabet-tm-allocate.elf)
+selects an existing block or writes a blank-symbol block into unused
+space. [The boundary routines](../computability/generic-alphabet-tm-travel.elf)
+verify each direction, including both explicit and implicit blanks.
+[The move compiler](../computability/generic-alphabet-tm-move.elf)
+assembles those routines and checks `gat-move-run`. Given a source
+tape move and a coded source tape, it produces a native path to a
+coded result tape. The path starts at the current block's first data
+bit with its guard already restored.
+
+Load these three files in that order after the motion lemmas.
