@@ -1,0 +1,206 @@
+%% Compile an executable initializer on literal binary input
+%% Twelf development contributors
+
+pt-boot-stream : gat-stack mg-size -> tm-stack -> type.
+
+pt-boot-stream/at :
+    pt-tape-context F Width -> {Code:pt-relative-code Payload F}
+    pt-symbol-stream Code tm-stack/nil Stream -> pt-boot-stream Payload Stream.
+
+
+%% Compile a fixed marked suffix into its native writer stream.
+pt-boot-stream-build :
+    {Payload:gat-stack mg-size} {Stream:tm-stack} pt-boot-stream Payload Stream -> type.
+%mode pt-boot-stream-build +Payload -Stream -Code.
+
+-build : pt-boot-stream-build Payload Stream (pt-boot-stream/at Ctx Code Plan)
+         <- pt-relative-build Payload _ _ Ctx Code
+         <- pt-symbol-stream-build Code tm-stack/nil Stream Plan.
+
+%worlds () (pt-boot-stream-build _ _ _).
+%total {} (pt-boot-stream-build _ _ _).
+
+
+pt-initializer : nat -> tm-table -> type.
+
+pt-initializer/at :
+    pt-blank-tapes N Work -> pt-boot-suffix Work Empty Positive
+ -> pt-boot-stream Empty E -> pt-boot-stream Positive P
+ -> pt-encoder-body Finish Exit Round
+ -> nat-add Offset Finish ToEmpty -> nat-add Offset pt-init-n19 ToPositive
+ -> pt-launch E P Offset ToEmpty ToPositive Relocated Table
+ -> tm-link Boot Round Offset Table
+ -> pt-initializer (nat/s N) Table.
+
+
+%% For a positive arity, compile bootstrap, payload loop, and finalizer
+%% into one table with state zero as the literal-word entry.
+pt-initializer-build :
+    {N:nat} {Table:tm-table} pt-initializer (nat/s N) Table -> type.
+%mode pt-initializer-build +WorkTapes -Table -Code.
+
+-build : pt-initializer-build N Table
+          (pt-initializer/at Blank Suffix Empty Pos Body AtEmpty AtPos Launch (tm-link/offset Append Relocate))
+         <- pt-boot-suffix-build N _ Blank EmptyPayload PosPayload Suffix
+         <- pt-boot-stream-build EmptyPayload E Empty
+         <- pt-boot-stream-build PosPayload P Pos
+         <- pt-encoder-body-build Finish _ Round Body
+         <- pt-launch-build E P Finish tm-table/nil Offset _ AtEmpty _ AtPos _ Boot
+         <- tm-link-relocate-build Offset Round Relocated Relocate
+         <- pt-launch-attach Boot Relocated Table Launch Append.
+
+%worlds () (pt-initializer-build _ _ _).
+%total {} (pt-initializer-build _ _ _).
+
+
+%% The empty branch enters the finalizer. The nonempty branch starts the
+%% loop with its ordinary suffix. Both entry states are correctly relocated.
+pt-initializer-select :
+    pt-boot-choice W Empty Positive Chosen -> pt-boot-stream Empty E -> pt-boot-stream Positive P
+ -> pt-launch-route W E P ToEmpty ToPositive Stream Target
+ -> nat-add Offset Finish ToEmpty -> nat-add Offset pt-init-n19 ToPositive
+ -> {F:tm-stack -> tm-stack} {Width:nat} pt-tape-context F Width
+ -> {Payload:pt-relative-code Chosen F} pt-symbol-stream Payload tm-stack/nil Stream
+ -> {Entry:nat} pt-loop-entry W Finish Entry -> nat-add Offset Entry Target -> type.
+%mode pt-initializer-select +Choice +Empty +Nonempty +Route +EmptyEntry +PositiveEntry
+                            -Context -Width -Binary -Payload -Stream -Entry -LoopEntry -Address.
+
+-empty : pt-initializer-select pt-boot-choice/empty (pt-boot-stream/at Ctx Payload Stream) _
+          pt-launch-route/empty (A:nat-add Offset Finish ToEmpty) _
+          _ _ Ctx Payload Stream Finish pt-loop-entry/done A.
+
+-positive : pt-initializer-select pt-boot-choice/positive _ (pt-boot-stream/at Ctx Payload Stream)
+             pt-launch-route/positive _ B _ _ Ctx Payload Stream pt-init-n19 pt-loop-entry/more B.
+
+%worlds () (pt-initializer-select _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-initializer-select _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+pt-native-marking : mt-conf N -> tm-tape -> type.
+
+pt-native-marking/at :
+    mw-segments Tapes mg-terminal Word -> mg-word Word Marked
+ -> gat-tape-code (gat-tape/at mg-guard-left mg-root Marked) Tape
+ -> pt-native-marking (mt-conf/at Q Tapes) Tape.
+
+
+%% Compose the three equalities identifying a measured stream width.
+pt-nat-eq-chain : nat-eq A B -> nat-eq B C -> nat-eq C D -> nat-eq A D -> type.
+%mode pt-nat-eq-chain +First +Second +Third -Equal.
+
+-refl : pt-nat-eq-chain nat-eq/refl nat-eq/refl D D.
+
+%worlds () (pt-nat-eq-chain _ _ _ _).
+%total {} (pt-nat-eq-chain _ _ _ _).
+
+
+%% A binary context adds exactly its width to a supplied suffix.
+pt-context-size :
+    pt-tape-context F N -> mc-stack-size R M -> mc-stack-size (F R) T -> nat-add N M T
+ -> type.
+%mode pt-context-size +Context +Suffix -Size -Sum.
+
+-nil : pt-context-size pt-tape-context/nil Size Size nat-add/z.
+
+-cons : pt-context-size (pt-tape-context/cons _ D) Size (mc-stack-size/cons Out) (nat-add/s Sum)
+         <- pt-context-size D Size Out Sum.
+
+%worlds () (pt-context-size _ _ _ _).
+%total D (pt-context-size D _ _ _).
+
+
+%% The emitted stack has one represented cell per stream element in
+%% addition to the cells of the original suffix.
+pt-emitted-size :
+    pt-emitted Stream R Output -> mc-stack-size Stream W -> mc-stack-size R N
+ -> mc-stack-size Output T -> nat-add W N T -> type.
+%mode pt-emitted-size +Emission +Stream +Suffix -Size -Sum.
+
+-nil : pt-emitted-size pt-emitted/nil mc-stack-size/nil Size Size nat-add/z.
+
+-cons : pt-emitted-size (pt-emitted/cons Rest) (mc-stack-size/cons W) RSize OSize Sum
+         <- pt-emitted-size Rest W (mc-stack-size/cons RSize) OSize Next
+         <- mc-add-move-successor Next Sum.
+
+%worlds () (pt-emitted-size _ _ _ _ _).
+%total D (pt-emitted-size D _ _ _ _).
+
+
+%% The literal bootstrap stream and its encoded context have the same width.
+pt-boot-width :
+    {Code:pt-relative-code Payload F} pt-symbol-stream Code tm-stack/nil Stream
+ -> pt-tape-context F Width -> mc-stack-size Stream Count -> nat-eq Count Width -> type.
+%mode pt-boot-width +Code +Stream +Context +Size -Equal.
+
+-size : pt-boot-width Code Layout (Ctx:pt-tape-context F Width) (Size:mc-stack-size Stream Count) Equal
+         <- pt-symbol-stream-emits Code Layout tm-stack/nil pt-emitted/nil Expected
+         <- pt-emitted-size Expected Size mc-stack-size/nil Query StreamSum
+         <- pt-context-size Ctx mc-stack-size/nil Known ContextSum
+         <- pt-write-count-unique Query Known Same
+         <- nat-add-right-zero Count StreamIdentity
+         <- nat-add-unique StreamIdentity StreamSum StreamEq
+         <- nat-add-right-zero Width ContextIdentity
+         <- nat-add-unique ContextSum ContextIdentity ContextEq
+         <- pt-nat-eq-chain StreamEq Same ContextEq Equal.
+
+%worlds () (pt-boot-width _ _ _ _ _).
+%total {} (pt-boot-width _ _ _ _ _).
+
+
+pt-initialize-clock : tm-stack -> tm-stack -> nat -> nat -> type.
+
+pt-initialize-clock/at :
+    pt-launch-route W E P ToE ToP Stream Target
+ -> mc-stack-size Stream StreamWidth -> nat-eq StreamWidth Width -> nat-add StreamWidth red-two Emit
+ -> nat-add red-two Emit Boot
+ -> pt-encoder-body-clock Width N Loop
+ -> nat-add Boot Loop Total -> pt-initialize-clock E P N Total.
+
+
+pt-init-cost-link : pt-initializer N Table -> tm-stack -> tm-stack -> type.
+
+pt-init-cost-link/at :
+    pt-init-cost-link
+      (pt-initializer/at Blank Suffix Empty Positive Body A B
+        (Launch:pt-launch E P Offset ToEmpty ToPositive Tail Table) Link) E P.
+
+
+%% A raw binary tape initializes to the exact marked compiler input.
+%% This execution covers both the empty word and arbitrary positive
+%% lengths and includes the bootstrap, encoding loop and final halt.
+pt-initializer-run :
+    {Program:pt-initializer (nat/s N) Table} {W:re-word} {Input:tm-tape} red-tape-word W Input
+ -> {Length:nat} red-length W Length
+ -> {C:mt-conf (nat/s N)} pt-source-input W C
+ -> {Tape:tm-tape} pt-native-marking C Tape
+ -> {Q:nat} {Run:tm-halts Table (tm-config/at nat/z Input) (tm-config/at Q Tape)}
+    {Time:nat} tm-halt-time Run Time
+ -> {E:tm-stack} {P:tm-stack} pt-initialize-clock E P Length Time
+ -> pt-init-cost-link Program E P -> type.
+%mode pt-initializer-run +Program +Word +Input +Literal +Length +LengthProof
+                         -Source -InputProof -Tape -Marking -Exit -Run -Time -Count -Empty -Positive -Budget -CostLink.
+
+-run : pt-initializer-run
+        (pt-initializer/at Blank Suffix Empty Pos Body A B
+          (Launch:pt-launch E P Offset ToEmpty ToPositive Relocated Table) Link)
+        W (tm-tape/at tm-stack/nil X R) (red-tape-word/at Literal) Length Len
+        _ (pt-source-input/at (red-tape-word/at Literal) Blank)
+        Tape (pt-native-marking/at Segments Encoded Codec) Q Run Time Count
+        E P (pt-initialize-clock/at Route Size Equal EmitSum BootSum BodyBudget Sum) pt-init-cost-link/at
+       <- pt-boot-marked Suffix X R W Literal RawProof _ Selected Payload Prediction _
+            Segments Encoded
+       <- pt-launch-kick Launch Literal Stream Target Route _ _ _ _ Writer _ Cursor _ Started
+       <- pt-initializer-select Selected Empty Pos Route A B F Width Ctx Relative Layout Entry FromEntry At
+       <- pt-stream-module-run Writer Cursor tm-stack/nil gat-pad/nil
+            (tm-stack/cons tm-symbol/blank (tm-stack/cons X R)) L Left _ Emitted _ _ Size _ EmitSum Written
+       <- pt-symbol-stream-matches Relative Layout Emitted Shape
+       <- pt-boot-width Relative Layout Ctx Size Equal
+       <- pt-path-join Started Written _ BootSum _ Boot
+       <- pt-context-path-align Shape Boot _ Aligned
+       <- pt-encoder-body-run Body F Width Ctx Relative Prediction Length Len FromEntry
+            (tm-stack/cons X R) RawProof gat-pad/nil L Left Tape Codec _ _ BodyBudget Native
+       <- pt-timed-right Link At Native Q _ _ RelocatedTime
+       <- mc-tm-path-halts Aligned RelocatedTime Time Sum Count.
+
+%worlds () (pt-initializer-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-initializer-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

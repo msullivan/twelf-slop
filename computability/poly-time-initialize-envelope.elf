@@ -1,0 +1,160 @@
+%% A fixed quadratic polynomial for literal binary initialization
+%% Twelf development contributors
+
+pt-launch-envelope : tm-stack -> tm-stack -> nat -> nat -> nat -> type.
+
+pt-launch-envelope/at :
+    mc-stack-size E EW -> mc-stack-size P PW -> nat-add EW PW Width
+ -> nat-add Width red-two Emit -> nat-add red-two Emit Boot -> pt-finalize-clock Final
+ -> pt-launch-envelope E P Width Boot Final.
+
+
+%% Produce the fixed bootstrap and finalization constants from the
+%% two emitted suffixes. They are independent of the literal input.
+pt-launch-envelope-build :
+    {E:tm-stack} {P:tm-stack} {Width:nat} {Boot:nat} {Final:nat}
+    pt-launch-envelope E P Width Boot Final -> type.
+%mode pt-launch-envelope-build +Empty +Positive -Width -Boot -Final -Envelope.
+
+-cost : pt-launch-envelope-build E P Width Boot (nat/s F)
+         (pt-launch-envelope/at Empty Pos WidthSum EmitSum BootSum (pt-finalize-clock/at Both Final))
+        <- pt-stack-measure E EW Empty
+        <- pt-stack-measure P PW Pos
+        <- nat-add-witness EW PW Width WidthSum
+        <- nat-add-witness Width red-two Emit EmitSum
+        <- nat-add-witness red-two Emit Boot BootSum
+        <- nat-add-witness pt-block-size pt-block-size S Both
+        <- nat-add-witness S pt-init-n15 F Final.
+
+%worlds () (pt-launch-envelope-build _ _ _ _ _ _).
+%total {} (pt-launch-envelope-build _ _ _ _ _ _).
+
+
+%% Whichever stream is selected, its size is bounded by the sum of
+%% the two fixed suffix widths.
+pt-selected-width :
+    pt-launch-route W E P ToE ToP Stream Target -> mc-stack-size Stream Size
+ -> mc-stack-size E EW -> mc-stack-size P PW -> nat-add EW PW Width -> nat-le Size Width -> type.
+%mode pt-selected-width +Route +Actual +Empty +Positive +Sum -Bound.
+
+-empty : pt-selected-width pt-launch-route/empty Actual Empty _ Sum Fits
+          <- pt-write-count-unique Empty Actual Equal
+          <- graph-le-add Sum Known
+          <- mc-le-align-left Equal Known Fits.
+
+-positive : pt-selected-width pt-launch-route/positive Actual _ Positive Sum Fits
+             <- pt-write-count-unique Positive Actual Equal
+             <- nat-add-comm Sum Swap
+             <- graph-le-add Swap Known
+             <- mc-le-align-left Equal Known Fits.
+
+%worlds () (pt-selected-width _ _ _ _ _ _).
+%total {} (pt-selected-width _ _ _ _ _ _).
+
+
+%% Equal left summands can be substituted into a sum.
+pt-add-align-initial : nat-eq A B -> nat-add A C D -> nat-add B C D -> type.
+%mode pt-add-align-initial +Equal +Old -New.
+
+-refl : pt-add-align-initial nat-eq/refl D D.
+
+%worlds () (pt-add-align-initial _ _ _).
+%total {} (pt-add-align-initial _ _ _).
+
+
+%% The fixed root/guard finalizer has the same count on all payloads.
+pt-finalize-clock-unique : pt-finalize-clock A -> pt-finalize-clock B -> nat-eq A B -> type.
+%mode pt-finalize-clock-unique +First +Second -Equal.
+
+-equal : pt-finalize-clock-unique (pt-finalize-clock/at First A) (pt-finalize-clock/at Second B) Equal
+          <- nat-add-unique First Second Same
+          <- pt-add-align-initial Same A A'
+          <- nat-add-unique A' B Eq
+          <- nat-eq-succ Eq Equal.
+
+%worlds () (pt-finalize-clock-unique _ _ _).
+%total {} (pt-finalize-clock-unique _ _ _).
+
+
+pt-initializer-poly : nat -> nat -> nat -> red-poly =
+    [Width] [Boot] [Final]
+    red-poly/add (pt-const Boot) (red-poly/add (pt-init-loop-poly (pt-const Width)) (pt-const Final)).
+
+
+%% Use equality of the observed finalizer time to bound it by the fixed one.
+pt-final-refl : pt-finalize-clock F -> nat-eq F A -> nat-le A F -> type.
+%mode pt-final-refl +Fixed +Equal -Bound.
+
+-bound : pt-final-refl (Clock:pt-finalize-clock F) nat-eq/refl Bound
+          <- mc-le-refl F Bound.
+
+%worlds () (pt-final-refl _ _ _).
+%total {} (pt-final-refl _ _ _).
+
+
+%% Bound the actual initializer ticks by one polynomial fixed by its
+%% two bootstrap streams, for every literal binary input length.
+pt-initialize-envelope :
+    {N:nat} pt-launch-envelope E P Width Boot Final -> pt-initialize-clock E P N Actual
+ -> {Cap:nat} red-poly-eval (pt-initializer-poly Width Boot Final) N Cap
+ -> nat-le Actual Cap -> type.
+%mode pt-initialize-envelope +Length +Parameters +Clock -Cap -Value -Bound.
+
+-bound : pt-initialize-envelope N
+          (pt-launch-envelope/at Empty Pos WidthSum EmitCap BootCap FinalCap)
+          (pt-initialize-clock/at Route Size Equal Emit BootTime (pt-encoder-body-clock/at Loop FinalTime Body) Sum)
+          Cap (red-poly-eval/add Joined (red-poly-eval/add BodyCap red-poly-eval/const LoopEval)
+            red-poly-eval/const) Fits
+         <- pt-selected-width Route Size Empty Pos WidthSum WidthFits
+         <- mc-le-align-left Equal WidthFits LoopWidthFits
+         <- mc-le-refl red-two Two
+         <- graph-add-monotone WidthFits Two Emit EmitCap EmitFits
+         <- graph-add-monotone Two EmitFits BootTime BootCap BootFits
+         <- pt-loop-envelope-widen _ N Loop LoopWidthFits red-poly-eval/const LoopLimit LoopEval LoopFits
+         <- pt-finalize-clock-unique FinalCap FinalTime FinalEq
+         <- pt-final-refl FinalCap FinalEq FinalFits
+         <- nat-add-witness LoopLimit _ BodyLimit BodyCap
+         <- graph-add-monotone LoopFits FinalFits Body BodyCap BodyFits
+         <- nat-add-witness _ BodyLimit Cap Joined
+         <- graph-add-monotone BootFits BodyFits Sum Joined Fits.
+
+%worlds () (pt-initialize-envelope _ _ _ _ _ _).
+%total {} (pt-initialize-envelope _ _ _ _ _ _).
+
+
+
+
+pt-init-budget-schema : pt-initializer N Table -> red-poly -> type.
+
+pt-init-budget-schema/at :
+    pt-init-cost-link Program E P -> pt-launch-envelope E P Width Boot Final
+ -> pt-init-budget-schema Program (pt-initializer-poly Width Boot Final).
+
+
+%% Fix the initializer's polynomial once for the whole compiled table.
+pt-init-budget-schema-build :
+    {Program:pt-initializer N Table} {P:red-poly} pt-init-budget-schema Program P -> type.
+%mode pt-init-budget-schema-build +Program -Polynomial -Bound.
+
+-build : pt-init-budget-schema-build
+          (pt-initializer/at A B C D Body E F (Launch:pt-launch Empty Pos Offset Q Q' Tail Table) Link)
+          (pt-initializer-poly Width Boot Final) (pt-init-budget-schema/at pt-init-cost-link/at Envelope)
+         <- pt-launch-envelope-build Empty Pos Width Boot Final Envelope.
+
+%worlds () (pt-init-budget-schema-build _ _ _).
+%total {} (pt-init-budget-schema-build _ _ _).
+
+
+%% Use the program's fixed polynomial to bound a witnessed initializer run.
+pt-init-budget-use :
+    {N:nat} pt-init-budget-schema Program P -> pt-init-cost-link Program Empty Pos
+ -> pt-initialize-clock Empty Pos N Actual
+ -> {Cap:nat} red-poly-eval P N Cap -> nat-le Actual Cap -> type.
+%mode pt-init-budget-use +Length +Schema +CostLink +Clock -Cap -Value -Fits.
+
+-bound : pt-init-budget-use N (pt-init-budget-schema/at pt-init-cost-link/at Envelope)
+          pt-init-cost-link/at Clock Cap Value Fits
+         <- pt-initialize-envelope N Envelope Clock Cap Value Fits.
+
+%worlds () (pt-init-budget-use _ _ _ _ _ _ _).
+%total {} (pt-init-budget-use _ _ _ _ _ _ _).

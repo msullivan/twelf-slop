@@ -1,0 +1,164 @@
+%% Finite streams for writing a precomputed marked suffix
+%% Twelf development contributors
+
+pt-symbol-stream :
+    pt-relative-code S F -> tm-stack -> tm-stack -> type.
+
+pt-symbol-stream/nil : pt-symbol-stream pt-relative-code/nil End End.
+
+pt-symbol-stream/cons :
+    pt-write-plan Bits (tm-stack/cons tm-symbol/zero End) Head
+ -> pt-symbol-stream Tail Head Stream
+ -> pt-symbol-stream (pt-relative-code/cons (Code:gat-symbol-code I Bits) Tail Word) End Stream.
+
+
+%% Build one leftward stream for a whole relative symbol encoding.
+pt-symbol-stream-build :
+    {Code:pt-relative-code S F} {End:tm-stack} {Stream:tm-stack}
+    pt-symbol-stream Code End Stream -> type.
+%mode pt-symbol-stream-build +Layout +Tail -Stream -Proof.
+
+-empty : pt-symbol-stream-build pt-relative-code/nil End End pt-symbol-stream/nil.
+
+-cons : pt-symbol-stream-build
+         (pt-relative-code/cons (Code:gat-symbol-code I Bits) Tail Word) End Stream
+         (pt-symbol-stream/cons Prefix Rest)
+        <- pt-write-plan-build Bits (tm-stack/cons tm-symbol/zero End) Head Prefix
+        <- pt-symbol-stream-build Tail Head Stream Rest.
+
+%worlds () (pt-symbol-stream-build _ _ _ _).
+%total D (pt-symbol-stream-build D _ _ _).
+
+
+%% Executing the stream writes the relative encoding before its continuation.
+pt-symbol-stream-emits :
+    {Code:pt-relative-code S F} pt-symbol-stream Code End Stream
+ -> {R:tm-stack} pt-emitted End (F R) Output -> pt-emitted Stream R Output -> type.
+%mode pt-symbol-stream-emits +Layout +Stream +Right +End -Emission.
+
+-empty : pt-symbol-stream-emits pt-relative-code/nil pt-symbol-stream/nil R End End.
+
+-cons : pt-symbol-stream-emits (pt-relative-code/cons Code Tail Word)
+         (pt-symbol-stream/cons Plan Stream) R End Emitted
+        <- pt-write-plan-emit Plan (Word R) (pt-emitted/cons End) Head
+        <- pt-symbol-stream-emits Tail Stream R Head Emitted.
+
+%worlds () (pt-symbol-stream-emits _ _ _ _ _).
+%total D (pt-symbol-stream-emits _ D _ _ _).
+
+
+%% Compare a compiled emission with the intended relative tape contents.
+pt-symbol-stream-matches :
+    {Code:pt-relative-code S F} pt-symbol-stream Code tm-stack/nil Stream
+ -> pt-emitted Stream Right Output -> pt-stack-eq Output (F Right) -> type.
+%mode pt-symbol-stream-matches +Layout +Stream +Emission -Equal.
+
+-match : pt-symbol-stream-matches Code Stream (D:pt-emitted _ Right Output) Eq
+          <- pt-symbol-stream-emits Code Stream Right pt-emitted/nil Expected
+          <- pt-emission-unique D Expected Eq.
+
+%worlds () (pt-symbol-stream-matches _ _ _ _).
+%total {} (pt-symbol-stream-matches _ _ _ _).
+
+
+pt-stream-module : tm-stack -> nat -> nat -> nat -> tm-table -> tm-table -> type.
+
+pt-stream-module/at :
+    pt-emit-left Stream Start End (pt-emit-return End Target Tail) Body
+ -> pt-stream-module Stream Start Target (nat/s (nat/s End)) Tail Body.
+
+
+%% Compile a supplied stream with a two-move handoff to its next phase.
+pt-stream-module-build :
+    {Stream:tm-stack} {Start:nat} {Target:nat} {Tail:tm-table}
+    {End:nat} mc-stack-size Stream Width -> nat-add Width Start End
+ -> {Body:tm-table} pt-stream-module Stream Start Target (nat/s (nat/s End)) Tail Body -> type.
+%mode pt-stream-module-build +Stream +Start +Target +Tail +End +Width +Address -Body -Module.
+
+-build : pt-stream-module-build Stream Start Target Tail End Width Address Body (pt-stream-module/at Write)
+         <- pt-emit-left-build Stream Start tm-table/nil _ _ Bare
+         <- pt-writer-end-index Bare Width Expected
+         <- nat-add-unique Expected Address Equal
+         <- pt-emit-end-align Equal Bare Located
+         <- pt-writer-retail Located (pt-emit-return End Target Tail) Body Write.
+
+%worlds () (pt-stream-module-build _ _ _ _ _ _ _ _ _).
+%total {} (pt-stream-module-build _ _ _ _ _ _ _ _ _).
+
+
+%% Append a new suffix to a writer and retain its row-count relation to
+%% the reserved continuation address.
+pt-writer-append :
+    pt-emit-left Stream First End Old Body -> nat-add Remaining End Offset
+ -> tm-link-append Old Suffix Remaining New
+ -> {Whole:tm-table} pt-emit-left Stream First End New Whole
+ -> {Rows:nat} nat-add Rows First Offset -> tm-link-append Body Suffix Rows Whole -> type.
+%mode pt-writer-append +Writer +Offset +Tail -Whole -Layout -Rows -Address -Append.
+
+-empty : pt-writer-append pt-emit-left/nil A D _ pt-emit-left/nil _ A D.
+
+-step : pt-writer-append (pt-emit-left/cons D) A C _ (pt-emit-left/cons E)
+         (nat/s Rows) Address (tm-link-append/row Join)
+        <- pt-writer-append D A C _ E Rows Base Join
+        <- mc-add-move-successor Base Address.
+
+%worlds () (pt-writer-append _ _ _ _ _ _ _ _).
+%total D (pt-writer-append D _ _ _ _ _ _ _).
+
+
+%% Append a suffix to an entire stream module, including its handoff rows.
+pt-stream-module-append :
+    pt-stream-module Stream First Target Next Old Body -> nat-add Remaining Next Offset
+ -> tm-link-append Old Suffix Remaining New
+ -> {Whole:tm-table} pt-stream-module Stream First Target Next New Whole
+ -> {Rows:nat} nat-add Rows First Offset -> tm-link-append Body Suffix Rows Whole -> type.
+%mode pt-stream-module-append +Module +Offset +Tail -Whole -Layout -Rows -Address -Append.
+
+-append : pt-stream-module-append
+           (pt-stream-module/at (D:pt-emit-left Stream First End (pt-emit-return End Target Old) Body))
+           A C Whole (pt-stream-module/at E) Rows Address Join
+          <- mc-add-move-successor A B
+          <- mc-add-move-successor B Before
+          <- pt-writer-append D Before (tm-link-append/row (tm-link-append/row C)) Whole E Rows Address Join.
+
+%worlds () (pt-stream-module-append _ _ _ _ _ _ _ _).
+%total {} (pt-stream-module-append _ _ _ _ _ _ _ _).
+
+
+%% Locate the table cursor after an entire stream writer and both handoff rows.
+pt-stream-module-next :
+    pt-stream-module Stream First Target Next Tail Body -> tm-link-append Prefix Body First Table
+ -> {P:tm-table} tm-link-append P Tail Next Table -> type.
+%mode pt-stream-module-next +Writer +Cursor -NewPrefix -Next.
+
+-next : pt-stream-module-next (pt-stream-module/at D) Cursor P Next
+         <- pt-writer-end-cursor D Cursor _ Return
+         <- gat-cursor-peel Return _ Middle
+         <- gat-cursor-peel Middle P Next.
+
+%worlds () (pt-stream-module-next _ _ _ _).
+%total {} (pt-stream-module-next _ _ _ _).
+
+
+%% Execute a suffix writer and its handoff from the blank boundary.
+%% The starting right suffix is preserved after the emitted cells.
+pt-stream-module-run :
+    pt-stream-module Stream First Target Next Tail Body -> tm-link-append Prefix Body First Table
+ -> {L:tm-stack} gat-pad L -> {R:tm-stack}
+    {L':tm-stack} gat-pad L' -> {Output:tm-stack} pt-emitted Stream R Output
+ -> {Path:tm-sweep-path Table (tm-sweep-at First L tm-symbol/blank R)
+                               (tm-sweep-at Target L' tm-symbol/blank Output)}
+    {W:nat} mc-stack-size Stream W -> {Time:nat} nat-add W red-two Time
+ -> mc-tm-path-time Path Time -> type.
+%mode pt-stream-module-run +Module +Cursor +Left +Pad +Right -FinalLeft -FinalPad -Output
+                            -Emission -Path -Width -Size -Ticks -Sum -Time.
+
+-run : pt-stream-module-run (pt-stream-module/at Writer) Cursor L Pad R
+        L' Pad' Output Emitted Path W Size Time Sum Count
+       <- pt-emit-left-run Writer Cursor L Pad R Output Emitted Mid MidPad _ W Size Write
+       <- pt-writer-end-cursor Writer Cursor _ End
+       <- pt-write-module-return End Mid MidPad Output L' Pad' _ Return
+       <- pt-path-join Write Return Time Sum Path Count.
+
+%worlds () (pt-stream-module-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-stream-module-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

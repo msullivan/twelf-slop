@@ -1,0 +1,173 @@
+%% Quadratic tick envelope for the native input encoding loop
+%% Twelf development contributors
+
+pt-phase-cost : nat -> nat -> nat -> type.
+
+pt-phase-cost/at : pt-round-cost Width Raw Round -> nat-add Round pt-init-n16 Total
+                    -> pt-phase-cost Width Raw Total.
+
+
+%% Evaluate the phase cost at a chosen code width and raw input length.
+pt-phase-cost-build :
+    {Width:nat} {Raw:nat} {Cap:nat} pt-phase-cost Width Raw Cap -> type.
+%mode pt-phase-cost-build +Width +Raw -Cap -Budget.
+
+-build : pt-phase-cost-build Width Raw Cap
+          (pt-phase-cost/at (pt-round-cost/at Double Trim EastTrim Probe West Round) Emit)
+         <- nat-add-witness Raw Raw Twice Double
+         <- nat-add-witness Twice red-two TrimTime Trim
+         <- nat-add-witness (nat/s Width) TrimTime Cross EastTrim
+         <- nat-add-witness Cross mg-n3 AfterProbe Probe
+         <- nat-add-witness AfterProbe Width AfterWest West
+         <- nat-add-witness AfterWest red-two AfterRound Round
+         <- nat-add-witness AfterRound pt-init-n16 Cap Emit.
+
+%worlds () (pt-phase-cost-build _ _ _ _).
+%total {} (pt-phase-cost-build _ _ _ _).
+
+
+%% Increasing either the encoded width or the remaining raw length
+%% weakly increases the phase budget.
+pt-phase-cost-widen :
+    nat-le W W' -> nat-le N N' -> pt-phase-cost W N A -> pt-phase-cost W' N' B
+ -> nat-le A B -> type.
+%mode pt-phase-cost-widen +Width +Length +Old +New -Fits.
+
+-widen : pt-phase-cost-widen Width Raw
+          (pt-phase-cost/at (pt-round-cost/at D T E P W R) A)
+          (pt-phase-cost/at (pt-round-cost/at D' T' E' P' W' R') A') Fits
+         <- mc-le-refl red-two Two
+         <- mc-le-refl mg-n3 Three
+         <- mc-le-refl pt-init-n16 Sixteen
+         <- graph-add-monotone Raw Raw D D' DoubleFits
+         <- graph-add-monotone DoubleFits Two T T' TrimFits
+         <- graph-add-monotone (nat-le/s Width) TrimFits E E' EastFits
+         <- graph-add-monotone EastFits Three P P' ProbeFits
+         <- graph-add-monotone ProbeFits Width W W' WestFits
+         <- graph-add-monotone WestFits Two R R' RoundFits
+         <- graph-add-monotone RoundFits Sixteen A A' Fits.
+
+%worlds () (pt-phase-cost-widen _ _ _ _ _).
+%total {} (pt-phase-cost-widen _ _ _ _ _).
+
+
+%% The loop's potential is the emitted width plus one block per raw bit.
+%% A phase emits exactly one block and consumes one bit, preserving this sum.
+pt-loop-budget-bound :
+    {Width:nat} {N:nat} pt-loop-budget Width N Time -> nat-le N MaxRaw
+ -> nat-mul N pt-block-size Missing -> nat-add Width Missing Potential -> nat-le Potential MaxWidth
+ -> pt-phase-cost MaxWidth MaxRaw Phase
+ -> {Cap:nat} nat-mul N Phase Cap -> nat-le Time Cap -> type.
+%mode pt-loop-budget-bound +Width +Raw +Budget +RawFits +Missing +Potential +WidthFits +RoundCap
+                            -Cap -Product -TimeFits.
+
+-done : pt-loop-budget-bound Width nat/z pt-loop-budget/done RawFits nat-mul/z Potential Fits Phase
+         nat/z nat-mul/z nat-le/z.
+
+-more : pt-loop-budget-bound Width (nat/s N)
+         (pt-loop-budget/more Scan Emit (WidthSum:nat-add pt-block-size Width NextWidth) Rest Sum)
+         RawFits (nat-mul/s MissingSum Missing) Potential WidthFits Phase
+         Cap (nat-mul/s CapSum Product) Fits
+        <- graph-le-add Potential WidthSmall
+        <- graph-le-trans WidthSmall WidthFits LocalCodeFits
+        <- pt-phase-cost-widen LocalCodeFits RawFits (pt-phase-cost/at Scan Emit) Phase LocalTimeFits
+        <- nat-add-comm WidthSum Swapped
+        <- mc-add-unassoc Swapped MissingSum Potential NextPotential
+        <- mc-le-step N Smaller
+        <- graph-le-trans Smaller RawFits NextRawFits
+        <- pt-loop-budget-bound NextWidth N Rest NextRawFits Missing NextPotential WidthFits Phase
+             RestCap Product RestFits
+        <- nat-add-witness _ RestCap Cap CapSum
+        <- graph-add-monotone LocalTimeFits RestFits Sum CapSum Fits.
+
+%worlds () (pt-loop-budget-bound _ _ _ _ _ _ _ _ _ _ _).
+%total N (pt-loop-budget-bound _ N _ _ _ _ _ _ _ _ _).
+
+
+pt-phase-poly : red-poly -> red-poly -> red-poly =
+    [Code] [Raw]
+    red-poly/add
+      (red-poly/add
+        (red-poly/add
+          (red-poly/add
+            (red-poly/add (pt-succ Code)
+              (red-poly/add (red-poly/add Raw Raw) (pt-const red-two)))
+            (pt-const mg-n3))
+          Code)
+        (pt-const red-two))
+      (pt-const pt-init-n16).
+
+
+%% Interpret a numeric phase budget as the evaluation of its polynomial.
+pt-phase-cost-eval :
+    pt-phase-cost W N Cap -> red-poly-eval Width L W -> red-poly-eval Length L N
+ -> red-poly-eval (pt-phase-poly Width Length) L Cap -> type.
+%mode pt-phase-cost-eval +Budget +Width +Raw -Value.
+
+-eval : pt-phase-cost-eval (pt-phase-cost/at (pt-round-cost/at D T E P W R) A) Width Raw
+         (red-poly-eval/add A red-poly-eval/const
+           (red-poly-eval/add R red-poly-eval/const
+             (red-poly-eval/add W Width
+               (red-poly-eval/add P red-poly-eval/const
+                 (red-poly-eval/add E
+                   (red-poly-eval/add T red-poly-eval/const (red-poly-eval/add D Raw Raw)) First5)))))
+        <- pt-eval-succ Width First5.
+
+%worlds () (pt-phase-cost-eval _ _ _ _).
+%total {} (pt-phase-cost-eval _ _ _ _).
+
+
+pt-init-loop-poly : red-poly -> red-poly =
+    [StartWidth] red-poly/mul red-poly/input
+      (pt-phase-poly (pt-ceiling pt-block-size StartWidth red-poly/input) red-poly/input).
+
+
+%% For an initial encoded-width polynomial, evaluate a bound on the exact
+%% native encoder loop budget. A constant initial width gives a quadratic
+%% bound in the literal binary input length.
+pt-loop-envelope :
+    {Width:nat} {N:nat} pt-loop-budget Width N Time -> red-poly-eval Initial N Width
+ -> {Cap:nat} red-poly-eval (pt-init-loop-poly Initial) N Cap -> nat-le Time Cap -> type.
+%mode pt-loop-envelope +Width +Raw +Budget +Initial -Cap -Value -Fits.
+
+-bound : pt-loop-envelope Width N Budget Initial Cap
+          (red-poly-eval/mul Product PhaseValue red-poly-eval/input) Fits
+         <- nat-mul-witness N pt-block-size Missing MissingProduct
+         <- nat-add-witness Width Missing Ceiling CeilingSum
+         <- mc-le-refl Ceiling WidthFits
+         <- mc-le-refl N RawFits
+         <- pt-phase-cost-build Ceiling N _ Phase
+         <- pt-phase-cost-eval Phase (red-poly-eval/add CeilingSum
+               (red-poly-eval/mul MissingProduct red-poly-eval/const red-poly-eval/input) Initial)
+              red-poly-eval/input PhaseValue
+         <- pt-loop-budget-bound Width N Budget RawFits MissingProduct CeilingSum WidthFits
+              Phase Cap Product Fits.
+
+%worlds () (pt-loop-envelope _ _ _ _ _ _ _).
+%total {} (pt-loop-envelope _ _ _ _ _ _ _).
+
+
+%% A larger polynomial initial width still bounds the exact encoding loop.
+pt-loop-envelope-widen :
+    {Width:nat} {N:nat} pt-loop-budget Width N Time -> nat-le Width Larger
+ -> red-poly-eval Initial N Larger
+ -> {Cap:nat} red-poly-eval (pt-init-loop-poly Initial) N Cap -> nat-le Time Cap -> type.
+%mode pt-loop-envelope-widen +Width +Raw +Budget +WidthFits +Initial -Cap -Value -Fits.
+
+-bound : pt-loop-envelope-widen Width N Budget WidthFits (Initial:red-poly-eval _ N Larger) Cap
+          (red-poly-eval/mul Product PhaseValue red-poly-eval/input) Fits
+         <- nat-mul-witness N pt-block-size Missing MissingProduct
+         <- nat-add-witness Width Missing _ ActualSum
+         <- nat-add-witness Larger Missing Ceiling CeilingSum
+         <- mc-le-refl Missing Same
+         <- graph-add-monotone WidthFits Same ActualSum CeilingSum CeilingFits
+         <- mc-le-refl N RawFits
+         <- pt-phase-cost-build Ceiling N _ Phase
+         <- pt-phase-cost-eval Phase (red-poly-eval/add CeilingSum
+               (red-poly-eval/mul MissingProduct red-poly-eval/const red-poly-eval/input) Initial)
+              red-poly-eval/input PhaseValue
+         <- pt-loop-budget-bound Width N Budget RawFits MissingProduct ActualSum CeilingFits
+              Phase Cap Product Fits.
+
+%worlds () (pt-loop-envelope-widen _ _ _ _ _ _ _ _).
+%total {} (pt-loop-envelope-widen _ _ _ _ _ _ _ _).

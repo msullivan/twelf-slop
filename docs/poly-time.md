@@ -89,7 +89,19 @@ encoded blocks while the raw buffer changes.
 the remaining raw bits, proves the final native payload codes the
 predicted marked word, and enters the supplied finalizer. The exact
 tick count is recorded by a recurrence over the remaining word length
-and current encoded width.
+and current encoded width. `pt-loop-envelope` bounds that recurrence
+quadratically for a fixed initial encoded width.
+
+The finalizer emits the root and left guard and moves the head to the
+root. The bootstrap prepares the blank work-tape segments, starts the
+loop on nonempty words, and supplies a marked blank head on empty input.
+`pt-initializer-run`, in `computability/poly-time-initialize.elf`, covers
+the complete native initializer from ordinary binary input. It
+produces the exact tape representation expected by the simulator,
+with erased raw cells retained as blank padding. That padding is
+allowed by the native codec. `pt-init-budget-schema-build` chooses a
+fixed quadratic polynomial for the initializer, and
+`pt-init-budget-use` bounds every witnessed run by it.
 
 ## Executable readout
 
@@ -144,9 +156,8 @@ theorem over word inputs. `pt-clocked-all-words` demonstrates that
 interface for the four-tick program accepting every binary word.
 
 Completing the raw-input multitape-to-single-tape direction requires
-a bootstrap from the literal binary tape, a finalizer that adds the
-root and guard and positions the initial head, and a proof that the
-linked run accounts for the initializer's cost. The checked forward theorem
+a final composition that enters the simulated program at its compiled
+start address and combines the initializer and simulator bounds. The checked forward theorem
 combines simulation and readout in one native run beginning at the
 encoded input. The reverse embedding covers the ordinary binary input
 and decision conventions.
