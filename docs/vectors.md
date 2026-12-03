@@ -492,3 +492,11 @@ source and image labels differ at every position.
 concrete finite index permutations. Table decoding composes the image
 order with the inverse source order, and checks that every resulting
 vector lookup matches the table.
+
+`math/vector-derangement-table-unique.elf` proves that a predecessor code
+and its image table determine one another on a distinct domain.
+`math/vector-derangement-rank.elf` gives a rank/unrank bijection for
+concrete derangement vectors on the canonical domain. The examples
+check counts one, zero, two, and nine on domains of size zero, one,
+three, and four, respectively. The three-point cycle and the four-point
+pair of swaps exercise both recurrence branches.
