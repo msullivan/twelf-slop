@@ -1,0 +1,228 @@
+%% Accounting for source, middle, and sink assignments
+%% Twelf development contributors
+
+
+bf-sum : vec-nat N -> nat -> type.
+
+bf-sum/nil : bf-sum vec-nat/nil nat/z.
+
+bf-sum/cons : bf-sum (vec-nat/cons Head Tail) Sum
+                 <- bf-sum Tail TailSum
+                 <- nat-add Head TailSum Sum.
+
+
+%% A vector of zero amounts sums to zero.
+bf-sum-zeroes : mf-zeroes N V -> bf-sum V nat/z -> type.
+%mode bf-sum-zeroes +Zeroes -Sum.
+
+-nil : bf-sum-zeroes mf-zeroes/nil bf-sum/nil.
+
+-cons : bf-sum-zeroes (mf-zeroes/cons Zeros) (bf-sum/cons nat-add/z Tail)
+         <- bf-sum-zeroes Zeros Tail.
+
+%worlds () (bf-sum-zeroes _ _).
+%total D (bf-sum-zeroes D _).
+
+
+%% Two sums of the same load vector give equal totals.
+bf-sum-unique : bf-sum V A -> bf-sum V B -> nat-eq A B -> type.
+%mode bf-sum-unique +First +Second -Equality.
+
+-nil : bf-sum-unique bf-sum/nil bf-sum/nil nat-eq/refl.
+
+-cons : bf-sum-unique (bf-sum/cons A Tail) (bf-sum/cons B Other) Eq
+         <- bf-sum-unique Tail Other EqualTail
+         <- mf-add-right-cast EqualTail A Aligned
+         <- nat-add-unique Aligned B Eq.
+
+%worlds () (bf-sum-unique _ _ _).
+%total D (bf-sum-unique D _ _).
+
+
+%% If a tail sum increases by K, the whole sum with a fixed head can
+%% also be increased by K.
+bf-sum-row-tail : nat-add K Tail1 Tail2 -> nat-add A Tail1 Old
+                    -> {New : nat} nat-add A Tail2 New -> nat-add K Old New -> type.
+%mode bf-sum-row-tail +TailIncrease +Before -New -After -Increase.
+
+-at : bf-sum-row-tail Increase Before New After Added
+       <- nat-add-comm Before Reordered
+       <- mf-sum-prepend Increase Reordered After' Added
+       <- nat-add-comm After' (After : nat-add _ _ New).
+
+%worlds () (bf-sum-row-tail _ _ _ _ _).
+%total {} (bf-sum-row-tail _ _ _ _ _).
+
+
+%% Adding a row flow increases the sum of right loads by the number of
+%% unit middle arcs in the row.
+bf-row-sum : bf-row-flow Row Count Before After -> bf-sum Before Old
+               -> {New : nat} bf-sum After New -> nat-add Count Old New -> type.
+%mode bf-row-sum +Row +Before -New -After -Increase.
+
+-nil : bf-row-sum bf-row-flow/nil bf-sum/nil nat/z bf-sum/nil nat-add/z.
+
+-absent : bf-row-sum (bf-row-flow/absent Row) (bf-sum/cons Head Tail) New (bf-sum/cons Head' Tail') Add
+           <- bf-row-sum Row Tail _ Tail' Increase
+           <- bf-sum-row-tail Increase Head New Head' Add.
+
+-zero : bf-row-sum (bf-row-flow/zero Row) (bf-sum/cons Head Tail) New (bf-sum/cons Head' Tail') Add
+         <- bf-row-sum Row Tail _ Tail' Increase
+         <- bf-sum-row-tail Increase Head New Head' Add.
+
+-one : bf-row-sum (bf-row-flow/unit Row) (bf-sum/cons Head Tail) (nat/s New)
+        (bf-sum/cons (nat-add/s Head') Tail') (nat-add/s Add)
+        <- bf-row-sum Row Tail _ Tail' Increase
+        <- bf-sum-row-tail Increase Head New Head' Add.
+
+%worlds () (bf-row-sum _ _ _ _ _).
+%total D (bf-row-sum D _ _ _ _).
+
+
+%% An equality of totals transports a proof of a vector's sum.
+bf-sum-align : nat-eq A B -> bf-sum V A -> bf-sum V B -> type.
+%mode bf-sum-align +Equality +Before -After.
+
+-refl : bf-sum-align nat-eq/refl Sum Sum.
+
+%worlds () (bf-sum-align _ _ _).
+%total {} (bf-sum-align _ _ _).
+
+
+%% The sum of right-side loads equals the cardinality of the selection.
+bf-selection-sum : bf-selection G Count Totals -> bf-sum Totals Count -> type.
+%mode bf-selection-sum +Selection -Sum.
+
+-nil : bf-selection-sum (bf-selection/nil Zeros) Sum
+        <- bf-sum-zeroes Zeros Sum.
+
+-skip : bf-selection-sum (bf-selection/skip Row Tail) Sum
+         <- bf-selection-sum Tail TailSum
+         <- bf-row-sum Row TailSum _ Computed Add
+         <- nat-add-unique Add nat-add/z Eq
+         <- bf-sum-align Eq Computed Sum.
+
+-take : bf-selection-sum (bf-selection/take Row Tail) Sum
+         <- bf-selection-sum Tail TailSum
+         <- bf-row-sum Row TailSum _ Computed Add
+         <- nat-add-unique Add (nat-add/s nat-add/z) Eq
+         <- bf-sum-align Eq Computed Sum.
+
+%worlds () (bf-selection-sum _ _).
+%total D (bf-selection-sum D _).
+
+
+bf-source-ledger : bf-rows-bits (Graph : bm-graph L R) -> nat
+                     -> vec-nat L -> vec-nat L -> vec-nat R -> type.
+
+bf-source-ledger/nil : bf-source-ledger bf-rows-bits/nil nat/z vec-nat/nil vec-nat/nil Empty
+                         <- mf-zeroes R (Empty : vec-nat R).
+
+bf-source-ledger/cons :
+   bf-source-ledger (bf-rows-bits/cons (Bit : bf-unit-value A) Choice Bits) Total
+     (vec-nat/cons A LeftIn) (vec-nat/cons Count LeftOut) After
+   <- bf-source-ledger Bits BeforeTotal LeftIn LeftOut Before
+   <- bf-row-bits-model Choice (Row : bf-row-flow Mask Count Before After)
+   <- nat-add A BeforeTotal Total.
+
+
+%% If left-side middle outflow equals source inflow at every row, the
+%% ledger gives a middle-layer selection whose size is the source total.
+bf-ledger-selection : bf-source-ledger (Bits : bf-rows-bits G) Total LeftIn LeftOut Right
+                        -> mf-amounts-eq LeftIn LeftOut -> bf-selection G Total Right -> type.
+%mode bf-ledger-selection +Ledger +LeftBalance -Selection.
+
+-nil : bf-ledger-selection (bf-source-ledger/nil Zeros) mf-amounts-eq/refl (bf-selection/nil Zeros).
+
+-zero : bf-ledger-selection
+         ((bf-source-ledger/cons nat-add/z (Model : bf-row-bits-model _ Row) Tail) :
+           bf-source-ledger (bf-rows-bits/cons bf-unit-value/zero _ _) _ _ _ _)
+         mf-amounts-eq/refl (bf-selection/skip Row Selection)
+         <- bf-ledger-selection Tail mf-amounts-eq/refl Selection.
+
+-one : bf-ledger-selection
+        ((bf-source-ledger/cons (nat-add/s nat-add/z) (Model : bf-row-bits-model _ Row) Tail) :
+          bf-source-ledger (bf-rows-bits/cons bf-unit-value/one _ _) _ _ _ _)
+        mf-amounts-eq/refl (bf-selection/take Row Selection)
+        <- bf-ledger-selection Tail mf-amounts-eq/refl Selection.
+
+%worlds () (bf-ledger-selection _ _ _).
+%total D (bf-ledger-selection D _ _).
+
+
+%% A middle-layer selection gives source and middle bits with equal left
+%% inflow and outflow and the same total and right loads.
+bf-ledger-from-selection : bf-selection G Count Right
+                             -> {Bits : bf-rows-bits G} {Amounts : vec-nat L}
+                             bf-source-ledger Bits Count Amounts Amounts Right -> type.
+%mode bf-ledger-from-selection +Selection -Bits -LeftLoads -Ledger.
+
+-nil : bf-ledger-from-selection (bf-selection/nil Zeroes) bf-rows-bits/nil vec-nat/nil
+        (bf-source-ledger/nil Zeroes).
+
+-zero : bf-ledger-from-selection (bf-selection/skip Row Tail)
+         (bf-rows-bits/cons bf-unit-value/zero Choice Bits) (vec-nat/cons nat/z Amounts)
+         (bf-source-ledger/cons nat-add/z Model Ledger)
+         <- bf-ledger-from-selection Tail Bits Amounts Ledger
+         <- bf-row-bits-build Row Choice Model.
+
+-one : bf-ledger-from-selection (bf-selection/take Row Tail)
+        (bf-rows-bits/cons bf-unit-value/one Choice Bits) (vec-nat/cons mf-one Amounts)
+        (bf-source-ledger/cons (nat-add/s nat-add/z) Model Ledger)
+        <- bf-ledger-from-selection Tail Bits Amounts Ledger
+        <- bf-row-bits-build Row Choice Model.
+
+%worlds () (bf-ledger-from-selection _ _ _ _).
+%total D (bf-ledger-from-selection D _ _ _).
+
+
+%% Two all-zero vectors of the same length are equal.
+bf-zeroes-unique : mf-zeroes N A -> mf-zeroes N B -> mf-amounts-eq A B -> type.
+%mode bf-zeroes-unique +First +Second -Equality.
+
+-nil : bf-zeroes-unique mf-zeroes/nil mf-zeroes/nil mf-amounts-eq/refl.
+
+-cons : bf-zeroes-unique (mf-zeroes/cons A) (mf-zeroes/cons B) Eq
+         <- bf-zeroes-unique A B Tail
+         <- mf-amounts-cons-eq nat-eq/refl Tail Eq.
+
+%worlds () (bf-zeroes-unique _ _ _).
+%total D (bf-zeroes-unique D _ _).
+
+
+%% Equal starting loads transport a row model to the equal vector.
+bf-row-model-align : mf-amounts-eq A B
+                       -> bf-row-bits-model Bits (Flow : bf-row-flow Row Count A After)
+                       -> {Aligned : bf-row-flow Row Count B After} bf-row-bits-model Bits Aligned -> type.
+%mode bf-row-model-align +Equality +Model -Row -Aligned.
+
+-refl : bf-row-model-align mf-amounts-eq/refl (Model : bf-row-bits-model Bits Flow) Flow Model.
+
+%worlds () (bf-row-model-align _ _ _ _).
+%total {} (bf-row-model-align _ _ _ _).
+
+
+%% For the same source and middle bits, ledgers have equal source totals
+%% and equal left-incoming, left-outgoing, and right-load vectors.
+bf-ledger-unique :
+   bf-source-ledger Bits Count LeftIn LeftOut Right -> bf-source-ledger Bits Count' LeftIn' LeftOut' Right'
+   -> nat-eq Count Count' -> mf-amounts-eq LeftIn LeftIn' -> mf-amounts-eq LeftOut LeftOut'
+   -> mf-amounts-eq Right Right' -> type.
+%mode bf-ledger-unique +First +Second -TotalEq -LeftInEq -LeftOutEq -RightEq.
+
+-nil : bf-ledger-unique (bf-source-ledger/nil A) (bf-source-ledger/nil B)
+        nat-eq/refl mf-amounts-eq/refl mf-amounts-eq/refl Eq
+        <- bf-zeroes-unique A B Eq.
+
+-cons : bf-ledger-unique (bf-source-ledger/cons A Model Tail) (bf-source-ledger/cons B Model' Tail')
+         Count In Out Right
+         <- bf-ledger-unique Tail Tail' TailCount TailIn TailOut TailRight
+         <- mf-add-right-cast TailCount A Aligned
+         <- nat-add-unique Aligned B Count
+         <- bf-row-model-align TailRight Model _ Row
+         <- bf-row-bits-model-unique Row Model' Head Right
+         <- mf-amounts-cons-eq nat-eq/refl TailIn In
+         <- mf-amounts-cons-eq Head TailOut Out.
+
+%worlds () (bf-ledger-unique _ _ _ _ _ _).
+%total D (bf-ledger-unique D _ _ _ _ _).
