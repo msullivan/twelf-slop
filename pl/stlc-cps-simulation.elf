@@ -1,0 +1,152 @@
+%% Forward simulation of terminating call-by-value source evaluations
+%% Twelf development contributors
+
+%%%%% Administrative steps used by the simulation
+
+%% Every closed value translation produces a target value.
+sc-value-is-value : sc-value V W -> sc-target-value W -> type.
+%mode sc-value-is-value +Translation -Value.
+
+-true  : sc-value-is-value sc-value/true sc-target-value/true.
+
+-false : sc-value-is-value sc-value/false sc-target-value/false.
+
+-lam   : sc-value-is-value (sc-value/lam _) sc-target-value/lam.
+
+%worlds () (sc-value-is-value _ _).
+%total {} (sc-value-is-value _ _).
+
+
+%% Calling a translated lambda with a translated argument and value
+%% continuation beta-reduces to a translation of the substituted body.
+sc-call-prelude : sc-value (stlc-exp/lam E) Fun -> sc-value V Arg -> sc-target-value K
+                     -> {c : sc-exp} sc-computation (E V) K c
+                     -> sc-steps (sc-exp/app (sc-exp/app Fun Arg) K) c -> type.
+%mode sc-call-prelude +Function +Argument +Continuation -Body -Translation -Steps.
+
+-beta : sc-call-prelude
+          ((sc-value/lam D) :
+            sc-value (stlc-exp/lam E) (sc-exp/lam [y] sc-exp/lam [k] Body y k))
+          (Argument : sc-value V Arg) (Kont : sc-target-value K)
+          (Body Arg K) (D V Arg Argument K)
+          (sc-steps/step (sc-step/app-function (sc-step/beta ArgVal))
+             (sc-steps/step (sc-step/beta Kont) sc-steps/refl))
+         <- sc-value-is-value Argument ArgVal.
+
+%worlds () (sc-call-prelude _ _ _ _ _ _).
+%total {} (sc-call-prelude _ _ _ _ _ _).
+
+
+%% Passing a translation of true to the guard continuation takes the
+%% target conditional to its then branch.
+sc-branch-true : sc-value stlc-exp/true V -> {f : sc-exp} {h : sc-exp}
+                    sc-steps (sc-exp/app (sc-exp/lam [b] sc-exp/if b f h) V) f -> type.
+%mode sc-branch-true +Translation +Then +Else -Steps.
+
+-true : sc-branch-true sc-value/true F H
+          (sc-steps/step (sc-step/beta sc-target-value/true)
+             (sc-steps/step sc-step/if-true sc-steps/refl)).
+
+%worlds () (sc-branch-true _ _ _ _).
+%total {} (sc-branch-true _ _ _ _).
+
+
+%% Passing a translation of false to the guard continuation takes the
+%% target conditional to its else branch.
+sc-branch-false : sc-value stlc-exp/false V -> {f : sc-exp} {h : sc-exp}
+                     sc-steps (sc-exp/app (sc-exp/lam [b] sc-exp/if b f h) V) h -> type.
+%mode sc-branch-false +Translation +Then +Else -Steps.
+
+-false : sc-branch-false sc-value/false F H
+           (sc-steps/step (sc-step/beta sc-target-value/false)
+              (sc-steps/step sc-step/if-false sc-steps/refl)).
+
+%worlds () (sc-branch-false _ _ _ _).
+%total {} (sc-branch-false _ _ _ _).
+
+
+%%%%% Simulation by induction on the source evaluation
+
+%% Given a closed source big-step evaluation, a translation of its
+%% starting expression, and a value continuation, the translated
+%% computation reduces to that continuation applied to a translation
+%% of the source result.
+sc-simulate : sc-source-eval E V -> sc-computation E K C -> sc-target-value K
+                 -> {w : sc-exp} sc-value V w -> sc-steps C (sc-exp/app K w) -> type.
+%mode sc-simulate +Evaluation +Translation +Continuation -Value -ValueTranslation -Steps.
+
+-value : sc-simulate (sc-source-eval/value _) (sc-computation/return (D : sc-value V W))
+           _ W D sc-steps/refl.
+
+-app : sc-simulate (sc-source-eval/app Func Arg Body) (sc-computation/app ArgC FunC) K W Value Steps
+        <- sc-simulate Func FunC sc-target-value/lam F' VFun FuncSteps
+        <- sc-value-is-value VFun FVal
+        <- sc-simulate Arg (ArgC F') sc-target-value/lam _ VArg ArgSteps
+        <- sc-value-is-value VArg ArgVal
+        <- sc-call-prelude VFun VArg K _ BodyC CallSteps
+        <- sc-simulate Body BodyC K W Value BodySteps
+        <- sc-steps-trans CallSteps BodySteps AfterCall
+        <- sc-steps-trans ArgSteps (sc-steps/step (sc-step/beta ArgVal) AfterCall) AfterArg
+        <- sc-steps-trans FuncSteps (sc-steps/step (sc-step/beta FVal) AfterArg) Steps.
+
+-if-true : sc-simulate (sc-source-eval/if-true Guard Then)
+             (sc-computation/if (ElseC : sc-computation H K Else')
+                (ThenC : sc-computation F K Then') GuardC) KVal W Value Steps
+            <- sc-simulate Guard GuardC sc-target-value/lam _ Cond GuardSteps
+            <- sc-branch-true Cond Then' Else' Branch
+            <- sc-simulate Then ThenC KVal W Value ThenSteps
+            <- sc-steps-trans Branch ThenSteps Rest
+            <- sc-steps-trans GuardSteps Rest Steps.
+
+-if-false : sc-simulate (sc-source-eval/if-false Guard Else)
+              (sc-computation/if (ElseC : sc-computation H K Else')
+                 (ThenC : sc-computation F K Then') GuardC) KVal W Value Steps
+             <- sc-simulate Guard GuardC sc-target-value/lam _ Cond GuardSteps
+             <- sc-branch-false Cond Then' Else' Branch
+             <- sc-simulate Else ElseC KVal W Value ElseSteps
+             <- sc-steps-trans Branch ElseSteps Rest
+             <- sc-steps-trans GuardSteps Rest Steps.
+
+%worlds () (sc-simulate _ _ _ _ _ _).
+%total D (sc-simulate D _ _ _ _ _).
+
+
+%% A closed source reduction sequence ending at a value is simulated by
+%% a target reduction sequence from the CPS computation to its value
+%% continuation applied to a translation of the source value.
+sc-simulate-steps : stlc-steps E V -> stlc-value V -> sc-computation E K C -> sc-target-value K
+                       -> {w : sc-exp} sc-value V w -> sc-steps C (sc-exp/app K w) -> type.
+%mode sc-simulate-steps +SourceSteps +SourceValue +Translation +Continuation -Value -ValueTranslation -TargetSteps.
+
+-at : sc-simulate-steps S V C K W D Target
+       <- sc-source-from-steps S V Eval
+       <- sc-simulate Eval C K W D Target.
+
+%worlds () (sc-simulate-steps _ _ _ _ _ _ _).
+%total {} (sc-simulate-steps _ _ _ _ _ _ _).
+
+
+%%%%% Running a Boolean computation with the identity continuation
+
+%% A closed Boolean source expression that reduces to a value has a
+%% Boolean CPS computation under the identity continuation. The target
+%% reduces to the translation of the same Boolean result.
+sc-run-bool : stlc-of E stlc-tp/bool -> stlc-steps E V -> stlc-value V
+                 -> {c : sc-exp} {w : sc-exp} sc-computation E (sc-exp/lam [x] x) c
+                 -> sc-of c stlc-tp/bool -> sc-value V w -> sc-of w stlc-tp/bool
+                 -> sc-steps c w -> type.
+%mode sc-run-bool +Source +SourceSteps +SourceValue -Computation -Result -Translation -Typing -ValueTranslation -ValueTyping -TargetSteps.
+
+-at : sc-run-bool D Steps V C W CTrans CTyping WTrans WTyping Result
+       <- sc-translate-typed D sc-type/bool (sc-of/lam [x] [dx] dx) C CTrans CTyping
+       <- sc-simulate-steps Steps V CTrans sc-target-value/lam W WTrans TargetSteps
+       <- sc-value-is-value WTrans WValue
+       <- sc-steps-trans TargetSteps
+            (sc-steps/step (sc-step/beta WValue) sc-steps/refl) Result
+       <- stlc-steps-preservation D Steps VTyping
+       <- sc-value-typing VTyping WTrans _ WType WP
+       <- sc-type-unique WType sc-type/bool Equal
+       <- sc-type-align Equal WP WTyping.
+
+%worlds () (sc-run-bool _ _ _ _ _ _ _ _ _ _).
+%total {} (sc-run-bool _ _ _ _ _ _ _ _ _ _).

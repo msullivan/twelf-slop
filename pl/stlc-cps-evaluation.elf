@@ -1,0 +1,151 @@
+%% Source evaluations and target reduction sequences for CPS simulation
+%% Twelf development contributors
+
+%%%%% Big-step presentation of a terminating source computation
+
+sc-source-eval : stlc-exp -> stlc-exp -> type.
+
+sc-source-eval/value    : sc-source-eval V V
+                            <- stlc-value V.
+
+sc-source-eval/app      : sc-source-eval (stlc-exp/app E F) W
+                            <- sc-source-eval (Body V) W
+                            <- sc-source-eval F V
+                            <- sc-source-eval E (stlc-exp/lam Body).
+
+sc-source-eval/if-true  : sc-source-eval (stlc-exp/if E F H) V
+                            <- sc-source-eval F V
+                            <- sc-source-eval E stlc-exp/true.
+
+sc-source-eval/if-false : sc-source-eval (stlc-exp/if E F H) V
+                            <- sc-source-eval H V
+                            <- sc-source-eval E stlc-exp/false.
+
+
+%% A source step followed by a source big-step evaluation gives a
+%% big-step evaluation from the original expression to the same result.
+sc-source-prepend : stlc-step E F -> sc-source-eval F V -> sc-source-eval E V -> type.
+%mode sc-source-prepend +Step +Evaluation -Evaluation'.
+
+%% Stepping a function position backwards preserves the result of an
+%% application whose destination already has a big-step evaluation.
+sc-source-prepend-function : stlc-step E E' -> sc-source-eval (stlc-exp/app E' F) V
+                                -> sc-source-eval (stlc-exp/app E F) V -> type.
+%mode sc-source-prepend-function +Step +Evaluation -Evaluation'.
+
+%% Stepping an argument backwards preserves the result of an
+%% application whose destination already has a big-step evaluation.
+sc-source-prepend-argument : stlc-step F F' -> sc-source-eval (stlc-exp/app E F') V
+                                -> sc-source-eval (stlc-exp/app E F) V -> type.
+%mode sc-source-prepend-argument +Step +Evaluation -Evaluation'.
+
+%% Stepping a guard backwards preserves the result of a conditional
+%% whose destination already has a big-step evaluation.
+sc-source-prepend-guard : stlc-step E E' -> sc-source-eval (stlc-exp/if E' F H) V
+                             -> sc-source-eval (stlc-exp/if E F H) V -> type.
+%mode sc-source-prepend-guard +Step +Evaluation -Evaluation'.
+
+-app-function : sc-source-prepend (stlc-step/app-left Step) D D'
+                 <- sc-source-prepend-function Step D D'.
+
+-app-argument : sc-source-prepend (stlc-step/app-right Step _) D D'
+                 <- sc-source-prepend-argument Step D D'.
+
+-beta : sc-source-prepend (stlc-step/app-beta V) Body
+          (sc-source-eval/app (sc-source-eval/value stlc-value/lam) (sc-source-eval/value V) Body).
+
+-if-guard : sc-source-prepend (stlc-step/if-cond Step) D D'
+             <- sc-source-prepend-guard Step D D'.
+
+-if-true : sc-source-prepend stlc-step/if-true Then
+             (sc-source-eval/if-true (sc-source-eval/value stlc-value/true) Then).
+
+-if-false : sc-source-prepend stlc-step/if-false Else
+              (sc-source-eval/if-false (sc-source-eval/value stlc-value/false) Else).
+
+-function : sc-source-prepend-function Step (sc-source-eval/app Func Arg Body)
+              (sc-source-eval/app Func' Arg Body)
+             <- sc-source-prepend Step Func Func'.
+
+-argument : sc-source-prepend-argument Step (sc-source-eval/app Func Arg Body)
+              (sc-source-eval/app Func Arg' Body)
+             <- sc-source-prepend Step Arg Arg'.
+
+-guard-true : sc-source-prepend-guard Step (sc-source-eval/if-true Guard Then)
+                (sc-source-eval/if-true Guard' Then)
+               <- sc-source-prepend Step Guard Guard'.
+
+-guard-false : sc-source-prepend-guard Step (sc-source-eval/if-false Guard Else)
+                 (sc-source-eval/if-false Guard' Else)
+                <- sc-source-prepend Step Guard Guard'.
+
+%worlds () (sc-source-prepend _ _ _) (sc-source-prepend-function _ _ _)
+           (sc-source-prepend-argument _ _ _) (sc-source-prepend-guard _ _ _).
+%total (S F A G) (sc-source-prepend S _ _) (sc-source-prepend-function F _ _)
+                 (sc-source-prepend-argument A _ _) (sc-source-prepend-guard G _ _).
+
+
+%% A finite source reduction sequence ending in a value has a
+%% big-step evaluation to that value.
+sc-source-from-steps : stlc-steps E V -> stlc-value V -> sc-source-eval E V -> type.
+%mode sc-source-from-steps +Steps +Value -Evaluation.
+
+-refl : sc-source-from-steps stlc-steps/refl V (sc-source-eval/value V).
+
+-step : sc-source-from-steps (stlc-steps/step Rest First) V D
+         <- sc-source-from-steps Rest V D'
+         <- sc-source-prepend First D' D.
+
+%worlds () (sc-source-from-steps _ _ _).
+%total D (sc-source-from-steps D _ _).
+
+
+%%%%% Target left-to-right call-by-value reduction
+
+sc-target-value : sc-exp -> type.
+
+sc-target-value/lam   : sc-target-value (sc-exp/lam E).
+sc-target-value/true  : sc-target-value sc-exp/true.
+sc-target-value/false : sc-target-value sc-exp/false.
+
+
+sc-step : sc-exp -> sc-exp -> type.
+
+sc-step/app-function : sc-step (sc-exp/app E F) (sc-exp/app E' F)
+                          <- sc-step E E'.
+
+sc-step/app-argument : sc-step (sc-exp/app E F) (sc-exp/app E F')
+                          <- sc-step F F'
+                          <- sc-target-value E.
+
+sc-step/beta         : sc-step (sc-exp/app (sc-exp/lam E) V) (E V)
+                          <- sc-target-value V.
+
+sc-step/if-guard     : sc-step (sc-exp/if E F H) (sc-exp/if E' F H)
+                          <- sc-step E E'.
+
+sc-step/if-true      : sc-step (sc-exp/if sc-exp/true F H) F.
+
+sc-step/if-false     : sc-step (sc-exp/if sc-exp/false F H) H.
+
+
+sc-steps : sc-exp -> sc-exp -> type.
+
+sc-steps/refl : sc-steps E E.
+
+sc-steps/step : sc-steps E H
+                   <- sc-steps F H
+                   <- sc-step E F.
+
+
+%% Consecutive target reduction sequences concatenate into one sequence.
+sc-steps-trans : sc-steps E F -> sc-steps F H -> sc-steps E H -> type.
+%mode sc-steps-trans +First +Second -Sequence.
+
+-refl : sc-steps-trans sc-steps/refl D D.
+
+-step : sc-steps-trans (sc-steps/step S D) F (sc-steps/step S G)
+         <- sc-steps-trans D F G.
+
+%worlds () (sc-steps-trans _ _ _).
+%total D (sc-steps-trans D _ _).

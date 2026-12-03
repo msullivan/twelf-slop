@@ -23,3 +23,26 @@ uniqueness of translated types and proves typing for every
 value and computation translation. `sc-translate-typed` combines
 existence and type preservation for closed source expressions
 and typed continuations. The result has target type Bool.
+
+## Operational simulation
+
+Load `pl/stlc-cps-evaluation.elf` next. It defines the target's
+call-by-value steps and connects the existing source
+small-step semantics in `pl/stlc-safety.elf` to a big-step
+evaluation for every finite source run that ends at a value.
+
+`sc-simulate-steps` in `pl/stlc-cps-simulation.elf` takes such
+a closed source run, a CPS translation of the initial source
+expression, and a target continuation that is a value. It
+constructs a target reduction sequence to the continuation
+applied to a translation of the source result. The application
+case substitutes the related source and target arguments
+into the translation under the lambda. The simulation proves
+forward correspondence for terminating runs.
+
+`sc-run-bool` uses the identity continuation for a closed
+Boolean expression. It produces a typed target computation,
+a finite run to the same Boolean, and a typing for that value.
+`pl/stlc-cps-examples.elf` checks a source application that
+negates true and verifies that its translated computation
+reduces to false. Load the example after the simulation.
