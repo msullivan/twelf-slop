@@ -31,7 +31,7 @@ build/list-laws.elf: templates/list-membership.gelf templates/list-membership-de
 
 build/list-structural.elf: templates/list-structural.gelf templates/list-append-laws.gelf templates/list-reverse-laws.gelf templates/list-split-laws.gelf templates/list-lookup-laws.gelf
 
-build/list-combination.elf: templates/pair.gelf templates/list.gelf templates/list-structural.gelf templates/list-zip.gelf templates/list-subsequence.gelf
+build/list-combination.elf: templates/pair.gelf templates/list.gelf templates/list-structural.gelf templates/list-zip.gelf templates/list-subsequence.gelf templates/list-map.gelf templates/list-map-length.gelf templates/list-map-compose.gelf
 
 build/collections.elf: templates/vec.gelf templates/tree.gelf
 
