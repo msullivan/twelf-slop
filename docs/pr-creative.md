@@ -558,3 +558,9 @@ computable common cutoff. A bound for one input domain refutes
 a farther intersection run. Two upper bounds give a
 computable common bound that refutes every farther union run.
 [Boolean domain tail and bound laws](../computability/pr-domain-boolean-closure.elf)
+
+The complementary parity program is defined at odd inputs.
+Their compiled union terminates everywhere, while no evaluation
+of their compiled intersection is possible. At each scalar the
+proof gives the actual evaluation and opposite gap.
+[Parity complement](../computability/pr-domain-parity-example.elf)
