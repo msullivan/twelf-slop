@@ -142,3 +142,22 @@ size of the remaining derivation.
 
 Load this file after `register-to-tm-segment.elf` and
 `turing-determinism.elf`.
+
+## Reflection
+
+[register-to-tm-framed-reflection.elf](../computability/register-to-tm-framed-reflection.elf)
+proves `rrtm-framed-reflect` for every table produced by the framed
+compiler. Given any native halting run from an encoded input bank,
+it constructs a terminating register evaluation, the resulting bank
+with its preserved suffix, and equality between the actual halt
+configuration and the boundary exit with that bank. The proof
+reflects compound modules through the checked table linker.
+[register-to-tm-reflect-until.elf](../computability/register-to-tm-reflect-until.elf)
+extracts the local test, chooses the branch from its reflected value,
+and extracts the body if the value is positive. Twelf checks that the
+remaining halting derivation is strictly smaller after a positive
+branch.
+
+Load the loop reflection helpers after the segment reflection helpers
+and the native loop linker. Load framed reflection after those helpers,
+the framed compiler, and `pr-to-tm-completeness.elf`.
