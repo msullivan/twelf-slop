@@ -23,3 +23,10 @@ The search and saturation are in
 and [runtime-group-generation.elf](../math/runtime-group-generation.elf).
 The maximality construction is in
 [runtime-group-maximal-existence.elf](../math/runtime-group-maximal-existence.elf).
+
+`rfg-subgroup-inverses` reconstructs the complete inverse table
+from identity and multiplication closure. A positive return period
+in the finite ambient group supplies the inverse as the preceding
+power, which remains in the subgroup. This makes the constructed
+maximal proper overgroup usable by the normality and index theorems.
+See [runtime-group-subgroup-inverses.elf](../math/runtime-group-subgroup-inverses.elf).
