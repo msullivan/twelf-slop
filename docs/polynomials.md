@@ -283,10 +283,8 @@ their product.
 `d` from an element of order `qd` by taking its `q`-th power. It then
 constructs an element whose order is the product of two supplied coprime
 divisors of two known orders. This provides the field-side construction
-for combining primary factors. The general theorem that a finite
-multiplicative subgroup has an element realizing its common least exponent
-still requires the arithmetic and subgroup construction of those
-divisors.
+for combining primary factors. The arithmetic and subgroup constructions
+below assemble the supplied factors and realize the least common exponent.
 
 `templates/field-least-exponent.gelf` computes the least positive common
 exponent from any certified positive common exponent. It records, for
@@ -300,3 +298,14 @@ exact divisor-order extraction, this lets
 `templates/field-subgroup-exponent.gelf` realize the LCM of two member
 orders as the order of another subgroup member. A fold over the subgroup
 enumeration produces a realized common exponent and hence a generator.
+
+`templates/field-subgroup-pigeonhole.gelf` removes the supplied-exponent
+hypothesis. For an enumeration with `n` elements, it maps the first
+`n + 1` powers of each member to positions in the enumeration. The finite
+pigeonhole theorem gives two different exponents with the same position.
+Field cancellation makes their positive difference a killing exponent.
+Multiplying these per-member exponents gives a common positive exponent
+for the fold. The total theorem `field-*-finite-subgroup-cyclic` therefore
+constructs a member, its exact positive order, and a power representation
+of each enumerated element from the finite subgroup data alone. The
+multiplicative group of F2 is checked by an executable query.
