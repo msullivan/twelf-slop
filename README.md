@@ -64,6 +64,7 @@ with additional internal type checks enabled.
 - [Exact-suffix register operations on a Turing tape](docs/register-direct.md)
 - [Lowering partial recursion to primitive stacks](docs/register-lowering.md)
 - [Arity-indexed multitape machines and marked-word simulation](docs/multitape.md)
+- [Embedding one tape into any positive tape arity](docs/multitape-one.md)
 - [Finite-alphabet single-tape machines](docs/generic-alphabet-tm.md)
 - [Finite automata and regular-expression matching](docs/automata.md)
 - [Undecidability of halting](docs/halting.md)
