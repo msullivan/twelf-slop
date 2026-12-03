@@ -82,3 +82,9 @@ halt tape as the exact packed SAT word. Its uniqueness theorem
 identifies any two logical readings of the same physical tape.
 `computability/cook-levin-binary-clock.elf` scales the checked source
 time polynomial by four using the binary tick bound.
+
+The canonical physical input explicitly represents two cells per
+logical bit plus two zero terminator cells. The frame-size theorem
+checks this exact count without adding exterior padding. The same
+time polynomial also bounds execution when evaluated at that
+physical input length.
