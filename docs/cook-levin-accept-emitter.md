@@ -141,3 +141,13 @@ setup, reset, and sequencing add at most (30(N+1)) weighted ticks
 to the seven-bank polynomial bound. Ordered inert placement preserves
 both exact structured counts. A ceiling on the final row arity suffices
 for this entire host stage.
+
+Load `cook-levin-emit-accept-polynomial.elf` last for the closed
+quadratic bound. `ce-accept-host-quadratic-meter` bounds the same exact
+weighted structured count by
+((N+1)(N A + S + 19K + 32)), where (A) is the sum of the
+fixed per-cell coefficients, (S) is the fixed bank preparation
+coefficient, and (K) is the fixed number of control columns.
+`ce-accept-host-budget-build` computes (A) and (S) from the host
+program. The quadratic form uses the checked fact that the runtime
+cell count is at most (N).
