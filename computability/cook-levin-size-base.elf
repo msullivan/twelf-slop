@@ -1,0 +1,258 @@
+%% Clause and literal bounds for native transition compilation
+%% Twelf development contributors
+
+%abbrev cl-two = nat/s (nat/s nat/z).
+%abbrev cl-four = nat/s cl-three.
+%abbrev cl-five = nat/s cl-four.
+%abbrev cl-six = nat/s cl-five.
+
+cl-clause-width : sat-clause N -> nat -> type.
+
+cl-clause-width/nil  : cl-clause-width sat-clause/nil K.
+cl-clause-width/cons : cl-clause-width C K -> cl-clause-width (sat-clause/cons L C) (nat/s K).
+
+
+cl-formula-width : sat-cnf N -> nat -> type.
+
+cl-formula-width/nil : cl-formula-width sat-cnf/nil K.
+
+cl-formula-width/cons : cl-clause-width C K -> cl-formula-width F K
+                        -> cl-formula-width (sat-cnf/cons C F) K.
+
+
+cl-formula-limit : sat-cnf N -> nat -> nat -> type.
+
+cl-formula-limit/intro : sat-bounded-clauses F C -> cl-formula-width F W -> cl-formula-limit F C W.
+
+
+%% Increasing a CNF clause budget by the left summand preserves the budget proof.
+cl-append-slack : nat-add A B C -> sat-bounded-clauses F B -> sat-bounded-clauses F C -> type.
+%mode cl-append-slack +Sum +Before -After.
+
+-zero : cl-append-slack nat-add/z D D.
+
+-succ : cl-append-slack (nat-add/s S) D Out
+         <- cl-append-slack S D Old
+         <- sat-add-slack Old Out.
+
+%worlds () (cl-append-slack _ _ _).
+%total D (cl-append-slack D _ _).
+
+
+%% A greater width bound remains valid for the same clause.
+cl-clause-width-raise : cl-clause-width C K -> cl-clause-width C (nat/s K) -> type.
+%mode cl-clause-width-raise +Before -After.
+
+-nil : cl-clause-width-raise cl-clause-width/nil cl-clause-width/nil.
+
+-cons : cl-clause-width-raise (cl-clause-width/cons D) (cl-clause-width/cons E)
+         <- cl-clause-width-raise D E.
+
+%worlds () (cl-clause-width-raise _ _).
+%total D (cl-clause-width-raise D _).
+
+
+%% Adding the left summand to a width bound preserves it.
+cl-clause-width-slack : nat-add A B C -> cl-clause-width F B -> cl-clause-width F C -> type.
+%mode cl-clause-width-slack +Sum +Before -After.
+
+-zero : cl-clause-width-slack nat-add/z D D.
+
+-succ : cl-clause-width-slack (nat-add/s S) D Out
+         <- cl-clause-width-slack S D Old
+         <- cl-clause-width-raise Old Out.
+
+%worlds () (cl-clause-width-slack _ _ _).
+%total D (cl-clause-width-slack D _ _).
+
+
+%% Concatenation adds the two clause budgets.
+cl-append-count :
+   sat-append F G H -> sat-bounded-clauses F A -> sat-bounded-clauses G B
+   -> nat-add A B Limit -> sat-bounded-clauses H Limit -> type.
+%mode cl-append-count +Append +Left +Right +Budget -Bound.
+
+-nil : cl-append-count sat-append/nil sat-bounded-clauses/nil Right Add Bound
+        <- cl-append-slack Add Right Bound.
+
+-cons : cl-append-count (sat-append/cons D) (sat-bounded-clauses/cons Left) Right (nat-add/s Add)
+         (sat-bounded-clauses/cons Bound)
+         <- cl-append-count D Left Right Add Bound.
+
+%worlds () (cl-append-count _ _ _ _ _).
+%total D (cl-append-count D _ _ _ _).
+
+
+%% Concatenation preserves a common clause width bound.
+cl-append-width :
+   sat-append F G H -> cl-formula-width F W -> cl-formula-width G W -> cl-formula-width H W -> type.
+%mode cl-append-width +Append +Left +Right -Bound.
+
+-nil : cl-append-width sat-append/nil cl-formula-width/nil Right Right.
+
+-cons : cl-append-width (sat-append/cons D) (cl-formula-width/cons Head Tail) Right
+         (cl-formula-width/cons Head Bound)
+         <- cl-append-width D Tail Right Bound.
+
+%worlds () (cl-append-width _ _ _ _).
+%total D (cl-append-width D _ _ _).
+
+
+%% Joining formulas with a common width bound adds their clause budgets.
+cl-append-limits :
+   sat-append F G H -> cl-formula-limit F A W -> cl-formula-limit G B W
+   -> nat-add A B C -> cl-formula-limit H C W -> type.
+%mode cl-append-limits +Append +Left +Right +Budget -Bound.
+
+- : cl-append-limits D (cl-formula-limit/intro LC LW) (cl-formula-limit/intro RC RW) Add
+     (cl-formula-limit/intro Count Width)
+     <- cl-append-count D LC RC Add Count
+     <- cl-append-width D LW RW Width.
+
+%worlds () (cl-append-limits _ _ _ _ _).
+%total {} (cl-append-limits _ _ _ _ _).
+
+
+%% Prefixing a guard to a clause adds the two width bounds.
+cl-clause-prefix-width :
+   sat-clause-append C D E -> cl-clause-width C A -> cl-clause-width D B
+   -> nat-add A B W -> cl-clause-width E W -> type.
+%mode cl-clause-prefix-width +Prefix +Guard +Body +Budget -Bound.
+
+-nil : cl-clause-prefix-width sat-clause-append/nil cl-clause-width/nil D Add Out
+        <- cl-clause-width-slack Add D Out.
+
+-cons : cl-clause-prefix-width (sat-clause-append/cons D) (cl-clause-width/cons Guard)
+         Body (nat-add/s Add) (cl-clause-width/cons Out)
+         <- cl-clause-prefix-width D Guard Body Add Out.
+
+%worlds () (cl-clause-prefix-width _ _ _ _ _).
+%total D (cl-clause-prefix-width D _ _ _ _).
+
+
+%% Compiling a guard preserves clause count and adds the guard width to each clause's cap.
+cl-guard-limits :
+   tab-guard-compile C F G -> cl-clause-width C P -> cl-formula-limit F K W
+   -> nat-add P W Total -> cl-formula-limit G K Total -> type.
+%mode cl-guard-limits +Compile +Prefix +Before +Budget -After.
+
+-nil : cl-guard-limits tab-guard-compile/nil Guard
+        (cl-formula-limit/intro sat-bounded-clauses/nil cl-formula-width/nil) Add
+        (cl-formula-limit/intro sat-bounded-clauses/nil cl-formula-width/nil).
+
+-cons : cl-guard-limits (tab-guard-compile/cons Join D) Guard
+         (cl-formula-limit/intro (sat-bounded-clauses/cons Count) (cl-formula-width/cons C W)) Add
+         (cl-formula-limit/intro (sat-bounded-clauses/cons NewCount) (cl-formula-width/cons Head Rest))
+         <- cl-clause-prefix-width Join Guard C Add Head
+         <- cl-guard-limits D Guard (cl-formula-limit/intro Count W) Add (cl-formula-limit/intro NewCount Rest).
+
+%worlds () (cl-guard-limits _ _ _ _ _).
+%total D (cl-guard-limits D _ _ _ _).
+
+
+%% Increasing a clause's arity by one does not change its width cap.
+cl-lift-clause-limit :
+   sat-lift-clause C D -> cl-clause-width C W -> cl-clause-width D W -> type.
+%mode cl-lift-clause-limit +Lift +Before -After.
+
+-nil : cl-lift-clause-limit sat-lift-clause/nil cl-clause-width/nil cl-clause-width/nil.
+
+-cons : cl-lift-clause-limit (sat-lift-clause/cons L D) (cl-clause-width/cons W) (cl-clause-width/cons E)
+         <- cl-lift-clause-limit D W E.
+
+%worlds () (cl-lift-clause-limit _ _ _).
+%total D (cl-lift-clause-limit D _ _).
+
+
+%% Lifting a formula by one variable preserves clause count and width limits.
+cl-lift-limits : sat-lift F G -> cl-formula-limit F K W -> cl-formula-limit G K W -> type.
+%mode cl-lift-limits +Lift +Before -After.
+
+-nil : cl-lift-limits sat-lift/nil
+        (cl-formula-limit/intro sat-bounded-clauses/nil cl-formula-width/nil)
+        (cl-formula-limit/intro sat-bounded-clauses/nil cl-formula-width/nil).
+
+-cons : cl-lift-limits (sat-lift/cons Head Tail)
+         (cl-formula-limit/intro (sat-bounded-clauses/cons Count) (cl-formula-width/cons C W))
+         (cl-formula-limit/intro (sat-bounded-clauses/cons OutCount) (cl-formula-width/cons H OutWidth))
+         <- cl-lift-clause-limit Head C H
+         <- cl-lift-limits Tail (cl-formula-limit/intro Count W) (cl-formula-limit/intro OutCount OutWidth).
+
+%worlds () (cl-lift-limits _ _ _).
+%total D (cl-lift-limits D _ _).
+
+
+%% Shifting a formula across a row preserves clause count and width limits.
+cl-shift-limits : tab-shift S F G -> cl-formula-limit F K W -> cl-formula-limit G K W -> type.
+%mode cl-shift-limits +Shift +Before -After.
+
+-zero : cl-shift-limits tab-shift/zero B B.
+
+-succ : cl-shift-limits (tab-shift/succ L D) B Out
+         <- cl-shift-limits D B Mid
+         <- cl-lift-limits L Mid Out.
+
+%worlds () (cl-shift-limits _ _ _).
+%total D (cl-shift-limits D _ _).
+
+
+%% A copy constraint contributes two binary clauses.
+cl-copy-limits : tab-copy-cnf I J F -> cl-formula-limit F cl-two cl-two -> type.
+%mode cl-copy-limits +Copy -Limits.
+
+- : cl-copy-limits tab-copy-cnf/intro
+     (cl-formula-limit/intro (sat-bounded-clauses/cons (sat-bounded-clauses/cons sat-bounded-clauses/nil))
+       (cl-formula-width/cons (cl-clause-width/cons (cl-clause-width/cons cl-clause-width/nil))
+         (cl-formula-width/cons (cl-clause-width/cons (cl-clause-width/cons cl-clause-width/nil))
+           cl-formula-width/nil))).
+
+%worlds () (cl-copy-limits _ _).
+%total {} (cl-copy-limits _ _).
+
+
+%% A mask on K bits emits at most 2*K clauses of width at most two.
+cl-mask-limits :
+   tab-mask-compile (Mask : tab-mask K) V U F -> nat-mul K cl-two Count
+   -> cl-formula-limit F Count cl-two -> type.
+%mode cl-mask-limits +Compile +Budget -Limits.
+
+-nil : cl-mask-limits tab-mask-compile/nil nat-mul/z
+        (cl-formula-limit/intro sat-bounded-clauses/nil cl-formula-width/nil).
+
+-copy : cl-mask-limits (tab-mask-compile/copy C D Add) (nat-mul/s Budget Product) Result
+         <- cl-copy-limits C Head
+         <- cl-mask-limits D Product Tail
+         <- cl-append-limits Add Head Tail Budget Result.
+
+-set : cl-mask-limits (tab-mask-compile/set Lit D) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product)
+        (cl-formula-limit/intro (sat-bounded-clauses/cons Extra)
+          (cl-formula-width/cons (cl-clause-width/cons cl-clause-width/nil) Tail))
+        <- cl-mask-limits D Product (cl-formula-limit/intro Count Tail)
+        <- sat-add-slack Count Extra.
+
+%worlds () (cl-mask-limits _ _ _).
+%total D (cl-mask-limits D _ _).
+
+
+%% A selected action body has at most 2*J + 1 clauses of width at most two.
+%% J is the full row arity (control width plus tape width).
+cl-action-limits :
+   {S : tab-shape K M J} cl-action-cnf Act P Width (V : cl-case-views K M Z) F
+   -> nat-mul J cl-two Twice -> cl-formula-limit F (nat/s Twice) cl-two -> type.
+%mode cl-action-limits +Layout +Compile +Budget -Limits.
+
+-ready : cl-action-limits (S : tab-shape K M J) (cl-action-cnf/ready Mask C T Append) Budget
+          (cl-formula-limit/intro Slack Width)
+          <- tab-shape-add S Sum
+          <- tab-bit-budget-split cl-two K M Sum Budget A B CW TW Add
+          <- cl-mask-limits C CW Control
+          <- cl-mask-limits T TW Tape
+          <- cl-append-limits Append Control Tape Add (cl-formula-limit/intro Count Width)
+          <- sat-add-slack Count Slack.
+
+-blocked : cl-action-limits S (cl-action-cnf/blocked Edge) Budget
+            (cl-formula-limit/intro (sat-bounded-clauses/cons sat-bounded-clauses/nil)
+              (cl-formula-width/cons cl-clause-width/nil cl-formula-width/nil)).
+
+%worlds () (cl-action-limits _ _ _ _).
+%total {} (cl-action-limits _ _ _ _).

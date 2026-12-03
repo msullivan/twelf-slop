@@ -1,0 +1,118 @@
+%% Polynomial clause count and width of native transition CNFs
+%% Twelf development contributors
+
+%% Every escape clause for a candidate scanned symbol has width three.
+cl-head-guard-width : cl-head-guard X I J K G -> cl-clause-width G cl-three -> type.
+%mode cl-head-guard-width +Guard -Width.
+
+-blank : cl-head-guard-width cl-head-guard/blank
+          (cl-clause-width/cons (cl-clause-width/cons (cl-clause-width/cons cl-clause-width/nil))).
+
+-zero : cl-head-guard-width cl-head-guard/zero
+         (cl-clause-width/cons (cl-clause-width/cons (cl-clause-width/cons cl-clause-width/nil))).
+
+-one : cl-head-guard-width cl-head-guard/one
+        (cl-clause-width/cons (cl-clause-width/cons (cl-clause-width/cons cl-clause-width/nil))).
+
+%worlds () (cl-head-guard-width _ _).
+%total {} (cl-head-guard-width _ _).
+
+
+%% One symbol case has at most 2*J + 1 clauses of width at most five.
+cl-case-head-limits :
+   {S : tab-shape K M J} cl-case-head T Q X P D (V : cl-case-views K M Z) H I J' F
+   -> nat-mul J cl-two Twice -> cl-formula-limit F (nat/s Twice) cl-five -> type.
+%mode cl-case-head-limits +Layout +Compile +Budget -Limits.
+
+- : cl-case-head-limits S (cl-case-head/intro Lookup Guard Body D) Budget Limits
+     <- cl-action-limits S Body Budget Inner
+     <- cl-head-guard-width Guard Prefix
+     <- cl-guard-limits D Prefix Inner cl-plus-three Limits.
+
+%worlds () (cl-case-head-limits _ _ _ _).
+%total {} (cl-case-head-limits _ _ _ _).
+
+
+%% The three symbol cases at one head position contribute at most three times the per-case budget.
+cl-head-cases-limits :
+   {S : tab-shape K M J} cl-head-cases T Q P D (V : cl-case-views K M Z) H I J' F
+   -> nat-mul J cl-two Twice -> nat-add (nat/s Twice) (nat/s Twice) TwoCases
+   -> nat-add (nat/s Twice) TwoCases Head -> cl-formula-limit F Head cl-five -> type.
+%mode cl-head-cases-limits +Layout +Compile +CaseBudget +TwoCases +HeadBudget -Limits.
+
+- : cl-head-cases-limits S (cl-head-cases/intro A B C Join Add) Twice TwoCases Head Limits
+     <- cl-case-head-limits S A Twice Blank
+     <- cl-case-head-limits S B Twice Zero
+     <- cl-case-head-limits S C Twice One
+     <- cl-append-limits Join Zero One TwoCases Rest
+     <- cl-append-limits Add Blank Rest Head Limits.
+
+%worlds () (cl-head-cases-limits _ _ _ _ _ _).
+%total {} (cl-head-cases-limits _ _ _ _ _ _).
+
+
+%% Compiling a tape suffix emits at most its length times the head-case budget,
+%% with each clause of width at most five.
+cl-step-tape-limits :
+   {S : tab-shape K M J} cl-step-tape T Q P D (V : cl-case-views K M Z)
+        (R : nat-mul Cells cl-three W) Vars F
+   -> nat-mul J cl-two Twice -> nat-add (nat/s Twice) (nat/s Twice) TwoCases
+   -> nat-add (nat/s Twice) TwoCases Head -> nat-mul Cells Head Count -> cl-formula-limit F Count cl-five -> type.
+%mode cl-step-tape-limits +Layout +Compile +CaseBudget +TwoCases
+                          +HeadBudget +TapeBudget -Limits.
+
+-nil : cl-step-tape-limits S cl-step-tape/nil Twice TwoCases Head nat-mul/z
+        (cl-formula-limit/intro sat-bounded-clauses/nil cl-formula-width/nil).
+
+-cons : cl-step-tape-limits S (cl-step-tape/cons Local Tail Add) Twice TwoCases Head
+         (nat-mul/s Budget Prior) Limits
+         <- cl-head-cases-limits S Local Twice TwoCases Head LocalLimit
+         <- cl-step-tape-limits S Tail Twice TwoCases Head Prior TailLimit
+         <- cl-append-limits Add LocalLimit TailLimit Budget Limits.
+
+%worlds () (cl-step-tape-limits _ _ _ _ _ _ _).
+%total D (cl-step-tape-limits _ D _ _ _ _ _).
+
+
+%% Compiling the control alternatives multiplies the full tape budget by the
+%% number of state slots. The additional state escape literal gives width at most six.
+cl-step-control-limits :
+   {S : tab-shape K M J} cl-step-control T Q (D : nat-mul Cells cl-three M)
+        (V : cl-case-views K M Z) (C : tab-vars States Z) F
+   -> nat-mul J cl-two Twice -> nat-add (nat/s Twice) (nat/s Twice) TwoCases
+   -> nat-add (nat/s Twice) TwoCases Head -> nat-mul Cells Head Tape
+   -> nat-mul States Tape Count -> cl-formula-limit F Count cl-six -> type.
+%mode cl-step-control-limits +Layout +Compile
+                             +CaseBudget +TwoCases +HeadBudget +TapeBudget +AllStates -Limits.
+
+-nil : cl-step-control-limits S cl-step-control/nil Twice TwoCases Head Tape nat-mul/z
+        (cl-formula-limit/intro sat-bounded-clauses/nil cl-formula-width/nil).
+
+-cons : cl-step-control-limits S (cl-step-control/cons Local Guard Tail Add)
+         Twice TwoCases Head Tape (nat-mul/s Budget Prior) Limits
+         <- cl-step-tape-limits S Local Twice TwoCases Head Tape Body
+         <- cl-guard-limits Guard (cl-clause-width/cons cl-clause-width/nil) Body
+             (nat-add/s nat-add/z) Front
+         <- cl-step-control-limits S Tail Twice TwoCases Head Tape Prior TailLimit
+         <- cl-append-limits Add Front TailLimit Budget Limits.
+
+%worlds () (cl-step-control-limits _ _ _ _ _ _ _ _).
+%total D (cl-step-control-limits _ D _ _ _ _ _ _).
+
+
+%% With K control slots, C tape cells and full arity J, a transition formula
+%% has at most K*C*3*(2*J+1) clauses, each of width at most six.
+cl-transition-limits :
+   {S : tab-shape K M J}
+   cl-transition-cnf T S Pair (D : nat-mul Cells cl-three M) F
+   -> nat-mul J cl-two Twice -> nat-add (nat/s Twice) (nat/s Twice) TwoCases
+   -> nat-add (nat/s Twice) TwoCases Head -> nat-mul Cells Head Tape
+   -> nat-mul K Tape Count -> cl-formula-limit F Count cl-six -> type.
+%mode cl-transition-limits +Layout +Compile +TwiceFrame
+                           +TwoCases +HeadBudget +TapeBudget +AllStates -Limits.
+
+- : cl-transition-limits S (cl-transition-cnf/intro V O N D) Twice TwoCases Head Tape States Limits
+     <- cl-step-control-limits S D Twice TwoCases Head Tape States Limits.
+
+%worlds () (cl-transition-limits _ _ _ _ _ _ _ _).
+%total {} (cl-transition-limits _ _ _ _ _ _ _ _).

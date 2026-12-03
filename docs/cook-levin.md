@@ -295,3 +295,39 @@ SAT bitstring. `cl-machine-pack` gives the exact emitted length and
 the bound `M + 2 + W*(M + 2)` for final formula arity `M` and
 structural weight `W`. Load it after the structured native reduction
 and `logic/sat-tableau-decode.elf`.
+
+## Certified size of the native reduction
+
+Let `T` be the moving-tick bound, `K` the number of one-hot control
+slots, `C` the number of tape cells in the chosen window, and
+`J = K + 3*C` the full row width. The checked endpoint and transition
+bounds count each clause and each literal occurrence as one structural
+item.
+
+| Predicate | Clause bound | Width bound | Structural weight bound |
+| --- | ---: | ---: | ---: |
+| Initial | J | 1 | 2*J |
+| Transition | 3*K*C*(2*J+1) | 6 | 7*3*K*C*(2*J+1) |
+| Acceptance | 3*K*C | 4 | 5*3*K*C |
+
+With weights `I, B, A` bounded by the right column, the whole CNF
+has arity `M = (T+1)*J` and weight at most `Cap = I+T*B+A`.
+`cl-machine-cnf-size` checks those bounds and
+`cl-machine-packed-size` checks the standalone bound
+`M+2+Cap*(M+2)` on emitted bits.
+
+The chosen initial window has the initial explicit native footprint
+plus `2*T` cells. For a fixed native table and fixed initial state,
+`K` is constant. For a variable table, the control constructor starts
+at one more than the initial state and adds one more than each move
+destination, so the displayed bound is polynomial in those unary
+quantities too. The claim uses the numeric step bound `T`. It does
+not give a polynomial in the bit length of a binary time code.
+
+Load these files in order after the packed native reduction,
+`logic/sat-circuit-size.elf`, and `logic/sat-tableau-compiler-cost.elf`.
+
+1. [Clause and guard size arithmetic](../computability/cook-levin-size-base.elf)
+2. [Native transition count and width](../computability/cook-levin-transition-size.elf)
+3. [Native acceptance count and width](../computability/cook-levin-accept-size.elf)
+4. [End-to-end formula and packed-output bounds](../computability/cook-levin-native-size.elf)

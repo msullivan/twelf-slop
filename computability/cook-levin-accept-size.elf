@@ -1,0 +1,151 @@
+%% Polynomial clause and weight bounds for native tableau endpoints
+%% Twelf development contributors
+
+%% The guard forbidding a marked symbol has exactly three literal positions.
+cl-stop-guard-width : cl-stop-guard X G -> cl-clause-width G cl-three -> type.
+%mode cl-stop-guard-width +Guard -Width.
+
+-blank : cl-stop-guard-width cl-stop-guard/blank
+          (cl-clause-width/cons (cl-clause-width/cons (cl-clause-width/cons cl-clause-width/nil))).
+
+-zero : cl-stop-guard-width cl-stop-guard/zero
+         (cl-clause-width/cons (cl-clause-width/cons (cl-clause-width/cons cl-clause-width/nil))).
+
+-one : cl-stop-guard-width cl-stop-guard/one
+        (cl-clause-width/cons (cl-clause-width/cons (cl-clause-width/cons cl-clause-width/nil))).
+
+%worlds () (cl-stop-guard-width _ _).
+%total {} (cl-stop-guard-width _ _).
+
+
+%% A single symbol test produces at most one clause of width at most three.
+cl-stop-test-limits : cl-stop-test X Act F -> cl-formula-limit F (nat/s nat/z) cl-three -> type.
+%mode cl-stop-test-limits +Test -Limits.
+
+-stop : cl-stop-test-limits cl-stop-test/stop
+         (cl-formula-limit/intro sat-bounded-clauses/nil cl-formula-width/nil).
+
+-move : cl-stop-test-limits (cl-stop-test/move Guard)
+         (cl-formula-limit/intro (sat-bounded-clauses/cons sat-bounded-clauses/nil)
+           (cl-formula-width/cons Head cl-formula-width/nil))
+         <- cl-stop-guard-width Guard Head.
+
+%worlds () (cl-stop-test-limits _ _).
+%total {} (cl-stop-test-limits _ _).
+
+
+%% A cell's three symbol tests contribute at most three clauses of width at most three.
+cl-stop-cell-limits : cl-stop-cell T Q F -> cl-formula-limit F cl-three cl-three -> type.
+%mode cl-stop-cell-limits +Compile -Limits.
+
+- : cl-stop-cell-limits (cl-stop-cell/intro A B C BA ZA OA Join Add) Limits
+     <- cl-stop-test-limits BA Blank
+     <- cl-stop-test-limits ZA Zero
+     <- cl-stop-test-limits OA One
+     <- cl-append-limits Join Zero One (nat-add/s nat-add/z) Rest
+     <- cl-append-limits Add Blank Rest (nat-add/s nat-add/z) Limits.
+
+%worlds () (cl-stop-cell-limits _ _).
+%total {} (cl-stop-cell-limits _ _).
+
+
+%% For C tape cells, the compiled tape acceptance condition has at most
+%% 3*C clauses of width at most three.
+cl-stop-tape-limits :
+   cl-stop-tape T Q (D : nat-mul C cl-three M) F
+   -> nat-mul C cl-three Count -> cl-formula-limit F Count cl-three -> type.
+%mode cl-stop-tape-limits +Compile +Budget -Limits.
+
+-nil : cl-stop-tape-limits cl-stop-tape/nil nat-mul/z
+        (cl-formula-limit/intro sat-bounded-clauses/nil cl-formula-width/nil).
+
+-cons : cl-stop-tape-limits (cl-stop-tape/cons Cell Tail Shift Add) (nat-mul/s Budget Prior) Limits
+         <- cl-stop-cell-limits Cell Head
+         <- cl-stop-tape-limits Tail Prior Old
+         <- cl-shift-limits Shift Old Rest
+         <- cl-append-limits Add Head Rest Budget Limits.
+
+%worlds () (cl-stop-tape-limits _ _ _).
+%total D (cl-stop-tape-limits D _ _).
+
+
+%% Control selection multiplies the acceptance tape count by the control
+%% width and increases the width cap by one literal.
+cl-accept-selector-limits :
+   cl-stop-classifiers T Q (D : nat-mul Cells cl-three M) (Fs : cl-classifiers K M)
+   -> cl-select Fs Shape F -> nat-mul Cells cl-three Tape
+   -> nat-mul K Tape Count -> cl-formula-limit F Count cl-four -> type.
+%mode cl-accept-selector-limits +Classifiers +Select +TapeBudget +AllStates -Limits.
+
+-nil : cl-accept-selector-limits cl-stop-classifiers/nil cl-select/nil Tape nat-mul/z
+        (cl-formula-limit/intro sat-bounded-clauses/nil cl-formula-width/nil).
+
+-cons : cl-accept-selector-limits (cl-stop-classifiers/cons A Ds) (cl-select/cons Shift Guard D Lift Add)
+         Tape (nat-mul/s Budget Prior) Limits
+         <- cl-stop-tape-limits A Tape Body
+         <- cl-shift-limits Shift Body Wide
+         <- cl-guard-limits Guard (cl-clause-width/cons cl-clause-width/nil) Wide
+             (nat-add/s nat-add/z) Head
+         <- cl-accept-selector-limits Ds D Tape Prior Local
+         <- cl-lift-limits Lift Local Rest
+         <- cl-append-limits Add Head Rest Budget Limits.
+
+%worlds () (cl-accept-selector-limits _ _ _ _ _).
+%total D (cl-accept-selector-limits D _ _ _ _).
+
+
+%% A full acceptance condition for K control slots and C tape cells
+%% has at most 3*K*C clauses of width at most four.
+cl-accept-limits :
+   cl-accept-compile T (Shape : tab-shape K M J) (D : nat-mul Cells cl-three M) F
+   -> nat-mul Cells cl-three Tape -> nat-mul K Tape Count -> cl-formula-limit F Count cl-four -> type.
+%mode cl-accept-limits +Compile +TapeBudget +AllStates -Limits.
+
+- : cl-accept-limits (cl-accept-compile/intro D S) Tape Count Limits
+     <- cl-accept-selector-limits D S Tape Count Limits.
+
+%worlds () (cl-accept-limits _ _ _ _).
+%total {} (cl-accept-limits _ _ _ _).
+
+
+
+
+%% Turn clause count and width budgets into a formula weight bound.
+
+%% A clause width budget bounds its exact literal count.
+cl-clause-weight-limit : cl-clause-width C B
+                          -> {L : nat} tab-clause-weight C L -> nat-le L B -> type.
+%mode cl-clause-weight-limit +Bound -Size -Count -Proof.
+
+-nil : cl-clause-weight-limit cl-clause-width/nil nat/z tab-clause-weight/nil nat-le/z.
+
+-cons : cl-clause-weight-limit (cl-clause-width/cons D) (nat/s L)
+         (tab-clause-weight/cons C) (nat-le/s Bound)
+         <- cl-clause-weight-limit D L C Bound.
+
+%worlds () (cl-clause-weight-limit _ _ _ _).
+%total D (cl-clause-weight-limit D _ _ _).
+
+
+%% A formula with at most C clauses of width at most W has weight
+%% at most C*(W+1), with a witness for its exact weight.
+cl-formula-weight-limit :
+   cl-formula-limit F C W -> nat-mul C (nat/s W) B
+   -> {Size : nat} tab-weight F Size -> nat-le Size B -> type.
+%mode cl-formula-weight-limit +Limits +Product -Weight -Count -Proof.
+
+-nil : cl-formula-weight-limit (cl-formula-limit/intro sat-bounded-clauses/nil cl-formula-width/nil)
+        P nat/z tab-weight/nil nat-le/z.
+
+-cons : cl-formula-weight-limit
+         (cl-formula-limit/intro (sat-bounded-clauses/cons Count)
+           (cl-formula-width/cons Head Tail))
+         (nat-mul/s Budget Prior) (nat/s N) (tab-weight/cons Add Rest Literal)
+         Bound
+         <- cl-clause-weight-limit Head L Literal Local
+         <- cl-formula-weight-limit (cl-formula-limit/intro Count Tail) Prior R Rest More
+         <- nat-add-witness L R N Add
+         <- graph-add-monotone (nat-le/s Local) More (nat-add/s Add) Budget Bound.
+
+%worlds () (cl-formula-weight-limit _ _ _ _ _).
+%total D (cl-formula-weight-limit _ D _ _ _).
