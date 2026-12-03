@@ -25,3 +25,24 @@ exported for \(C_4/\{0,2\}\) and finds its nonidentity ordinal.
 [Exact orbit–stabilizer](../math/runtime-group-orbit-cardinality.elf) ·
 [Center theorem](../math/runtime-group-center-exists.elf) ·
 [Exported quotient example](../math/runtime-group-center-examples.elf)
+
+## A central subgroup of order p
+
+`rge-exact-order` scans the powers of a bounded group element up
+to the group size. Its first return certificate includes every
+smaller non-return and a duplicate-free power window.
+`rge-order-divides` partitions the group into translates of that
+window and counts their common size, proving that the exact element
+order divides the group order.
+
+`rgs-central-subgroup-order-p` applies this to the nonidentity
+central point. Its exact order is \(p^j\) for some \(j>0\). The proof
+raises the point to \(p^{j-1}\), proves that this new point is
+nonidentity and has exact order \(p\), and returns its full window.
+The subgroup interface gives identity membership, closed multiplication
+and inverses, and a centrality witness for every listed member. These
+proofs use the runtime algebra alone, including when it came from a
+quotient.
+[Exact order](../math/runtime-group-order.elf) ·
+[Cyclic cardinality](../math/runtime-group-order-divides.elf) ·
+[Central subgroup](../math/runtime-group-central-subgroup.elf)
