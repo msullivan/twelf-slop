@@ -4,7 +4,7 @@ TWELF_SERVER ?= $(shell command -v twelf-server 2>/dev/null || printf "%s/.local
 GELF_SIGNATURES := build/lists.elf build/list-structural.elf build/list-combination.elf build/collections.elf build/algebra.elf \
     build/rational-field.elf build/polynomials.elf build/polynomials-rational.elf build/sorting.elf build/merge-sort.elf \
     build/finite-lagrange.elf build/necklace-polya.elf
-GELF_SIGNATURES += build/list-laws.elf build/vector-combination.elf build/galois.elf build/natural-lists.elf build/tree-structural.elf build/finite-iteration.elf
+GELF_SIGNATURES += build/list-laws.elf build/vector-combination.elf build/galois.elf build/natural-lists.elf build/tree-structural.elf build/finite-iteration.elf build/tree-folds.elf
 
 .PHONY: all check test-gelf smlnj
 all: build/gelf
@@ -36,6 +36,8 @@ build/list-combination.elf: templates/pair.gelf templates/list.gelf templates/li
 build/vector-combination.elf: templates/vec.gelf templates/vec-map.gelf templates/vec-map-identity.gelf templates/vec-map-compose.gelf templates/vec-zip.gelf
 
 build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf templates/tree-traversal.gelf templates/tree-traversal-laws.gelf
+
+build/tree-folds.elf: templates/tree-fold.gelf templates/tree-fold-mirror.gelf templates/tree-fold-fusion.gelf
 
 build/collections.elf: templates/vec.gelf templates/tree.gelf
 
