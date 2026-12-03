@@ -208,3 +208,34 @@ and reflection theorems cover nested counted loops and their
 interaction with saved frames, local evaluation, and unbounded loops.
 Load the repeat file after the dip and loop linker files, then load
 the framed compiler and reflection.
+
+## Complete partial-recursive compiler
+
+[pr-to-tm-general.elf](../computability/pr-to-tm-general.elf) checks total
+compilation of every arity-indexed register program and every
+partial-recursive function. `rrtm-pr-native-build` takes the source
+function and returns a finite native single-tape transition table with
+state zero as entry and a boundary-exit state equal to its row count.
+
+The canonical input from `rrtm-pr-input-build` starts at state zero on
+the first cell of the bank, with an empty left stack. Each argument is
+a run of ones followed by a blank. A zero sentinel and an explicit
+blank guard follow the last argument, with an empty right suffix.
+For arity zero, the head starts on that sentinel. The output is the
+one-register bank under the final head. Its unary run gives the same
+`prtm-output` observation used by the earlier Turing developments.
+
+- `rrtm-pr-native-preserve` converts a source evaluation into a native
+  `tm-halts` derivation and a unary observation of the same result.
+- `rrtm-pr-native-reflect` converts any native `tm-halts` derivation
+  from the canonical input into a source evaluation and a unary
+  observation of its result.
+- `rrtm-pr-native-complete` recovers the source evaluation at any
+  value observed at the native halt.
+- `rrtm-pr-preserve` and `rrtm-pr-reflect` allow arbitrary left
+  scratch and a specified right suffix. They certify that the final
+  guard has the same right suffix as the input guard.
+
+Load this file after framed reflection and the source register
+preservation and reflection files. A query checks the complete
+calling convention and both evaluation directions on successor.
