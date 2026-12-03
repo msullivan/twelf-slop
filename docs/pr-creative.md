@@ -136,3 +136,11 @@ source evaluation to return exactly the listed value. The recognizer
 returns zero when every listed pair is witnessed. Any evaluation
 of the recognizer supplies all those source evaluations. The empty
 list compiles to constant zero.
+
+[Existential projection](../computability/pr-recognizable-exists.elf)
+turns any unary recognizer on paired numeric inputs into a unary
+recognizer on the second coordinate. It searches a
+primitive-recursive test for a packed first coordinate and Kleene
+witness. Acceptance in either formulation yields acceptance in
+the other, and projection acceptance produces an actual first
+coordinate.
