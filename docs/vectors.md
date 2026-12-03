@@ -14,3 +14,15 @@ as the second write alone.
 
 `instances/collections.elf.in` checks lookup and update at the second
 position of a length-two natural vector.
+
+Splitting takes a proof that the requested left and right lengths add
+to the input length. It returns both vectors at those lengths and
+a concatenation derivation that reconstructs the original vector.
+The round-trip theorems prove that any split of a concatenation
+at the original lengths recovers both parts and that concatenating
+any split recovers the input.
+
+The template also provides append-at-end and reversal. Reversal
+constructs a vector of the same length, has a unique result, and
+reverses back to its input. The natural-vector examples check
+splitting into two singleton vectors and reversing a two-element vector.
