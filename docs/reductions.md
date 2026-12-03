@@ -71,3 +71,20 @@ Then load the reduction signatures in this order.
 3. `poly-reduction-native.elf`
 4. `poly-reduction-example.elf`
 5. `poly-reduction-unique.elf`
+
+## Exact-cover incidence counts
+
+`logic/exact-three-cover-source-count.elf` connects the source
+assignment scan used by the exact-three-cover compiler to exact
+coverage of a simple incidence row. An edge row has two distinct
+positive set positions, and a triangle row has three. A scan over
+the original set numbering counts one selected incidence exactly
+when the assignment covers the row. The two directions return the
+count derivation and the coverage derivation, respectively.
+
+The proof partitions the count into disjoint singleton incidences,
+then identifies each singleton's contribution with its source
+assignment bit. The located-row theorems apply to any row located
+in a simple family. The checked example goes from coverage to a
+count of one and back for a triangle whose positions are listed out
+of order.
