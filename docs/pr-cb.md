@@ -76,3 +76,10 @@ index is valid, even if the reduction produces invalid codes
 on other inputs.
 [Validity reflection](../computability/pr-cb-padding-validity.elf),
 [recognition transport at valid indices](../computability/pr-cb-valid-recognizer.elf)
+
+Numeric padding has an exact effect on arity. A valid
+unary source code becomes valid at every positive arity.
+A source number rejected at unary arity produces a code
+with no admissible arity. Validity of the padded code at
+any arity therefore implies validity of its unary source.
+[Arity classification of padding](../computability/pr-cb-padding-arity.elf)
