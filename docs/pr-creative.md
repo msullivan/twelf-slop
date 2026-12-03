@@ -460,3 +460,12 @@ minimization program and specializes the prefix checker at its
 numeric code. An unbounded image gives a genuine accepting
 witness of the original test at every queried scalar.
 [Pi-2 completeness of unbounded domains](../computability/pr-domain-unbounded.elf)
+
+## Bounded unary domains
+
+A supplied upper bound on the domain is equivalent to a
+constructive Sigma-2 certificate for the same matrix used for
+unbounded domains. The certificate gives a bound and positive
+matrix evaluations at every proposed far-input candidate.
+Unboundedness yields an actual counterexample to any such
+upper bound. [Bounded-domain characterization](../computability/pr-domain-bounded.elf)
