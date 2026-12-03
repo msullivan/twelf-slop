@@ -1,0 +1,233 @@
+%% Bounded monotone fixed-point iteration on a ranked preorder
+%% Authors: Twelf development contributors
+%% param carrier : type
+%% param height : nat
+%% param order : carrier -> carrier -> type
+%% param reflexive : {X : carrier} order X X -> type
+%% requires reflexive : %mode +Element -Order; %worlds (); %total
+%% param trans : order X Y -> order Y Z -> order X Z -> type
+%% requires trans : %mode +First +Second -Order; %worlds (); %total
+%% param step : carrier -> carrier -> type
+%% param step-build : {X : carrier} {Y : carrier} step X Y -> type
+%% requires step-build : %mode +Input -Output -Graph; %worlds (); %total
+%% param monotone : step X Y -> step XX YY -> order X XX -> order Y YY -> type
+%% requires monotone : %mode +First +Second +Order -Result; %worlds (); %total
+%% param rank : carrier -> nat -> type
+%% param rank-build : {X : carrier} {N : nat} rank X N -> type
+%% requires rank-build : %mode +Element -Rank -Graph; %worlds (); %total
+%% param rank-bounded : rank X N -> nat-le N height -> type
+%% requires rank-bounded : %mode +Rank -Bound; %worlds (); %total
+%% param rank-order : rank X A -> rank Y B -> order X Y -> nat-le A B -> type
+%% requires rank-order : %mode +First +Second +Order -RankOrder; %worlds (); %total
+%% param rank-reflect : rank X A -> rank Y A -> order X Y -> order Y X -> type
+%% requires rank-reflect : %mode +First +Second +Order -Reverse; %worlds (); %total
+
+%% Rank may identify equivalent elements of the preorder. Equal ranks
+%% along an increasing step suffice to return an order fixed point.
+
+fixed-${step} : ${carrier} -> type.
+fixed-${step}/by : ${step} X Y -> ${order} X Y -> ${order} Y X -> fixed-${step} X.
+
+
+iteration-${step} : ${carrier} -> ${carrier} -> nat -> type.
+iteration-${step}/stop : fixed-${step} X -> iteration-${step} X X nat/z.
+iteration-${step}/advance :
+   ${step} X Y -> ${order} X Y -> iteration-${step} Y Z N -> iteration-${step} X Z (nat/s N).
+
+
+%% A contradiction can eliminate an impossible exhausted iteration.
+iteration-${step}-absurd :
+   fi-impossible -> {X : ${carrier}} {Y : ${carrier}} {Fuel : nat}
+   {N : nat} iteration-${step} X Y N -> fixed-${step} Y -> nat-le N Fuel -> type.
+%mode iteration-${step}-absurd +False +Start -Result +Fuel -Advances -Trace -Fixed -Bound.
+
+%worlds () (iteration-${step}-absurd _ _ _ _ _ _ _ _).
+%total {} (iteration-${step}-absurd _ _ _ _ _ _ _ _).
+
+
+%% An ascending step with equal ranks is a fixed point in the preorder.
+iteration-${step}-fixed :
+   ${rank} X Rank -> ${step} X Next -> ${order} X Next -> ${rank} Next Rank
+   -> fixed-${step} X -> type.
+%mode iteration-${step}-fixed +Rank +Step +Ascending +NextRank -Fixed.
+
+- : iteration-${step}-fixed Rank Step Asc NextRank (fixed-${step}/by Step Asc Desc)
+     <- ${rank-reflect} Rank NextRank Asc Desc.
+
+%worlds () (iteration-${step}-fixed _ _ _ _ _).
+%total {} (iteration-${step}-fixed _ _ _ _ _).
+
+
+iteration-${step}-search-phase : nat -> type.
+iteration-${step}-search-phase/at : iteration-${step}-search-phase (nat/s nat/z).
+
+iteration-${step}-compare-phase : nat -> type.
+iteration-${step}-compare-phase/at : iteration-${step}-compare-phase nat/z.
+
+
+%% From an ascending step, rank plus fuel at least the height suffices
+%% to find an order fixed point within the supplied number of advances.
+iteration-${step}-search :
+   {Fuel : nat} {Phase : nat} iteration-${step}-search-phase Phase -> {X : ${carrier}} ${rank} X Rank -> ${step} X Next -> ${order} X Next
+   -> nat-add Rank Fuel Credit -> nat-le ${height} Credit
+   -> {Y : ${carrier}} {N : nat} iteration-${step} X Y N -> fixed-${step} Y -> nat-le N Fuel -> type.
+%mode iteration-${step}-search +Fuel +Phase +PhaseWitness +Start +Rank +Step +Ascending +Credit +Enough
+                               -Result -Advances -Trace -Fixed -Bound.
+
+
+%% A rank comparison either identifies a fixed point or justifies
+%% a strict advance that consumes one unit of fuel.
+iteration-${step}-compare :
+   {Fuel : nat} {Phase : nat} iteration-${step}-compare-phase Phase -> {X : ${carrier}} ${rank} X Rank -> ${step} X Next -> ${order} X Next
+   -> ${rank} Next NextRank -> fi-rank-comparison Rank NextRank
+   -> nat-add Rank Fuel Credit -> nat-le ${height} Credit
+   -> {Y : ${carrier}} {N : nat} iteration-${step} X Y N -> fixed-${step} Y -> nat-le N Fuel -> type.
+%mode iteration-${step}-compare +Fuel +Phase +PhaseWitness +Start +Rank +Step +Ascending +NextRank +Comparison +Credit +Enough
+                                -Result -Advances -Trace -Fixed -Bound.
+
+- : iteration-${step}-search Fuel (nat/s nat/z) iteration-${step}-search-phase/at X Rank (Step : ${step} X Next) Asc Credit Enough
+     Y N Trace Fixed Bound
+     <- ${rank-build} Next NextRank R
+     <- ${rank-order} Rank R Asc Progress
+     <- fi-rank-compare NextRank Progress Comparison
+     <- iteration-${step}-compare Fuel nat/z iteration-${step}-compare-phase/at X Rank Step Asc R Comparison Credit Enough
+          Y N Trace Fixed Bound.
+
+-equal : iteration-${step}-compare Fuel nat/z iteration-${step}-compare-phase/at X Rank Step Asc NextRank fi-rank-comparison/equal
+           Credit Enough X nat/z (iteration-${step}/stop Fixed) Fixed nat-le/z
+           <- iteration-${step}-fixed Rank Step Asc NextRank Fixed.
+
+-exhausted : iteration-${step}-compare nat/z nat/z iteration-${step}-compare-phase/at X Rank Step Asc NextRank (fi-rank-comparison/strict Strict)
+               Credit Enough Y N Trace Fixed Bound
+               <- fi-add-zero-right-align Credit Enough AtHeight
+               <- ${rank-bounded} NextRank NextBound
+               <- fi-rank-full AtHeight Strict NextBound Bad
+               <- iteration-${step}-absurd Bad X Y nat/z N Trace Fixed Bound.
+
+-advance : iteration-${step}-compare (nat/s R) nat/z iteration-${step}-compare-phase/at X Rank (Step : ${step} X Next) Asc
+             (NR : ${rank} Next NextRank) (fi-rank-comparison/strict Strict)
+             Credit Enough Y (nat/s N) (iteration-${step}/advance Step Asc Trace) Fixed (nat-le/s Bound)
+             <- fi-rank-progress R NextRank Credit Strict _ NewCredit CreditGrew
+             <- graph-le-trans Enough CreditGrew EnoughNext
+             <- ${step-build} Next _ NextStep
+             <- ${monotone} Step NextStep Asc NextAsc
+             <- iteration-${step}-search R (nat/s nat/z) iteration-${step}-search-phase/at Next NR NextStep NextAsc NewCredit EnoughNext Y N Trace Fixed Bound.
+
+%worlds () (iteration-${step}-search _ _ _ _ _ _ _ _ _ _ _ _ _ _)
+           (iteration-${step}-compare _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {(F G) (P Q)}
+   (iteration-${step}-search F P _ _ _ _ _ _ _ _ _ _ _ _)
+   (iteration-${step}-compare G Q _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Height many advances suffice from any supplied ascending step.
+iteration-${step}-bounded :
+   {X : ${carrier}} ${step} X Next -> ${order} X Next
+   -> {Y : ${carrier}} {N : nat} iteration-${step} X Y N -> fixed-${step} Y -> nat-le N ${height} -> type.
+%mode iteration-${step}-bounded +Start +Step +Ascending -Result -Advances -Trace -Fixed -Bound.
+
+- : iteration-${step}-bounded X Step Asc Y N Trace Fixed Bound
+     <- ${rank-build} X Rank R
+     <- nat-add-witness Rank ${height} _ Credit
+     <- nat-add-comm Credit Reversed
+     <- graph-le-add Reversed Enough
+     <- iteration-${step}-search ${height} (nat/s nat/z) iteration-${step}-search-phase/at X R Step Asc Credit Enough Y N Trace Fixed Bound.
+
+%worlds () (iteration-${step}-bounded _ _ _ _ _ _ _ _).
+%total {} (iteration-${step}-bounded _ _ _ _ _ _ _ _).
+
+
+%% The result is below every pre-fixed element above the start.
+%% A pre-fixed element is one whose image is below itself.
+iteration-${step}-least :
+   iteration-${step} A B N -> ${order} A Z -> ${step} Z FZ -> ${order} FZ Z
+   -> ${order} B Z -> type.
+%mode iteration-${step}-least +Trace +Above +Image +Prefixed -Least.
+
+-stop : iteration-${step}-least (iteration-${step}/stop _) Above Image Prefixed Above.
+
+-advance : iteration-${step}-least (iteration-${step}/advance Step Asc Trace) Above Image Prefixed Least
+             <- ${monotone} Step Image Above Forward
+             <- ${trans} Forward Prefixed Back
+             <- iteration-${step}-least Trace Back Image Prefixed Least.
+
+%worlds () (iteration-${step}-least _ _ _ _ _).
+%total D (iteration-${step}-least D _ _ _ _).
+
+
+%% It suffices to use only the remaining rank distance to the height as fuel.
+iteration-${step}-remaining :
+   {X : ${carrier}} ${step} X Next -> ${order} X Next
+   -> {Rank : nat} ${rank} X Rank -> {Fuel : nat} nat-add Rank Fuel ${height}
+   -> {Y : ${carrier}} {N : nat} iteration-${step} X Y N -> fixed-${step} Y -> nat-le N Fuel -> type.
+%mode iteration-${step}-remaining +Start +Step +Ascending -Rank -RankProof -Fuel -FuelProof
+                                  -Result -Advances -Trace -Fixed -Bound.
+
+- : iteration-${step}-remaining X Step Asc Rank R Fuel Credit Y N Trace Fixed Bound
+     <- ${rank-build} X Rank R
+     <- ${rank-bounded} R Below
+     <- fi-rank-gap ${height} Below Fuel Credit
+     <- graph-le-refl ${height} Enough
+     <- iteration-${step}-search Fuel (nat/s nat/z) iteration-${step}-search-phase/at
+          X R Step Asc Credit Enough Y N Trace Fixed Bound.
+
+%worlds () (iteration-${step}-remaining _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (iteration-${step}-remaining _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% An increasing iteration ends above its start.
+iteration-${step}-above-start :
+   iteration-${step} A B N -> ${order} A B -> type.
+%mode iteration-${step}-above-start +Trace -Order.
+
+-stop : iteration-${step}-above-start (iteration-${step}/stop (Fixed : fixed-${step} X)) Refl
+          <- ${reflexive} X Refl.
+
+-advance : iteration-${step}-above-start (iteration-${step}/advance Step Asc Rest) Order
+             <- iteration-${step}-above-start Rest Bound
+             <- ${trans} Asc Bound Order.
+
+%worlds () (iteration-${step}-above-start _ _).
+%total D (iteration-${step}-above-start D _).
+
+
+%% At the end of a completed iteration the result is fixed.
+iteration-${step}-result-fixed :
+   iteration-${step} A B N -> fixed-${step} B -> type.
+%mode iteration-${step}-result-fixed +Trace -Fixed.
+
+-stop : iteration-${step}-result-fixed (iteration-${step}/stop Fixed) Fixed.
+
+-advance : iteration-${step}-result-fixed (iteration-${step}/advance Step Asc Rest) Fixed
+             <- iteration-${step}-result-fixed Rest Fixed.
+
+%worlds () (iteration-${step}-result-fixed _ _).
+%total D (iteration-${step}-result-fixed D _).
+
+
+%% The end of one iteration lies below any other fixed result from the same start.
+iteration-${step}-compare-fixed :
+   iteration-${step} A B N -> iteration-${step} A C M -> fixed-${step} C -> ${order} B C -> type.
+%mode iteration-${step}-compare-fixed +First +Second +Fixed -Order.
+
+- : iteration-${step}-compare-fixed A B (fixed-${step}/by Step Asc Below) Order
+     <- iteration-${step}-above-start B Above
+     <- iteration-${step}-least A Above Step Below Order.
+
+%worlds () (iteration-${step}-compare-fixed _ _ _ _).
+%total {} (iteration-${step}-compare-fixed _ _ _ _).
+
+
+%% Completed iterations from the same start give order-equivalent fixed points.
+iteration-${step}-unique :
+   iteration-${step} A B N -> iteration-${step} A C M -> ${order} B C -> ${order} C B -> type.
+%mode iteration-${step}-unique +First +Second -Forward -Backward.
+
+- : iteration-${step}-unique A B Forward Back
+     <- iteration-${step}-result-fixed A FA
+     <- iteration-${step}-result-fixed B FB
+     <- iteration-${step}-compare-fixed A B FB Forward
+     <- iteration-${step}-compare-fixed B A FA Back.
+
+%worlds () (iteration-${step}-unique _ _ _ _).
+%total {} (iteration-${step}-unique _ _ _ _).
