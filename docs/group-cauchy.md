@@ -30,3 +30,10 @@ order-four example ranks and unranks `[1,3]` at index one among the
 four product-one pairs.
 [Finite alphabet tuple ranks](../math/group-tuple-rank.elf) ·
 [Product-one tuple ranks](../templates/group-cauchy-tuple-rank.gelf)
+
+A nonidentity group element whose prime power is the identity has
+exactly that prime order. The checked minimality theorem refutes a
+smaller positive killing exponent. It uses the modular inverse of that
+exponent to write a multiple of it as one plus a multiple of the prime,
+and compares the resulting group powers.
+[Prime-order proof](../templates/group-cauchy-order.gelf)

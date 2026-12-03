@@ -114,4 +114,4 @@ build/tree-balanced.elf: templates/tree-traversal.gelf templates/tree-balanced.g
 
 build/automata-nerode.elf: templates/nerode.gelf
 
-build/group-cauchy.elf: templates/group-cauchy-tuples.gelf templates/group-cauchy-tuple-rank.gelf
+build/group-cauchy.elf: templates/group-cauchy-tuples.gelf templates/group-cauchy-tuple-rank.gelf templates/group-cauchy-order.gelf
