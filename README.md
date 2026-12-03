@@ -91,6 +91,7 @@ with additional internal type checks enabled.
 - [Constructive MALL proof search](docs/linear-search.md)
 - [MALL search work and branch enumeration](docs/linear-search-cost.md)
 - [Associative Lambek calculus and cut elimination](docs/lambek.md)
+- [Cut elimination for ordered multiplicatives, units, and additives](docs/lambek-additives.md)
 - [Verified SAT certificates](docs/sat.md)
 - [Packed SAT and its native certificate verifier](docs/sat-packed-verifier.md)
 - [Cook–Levin tableau construction](docs/cook-levin.md)
@@ -199,6 +200,7 @@ with additional internal type checks enabled.
 - [Constructive Π₂ completeness of unary totality](docs/pr-totality-pi2.md)
 - [Constructive Σ₂ completeness of witnessed unary gaps](docs/pr-gap-sigma2.md)
 - [Creative halting and recursive inseparability](docs/pr-creative.md)
+- [Primitive-recursive Schröder–Bernstein for growing injections](docs/pr-cb.md)
 
 ## Formalization backlog
 
