@@ -23,3 +23,12 @@ zero. Every word of length (2K) with (K+1) opens has a reflected
 preimage among the invalid balanced words. The reverse scan swaps through
 the first excess opening in the image. Twelf checks existence in both
 directions, uniqueness, and disjointness from valid paths.
+
+`math/catalan-ordinal.elf` checks the rank correspondence in both
+directions. The unrestricted fixed-weight ranks split into the Dyck
+ranks and the ranks of the reflected words, with uniqueness on both
+sides. `math/catalan-cardinality.elf` turns this ordinal bijection into
+the exact natural-number identity. Its theorem `dy-catalan-binomial`
+says that the Dyck count plus the binomial coefficient at weight
+(K+1) equals the binomial coefficient at weight (K), both at length
+(2K). For example, at (K=3) these counts are (5+15=20).
