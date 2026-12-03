@@ -1,0 +1,476 @@
+%% Symbolic witness input on a ternary verifier tape
+%% Twelf development contributors
+
+cl-certificate : nat -> tm-stack -> type.
+
+cl-certificate/nil : cl-certificate nat/z tm-stack/nil.
+
+cl-certificate/zero : cl-certificate N Tail
+                       -> cl-certificate (nat/s N) (tm-stack/cons tm-symbol/zero Tail).
+
+cl-certificate/one : cl-certificate N Tail
+                      -> cl-certificate (nat/s N) (tm-stack/cons tm-symbol/one Tail).
+
+
+cl-input-spec : nat -> nat -> type.
+
+cl-input-spec/pad : {N : nat} cl-input-spec N nat/z.
+cl-input-spec/fixed : tm-symbol -> cl-input-spec N K -> cl-input-spec (nat/s N) K.
+cl-input-spec/bit : cl-input-spec N K -> cl-input-spec (nat/s N) (nat/s K).
+
+
+cl-bits-prefix : nat -> nat -> cl-input-spec N K -> type.
+
+cl-bits-prefix/zero : cl-bits-prefix nat/z M (cl-input-spec/pad M).
+
+cl-bits-prefix/succ : cl-bits-prefix K M Spec -> cl-bits-prefix (nat/s K) M (cl-input-spec/bit Spec).
+
+
+%% A free binary segment followed by blank padding has the sum of their lengths.
+cl-bits-prefix-build :
+   {K : nat} {M : nat} {N : nat} {Spec : cl-input-spec N K} cl-bits-prefix K M Spec
+   -> nat-add K M N -> type.
+%mode cl-bits-prefix-build +WitnessBits +Padding -Cells -Spec -Prefix -Width.
+
+-zero : cl-bits-prefix-build nat/z M M (cl-input-spec/pad M) cl-bits-prefix/zero nat-add/z.
+
+-succ : cl-bits-prefix-build (nat/s K) M (nat/s N) (cl-input-spec/bit S)
+         (cl-bits-prefix/succ D) (nat-add/s Width)
+         <- cl-bits-prefix-build K M N S D Width.
+
+%worlds () (cl-bits-prefix-build _ _ _ _ _ _).
+%total D (cl-bits-prefix-build D _ _ _ _ _).
+
+
+cl-input-prefix : tm-stack -> cl-input-spec N K -> cl-input-spec M K -> type.
+
+cl-input-prefix/nil : cl-input-prefix tm-stack/nil S S.
+
+cl-input-prefix/cons : cl-input-prefix Tail S U
+                       -> cl-input-prefix (tm-stack/cons X Tail) S (cl-input-spec/fixed X U).
+
+
+%% Prefix a symbolic segment with the fixed symbols of the given input.
+cl-input-prefix-build :
+   {Input : tm-stack} {S : cl-input-spec N K} {M : nat} {U : cl-input-spec M K}
+   cl-input-prefix Input S U -> type.
+%mode cl-input-prefix-build +Input +Suffix -Cells -Spec -Prefix.
+
+-nil : cl-input-prefix-build tm-stack/nil (S : cl-input-spec N K) N S cl-input-prefix/nil.
+
+-cons : cl-input-prefix-build (tm-stack/cons X Input) S (nat/s M) (cl-input-spec/fixed X U)
+         (cl-input-prefix/cons D)
+         <- cl-input-prefix-build Input S M U D.
+
+%worlds () (cl-input-prefix-build _ _ _ _ _).
+%total D (cl-input-prefix-build D _ _ _ _).
+
+
+cl-verifier-right-spec : tm-stack -> nat -> nat -> cl-input-spec N K -> type.
+
+cl-verifier-right-spec/intro :
+   cl-bits-prefix K Margin S -> cl-input-prefix Input (cl-input-spec/fixed tm-symbol/blank S) U
+   -> cl-verifier-right-spec Input K Margin (U : cl-input-spec N K).
+
+
+%% The symbolic right tape contains the input, one delimiter, the free
+%% certificate of the given length, and a blank window margin.
+cl-verifier-right-build :
+   {Input : tm-stack} {K : nat} {Margin : nat} {N : nat} {U : cl-input-spec N K}
+   cl-verifier-right-spec Input K Margin U -> type.
+%mode cl-verifier-right-build +Input +WitnessBits +Margin -Cells -Spec -Layout.
+
+- : cl-verifier-right-build Input K Margin N U (cl-verifier-right-spec/intro Bits Prefix)
+     <- cl-bits-prefix-build K Margin R S Bits Width
+     <- cl-input-prefix-build Input (cl-input-spec/fixed tm-symbol/blank S) N U Prefix.
+
+%worlds () (cl-verifier-right-build _ _ _ _ _ _).
+%total {} (cl-verifier-right-build _ _ _ _ _ _).
+
+
+
+
+%% Convert the symbolic tape layout to an open Boolean pattern.
+
+cl-padding-bits : nat -> tab-open M -> type.
+
+cl-padding-bits/nil : cl-padding-bits nat/z tab-open/nil.
+
+cl-padding-bits/cons : cl-padding-bits N T
+                        -> cl-padding-bits (nat/s N)
+                             (tab-open/pin sat-bit/false (tab-open/pin sat-bit/false (tab-open/pin sat-bit/false T))).
+
+
+%% Compile the requested number of unmarked blank cells and certify its triple width.
+cl-padding-bits-build :
+   {N : nat} {M : nat} {T : tab-open M} cl-padding-bits N T -> nat-mul N cl-three M -> type.
+%mode cl-padding-bits-build +Cells -Width -Template -Compile -Triples.
+
+-zero : cl-padding-bits-build nat/z nat/z tab-open/nil cl-padding-bits/nil nat-mul/z.
+
+-succ : cl-padding-bits-build (nat/s N) (nat/s (nat/s (nat/s M)))
+         (tab-open/pin sat-bit/false (tab-open/pin sat-bit/false (tab-open/pin sat-bit/false T)))
+         (cl-padding-bits/cons D) (nat-mul/s cl-plus-three Width)
+         <- cl-padding-bits-build N M T D Width.
+
+%worlds () (cl-padding-bits-build _ _ _ _ _).
+%total N (cl-padding-bits-build N _ _ _ _).
+
+
+cl-input-bits : cl-input-spec N K -> tab-open M -> type.
+
+cl-input-bits/pad : cl-padding-bits N T -> cl-input-bits (cl-input-spec/pad N) T.
+
+cl-input-bits/fixed :
+   cl-symbol-code X A B -> cl-input-bits S T
+   -> cl-input-bits (cl-input-spec/fixed X S) (tab-open/pin sat-bit/false (tab-open/pin A (tab-open/pin B T))).
+
+cl-input-bits/slot :
+   cl-input-bits S T -> cl-input-bits (cl-input-spec/bit S) (tab-open/pin sat-bit/false (tab-open/slot T)).
+
+
+%% Each symbolic cell compiles to one unmarked triple, with two complementary bits
+%% left free exactly at the certificate positions.
+cl-input-bits-build :
+   {S : cl-input-spec N K} {M : nat} {T : tab-open M} cl-input-bits S T -> nat-mul N cl-three M -> type.
+%mode cl-input-bits-build +Spec -Width -Template -Compile -Triples.
+
+-pad : cl-input-bits-build (cl-input-spec/pad N) M T (cl-input-bits/pad D) Width
+        <- cl-padding-bits-build N M T D Width.
+
+-fixed : cl-input-bits-build (cl-input-spec/fixed X S) (nat/s (nat/s (nat/s M)))
+          (tab-open/pin sat-bit/false (tab-open/pin A (tab-open/pin B T)))
+          (cl-input-bits/fixed Code D) (nat-mul/s cl-plus-three Width)
+          <- cl-symbol-code-build X A B Code
+          <- cl-input-bits-build S M T D Width.
+
+-slot : cl-input-bits-build (cl-input-spec/bit S) (nat/s (nat/s (nat/s M)))
+         (tab-open/pin sat-bit/false (tab-open/slot T)) (cl-input-bits/slot D)
+         (nat-mul/s cl-plus-three Width)
+         <- cl-input-bits-build S M T D Width.
+
+%worlds () (cl-input-bits-build _ _ _ _ _).
+%total D (cl-input-bits-build D _ _ _ _).
+
+
+
+
+%% Realize a symbolic segment as both a native stack and a padded strip.
+
+cl-input-fill : cl-input-spec N K -> tm-stack -> tm-stack -> tm-stack -> cl-strip N -> type.
+
+cl-input-fill/pad : cl-pad N tm-stack/nil W -> cl-strip-of W R
+                      -> cl-input-fill (cl-input-spec/pad N) tm-stack/nil tm-stack/nil W R.
+
+cl-input-fill/fixed : cl-input-fill S Cert Native Window Strip
+                       -> cl-input-fill (cl-input-spec/fixed X S) Cert (tm-stack/cons X Native)
+                            (tm-stack/cons X Window) (cl-strip/cons X Strip).
+
+cl-input-fill/zero : cl-input-fill S Cert Native Window Strip
+                      -> cl-input-fill (cl-input-spec/bit S) (tm-stack/cons tm-symbol/zero Cert)
+                           (tm-stack/cons tm-symbol/zero Native) (tm-stack/cons tm-symbol/zero Window)
+                           (cl-strip/cons tm-symbol/zero Strip).
+
+cl-input-fill/one : cl-input-fill S Cert Native Window Strip
+                     -> cl-input-fill (cl-input-spec/bit S) (tm-stack/cons tm-symbol/one Cert)
+                          (tm-stack/cons tm-symbol/one Native) (tm-stack/cons tm-symbol/one Window)
+                          (cl-strip/cons tm-symbol/one Strip).
+
+
+%% A filled symbolic segment gives the native-to-window padding and the padded strip match.
+cl-input-fill-align :
+   cl-input-fill (S : cl-input-spec N K) Cert Native Window Strip
+   -> cl-pad N Native Window -> cl-strip-of Window Strip -> type.
+%mode cl-input-fill-align +Filled -Padded -Linear.
+
+-pad : cl-input-fill-align (cl-input-fill/pad Pad Strip) Pad Strip.
+
+-fixed : cl-input-fill-align (cl-input-fill/fixed D) (cl-pad/cell Pad) (cl-strip-of/cons Strip)
+          <- cl-input-fill-align D Pad Strip.
+
+-zero : cl-input-fill-align (cl-input-fill/zero D) (cl-pad/cell Pad) (cl-strip-of/cons Strip)
+         <- cl-input-fill-align D Pad Strip.
+
+-one : cl-input-fill-align (cl-input-fill/one D) (cl-pad/cell Pad) (cl-strip-of/cons Strip)
+        <- cl-input-fill-align D Pad Strip.
+
+%worlds () (cl-input-fill-align _ _ _).
+%total D (cl-input-fill-align D _ _).
+
+
+%% Produce the bits and window stack of a blank padding template.
+cl-padding-forward :
+   cl-padding-bits N T -> {A : sat-assignment M} {W : tm-stack} {R : cl-strip N}
+   tab-open-model (T : tab-open M) A -> cl-pad N tm-stack/nil W -> cl-strip-of W R
+   -> cl-strip-bits R A -> type.
+%mode cl-padding-forward +Compile -Bits -Window -Strip -Matches -Padding -StripOf -Encoding.
+
+-zero : cl-padding-forward cl-padding-bits/nil sat-assignment/nil tm-stack/nil cl-strip/nil
+         tab-open-model/nil cl-pad/zero cl-strip-of/nil cl-strip-bits/nil.
+
+-succ : cl-padding-forward (cl-padding-bits/cons D)
+         (sat-assignment/cons sat-bit/false (sat-assignment/cons sat-bit/false (sat-assignment/cons sat-bit/false A)))
+         (tm-stack/cons tm-symbol/blank W) (cl-strip/cons tm-symbol/blank R)
+         (tab-open-model/pin (tab-open-model/pin (tab-open-model/pin Model)))
+         (cl-pad/blank Pad) (cl-strip-of/cons Strip) (cl-strip-bits/cons cl-symbol-code/blank Code)
+         <- cl-padding-forward D A W R Model Pad Strip Code.
+
+%worlds () (cl-padding-forward _ _ _ _ _ _ _ _).
+%total D (cl-padding-forward D _ _ _ _ _ _ _).
+
+
+%% An assignment matching the blank padding template decodes to blank window cells.
+cl-padding-back :
+   cl-padding-bits N T -> tab-open-model T A -> {W : tm-stack} {R : cl-strip N}
+   cl-pad N tm-stack/nil W -> cl-strip-of W R -> cl-strip-bits R A -> type.
+%mode cl-padding-back +Compile +Matches -Window -Strip -Padding -StripOf -Encoding.
+
+-zero : cl-padding-back cl-padding-bits/nil tab-open-model/nil tm-stack/nil cl-strip/nil
+         cl-pad/zero cl-strip-of/nil cl-strip-bits/nil.
+
+-succ : cl-padding-back (cl-padding-bits/cons D) (tab-open-model/pin (tab-open-model/pin (tab-open-model/pin Model)))
+         (tm-stack/cons tm-symbol/blank W) (cl-strip/cons tm-symbol/blank R)
+         (cl-pad/blank Pad) (cl-strip-of/cons Strip) (cl-strip-bits/cons cl-symbol-code/blank Code)
+         <- cl-padding-back D Model W R Pad Strip Code.
+
+%worlds () (cl-padding-back _ _ _ _ _ _ _).
+%total D (cl-padding-back D _ _ _ _ _ _).
+
+
+%% Fill the symbolic right tape from a fixed-length binary certificate.
+cl-input-forward :
+   cl-input-bits (S : cl-input-spec N K) (T : tab-open M) -> cl-certificate K Cert
+   -> {Native : tm-stack} {Window : tm-stack} {Strip : cl-strip N} {A : sat-assignment M}
+   cl-input-fill S Cert Native Window Strip -> cl-strip-bits Strip A -> tab-open-model T A -> type.
+%mode cl-input-forward +Compile +Witness -Native -Window -Strip -Bits -Filled -Encoding -Model.
+
+-pad : cl-input-forward (cl-input-bits/pad D) cl-certificate/nil tm-stack/nil W R A
+        (cl-input-fill/pad Pad Strip) Code Model
+        <- cl-padding-forward D A W R Model Pad Strip Code.
+
+-fixed : cl-input-forward (cl-input-bits/fixed (Code : cl-symbol-code X P Q) D) Witness
+          (tm-stack/cons X N) (tm-stack/cons X W) (cl-strip/cons X R)
+          (sat-assignment/cons sat-bit/false (sat-assignment/cons P (sat-assignment/cons Q A)))
+          (cl-input-fill/fixed Fill) (cl-strip-bits/cons Code Tail)
+          (tab-open-model/pin (tab-open-model/pin (tab-open-model/pin Match)))
+          <- cl-input-forward D Witness N W R A Fill Tail Match.
+
+-zero : cl-input-forward (cl-input-bits/slot D) (cl-certificate/zero Cert)
+         (tm-stack/cons tm-symbol/zero N) (tm-stack/cons tm-symbol/zero W) (cl-strip/cons tm-symbol/zero R)
+         (sat-assignment/cons sat-bit/false (sat-assignment/cons sat-bit/true (sat-assignment/cons sat-bit/false A)))
+         (cl-input-fill/zero Fill) (cl-strip-bits/cons cl-symbol-code/zero Tail)
+         (tab-open-model/pin (tab-open-model/zero Match))
+         <- cl-input-forward D Cert N W R A Fill Tail Match.
+
+-one : cl-input-forward (cl-input-bits/slot D) (cl-certificate/one Cert)
+        (tm-stack/cons tm-symbol/one N) (tm-stack/cons tm-symbol/one W) (cl-strip/cons tm-symbol/one R)
+        (sat-assignment/cons sat-bit/false (sat-assignment/cons sat-bit/false (sat-assignment/cons sat-bit/true A)))
+        (cl-input-fill/one Fill) (cl-strip-bits/cons cl-symbol-code/one Tail)
+        (tab-open-model/pin (tab-open-model/one Match))
+        <- cl-input-forward D Cert N W R A Fill Tail Match.
+
+%worlds () (cl-input-forward _ _ _ _ _ _ _ _ _).
+%total D (cl-input-forward D _ _ _ _ _ _ _ _).
+
+
+%% Recover a fixed-length binary certificate and its native tape from
+%% any assignment admitted by the symbolic right tape template.
+cl-input-back :
+   cl-input-bits (S : cl-input-spec N K) T -> tab-open-model T A -> {Cert : tm-stack}
+   {Native : tm-stack} {Window : tm-stack} {Strip : cl-strip N}
+   cl-certificate K Cert -> cl-input-fill S Cert Native Window Strip -> cl-strip-bits Strip A -> type.
+%mode cl-input-back +Compile +Model -Witness -Native -Window -Strip -Certificate -Filled -Encoding.
+
+-pad : cl-input-back (cl-input-bits/pad D) Model tm-stack/nil tm-stack/nil W R cl-certificate/nil
+        (cl-input-fill/pad Pad Strip) Code
+        <- cl-padding-back D Model W R Pad Strip Code.
+
+-fixed : cl-input-back (cl-input-bits/fixed (Code : cl-symbol-code X P Q) D)
+          (tab-open-model/pin (tab-open-model/pin (tab-open-model/pin Model)))
+          Cert (tm-stack/cons X N) (tm-stack/cons X W) (cl-strip/cons X R) Witness
+          (cl-input-fill/fixed Fill) (cl-strip-bits/cons Code Tail)
+          <- cl-input-back D Model Cert N W R Witness Fill Tail.
+
+-zero : cl-input-back (cl-input-bits/slot D) (tab-open-model/pin (tab-open-model/zero Model))
+         (tm-stack/cons tm-symbol/zero Cert)
+         (tm-stack/cons tm-symbol/zero N) (tm-stack/cons tm-symbol/zero W) (cl-strip/cons tm-symbol/zero R)
+         (cl-certificate/zero Witness) (cl-input-fill/zero Fill) (cl-strip-bits/cons cl-symbol-code/zero Tail)
+         <- cl-input-back D Model Cert N W R Witness Fill Tail.
+
+-one : cl-input-back (cl-input-bits/slot D) (tab-open-model/pin (tab-open-model/one Model))
+        (tm-stack/cons tm-symbol/one Cert)
+        (tm-stack/cons tm-symbol/one N) (tm-stack/cons tm-symbol/one W) (cl-strip/cons tm-symbol/one R)
+        (cl-certificate/one Witness) (cl-input-fill/one Fill) (cl-strip-bits/cons cl-symbol-code/one Tail)
+        <- cl-input-back D Model Cert N W R Witness Fill Tail.
+
+%worlds () (cl-input-back _ _ _ _ _ _ _ _ _).
+%total D (cl-input-back D _ _ _ _ _ _ _ _).
+
+
+
+
+%% Native meaning of the symbolic tape.
+
+cl-stack-append : tm-stack -> tm-stack -> tm-stack -> type.
+
+cl-stack-append/nil : cl-stack-append tm-stack/nil B B.
+
+cl-stack-append/cons : cl-stack-append A B C
+                        -> cl-stack-append (tm-stack/cons X A) B (tm-stack/cons X C).
+
+
+cl-stack-eq : tm-stack -> tm-stack -> type.
+
+cl-stack-eq/refl : cl-stack-eq A A.
+
+
+%% Prefixing the same symbol preserves stack equality.
+cl-stack-eq-cons : {X : tm-symbol} cl-stack-eq A B
+                     -> cl-stack-eq (tm-stack/cons X A) (tm-stack/cons X B) -> type.
+%mode cl-stack-eq-cons +Symbol +Equal -Extended.
+
+- : cl-stack-eq-cons X cl-stack-eq/refl cl-stack-eq/refl.
+
+%worlds () (cl-stack-eq-cons _ _ _).
+%total {} (cl-stack-eq-cons _ _ _).
+
+
+%% Native stack append is deterministic.
+cl-stack-append-unique : cl-stack-append A B X -> cl-stack-append A B Y -> cl-stack-eq X Y -> type.
+%mode cl-stack-append-unique +First +Second -Equal.
+
+-nil : cl-stack-append-unique cl-stack-append/nil cl-stack-append/nil cl-stack-eq/refl.
+
+-cons : cl-stack-append-unique (cl-stack-append/cons D : cl-stack-append (tm-stack/cons X A) B (tm-stack/cons X Out))
+         (cl-stack-append/cons E) Eq
+         <- cl-stack-append-unique D E Tail
+         <- cl-stack-eq-cons X Tail Eq.
+
+%worlds () (cl-stack-append-unique _ _ _).
+%total D (cl-stack-append-unique D _ _).
+
+
+%% The native contents of the free binary segment are exactly its certificate.
+cl-bits-prefix-native :
+   cl-bits-prefix K Margin S -> cl-input-fill S Cert Native Window Strip -> cl-stack-eq Cert Native -> type.
+%mode cl-bits-prefix-native +Prefix +Fill -Equal.
+
+-zero : cl-bits-prefix-native cl-bits-prefix/zero (cl-input-fill/pad P S) cl-stack-eq/refl.
+
+-bit-zero : cl-bits-prefix-native (cl-bits-prefix/succ D) (cl-input-fill/zero Value) Eq
+             <- cl-bits-prefix-native D Value Tail
+             <- cl-stack-eq-cons tm-symbol/zero Tail Eq.
+
+-bit-one : cl-bits-prefix-native (cl-bits-prefix/succ D) (cl-input-fill/one Value) Eq
+            <- cl-bits-prefix-native D Value Tail
+            <- cl-stack-eq-cons tm-symbol/one Tail Eq.
+
+%worlds () (cl-bits-prefix-native _ _ _).
+%total D (cl-bits-prefix-native D _ _).
+
+
+%% Stripping a fixed input prefix exposes the remaining fill and shows
+%% how its native contents were appended to the concrete input.
+cl-input-prefix-native :
+   cl-input-prefix Input (S : cl-input-spec N K) U -> cl-input-fill U Cert Native Window Strip
+   -> {Rest : tm-stack} {Tail : tm-stack} {R : cl-strip N}
+   cl-input-fill S Cert Rest Tail R
+   -> cl-stack-append Input Rest Native -> type.
+%mode cl-input-prefix-native +Prefix +Filled -Rest -WindowRest -StripRest -RemainingFill -Append.
+
+-nil : cl-input-prefix-native cl-input-prefix/nil
+        (D : cl-input-fill S Cert Native Window Strip) Native Window Strip D cl-stack-append/nil.
+
+-cons : cl-input-prefix-native (cl-input-prefix/cons Prefix) (cl-input-fill/fixed Fill)
+         Rest Tail R D (cl-stack-append/cons Append)
+         <- cl-input-prefix-native Prefix Fill Rest Tail R D Append.
+
+%worlds () (cl-input-prefix-native _ _ _ _ _ _ _).
+%total D (cl-input-prefix-native D _ _ _ _ _ _).
+
+
+%% Replacing a suffix by an equal stack preserves the append witness.
+cl-stack-append-align : cl-stack-eq A B -> cl-stack-append Input B Out -> cl-stack-append Input A Out -> type.
+%mode cl-stack-append-align +Equal +Original -Aligned.
+
+- : cl-stack-append-align cl-stack-eq/refl D D.
+
+%worlds () (cl-stack-append-align _ _ _).
+%total {} (cl-stack-append-align _ _ _).
+
+
+%% The free segment and its delimiter form the native suffix of the verifier input.
+cl-right-attach-native :
+   cl-bits-prefix K Margin S -> cl-input-fill (cl-input-spec/fixed tm-symbol/blank S) Cert Rest Tail R
+   -> cl-stack-append Input Rest Native
+   -> cl-stack-append Input (tm-stack/cons tm-symbol/blank Cert) Native -> type.
+%mode cl-right-attach-native +Prefix +Filled +OriginalAppend -NativeInput.
+
+- : cl-right-attach-native Bits (cl-input-fill/fixed D) Append Out
+     <- cl-bits-prefix-native Bits D Eq
+     <- cl-stack-eq-cons tm-symbol/blank Eq WithSeparator
+     <- cl-stack-append-align WithSeparator Append Out.
+
+%worlds () (cl-right-attach-native _ _ _ _).
+%total {} (cl-right-attach-native _ _ _ _).
+
+
+%% A filled verifier tape is exactly the input followed by a blank separator and its certificate.
+cl-verifier-right-native :
+   cl-verifier-right-spec Input K Margin S -> cl-input-fill S Cert Native Window Strip
+   -> cl-stack-append Input (tm-stack/cons tm-symbol/blank Cert) Native -> type.
+%mode cl-verifier-right-native +Layout +Fill -NativeInput.
+
+- : cl-verifier-right-native (cl-verifier-right-spec/intro Bits Prefix) Filled Out
+     <- cl-input-prefix-native Prefix Filled Rest Tail Strip Body Append
+     <- cl-right-attach-native Bits Body Append Out.
+
+%worlds () (cl-verifier-right-native _ _ _).
+%total {} (cl-verifier-right-native _ _ _).
+
+
+%% A free binary segment retains at least the requested blank margin in its width.
+cl-bits-prefix-margin :
+   {Margin : nat} cl-bits-prefix K Margin (S : cl-input-spec N K) -> nat-le Margin N -> type.
+%mode cl-bits-prefix-margin +BlankMargin +Prefix -Bound.
+
+-zero : cl-bits-prefix-margin Margin cl-bits-prefix/zero Bound
+         <- cl-le-refl Margin Bound.
+
+-succ : cl-bits-prefix-margin Margin (cl-bits-prefix/succ D) Bound
+         <- cl-bits-prefix-margin Margin D Old
+         <- cl-le-upper Old Bound.
+
+%worlds () (cl-bits-prefix-margin _ _ _).
+%total D (cl-bits-prefix-margin _ D _).
+
+
+%% Prefixing fixed input symbols preserves a lower bound on right-window width.
+cl-input-prefix-margin :
+   cl-input-prefix Input (S : cl-input-spec N K) (U : cl-input-spec M K)
+   -> nat-le Margin N -> nat-le Margin M -> type.
+%mode cl-input-prefix-margin +Prefix +Before -After.
+
+-nil : cl-input-prefix-margin cl-input-prefix/nil D D.
+
+-cons : cl-input-prefix-margin (cl-input-prefix/cons D) Bound Out
+         <- cl-input-prefix-margin D Bound Old
+         <- cl-le-upper Old Out.
+
+%worlds () (cl-input-prefix-margin _ _ _).
+%total D (cl-input-prefix-margin D _ _).
+
+
+%% The constructed verifier right tape is at least as wide as its blank margin.
+cl-verifier-right-margin :
+   {Margin : nat} cl-verifier-right-spec Input K Margin (S : cl-input-spec N K)
+   -> nat-le Margin N -> type.
+%mode cl-verifier-right-margin +BlankMargin +Layout -Bound.
+
+- : cl-verifier-right-margin Margin (cl-verifier-right-spec/intro Bits Prefix) Bound
+     <- cl-bits-prefix-margin Margin Bits Before
+     <- cl-le-upper Before WithSeparator
+     <- cl-input-prefix-margin Prefix WithSeparator Bound.
+
+%worlds () (cl-verifier-right-margin _ _ _).
+%total {} (cl-verifier-right-margin _ _ _).

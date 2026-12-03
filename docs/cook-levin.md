@@ -331,3 +331,31 @@ Load these files in order after the packed native reduction,
 2. [Native transition count and width](../computability/cook-levin-transition-size.elf)
 3. [Native acceptance count and width](../computability/cook-levin-accept-size.elf)
 4. [End-to-end formula and packed-output bounds](../computability/cook-levin-native-size.elf)
+
+## Verifier reduction with free binary certificates
+
+The verifier starts at a blank scanned cell with an empty left stack.
+The right stack contains the fixed input, a blank delimiter, and a
+binary certificate of independently supplied length. The compiler
+chooses the layout without seeing a certificate. The initial CNF pins
+the state, head, input, delimiter and padding, and gives each
+certificate cell its two valid binary encodings through two XOR
+clauses.
+
+`cl-verifier-cnf-build` takes the machine, initial state, input,
+certificate length and moving-tick bound. `cl-verifier-to-sat` turns
+a successful certificate into a satisfying assignment.
+`cl-verifier-from-sat` recovers a binary certificate of exactly the
+specified length, its actual native input configuration, and a
+halting derivation within the supplied bound. A verifier accepts by
+halting in this interface. Converting a machine with distinct
+accepting and rejecting halts is a separate interface theorem.
+
+Load [open Boolean templates](../logic/sat-tableau-open.elf) after
+`logic/sat-tableau-update.elf` and `logic/sat-circuit-clauses.elf`.
+Then load the following after the existing native reduction.
+
+1. [Symbolic right tape and binary certificates](../computability/cook-levin-certificate-tape.elf)
+2. [Blank padding and the marked cell](../computability/cook-levin-certificate-left.elf)
+3. [Initial verifier layout and certificate recovery](../computability/cook-levin-verifier-layout.elf)
+4. [Free-certificate CNF and correctness](../computability/cook-levin-verifier.elf)
