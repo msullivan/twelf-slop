@@ -439,3 +439,8 @@ after the fixed-layout proof, native core placement, complete priced
 writer, native initial-packet controller, and designated-output proof.
 Then load [the literal-language interface](../computability/cook-levin-literal-language.elf).
 The [runtime documentation](cook-levin-runtime.md) describes the phases.
+
+The native forward selector for tape 13 starts from the ternary simulation
+output and reaches the designated terminal block while preserving the encoded
+contents. Its tick bound is affine in the logical tape footprint.
+[Single-tape output selector](cook-levin-single-selector.md)

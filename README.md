@@ -147,6 +147,7 @@ with additional internal type checks enabled.
 - [Fixed-word left, right, and two-sided DFA quotients](docs/automata-word-quotients.md)
 - [Boolean products of DFAs](docs/automata-product.md)
 - [DFA emptiness and right quotients by regular languages](docs/automata-regular-quotient.md)
+- [Reversal of binary words, regular expressions, and DFAs](docs/automata-reverse.md)
 - [Certified context-free parsing](docs/cfg.md)
 - [Certified bottom-up CYK charts](docs/cfg-chart.md)
 - [Eliminating unit productions before CYK](docs/cfg-unit-normal.md)
