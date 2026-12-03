@@ -102,3 +102,10 @@ the fixed accepting address and supplies its polynomial moving-tick
 bound. The reverse theorem recovers the original literal words and
 replay from any witness accepted at that address.
 [binary-nondeterministic-raw-controller-cook-levin.elf](../computability/binary-nondeterministic-raw-controller-cook-levin.elf)
+
+The normalized compilation accepts arbitrary source certificates of
+length at most its original policy. Its Cook–Levin verifier reads
+exactly `P(n)+1` padded bits and has a fixed designated exit and
+polynomial clock. Both directions recover the original bounded
+literal certificate and accepting binary-machine replay.
+[binary-nondeterministic-raw-controller-normalized.elf](../computability/binary-nondeterministic-raw-controller-normalized.elf)

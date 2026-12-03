@@ -1,0 +1,118 @@
+%% Normalize at-most-length binary certificates for the Cook--Levin ABI
+%% Twelf development contributors
+
+bnfc-bounded-origin : bn-machine -> nat -> nat -> red-poly -> tm-stack -> type.
+
+bnfc-bounded-origin/at :
+    cl-certificate N Input -> red-poly-eval Policy N Budget
+ -> {RawCert:tm-stack} cl-certificate K RawCert -> nat-le K Budget
+ -> bsp-word W Input -> bsp-word Y RawCert -> bns-split-origin M Q A Policy W Y
+ -> bnfc-bounded-origin M Q A Policy Input.
+
+
+%% An accepting replay on an at-most-length literal certificate
+%% gives a bounded-length designated verifier witness.
+bnfc-bounded-cook-forward :
+    {Program:bnfc-program M Q A T Factor} bnfc-designated Program tm-symbol/one Accept
+ -> bnfc-policy-clock Factor Policy Clock -> bnfc-bounded-origin M Q A Policy Input
+ -> cn-bounded-accepts T nat/z Accept Policy Clock Input -> type.
+%mode bnfc-bounded-cook-forward +Program +AcceptState +Clock +Replay -Witness.
+
+-forward : bnfc-bounded-cook-forward Program Accept Clock
+           (bnfc-bounded-origin/at (Input:cl-certificate N Stack) (Policy:red-poly-eval P N Budget)
+             RawCert Cert Fits DataBits CertBits Replay)
+           (cn-bounded-accepts/at Size Policy Eval Fits Witness)
+         <- cn-stack-append-build Stack (tm-stack/cons tm-symbol/blank RawCert) _ App
+         <- mc-le-step Budget Larger
+         <- graph-le-trans Fits Larger SimFits
+         <- bnfc-cook-accepted-run Program Accept Clock (cl-verifier-input/at App)
+              Input Cert Policy SimFits DataBits CertBits Replay _ Eval Witness
+         <- bnfc-cook-input-length Input Size.
+
+%worlds () (bnfc-bounded-cook-forward _ _ _ _ _).
+%total {} (bnfc-bounded-cook-forward _ _ _ _ _).
+
+
+%% A bounded-length designated verifier witness supplies the same
+%% accepting literal certificate and its original at-most bound.
+bnfc-bounded-cook-back :
+    {Program:bnfc-program M Q A T Factor} bnfc-designated Program tm-symbol/one Accept
+ -> cl-certificate N Input -> cn-bounded-accepts T nat/z Accept Policy Clock Input
+ -> bnfc-bounded-origin M Q A Policy Input -> type.
+%mode bnfc-bounded-cook-back +Program +AcceptState +Input +Witness -Replay.
+
+-back : bnfc-bounded-cook-back Program Accept Input
+          (cn-bounded-accepts/at Size Policy _ Fits
+            (cl-exit-verifier-accepts/at RawCert _ Actual Cert Start _ _))
+          (bnfc-bounded-origin/at Input ActualPolicy RawCert Cert Fits DataBits CertBits Replay)
+        <- bnfc-cook-input-length Input ActualSize
+        <- cl-stack-length-unique Size ActualSize Equal
+        <- bnfc-clock-input-align Equal Policy ActualPolicy
+        <- mc-le-step _ Larger
+        <- graph-le-trans Fits Larger SimFits
+        <- bnfc-addressed-back Program Accept Start Input Cert ActualPolicy SimFits
+             Actual _ DataBits _ CertBits Replay.
+
+%worlds () (bnfc-bounded-cook-back _ _ _ _ _).
+%total {} (bnfc-bounded-cook-back _ _ _ _ _).
+
+
+bnfc-normalized-program : bn-machine -> nat -> nat -> red-poly -> tm-table -> nat -> red-poly -> type.
+
+bnfc-normalized-program/at :
+    {Program:bnfc-program M Q A Source Factor} bnfc-designated Program tm-symbol/one Accept
+ -> bnfc-policy-clock Factor Policy Clock -> cn-link Source nat/z Target
+ -> bnfc-normalized-program M Q A Policy Target (cn-offset Accept) (cn-normalized-time Policy Clock).
+
+
+%% Compile the raw controller and its checked certificate decoder
+%% once, with a fixed designated exit and normalized polynomial.
+bnfc-normalized-build :
+    {M:bn-machine} {Q:nat} {A:nat} {P:red-poly} {T:tm-table} {Exit:nat} {Clock:red-poly}
+    bnfc-normalized-program M Q A P T Exit Clock -> type.
+%mode bnfc-normalized-build +Machine +Entry +Accept +Policy -Table -Exit -Clock -Program.
+
+-build : bnfc-normalized-build M Q A P T (cn-offset Accept) (cn-normalized-time P BaseClock)
+          (bnfc-normalized-program/at Program AcceptState Clock Normalize)
+        <- bnfc-program-build M Q A Source Factor Program
+        <- bnfc-designated-build Program _ _ Accept AcceptState
+        <- bnfc-policy-clock-build Factor P BaseClock Clock
+        <- cn-link-build Source nat/z T Normalize.
+
+%worlds () (bnfc-normalized-build _ _ _ _ _ _ _ _).
+%total {} (bnfc-normalized-build _ _ _ _ _ _ _ _).
+
+
+%% A bounded accepting replay yields a normalized Cook--Levin
+%% verifier witness with an exact P(n)+1-bit encoded certificate.
+bnfc-normalized-forward :
+    bnfc-normalized-program M Q A Policy T Exit Clock -> cp-binary-input Bits Input
+ -> bnfc-bounded-origin M Q A Policy Input
+ -> cl-exit-poly-accepts T nat/z Exit (cn-certificate-poly Policy) Clock Input -> type.
+%mode bnfc-normalized-forward +Program +LiteralInput +Replay -Acceptance.
+
+-forward : bnfc-normalized-forward (bnfc-normalized-program/at Program
+             (AcceptState:bnfc-designated Program tm-symbol/one Accept) Clock Link) Input Replay Witness
+           <- bnfc-bounded-cook-forward Program AcceptState Clock Replay Before
+           <- cn-normalize-forward nat/z Accept Link Input Before Witness.
+
+%worlds () (bnfc-normalized-forward _ _ _ _).
+%total {} (bnfc-normalized-forward _ _ _ _).
+
+
+%% An accepted exact-length certificate decodes to an original
+%% accepting replay whose original length is at most P(n).
+bnfc-normalized-back :
+    bnfc-normalized-program M Q A Policy T Exit Clock -> cp-binary-input Bits Input
+ -> cl-exit-poly-accepts T nat/z Exit (cn-certificate-poly Policy) Clock Input
+ -> bnfc-bounded-origin M Q A Policy Input -> type.
+%mode bnfc-normalized-back +Program +LiteralInput +Acceptance -Replay.
+
+-back : bnfc-normalized-back (bnfc-normalized-program/at Program
+          (AcceptState:bnfc-designated Program tm-symbol/one Accept) Clock Link) Input Witness Replay
+        <- cn-normalize-back nat/z Accept Link Input Witness Before
+        <- cn-input-binary Input _ Binary _
+        <- bnfc-bounded-cook-back Program AcceptState Binary Before Replay.
+
+%worlds () (bnfc-normalized-back _ _ _ _).
+%total {} (bnfc-normalized-back _ _ _ _).
