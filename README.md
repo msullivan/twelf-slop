@@ -75,6 +75,7 @@ with additional internal type checks enabled.
 - [Embedding one tape into any positive tape arity](docs/multitape-one.md)
 - [Finite-alphabet single-tape machines](docs/generic-alphabet-tm.md)
 - [Finite automata and regular-expression matching](docs/automata.md)
+- [DFA equivalence and shortest counterexamples](docs/automata-equivalence.md)
 - [Undecidability of halting](docs/halting.md)
 
 ## Formalization backlog
