@@ -24,3 +24,20 @@ six and four is two.
 
 Load [nat.elf](../math/nat.elf), [prime.elf](../math/prime.elf),
 [euclid.elf](../math/euclid.elf), and [gcd.elf](../math/gcd.elf) in that order.
+
+## Bézout's identity
+
+[math/bezout.elf](../math/bezout.elf) proves `nat-gcd-bezout`. Given any
+Euclidean run returning `G` on `A` and `B`, it constructs natural
+coefficient magnitudes `U` and `V` and one of these equations.
+
+- `G + V * B = U * A`
+- `G + U * A = V * B`
+
+Equivalently, `G` is a signed integer linear combination of `A` and `B`.
+The two sign cases give the whole identity using only natural addition and
+multiplication. At a Euclidean step `A = R + Q * B`, the proof scales this
+equation by the coefficient of `R` and adds the resulting quotient term to
+both sides of the recursive identity. `nat-bezout-witness` combines the gcd
+algorithm and coefficient construction to produce both witnesses on all
+closed inputs. Load this file after [gcd.elf](../math/gcd.elf).
