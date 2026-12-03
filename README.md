@@ -46,7 +46,7 @@ with additional internal type checks enabled.
 - [Generic tree folds and fusion](docs/tree-folds.md)
 - [Indexed vector operations and laws](docs/vectors.md)
 - [Generic vector map and zip](docs/vector-combination.md)
-- [Generic list membership and permutation](docs/list-laws.md)
+- [Generic list membership, permutations, folds, scans, and filtering](docs/list-laws.md)
 - [Generic structural list operations and laws](docs/list-structural.md)
 - [Generic zip and unzip](docs/list-zip.md)
 - [Generic algebra and lattices](docs/algebra.md)
