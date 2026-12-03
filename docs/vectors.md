@@ -500,3 +500,14 @@ concrete derangement vectors on the canonical domain. The examples
 check counts one, zero, two, and nine on domains of size zero, one,
 three, and four, respectively. The three-point cycle and the four-point
 pair of swaps exercise both recurrence branches.
+
+### Fixed-point distribution
+
+`math/vector-fixed-point-masks.elf` splits any table of source labels and
+image labels into equal entries and the residual unequal entries. The
+mask records exactly the fixed labels in domain order, and its complement
+retains the moved labels in the same order. The split can be reversed
+from the mask and a residual table with no equal entries.
+`math/vector-fixed-point-cuts.elf` checks that removing the fixed labels
+from both sides preserves the residual permutation. Reinserting them
+preserves a permutation of the full domain.
