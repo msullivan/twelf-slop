@@ -333,3 +333,16 @@ on bounded units preserves multiplication. A product of two CRT
 triples consists of the canonical unit product at the full modulus
 and the canonical unit products at its two factors. The checked
 example squares five modulo six and verifies both projections.
+
+`math/unit-coordinate-layout.elf` builds a cyclic-factor layout
+for every positive modulus from a checked prime factorization. An
+odd prime-power leaf is one cyclic exponent, and a power of two
+starting at four is a sign and a cyclic exponent. The modulus two
+has a single order-one coordinate. Coprime products pair layouts,
+and the modulus one supplies the empty tuple.
+
+`math/unit-coordinate-bijection.elf` gives total encoding of
+bounded units and decoding of valid coordinates. Projection and
+lifting handle product nodes. Bounded power logarithms and the
+sign decomposition handle the leaves. The uniqueness theorems
+verify both round trips.
