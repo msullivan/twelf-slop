@@ -45,8 +45,10 @@ last register empty.
 | `cook-levin-emit-wide-edge.elf`, `cook-levin-emit-state-run.elf` | Compile one complete fixed state controller with specialized edge packets, and preserve trailing geometry through the scan and cleanup. |
 | `cook-levin-emit-controller-rows.elf` | The fourteen-bank row loop keeps the runtime cell count available to its transition packet and uses fixed stride subtraction. |
 | `cook-levin-emit-interior-run.elf`, `cook-levin-emit-state-tape.elf`, `cook-levin-emit-transition-run.elf` | Execute every interior and boundary case of a fixed state program, then execute the statically compiled state sequence for one complete row pair. |
+| `cook-levin-emit-transition-rows.elf` | Compile the transition loop once from the verifier. At runtime it computes and writes the exact standard shifted row sequence, with the supplied runtime cell count, stride, initial offset and time. |
 
-The row loop takes code already compiled for a particular local CNF.
-The fixed-verifier reduction still needs a runtime driver that computes
-the slice boundaries and guard registers, traverses the head positions
-and control cases, and runs the transition writer for each row.
+The fixed row loop starts with an arbitrary packed tail of clauses and
+prepends every transition row. It clears the runtime row offset and time
+counters, keeps the stride and cell count, and leaves its working banks
+ready for the next tableau phase. Initialization, acceptance, and native
+output serialization supply the other phases of the reduction.
