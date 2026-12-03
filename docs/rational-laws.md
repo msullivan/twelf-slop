@@ -22,3 +22,12 @@ closed derivations.
   to zero for every negation witness. `rat-mul-inverse` constructs a
   multiplication proof whose result is equal to one for every
   reciprocal witness.
+- `rat-add-comm` reverses an addition derivation while preserving its
+  literal output fraction. `rat-add-respects-left` and
+  `rat-add-respects-right` prove that addition respects cross-product
+  equality in either operand. The proof scales each resulting numerator
+  by the competing denominator, distributes over signed sums, and
+  rearranges products to obtain equal operands for both sums.
+  [rat-laws-add.elf](../math/rat-laws-add.elf) proves the required
+  signed scaling and uniqueness laws and loads between the two files
+  `rat-laws-int.elf` and `rat-laws.elf`.
