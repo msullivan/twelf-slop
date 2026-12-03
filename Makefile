@@ -17,6 +17,7 @@ GELF_SIGNATURES += build/group-runtime-quotient.elf build/group-central-order-p.
 GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf build/list-fusion.elf build/vector-slices.elf build/list-windows.elf build/bst-avl-rotation-budget.elf
 
 .PHONY: all check test-gelf smlnj
+GELF_SIGNATURES += build/vector-enumeration.elf build/group-runtime-algebra.elf
 all: build/gelf
 
 build:
@@ -102,7 +103,10 @@ build/tree-folds.elf: templates/tree-fold.gelf templates/tree-fold-mirror.gelf t
 
 build/collections.elf: templates/vec.gelf templates/tree.gelf
 
-build/vector-slices.elf: templates/vec-slice.gelf
+build/vector-slices.elf: templates/vec-slice.gelf templates/vec-pointwise.gelf
+
+build/vector-enumeration.elf: templates/pair.gelf templates/list.gelf templates/list-structural.gelf \
+    templates/list-map.gelf templates/vec-enumerate.gelf templates/vec-enumerate-list.gelf
 
 build/algebra.elf: \
     templates/monoid.gelf templates/group.gelf templates/ring.gelf \
@@ -201,6 +205,10 @@ build/group-runtime-quotient.elf: templates/group-runtime-quotient-congruence.ge
     templates/finite-runtime-variable-transversal.gelf templates/group-runtime-quotient.gelf \
     templates/group-runtime-quotient-laws.gelf templates/group-runtime-quotient-bounded.gelf \
     templates/group-runtime-quotient-center.gelf
+
+build/group-runtime-algebra.elf: templates/group-runtime-algebra-quotient-table.gelf \
+    templates/group-runtime-algebra-quotient-laws.gelf templates/group-runtime-algebra-quotient.gelf \
+    templates/group-runtime-algebra-p-step.gelf
 
 build/sylow-fixed-coset.elf: templates/sylow-fixed-coset.gelf templates/sylow-coset-space.gelf templates/sylow-conjugacy.gelf
 
