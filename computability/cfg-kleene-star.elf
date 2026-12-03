@@ -1,0 +1,111 @@
+%% Constructive Kleene star for an original general CFG
+%% Twelf development contributors
+
+%abbrev cs-star-row = [I] cfg-full-row/cons
+    (cfg-full-rhs/cons (cfg-full-atom/nonterminal (dfa-index/next I))
+       (cfg-full-rhs/one (cfg-full-atom/nonterminal dfa-index/first))) cfg-full-row/nil.
+
+cs-star-compiler : cfg-full-machine -> cfg-full-machine -> type.
+cs-star-compiler/at : cs-grammar G H -> cfg-unit-indices-shift Seeds Shifted ->
+    cs-star-compiler (cfg-full-machine/define G Seeds I)
+        (cfg-full-machine/define (cfg-full-grammar/cons (cs-star-row I) H)
+            (cfg-unit-indices/cons dfa-index/first Shifted) dfa-index/first).
+
+
+%% Compile the star grammar by adding a fresh epsilon start with the sole rule S' → S S'.
+cs-star-build : {Source : cfg-full-machine} {Star : cfg-full-machine} cs-star-compiler Source Star -> type.
+%mode cs-star-build +Source -StarMachine -Evidence.
+
+-build : cs-star-build (cfg-full-machine/define G Seeds I)
+           (cfg-full-machine/define (cfg-full-grammar/cons (cs-star-row I) H)
+              (cfg-unit-indices/cons dfa-index/first Shifted) dfa-index/first)
+           (cs-star-compiler/at Gram SeedShift)
+          <- cs-grammar-build G H Gram
+          <- cfg-unit-indices-shift-build Seeds Shifted SeedShift.
+
+%worlds () (cs-star-build _ _ _).
+%total {} (cs-star-build _ _ _).
+
+
+cs-yield-star : cfg-full-grammar N N -> cfg-unit-indices K N -> dfa-index N -> cfg-eps-yield -> type.
+cs-yield-star/empty : cs-yield-star G Seeds I cfg-eps-yield/empty.
+cs-yield-star/cons : cfg-eps-join U V Y -> cfg-full-derive G Seeds I U -> cs-yield-star G Seeds I V ->
+    cs-yield-star G Seeds I Y.
+
+
+%% A shifted old seed cannot name the fresh start.
+cs-no-fresh-old-seed : cfg-unit-indices-shift Seeds Shifted -> cfg-unit-position Shifted J dfa-index/first ->
+    cfg-contradiction -> type.
+%mode cs-no-fresh-old-seed +Shift +Position -Impossible.
+
+-next : cs-no-fresh-old-seed (cfg-unit-indices-shift/cons D) (cfg-unit-position/next P) X
+         <- cs-no-fresh-old-seed D P X.
+
+%worlds () (cs-no-fresh-old-seed _ _ _).
+%total P (cs-no-fresh-old-seed _ P _).
+
+
+%% Contradiction supplies the requested internal factorization.
+cs-yield-star-impossible : {G : cfg-full-grammar N N} {Seeds : cfg-unit-indices K N}
+    {I : dfa-index N} {Y : cfg-eps-yield} cfg-contradiction -> cs-yield-star G Seeds I Y -> type.
+%mode cs-yield-star-impossible +Grammar +Seeds +Start +Yield +Impossible -Factorization.
+
+%worlds () (cs-yield-star-impossible _ _ _ _ _ _).
+%total {} (cs-yield-star-impossible _ _ _ _ _ _).
+
+
+%% Any finite sequence of original factor derivations yields a parse at the fresh start.
+cs-yield-star-forward : cs-grammar (G : cfg-full-grammar N N) H ->
+    cfg-unit-indices-shift Seeds Shifted -> cs-yield-star G Seeds I Y ->
+    cfg-full-derive (cfg-full-grammar/cons (cs-star-row I) H)
+        (cfg-unit-indices/cons dfa-index/first Shifted) dfa-index/first Y -> type.
+%mode cs-yield-star-forward +GrammarShift +SeedShift +Factors -StarDerivation.
+
+-empty : cs-yield-star-forward Gram Seed cs-yield-star/empty (cfg-full-derive/epsilon cfg-unit-position/head).
+-cons : cs-yield-star-forward Gram Seed (cs-yield-star/cons Join Factor Rest)
+          (cfg-full-derive/rule cfg-full-lookup/first cfg-full-member/head
+             (cfg-full-rhs-derive/cons Join (cfg-full-atom-derive/nonterminal Lift)
+                (cfg-full-rhs-derive/one (cfg-full-atom-derive/nonterminal Tail))))
+         <- cs-derive-forward (cs-extension/at Gram Seed) Factor Lift
+         <- cs-yield-star-forward Gram Seed Rest Tail.
+
+%worlds () (cs-yield-star-forward _ _ _ _).
+%total D (cs-yield-star-forward _ _ D _).
+
+
+%% An empty production row has no rule occurrences.
+cs-empty-row-impossible : cfg-full-member R cfg-full-row/nil -> cfg-contradiction -> type.
+%mode cs-empty-row-impossible +Occurrence -Impossible.
+
+%worlds () (cs-empty-row-impossible _ _).
+%total {} (cs-empty-row-impossible _ _).
+
+
+%% Any parse at the fresh start gives a finite sequence of original factor derivations.
+cs-yield-star-back : cs-grammar (G : cfg-full-grammar N N) H ->
+    cfg-unit-indices-shift Seeds Shifted ->
+    cfg-full-derive (cfg-full-grammar/cons (cs-star-row I) H)
+        (cfg-unit-indices/cons dfa-index/first Shifted) dfa-index/first Y ->
+    cs-yield-star G Seeds I Y -> type.
+%mode cs-yield-star-back +GrammarShift +SeedShift +StarDerivation -Factors.
+
+-empty : cs-yield-star-back Gram Seed (cfg-full-derive/epsilon cfg-unit-position/head) cs-yield-star/empty.
+-old-seed : cs-yield-star-back (Gram : cs-grammar G H) (Seed : cfg-unit-indices-shift Seeds Shifted)
+              (cfg-full-derive/epsilon (cfg-unit-position/next P)) Factors
+             <- cs-no-fresh-old-seed Seed P X
+             <- cs-yield-star-impossible G Seeds _ cfg-eps-yield/empty X Factors.
+-absent-rule : cs-yield-star-back (Gram : cs-grammar G H) (Seed : cfg-unit-indices-shift Seeds Shifted)
+                 (cfg-full-derive/rule cfg-full-lookup/first (cfg-full-member/tail Slot)
+                   (Body : cfg-full-rhs-derive _ _ R Y)) Factors
+                <- cs-empty-row-impossible Slot X
+                <- cs-yield-star-impossible G Seeds _ Y X Factors.
+-cons : cs-yield-star-back Gram Seed
+          (cfg-full-derive/rule cfg-full-lookup/first cfg-full-member/head
+             (cfg-full-rhs-derive/cons Join (cfg-full-atom-derive/nonterminal Lift)
+                (cfg-full-rhs-derive/one (cfg-full-atom-derive/nonterminal Tail))))
+          (cs-yield-star/cons Join Factor Rest)
+         <- cs-derive-back (cs-extension/at Gram Seed) Lift Factor
+         <- cs-yield-star-back Gram Seed Tail Rest.
+
+%worlds () (cs-yield-star-back _ _ _ _).
+%total D (cs-yield-star-back _ _ D _).
