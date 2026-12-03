@@ -138,3 +138,19 @@ factor orders for the same base. The builder constructs the product
 order using only the factor orders and the modulus product. It uses
 the LCM as a bound for exact order search. The checked example obtains
 the order of five modulo six from its orders modulo two and three.
+
+## The Carmichael exponent
+
+`math/carmichael-fold.elf` folds the least common multiple of the
+individual exact orders. It proves that the common unit exponents
+are exactly the multiples of the folded value.
+
+`math/carmichael-exponent.elf` applies the fold to the complete
+bounded unit list of any positive modulus. The resulting Carmichael
+exponent is positive and unique, divides the totient, and works for
+every coprime natural base via canonical reduction. The builder can
+use Euler's theorem as a bound for finding the individual orders or
+take a supplied positive common exponent. Checked examples include
+the modulus-one convention, modulus four, and the strict inequality
+between the Carmichael exponent two and the totient four at modulus
+eight.
