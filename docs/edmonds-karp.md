@@ -121,3 +121,14 @@ These witnesses identify the original arc by list position, so a
 move on a parallel arc does not qualify as a restoration.
 [Trail simplicity](../math/edmonds-karp-vertices.elf) ·
 [Positional updates and restoration](../math/edmonds-karp-position.elf)
+
+Load `edmonds-karp-exactness.elf` after the positional proofs. The
+closed-world total `ek-sharp-replay` proves that the recorded
+capacities remain exact at any vertex avoided by the replay. The
+closed-world total `ek-replay-critical` then locates a concrete
+move in a shortest bottleneck replay that makes one original
+arc position full in its forward direction or empty in its reverse
+direction. Its target could not have been visited by the earlier
+prefix, so the selected entry's room was exact when consumed.
+This witness refers to the flow immediately after that move.
+[Exactness and saturation within replay](../math/edmonds-karp-exactness.elf)
