@@ -416,7 +416,9 @@ blank. It returns a halting execution within the evaluated fuel and
 certifies that the ordinary binary word written on an output tape is
 the canonical packed SAT formula for that same input. The execution
 certificate includes the native stop tick. `cl-native-result-output`
-exposes the output tape and lane as witnesses.
+exposes the output tape and lane as witnesses. The refined
+`cl-native-reducer-word-at` and `cl-native-designated-output` certify the
+fixed zero-based output lane 13.
 
 `cl-native-literal-forward` turns acceptance of the original word into a
 short guess accepted by the clocked native SAT verifier on the actual
@@ -434,6 +436,6 @@ from the suite.
 
 Load [the fixed reducer](../computability/cook-levin-fixed-native.elf)
 after the fixed-layout proof, native core placement, complete priced
-writer, and native initial-packet controller. Then load
-[the literal-language interface](../computability/cook-levin-literal-language.elf).
+writer, native initial-packet controller, and designated-output proof.
+Then load [the literal-language interface](../computability/cook-levin-literal-language.elf).
 The [runtime documentation](cook-levin-runtime.md) describes the phases.
