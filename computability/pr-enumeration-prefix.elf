@@ -1,0 +1,227 @@
+%% Cumulative finite prefixes of numeric enumerations
+%% Authors: misc-slop contributors
+
+%{ At bound N, inspect stages strictly below N. Prepend each emitted
+   member to a finite list and skip zero results. Lists use zero
+   for nil and the existing prime-power pairing for cons. Order
+   and duplicates do not affect membership. }%
+
+
+pr-re-list : type.
+
+pr-re-list/nil : pr-re-list.
+pr-re-list/cons : nat -> pr-re-list -> pr-re-list.
+
+
+pr-re-list-member : nat -> pr-re-list -> type.
+
+pr-re-list-member/here : pr-re-list-member X (pr-re-list/cons X L).
+pr-re-list-member/there : pr-re-list-member X L -> pr-re-list-member X (pr-re-list/cons Y L).
+
+
+pr-re-list-code : pr-re-list -> nat -> type.
+
+pr-re-list-code/nil : pr-re-list-code pr-re-list/nil nat/z.
+
+pr-re-list-code/cons :
+    tm-pr-pair-code X T C -> pr-re-list-code L T -> pr-re-list-code (pr-re-list/cons X L) C.
+
+
+pr-re-prefix : pr-fn tm-pr-one -> nat -> pr-re-list -> type.
+
+pr-re-prefix/start : pr-re-prefix E nat/z pr-re-list/nil.
+
+pr-re-prefix/skip :
+    pr-re-prefix E K L -> pr-eval E (tm-pr-a1 K) nat/z -> pr-re-prefix E (nat/s K) L.
+
+pr-re-prefix/emit :
+    pr-re-prefix E K L -> pr-eval E (tm-pr-a1 K) (nat/s X)
+ -> pr-re-prefix E (nat/s K) (pr-re-list/cons X L).
+
+
+%% A computed stage result extends the finite prefix by one stage,
+%% either keeping the list or prepending the emitted value.
+pr-re-prefix-extend :
+    pr-re-prefix E K L -> {V : nat} pr-eval E (tm-pr-a1 K) V
+ -> {L' : pr-re-list} pr-re-prefix E (nat/s K) L' -> type.
+%mode pr-re-prefix-extend +Prefix +Value +Stage -List -Extended.
+
+-skip : pr-re-prefix-extend (Prefix : pr-re-prefix E K L) nat/z Eval L (pr-re-prefix/skip Prefix Eval).
+
+-emit : pr-re-prefix-extend (Prefix : pr-re-prefix E K L) (nat/s X) Eval
+         (pr-re-list/cons X L) (pr-re-prefix/emit Prefix Eval).
+
+%worlds () (pr-re-prefix-extend _ _ _ _ _).
+%total {} (pr-re-prefix-extend _ _ _ _ _).
+
+
+%% Every finite bound constructs a list of emissions from all earlier
+%% stages of a primitive-recursive enumerator.
+pr-re-prefix-build :
+    pr-primitive (E : pr-fn tm-pr-one) -> {N : nat} {L : pr-re-list} pr-re-prefix E N L -> type.
+%mode pr-re-prefix-build +Enumerator +Bound -List -Prefix.
+
+-z : pr-re-prefix-build Primitive nat/z pr-re-list/nil pr-re-prefix/start.
+
+-s : pr-re-prefix-build (Primitive : pr-primitive E) (nat/s N) L Prefix
+       <- pr-re-prefix-build Primitive N L' Before
+       <- pr-primitive-eval Primitive (tm-pr-a1 N) Result Stage
+       <- pr-re-prefix-extend Before Result Stage L Prefix.
+
+%worlds () (pr-re-prefix-build _ _ _ _).
+%total Bound (pr-re-prefix-build _ Bound _ _).
+
+
+pr-re-position : nat -> nat -> type.
+
+pr-re-position/last : pr-re-position K (nat/s K).
+pr-re-position/earlier : pr-re-position K N -> pr-re-position K (nat/s N).
+
+
+%% A positive stage result cannot agree with a zero result. This
+%% contradiction rules out the supposed membership obligation.
+pr-re-member-impossible :
+    pr-same-nat nat/z (nat/s X) -> {L : pr-re-list} pr-re-list-member X L -> type.
+%mode pr-re-member-impossible +Conflict +List -Membership.
+%worlds () (pr-re-member-impossible _ _ _).
+%total {} (pr-re-member-impossible _ _ _).
+
+
+%% Equal successor results determine equal emitted elements and
+%% allow the emitted element to enter as the head of the list.
+pr-re-member-align :
+    pr-same-nat (nat/s X) (nat/s Y) -> {L : pr-re-list}
+    pr-re-list-member Y (pr-re-list/cons X L) -> type.
+%mode pr-re-member-align +Equality +Tail -Membership.
+
+-here : pr-re-member-align pr-same-nat/refl L pr-re-list-member/here.
+
+%worlds () (pr-re-member-align _ _ _).
+%total {} (pr-re-member-align _ _ _).
+
+
+%% Every emission at an included position is a member of the
+%% prefix's list.
+pr-re-prefix-member-forward :
+    pr-re-prefix E N L -> pr-re-position K N -> pr-eval E (tm-pr-a1 K) (nat/s X)
+ -> pr-re-list-member X L -> type.
+%mode pr-re-prefix-member-forward +Prefix +Included +Emission -Membership.
+
+-skip-last : pr-re-prefix-member-forward (pr-re-prefix/skip (Tail : pr-re-prefix E K L) Zero)
+               pr-re-position/last Eval Member
+               <- pr-eval-unique Zero Eval Contradiction
+               <- pr-re-member-impossible Contradiction L Member.
+
+-skip-earlier : pr-re-prefix-member-forward (pr-re-prefix/skip Tail _) (pr-re-position/earlier P)
+                  Emit Member
+                  <- pr-re-prefix-member-forward Tail P Emit Member.
+
+-emit-last : pr-re-prefix-member-forward (pr-re-prefix/emit (Tail : pr-re-prefix E K L) New)
+               pr-re-position/last Eval Member
+               <- pr-eval-unique New Eval Same
+               <- pr-re-member-align Same L Member.
+
+-emit-earlier : pr-re-prefix-member-forward (pr-re-prefix/emit Tail _) (pr-re-position/earlier P)
+                  Emit (pr-re-list-member/there Member)
+                  <- pr-re-prefix-member-forward Tail P Emit Member.
+
+%worlds () (pr-re-prefix-member-forward _ _ _ _).
+%total Prefix (pr-re-prefix-member-forward Prefix _ _ _).
+
+
+%% Every member of a prefix list is emitted at some stage strictly
+%% below its bound.
+pr-re-prefix-member-back :
+    pr-re-prefix E N L -> pr-re-list-member X L -> {K : nat}
+    pr-re-position K N -> pr-eval E (tm-pr-a1 K) (nat/s X) -> type.
+%mode pr-re-prefix-member-back +Prefix +Membership -Stage -Included -Emission.
+
+-skip : pr-re-prefix-member-back (pr-re-prefix/skip Tail _) Member K (pr-re-position/earlier P) Eval
+         <- pr-re-prefix-member-back Tail Member K P Eval.
+
+-emit-last : pr-re-prefix-member-back (pr-re-prefix/emit (Tail : pr-re-prefix E K L) Emit)
+               pr-re-list-member/here K pr-re-position/last Emit.
+
+-emit-earlier : pr-re-prefix-member-back (pr-re-prefix/emit Tail _) (pr-re-list-member/there Member)
+                  K (pr-re-position/earlier P) Eval
+                  <- pr-re-prefix-member-back Tail Member K P Eval.
+
+%worlds () (pr-re-prefix-member-back _ _ _ _ _).
+%total Prefix (pr-re-prefix-member-back Prefix _ _ _ _).
+
+
+%abbrev pr-re-collect-step = [e : pr-fn tm-pr-one]
+    (tm-pr-c3 tm-pr-if (tm-pr-c1 e tm-pr-x) tm-pr-y
+      (db-pr-pair (tm-pr-c1 tm-pr-pred (tm-pr-c1 e tm-pr-x)) tm-pr-y)
+      : pr-fn tm-pr-two).
+
+%abbrev pr-re-collect = [e : pr-fn tm-pr-one]
+    pr-fn/rec pr-fn/zero (pr-re-collect-step e).
+
+%abbrev pr-primitive/collect = [e : pr-primitive (E : pr-fn tm-pr-one)]
+    (pr-primitive/rec pr-primitive/zero
+      (pr-primitive/c3 pr-primitive/if
+        (pr-primitive/c1 e pr-primitive/proj) pr-primitive/proj
+        (pr-primitive/c2 pr-primitive/pair
+          (pr-primitive/c1 pr-primitive/pred (pr-primitive/c1 e pr-primitive/proj))
+          pr-primitive/proj)) : pr-primitive (pr-re-collect E)).
+
+
+%% A finite prefix gives an encoding of its list and an evaluation
+%% of the object-language collection program to that encoding.
+pr-re-collect-eval :
+    pr-re-prefix E N L -> {C : nat} pr-re-list-code L C
+ -> pr-eval (pr-re-collect E) (tm-pr-a1 N) C -> type.
+%mode pr-re-collect-eval +Prefix -Code -Encoded -Eval.
+
+-z : pr-re-collect-eval pr-re-prefix/start nat/z pr-re-list-code/nil (pr-eval/rec-z pr-eval/zero).
+
+-skip : pr-re-collect-eval (pr-re-prefix/skip Tail Zero) C Encoded
+         (pr-eval/rec-s (tm-pr-d3 tm-pr-dif-z (tm-pr-d1 Zero tm-pr-dx) tm-pr-dy
+           (tm-pr-d2 Pack (tm-pr-d1 tm-pr-dpred-z (tm-pr-d1 Zero tm-pr-dx)) tm-pr-dy)) Before)
+         <- pr-re-collect-eval Tail C Encoded Before
+         <- db-pr-pair-witness nat/z C _ Pair
+         <- tm-pr-pair-sound Pair Pack.
+
+-emit : pr-re-collect-eval (pr-re-prefix/emit Tail (Emit : pr-eval E (tm-pr-a1 N) (nat/s X)))
+         C (pr-re-list-code/cons Pair TailCode)
+         (pr-eval/rec-s (tm-pr-d3 (tm-pr-dif-s Choose) (tm-pr-d1 Emit tm-pr-dx) tm-pr-dy
+           (tm-pr-d2 Pack (tm-pr-d1 (tm-pr-dpred-s Previous) (tm-pr-d1 Emit tm-pr-dx)) tm-pr-dy))
+           Before)
+         <- pr-re-collect-eval Tail D TailCode Before
+         <- db-pr-pair-witness X D C Pair
+         <- tm-pr-pair-sound Pair Pack
+         <- tm-pr-pred-total X _ Previous
+         <- tm-pr-if-total X D C _ Choose.
+
+%worlds () (pr-re-collect-eval _ _ _ _).
+%total Prefix (pr-re-collect-eval Prefix _ _ _).
+
+
+%% The code of a finite list can be transported along an equality of
+%% its numeric representation.
+pr-re-list-code-align : pr-same-nat C D -> pr-re-list-code L D -> pr-re-list-code L C -> type.
+%mode pr-re-list-code-align +Equality +Old -New.
+
+-refl : pr-re-list-code-align pr-same-nat/refl Code Code.
+
+%worlds () (pr-re-list-code-align _ _ _).
+%total {} (pr-re-list-code-align _ _ _).
+
+
+%% Any returning primitive-recursive collection program at a finite
+%% bound has a corresponding prefix whose list has the actual code.
+pr-re-collect-back :
+    pr-primitive (E : pr-fn tm-pr-one) -> {N : nat}
+    pr-eval (pr-re-collect E) (tm-pr-a1 N) C
+ -> {L : pr-re-list} pr-re-prefix E N L -> pr-re-list-code L C -> type.
+%mode pr-re-collect-back +Enumerator +Bound +Eval -List -Prefix -Encoded.
+
+-at : pr-re-collect-back Primitive N Eval L Prefix Encoded
+       <- pr-re-prefix-build Primitive N L Prefix
+       <- pr-re-collect-eval Prefix D Witness Known
+       <- pr-eval-unique Eval Known Same
+       <- pr-re-list-code-align Same Witness Encoded.
+
+%worlds () (pr-re-collect-back _ _ _ _ _ _).
+%total {} (pr-re-collect-back _ _ _ _ _ _).

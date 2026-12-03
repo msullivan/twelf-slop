@@ -30,3 +30,22 @@ evaluation can be refuted, including for the everywhere-undefined
 program. Every constructed stage then evaluates to zero, with no
 dummy member emitted. Load `pr-enumeration-recognize.elf` after
 `pr-enumeration.elf`.
+
+## Cumulative finite lists
+
+[Prefix collection](../computability/pr-enumeration-prefix.elf)
+collects all emissions at stages strictly below a bound into a
+finite list. The object-language collection program is primitive-
+recursive and returns a numeric list code. Duplicates may occur
+and the last emission appears first.
+
+[Exact cumulative range](../computability/pr-enumeration-range.elf)
+proves that any recognized input occurs in one of the returned
+lists, and any member of the decoded output at any bound is
+recognized. List-code injectivity makes the latter theorem
+independent of the choice of decoding witness. For an empty
+recognized set, the collector returns the empty list code at
+every finite bound, including zero.
+
+Load `pr-enumeration-prefix.elf` and `pr-enumeration-range.elf`
+after `pr-enumeration-recognize.elf`.
