@@ -10,7 +10,7 @@ GELF_SIGNATURES := build/lists.elf build/list-structural.elf build/list-combinat
     build/necklace-binary-burnside.elf build/necklace-alphabet-burnside.elf
 GELF_SIGNATURES += build/necklace-alphabet-incidence.elf build/necklace-content-incidence.elf \
     build/necklace-content-orbits.elf build/necklace-content-burnside.elf
-GELF_SIGNATURES += build/sylow-fixed-coset.elf build/group-sylow.elf build/group-subset-orbit.elf build/group-subset-action.elf build/group-conjugation.elf build/association-map-cost.elf build/association-map-domain.elf build/association-map-equality.elf build/association-map-operations.elf build/association-map.elf build/list-order.elf build/automata-monoid.elf build/list-update.elf build/list-flatten.elf build/list-scan.elf build/list-dedup.elf build/vector-list.elf build/list-partition.elf build/list-laws.elf build/vector-combination.elf build/galois.elf build/natural-lists.elf build/tree-structural.elf build/finite-iteration.elf build/tree-folds.elf build/tree-balanced.elf build/automata-nerode.elf
+GELF_SIGNATURES += build/sylow-p-fixed.elf build/sylow-fixed-coset.elf build/group-sylow.elf build/group-subset-orbit.elf build/group-subset-action.elf build/group-conjugation.elf build/association-map-cost.elf build/association-map-domain.elf build/association-map-equality.elf build/association-map-operations.elf build/association-map.elf build/list-order.elf build/automata-monoid.elf build/list-update.elf build/list-flatten.elf build/list-scan.elf build/list-dedup.elf build/vector-list.elf build/list-partition.elf build/list-laws.elf build/vector-combination.elf build/galois.elf build/natural-lists.elf build/tree-structural.elf build/finite-iteration.elf build/tree-folds.elf build/tree-balanced.elf build/automata-nerode.elf
 
 .PHONY: all check test-gelf smlnj
 all: build/gelf
@@ -146,6 +146,9 @@ build/group-subset-orbit.elf: templates/finite-runtime-classes.gelf templates/gr
 build/group-sylow.elf: templates/group-sylow.gelf
 
 build/sylow-fixed-coset.elf: templates/sylow-fixed-coset.gelf
+
+build/sylow-p-fixed.elf: templates/sylow-runtime-subgroup.gelf templates/sylow-restricted-fibers.gelf \
+    templates/finite-runtime-variable-classes.gelf
 
 build/necklace-binary-geometry.elf build/necklace-alphabet-geometry.elf: templates/cyclic-word-geometry.gelf
 
