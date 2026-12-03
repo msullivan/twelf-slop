@@ -25,8 +25,13 @@ the rank of any word by ranking its mask and residual word and combining
 their indices lexicographically. `mw-unrank` constructs a word for every
 index in that interval. `mw-rank-functional` proves that a word has only
 one rank, and `mw-rank-injective` proves that an index denotes only one
-word. These judgments make the product of binomial counts exact. The
-checked arithmetic form is that product recurrence.
+word. These judgments make the product of binomial counts exact.
 [Finite ordinal product](../math/multinomial-product.elf) ·
 [Counting and ranking](../math/multinomial-rank.elf) ·
 [Uniqueness and example](../math/multinomial-bijection.elf)
+
+`mw-factorial-formula` proves the equivalent factorial quotient in natural
+arithmetic. It constructs the positive denominator equal to the product of
+the individual count factorials and proves that denominator times the exact
+multinomial count equals the factorial of the total length.
+[Factorial formula and example](../math/multinomial-factorial.elf)
