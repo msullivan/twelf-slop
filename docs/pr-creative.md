@@ -422,3 +422,12 @@ whose programs have at least one defined value. Acceptance
 produces a concrete input, output, and source evaluation. The
 forward direction replays any such source evaluation.
 [Nonempty domain recognition](../computability/pr-domain-nonempty.elf)
+
+The nonempty-domain index set is complete for unary
+recognizable predicates under primitive-recursive many-one
+reductions. The reducer composes diagonal halting with
+numeric specialization of a gate. Acceptance gives a
+defined value at zero. Any defined value at an actual image
+gives source acceptance. Explicitly refuted source acceptance
+gives an empty-domain certificate for that image.
+[Completeness of nonempty domains](../computability/pr-domain-nonempty-hardness.elf)
