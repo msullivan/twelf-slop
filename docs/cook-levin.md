@@ -92,10 +92,10 @@ Load these signatures after the previous eight.
 9. [Exact and bounded primitive traversals](../logic/sat-tableau-traversal.elf)
 10. [Compiler work and the accumulated stage bound](../logic/sat-tableau-compiler-cost.elf)
 
-The native-machine construction below verifies bounded trace
-correspondence and CNF encodings for the endpoint predicates. The
-uniform transition CNF, native reduction runtime, and connection to
-a machine definition of NP remain open.
+The native-machine construction below verifies the reduction of
+bounded ternary halting to satisfiability, including witness recovery.
+An executable polynomial running-time bound and the connection to a
+machine definition of NP remain open.
 
 ## Native ternary traces in a finite window
 
@@ -179,9 +179,8 @@ After the Boolean tape signatures and `logic/sat-tableau-rows.elf`, load
 [one-hot control](../computability/cook-levin-control.elf),
 [Boolean configuration packing](../computability/cook-levin-frame.elf),
 and [bounded Boolean traces](../computability/cook-levin-bit-trace.elf)
-in that order. The initial and acceptance predicates have uniform CNF
-compilers described below. Uniform compilation of the Boolean step
-predicate remains open.
+in that order. The uniform CNF compilers for initialization, transition,
+and acceptance are described below.
 
 [Initial-row pinning](../logic/sat-tableau-pin.elf) constructs a CNF
 with one unit clause per Boolean bit. It is satisfied by exactly the
