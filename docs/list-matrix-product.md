@@ -96,3 +96,14 @@ product with a zero operand has zero entries and agrees exactly
 with the zero matrix of the product's dimensions. The Boolean
 queries check both distributive equalities with rectangular
 operands and compute products with zero on either side.
+
+## Transpose of a product
+
+`templates/list-matrix-product-transpose.gelf` proves
+`(AB)^T = B^T A^T` for rectangular matrices over commutative
+scalar multiplication. A column of `AB` becomes a row of
+`B^T A^T` by swapping the two arguments of each dot product in
+that column. The exact equality theorem compares the transposed
+result with any independently computed reversed product.
+A Boolean query checks the result for a two-by-two matrix
+multiplied by a two-by-three matrix.
