@@ -47,5 +47,31 @@ the divisor plus the remainder is the dividend.
 `nat-divides` and `nat-nondivides` use zero and positive remainder,
 respectively. `nat-prime` checks that a candidate is at least two and
 that division by each natural from two through its predecessor has
-positive remainder. Exact-solution queries serve as certificates for
-2, 3, and 5. The infinitude of primes remains open in this development.
+positive remainder. Queries check primality certificates for
+2, 3, and 5.
+
+## Infinitude of primes
+
+[math/euclid.elf](../math/euclid.elf) proves Euclid's theorem with the
+factorial construction. For every closed bound `B`, `nat-prime-above`
+produces a closed `P`, a derivation of `nat-prime P`, and a derivation of
+`nat-lt B P`. The file loads after `nat.elf` and `prime.elf`.
+
+1. Division has unique quotient, remainder, and countdown. Exact division
+   yields a multiplication derivation, and every multiplication by a positive
+   divisor yields an exact division derivation.
+2. Trial division through the predecessor of a number at least two yields
+   either its primality certificate or a proper divisor of at least two.
+   Induction builds a table of prime divisors for successively larger
+   numbers. If trial division finds a proper divisor, the table supplies its
+   prime divisor, which also divides the original number by multiplication
+   composition.
+3. For every bound `B`, `nat-factorial-witness` constructs a positive
+   factorial. Every positive number up to `B` divides this factorial.
+   Consequently a prime divisor of `B! + 1` must exceed `B`. A smaller
+   divisor would divide both adjacent numbers, forcing the remainder of
+   `B! + 1` to be both zero and one.
+
+Examples find 2 above 0, 7 above 3, and 5 above 4. These queries exercise the
+witness-producing proof. The universal statement is checked by Twelf's
+coverage and termination analysis.
