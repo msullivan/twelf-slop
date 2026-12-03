@@ -92,9 +92,10 @@ Load these signatures after the previous eight.
 9. [Exact and bounded primitive traversals](../logic/sat-tableau-traversal.elf)
 10. [Compiler work and the accumulated stage bound](../logic/sat-tableau-compiler-cost.elf)
 
-The remaining Cook–Levin work includes compiling native machine
-instructions to row predicates, bounding the compiler's machine
-runtime, and connecting the reduction to a definition of NP.
+The native-machine construction below verifies bounded trace
+correspondence and CNF encodings for the endpoint predicates. The
+uniform transition CNF, native reduction runtime, and connection to
+a machine definition of NP remain open.
 
 ## Native ternary traces in a finite window
 
@@ -122,9 +123,8 @@ state, symbols, and head location.
 
 Load [the window relations](../computability/cook-levin-window.elf)
 and [the trace theorems](../computability/cook-levin-trace.elf) in that
-order after `computability/turing.elf`. The remaining bridge is a
-uniform Boolean encoding of the window transition and acceptance
-predicates.
+order after `computability/turing.elf`. The Boolean signatures below
+encode the windows and their transition and acceptance predicates.
 
 ## Local Boolean tape transitions
 
@@ -179,8 +179,9 @@ After the Boolean tape signatures and `logic/sat-tableau-rows.elf`, load
 [one-hot control](../computability/cook-levin-control.elf),
 [Boolean configuration packing](../computability/cook-levin-frame.elf),
 and [bounded Boolean traces](../computability/cook-levin-bit-trace.elf)
-in that order. The Boolean step and acceptance predicates are still
-relations on assignments. Uniformly compiling them to CNF remains open.
+in that order. The initial and acceptance predicates have uniform CNF
+compilers described below. Uniform compilation of the Boolean step
+predicate remains open.
 
 [Initial-row pinning](../logic/sat-tableau-pin.elf) constructs a CNF
 with one unit clause per Boolean bit. It is satisfied by exactly the
