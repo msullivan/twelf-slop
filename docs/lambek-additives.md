@@ -28,3 +28,13 @@ ordered path through additive disjunction left. When the cut is
 principal, conjunction left and disjunction right select the component
 cut. A principal unit cut returns the unit-left premise up to a context
 equation. A cut disjoint from disjunction left enters both premises.
+
+5. [Cut elimination and executable examples](../logic/lambek-additives-eliminate.elf)
+
+`la-eliminate` converts every closed derivation with general identity
+and cut into a cut-free proof of the same sequent. Its induction replaces
+general identity with identity expansion and uses admissibility at
+each cut. `la-include` embeds a cut-free proof into the original
+derivation judgment. The queries exercise all multiplicative principal
+reductions, both selections for each binary additive, and a unit cut
+that commutes through both disjoint disjunction-left premises.
