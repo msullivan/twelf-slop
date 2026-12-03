@@ -175,7 +175,7 @@ build/sylow-normalizer.elf: templates/group-conjugate-masks.gelf templates/group
     templates/finite-runtime-classes.gelf templates/group-subset-orbit-list.gelf
 
 build/sylow-subgroup-product.elf: templates/sylow-product-algebra.gelf \
-    templates/sylow-product-enumeration.gelf templates/sylow-product-cardinality.gelf
+    templates/sylow-product-enumeration.gelf templates/sylow-product-cardinality.gelf templates/sylow-product-maximal.gelf
 
 build/sylow-normalizer-product.elf: templates/sylow-normalizer-product.gelf
 
