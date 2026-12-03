@@ -18,3 +18,5 @@ The source files load in this order after `cfg-parse-enumeration.elf`, `cfg-char
 8. `computability/cfg-derivation-count-examples.elf` checks counts of two and five in `S → SS | 0`, duplicate terminal rules, rejection, and epsilon.
 
 With `cfg-parse-enumeration-complete.elf` loaded, `cfg-derivation-count-positive.elf` proves that a positive certified count yields an actual derivation and that every derivation forces a positive count. These witness conversions use exhaustive enumeration.
+
+`cfg-derivation-count-witness.elf` also provides a direct witness extractor after `cfg-derivation-count.elf`. Given a positive count, `cv-witness` follows a positive row summand and a positive cut, then recursively extracts the two child derivations. It constructs one derivation without enumerating all alternatives.
