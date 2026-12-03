@@ -1,0 +1,375 @@
+%% Exact reverse acceptance simulation for the uniform controller
+%% Twelf development contributors
+
+%% Reindex the left summand of a certified sum.
+fnb-uniform-align-add-left :
+    nat-eq A B -> nat-add A C Sum -> nat-add B C Sum -> type.
+%mode fnb-uniform-align-add-left +Equal +Sum -Aligned.
+
+-refl : fnb-uniform-align-add-left nat-eq/refl Sum Sum.
+
+%worlds () (fnb-uniform-align-add-left _ _ _).
+%total {} (fnb-uniform-align-add-left _ _ _).
+
+
+%% Read an exact prefix sum when the native suffix count has an
+%% equal known value.
+fnb-uniform-align-add-right :
+    nat-eq A B -> nat-add K B Sum -> nat-add K A Sum -> type.
+%mode fnb-uniform-align-add-right +Equal +Sum -Aligned.
+
+-refl : fnb-uniform-align-add-right nat-eq/refl Sum Sum.
+
+%worlds () (fnb-uniform-align-add-right _ _ _).
+%total {} (fnb-uniform-align-add-right _ _ _).
+
+
+fnb-uniform-reflected :
+    fnb-table -> nat -> nat -> tm-symbol -> fnb-menu N -> bn-machine
+ -> tm-tape -> nat -> tm-config -> nat -> nat -> type.
+
+fnb-uniform-reflected/at :
+    fnb-choice Menu A -> fnb-uniform-action T Accept Source X A Native
+ -> cn-tape-pad Tape (tm-tape/at L X R) -> nat-le red-one Q
+ -> tm-lookup Zero Q X Native -> tm-lookup One Q X Native
+ -> bn-halts (bn-machine/at Zero One) (tm-sweep-at Q L X R) Final ChosenMoves
+ -> nat-add (nat/s (nat/s Double)) ChosenMoves Moves
+ -> fnb-uniform-reflected T Accept Source X Menu (bn-machine/at Zero One)
+      Tape Double Final Moves ChosenMoves.
+
+
+%% Combine local uniform-menu reflection with source choice
+%% translation and the two-step dispatcher prefix.
+fnb-uniform-reflect-selection :
+    fnb-uniform-translation T Accept Source X Menu Native
+ -> nat-mul Width red-two Double -> cn-tape-pad Tape AfterDispatch
+ -> fnb-uniform-action-run X Native Width M AfterDispatch Final SelectorMoves
+ -> nat-eq (nat/s (nat/s SelectorMoves)) Moves
+ -> {ChosenMoves:nat} fnb-uniform-reflected T Accept Source X Menu M Tape Double Final Moves ChosenMoves
+ -> type.
+%mode fnb-uniform-reflect-selection +Translation +Width +Padding +SelectorRun +DispatchCost
+  -ChosenMoves -Result.
+
+-at : fnb-uniform-reflect-selection Translate Double Before
+       (fnb-uniform-action-run/at NativeChoice After Positive ZAction OAction
+         (Tail:bn-halts (bn-machine/at Zero One) (tm-sweep-at Q L X R) Final ChosenMoves) Product Sum)
+       Count ChosenMoves
+       (fnb-uniform-reflected/at Choice Action Pad Positive ZAction OAction Tail Cost)
+     <- fnb-uniform-choice-reflect Translate NativeChoice _ Choice Action
+     <- pt-tape-padding-compose Before After Pad
+     <- nat-mul-unique Product Double Equal
+     <- fnb-uniform-align-add-left Equal Sum Aligned
+     <- fnb-delay-count-align Count (nat-add/s (nat-add/s Aligned)) Cost.
+
+%worlds () (fnb-uniform-reflect-selection _ _ _ _ _ _ _).
+%total {} (fnb-uniform-reflect-selection _ _ _ _ _ _ _).
+
+
+%% Factor a native accepting run through the physically placed
+%% dispatcher and guarded uniform menu. The remaining run at the
+%% original action follows exactly 2+2*D native moving ticks.
+fnb-uniform-placed-reflect :
+    fnb-uniform-placed-menu T Accept Source Dispatch X Menu Width M
+ -> nat-mul Width red-two Double
+ -> bn-halts M (tm-sweep-at Dispatch L X R) (tm-config/at fnb-accept-state Final) Moves
+ -> {ChosenMoves:nat} fnb-uniform-reflected T Accept Source X Menu M
+      (tm-tape/at L X R) Double (tm-config/at fnb-accept-state Final) Moves ChosenMoves
+ -> type.
+%mode fnb-uniform-placed-reflect +Placement +Width +Run -ChosenMoves -Result.
+
+-at : fnb-uniform-placed-reflect
+       (fnb-uniform-placed-menu/at Route DZ DO (fnb-uniform-block/at Translate Menu) Zero One)
+       Width Run ChosenMoves Result
+     <- fnb-dispatch-reflect Route DZ DO Run _ _ Pad SelectorRun Cost
+     <- fnb-uniform-menu-reflect Menu Zero One SelectorRun ActionRun
+     <- fnb-uniform-reflect-selection Translate Width Pad ActionRun Cost ChosenMoves Result.
+
+%worlds () (fnb-uniform-placed-reflect _ _ _ _ _).
+%total {} (fnb-uniform-placed-reflect _ _ _ _ _).
+
+
+%% A positive native prefix ensures that the selected action's
+%% remaining run is strictly shorter than the initial run.
+fnb-uniform-action-shorter :
+    nat-add (nat/s K) Chosen Moves -> nat-le (nat/s Chosen) Moves -> type.
+%mode fnb-uniform-action-shorter +PrefixSum -StrictBound.
+
+-at : fnb-uniform-action-shorter (nat-add/s Prefix) (nat-le/s Within)
+     <- nat-add-comm Prefix Swapped
+     <- graph-le-add Swapped Within.
+
+%worlds () (fnb-uniform-action-shorter _ _).
+%total {} (fnb-uniform-action-shorter _ _).
+
+
+%% A moving native action is forced in both arms. Reflect its
+%% tape update to the original source tape and retain exactly
+%% its caller's remaining native run and the one-tick difference.
+fnb-uniform-action-move-back :
+    tm-act (tm-action/move Addr W Dir) (tm-tape/at L X R) Outcome
+ -> tm-lookup Zero Q X (tm-action/move Addr W Dir)
+ -> tm-lookup One Q X (tm-action/move Addr W Dir)
+ -> cn-tape-pad Original (tm-tape/at L X R)
+ -> bn-halts (bn-machine/at Zero One) (tm-sweep-at Q L X R) Final Moves
+ -> {SourceNext:tm-tape} {PhysicalNext:tm-tape} {TailMoves:nat}
+    tm-shift Dir Original W SourceNext -> cn-tape-pad SourceNext PhysicalNext
+ -> bn-halts (bn-machine/at Zero One) (tm-config/at Addr PhysicalNext) Final TailMoves
+ -> nat-eq (nat/s TailMoves) Moves -> type.
+%mode fnb-uniform-action-move-back +Action +Zero +One +Padding +Run
+  -SourceNext -PhysicalNext -Remaining -Shift -NextPadding -Tail -Count.
+
+-at : fnb-uniform-action-move-back (tm-act/move Move) Zero One Pad Run
+       SourceNext _ TailMoves OriginalShift NextPad Tail Count
+     <- fnb-run-tail-both (tm-tick/at (tm-act/move Move) Zero)
+          (tm-tick/at (tm-act/move Move) One) Run Packed
+     <- fnb-run-tail-project Packed TailMoves Tail Count
+     <- cn-shift-back Pad Move SourceNext OriginalShift NextPad.
+
+%worlds () (fnb-uniform-action-move-back _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (fnb-uniform-action-move-back _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+fnb-uniform-back-result : fnb-table -> nat -> tm-config -> nat -> nat -> type.
+
+fnb-uniform-back-result/at :
+    fnb-halts T Start (tm-config/at Accept Final) Moves -> fnb-uniform-clock Factor Moves NativeMoves
+ -> fnb-uniform-back-result T Accept Start Factor NativeMoves.
+
+
+%% An impossible accepting native execution discharges its
+%% requested original run and exact native clock certificate.
+fnb-uniform-back-impossible :
+    collection-false -> {T:fnb-table} {Accept:nat} {Start:tm-config} {Factor:nat} {Moves:nat}
+    fnb-uniform-back-result T Accept Start Factor Moves -> type.
+%mode fnb-uniform-back-impossible +False +Table +AcceptState +Start +Factor +NativeMoves -Result.
+
+%worlds () (fnb-uniform-back-impossible _ _ _ _ _ _ _).
+%total {} (fnb-uniform-back-impossible _ _ _ _ _ _ _).
+
+
+%% Adding a reflected source move also adds a full fixed block
+%% to the exact native clock of the remaining run.
+fnb-uniform-back-prepend :
+    fnb-select T Start (tm-outcome/next Next) -> fnb-uniform-back-result T Accept Next Factor Tail
+ -> nat-add Factor Tail Moves -> fnb-uniform-back-result T Accept Start Factor Moves -> type.
+%mode fnb-uniform-back-prepend +SourceStep +SourceTail +NativeSum -Result.
+
+-at : fnb-uniform-back-prepend Step (fnb-uniform-back-result/at Tail TailClock) Sum
+       (fnb-uniform-back-result/at (fnb-halts/next Step Tail) Clock)
+     <- fnb-uniform-clock-prepend TailClock Sum Clock.
+
+%worlds () (fnb-uniform-back-prepend _ _ _ _).
+%total {} (fnb-uniform-back-prepend _ _ _ _).
+
+
+%% A reflected accepting stop at a present source row costs the
+%% exact uniform dispatcher and selector prefix plus the two-tick route.
+fnb-uniform-back-present-stop :
+    nat-eq red-two ChosenMoves -> nat-add (nat/s (nat/s Double)) ChosenMoves Moves
+ -> fnb-uniform-clock (fnb-uniform-factor Double) nat/z Moves -> type.
+%mode fnb-uniform-back-present-stop +RouteCost +NativeSum -Clock.
+
+-at : fnb-uniform-back-present-stop Equal Sum Clock
+     <- fnb-uniform-align-add-right Equal Sum Aligned
+     <- fnb-uniform-present-finish Aligned Clock.
+
+%worlds () (fnb-uniform-back-present-stop _ _ _).
+%total {} (fnb-uniform-back-present-stop _ _ _).
+
+
+%% Default acceptance pays exactly the two-tick native route.
+fnb-uniform-back-default-stop :
+    nat-eq red-two Moves -> {Double:nat} fnb-uniform-clock (fnb-uniform-factor Double) nat/z Moves -> type.
+%mode fnb-uniform-back-default-stop +RouteCost +Double -Clock.
+
+-at : fnb-uniform-back-default-stop Equal Double
+       (fnb-uniform-clock/at nat-mul/z Sum (nat-le/s (nat-le/s nat-le/z)) (nat-le/s (nat-le/s nat-le/z)))
+     <- fnb-delay-count-align Equal (nat-add/s (nat-add/s nat-add/z)) Sum.
+
+%worlds () (fnb-uniform-back-default-stop _ _ _).
+%total {} (fnb-uniform-back-default-stop _ _ _).
+
+
+%% The fixed native controller gives a linked guarded menu even
+%% when only the present source slot and scanned symbol are supplied.
+fnb-uniform-controller-scan :
+    fnb-uniform-controller-code T Accept Width M
+ -> fnb-source-slot T Q fnb-first-dispatch (fnb-slot/row Row Dispatch)
+ -> {X:tm-symbol} {Menu:fnb-menu N} fnb-lookup T Q X Menu
+ -> fnb-uniform-placed-menu T Accept Q Dispatch X Menu Width M -> type.
+%mode fnb-uniform-controller-scan +Code +Slot +Scan -Menu -Lookup -Placement.
+
+-blank : fnb-uniform-controller-scan Code
+          (Slot:fnb-source-slot T Q fnb-first-dispatch (fnb-slot/row (fnb-row/at B Z O) Dispatch))
+          tm-symbol/blank B Lookup Place
+        <- fnb-slot-menu-reflect Slot fnb-slot-menu/blank Lookup
+        <- fnb-uniform-controller-menu Code Slot Lookup Place.
+
+-zero : fnb-uniform-controller-scan Code
+         (Slot:fnb-source-slot T Q fnb-first-dispatch (fnb-slot/row (fnb-row/at B Z O) Dispatch))
+         tm-symbol/zero Z Lookup Place
+       <- fnb-slot-menu-reflect Slot fnb-slot-menu/zero Lookup
+       <- fnb-uniform-controller-menu Code Slot Lookup Place.
+
+-one : fnb-uniform-controller-scan Code
+        (Slot:fnb-source-slot T Q fnb-first-dispatch (fnb-slot/row (fnb-row/at B Z O) Dispatch))
+        tm-symbol/one O Lookup Place
+      <- fnb-slot-menu-reflect Slot fnb-slot-menu/one Lookup
+      <- fnb-uniform-controller-menu Code Slot Lookup Place.
+
+%worlds () (fnb-uniform-controller-scan _ _ _ _ _ _).
+%total {} (fnb-uniform-controller-scan _ _ _ _ _ _).
+
+
+
+
+%% The chosen-action suffix fits a strictly smaller native budget.
+fnb-uniform-selected-budget :
+    fnb-uniform-reflected T Accept Source X Menu M Tape Double Final Moves Chosen
+ -> nat-le Moves Fuel -> nat-le (nat/s Chosen) Fuel -> type.
+%mode fnb-uniform-selected-budget +Choice +Bound -StrictBound.
+
+-at : fnb-uniform-selected-budget
+       (fnb-uniform-reflected/at Choice Action Pad Pos Zero One Tail Sum) Bound Strict
+     <- fnb-uniform-action-shorter Sum Smaller
+     <- graph-le-trans Smaller Bound Strict.
+
+%worlds () (fnb-uniform-selected-budget _ _ _).
+%total {} (fnb-uniform-selected-budget _ _ _).
+
+
+%% Reflect any accepting uniform native run into an accepting
+%% original source run with the exact uniform source/native clock.
+fnb-uniform-controller-back :
+    fnb-uniform-controller-code T Accept Width Native
+ -> fnb-uniform-address T Accept Source Addr -> nat-mul Width red-two Double
+ -> cn-tape-pad Original Physical
+ -> bn-halts Native (tm-config/at Addr Physical) (tm-config/at fnb-accept-state Final) Moves
+ -> {Fuel:nat} nat-le Moves Fuel
+ -> fnb-uniform-back-result T Accept (tm-config/at Source Original)
+      (fnb-uniform-factor Double) Moves -> type.
+%mode fnb-uniform-controller-back +Controller +Map +Double +InputPadding +NativeRun +Fuel +Bound -Result.
+
+
+%% Reflect the chosen uniform action after its exact dispatch
+%% and selector prefix. Moving source cases recur on a shorter
+%% native suffix.
+fnb-uniform-back-choice :
+    fnb-uniform-controller-code T Accept Width Native
+ -> fnb-lookup T Source X Menu -> cn-tape-pad (tm-tape/at L X R) Physical
+ -> nat-mul Width red-two Double
+ -> fnb-uniform-reflected T Accept Source X Menu Native Physical Double
+      (tm-config/at fnb-accept-state Final) Moves Chosen
+ -> {Fuel:nat} nat-le Chosen Fuel
+ -> fnb-uniform-back-result T Accept (tm-sweep-at Source L X R)
+      (fnb-uniform-factor Double) Moves -> type.
+%mode fnb-uniform-back-choice +Code +Lookup +InputPadding +Double +Choice +Fuel +Bound -Result.
+
+-absent-accept : fnb-uniform-controller-back
+                  (Code:fnb-uniform-controller-code T Accept Width (bn-machine/at Zero One))
+                  (fnb-uniform-address/accept Slot) (Double:nat-mul Width red-two W)
+                  (cn-tape-pad/at LPad RPad)
+                  (Run:bn-halts (bn-machine/at Zero One)
+                    (tm-sweep-at fnb-uniform-missing-accept PL X PR)
+                    (tm-config/at fnb-accept-state End) Moves)
+                  Fuel Bound
+                  (fnb-uniform-back-result/at
+                    (fnb-halts/stop (fnb-select/at Lookup fnb-choice/first tm-act/stop)) Clock)
+                <- fnb-slot-menu-reflect Slot fnb-slot-menu/missing Lookup
+                <- fnb-uniform-default-accept-actions Code X ZAction OAction
+                <- fnb-uniform-accept-back Code ZAction OAction Run Count
+                <- fnb-uniform-back-default-stop Count W Clock.
+
+-absent-reject : fnb-uniform-controller-back (Code:fnb-uniform-controller-code T Accept Width Native)
+                  (fnb-uniform-address/reject
+                    (Slot:fnb-source-slot T Q fnb-first-dispatch fnb-slot/missing) Apart)
+                  (Double:nat-mul Width red-two W) (Pad:cn-tape-pad Original (tm-tape/at L X R))
+                  (Run:bn-halts Native (tm-sweep-at fnb-reject-state L X R)
+                    (tm-config/at fnb-accept-state End) Moves)
+                  Fuel Bound Result
+                <- fnb-uniform-terminal-stop Code fnb-terminal/reject Run Stop
+                <- fnb-positive-stop-reject (nat-le/s nat-le/z) Stop False
+                <- fnb-uniform-back-impossible False T Accept (tm-config/at Q Original)
+                     (fnb-uniform-factor W) Moves Result.
+
+-present-zero : fnb-uniform-controller-back (Code:fnb-uniform-controller-code T Accept Width Native)
+                 (fnb-uniform-address/present
+                   (Slot:fnb-source-slot T Q fnb-first-dispatch (fnb-slot/row Row Addr)))
+                 (Double:nat-mul Width red-two W) (Pad:cn-tape-pad Original (tm-tape/at L X R))
+                 (Run:bn-halts Native (tm-sweep-at Addr L X R) (tm-config/at fnb-accept-state End) Moves)
+                 nat/z Bound Result
+               <- fnb-uniform-controller-scan Code Slot X _ Lookup Placement
+               <- fnb-uniform-placed-reflect Placement Double Run _ Choice
+               <- fnb-uniform-selected-budget Choice Bound Tight
+               <- fnb-positive-budget-impossible Tight False
+               <- fnb-uniform-back-impossible False T Accept (tm-config/at Q Original)
+                    (fnb-uniform-factor W) Moves Result.
+
+-present : fnb-uniform-controller-back Code (fnb-uniform-address/present Slot) Double
+            (Pad:cn-tape-pad (tm-tape/at L X R) (tm-tape/at PL X PR))
+            Run (nat/s Fuel) Bound Result
+          <- fnb-uniform-controller-scan Code Slot X _ Lookup Placement
+          <- fnb-uniform-placed-reflect Placement Double Run _ Choice
+          <- fnb-uniform-selected-budget Choice Bound Strict
+          <- fnb-budget-predecessor Strict Smaller
+          <- fnb-uniform-back-choice Code Lookup Pad Double Choice Fuel Smaller Result.
+
+-accept : fnb-uniform-back-choice Code Lookup Before Double
+           (fnb-uniform-reflected/at Choice fnb-uniform-action/accept Pad Positive
+             ZAction OAction Run Sum)
+           Fuel Bound
+           (fnb-uniform-back-result/at (fnb-halts/stop (fnb-select/at Lookup Choice tm-act/stop)) Clock)
+         <- fnb-uniform-accept-back Code ZAction OAction Run Cost
+         <- fnb-uniform-back-present-stop Cost Sum Clock.
+
+-reject : fnb-uniform-back-choice (Code:fnb-uniform-controller-code T Accept Width (bn-machine/at Zero One))
+           Lookup (Pad:cn-tape-pad (tm-tape/at L X R) Conveyor)
+           (Double:nat-mul Width red-two W)
+           (fnb-uniform-reflected/at Choice
+             (fnb-uniform-action/reject (Apart:collection-key-apart Source Accept)
+               : fnb-uniform-action T Accept Source X tm-action/stop tm-action/stop)
+             After Pos ZAction OAction Run
+             (Sum:nat-add (nat/s (nat/s W)) Chosen Moves))
+           Fuel Bound Result
+         <- fnb-stop-run (tm-tick/at tm-act/stop ZAction) (tm-tick/at tm-act/stop OAction) Run Stop
+         <- fnb-positive-stop-reject Pos Stop False
+         <- fnb-uniform-back-impossible False T Accept (tm-sweep-at Source L X R)
+              (fnb-uniform-factor W) Moves Result.
+
+-move-zero : fnb-uniform-back-choice (Code:fnb-uniform-controller-code T Accept Width (bn-machine/at Zero One))
+              Lookup (Before:cn-tape-pad (tm-tape/at L X R) BeforeAction)
+              (Double:nat-mul Width red-two W)
+              (fnb-uniform-reflected/at Choice
+                (fnb-uniform-action/move (Map:fnb-uniform-address T Accept Q Addr)
+                  : fnb-uniform-action T Accept Source X (tm-action/move Q Write Dir) (tm-action/move Addr Write Dir))
+                (After:cn-tape-pad BeforeAction (tm-tape/at AL X AR))
+                Positive ZAction OAction Run (Sum:nat-add (nat/s (nat/s W)) Chosen Moves))
+              nat/z Bound Result
+            <- pt-tape-padding-compose Before After Pad
+            <- bn-action-build (tm-action/move Addr Write Dir) (tm-tape/at AL X AR) _ Act
+            <- fnb-uniform-action-move-back Act ZAction OAction Pad Run _ _ _ _ _ _ Cost
+            <- fnb-le-align-left Cost Bound Tight
+            <- fnb-positive-budget-impossible Tight False
+            <- fnb-uniform-back-impossible False T Accept (tm-sweep-at Source L X R)
+                 (fnb-uniform-factor W) Moves Result.
+
+-move : fnb-uniform-back-choice Code Lookup Before Double
+         (fnb-uniform-reflected/at Choice
+           (fnb-uniform-action/move Map
+             : fnb-uniform-action T Accept Source X (tm-action/move Q Write Dir) (tm-action/move Addr Write Dir))
+           (After:cn-tape-pad BeforeAction (tm-tape/at AL X AR))
+           Positive ZAction OAction Run Sum)
+         (nat/s Fuel) Bound Result
+       <- pt-tape-padding-compose Before After Pad
+       <- bn-action-build (tm-action/move Addr Write Dir) (tm-tape/at AL X AR) _ Act
+       <- fnb-uniform-action-move-back Act ZAction OAction Pad Run _ _ _ Shift NextPad Tail TailCost
+       <- fnb-le-align-left TailCost Bound Strict
+       <- fnb-budget-predecessor Strict Smaller
+       <- fnb-uniform-controller-back Code Map Double NextPad Tail Fuel Smaller SourceTail
+       <- fnb-uniform-align-add-right TailCost Sum Aligned
+       <- nat-add-shift-left Aligned OneMove
+       <- fnb-uniform-back-prepend (fnb-select/at Lookup Choice (tm-act/move Shift))
+            SourceTail OneMove Result.
+
+%worlds () (fnb-uniform-controller-back _ _ _ _ _ _ _ _) (fnb-uniform-back-choice _ _ _ _ _ _ _ _).
+%total (N K) (fnb-uniform-controller-back _ _ _ _ _ N _ _) (fnb-uniform-back-choice _ _ _ _ _ K _ _).

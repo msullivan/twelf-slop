@@ -172,3 +172,18 @@ exactly `F = 2D+3` native moving steps. Its final source stop costs
 `F+1` at a present row or `2` at an absent accepting row. The
 native witness also retains the final tape relation.
 [finite-branch-tm-uniform-forward.elf](../computability/finite-branch-tm-uniform-forward.elf)
+
+The uniform reflection theorem recovers an actual original
+accepting computation from every accepting run of the fixed native
+controller. It relates the original move count to the observed native
+count exactly, including either form of terminal route, and excludes
+both rejecting stops and exhaustion.
+[finite-branch-tm-uniform-back.elf](../computability/finite-branch-tm-uniform-back.elf)
+
+The bounded-language theorem builds one fixed binary native table
+and entry for the given finite-menu machine. For every literal word
+and source polynomial `P`, source acceptance within `P(n)` holds
+exactly when the compiled machine accepts within `F*P(n)+F+1`,
+where `F=2D+3` for its computed width bound `D`. The two
+checked directions use the same canonical literal input tape.
+[finite-branch-tm-uniform-bounded.elf](../computability/finite-branch-tm-uniform-bounded.elf)
