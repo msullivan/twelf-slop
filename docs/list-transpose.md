@@ -35,3 +35,6 @@ transpose swaps the deleted axis while preserving the deletion index.
 
 [Rectangular matrix map and zip](list-matrix-map-zip.md) preserve the
 matrix shape and commute with transpose at every cell.
+
+[Exact rectangular slices](list-matrix-slice.md) certify both requested
+dimensions and the two coordinate shifts to the original matrix.
