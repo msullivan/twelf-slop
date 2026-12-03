@@ -526,3 +526,21 @@ The examples check the join needed when removing the minimum from a
 four-key tree and verify both a hit and a miss after splitting at an
 absent pivot. Load `build/bst-avl-split.elf` after
 `build/bst-avl-join.elf`.
+
+## Left-biased AVL union
+
+[AVL union](../templates/bst-avl-union.gelf) uses the left root as
+pivot and splits the right map around that key. It recursively
+unites the corresponding lower and upper partitions, then joins
+them using the left root binding. An empty input returns the
+other input. The builder returns an AVL tree, and both inputs
+ordered under the same outer bounds give a result ordered under
+those bounds.
+
+The [lookup theorem](../templates/bst-avl-union-lookup.gelf) uses
+the same option-choice specification as association-list union.
+A left hit supplies the value. A left miss gives the right
+lookup result, which may also be absent. The examples check
+conflicting values at two keys, a key exclusive to each input,
+and a key missing from both. Load `build/bst-avl-union.elf` after
+`build/bst-avl-split.elf` and `build/association-map-operations.elf`.
