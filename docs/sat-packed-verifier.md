@@ -83,5 +83,15 @@ certificate tape returns to its original contents and head position.
 `sv-native-packed-witness` constructs a binary certificate and an
 accepting native run for every model of the standalone packed word.
 The checker runs the singleton positive-literal example through the
-native table. Native rejection on malformed inputs is not covered by
-this traversal theorem.
+native table.
+
+`computability/sat-packed-native-stop.elf` proves that malformed header,
+literal, clause and formula scans reach a native rejecting halt. The
+reflection file extends this to every false raw evaluator execution,
+including trailing input and complete false evaluations.
+`sv-native-packed-sound` uses the total evaluator and deterministic
+native halting to show that any native accepting run on raw formula
+and certificate tapes yields a model. These results give a verifier
+with the linear acceptance deadline and a certificate no longer than
+the packed word. Unclocked rejection runtimes have a separate cubic
+bound in the abstract cursor evaluator.

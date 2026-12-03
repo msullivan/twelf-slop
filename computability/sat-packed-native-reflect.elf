@@ -1,0 +1,286 @@
+%% Rejection and acceptance reflection for the fixed packed SAT verifier
+%% Twelf development contributors
+
+%% A raw certificate already on tape can be read as the assignment
+%% determined by a successful arity check, without changing its cells.
+sv-native-guess-align :
+    sv-guess A G -> sv-native-word G Stack -> sv-native-assignment A Stack -> type.
+%mode sv-native-guess-align +Assignment +Tape -Encoding.
+
+-nil : sv-native-guess-align sv-guess/nil sv-native-word/nil sv-native-assignment/nil.
+
+-zero : sv-native-guess-align (sv-guess/zero D) (sv-native-word/zero Raw)
+         (sv-native-assignment/cons sv-native-bit/false Tail)
+        <- sv-native-guess-align D Raw Tail.
+
+-one : sv-native-guess-align (sv-guess/one D) (sv-native-word/one Raw)
+        (sv-native-assignment/cons sv-native-bit/true Tail)
+       <- sv-native-guess-align D Raw Tail.
+
+%worlds () (sv-native-guess-align _ _ _).
+%total D (sv-native-guess-align D _ _).
+
+
+%% Every state address is strictly below its own successor.
+sv-strict-successor : {N:nat} nat-lt N (nat/s N) -> type.
+%mode sv-strict-successor +N -Below.
+
+-zero : sv-strict-successor nat/z nat-lt/z.
+
+-succ : sv-strict-successor (nat/s N) (nat-lt/s D)
+         <- sv-strict-successor N D.
+
+%worlds () (sv-strict-successor _ _).
+%total N (sv-strict-successor N _).
+
+
+sv-nonempty : tab-bits -> type.
+sv-nonempty/zero : sv-nonempty (tab-bits/zero W).
+sv-nonempty/one : sv-nonempty (tab-bits/one W).
+
+
+%% If the parsed formula leaves input behind, end-of-formula dispatch
+%% rejects at that first unexpected bit regardless of the accumulated value.
+sv-native-trailing-reject :
+    sv-native-word Rest Suffix -> tm-pop Suffix X FR -> sv-control-address (sv-native-control/end V) Q
+ -> {FL:tm-stack} {Y:tm-symbol} {GR:tm-stack}
+    sv-nonempty Rest -> sv-native-rejected (sv-pair-config Q (tm-tape/at FL X FR) (tm-tape/at sv-index-anchor Y GR))
+ -> type.
+%mode sv-native-trailing-reject +Suffix +Cell +Address +FormulaLeft +GuessHead +GuessRight +Nonempty -Reject.
+
+-zero : sv-native-trailing-reject (sv-native-word/zero _) tm-pop/cons At FL Y GR sv-nonempty/zero Reject
+         <- sv-native-invalid-true-stop sv-control-invalid/end-extra-zero At FL _ sv-index-anchor GR Reject.
+
+-one : sv-native-trailing-reject (sv-native-word/one _) tm-pop/cons At FL Y GR sv-nonempty/one Reject
+        <- sv-native-invalid-true-stop sv-control-invalid/end-extra-one At FL _ sv-index-anchor GR Reject.
+
+%worlds () (sv-native-trailing-reject _ _ _ _ _ _ _ _).
+%total {} (sv-native-trailing-reject _ _ _ _ _ _ _ _).
+
+
+%% The normal false terminal state is below the accepting state and
+%% therefore gives a rejecting halt from any complete false scan.
+sv-native-false-finish :
+    sv-native-word tab-bits/nil Suffix -> tm-pop Suffix X FR
+ -> sv-control-address (sv-native-control/end sat-bit/false) Q
+ -> {FL:tm-stack} {Y:tm-symbol} {GR:tm-stack}
+    sv-native-rejected (sv-pair-config Q (tm-tape/at FL X FR) (tm-tape/at sv-index-anchor Y GR))
+ -> type.
+%mode sv-native-false-finish +Suffix +Head +Address +FormulaLeft +GuessHead +GuessRight -Reject.
+
+-false : sv-native-false-finish sv-native-word/nil tm-pop/cons At FL Y GR Reject
+          <- sv-controller-tick sv-control-move/finish At sv-control-address/done0 mt-move/stay mt-move/stay Tick
+          <- sv-controller-done-tick sv-control-address/done0 (tm-tape/at FL tm-symbol/blank tm-stack/nil)
+               (tm-tape/at sv-index-anchor Y GR) Stop
+          <- sv-strict-successor sv-cq26 Below
+          <- sv-native-reject-step Tick (sv-native-rejected/at (mt-halts/stop Stop) Below) Reject.
+
+%worlds () (sv-native-false-finish _ _ _ _ _ _ _).
+%total {} (sv-native-false-finish _ _ _ _ _ _ _).
+
+
+sv-failed-formula : sv-formula-result A Body -> type.
+
+sv-failed-formula/bad : sv-failed-formula (sv-formula-result/bad:sv-formula-result A Body).
+
+sv-failed-formula/trailing : sv-nonempty Rest
+ -> sv-failed-formula (sv-formula-result/ok (D:sv-formula A Body F Rest V T)).
+
+sv-failed-formula/false :
+    sv-failed-formula (sv-formula-result/ok (D:sv-formula A Body F tab-bits/nil sat-bit/false T)).
+
+
+%% Extract the reason for rejection after a successful header scan.
+sv-native-failed-formula :
+    sv-judge-finish H Result sat-bit/false sv-decision/reject -> sv-failed-formula Result -> type.
+%mode sv-native-failed-formula +Finish -Failure.
+
+-bad : sv-native-failed-formula sv-judge-finish/bad sv-failed-formula/bad.
+
+-zero : sv-native-failed-formula sv-judge-finish/extra-zero (sv-failed-formula/trailing sv-nonempty/zero).
+
+-one : sv-native-failed-formula sv-judge-finish/extra-one (sv-failed-formula/trailing sv-nonempty/one).
+
+-false : sv-native-failed-formula sv-judge-finish/false sv-failed-formula/false.
+
+%worlds () (sv-native-failed-formula _ _).
+%total {} (sv-native-failed-formula _ _).
+
+
+%% From the formula-entry state, a failed parse, trailing bits, or a
+%% completely consumed false formula each have a native rejecting run.
+sv-native-body-reject :
+    {Run:sv-formula-run Fuel A Body Result}
+    sv-failed-formula Result -> tab-length Body Fuel
+ -> sv-native-word Body Formula -> tm-pop Formula X FR
+ -> sv-native-assignment A Guess -> {Y:tm-symbol} {GR:tm-stack} sv-present-cell Guess Y GR
+ -> {FL:tm-stack}
+    sv-native-rejected (sv-pair-config sv-cq3 (tm-tape/at FL X FR) (tm-tape/at sv-index-anchor Y GR))
+ -> type.
+%mode sv-native-body-reject +Run +Failure +Length +Formula +FormulaHead +Guess +GuessHead +GuessRight +GuessCell +FormulaLeft -Reject.
+
+-bad : sv-native-body-reject Run sv-failed-formula/bad (Len:tab-length Body Fuel) Word FP Guess Y GR Present FL Reject
+       <- tab-reflexive-le Fuel Fits
+       <- sv-native-formula-failure Run Len Fits Word FP Guess Y GR Present sv-control-address/formula1 FL Reject.
+
+-trailing : sv-native-body-reject (Run:sv-formula-run Fuel A Body (sv-formula-result/ok Scan))
+             (sv-failed-formula/trailing Nonempty) Len Word FP Guess Y GR Present FL Reject
+            <- sv-controller-formula-path Scan sat-and/true Word FP Guess Y GR Present sv-control-address/formula1 FL
+                 _ At _ Suffix _ _ Pop FL' _ Path _ _ _
+            <- sv-native-trailing-reject Suffix Pop At FL' Y GR Nonempty Tail
+            <- sv-native-reject-path Path Tail Reject.
+
+-false : sv-native-body-reject (Run:sv-formula-run Fuel A Body (sv-formula-result/ok Scan))
+          sv-failed-formula/false Len Word FP Guess Y GR Present FL Reject
+         <- sv-controller-formula-path Scan sat-and/true Word FP Guess Y GR Present sv-control-address/formula1 FL
+              _ At _ Suffix _ _ Pop FL' _ Path _ _ _
+         <- sv-native-false-finish Suffix Pop At FL' Y GR Tail
+         <- sv-native-reject-path Path Tail Reject.
+
+%worlds () (sv-native-body-reject _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sv-native-body-reject _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Every false raw evaluator execution produces a native rejecting
+%% halt on the very same input and certificate tapes.
+sv-native-judge-reject :
+    sv-judge W G sat-bit/false sv-decision/reject
+ -> sv-native-word W Formula -> tm-pop Formula X FR
+ -> sv-native-word G Guess -> sv-present-cell Guess Y GR
+ -> sv-native-rejected (sv-pair-config nat/z (tm-tape/at tm-stack/nil X FR) (tm-tape/at sv-index-anchor Y GR))
+ -> type.
+%mode sv-native-judge-reject +Evaluation +Formula +FormulaHead +Guess +GuessHead -Reject.
+
+-header : sv-native-judge-reject (sv-judge/run sv-judge-header/bad Run)
+           Word FP Guess sv-present-cell/at Reject
+          <- sv-native-header-failure Run Word FP Guess tm-pop/cons tm-stack/nil sv-index-anchor Reject.
+
+-body : sv-native-judge-reject (sv-judge/run (sv-judge-header/ok Finish BodyRun Len) (D:sv-header-run W G (sv-header-result/ok Head)))
+         Word FP Guess sv-present-cell/at Reject
+        <- sv-header-sound Head _ Assignment
+        <- sv-native-guess-align Assignment Guess Native
+        <- sv-controller-header-ready Head Word FP Native _ _ sv-present-cell/at tm-stack/nil
+             _ Body _ _ BodyPop FL Started
+        <- sv-native-failed-formula Finish Failure
+        <- sv-native-body-reject BodyRun Failure Len Body BodyPop Native _ _ sv-present-cell/at FL Rejected
+        <- sv-native-reject-path Started Rejected Reject.
+
+%worlds () (sv-native-judge-reject _ _ _ _ _ _).
+%total {} (sv-native-judge-reject _ _ _ _ _ _).
+
+
+%% No address is strictly below itself.
+sv-native-lt-impossible : nat-lt N N -> sv-native-impossible -> type.
+%mode sv-native-lt-impossible +Strict -Contradiction.
+
+-step : sv-native-lt-impossible (nat-lt/s D) Bad
+         <- sv-native-lt-impossible D Bad.
+
+%worlds () (sv-native-lt-impossible _ _).
+%total D (sv-native-lt-impossible D _).
+
+
+%% Equal final configurations cannot put the same state both at the
+%% accepting address and strictly below it.
+sv-native-outcome-conflict :
+    mt-config-eq (mt-conf/at Q Tapes) (mt-conf/at sv-cq27 Accepted)
+ -> nat-lt Q sv-cq27 -> sv-native-impossible -> type.
+%mode sv-native-outcome-conflict +FinalEquality +Below -Conflict.
+
+-equal : sv-native-outcome-conflict mt-config-eq/refl Below Bad
+          <- sv-native-lt-impossible Below Bad.
+
+%worlds () (sv-native-outcome-conflict _ _ _).
+%total {} (sv-native-outcome-conflict _ _ _).
+
+
+%% The two final states of a native rejecting halt and a native accepting
+%% halt from the same start contradict deterministic execution.
+sv-native-accept-reject-conflict :
+    sv-native-rejected Start
+ -> mt-halts sv-native-verifier-table Start (mt-conf/at sv-cq27 Tapes)
+ -> sv-native-impossible -> type.
+%mode sv-native-accept-reject-conflict +Reject +Accept -Conflict.
+
+-conflict : sv-native-accept-reject-conflict (sv-native-rejected/at Rejected Below) Accepted Bad
+             <- mt-halts-unique Rejected Accepted Eq
+             <- sv-native-outcome-conflict Eq Below Bad.
+
+%worlds () (sv-native-accept-reject-conflict _ _ _).
+%total {} (sv-native-accept-reject-conflict _ _ _).
+
+
+%% An impossible native execution case can be discharged at any raw word.
+sv-native-model-absurd : sv-native-impossible -> {W:tab-bits} tab-packed-sat W -> type.
+%mode sv-native-model-absurd +Conflict +PackedWord -Model.
+
+%worlds () (sv-native-model-absurd _ _ _).
+%total {} (sv-native-model-absurd _ _ _).
+
+
+%% Any native accepting run on the raw formula and guess tapes proves
+%% satisfiability, using the always-defined raw evaluator to split cases.
+sv-native-packed-sound :
+    sv-judge W G B Decision
+ -> sv-native-word W Formula -> tm-pop Formula X FR
+ -> sv-native-word G Guess -> sv-present-cell Guess Y GR
+ -> mt-halts sv-native-verifier-table
+      (sv-pair-config nat/z (tm-tape/at tm-stack/nil X FR) (tm-tape/at sv-index-anchor Y GR))
+      (mt-conf/at sv-cq27 Tapes)
+ -> tab-packed-sat W -> type.
+%mode sv-native-packed-sound +Eval +Formula +FormulaHead +Guess +GuessHead +Accept -Model.
+
+-accept : sv-native-packed-sound (Eval:sv-judge W G sat-bit/true (sv-decision/accept D)) _ _ _ _ _ Model
+           <- sv-judge-sound Eval Model.
+
+-reject : sv-native-packed-sound (Eval:sv-judge W G sat-bit/false sv-decision/reject) Word FP Guess Present Accept Model
+           <- sv-native-judge-reject Eval Word FP Guess Present Reject
+           <- sv-native-accept-reject-conflict Reject Accept Conflict
+           <- sv-native-model-absurd Conflict W Model.
+
+%worlds () (sv-native-packed-sound _ _ _ _ _ _ _).
+%total {} (sv-native-packed-sound _ _ _ _ _ _ _).
+
+
+%% The packed word has a binary certificate within its own length and
+%% an accepting fixed-table computation within the polynomial deadline.
+sv-native-clocked-sat : tab-bits -> type.
+
+sv-native-clocked-sat/at :
+    tab-length W N -> tab-length G M -> nat-le M N
+ -> sv-native-word W Formula -> tm-pop Formula X FR
+ -> sv-native-word G Guess -> sv-present-cell Guess Y GR
+ -> {Run:mt-halts sv-native-verifier-table
+      (sv-pair-config nat/z (tm-tape/at tm-stack/nil X FR) (tm-tape/at sv-index-anchor Y GR))
+      (mt-conf/at sv-cq27 Tapes)}
+    mc-halt-moves Run Moves
+ -> red-poly-eval sv-native-verifier-poly N Cap -> nat-le (nat/s Moves) Cap
+ -> sv-native-clocked-sat W.
+
+
+%% A packed SAT model supplies a certificate and native acceptance
+%% within the checked linear deadline, so it belongs to the clocked language.
+sv-native-clocked-complete : tab-packed-sat W -> sv-native-clocked-sat W -> type.
+%mode sv-native-clocked-complete +Model -Accepted.
+
+-model : sv-native-clocked-complete Model
+          (sv-native-clocked-sat/at Len CertLen Fits Word FP Guess Present Run Count Value Time)
+         <- sv-native-packed-witness Model _ _ Len _ CertLen Fits _ Word _ _ FP _ Guess _ _ Present
+              _ Run _ Count _ Value Time.
+
+%worlds () (sv-native-clocked-complete _ _).
+%total {} (sv-native-clocked-complete _ _).
+
+
+%% A missing unary arity terminator makes the native table halt below
+%% its accepting address.
+sv-native-malformed-example : type.
+
+-check : sv-native-malformed-example
+          <- sv-native-judge-reject
+               (sv-judge/run sv-judge-header/bad
+                 (sv-header-run/one sv-header-prepend-one/bad sv-header-run/no-word))
+               (sv-native-word/one sv-native-word/nil) tm-pop/cons
+               (sv-native-word/one sv-native-word/nil) sv-present-cell/at _.
+
+%query 1 1 sv-native-malformed-example.
