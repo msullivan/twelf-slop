@@ -14,7 +14,7 @@ GELF_SIGNATURES += build/sylow-containment.elf build/sylow-p-fixed.elf build/syl
 
 GELF_SIGNATURES += build/group-runtime-quotient.elf build/group-central-order-p.elf build/group-exact-order.elf build/group-power-subgroup.elf build/group-prime-square.elf build/group-central-quotient.elf build/group-central-cyclic.elf build/group-prime-cyclic.elf build/bst-maps.elf build/sylow-normalizer.elf build/sylow-subgroup-product.elf build/sylow-normalizer-product.elf build/sylow-count.elf build/sylow-congruence.elf build/bst-delete.elf build/bst-rotation.elf build/bst-avl.elf build/bst-avl-delete.elf
 
-GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf build/list-fusion.elf build/vector-slices.elf build/list-windows.elf build/bst-avl-rotation-budget.elf build/list-segment.elf build/list-run-length.elf build/list-group-by.elf build/list-intercalate.elf build/list-chunks.elf build/list-transpose.elf build/list-matrix-append.elf build/list-matrix-delete.elf build/list-matrix-zip.elf build/list-matrix-slice.elf build/list-matrix-update.elf build/list-matrix-product.elf build/list-matrix-dot-distribution.elf build/list-matrix-add.elf build/list-matrix-product-transpose.elf build/list-matrix-block.elf build/list-matrix-kronecker.elf build/list-matrix-kronecker-mixed.elf
+GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf build/list-fusion.elf build/vector-slices.elf build/list-windows.elf build/bst-avl-rotation-budget.elf build/list-segment.elf build/list-run-length.elf build/list-group-by.elf build/list-intercalate.elf build/list-chunks.elf build/list-transpose.elf build/list-matrix-append.elf build/list-matrix-delete.elf build/list-matrix-zip.elf build/list-matrix-slice.elf build/list-matrix-update.elf build/list-matrix-product.elf build/list-matrix-dot-distribution.elf build/list-matrix-add.elf build/list-matrix-product-transpose.elf build/list-matrix-block.elf build/list-matrix-kronecker.elf build/list-matrix-kronecker-mixed.elf build/list-matrix-power.elf
 
 GELF_SIGNATURES += build/bst-order-statistics.elf build/bst-interval.elf build/bst-range.elf build/bst-range-pruned.elf build/bst-avl-cached.elf build/bst-avl-cache-range.elf build/bst-split.elf build/bst-avl-join.elf build/bst-avl-split.elf build/bst-avl-union.elf build/bst-avl-setops.elf build/bst-avl-algebra.elf build/bst-avl-spine-cost.elf build/bst-avl-cache-join-split.elf build/bst-avl-ordinal-split.elf
 
@@ -70,6 +70,7 @@ build/list-matrix-product-transpose.elf: templates/list-matrix-product-transpose
 build/list-matrix-block.elf: templates/list-matrix-block.gelf templates/list-matrix-product-joins.gelf
 build/list-matrix-kronecker.elf: templates/list-matrix-kronecker.gelf templates/list-matrix-kronecker-lookup.gelf templates/list-matrix-kronecker-transpose.gelf templates/list-matrix-kronecker-unique.gelf
 build/list-matrix-kronecker-mixed.elf: templates/list-matrix-kronecker-dot.gelf templates/list-matrix-kronecker-rows.gelf templates/list-matrix-kronecker-mixed.gelf templates/list-suffix-lookup.gelf templates/list-matrix-extensional.gelf templates/list-matrix-kronecker-mixed-equality.gelf
+build/list-matrix-power.elf: templates/list-matrix-power.gelf
 
 build/list-dedup.elf: templates/list-dedup.gelf
 

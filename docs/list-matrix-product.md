@@ -195,3 +195,15 @@ matrix terms, including when a dimension is zero. Scalar
 multiplication must commute for the mixed-product identity.
 The Boolean query computes both sides with alternating
 two-by-three and three-by-two factors and checks equality.
+
+## Square matrix powers
+
+`templates/list-matrix-power.gelf` defines the zeroth power
+as the identity and each successor power by left multiplication
+by the base. It gives the exact square shape and proves
+determinacy, the first-power law, and exponent addition.
+Given `p + q = r`, any independently derived product of the
+powers at `p` and `q` equals the power at `r`.
+The Boolean example computes the first, second and third powers
+of a two-by-two matrix and compares the third with the product
+of the first and second.
