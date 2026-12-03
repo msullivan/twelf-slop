@@ -125,3 +125,13 @@ exactly `2(K+1)` moving steps from selection to the action. Reflection
 of any halt after the transfer recovers the same route, arithmetic
 count, and actual native continuation at the padded action tape.
 [finite-branch-tm-delayed-option.elf](../computability/finite-branch-tm-delayed-option.elf)
+
+A linked uniform menu assigns each option a private route, making
+later options spend one fewer delay pair for every additional skip.
+For any chosen cap `D` at least the menu width, every valid choice
+reaches its original action in exactly `2D` native moving ticks.
+Both arms carry that action at the resulting padded tape. Every
+accepting halt through the guarded menu reflects to an original
+choice with a remaining actual native run and the same exact prefix
+cost. Exhausting the selector halts at a positive, rejecting address.
+[finite-branch-tm-uniform-menu.elf](../computability/finite-branch-tm-uniform-menu.elf)
