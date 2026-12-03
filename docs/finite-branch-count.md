@@ -35,3 +35,10 @@ budget `m` contains at most `D^(m+1)` accepting paths. The proof
 bounds one candidate action by `D^m`, sums over the current menu,
 and uses the checked global width certificate.
 [Exponential bound](../computability/finite-branch-tm-accept-count-bound.elf)
+
+The bound is sharp for every positive `D` and every budget `m`.
+A constructed finite table has `m` moving rows, each with `D`
+copies of its next action, followed by `D` copies of the accepting
+stop. It has a certified width bound `D) and an exact catalog
+of `D^(m+1)` accepting occurrences on the blank tape.
+[Attaining family](../computability/finite-branch-tm-accept-count-sharp.elf)
