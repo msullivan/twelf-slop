@@ -37,6 +37,7 @@ with additional internal type checks enabled.
 - [Generic algebra and lattices](docs/algebra.md)
 - [Chinese remainder theorem](docs/crt.md)
 - [Finite graph search and shortest paths](docs/graphs.md)
+- [Certified topological sorting and cycle detection](docs/topological.md)
 - [Constructive finite combinatorics](docs/combinatorics.md)
 - [Bipartite matching and Hall’s condition](docs/matching.md)
 - [Integral flows and residual cut certificates](docs/max-flow.md)
@@ -50,6 +51,7 @@ with additional internal type checks enabled.
 - [Linear logic and cut elimination](docs/linear-logic.md)
 - [Constructive MALL proof search](docs/linear-search.md)
 - [Verified SAT certificates](docs/sat.md)
+- [Graph 3-coloring via SAT](docs/coloring.md)
 
 ### Programming languages
 
