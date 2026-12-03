@@ -24,3 +24,21 @@ Twelf checks the following preservation properties.
 
 Load this file after [math/nat.elf](../math/nat.elf) and
 [computability/turing.elf](../computability/turing.elf).
+
+## Sequential transfer at a module boundary
+
+`tm-link-sequence-build` adds two transfer rows between the modules. In
+a first module of length `E`, a jump to `E` would ordinarily stop
+because no row exists there. The linked table uses that state to move
+one cell right, then immediately moves left into the relocated entry
+state of the second module. Both moves write back exactly the symbol
+they read.
+
+`tm-link-sequence-run` checks composition of a confined first-module
+path to `E` and a halting second-module execution. At the exit, the
+right tape stack must contain the adjacent cell explicitly. The transfer
+then preserves the entire tape representation and head position.
+`tm-link-sequence-run-padded` covers any right stack by asking the second
+execution to start with the right neighbor materialized. If the first
+right stack was empty, that materialized neighbor is an explicit blank.
+The theorem retains the final tape provided by the second execution.
