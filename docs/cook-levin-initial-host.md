@@ -22,3 +22,13 @@ the transition-entry run, and its tick bound. Load
 the native padding lemmas, and the motion run.
 [Host placement](../computability/cook-levin-emit-initial-host.elf) ·
 [Cleanup and initialization](../computability/cook-levin-emit-initial-cleanup.elf)
+
+The full writer carries a separate unary arity in lane 14, after
+the fourteen-bank controller. `ce-initial-protect-meter` lifts a
+controller run and preserves both the arity and its exact costs.
+`ce-initial-header-run` inserts the nine non-header controller
+banks between the five common banks and the arity. It writes the
+canonical header at exact cost 5M+6 and drains only the arity
+counter. The four-bank packed-header helper remains distinct from
+the measured six-bank writer.
+[Protected arity and header](../computability/cook-levin-emit-initial-header.elf)
