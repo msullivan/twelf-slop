@@ -92,6 +92,7 @@ build/polynomials.elf build/polynomials-rational.elf: \
     templates/polynomial-interpolation-arithmetic.gelf templates/polynomial-lagrange-cardinal.gelf \
     templates/polynomial-lagrange-interpolate.gelf templates/polynomial-lagrange-unique.gelf \
     templates/polynomial-identity-test.gelf \
+    templates/polynomial-evaluation-isomorphism.gelf \
     templates/gaussian.gelf templates/gaussian-symbolic.gelf templates/gaussian-solve.gelf
 
 test-gelf: build/gelf
