@@ -1,0 +1,152 @@
+%% A dynamic countdown loop for repeated shifted tableau blocks
+%% Twelf development contributors
+
+ce-dec-count = ce-atom6 rl-edit/keep rl-edit/keep rl-edit/keep rl-edit/keep rl-edit/keep
+   (rl-edit/pop tm-symbol/one).
+
+ce-rows-program : rl-code ce-six -> rl-code ce-six =
+   [Body] rl-code/while ce-loop-head
+     (rl-code/seq ce-dec-count (rl-code/seq ce-offset-sub Body)).
+
+
+ce-row-body : sat-cnf N -> rl-code ce-six -> type.
+
+ce-row-body/by : ce-block-program F Base -> ce-pad-code Base Middle -> ce-pad-code Middle Body
+                  -> ce-row-body F Body.
+
+
+%% Compile the local block once, appending untouched width and count banks.
+ce-row-body-build : {F : sat-cnf N} {Body : rl-code ce-six} ce-row-body F Body -> type.
+%mode ce-row-body-build +Formula -Body -D.
+
+- : ce-row-body-build F Body (ce-row-body/by Program Pad1 Pad2)
+     <- ce-block-program-build F Base Program
+     <- ce-pad-code-build Base Middle Pad1
+     <- ce-pad-code-build Middle Body Pad2.
+
+%worlds () (ce-row-body-build _ _ _).
+%total {} (ce-row-body-build _ _ _).
+
+
+%abbrev ce-banks4 = ce-add-stack/cons (ce-add-stack/cons
+   (ce-add-stack/cons (ce-add-stack/cons ce-add-stack/nil))).
+
+%abbrev ce-banks5 = ce-add-stack/cons ce-banks4.
+
+
+%% Appending one stack to a specified store determines the entire output store.
+ce-store-extend-unique : ce-add-stack S A R -> ce-add-stack S A T -> rl-store-eq R T -> type.
+%mode ce-store-extend-unique +A +B -E.
+
+-nil : ce-store-extend-unique ce-add-stack/nil ce-add-stack/nil rl-store-eq/refl.
+
+-cons : ce-store-extend-unique (ce-add-stack/cons A) (ce-add-stack/cons B) E
+         <- ce-store-extend-unique A B Tail
+         <- rl-store-cons-cong rl-stack-eq/refl Tail E.
+
+%worlds () (ce-store-extend-unique _ _ _).
+%total A (ce-store-extend-unique A _ _).
+
+
+%% Cast a stack run's output store along an equality.
+ce-run-out-cast : rl-store-eq S T -> rl-run P R S -> rl-run P R T -> type.
+%mode ce-run-out-cast +E +D -R.
+
+- : ce-run-out-cast rl-store-eq/refl D D.
+
+%worlds () (ce-run-out-cast _ _ _).
+%total {} (ce-run-out-cast _ _ _).
+
+
+%% Replace an equal original store in an appended-bank witness.
+ce-extend-out-cast : rl-store-eq S T -> ce-add-stack S A R -> ce-add-stack T A R -> type.
+%mode ce-extend-out-cast +E +D -R.
+
+- : ce-extend-out-cast rl-store-eq/refl D D.
+
+%worlds () (ce-extend-out-cast _ _ _).
+%total {} (ce-extend-out-cast _ _ _).
+
+
+%% Lift an execution of the four-bank block writer into the six-bank store.
+ce-pad-body-run : ce-pad-code P Middle -> ce-pad-code Middle Body
+                   -> rl-run (P : rl-code ce-four) (ce-store Raw I S Temp) (ce-store Stack J R Temp')
+                   -> {Width : tm-stack} {Count : tm-stack}
+                   rl-run Body (ce-store6 Raw I S Temp Width Count)
+                        (ce-store6 Stack J R Temp' Width Count) -> type.
+%mode ce-pad-body-run +First +Second +Run +Width +Count -D.
+
+- : ce-pad-body-run Pad1 Pad2
+     (Run : rl-run P (ce-store Raw I S Temp) (ce-store Stack J R Temp')) Width Count Result
+     <- ce-pad-run Pad1 Run
+          (ce-banks4 : ce-add-stack (ce-store Raw I S Temp) Width
+            (rl-store/cons Raw (rl-store/cons I (rl-store/cons S (rl-store/cons Temp
+              (rl-store/cons Width rl-store/nil)))))) _ End R1
+     <- ce-pad-run Pad2 R1
+          (ce-banks5 : ce-add-stack
+            (rl-store/cons Raw (rl-store/cons I (rl-store/cons S (rl-store/cons Temp
+              (rl-store/cons Width rl-store/nil))))) Count (ce-store6 Raw I S Temp Width Count))
+          _ Out R2
+     <- ce-store-extend-unique End
+          (ce-banks4 : ce-add-stack (ce-store Stack J R Temp') Width
+            (rl-store/cons Stack (rl-store/cons J (rl-store/cons R (rl-store/cons Temp'
+              (rl-store/cons Width rl-store/nil)))))) EqMid
+     <- ce-extend-out-cast EqMid Out Aligned
+     <- ce-store-extend-unique Aligned
+          (ce-banks5 : ce-add-stack
+            (rl-store/cons Stack (rl-store/cons J (rl-store/cons R (rl-store/cons Temp'
+              (rl-store/cons Width rl-store/nil))))) Count (ce-store6 Stack J R Temp' Width Count))
+          Eq
+     <- ce-run-out-cast Eq R2 Result.
+
+%worlds () (ce-pad-body-run _ _ _ _ _ _).
+%total {} (ce-pad-body-run _ _ _ _ _ _).
+
+
+ce-rows-code : sat-cnf M -> nat -> nat -> tab-bits -> tab-bits -> type.
+
+ce-rows-code/zero : ce-rows-code F Width nat/z Tail Tail.
+
+ce-rows-code/next : nat-mul Count Width Shift -> tab-shift (S : tab-shape Shift M N) F G
+                     -> ce-block-code G Tail Mid K -> ce-rows-code F Width Count Mid Bits
+                     -> ce-rows-code (F : sat-cnf M) Width (nat/s Count) Tail Bits.
+
+
+%% Starting at Count*Width, the stack loop prepends one copy of a fixed
+%% local CNF at offsets (Count-1)*Width down to zero. Count and Width
+%% are runtime unary inputs. The finished count and offset counters are zero.
+ce-rows-run : ce-row-body (F : sat-cnf M) Body -> nat-mul Count Width Offset
+               -> {WidthBank : tm-stack} rl-reg Width tm-stack/nil WidthBank
+               -> rl-reg Offset tm-stack/nil OffsetBank -> rl-reg Count tm-stack/nil CountBank
+               -> {Raw : tm-stack} sv-native-word Tail Raw -> {Bits : tab-bits}
+               ce-rows-code F Width Count Tail Bits -> {Stack : tm-stack} sv-native-word Bits Stack
+               -> rl-run (ce-rows-program Body)
+                    (ce-store6 Raw ce-blank-bank OffsetBank tm-stack/nil WidthBank CountBank)
+                    (ce-store6 Stack ce-blank-bank ce-blank-bank tm-stack/nil WidthBank ce-blank-bank) -> type.
+%mode ce-rows-run +Body +Offset +WidthBank +Width +OffsetReg +Count +Raw +Tail
+                  -Bits -Rows -Stack -Native -D.
+
+-zero : ce-rows-run Body nat-mul/z WidthBank Width rl-reg/z rl-reg/z Raw
+         (Tail : sv-native-word Bits Raw) Bits ce-rows-code/zero Raw Tail
+         (rl-run/exit (ce-loop-test rl-one/blank)).
+
+-next : ce-rows-run (ce-row-body/by (Block : ce-block-program (F : sat-cnf M) Base) Pad1 Pad2)
+         (nat-mul/s (Add : nat-add Width Shift Offset) Mul) WidthBank WidthReg OffsetReg
+         (rl-reg/s (CountReg : rl-reg Count tm-stack/nil CountBank)) Raw Tail Bits
+         (ce-rows-code/next Mul Spec EmitCode Rows) Stack Native
+         (rl-run/again Rest
+           (rl-run/seq (rl-run/seq Emission Sub)
+             (ce-atom-run6 rl-edit-run/pop rl-edit-run/keep rl-edit-run/keep
+               rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep))
+           (ce-loop-test rl-one/one))
+         <- ce-offset-sub-run Raw ce-blank-bank CountBank Add WidthReg OffsetReg NewOffset NewReg Sub
+         <- tab-shape-build Shift M _ Shape
+         <- tab-shift-build Shape F _ Spec
+         <- ce-shift-tab Spec Shifted
+         <- ce-block-program-run Block Shifted NewOffset NewReg Raw Tail _ _ EmitCode Mid MidNative BlockRun
+         <- ce-pad-body-run Pad1 Pad2 BlockRun WidthBank CountBank Emission
+         <- ce-rows-run (ce-row-body/by Block Pad1 Pad2) Mul WidthBank WidthReg NewReg CountReg
+              Mid MidNative Bits Rows Stack Native Rest.
+
+%worlds () (ce-rows-run _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total Count (ce-rows-run _ _ _ _ _ Count _ _ _ _ _ _ _).
