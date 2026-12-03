@@ -1,0 +1,218 @@
+%% Bidirectional elaboration of annotated polymorphic terms into System F
+%% Twelf development contributors
+
+%{ Introductions check against an expected type. Variables, applications,
+   explicit type instantiations, and ascriptions synthesize a type.
+   An introduction used as a function can be ascribed its type.
+   The surface and core share System F types and LF type substitution. }%
+
+sf-ann-infer : type.
+sf-ann-check : type.
+
+sf-ann-infer/app : sf-ann-infer -> sf-ann-check -> sf-ann-infer.
+sf-ann-infer/tapp : sf-ann-infer -> sf-tp -> sf-ann-infer.
+sf-ann-infer/ascribe : sf-ann-check -> sf-tp -> sf-ann-infer.
+
+sf-ann-check/lam : (sf-ann-infer -> sf-ann-check) -> sf-ann-check.
+sf-ann-check/tlam : (sf-tp -> sf-ann-check) -> sf-ann-check.
+sf-ann-check/use : sf-ann-infer -> sf-ann-check.
+
+
+%%%%% Declarative typing of the two syntactic classes
+
+sf-ann-synth : sf-ann-infer -> sf-tp -> type.
+sf-ann-checks : sf-ann-check -> sf-tp -> type.
+
+sf-ann-synth/app : sf-ann-synth (sf-ann-infer/app F X) B
+                   <- sf-ann-synth F (sf-tp/arr A B)
+                   <- sf-ann-checks X A.
+
+sf-ann-synth/tapp : sf-ann-synth (sf-ann-infer/tapp F A) (B A)
+                    <- sf-ann-synth F (sf-tp/all B).
+
+sf-ann-synth/ascribe : sf-ann-synth (sf-ann-infer/ascribe M A) A
+                       <- sf-ann-checks M A.
+
+sf-ann-checks/lam : sf-ann-checks (sf-ann-check/lam M) (sf-tp/arr A B)
+                    <- ({x:sf-ann-infer} sf-ann-synth x A -> sf-ann-checks (M x) B).
+
+sf-ann-checks/tlam : sf-ann-checks (sf-ann-check/tlam M) (sf-tp/all A)
+                     <- ({a:sf-tp} sf-ann-checks (M a) (A a)).
+
+sf-ann-checks/use : sf-ann-checks (sf-ann-check/use M) A
+                    <- sf-ann-synth M A.
+
+
+%%%%% Executable elaboration
+
+%% Synthesize a type for a synthesizing expression and construct the
+%% corresponding explicit core term. Variables use their local bindings.
+sf-elab-infer : sf-ann-infer -> sf-tp -> sf-exp -> type.
+%mode sf-elab-infer +Surface -Type -Core.
+
+%% Check a checking expression at the supplied type and construct its
+%% explicit core term, inserting lambda domain annotations as needed.
+sf-elab-check : sf-ann-check -> sf-tp -> sf-exp -> type.
+%mode sf-elab-check +Surface +Type -Core.
+
+sf-elab-infer/app : sf-elab-infer (sf-ann-infer/app F X) B (sf-exp/app E V)
+                    <- sf-elab-infer F (sf-tp/arr A B) E
+                    <- sf-elab-check X A V.
+
+sf-elab-infer/tapp : sf-elab-infer (sf-ann-infer/tapp F A) (B A) (sf-exp/tapp E A)
+                     <- sf-elab-infer F (sf-tp/all B) E.
+
+sf-elab-infer/ascribe : sf-elab-infer (sf-ann-infer/ascribe M A) A E
+                        <- sf-elab-check M A E.
+
+sf-elab-check/lam : sf-elab-check (sf-ann-check/lam M) (sf-tp/arr A B) (sf-exp/lam A E)
+                    <- ({x:sf-ann-infer} {y:sf-exp} sf-elab-infer x A y
+                         -> sf-elab-check (M x) B (E y)).
+
+sf-elab-check/tlam : sf-elab-check (sf-ann-check/tlam M) (sf-tp/all A) (sf-exp/tlam E)
+                     <- ({a:sf-tp} sf-elab-check (M a) (A a) (E a)).
+
+sf-elab-check/use : sf-elab-check (sf-ann-check/use M) A E
+                     <- sf-elab-infer M B E
+                     <- sf-check-equal B A.
+
+%block sf-elab-alg-var :
+   some {A:sf-tp}
+   block {x:sf-ann-infer} {y:sf-exp} {e:sf-elab-infer x A y}.
+
+%worlds (sf-type-var | sf-elab-alg-var) (sf-elab-infer _ _ _) (sf-elab-check _ _ _).
+%terminates (I C) (sf-elab-infer I _ _) (sf-elab-check C _ _).
+
+
+%%%%% Soundness for surface and core typing
+
+%% A synthesized elaboration validates its source synthesis and
+%% yields a core typing at the same type in paired variable contexts.
+sf-elab-sound-infer : sf-elab-infer M A E -> sf-ann-synth M A -> sf-of E A -> type.
+%mode sf-elab-sound-infer +Elaboration -SurfaceTyping -CoreTyping.
+
+%% A checked elaboration validates its source checking derivation
+%% and yields a core typing at the expected type in paired contexts.
+sf-elab-sound-check : sf-elab-check M A E -> sf-ann-checks M A -> sf-of E A -> type.
+%mode sf-elab-sound-check +Elaboration -SurfaceTyping -CoreTyping.
+
+%block sf-elab-sound-var :
+   some {A:sf-tp}
+   block {x:sf-ann-infer} {y:sf-exp} {e:sf-elab-infer x A y}
+         {d:sf-ann-synth x A} {t:sf-of y A} {s:sf-elab-sound-infer e d t}.
+
+-app : sf-elab-sound-infer (sf-elab-infer/app Arg Fun)
+        (sf-ann-synth/app SArg SFun) (sf-of/app TArg TFun)
+        <- sf-elab-sound-infer Fun SFun TFun
+        <- sf-elab-sound-check Arg SArg TArg.
+
+-tapp : sf-elab-sound-infer (sf-elab-infer/tapp D) (sf-ann-synth/tapp S) (sf-of/tapp T)
+         <- sf-elab-sound-infer D S T.
+
+-ascribe : sf-elab-sound-infer (sf-elab-infer/ascribe D) (sf-ann-synth/ascribe S) T
+            <- sf-elab-sound-check D S T.
+
+-lam : sf-elab-sound-check
+        (sf-elab-check/lam (D : {x:sf-ann-infer} {y:sf-exp} sf-elab-infer x A y
+                               -> sf-elab-check (M x) B (E y)))
+        (sf-ann-checks/lam S) (sf-of/lam T)
+        <- ({x:sf-ann-infer} {y:sf-exp} {e:sf-elab-infer x A y}
+            {d:sf-ann-synth x A} {t:sf-of y A} {s:sf-elab-sound-infer e d t}
+            sf-elab-sound-check (D x y e) (S x d) (T y t)).
+
+-tlam : sf-elab-sound-check (sf-elab-check/tlam D) (sf-ann-checks/tlam S) (sf-of/tlam T)
+         <- ({a:sf-tp} sf-elab-sound-check (D a) (S a) (T a)).
+
+-use : sf-elab-sound-check (sf-elab-check/use sf-check-equal/refl D) (sf-ann-checks/use S) T
+        <- sf-elab-sound-infer D S T.
+
+%worlds (sf-type-var | sf-elab-sound-var) (sf-elab-sound-infer _ _ _) (sf-elab-sound-check _ _ _).
+%total (I C) (sf-elab-sound-infer I _ _) (sf-elab-sound-check C _ _).
+
+
+%%%%% Completeness for the annotated syntax
+
+%% From a declarative synthesis derivation, construct a core term
+%% and a synthesizing elaboration at the derivation's type.
+sf-elab-complete-infer :
+   sf-ann-synth M A -> {E:sf-exp} sf-elab-infer M A E -> type.
+%mode sf-elab-complete-infer +Declarative -Core -Elaboration.
+
+%% From a declarative checking derivation, construct a core term
+%% and a checking elaboration at the given type.
+sf-elab-complete-check :
+   sf-ann-checks M A -> {E:sf-exp} sf-elab-check M A E -> type.
+%mode sf-elab-complete-check +Declarative -Core -Elaboration.
+
+%block sf-elab-complete-var :
+   some {A:sf-tp}
+   block {x:sf-ann-infer} {y:sf-exp} {d:sf-ann-synth x A} {e:sf-elab-infer x A y}
+         {c:sf-elab-complete-infer d y e}.
+
+-app : sf-elab-complete-infer (sf-ann-synth/app Arg Fun) (sf-exp/app E V)
+        (sf-elab-infer/app CArg CFun)
+        <- sf-elab-complete-infer Fun E CFun
+        <- sf-elab-complete-check Arg V CArg.
+
+-tapp : sf-elab-complete-infer (sf-ann-synth/tapp D) (sf-exp/tapp E A)
+         (sf-elab-infer/tapp C)
+         <- sf-elab-complete-infer D E C.
+
+-ascribe : sf-elab-complete-infer (sf-ann-synth/ascribe D) E (sf-elab-infer/ascribe C)
+            <- sf-elab-complete-check D E C.
+
+-lam : sf-elab-complete-check
+        (sf-ann-checks/lam (D : {x:sf-ann-infer} sf-ann-synth x A -> sf-ann-checks (M x) B))
+        (sf-exp/lam A E) (sf-elab-check/lam C)
+        <- ({x:sf-ann-infer} {y:sf-exp} {d:sf-ann-synth x A} {e:sf-elab-infer x A y}
+            {c:sf-elab-complete-infer d y e}
+            sf-elab-complete-check (D x d) (E y) (C x y e)).
+
+-tlam : sf-elab-complete-check (sf-ann-checks/tlam D) (sf-exp/tlam E) (sf-elab-check/tlam C)
+         <- ({a:sf-tp} sf-elab-complete-check (D a) (E a) (C a)).
+
+-use : sf-elab-complete-check (sf-ann-checks/use D) E (sf-elab-check/use sf-check-equal/refl C)
+        <- sf-elab-complete-infer D E C.
+
+%worlds (sf-type-var | sf-elab-complete-var) (sf-elab-complete-infer _ _ _) (sf-elab-complete-check _ _ _).
+%total (I C) (sf-elab-complete-infer I _ _) (sf-elab-complete-check C _ _).
+
+
+%%%%% Closed executable examples
+
+sf-ann-id-type : sf-tp = sf-tp/all [a] sf-tp/arr a a.
+
+sf-ann-id : sf-ann-check = sf-ann-check/tlam [a] sf-ann-check/lam [x] sf-ann-check/use x.
+
+sf-ann-id-core : sf-exp = sf-exp/tlam [a] sf-exp/lam a [x] x.
+
+sf-ann-id-ascribed : sf-ann-infer = sf-ann-infer/ascribe sf-ann-id sf-ann-id-type.
+
+
+%% Checking the polymorphic identity inserts the domain annotation.
+%query 1 1 sf-elab-check sf-ann-id sf-ann-id-type sf-ann-id-core.
+
+
+%% Instantiate the identity impredicatively, then apply it to another
+%% polymorphic identity. The ascription disappears from the core.
+%query 1 1 sf-elab-infer
+   (sf-ann-infer/app (sf-ann-infer/tapp sf-ann-id-ascribed sf-ann-id-type) sf-ann-id)
+   sf-ann-id-type
+   (sf-exp/app (sf-exp/tapp sf-ann-id-core sf-ann-id-type) sf-ann-id-core).
+
+
+%% A type instantiated inside two binders refers to the outer type
+%% variable, while the lambda introduced by the ascription has its own
+%% fresh type variable.
+%query 1 1 sf-elab-check
+   (sf-ann-check/tlam [a] sf-ann-check/lam [x] sf-ann-check/use
+      (sf-ann-infer/app (sf-ann-infer/tapp sf-ann-id-ascribed a) (sf-ann-check/use x)))
+   sf-ann-id-type
+   (sf-exp/tlam [a] sf-exp/lam a [x] sf-exp/app (sf-exp/tapp sf-ann-id-core a) x).
+
+
+%% Two distinct abstract types cannot be identified by checking.
+%query 0 * sf-elab-check
+   (sf-ann-check/tlam [a] sf-ann-check/tlam [b] sf-ann-check/lam [x] sf-ann-check/use x)
+   (sf-tp/all [a] sf-tp/all [b] sf-tp/arr a b)
+   E.
