@@ -13,3 +13,24 @@ semidecision, this gives the creative-set certificate.
 
 Load `pr-halting-creative.elf` after `pr-gap-sigma2.elf`.
 All theorems use the empty LF context.
+
+## Diagonal output sets
+
+[The diagonal output recognizers](../computability/pr-diagonal-output.elf)
+recognize a specified output of the universal application of
+a code to itself. The output-zero and output-one sets are
+disjoint. No total Boolean program can return one throughout
+the first set and zero throughout the second. Evaluating a
+proposed separator at its own valid code puts it in one of
+the two sets while contradicting that set's required value.
+
+[The numeric chooser](../computability/pr-diagonal-chooser.elf)
+uses the fixed Kleene witness predicate to search both supplied
+recognizer codes on a scalar query. If either recognizer
+accepts, the chooser returns a Boolean along with evidence of
+acceptance on the indicated side. When the recognizers are
+disjoint, acceptance on the left forces one, and acceptance
+on the right forces zero.
+
+Load `pr-diagonal-output.elf` and `pr-diagonal-chooser.elf`
+after `pr-halting-creative.elf`.
