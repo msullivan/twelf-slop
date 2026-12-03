@@ -120,3 +120,13 @@ second equals the leading dividend coefficient. For nonconstant input with
 a nonzero leading coefficient and a certified root, the result is a
 symbolic factorization whose quotient has one fewer coefficient and still
 has a nonzero leading coefficient.
+
+`templates/polynomial-root-count.gelf` proves the distinct-root bound over
+the same two fields. `poly-*-distinct-root-bound` takes a nonzero leading
+coefficient, a vector of evaluation certificates, and pairwise apartness
+certificates. An apartness certificate for `a` and `b` is a nonzero
+coefficient representing `b - a`. The theorem returns a natural-number
+proof that the vector length is at most the degree. It removes one root
+using the trimmed quotient and uses cancellation by the nonzero linear
+factor to transfer every later root to that quotient. The generated F2
+signature checks that `x² + x` attains the bound at the two roots 0 and 1.
