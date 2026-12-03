@@ -1,0 +1,154 @@
+%% Construct the original CFG's direct word-homomorphic image
+%% Twelf development contributors
+
+dh-map : re-word -> re-word -> cfg-full-grammar N N -> cfg-unit-indices A N ->
+    cfg-full-grammar (nat/s (nat/s N)) (nat/s (nat/s N)) ->
+    cfg-unit-indices B (nat/s (nat/s N)) -> type.
+dh-map/at : dh-helper-row Zero RZ -> dh-helper-row One RO -> dh-grammar G H -> dh-seeds Zero One Seeds All ->
+    dh-map Zero One G Seeds (cfg-full-grammar/cons RZ (cfg-full-grammar/cons RO H)) All.
+
+dh-compiler : re-word -> re-word -> cfg-full-machine -> cfg-full-machine -> type.
+dh-compiler/at : dh-map Zero One G Seeds H All ->
+    dh-compiler Zero One (cfg-full-machine/define G Seeds I)
+      (cfg-full-machine/define H All (dfa-index/next (dfa-index/next I))).
+
+
+%% Replace every terminal by its image helper and preserve the shifted original start.
+dh-compile : {Zero : re-word} {One : re-word} {Original : cfg-full-machine} {Mapped : cfg-full-machine}
+    dh-compiler Zero One Original Mapped -> type.
+%mode dh-compile +ZeroImage +OneImage +Original -Mapped -Certificate.
+
+-compile : dh-compile Zero One (cfg-full-machine/define (G : cfg-full-grammar N N) Seeds I)
+             (cfg-full-machine/define (cfg-full-grammar/cons RZ (cfg-full-grammar/cons RO H)) All
+                (dfa-index/next (dfa-index/next I)))
+             (dh-compiler/at (dh-map/at Z O Rows SeedMap))
+            <- dh-helper-row-build Zero (nat/s (nat/s N)) RZ Z
+            <- dh-helper-row-build One (nat/s (nat/s N)) RO O
+            <- dh-grammar-build G H Rows
+            <- dh-seeds-build Zero One Seeds _ All SeedMap.
+
+%worlds () (dh-compile _ _ _ _ _).
+%total {} (dh-compile _ _ _ _ _).
+
+
+dh-helper-index : re-symbol -> dfa-index (nat/s (nat/s N)) -> type.
+dh-helper-index/zero : dh-helper-index re-symbol/zero dfa-index/first.
+dh-helper-index/one : dh-helper-index re-symbol/one (dfa-index/next dfa-index/first).
+
+
+%% A discovered epsilon occurrence gives an actual epsilon derivation.
+dh-epsilon-from-hit : {G : cfg-full-grammar N N} dh-seed-hit (Seeds : cfg-unit-indices B N) I ->
+    cfg-full-derive G Seeds I cfg-eps-yield/empty -> type.
+%mode dh-epsilon-from-hit +Grammar +Found -Derivation.
+
+-found : dh-epsilon-from-hit G (dh-seed-hit/at D) (cfg-full-derive/epsilon D).
+
+%worlds () (dh-epsilon-from-hit _ _ _).
+%total {} (dh-epsilon-from-hit _ _ _).
+
+
+%% Derive exactly the requested fixed image at its dedicated helper.
+dh-helper-forward : dh-map Zero One G Seeds H All -> rh-letter Zero One C Image -> dh-helper-index C I ->
+    {Y : cfg-eps-yield} gc-yield-spelling Y Image -> cfg-full-derive H All I Y -> type.
+%mode dh-helper-forward +Compiler +LetterImage +Helper -Yield -Spelling -Derivation.
+
+-zero-empty : dh-helper-forward
+                (dh-map/at dh-helper-row/empty O Rows SeedMap :
+                  dh-map re-word/nil One G Seeds (cfg-full-grammar/cons cfg-full-row/nil (cfg-full-grammar/cons RO H)) All)
+                rh-letter/zero dh-helper-index/zero cfg-eps-yield/empty gc-yield-spelling/empty D
+               <- dh-seed-zero SeedMap Hit
+               <- dh-epsilon-from-hit (cfg-full-grammar/cons cfg-full-row/nil (cfg-full-grammar/cons RO H)) Hit D.
+-one-empty : dh-helper-forward
+               (dh-map/at Z dh-helper-row/empty Rows SeedMap :
+                 dh-map Zero re-word/nil G Seeds (cfg-full-grammar/cons RZ (cfg-full-grammar/cons cfg-full-row/nil H)) All)
+               rh-letter/one dh-helper-index/one cfg-eps-yield/empty gc-yield-spelling/empty D
+              <- dh-seed-one SeedMap Hit
+              <- dh-epsilon-from-hit (cfg-full-grammar/cons RZ (cfg-full-grammar/cons cfg-full-row/nil H)) Hit D.
+-zero-word : dh-helper-forward (dh-map/at (dh-helper-row/word Fragment) O Rows SeedMap)
+               rh-letter/zero dh-helper-index/zero (cfg-eps-yield/nonempty Y) (gc-yield-spelling/word Spell)
+               (cfg-full-derive/rule cfg-full-lookup/first cfg-full-member/head D)
+              <- dh-fragment-derive _ _ Fragment Y Spell D.
+-one-word : dh-helper-forward (dh-map/at Z (dh-helper-row/word Fragment) Rows SeedMap)
+              rh-letter/one dh-helper-index/one (cfg-eps-yield/nonempty Y) (gc-yield-spelling/word Spell)
+              (cfg-full-derive/rule (cfg-full-lookup/next cfg-full-lookup/first) cfg-full-member/head D)
+             <- dh-fragment-derive _ _ Fragment Y Spell D.
+
+%worlds () (dh-helper-forward _ _ _ _ _ _).
+%total {} (dh-helper-forward _ _ _ _ _ _).
+
+
+%% An impossible rule occurrence yields the requested fixed-word spelling.
+dh-helper-rule-impossible : {Y : cfg-eps-yield} {W : re-word} cfg-contradiction ->
+    gc-yield-spelling Y W -> type.
+%mode dh-helper-rule-impossible +Yield +Image +Impossible -Spelling.
+
+%worlds () (dh-helper-rule-impossible _ _ _ _).
+%total {} (dh-helper-rule-impossible _ _ _ _).
+
+
+%% Every nonempty helper production can only spell that helper's fixed image.
+dh-helper-rule-back : dh-helper-row W Row -> cfg-full-member R Row -> cfg-full-rhs-derive G Seeds R Y ->
+    gc-yield-spelling Y W -> type.
+%mode dh-helper-rule-back +Row +Occurrence +Derivation -Spelling.
+
+-word : dh-helper-rule-back (dh-helper-row/word D) cfg-full-member/head Body Spell
+         <- dh-fragment-reflect D Body Spell.
+-empty : dh-helper-rule-back dh-helper-row/empty M (Body : cfg-full-rhs-derive G Seeds R Y) Spell
+          <- cs-empty-row-impossible M X
+          <- dh-helper-rule-impossible Y re-word/nil X Spell.
+-absent : dh-helper-rule-back
+            (dh-helper-row/word D : dh-helper-row (re-word/cons H T) _)
+            (cfg-full-member/tail M) (Body : cfg-full-rhs-derive G Seeds R Y) Spell
+           <- cs-empty-row-impossible M X
+           <- dh-helper-rule-impossible Y (re-word/cons H T) X Spell.
+
+%worlds () (dh-helper-rule-back _ _ _ _).
+%total {} (dh-helper-rule-back _ _ _ _).
+
+
+%% An epsilon seed at the first helper certifies that the zero image is empty.
+dh-helper-zero-seed-spell : dh-seed-origin Zero One Old dfa-index/first ->
+    gc-yield-spelling cfg-eps-yield/empty Zero -> type.
+%mode dh-helper-zero-seed-spell +Origin -Spelling.
+
+-zero : dh-helper-zero-seed-spell dh-seed-origin/zero gc-yield-spelling/empty.
+
+%worlds () (dh-helper-zero-seed-spell _ _).
+%total {} (dh-helper-zero-seed-spell _ _).
+
+
+%% An epsilon seed at the second helper certifies that the one image is empty.
+dh-helper-one-seed-spell : dh-seed-origin Zero One Old (dfa-index/next dfa-index/first) ->
+    gc-yield-spelling cfg-eps-yield/empty One -> type.
+%mode dh-helper-one-seed-spell +Origin -Spelling.
+
+-one : dh-helper-one-seed-spell dh-seed-origin/one gc-yield-spelling/empty.
+
+%worlds () (dh-helper-one-seed-spell _ _).
+%total {} (dh-helper-one-seed-spell _ _).
+
+
+%% A helper derivation spells exactly the image of its original terminal letter.
+dh-helper-back : dh-map Zero One G Seeds H All -> dh-helper-index C I -> cfg-full-derive H All I Y ->
+    {Image : re-word} rh-letter Zero One C Image -> gc-yield-spelling Y Image -> type.
+%mode dh-helper-back +Compiler +Helper +Derivation -Image -LetterImage -Spelling.
+
+-zero-eps : dh-helper-back (dh-map/at Z O Rows (S : dh-seeds Zero One Seeds All))
+              dh-helper-index/zero (cfg-full-derive/epsilon P) Zero rh-letter/zero Spell
+             <- dh-seed-read S P Origin
+             <- dh-helper-zero-seed-spell Origin Spell.
+-one-eps : dh-helper-back (dh-map/at Z O Rows (S : dh-seeds Zero One Seeds All))
+             dh-helper-index/one (cfg-full-derive/epsilon P) One rh-letter/one Spell
+            <- dh-seed-read S P Origin
+            <- dh-helper-one-seed-spell Origin Spell.
+-zero-rule : dh-helper-back (dh-map/at (Z : dh-helper-row Zero RZ) O Rows SeedMap)
+               dh-helper-index/zero (cfg-full-derive/rule cfg-full-lookup/first M D)
+               Zero rh-letter/zero Spell
+              <- dh-helper-rule-back Z M D Spell.
+-one-rule : dh-helper-back (dh-map/at Z (O : dh-helper-row One RO) Rows SeedMap)
+              dh-helper-index/one (cfg-full-derive/rule (cfg-full-lookup/next cfg-full-lookup/first) M D)
+              One rh-letter/one Spell
+             <- dh-helper-rule-back O M D Spell.
+
+%worlds () (dh-helper-back _ _ _ _ _ _).
+%total {} (dh-helper-back _ _ _ _ _ _).
