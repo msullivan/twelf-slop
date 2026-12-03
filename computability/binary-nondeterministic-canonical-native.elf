@@ -1,0 +1,173 @@
+%% Designated native verifier for exact canonical branch certificates
+%% Twelf development contributors
+
+bncc-certificate : bn-machine -> nat -> nat -> re-word -> nat -> tm-stack -> re-word -> type.
+
+bncc-certificate/at :
+    red-tape-word W Data
+ -> bn-canonical-certificate M (tm-config/at Q Data) A Budget Enc Trace
+ -> bncc-certificate M Q A W Budget Enc Trace.
+
+
+%% The actual deterministic raw replay controller accepts the
+%% supplied literal stack and retains it in the source witness.
+bncc-raw-accept :
+    {Program:bnfc-program M Q A T Factor} bnfc-designated Program tm-symbol/one Accept
+ -> bnfc-policy-clock Factor Policy Clock
+ -> cl-verifier-input nat/z Input Raw Start -> cl-certificate N Input -> cl-certificate K Raw
+ -> red-poly-eval Policy N Budget -> nat-le K (nat/s Budget)
+ -> bsp-word W Input -> bsp-word Y Raw -> bns-split-origin M Q A Policy W Y
+ -> {Cap:nat} red-poly-eval Clock N Cap -> cn-exact-accepts T nat/z Accept Input Raw K Cap -> type.
+%mode bncc-raw-accept +Program +Accept +Clock +Launch +Input +Raw +Budget +Fits +Bits +Trace +Replay -Cap -Eval -Witness.
+
+-at : bncc-raw-accept Program Accept Clock Layout Input Cert Policy CertFits DataBits CertBits Replay Cap Eval
+       (cn-exact-accepts/at _ Halt Cert Layout Count Bound)
+     <- bnfc-controller-forward Program Layout Input Cert Policy CertFits DataBits CertBits Replay _ _ Execution
+     <- bnfc-execution-exit Execution ActualExit
+     <- bnfc-project Execution _ Time _
+     <- bnfc-halt-accepting Accept ActualExit Time _ Halt HaltTime
+     <- bnfc-clock-bound Clock Execution _ ActualBits _ ActualLength Cap RawEval Fits
+     <- bnfc-word-length ActualBits Input Length
+     <- red-length-unique ActualLength Length Equal
+     <- bnfc-clock-input-align Equal RawEval Eval
+     <- bnfc-moving-count HaltTime _ Count Measured
+     <- graph-le-trans Measured Fits Bound.
+
+%worlds () (bncc-raw-accept _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bncc-raw-accept _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A canonical certificate compiles to an accepting native run of
+%% the fixed normalized verifier on the exact encoded input stack.
+bncc-forward :
+    bnfc-normalized-program M Q A Policy T Exit Clock
+ -> cl-certificate N Input -> bsp-word W Input -> red-poly-eval Policy N Budget
+ -> bncc-certificate M Q A W Budget Enc Trace
+ -> {Cap:nat} red-poly-eval Clock N Cap
+ -> cn-exact-accepts T nat/z Exit Input Enc (nat/s Budget) Cap -> type.
+%mode bncc-forward +Program +Input +Bits +Budget +Canonical -Cap -Eval -Acceptance.
+
+-at : bncc-forward
+       (bnfc-normalized-program/at Program
+         (AcceptState:bnfc-designated Program tm-symbol/one Accept) Clock Link)
+       (Input:cl-certificate N RawInput) DataBits Policy
+       (bncc-certificate/at Data
+         (bn-canonical-certificate/at (Code:cn-code Budget K Raw Enc) (CertBits:bsp-word Trace Raw) Replay))
+       Cap Eval Exact
+     <- cn-code-correct Code Cert _ Fits
+     <- cn-padded-launch Cert RawInput _ SourceLayout
+     <- bnfc-word-length DataBits Input DataLength
+     <- bnfc-word-length CertBits Cert CertLength
+     <- red-tape-word-build Trace _ Choice
+     <- mc-le-step Budget Larger
+     <- graph-le-trans Fits Larger SimFits
+     <- bncc-raw-accept Program AcceptState Clock SourceLayout Input Cert Policy SimFits DataBits CertBits
+          (bns-split-origin/at Data DataLength Policy Choice CertLength SimFits Replay) _ RawEval RawAccept
+     <- cn-exact-forward nat/z Accept Link Input Code Policy RawEval RawAccept Cap Eval Exact.
+
+%worlds () (bncc-forward _ _ _ _ _ _ _ _).
+%total {} (bncc-forward _ _ _ _ _ _ _ _).
+
+
+%% One supplied raw word agrees with the word read by deterministic
+%% replay, preserving the replay's exact accepting outcome.
+bncc-origin-align :
+    red-word-eq W W' -> bns-split-origin M Q A Policy W' Trace
+ -> bns-split-origin M Q A Policy W Trace -> type.
+%mode bncc-origin-align +WordEquality +RawReplay -Aligned.
+
+-at : bncc-origin-align red-word-eq/refl Origin Origin.
+
+%worlds () (bncc-origin-align _ _ _).
+%total {} (bncc-origin-align _ _ _).
+
+
+%% Reattach exact delimiter and zero-fill evidence to the actual
+%% accepting literal trace recovered from the deterministic run.
+bncc-repack :
+    cn-code Budget K Raw Enc -> bsp-word Trace Raw
+ -> bns-split-origin M Q A Policy W Trace -> bncc-certificate M Q A W Budget Enc Trace -> type.
+%mode bncc-repack +Code +Trace +Replay -Canonical.
+
+-at : bncc-repack Code Bits (bns-split-origin/at Data InputLength Policy Choice CertLength Fits Replay)
+       (bncc-certificate/at Data (bn-canonical-certificate/at Code Bits Replay)).
+
+%worlds () (bncc-repack _ _ _ _).
+%total {} (bncc-repack _ _ _ _).
+
+
+bncc-reflection : bn-machine -> nat -> nat -> re-word -> nat -> tm-stack -> type.
+
+bncc-reflection/at :
+    {Trace:re-word} bncc-certificate M Q A Input Budget Enc Trace
+ -> bncc-reflection M Q A Input Budget Enc.
+
+
+%% An impossible accepting run implies any requested reflection.
+bncc-impossible :
+    collection-false -> {M:bn-machine} {Q:nat} {A:nat} {W:re-word} {Budget:nat} {Enc:tm-stack}
+    bncc-reflection M Q A W Budget Enc -> type.
+%mode bncc-impossible +False +Machine +Entry +Accept +Input +Budget +Encoding -Reflection.
+
+%worlds () (bncc-impossible _ _ _ _ _ _ _ _).
+%total {} (bncc-impossible _ _ _ _ _ _ _ _).
+
+
+%% Exact native acceptance of the supplied guess gives its
+%% canonical literal trace. The all-zero decoder case cannot accept.
+bncc-back-read :
+    bnfc-normalized-program M Q A Policy T Exit Clock
+ -> cl-certificate N Input -> bsp-word W Input -> red-poly-eval Policy N Budget
+ -> red-poly-eval Clock N Cap -> cn-read (nat/s Budget) Enc
+ -> cn-exact-accepts T nat/z Exit Input Enc (nat/s Budget) Cap
+ -> bncc-reflection M Q A W Budget Enc -> type.
+%mode bncc-back-read +Program +Input +Bits +Budget +Eval +Read +Acceptance -Canonical.
+
+-decode : bncc-back-read
+           (bnfc-normalized-program/at Program
+             (AcceptState:bnfc-designated Program tm-symbol/one Accept) Clock Link)
+           Input DataBits Policy Eval (cn-read/padded K Raw Code) Accepted
+           (bncc-reflection/at Trace Canonical)
+         <- cn-unpack-time Eval _ PrepEval _ BaseEval Sum
+         <- cn-exact-back-valid nat/z Accept Link Input Code Policy PrepEval Sum Accepted
+              (cn-exact-accepts/at _ Run Cert Layout Count Within)
+         <- cn-code-correct Code _ _ Fits
+         <- mc-le-step _ Larger
+         <- graph-le-trans Fits Larger SimFits
+         <- bnfc-addressed-back Program AcceptState Layout Input Cert Policy SimFits Run
+              _ ActualBits Trace CertBits Origin
+         <- bsp-word-unique DataBits ActualBits Equal
+         <- bncc-origin-align Equal Origin Aligned
+         <- bncc-repack Code CertBits Aligned Canonical.
+
+-reject : bncc-back-read
+           ((bnfc-normalized-program/at Program
+             (AcceptState:bnfc-designated Program tm-symbol/one Accept) Clock Link):
+             bnfc-normalized-program M Q A Policy T (cn-offset Accept) (cn-normalized-time Policy B))
+           Input (DataBits:bsp-word W Raw) (PolicyEval:red-poly-eval Policy N Budget)
+           Eval (cn-read/all-zero (Zero:cn-zero-block (nat/s Budget) Enc)) Accepted Result
+         <- cn-exact-zero-reject nat/z Accept Link Input Zero Accepted False
+         <- bncc-impossible False M Q A W Budget Enc Result.
+
+%worlds () (bncc-back-read _ _ _ _ _ _ _ _).
+%total {} (bncc-back-read _ _ _ _ _ _ _ _).
+
+
+%% Any actual accepting run at the normalized Cook--Levin
+%% verifier exit decodes the very same literal encoded certificate.
+bncc-back :
+    bnfc-normalized-program M Q A Policy T Exit Clock
+ -> cl-certificate N Input -> bsp-word W Input -> red-poly-eval Policy N Budget
+ -> red-poly-eval Clock N Cap
+ -> cn-exact-accepts T nat/z Exit Input Enc (nat/s Budget) Cap
+ -> bncc-reflection M Q A W Budget Enc -> type.
+%mode bncc-back +Program +Input +Bits +Budget +Eval +Acceptance -Canonical.
+
+-at : bncc-back Program Input DataBits Policy Eval
+       (cn-exact-accepts/at Start Run Encoded Layout Count Fits) Canonical
+     <- cn-read-build Encoded Read
+     <- bncc-back-read Program Input DataBits Policy Eval Read
+          (cn-exact-accepts/at Start Run Encoded Layout Count Fits) Canonical.
+
+%worlds () (bncc-back _ _ _ _ _ _ _).
+%total {} (bncc-back _ _ _ _ _ _ _).

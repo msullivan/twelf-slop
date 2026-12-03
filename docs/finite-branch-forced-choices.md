@@ -117,3 +117,13 @@ returns a source path whose moving count is at most K. The lower
 bound N(2D+3)+3 on raw replay length enforces that same cap.
 Both inverse laws are checked at the exact certificate width.
 [Fixed-width certificate correspondence](../computability/finite-branch-tm-masked-certificate.elf)
+
+The canonical delimiter and zero fill are enforced by the linked
+single-tape verifier used by Cook–Levin. The native decoder
+erases the rightmost one and its trailing zeros, rejects an
+all-zero guess, and runs the deterministic replay on the exact
+remaining branch word. The checked forward and reverse results
+retain the supplied encoded stack and use the existing polynomial
+for the linked verifier's moving clock.
+[Exact native normalization](../computability/cook-levin-certificate-exact-native.elf)
+[Canonical native verifier](../computability/binary-nondeterministic-canonical-native.elf)
