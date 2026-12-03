@@ -83,3 +83,8 @@ repeated element and the cardinality of a duplicate-free list.
 [The natural-list instance](../instances/natural-lists.elf.in) reuses
 the generic list syntax, structural operations, and membership decision
 templates.
+
+[Canonical list bags](../math/list-to-finite-bag.elf) record exactly
+the number of occurrences of each natural key. The proof transfers
+occurrence counts across adjacent swaps and their compositions, so
+permuted lists have equal compact bag representations.
