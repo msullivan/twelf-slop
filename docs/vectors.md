@@ -365,3 +365,18 @@ tabulates those images and removes duplicates. It ranks and unranks
 exactly the conjugates, with uniqueness in both directions. Ranking
 takes a certified conjugator, and unranking returns one. A query checks
 the three-cycle's two-member class and its first rank.
+
+[Conjugation fibers](../math/vector-permutation-conjugacy-fibers.elf)
+filter the ranked actor table by a fixed image.
+[Translation by a representative conjugator](../math/vector-permutation-conjugacy-translation.elf)
+identifies each reached fiber with the ranked centralizer of the
+original permutation. The inverse translation recovers every actor
+of the fiber, and left cancellation preserves distinctness.
+
+[Exact class cardinality](../math/vector-permutation-conjugacy-cardinality.elf)
+counts the same incidences by actors and by class members. It supplies
+a natural multiplication witness for
+`class size × centralizer size = n!`. Combined with the centralizer
+multiplicity product, this gives `n! / ∏ₘ m^{aₘ} aₘ!` for the class
+size, where `aₘ` counts the cycles of length `m`. Queries check
+`2 × 3 = 6` for a three-cycle and `1 × 1 = 1` for the empty permutation.
