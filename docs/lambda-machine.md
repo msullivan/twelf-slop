@@ -107,9 +107,8 @@ the lambda result.
 
 If the lambda result is a Scott numeral, `db-pr-apply-numeric-result`
 connects the returned closure code to the represented Peano number
-through `db-pr-scott-output`. That relation is a specification of
-numeric results. An executable partial recursive decoder from closure
-codes to Peano numbers remains open.
+through `db-pr-scott-output`. That relation is the input specification of
+the decoder below.
 
 Load `lambda-pr-scott.elf` after `pr-to-lambda.elf` and
 `lambda-to-pr.elf`.
@@ -124,3 +123,33 @@ the first environment slot. `db-scott-observe-exec` places observation
 in the ordinary continuation machine.
 
 Load `lambda-scott-observe.elf` after `lambda-pr-scott.elf`.
+
+[lambda-pr-scott-decode.elf](../computability/lambda-pr-scott-decode.elf)
+implements the observer as a numeric partial recursive program. On a
+canonical numeral closure the decoder tests the marker and either halts
+with the current count or increments it and takes the predecessor
+closure from the marker's environment. `db-pr-decode-sound` checks
+that the resulting count is the represented Peano number for every
+closure satisfying `db-pr-scott-output`.
+
+`db-pr-number-apply` combines raw Peano input, evaluation of the
+Scott application, and decoding back to a raw Peano result.
+
+- `db-pr-number-apply-sound` transfers any lambda evaluation with a
+  canonical Scott result to a partial recursive evaluation returning the
+  corresponding Peano number.
+- `db-pr-number-apply-reflect` transfers any terminating numeric
+  application back to a terminating lambda application. When the
+  result is canonical, `db-pr-decoded-numeral-unique` shows its number
+  agrees with the decoder's returned number.
+- `db-pr-specialize-closed` constructs a constant partial recursive
+  program for the code of any fixed closed de Bruijn term. Applying
+  `db-pr-specialize` to that constant gives a unary numeric program.
+  `db-pr-specialize-sound` and `db-pr-specialize-reflect` check
+  agreement with the binary interpreter at that fixed program code.
+
+These results give numeric equivalence for closed de Bruijn programs
+whose terminating applications to Scott inputs produce canonical Scott
+results. The decoder observes a protocol and makes no claim to
+recognize canonical syntax among arbitrary lambda values. Load
+`lambda-pr-scott-decode.elf` after `lambda-scott-observe.elf`.
