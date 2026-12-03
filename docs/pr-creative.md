@@ -284,3 +284,10 @@ resolves consistent duplicates.
 checks counted dropping and key/value projection. A listed pair
 gives an in-range index, and every in-range index has a listed
 pair whose key and value are read by the numeric projections.
+
+[Uniform realization of packed finite graphs](../computability/pr-finite-graph-numeric-realizer.elf)
+uses a single binary partial-recursive program on the raw graph
+code and queried scalar. Its minimization test checks that an
+index is in range and that the decoded key matches. Every
+evaluation gives a listed pair, and all listed pairs of a
+consistent graph give the exact listed output.
