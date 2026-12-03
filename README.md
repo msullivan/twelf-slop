@@ -16,7 +16,8 @@ The installer builds a pinned revision of [upstream Twelf](https://github.com/st
 and installs the server into `~/.local/bin`. Pass a prefix to the installer
 or set `TWELF_SERVER=/path/to/twelf-server` to select an existing binary.
 `make check` builds the Gelf executable with MLton, tests expansion, and
-loads [the full configuration](sources.cfg) in a fresh Twelf server.
+loads [the full configuration](sources.cfg) in a fresh Twelf server
+with additional internal type checks enabled.
 `make smlnj` provides a fast compilation check with SML/NJ.
 
 ## Contents
