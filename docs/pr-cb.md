@@ -56,3 +56,10 @@ certificates transport recognition between the original and padded
 codes, which describe the same program behavior.
 [Bijection from padded maps](../computability/pr-cb-padded-injections.elf),
 [recognition in both directions](../computability/pr-cb-padded-recognition.elf)
+
+In particular, the nonempty-domain recognizer is complete
+under primitive-recursive one-one reductions. Given any
+unary recognizer, the generated reduction always returns
+a valid unary code strictly above the source input, and
+recognition agrees in both directions.
+[Nonempty-domain completeness](../computability/pr-domain-nonempty-injective.elf)

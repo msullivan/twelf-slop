@@ -10,7 +10,7 @@ of every evaluation at that scalar.
 
 | Property | Checked result |
 | --- | --- |
-| Nonempty domain | Recognizable and primitive-recursively many-one complete for unary recognizable predicates. [Recognizer](../computability/pr-domain-nonempty.elf), [hardness](../computability/pr-domain-nonempty-hardness.elf) |
+| Nonempty domain | Recognizable and primitive-recursively one-one complete for unary recognizable predicates, with reductions that strictly grow and return valid codes. [Recognizer](../computability/pr-domain-nonempty.elf), [one-one completeness](../computability/pr-domain-nonempty-injective.elf) |
 | Empty domain | A recognizer complete for certified empty domains cannot even be sound for missing inputs or refuted totality. [Empty-domain theorem](../computability/pr-domain-empty-unrecognizable.elf) |
 | Pointwise totality | Constructive Pi-2 completeness. [Totality](../computability/pr-totality-pi2.elf) |
 | Witnessed gap | Constructive Sigma-2 completeness. [Gap index set](../computability/pr-gap-sigma2.elf) |
