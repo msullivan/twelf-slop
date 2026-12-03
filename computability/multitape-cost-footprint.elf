@@ -1,0 +1,250 @@
+%% Explicit tape footprint of finite multitape runs
+%% misc-slop contributors
+
+%{ Each represented tape cell counts once, including a scanned cell or
+   a stored blank. An edit grows each component tape by at most one. }%
+
+
+mc-stack-size : tm-stack -> nat -> type.
+%mode mc-stack-size +Stack -Size.
+
+mc-stack-size/nil  : mc-stack-size tm-stack/nil nat/z.
+mc-stack-size/cons : mc-stack-size (tm-stack/cons X S) (nat/s L)
+                      <- mc-stack-size S L.
+
+%worlds () (mc-stack-size _ _).
+%total S (mc-stack-size S _).
+
+
+mc-tape-size : tm-tape -> nat -> type.
+%mode mc-tape-size +Tape -Size.
+
+mc-tape-size/at : mc-tape-size (tm-tape/at L X R) (nat/s Sum)
+                   <- mc-stack-size L Left
+                   <- mc-stack-size R Right
+                   <- nat-add Left Right Sum.
+
+%worlds () (mc-tape-size _ _).
+%total {} (mc-tape-size _ _).
+
+
+mc-tapes-size : mt-tapes N -> nat -> type.
+%mode mc-tapes-size +Tapes -Size.
+
+mc-tapes-size/nil  : mc-tapes-size mt-tapes/nil nat/z.
+mc-tapes-size/cons : mc-tapes-size (mt-tapes/cons T TS) Sum
+                      <- mc-tape-size T M
+                      <- mc-tapes-size TS K
+                      <- nat-add M K Sum.
+
+%worlds () (mc-tapes-size _ _).
+%total TS (mc-tapes-size TS _).
+
+
+%% Arithmetic operations on footprint bounds.
+
+mc-le-refl : {N:nat} nat-le N N -> type.
+%mode mc-le-refl +N -Bound.
+
+-zero : mc-le-refl nat/z nat-le/z.
+
+-succ : mc-le-refl (nat/s N) (nat-le/s D)
+         <- mc-le-refl N D.
+
+%worlds () (mc-le-refl _ _).
+%total N (mc-le-refl N _).
+
+
+mc-le-step : {N:nat} nat-le N (nat/s N) -> type.
+%mode mc-le-step +N -Bound.
+
+-zero : mc-le-step nat/z nat-le/z.
+
+-succ : mc-le-step (nat/s N) (nat-le/s D)
+         <- mc-le-step N D.
+
+%worlds () (mc-le-step _ _).
+%total N (mc-le-step N _).
+
+
+mc-le-align : nat-eq B C -> nat-le A B -> nat-le A C -> type.
+%mode mc-le-align +Equality +Bound -Aligned.
+
+-refl : mc-le-align nat-eq/refl D D.
+
+%worlds () (mc-le-align _ _ _).
+%total {} (mc-le-align _ _ _).
+
+
+mc-add-right-unstep : nat-add A (nat/s B) C
+                      -> {D:nat} nat-add A B D -> nat-eq C (nat/s D) -> type.
+%mode mc-add-right-unstep +Sum -Smaller -Proof -Equality.
+
+-zero : mc-add-right-unstep nat-add/z _ nat-add/z nat-eq/refl.
+
+-succ : mc-add-right-unstep (nat-add/s P) (nat/s _) (nat-add/s Q) E
+         <- mc-add-right-unstep P _ Q F
+         <- nat-eq-succ F E.
+
+%worlds () (mc-add-right-unstep _ _ _ _).
+%total P (mc-add-right-unstep P _ _ _).
+
+
+mc-move-size-align-back : nat-eq A B -> mc-tape-size T B -> mc-tape-size T A -> type.
+%mode mc-move-size-align-back +Equality +Size -Aligned.
+
+-refl : mc-move-size-align-back nat-eq/refl D D.
+
+%worlds () (mc-move-size-align-back _ _ _).
+%total {} (mc-move-size-align-back _ _ _).
+
+
+%% A move across an existing cell preserves footprint. An edge move
+%% materializes one new cell. Stay only writes the scanned cell.
+
+mc-move-size : mt-move D X Tape Next -> mc-tape-size Tape A
+                -> mc-tape-size Next B -> nat-le B (nat/s A) -> type.
+%mode mc-move-size +Move +Input -Output -Bound.
+
+-stay : mc-move-size mt-move/stay (mc-tape-size/at D R L)
+         (mc-tape-size/at D R L) Bound
+         <- mc-le-step _ Bound.
+
+-left-edge : mc-move-size (mt-move/shift (tm-shift/left tm-pop/nil))
+              (mc-tape-size/at nat-add/z R mc-stack-size/nil)
+              (mc-tape-size/at nat-add/z (mc-stack-size/cons R) mc-stack-size/nil)
+              Bound
+              <- mc-le-refl _ Bound.
+
+-right-edge : mc-move-size (mt-move/shift (tm-shift/right tm-pop/nil))
+               (mc-tape-size/at D mc-stack-size/nil L)
+               (mc-tape-size/at (nat-add/s D) mc-stack-size/nil (mc-stack-size/cons L))
+               Bound
+               <- mc-le-refl _ Bound.
+
+-left-cell : mc-move-size (mt-move/shift (tm-shift/left tm-pop/cons))
+              (mc-tape-size/at (nat-add/s D) R (mc-stack-size/cons L))
+              (mc-tape-size/at E (mc-stack-size/cons R) L) Bound
+              <- nat-add-right-succ D E
+              <- mc-le-step _ Bound.
+
+-right-cell : mc-move-size (mt-move/shift (tm-shift/right tm-pop/cons))
+               (mc-tape-size/at D (mc-stack-size/cons R) L)
+               Output Bound
+               <- mc-add-right-unstep D _ E Eq
+               <- nat-eq-succ Eq Eq'
+               <- mc-move-size-align-back Eq'
+                   (mc-tape-size/at (nat-add/s E) R (mc-stack-size/cons L)) Output
+               <- mc-le-step _ Bound.
+
+%worlds () (mc-move-size _ _ _ _).
+%total {} (mc-move-size _ _ _ _).
+
+
+mc-add-unassoc : nat-add A B AB -> nat-add B C BC -> nat-add A BC X
+                  -> nat-add AB C X -> type.
+%mode mc-add-unassoc +First +Second +Sum -Reassociated.
+
+-zero : mc-add-unassoc nat-add/z BC nat-add/z BC.
+
+-succ : mc-add-unassoc (nat-add/s D) BC (nat-add/s E) (nat-add/s F)
+         <- mc-add-unassoc D BC E F.
+
+%worlds () (mc-add-unassoc _ _ _ _).
+%total D (mc-add-unassoc D _ _ _).
+
+
+%% A simultaneous edit can extend at most one cell per tape.
+
+mc-edit-size : {N:nat} {E:mt-edits N} {TS:mt-tapes N} {US:mt-tapes N}
+                 mt-edit E TS US
+                 -> mc-tapes-size TS A -> mc-tapes-size US B
+                 -> {Limit:nat} nat-add A N Limit
+                 -> nat-le B Limit -> type.
+%mode mc-edit-size +Arity +Edits +Source +Target +Edit +Input -Output -Limit -Budget -Bound.
+
+-empty : mc-edit-size nat/z _ _ _ mt-edit/nil mc-tapes-size/nil
+          mc-tapes-size/nil nat/z nat-add/z nat-le/z.
+
+-cons : mc-edit-size (nat/s N) _ _ _ (mt-edit/cons Edits Move)
+         (mc-tapes-size/cons Sum Rest Tape)
+         (mc-tapes-size/cons Final NewRest NewTape)
+         (nat/s _) Budget Bound
+         <- mc-edit-size N _ _ _ Edits Rest (NewRest : mc-tapes-size _ NewTail) Limit TailBudget TailBound
+         <- mc-move-size Move (Tape : mc-tape-size _ Head) (NewTape : mc-tape-size _ NewHead) HeadBound
+         <- nat-add-witness NewHead NewTail _ Final
+         <- nat-add-witness Head Limit _ Combined
+         <- mc-add-unassoc Sum TailBudget Combined Assembled
+         <- nat-add-right-succ Assembled Budget
+         <- graph-add-monotone HeadBound TailBound Final (nat-add/s Combined) Bound.
+
+%worlds () (mc-edit-size _ _ _ _ _ _ _ _ _ _).
+%total D (mc-edit-size _ _ _ _ D _ _ _ _ _).
+
+
+mc-config-size : mt-conf N -> nat -> type.
+%mode mc-config-size +Config -Size.
+
+mc-config-size/at : mc-config-size (mt-conf/at Q TS) Size
+                     <- mc-tapes-size TS Size.
+
+%worlds () (mc-config-size _ _).
+%total {} (mc-config-size _ _).
+
+
+mc-tick-size : {N:nat} {T:mt-table N} {C:mt-conf N} {Next:mt-conf N}
+                 mt-tick T C (mt-outcome/next Next)
+                 -> mc-config-size C A -> mc-config-size Next B
+                 -> {Limit:nat} nat-add A N Limit
+                 -> nat-le B Limit -> type.
+%mode mc-tick-size +Arity +Table +Source +Target +Tick +Input -Output -Limit -Budget -Bound.
+
+-next : mc-tick-size N _ _ _ (mt-tick/at (mt-act/go Edit) _ _)
+         (mc-config-size/at Input) (mc-config-size/at Output) Limit Budget Bound
+         <- mc-edit-size N _ _ _ Edit Input Output Limit Budget Bound.
+
+%worlds () (mc-tick-size _ _ _ _ _ _ _ _ _ _).
+%total {} (mc-tick-size _ _ _ _ _ _ _ _ _ _).
+
+
+%% Count only moving ticks here. The final stop costs one tick but
+%% leaves the tape unchanged.
+
+mc-halt-moves : mt-halts T C H -> nat -> type.
+%mode mc-halt-moves +Run -Moves.
+
+mc-halt-moves/stop : mc-halt-moves (mt-halts/stop Tick) nat/z.
+mc-halt-moves/next : mc-halt-moves (mt-halts/next Rest Tick) (nat/s N)
+                     <- mc-halt-moves Rest N.
+
+%worlds () (mc-halt-moves _ _).
+%total D (mc-halt-moves D _).
+
+
+mc-halts-size : {N:nat} {T:mt-table N} {C:mt-conf N} {H:mt-conf N}
+                  {Run:mt-halts T C H}
+                  mc-halt-moves Run K -> mc-config-size C A
+                  -> mc-config-size H B
+                  -> {Growth:nat} nat-mul K N Growth
+                  -> {Limit:nat} nat-add A Growth Limit
+                  -> nat-le B Limit -> type.
+%mode mc-halts-size +Arity +Table +Source +Target +Run +Moves +Input -Output -Growth -Product -Limit -Budget -Bound.
+
+-stop : mc-halts-size _ _ _ _ (mt-halts/stop _) mc-halt-moves/stop
+         (Input : mc-config-size C A) Input nat/z nat-mul/z A Budget Bound
+         <- nat-add-right-zero A Budget
+         <- mc-le-refl A Bound.
+
+-next : mc-halts-size N _ _ _ (mt-halts/next Rest Tick) (mc-halt-moves/next Moves)
+         Input Output Growth (nat-mul/s Added Product) Limit Budget Bound
+         <- mc-tick-size N _ _ _ Tick Input Middle NextLimit Addition Edge
+         <- mc-halts-size N _ _ _ Rest Moves (Middle : mc-config-size _ MiddleSize)
+             Output Smaller Product SuffixLimit SuffixBudget SuffixBound
+         <- nat-add-witness NextLimit Smaller _ Enlarged
+         <- nat-add-assoc Addition Enlarged Added Budget
+         <- mc-le-refl Smaller Refl
+         <- graph-add-monotone Edge Refl SuffixBudget Enlarged Expanded
+         <- graph-le-trans SuffixBound Expanded Bound.
+
+%worlds () (mc-halts-size _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (mc-halts-size _ _ _ _ D _ _ _ _ _ _ _ _).
