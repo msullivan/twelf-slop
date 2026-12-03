@@ -337,6 +337,11 @@ witness to show that both algorithms return the identical list.
 Strict key order and the two membership implications give the list
 equality.
 
+The [visit bounds](../templates/bst-range-pruned-cost.gelf) show that
+the reported list length is at most the visited node count, which is at
+most the structural tree size. Both inequalities use the visit count
+recorded by the actual pruning derivation.
+
 The example checks that the report for `[3,5)` on the three-key tree
 visits exactly two nodes and agrees with indexed selection. Build
 `build/bst-range-pruned.elf` and load it after `build/bst-range.elf`.
