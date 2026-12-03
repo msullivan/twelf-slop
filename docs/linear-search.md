@@ -42,3 +42,35 @@ its premises. This is a finite single-step search interface.
 
 Load the shape, rule, occurrence, and branch files after the split
 enumerator, in the order shown above.
+
+## Decision procedure
+
+[`ll-decide`](../logic/linear-search-complete.elf) is total on every
+closed sequent. It starts with one more unit of fuel than the
+sequent's formula weight. It returns either a cut-free derivation or
+a refutation certificate for the input context.
+
+The [bounded search](../logic/linear-search-decision.elf) traverses
+every branch and collects premise results. It can assemble a proof
+when every premise of a branch succeeds. If no branch succeeds, its
+failure trace contains at least one failed premise for each branch.
+This version explores the entire finite tree, so its runtime can grow
+quickly on larger sequents.
+
+The [refutation theorem](../logic/linear-search-refutation.elf)
+matches any purported cut-free proof against a branch in the trace.
+The branch's failed premise also has a purported proof. Strict
+decrease of context weight gives sufficient fuel for that premise,
+so recursion on fuel eventually derives an inhabitant of the empty
+family `ll-search-absurd`. `ll-refutation-apply` exposes this
+contradiction for cut-free derivations. `ll-refutation-with-cut`
+first eliminates cuts and then applies the same refutation.
+
+The checked queries exercise a nontrivial tensor split, an additive
+choice under a redundant empty context, mismatched atoms, unused
+resources, and the empty context. Load `linear-search-decision.elf`,
+`linear-search-refutation.elf`, and `linear-search-complete.elf`
+after the branch enumerator. The arithmetic and proof prerequisites
+are `math/nat.elf`, `math/prime.elf`, `math/euclid.elf`,
+`linear-cut.elf`, `linear-eliminate.elf`, `linear-analytic.elf`,
+and `linear-search-bound.elf`.
