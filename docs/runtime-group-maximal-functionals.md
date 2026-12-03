@@ -23,7 +23,20 @@ from a maximal proper subgroup to the whole group has one step, and any
 one-step complete flag from an overgroup of the Frattini subgroup gives a
 maximal proper subgroup. See `math/runtime-group-frattini-hyperplanes.elf`.
 
-The cardinality formula ((p^r-1)/(p-1)) remains open in this development.
-The proofs here give normalized coordinates for given maximal subgroups.
-Counting requires an enumeration of nonzero dual coordinate vectors and a
-checked correspondence between their scalar classes and the subgroups.
+Normalized nonzero vectors of length (r) are ranked by the position of their
+first one, followed by the digits of the free suffix. The rank and unrank
+relations give a bijection with a bounded ordinal type of size (C). The
+geometric count satisfies ((p-1)C+1=p^r). The zero-length case has count
+zero. See `math/projective-vector-count.elf`.
+
+A normalized maximal-subgroup functional gives such a vector by evaluation on
+a fixed ordered generating list. Two systems with the same rank on this list
+agree on the entire group, since their common evaluation extends through
+multiplication to every generated word. Consequently they have the same
+kernel. A generating list lifted from a Frattini basis gives a length-(r)
+vector when the quotient has rank (r). See
+`math/runtime-group-maximal-functional-vectors.elf`.
+
+The exact number of maximal subgroups remains open. Its remaining direction
+is to realize every normalized vector on a Frattini basis as a maximal
+subgroup kernel.
