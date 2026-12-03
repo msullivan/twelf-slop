@@ -33,3 +33,19 @@ representatives of known coefficients.
 field and checks division of `X³ + X + 1` by `X + 1`, yielding quotient
 `X² + X` and remainder `1`. Load its generated signature after
 `math/nat.elf` and `build/algebra.elf`.
+
+## Euclidean algorithm
+
+[The Euclidean template](../templates/polynomial-gcd.gelf) adds a decidable
+coefficient-zero test. It strips leading zeros with evidence of their
+equality to zero and returns the new width together with a proof that it
+did not grow. Each Euclidean step divides by a normalized nonzero divisor
+and normalizes the remainder. If a divisor has width `d + 1`, the next
+divisor has width at most `d`. Twelf checks the decreasing width bound
+and totality on all pairs of input vectors, including pairs containing zero.
+
+The output carries a transcript of each division and normalization. On
+termination it returns the normalization of the last dividend. Its
+instance checks that the algorithm returns `X + 1` on inputs
+`X³ + 1` and `X² + 1`. An internal proof of the universal divisibility
+property and a Bézout coefficient computation remain open.
