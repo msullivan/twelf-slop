@@ -35,20 +35,25 @@ ce-accept-row-tapes-build :
 
 
 %% Decompose a relocated acceptance selector into packets, one per state,
-%% with control indices and absolute cell slices. Construct the three
-%% reverse-packed register banks over any supplied register suffixes.
+%% with control indices and absolute cell slices. The three register banks
+%% contain repeated copies of the common tape endpoint, repeated copies of
+%% the cell count, and a consecutive range of control indices, respectively.
 ce-accept-row-input-build :
    ce-accept-row-tapes (P : ce-accept-row-plan T Q K Code)
      (C : cl-stop-classifiers T Q (D : nat-mul W cl-three M) Fs)
    -> cl-select Fs Layout F -> {S : tab-shape Ctrl J N} ce-shift-form S (F : sat-cnf J) Out
+   -> nat-add K Ctrl Start -> nat-add M Start Limit
    -> {OR : tm-stack} {CR : tm-stack} {GR : tm-stack}
       {Offsets : tm-stack} {Counts : tm-stack} {Guards : tm-stack}
-      ce-accept-row-input P W Ctrl Out Offsets Counts Guards OR CR GR -> type.
-%mode ce-accept-row-input-build +Tapes +Select +Outer +Shift +OffsetTail +CountTail +GuardTail
-                                  -Offsets -Counts -Guards -Input.
+      ce-accept-repeat K Limit OR Offsets -> ce-accept-repeat K W CR Counts
+   -> ce-accept-range K Ctrl GR Guards
+   -> ce-accept-row-input P W Ctrl Out Offsets Counts Guards OR CR GR -> type.
+%mode ce-accept-row-input-build +Tapes +Select +Outer +Shift +Start +End +OffsetTail +CountTail +GuardTail
+                                  -Offsets -Counts -Guards -EndBank -CountBank -GuardBank -Input.
 
--nil : ce-accept-row-input-build ce-accept-row-tapes/nil cl-select/nil S ce-shift-form/nil
-         OR CR GR OR CR GR ce-accept-row-input/nil.
+-nil : ce-accept-row-input-build ce-accept-row-tapes/nil cl-select/nil S ce-shift-form/nil nat-add/z End
+         OR CR GR OR CR GR ce-accept-repeat/zero ce-accept-repeat/zero ce-accept-range/zero
+         ce-accept-row-input/nil.
 
 -cons : ce-accept-row-input-build
           (ce-accept-row-tapes/cons Cells Tapes :
@@ -56,23 +61,70 @@ ce-accept-row-input-build :
               (cl-stop-classifiers/cons (Tape : cl-stop-tape T Q (D : nat-mul W cl-three M) P0) Tails))
           (cl-select/cons (LocalShift : tab-shift (tab-shape/succ LocalShape) P0 Wide)
             Guarded Local Lift Join)
-          (S : tab-shape Ctrl (nat/s J) N) Shift OR CR GR Offsets Counts Guards
+          (S : tab-shape Ctrl (nat/s J) N) Shift (nat-add/s (Start : nat-add K Ctrl StartIndex)) (End : nat-add M (nat/s StartIndex) Limit) OR CR GR Offsets Counts Guards
+          (ce-accept-repeat/succ Offset OffsetBank) (ce-accept-repeat/succ Count CountBank)
+          (ce-accept-range/succ Guard GuardBank)
           (ce-accept-row-input/cons Input Slice Index Result Split Offset Count Guard)
           <- ce-accept-shift-append Join Shift _ _ HeadShift TailShift Split
           <- ce-accept-shift-first S _ Index GuardShift
           <- ce-accept-shift-guard Guarded HeadShift GuardShift _ PlainShift Result
           <- ce-accept-shift-compose S (tab-shape/succ LocalShape) LocalShift PlainShift
-               _ _ TapeShape TapeShift
-          <- ce-accept-tape-slice Cells TapeShape TapeShift Limit _ Slice
+               _ LocalStart TapeShape TapeShift
+          <- ce-accept-tape-slice Cells TapeShape TapeShift _ ActualEnd LocalSlice
+          <- nat-add-unique LocalStart (nat-add/s Start) EqualStart
+          <- nat-add-respects-right EqualStart ActualEnd End EqualEnd
+          <- ce-accept-slice-end-cast EqualEnd LocalSlice Slice
+          <- nat-add-right-succ Start NextStart
           <- ce-open-shape-move-build S Next Move
           <- ce-open-move-form Move Lift TailShift NextShift
           <- rl-reg-build Limit OR (Offset : rl-reg Limit OR OA)
           <- rl-reg-build W CR (Count : rl-reg W CR CA)
           <- rl-reg-build Ctrl GR (Guard : rl-reg Ctrl GR GA)
-          <- ce-accept-row-input-build Tapes Local Next NextShift OA CA GA Offsets Counts Guards Input.
+          <- ce-accept-row-input-build Tapes Local Next NextShift NextStart End OA CA GA Offsets Counts Guards
+               OffsetBank CountBank GuardBank Input.
 
-%worlds () (ce-accept-row-input-build _ _ _ _ _ _ _ _ _ _ _).
-%total Tapes (ce-accept-row-input-build Tapes _ _ _ _ _ _ _ _ _ _).
+%worlds () (ce-accept-row-input-build _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total Tapes (ce-accept-row-input-build Tapes _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Prepare the register banks for a fixed final-row program and prove
+%% that its output is the exact relocated acceptance CNF of the existing
+%% tableau compiler. The row offset and tape width may vary at runtime.
+ce-accept-row-emission-geometry :
+   {P : ce-accept-row-plan T nat/z K Code} {D : nat-mul W cl-three M}
+   {Layout : tab-shape K M J} {Outer : tab-shape Ctrl J N}
+   {O : tm-stack} {C : tm-stack} {G : tm-stack}
+   {Raw : tm-stack} sv-native-word Tail Raw
+   -> {Local : sat-cnf J} cl-accept-compile T Layout D Local
+   -> {F : sat-cnf N} tab-shift Outer Local F
+   -> {StartIndex : nat} {Limit : nat} nat-add K Ctrl StartIndex -> nat-add M StartIndex Limit
+   -> {Offsets : tm-stack} {Counts : tm-stack} {Guards : tm-stack}
+      ce-accept-repeat K Limit O Offsets -> ce-accept-repeat K W C Counts
+   -> ce-accept-range K Ctrl G Guards
+   -> ce-accept-row-input P W Ctrl F Offsets Counts Guards O C G
+   -> {Bits : tab-bits} {Length : nat} ce-block-code F Tail Bits Length
+   -> {Out : tm-stack} sv-native-word Bits Out
+   -> rl-run Code (ce-store7 Raw ce-blank-bank Offsets tm-stack/nil Counts Guards tm-stack/nil)
+        (ce-store7 Out ce-blank-bank O tm-stack/nil C G tm-stack/nil) -> type.
+%mode ce-accept-row-emission-geometry +Plan +Product +Layout +Outer +OffsetTail +CountTail +GuardTail +Raw +Suffix
+                             -Local -Compile -Formula -Relocate -Start -Limit -StartSum -EndSum -Offsets -Counts -Guards -EndBank -CountBank -GuardBank -Inputs
+                             -Bits -Length -Block -Out -Native -Run.
+
+- : ce-accept-row-emission-geometry (Plan : ce-accept-row-plan T nat/z K Code) (D : nat-mul W cl-three M)
+     Layout (Outer : tab-shape Ctrl J N) O C G Raw Suffix Local (cl-accept-compile/intro Tapes Sel)
+     F Relocate StartIndex Limit Start End Offsets Counts Guards EndBank CountBank GuardBank Input Bits Length Block Out Native Run
+     <- ce-accept-row-tapes-build Plan D Classifiers Tapes Evidence
+     <- cl-select-build Classifiers Layout Local Sel
+     <- tab-shift-build Outer Local F Relocate
+     <- ce-shift-tab Relocate Shift
+     <- nat-add-witness K Ctrl StartIndex Start
+     <- nat-add-witness M StartIndex Limit End
+     <- ce-accept-row-input-build Evidence Sel Outer Shift Start End O C G Offsets Counts Guards
+          EndBank CountBank GuardBank Input
+     <- ce-accept-row-run Input Raw Suffix Bits Length Block Out Native Run.
+
+%worlds () (ce-accept-row-emission-geometry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-accept-row-emission-geometry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
 
 
 %% Prepare the register banks for a fixed final-row program and prove
@@ -95,14 +147,10 @@ ce-accept-row-emission :
                              -Local -Compile -Formula -Relocate -Offsets -Counts -Guards -Inputs
                              -Bits -Length -Block -Out -Native -Run.
 
-- : ce-accept-row-emission Plan D Layout Outer O C G Raw Suffix Local (cl-accept-compile/intro Tapes Sel)
-     F Relocate Offsets Counts Guards Input Bits Length Block Out Native Run
-     <- ce-accept-row-tapes-build Plan D Classifiers Tapes Evidence
-     <- cl-select-build Classifiers Layout Local Sel
-     <- tab-shift-build Outer Local F Relocate
-     <- ce-shift-tab Relocate Shift
-     <- ce-accept-row-input-build Evidence Sel Outer Shift O C G Offsets Counts Guards Input
-     <- ce-accept-row-run Input Raw Suffix Bits Length Block Out Native Run.
+- : ce-accept-row-emission Plan D Layout Outer O C G Raw Suffix Local Compile F Relocate
+     Offsets Counts Guards Input Bits Length Block Out Native Run
+     <- ce-accept-row-emission-geometry Plan D Layout Outer O C G Raw Suffix Local Compile F Relocate
+          _ _ _ _ Offsets Counts Guards _ _ _ Input Bits Length Block Out Native Run.
 
 %worlds () (ce-accept-row-emission _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
 %total {} (ce-accept-row-emission _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

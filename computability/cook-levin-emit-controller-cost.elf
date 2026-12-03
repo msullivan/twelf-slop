@@ -1,0 +1,93 @@
+%% Structured tick budgets for repeated transition packets
+%% Twelf development contributors
+
+%{ A controller witness tracks the exact enabled iteration count.
+   Packet execution costs are supplied separately, so the bound
+   applies to head, state, or complete transition-row packets. }%
+
+
+ce-controller-iterations : rl-run (rl-code/while H P) S T -> nat -> nat -> type.
+
+ce-controller-iterations/exit :
+    {Test : rl-head-one H S rl-bit/no}
+    ce-controller-iterations (rl-run/exit Test : rl-run (rl-code/while H P) S S) nat/z Limit.
+
+ce-controller-iterations/again :
+    rg-structured-cost Body Steps Ticks -> nat-le Ticks Limit
+ -> ce-controller-iterations Rest Count Limit
+ -> {Test : rl-head-one H S rl-bit/yes}
+    ce-controller-iterations (rl-run/again Rest Body Test
+      : rl-run (rl-code/while H P) S T) (nat/s Count) Limit.
+
+
+%% A loop with Count enabled iterations and a common packet bound Limit
+%% uses at most Count times (Limit+2) plus two multitape ticks.
+ce-controller-iterations-cost :
+    {Limit : nat}
+    ce-controller-iterations Run Count Limit
+ -> {Budget : nat} nat-mul Count (nat/s (nat/s Limit)) Budget
+ -> {Steps : nat} {Ticks : nat} rg-structured-cost Run Steps Ticks
+ -> nat-le Ticks (nat/s (nat/s Budget)) -> type.
+%mode ce-controller-iterations-cost +Limit +Iterations -Budget -Product -Steps -Ticks -Cost -Bound.
+
+-exit : ce-controller-iterations-cost Limit (ce-controller-iterations/exit Test)
+         nat/z nat-mul/z (nat/s nat/z) (nat/s (nat/s nat/z)) rg-structured-cost/exit
+         (nat-le/s (nat-le/s nat-le/z)).
+
+-again : ce-controller-iterations-cost Limit
+          (ce-controller-iterations/again (Body : rg-structured-cost BodyRun BodySteps BodyTicks) BodyBound Rest Test)
+          (nat/s (nat/s Budget)) (nat-mul/s (nat-add/s (nat-add/s Add)) Product)
+          (nat/s StepSum) (nat/s (nat/s TickSum))
+          (rg-structured-cost/again Body RestCost StepAdd TickAdd)
+          (nat-le/s (nat-le/s Bound))
+          <- ce-controller-iterations-cost Limit Rest Previous Product RestSteps RestTicks RestCost RestBound
+          <- nat-add-witness BodySteps RestSteps StepSum StepAdd
+          <- nat-add-witness BodyTicks RestTicks TickSum TickAdd
+          <- nat-add-witness Limit Previous Budget Add
+          <- nat-add-right-succ Add Raised
+          <- nat-add-right-succ Raised Upper
+          <- graph-add-monotone BodyBound RestBound TickAdd Upper Bound.
+
+%worlds () (ce-controller-iterations-cost _ _ _ _ _ _ _ _).
+%total Iterations (ce-controller-iterations-cost _ Iterations _ _ _ _ _ _).
+
+
+ce-controller-series : rl-run P S T -> nat -> nat -> type.
+
+ce-controller-series/nil : ce-controller-series (rl-run/nop : rl-run rl-code/nop S S) nat/z Limit.
+
+ce-controller-series/cons :
+    ce-controller-series Earlier Count Limit
+ -> rg-structured-cost Packet Steps Ticks -> nat-le Ticks Limit
+ -> ce-controller-series (rl-run/seq Packet Earlier) (nat/s Count) Limit.
+
+
+%% Executing Count fixed packets in a nested sequence, with a trailing
+%% no-op and common packet bound Limit, uses at most Count times
+%% (Limit+1) plus one multitape tick.
+ce-controller-series-cost :
+    {Limit : nat} ce-controller-series Run Count Limit
+ -> {Budget : nat} nat-mul Count (nat/s Limit) Budget
+ -> {Steps : nat} {Ticks : nat} rg-structured-cost Run Steps Ticks
+ -> nat-le Ticks (nat/s Budget) -> type.
+%mode ce-controller-series-cost +Limit +Series -Budget -Product -Steps -Ticks -Cost -Bound.
+
+-nil : ce-controller-series-cost Limit ce-controller-series/nil
+        nat/z nat-mul/z (nat/s nat/z) (nat/s nat/z) rg-structured-cost/nop
+        (nat-le/s nat-le/z).
+
+-cons : ce-controller-series-cost Limit
+         (ce-controller-series/cons Earlier (Packet : rg-structured-cost PacketRun PacketSteps PacketTicks) PacketBound)
+         (nat/s Budget) (nat-mul/s (nat-add/s Add) Product)
+         (nat/s StepSum) (nat/s TickSum)
+         (rg-structured-cost/seq EarlierCost Packet StepAdd TickAdd) (nat-le/s Bound)
+         <- ce-controller-series-cost Limit Earlier Previous Product EarlierSteps EarlierTicks EarlierCost EarlierBound
+         <- nat-add-witness EarlierSteps PacketSteps StepSum StepAdd
+         <- nat-add-witness EarlierTicks PacketTicks TickSum TickAdd
+         <- nat-add-witness Limit Previous Budget Add
+         <- nat-add-right-succ Add Raised
+         <- nat-add-comm Raised Upper
+         <- graph-add-monotone EarlierBound PacketBound TickAdd Upper Bound.
+
+%worlds () (ce-controller-series-cost _ _ _ _ _ _ _ _).
+%total Series (ce-controller-series-cost _ Series _ _ _ _ _ _).

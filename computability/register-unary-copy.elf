@@ -283,6 +283,68 @@ uc-ones-build : {V : nat} {Base : tm-stack} {Out : tm-stack} rl-ones V Base Out 
 %total V (uc-ones-build V _ _ _).
 
 
+%abbrev uc-four = nat/s (nat/s uc-two).
+%abbrev uc-ten = nat/s (nat/s (nat/s (nat/s (nat/s uc-five)))).
+
+uc-cost : nat -> nat -> nat -> type.
+
+uc-cost/affine :
+   nat-mul V uc-four S -> nat-mul V uc-ten W
+   -> uc-cost V (nat/s (nat/s (nat/s S))) (nat/s (nat/s (nat/s (nat/s (nat/s W))))).
+
+
+%% The sum of two products of the same value equals its product with
+%% the sum of the two multipliers.
+uc-merge-products :
+   nat-mul V A X -> nat-mul V B Y -> nat-add X Y Z -> nat-add A B C
+   -> nat-mul V C Z -> type.
+%mode uc-merge-products +First +Second +Sum +Multipliers -Product.
+
+- : uc-merge-products First Second Sum Multipliers Product
+     <- nat-mul-comm First Left
+     <- nat-mul-comm Second Right
+     <- nat-mul-add-left Multipliers Left Right Sum Combined
+     <- nat-mul-comm Combined Product.
+
+%worlds () (uc-merge-products _ _ _ _ _).
+%total {} (uc-merge-products _ _ _ _ _).
+
+
+%% Given the layout's tests and a source counter of value v, add v
+%% to the destination's unary prefix. The source and every other
+%% bank are preserved, and scratch returns to nil. The exact native
+%% weight is (5*v+2) + (5*v+2) + 1, before any root jump.
+uc-copy-costed :
+   {Layout : uc-layout uc-one uc-one uc-one Store (E : rl-edit -> rl-edit -> rl-edit -> rl-edits N)}
+   uc-head-source Layout Source -> uc-head-scratch Layout Scratch
+   -> {Dst : tm-stack} rl-reg V Base Src
+   -> {NewDst : tm-stack} rl-ones V Dst NewDst
+   -> {Run : rl-run (uc-copy-code E Source Scratch) (Store Src Dst tm-stack/nil)
+                   (Store Src NewDst tm-stack/nil)}
+   {Steps : nat} {Weight : nat} rg-structured-cost Run Steps Weight -> uc-cost V Steps Weight -> type.
+%mode uc-copy-costed +Layout +Source +Scratch +Dest +Counter -NewDest -Addition -Run -Steps -Weight -Cost -Formula.
+
+- : uc-copy-costed Layout Source Scratch Dst (Reg : rl-reg V Base Src) NewDst Added (rl-run/seq Restore Drain)
+     (nat/s (nat/s (nat/s Steps))) (nat/s (nat/s (nat/s (nat/s (nat/s Weight)))))
+     (rg-structured-cost/seq DrainCost RestoreCost (nat-add/s StepSum)
+       (nat-add/s (nat-add/s WeightSum))) (uc-cost/affine StepsProduct WeightProduct)
+     <- uc-ones-build V Dst NewDst Added
+     <- uc-ones-build V tm-stack/nil Tmp Buffered
+     <- rl-reg-ones Reg SourceBits
+     <- uc-drain-run Layout Source Reg Added Buffered Drain DS DW DSteps DWeight DrainCost
+     <- uc-restore-run Layout Scratch NewDst Buffered SourceBits Restore RS RW RSteps RWeight RestoreCost
+     <- nat-add-witness DS RS Steps BaseStepSum
+     <- nat-add-right-succ BaseStepSum StepSum
+     <- nat-add-witness DW RW Weight BaseWeightSum
+     <- nat-add-right-succ BaseWeightSum ShiftedWeightSum
+     <- nat-add-right-succ ShiftedWeightSum WeightSum
+     <- uc-merge-products DSteps RSteps BaseStepSum rg-add-two StepsProduct
+     <- uc-merge-products DWeight RWeight BaseWeightSum uc-add-five WeightProduct.
+
+%worlds () (uc-copy-costed _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (uc-copy-costed _ _ _ _ _ _ _ _ _ _ _ _).
+
+
 %% Given the layout's tests and a source counter of value v, add v
 %% to the destination's unary prefix. The source and every other
 %% bank are preserved, and scratch returns to nil. The exact native
@@ -297,15 +359,8 @@ uc-copy-run :
    {Steps : nat} {Weight : nat} rg-structured-cost Run Steps Weight -> type.
 %mode uc-copy-run +Layout +Source +Scratch +Dest +Counter -NewDest -Addition -Run -Steps -Weight -Cost.
 
-- : uc-copy-run Layout Source Scratch Dst (Reg : rl-reg V Base Src) NewDst Added (rl-run/seq Restore Drain)
-     (nat/s Steps) (nat/s Weight) (rg-structured-cost/seq DrainCost RestoreCost StepSum WeightSum)
-     <- uc-ones-build V Dst NewDst Added
-     <- uc-ones-build V tm-stack/nil Tmp Buffered
-     <- rl-reg-ones Reg SourceBits
-     <- uc-drain-run Layout Source Reg Added Buffered Drain DS DW DSteps DWeight DrainCost
-     <- uc-restore-run Layout Scratch NewDst Buffered SourceBits Restore RS RW RSteps RWeight RestoreCost
-     <- nat-add-witness (nat/s DS) (nat/s RS) Steps StepSum
-     <- nat-add-witness (nat/s (nat/s DW)) (nat/s (nat/s RW)) Weight WeightSum.
+- : uc-copy-run Layout Source Scratch Dst Reg NewDst Added Run Steps Weight Cost
+     <- uc-copy-costed Layout Source Scratch Dst Reg NewDst Added Run Steps Weight Cost Affine.
 
 %worlds () (uc-copy-run _ _ _ _ _ _ _ _ _ _ _).
 %total {} (uc-copy-run _ _ _ _ _ _ _ _ _ _ _).
@@ -349,3 +404,18 @@ uc-add-run :
 
 %worlds () (uc-add-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
 %total {} (uc-add-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%abbrev uc-example-layout =
+   uc-layout/scratch (uc-layout/keep (tm-stack/cons tm-symbol/zero tm-stack/nil)
+     (uc-layout/dest (uc-layout/source uc-layout/nil))).
+
+%% Adding two to one works with scratch first, a protected middle bank,
+%% and source last.
+uc-example : type.
+
+- : uc-example
+     <- uc-add-run uc-example-layout (rl-reg/s (rl-reg/s rl-reg/z)) (rl-reg/s rl-reg/z)
+         _ _ _ _ (nat/s (nat/s (nat/s nat/z))) _ _ (rl-reg/s (rl-reg/s (rl-reg/s rl-reg/z))) _ _ _ _.
+
+%query 1 1 uc-example.

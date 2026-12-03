@@ -46,3 +46,15 @@ executions that produce the unary values. The cost includes
 assignment-copy loops, arithmetic, counter transfers, and cleanup.
 The weighted count supports the existing stack-to-native timing
 bridge.
+
+`cp-open-prefix-priced` and `cp-open-suffix-priced` count the
+structured packet-setup runs as well. With fixed control width
+`K`, their exact counts are `8K + 26T + 27` and
+`18P + 26T + 27`, respectively.
+
+`cp-subtract-left-placed` and `cp-subtract-right-placed` implement
+bounded unary subtraction on any two selected stack banks, in
+either direction. A proof of `subtrahend + difference = minuend`
+ensures there are enough cells to remove. The routine consumes the
+subtrahend to blank and counts exactly `2*subtrahend + 1`
+structured instructions.

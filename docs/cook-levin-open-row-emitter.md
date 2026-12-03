@@ -81,3 +81,21 @@ positions and contributes one packet.
 preserves the exact structured and multitape counts and both
 additional banks. Load loop, body, row, and link accounting in
 that order after packet accounting.
+
+## Packed header and auxiliary banks
+
+[The header writer](../computability/cook-levin-emit-header.elf)
+prepends the canonical \(1^M0\) arity prefix using a dedicated
+unary copy of \(M\) in bank five. It leaves the blank delimiter
+in that bank and takes exactly \(5M+6\) multitape ticks.
+[The combined writer](../computability/cook-levin-emit-open-header.elf)
+runs the initial-row loop before the header and uses at most
+\((195J+9)(M+1)\) multitape ticks when the row's upper countdown
+index equals total formula arity \(M\). It yields the canonical
+header on the exact packed clause body and preserves arbitrary
+trailing banks with [the counted padding theorem](../computability/cook-levin-emit-pad-many.elf).
+The supplied entry store must already contain the reversed packet
+stream, the live row countdown, a second unary copy of \(M\),
+and the packed suffix formula. If the latter comes with a
+complete tab-code witness, ce-open-packed-append produces
+the complete tab-code witness after prefixing the row block.

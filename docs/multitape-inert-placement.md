@@ -17,3 +17,11 @@ The compiler depends on the positions and original table, while the
 inert tapes can have arbitrary contents when the lifted run starts.
 The checker includes a moving one-tape run surrounded by two inert
 tapes with different nonblank contents.
+
+For structured stack programs, `ri-program-build` uses the same
+placement plan to shift head tests and insert keep edits before
+native compilation. `ri-placement-build` inserts arbitrary stack
+values, and `ri-program-run` preserves both the structured and
+weighted instruction counts of the given run. This form avoids
+constructing a larger native scanning tree when the program is still
+structured.

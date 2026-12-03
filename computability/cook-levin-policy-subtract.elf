@@ -1,0 +1,137 @@
+%% Exact unary subtraction of bounded nonnegative differences
+%% Twelf development contributors
+
+cp-sub-store : tm-stack -> tm-stack -> rl-store sv-two =
+    [left] [right] rl-store/cons left (rl-store/cons right rl-store/nil).
+
+cp-sub-atom : rl-code sv-two =
+    rl-code/atom (rl-edits/cons cp-drop (rl-edits/cons cp-drop rl-edits/nil)).
+
+cp-sub-step :
+    rl-run cp-sub-atom (cp-sub-store (tm-stack/cons tm-symbol/one L) (tm-stack/cons tm-symbol/one R))
+      (cp-sub-store L R)
+ = rl-run/atom (rl-edits-run/cons (rl-edits-run/cons rl-edits-run/nil rl-edit-run/pop) rl-edit-run/pop).
+
+cp-subtract-left : rl-code sv-two = rl-code/while (rl-head/next rl-head/here) cp-sub-atom.
+cp-subtract-right : rl-code sv-two = rl-code/while rl-head/here cp-sub-atom.
+
+
+%% If the first counter is the second plus a nonnegative difference,
+%% consume the second counter and leave precisely that difference in
+%% the first. Each removed cell requires one test and one edit,
+%% followed by the final loop exit test.
+cp-subtract-left-run :
+    cp-unary N cp-blank L -> cp-unary B cp-blank R -> nat-add B A N
+ -> {Out:tm-stack} cp-unary A cp-blank Out
+ -> {Run:rl-run cp-subtract-left (cp-sub-store L R) (cp-sub-store Out cp-blank)}
+    {Moves:nat} nat-mul B sv-two Moves -> {Weighted:nat} rg-structured-cost Run (nat/s Moves) Weighted -> type.
+%mode cp-subtract-left-run +Minuend +Subtrahend +Equation -Value -Unary -Run -Moves -Product -Weight -Cost.
+
+-left-zero : cp-subtract-left-run D cp-unary/nil nat-add/z _ D
+              (rl-run/exit (rl-head-one/next (rl-head-one/here rl-one/blank)))
+              nat/z nat-mul/z sv-two rg-structured-cost/exit.
+
+-left-succ : cp-subtract-left-run (cp-unary/one DL) (cp-unary/one DR) (nat-add/s Diff) Out Code
+              (rl-run/again Tail cp-sub-step (rl-head-one/next (rl-head-one/here rl-one/one)))
+              (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Weight Cost
+             <- cp-subtract-left-run DL DR Diff Out Code Tail Moves Product _ Prev
+             <- cp-cost-loop-step (rl-head-one/next (rl-head-one/here rl-one/one))
+                  (rg-structured-cost/atom:rg-structured-cost cp-sub-step _ _) Prev
+                  (nat-add/s (nat-add/s nat-add/z)) Weight Cost.
+
+%worlds () (cp-subtract-left-run _ _ _ _ _ _ _ _ _ _).
+%total D (cp-subtract-left-run _ D _ _ _ _ _ _ _ _).
+
+
+%% The symmetric layout consumes the first counter and writes the
+%% nonnegative difference back into the second, at the same exact cost.
+cp-subtract-right-run :
+    cp-unary B cp-blank L -> cp-unary N cp-blank R -> nat-add B A N
+ -> {Out:tm-stack} cp-unary A cp-blank Out
+ -> {Run:rl-run cp-subtract-right (cp-sub-store L R) (cp-sub-store cp-blank Out)}
+    {Moves:nat} nat-mul B sv-two Moves -> {Weighted:nat} rg-structured-cost Run (nat/s Moves) Weighted -> type.
+%mode cp-subtract-right-run +Subtrahend +Minuend +Equation -Value -Unary -Run -Moves -Product -Weight -Cost.
+
+-right-zero : cp-subtract-right-run cp-unary/nil D nat-add/z _ D
+               (rl-run/exit (rl-head-one/here rl-one/blank)) nat/z nat-mul/z sv-two rg-structured-cost/exit.
+
+-right-succ : cp-subtract-right-run (cp-unary/one DL) (cp-unary/one DR) (nat-add/s Diff) Out Code
+               (rl-run/again Tail cp-sub-step (rl-head-one/here rl-one/one))
+               (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Weight Cost
+              <- cp-subtract-right-run DL DR Diff Out Code Tail Moves Product _ Prev
+              <- cp-cost-loop-step (rl-head-one/here rl-one/one)
+                   (rg-structured-cost/atom:rg-structured-cost cp-sub-step _ _) Prev
+                   (nat-add/s (nat-add/s nat-add/z)) Weight Cost.
+
+%worlds () (cp-subtract-right-run _ _ _ _ _ _ _ _ _ _).
+%total D (cp-subtract-right-run D _ _ _ _ _ _ _ _ _).
+
+
+%% Run bounded subtraction with its minuend on the earlier of any
+%% two selected banks. The intervening and surrounding banks are unchanged.
+cp-subtract-left-placed :
+    ri-program Plan cp-subtract-left Code -> ri-placement Plan Extra (cp-sub-store L R) Start
+ -> cp-unary N cp-blank L -> cp-unary B cp-blank R -> nat-add B A N
+ -> {Value:tm-stack} cp-unary A cp-blank Value
+ -> {Stop:rl-store M} ri-placement Plan Extra (cp-sub-store Value cp-blank) Stop
+ -> {Run:rl-run Code Start Stop} {Moves:nat} nat-mul B sv-two Moves
+ -> {Weight:nat} rg-structured-cost Run (nat/s Moves) Weight -> type.
+%mode cp-subtract-left-placed +Compile +Banks +Minuend +Subtrahend +Equation
+                              -Value -Unary -Output -Placement -Run -Moves -Product -Weight -Count.
+
+-placed-left : cp-subtract-left-placed Compile Place L R Difference Value Unary Stop Out Run Moves Product Weight Cost
+                <- cp-subtract-left-run L R Difference Value Unary D Moves Product Weight Count
+                <- ri-program-run Compile Place D Count Stop Out Run Cost.
+
+%worlds () (cp-subtract-left-placed _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cp-subtract-left-placed _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Run bounded subtraction with its minuend on the later of any
+%% two selected banks, preserving the other stores and the exact cost.
+cp-subtract-right-placed :
+    ri-program Plan cp-subtract-right Code -> ri-placement Plan Extra (cp-sub-store L R) Start
+ -> cp-unary B cp-blank L -> cp-unary N cp-blank R -> nat-add B A N
+ -> {Value:tm-stack} cp-unary A cp-blank Value
+ -> {Stop:rl-store M} ri-placement Plan Extra (cp-sub-store cp-blank Value) Stop
+ -> {Run:rl-run Code Start Stop} {Moves:nat} nat-mul B sv-two Moves
+ -> {Weight:nat} rg-structured-cost Run (nat/s Moves) Weight -> type.
+%mode cp-subtract-right-placed +Compile +Banks +Subtrahend +Minuend +Equation
+                               -Value -Unary -Output -Placement -Run -Moves -Product -Weight -Count.
+
+-placed-right : cp-subtract-right-placed Compile Place L R Difference Value Unary Stop Out Run Moves Product Weight Cost
+                 <- cp-subtract-right-run L R Difference Value Unary D Moves Product Weight Count
+                 <- ri-program-run Compile Place D Count Stop Out Run Cost.
+
+%worlds () (cp-subtract-right-placed _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cp-subtract-right-placed _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+cp-subtract-example-plan : mi-plan sv-two sv-n3 =
+    mi-plan/insert (mi-slot/next mi-slot/here) mi-plan/same.
+
+cp-subtract-example-extra : tm-stack = tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/one tm-stack/nil).
+
+cp-subtract-example-minuend : tm-stack =
+    tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one cp-blank)).
+
+
+%% Subtract one from three on two banks separated by an untouched stack.
+%% The enclosing store keeps that stack's nonempty contents, and the
+%% loop uses exactly three structured instructions.
+cp-subtract-example : type.
+
+-check-placed : cp-subtract-example
+                 <- ri-program-build cp-subtract-example-plan cp-subtract-left _ Compile
+                 <- ri-placement-build cp-subtract-example-plan
+                      (ri-extra/insert cp-subtract-example-extra ri-extra/same)
+                      (cp-sub-store cp-subtract-example-minuend (tm-stack/cons tm-symbol/one cp-blank)) _ In
+                 <- cp-subtract-left-placed Compile In
+                      (cp-unary/one (cp-unary/one (cp-unary/one cp-unary/nil)))
+                      (cp-unary/one cp-unary/nil) (nat-add/s nat-add/z)
+                      _ (cp-unary/one (cp-unary/one cp-unary/nil))
+                      (rl-store/cons (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one cp-blank))
+                        (rl-store/cons cp-subtract-example-extra (rl-store/cons cp-blank rl-store/nil)))
+                      _ _ sv-two _ _ _.
+
+%query 1 1 cp-subtract-example.

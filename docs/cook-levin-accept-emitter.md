@@ -63,3 +63,17 @@ suffix and counts the clause prefixes and literal encodings.
 Load these four files in the order above after
 `computability/cook-levin-emit-accept-state.elf`. This stage prepares the
 input banks as LF witnesses. A runtime driver must supply their contents.
+
+## Runtime parameters
+
+Load `computability/cook-levin-emit-accept-parameters.elf` immediately
+before the link file. The stronger `ce-accept-row-emission-geometry`
+theorem identifies the packed offsets as copies of the same one-past-tape
+index, the packed counts as copies of the tape cell count, and the
+guards as consecutive indices beginning at the final row's first
+control column.
+
+Load `computability/cook-levin-emit-accept-duplicate.elf` and
+`computability/cook-levin-emit-accept-prepare.elf` after the parameters
+file. Their three-stack programs generate these exact banks from single
+runtime input registers, using two empty scratch stacks for each bank.
