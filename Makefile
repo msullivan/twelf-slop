@@ -35,7 +35,7 @@ build/list-combination.elf: templates/pair.gelf templates/list.gelf templates/li
 
 build/vector-combination.elf: templates/vec.gelf templates/vec-map.gelf templates/vec-map-identity.gelf templates/vec-map-compose.gelf templates/vec-zip.gelf
 
-build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf
+build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf templates/tree-traversal.gelf templates/tree-traversal-laws.gelf
 
 build/collections.elf: templates/vec.gelf templates/tree.gelf
 
