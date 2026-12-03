@@ -144,3 +144,12 @@ primitive-recursive test for a packed first coordinate and Kleene
 witness. Acceptance in either formulation yields acceptance in
 the other, and projection acceptance produces an actual first
 coordinate.
+
+[Effective unions of finite graph conditions](../computability/pr-finite-graph-unions.elf)
+use a partial-recursive enumerator of compiled finite graph check
+codes. Each emitted code comes with a certificate identifying its
+finite graph and checked compilation. A uniform object recognizer
+accepts a valid source code exactly when an emitted graph is
+contained in the source graph. The reverse direction returns the
+actual enumeration evaluation and finite graph witnesses. The
+enumerator may diverge at some or all ranks.
