@@ -113,3 +113,8 @@ data or head block. It accounts for the sweep across the growing
 encoded prefix, the certificate trim, both traversals of the original
 input, and the block writer and handoffs.
 [binary-nondeterministic-single-round.elf](../computability/binary-nondeterministic-single-round.elf)
+
+Iterating the framed round yields the complete marked certificate
+context with the original input still available to encode. The
+path's count is the sum of the individual round budgets.
+[binary-nondeterministic-single-loop.elf](../computability/binary-nondeterministic-single-loop.elf)
