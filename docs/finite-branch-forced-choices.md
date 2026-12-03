@@ -37,3 +37,10 @@ therefore forces exactly 1 + 2K zero choices before reaching the
 translated action, with its actual native action and stop rows
 exposed for the next replay step.
 [Masked private option](../computability/finite-branch-tm-forced-option.elf)
+
+At the accepting state, the zero arm stops immediately. The one
+arm instead moves to a positive rejecting state whose two arms
+stop. Every exact accepting replay at the terminal state thus has
+the singleton zero word. The concrete table builder reserves the
+original four-row header span and verifies the explicit stops.
+[Masked accepting terminal](../computability/finite-branch-tm-forced-terminal.elf)
