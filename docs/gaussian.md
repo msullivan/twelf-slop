@@ -69,4 +69,20 @@ original row back using the same combination. The checked theorems
 `gauss-*-symbolic-reflects-solutions` lift these facts to every reduction
 transcript. Both field instances include these theorems. Since they hold
 for each vector, they also apply when one fixes the last coordinate for an
-augmented system. Back substitution remains separate.
+augmented system.
+
+## Back substitution
+
+[The solver template](../templates/gaussian-solve.gelf) computes a solution
+for each homogeneous system and choice of free coordinates. It works
+backwards through the echelon form. In a free column it keeps the supplied
+coordinate, and at a pivot it evaluates the dot product of the already
+solved suffix and solves the remaining scalar equation by dividing by
+the nonzero pivot. The output certifies that the chosen free coordinates
+were preserved and that the solution satisfies all original rows.
+Twelf checks totality and both certificates.
+
+The rational instance solves `2x + y = 0` with the supplied free value
+`y = 1` and checks that it obtains `x = −1/2`. The solver takes homogeneous
+systems; its witness is a solution, together with the requested free
+values, rather than an inconsistency certificate for an augmented system.
