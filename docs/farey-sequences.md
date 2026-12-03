@@ -249,3 +249,36 @@ and no insertion was present at bound `B`.
 Load these modules in order after `farey-length.elf`. The
 enumeration queries check the insertion of `1/2` from `F1` to
 `F2` and the four insertions from `F4` to `F5`.
+
+## Counting arbitrary rational subintervals
+
+[math/farey-rank-interval.elf](../math/farey-rank-interval.elf)
+counts the terms between any two reduced rational cutoffs in
+`[0,1]`. The denominator of a cutoff may exceed the Farey
+bound. Each fence counts the terms strictly below its cutoff,
+and an inclusive fence adds one exactly when the cutoff itself
+belongs to the sequence.
+
+For a closed lower endpoint use a strict fence, since the
+terms counted by that fence are discarded. An open lower
+endpoint uses an inclusive fence. At the upper end, use a
+strict fence for an open endpoint and an inclusive fence for a
+closed endpoint. With lower and upper fence ranks `L` and
+`U`, the count is `max(0,U−L)`.
+
+`nat-sb-farey-window-build` constructs the count certificate.
+`nat-sb-farey-window-unrank` sends each local index `K` below
+the count to the fraction at global index `L+K`.
+`nat-sb-farey-window-rank` goes back by proving the unique
+offset for each ordinal in the selected range. Both directions
+also have counterparts for lookups in the emitted sequence.
+The fence theorems show that the discarded prefix contains
+exactly the terms below the lower cutoff, together with the
+cutoff itself when the lower endpoint is open and the cutoff
+belongs to the sequence.
+
+The queries in `F4` count one fraction between `1/3` and
+`2/3` with both ends open, three with both ends closed, and
+two with either mixed convention. The equal-cutoff examples
+check the empty open interval and the closed singleton.
+Load this module after `farey-cutoff-order.elf`.
