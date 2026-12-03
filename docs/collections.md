@@ -142,3 +142,10 @@ fresh key adds one, removing a present key subtracts one, and
 replacing a value or removing an absent key preserves the count.
 For natural keys, the domain's compact finite set also has this
 cardinality.
+
+[Association-map comparison costs](../templates/association-cost.gelf)
+count one key comparison for each inspected binding in the lookup or
+write derivation. Empty lookups and writes compare no keys. Both
+costs are bounded by the original map size, and a missing key makes
+each cost exactly that size. The model counts calls to the key
+comparator, independent of the comparator's internal running time.
