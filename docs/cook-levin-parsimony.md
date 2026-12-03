@@ -57,3 +57,10 @@ one model index, and an equal model index identifies the same
 source index. These proofs use exact source halt equality and
 do not identify different menu entries with equal native actions.
 [Exact source and model ranks](../computability/finite-branch-tm-parsimonious-rank.elf)
+
+The rank correspondence materializes as a finite map. The
+checked injection and surjection proofs give equality of the
+original run count and the independent census of all satisfying
+assignments of the fixed tableau. The count builder obtains both
+censuses directly from that same packed compilation.
+[Exact equality of the two counts](../computability/finite-branch-tm-parsimonious-count.elf)
