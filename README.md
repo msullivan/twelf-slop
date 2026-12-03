@@ -77,6 +77,7 @@ with additional internal type checks enabled.
 - [Machine simulation costs](docs/complexity.md)
 - [Finite-alphabet encoding overhead](docs/alphabet-cost.md)
 - [Costed polynomial-time reductions](docs/reductions.md)
+- [Polynomial-time tape simulation and decision languages](docs/poly-time.md)
 - [Partial-recursive iteration and minimization](docs/lambda-pr-run.md)
 - [Compilation from partial recursion to register programs](docs/pr-register.md)
 - [Notes on the former direct unary-bank compiler](docs/register-direct.md)
