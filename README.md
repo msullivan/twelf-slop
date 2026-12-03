@@ -31,3 +31,4 @@ with additional internal type checks enabled.
 - [Generic algebra and lattices](docs/algebra.md)
 - [Algorithmic type synthesis for System F](docs/typecheck.md)
 - [Greatest common divisors](docs/gcd.md)
+- [Numeric coding for the Turing machine translation](docs/tm-to-pr.md)
