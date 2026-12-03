@@ -18,3 +18,23 @@ strictly increase along a relation edge.
 [Chain lists](../math/mirsky-chain.elf) ·
 [Height construction](../math/mirsky-height.elf) ·
 [Witnesses and bounds](../math/mirsky-height-correct.elf)
+
+Continue with `mirsky-rank-map.elf`, `mirsky-antichain-partition.elf`,
+and `mirsky-partition-bound.elf`. The full vertex summary contains
+all computed heights and a witness for their maximum. A vertex
+of height r receives the zero-based label r minus one.
+`dm-rank-color-conflict` proves that a relation edge cannot join
+two vertices of the same label, since heights strictly increase
+along that edge.
+
+An antichain partition is a surjective finite label map with a
+certificate that an edge cannot join two vertices with the same
+label. The closed-world total `dm-partition-bounds-chain` proves
+that every chain is at most as long as any antichain partition's
+number of classes. Following the color map along a chain yields an
+injective finite map. If the chain length equals the full label
+range, that injection is onto, so `dm-full-chain-partition` proves
+that every label is used in the original coloring.
+[Rank coloring](../math/mirsky-rank-map.elf) ·
+[Antichain-label certificates](../math/mirsky-antichain-partition.elf) ·
+[Bounds and nonempty classes](../math/mirsky-partition-bound.elf)
