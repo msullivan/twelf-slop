@@ -1,0 +1,152 @@
+%% Convert literal polynomial-time decisions to binary nondeterministic acceptance
+%% Twelf development contributors
+
+pnp-handoff-tape : tm-tape -> tm-tape -> type.
+
+pnp-handoff-tape/present :
+    pnp-handoff-tape (tm-tape/at L X (tm-stack/cons Y R)) (tm-tape/at L X (tm-stack/cons Y R)).
+
+pnp-handoff-tape/implicit :
+    pnp-handoff-tape (tm-tape/at L X tm-stack/nil)
+      (tm-tape/at L X (tm-stack/cons tm-symbol/blank tm-stack/nil)).
+
+
+%% The handoff preserves the scanned bit. Returning over an implicit
+%% neighbor materializes one blank but leaves that answer identical.
+pnp-handoff-answer :
+    pnp-handoff-tape Original Padded -> pt-tape-answer Original Bit -> pt-tape-answer Padded Bit -> type.
+%mode pnp-handoff-answer +Handoff +Answer -Preserved.
+
+-present : pnp-handoff-answer pnp-handoff-tape/present Bit Bit.
+
+-reject : pnp-handoff-answer pnp-handoff-tape/implicit pt-tape-answer/reject pt-tape-answer/reject.
+
+-accept : pnp-handoff-answer pnp-handoff-tape/implicit pt-tape-answer/accept pt-tape-answer/accept.
+
+%worlds () (pnp-handoff-answer _ _ _).
+%total {} (pnp-handoff-answer _ _ _).
+
+
+%% A preserving right move beyond the represented cells reads an
+%% implicit blank at the adjacent cell.
+pnp-hop-implicit :
+    tm-lookup T Q X (tm-action/move P X tm-dir/right) -> {L:tm-stack}
+    tm-tick T (tm-sweep-at Q L X tm-stack/nil)
+      (tm-outcome/next (tm-sweep-at P (tm-stack/cons X L) tm-symbol/blank tm-stack/nil)) -> type.
+%mode pnp-hop-implicit +Lookup +Left -Tick.
+
+-hop : pnp-hop-implicit Lookup L (tm-tick/at (tm-act/move (tm-shift/right tm-pop/nil)) Lookup).
+
+%worlds () (pnp-hop-implicit _ _ _).
+%total {} (pnp-hop-implicit _ _ _).
+
+
+%% Enter a linked reader in two moves, for either an explicit right
+%% neighbor or an implicit blank past the end of the represented tape.
+pnp-handoff :
+    pt-sequence K T Reader Combined -> nat-lt Q K
+ -> tm-tick T (tm-config/at Q Tape) tm-outcome/stop
+ -> {Mid:tm-tape} pnp-handoff-tape Tape Mid
+ -> {Entry:nat} nat-add K red-one Entry
+ -> {Path:tm-sweep-path Combined (tm-config/at Q Tape) (tm-config/at Entry Mid)}
+    mc-tm-path-time Path red-two -> type.
+%mode pnp-handoff +Link +StateFits +SourceStop -ReaderTape -Padding -Entry -Address -Path -Time.
+
+-present : pnp-handoff Compose Fits
+             (Tick:tm-tick T (tm-config/at Q (tm-tape/at L X (tm-stack/cons Y R))) tm-outcome/stop)
+             (tm-tape/at L X (tm-stack/cons Y R)) pnp-handoff-tape/present Address At Path Count
+            <- pt-sequence-handoff Compose Fits Tick pt-right-cell/at Address At Path Count.
+
+-implicit : pnp-handoff
+             (pt-sequence/at _ Plan _ (Link:tm-link Prefix (pt-return-row Tail) K Combined))
+             Fits ((tm-tick/at tm-act/stop Old):
+               tm-tick T (tm-sweep-at Q L X tm-stack/nil) tm-outcome/stop)
+             (tm-tape/at L X (tm-stack/cons tm-symbol/blank tm-stack/nil)) pnp-handoff-tape/implicit
+             Entry At (tm-sweep-path/step First (tm-sweep-path/step Second tm-sweep-path/refl))
+             (mc-tm-path-time/step (mc-tm-path-time/step mc-tm-path-time/refl))
+            <- pt-stage-lookup Plan Fits Old _ Redirect Redirected
+            <- pt-stop-redirect Redirect Redirected Patched
+            <- tm-link-lookup-left Link Fits Patched New
+            <- pnp-hop-implicit New L First
+            <- nat-add-right-zero K Bridge
+            <- pt-return-lookup Tail tm-symbol/blank Look
+            <- tm-link-tick-next-right Link Bridge (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) Look)
+                 Entry At Second.
+
+%worlds () (pnp-handoff _ _ _ _ _ _ _ _ _).
+%total {} (pnp-handoff _ _ _ _ _ _ _ _ _).
+
+
+pnp-reader : tm-table =
+    tm-table/row tm-action/stop (tm-action/move red-one tm-symbol/zero tm-dir/right)
+      (tm-action/move red-two tm-symbol/one tm-dir/right)
+      (bmr-stop-row (bmr-stop-row tm-table/nil)).
+
+pnp-reader-exit : pt-bit -> nat -> type.
+
+pnp-reader-exit/reject : pnp-reader-exit pt-bit/reject red-one.
+
+pnp-reader-exit/accept : pnp-reader-exit pt-bit/accept red-two.
+
+
+%% The fixed reader stops after one move. It chooses state one for
+%% a scanned zero and state two for a scanned one.
+pnp-reader-run :
+    pt-tape-answer Tape Bit
+ -> {Exit:nat} pnp-reader-exit Bit Exit -> {Output:tm-tape}
+    {Run:tm-halts pnp-reader (tm-config/at nat/z Tape) (tm-config/at Exit Output)}
+    tm-halt-time Run red-two -> type.
+%mode pnp-reader-run +Answer -Exit -Branch -Final -Run -Time.
+
+-reject : pnp-reader-run (pt-tape-answer/reject:pt-tape-answer (tm-tape/at L tm-symbol/zero R) pt-bit/reject)
+           red-one pnp-reader-exit/reject
+           (tm-tape/at (tm-stack/cons tm-symbol/zero L) Head Rest)
+           (tm-halts/next (tm-halts/stop (tm-tick/at tm-act/stop (tm-lookup/s Stop)))
+             (tm-tick/at (tm-act/move (tm-shift/right Pop)) tm-lookup/zero))
+           (tm-halt-time/next tm-halt-time/stop)
+          <- tm-sweep-pop R Head Rest Pop
+          <- bmr-stop-lookup (bmr-stop-row tm-table/nil) Head Stop.
+
+-accept : pnp-reader-run (pt-tape-answer/accept:pt-tape-answer (tm-tape/at L tm-symbol/one R) pt-bit/accept)
+           red-two pnp-reader-exit/accept
+           (tm-tape/at (tm-stack/cons tm-symbol/one L) Head Rest)
+           (tm-halts/next (tm-halts/stop (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s Stop))))
+             (tm-tick/at (tm-act/move (tm-shift/right Pop)) tm-lookup/one))
+           (tm-halt-time/next tm-halt-time/stop)
+          <- tm-sweep-pop R Head Rest Pop
+          <- bmr-stop-lookup tm-table/nil Head Stop.
+
+%worlds () (pnp-reader-run _ _ _ _ _ _).
+%total {} (pnp-reader-run _ _ _ _ _ _).
+
+
+%% Run the fixed stop-state adapter after a counted binary decision.
+%% It preserves the decision bit and relocates its designated stop,
+%% with exactly three more total ticks than the original decision.
+pnp-adapter-run :
+    {Link:pt-sequence K T pnp-reader Combined} nat-lt Start K
+ -> tm-halt-time (Original:tm-halts T (tm-config/at Start Input) (tm-config/at Mid Tape)) Time
+ -> pt-tape-answer Tape Bit
+ -> {Local:nat} pnp-reader-exit Bit Local
+ -> {Exit:nat} bnfc-sequence-exit Link Local Exit
+ -> {Output:tm-tape} {Run:tm-halts Combined (tm-config/at Start Input) (tm-config/at Exit Output)}
+    {Ticks:nat} tm-halt-time Run Ticks -> nat-add Time mg-n3 Ticks -> type.
+%mode pnp-adapter-run +Link +Fits +Source +Answer -LocalExit -Branch -Exit -Relocated -Output
+                       -Run -Ticks -Time -Sum.
+
+-stop : pnp-adapter-run Link Fits (tm-halt-time/stop:tm-halt-time (tm-halts/stop Tick) _) Answer
+          Local Branch Exit Address Output Run _ Time (nat-add/s nat-add/z)
+         <- pnp-handoff Link Fits Tick _ Pad _ Entry _ Handoff
+         <- pnp-handoff-answer Pad Answer Preserved
+         <- pnp-reader-run Preserved Local Branch Output _ Read
+         <- bnfc-sequence-reader Link Entry Read Exit Address _ Tail
+         <- pt-prepend-handoff Handoff Tail Run Time.
+
+-next : pnp-adapter-run Link Fits (tm-halt-time/next Rest:tm-halt-time (tm-halts/next _ Tick) _) Answer
+          Local Branch Exit Address Output (tm-halts/next Run Move) (nat/s Ticks)
+          (tm-halt-time/next Time) (nat-add/s Sum)
+         <- pt-sequence-move Link Fits Tick Move DestFits
+         <- pnp-adapter-run Link DestFits Rest Answer Local Branch Exit Address Output Run Ticks Time Sum.
+
+%worlds () (pnp-adapter-run _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (pnp-adapter-run _ _ D _ _ _ _ _ _ _ _ _ _).
