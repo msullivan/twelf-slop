@@ -72,3 +72,14 @@ symmetric difference is extensionally empty exactly for equivalent
 operands. They also establish
 `|A ∖ B| + |A ∩ B| = |A|` and
 `|A △ B| + |A ∩ B| = |A ∪ B|`.
+
+[Natural-list conversion](../math/list-to-finite-set.elf) folds the
+existing set insertion operation over a list and normalizes the result.
+Each natural key is either present in both the list and the resulting
+set or absent from both, with witnesses on each side. The compact set
+representation is unique. A duplicate-free input list has length equal
+to its resulting set's cardinality. The examples check a list with a
+repeated element and the cardinality of a duplicate-free list.
+[The natural-list instance](../instances/natural-lists.elf.in) reuses
+the generic list syntax, structural operations, and membership decision
+templates.
