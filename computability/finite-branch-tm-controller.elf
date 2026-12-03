@@ -1,0 +1,344 @@
+%% Linked controller layout for finite-menu simulation on binary arms
+%% Twelf development contributors
+
+fnb-dispatch-limit : fnb-table -> nat -> nat -> type.
+
+fnb-dispatch-limit/nil : fnb-dispatch-limit fnb-table/nil Base Base.
+
+fnb-dispatch-limit/row :
+    fnb-dispatch-limit Rest (fnb-next-dispatch Base) Limit
+ -> fnb-dispatch-limit (fnb-table/row Row Rest) Base Limit.
+
+
+%% The end of the dense dispatcher prefix is four rows past the
+%% base per source row, independent of menu widths.
+fnb-dispatch-limit-build :
+    {Rows:fnb-table} {Base:nat} {Limit:nat} fnb-dispatch-limit Rows Base Limit -> type.
+%mode fnb-dispatch-limit-build +Rows +Base -Limit -Span.
+
+-nil : fnb-dispatch-limit-build fnb-table/nil Base Base fnb-dispatch-limit/nil.
+
+-row : fnb-dispatch-limit-build (fnb-table/row Row Rest) Base Limit
+        (fnb-dispatch-limit/row Span)
+      <- fnb-dispatch-limit-build Rest (fnb-next-dispatch Base) Limit Span.
+
+%worlds () (fnb-dispatch-limit-build _ _ _ _).
+%total D (fnb-dispatch-limit-build D _ _ _).
+
+
+fnb-guarded-span : fnb-menu N -> nat -> nat -> nat -> type.
+
+fnb-guarded-span/at :
+    nat-mul N red-two Width -> nat-add Width Base Exhaust
+ -> fnb-guarded-span (Menu:fnb-menu N) Base Exhaust (nat/s Exhaust).
+
+
+%% Allocate two rows per option followed by a single exhaustion stop.
+fnb-guarded-span-build :
+    {Menu:fnb-menu N} {Base:nat} {Exhaust:nat} {Next:nat} fnb-guarded-span Menu Base Exhaust Next -> type.
+%mode fnb-guarded-span-build +Menu +Base -Exhaust -Next -Span.
+
+-at : fnb-guarded-span-build (Menu:fnb-menu N) Base Exhaust (nat/s Exhaust)
+       (fnb-guarded-span/at Product Address)
+     <- nat-mul-witness N red-two Width Product
+     <- nat-add-witness Width Base Exhaust Address.
+
+%worlds () (fnb-guarded-span-build _ _ _ _ _).
+%total {} (fnb-guarded-span-build _ _ _ _ _).
+
+
+fnb-guarded-menu :
+    fnb-table -> nat -> nat -> tm-symbol -> fnb-menu N
+ -> nat -> nat -> nat -> tm-table -> tm-table -> tm-table -> tm-table -> type.
+
+fnb-guarded-menu/at :
+    fnb-guarded-span Menu Base Exhaust Next
+ -> fnb-translate-menu T Accept Source X Menu Native
+ -> fnb-local-code Native Base (fnb-stop-row TailL) (fnb-stop-row TailR) Left Right
+ -> fnb-guarded-menu T Accept Source X Menu Base Exhaust Next TailL TailR Left Right.
+
+
+%% Compile one translated source menu with an explicit stop row
+%% in both arms for an exhausted selector. Retain the common span.
+fnb-guarded-menu-build :
+    {T:fnb-table} {Accept:nat} {Source:nat} {X:tm-symbol} {Menu:fnb-menu N} {Base:nat}
+    fnb-guarded-span Menu Base Exhaust Next
+ -> {TailL:tm-table} {TailR:tm-table} {Left:tm-table} {Right:tm-table}
+    fnb-guarded-menu T Accept Source X Menu Base Exhaust Next TailL TailR Left Right -> type.
+%mode fnb-guarded-menu-build +Table +AcceptState +SourceState +Scan +Menu +Base +Span
+  +LeftSuffix +RightSuffix -Left -Right -Layout.
+
+-at : fnb-guarded-menu-build T Accept Source X Menu Base Span TailL TailR Left Right
+       (fnb-guarded-menu/at Span Translate Code)
+     <- fnb-translate-menu-build T Accept Source X Menu Native Translate
+     <- fnb-local-build Native Base (fnb-stop-row TailL) (fnb-stop-row TailR) Left Right Code.
+
+%worlds () (fnb-guarded-menu-build _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (fnb-guarded-menu-build _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+fnb-controller-layout :
+    fnb-table -> nat -> fnb-table -> nat -> nat -> nat
+ -> (tm-table -> tm-table) -> tm-table -> tm-table -> type.
+
+fnb-controller-layout/nil :
+    fnb-controller-layout T Accept fnb-table/nil Source Dispatch Menu
+      ([tail:tm-table] tail) tm-table/nil tm-table/nil.
+
+fnb-controller-layout/row :
+    fnb-guarded-menu T Accept Source tm-symbol/blank B Menu EndB Zero LeftZero RightZero Left Right
+ -> fnb-guarded-menu T Accept Source tm-symbol/zero Z Zero EndZ One LeftOne RightOne LeftZero RightZero
+ -> fnb-guarded-menu T Accept Source tm-symbol/one O One EndO Next LeftTail RightTail LeftOne RightOne
+ -> fnb-controller-layout T Accept Rows (nat/s Source) (fnb-next-dispatch Dispatch) Next
+      DispatchRest LeftTail RightTail
+ -> fnb-controller-layout T Accept (fnb-table/row (fnb-row/at B Z O) Rows) Source Dispatch Menu
+      ([tail:tm-table] fnb-dispatch-rows Dispatch Menu Zero One (DispatchRest tail)) Left Right.
+
+
+%% Compile all source rows into one dispatcher prefix shared by
+%% both arms and two equally placed menu suffixes. Every dispatcher
+%% names the exact three allocated menu entries for its source row.
+fnb-controller-layout-build :
+    {T:fnb-table} {Accept:nat} {Rows:fnb-table} {Source:nat} {Dispatch:nat} {Menu:nat}
+    {MakeDispatch:tm-table -> tm-table} {Left:tm-table} {Right:tm-table}
+    fnb-controller-layout T Accept Rows Source Dispatch Menu MakeDispatch Left Right -> type.
+%mode fnb-controller-layout-build +Table +AcceptState +Rows +SourceState +DispatchBase +MenuBase
+  -MakeDispatch -Left -Right -Layout.
+
+-nil : fnb-controller-layout-build T Accept fnb-table/nil Source Dispatch Menu
+        ([tail:tm-table] tail) tm-table/nil tm-table/nil fnb-controller-layout/nil.
+
+-row : fnb-controller-layout-build T Accept (fnb-table/row (fnb-row/at B Z O) Rows)
+        Source Dispatch Menu
+        ([tail:tm-table] fnb-dispatch-rows Dispatch Menu Zero One (DispatchRest tail)) Left Right
+        (fnb-controller-layout/row BlankCode ZeroCode OneCode Rest)
+      <- fnb-guarded-span-build B Menu _ Zero BlankSpan
+      <- fnb-guarded-span-build Z Zero _ One ZeroSpan
+      <- fnb-guarded-span-build O One _ Next OneSpan
+      <- fnb-controller-layout-build T Accept Rows (nat/s Source) (fnb-next-dispatch Dispatch) Next
+           DispatchRest LeftTail RightTail Rest
+      <- fnb-guarded-menu-build T Accept Source tm-symbol/one O One OneSpan
+           LeftTail RightTail LeftOne RightOne OneCode
+      <- fnb-guarded-menu-build T Accept Source tm-symbol/zero Z Zero ZeroSpan
+           LeftOne RightOne LeftZero RightZero ZeroCode
+      <- fnb-guarded-menu-build T Accept Source tm-symbol/blank B Menu BlankSpan
+           LeftZero RightZero Left Right BlankCode.
+
+%worlds () (fnb-controller-layout-build _ _ _ _ _ _ _ _ _ _).
+%total R (fnb-controller-layout-build _ _ R _ _ _ _ _ _ _).
+
+
+%abbrev fnb-controller-terminals =
+    [tail:tm-table]
+    fnb-stop-row (fnb-local-bounce fnb-accept-state
+      (fnb-stop-row (fnb-local-bounce fnb-reject-state tail))).
+
+
+fnb-controller-code : fnb-table -> nat -> bn-machine -> type.
+
+fnb-controller-code/at :
+    fnb-dispatch-limit T fnb-first-dispatch Menu
+ -> fnb-controller-layout T Accept T nat/z fnb-first-dispatch Menu Dispatch Left Right
+ -> fnb-controller-code T Accept
+      (bn-machine/at (fnb-controller-terminals (Dispatch Left))
+        (fnb-controller-terminals (Dispatch Right))).
+
+
+%% Build a fixed native two-arm table for the original finite
+%% controller and its designated accepting state.
+fnb-controller-build :
+    {T:fnb-table} {Accept:nat} {Native:bn-machine} fnb-controller-code T Accept Native -> type.
+%mode fnb-controller-build +Table +AcceptState -Machine -Layout.
+
+-at : fnb-controller-build T Accept
+       (bn-machine/at (fnb-controller-terminals (Dispatch L)) (fnb-controller-terminals (Dispatch R)))
+       (fnb-controller-code/at Limit Layout)
+     <- fnb-dispatch-limit-build T fnb-first-dispatch Menu Limit
+     <- fnb-controller-layout-build T Accept T nat/z fnb-first-dispatch Menu Dispatch L R Layout.
+
+%worlds () (fnb-controller-build _ _ _ _).
+%total {} (fnb-controller-build _ _ _ _).
+
+
+%% Peeling all dispatcher blocks reaches the linked start of the
+%% menu region at the calculated limit for either native arm.
+fnb-dispatch-end :
+    fnb-controller-layout T Accept Rows Source Base Menu Dispatch L R
+ -> fnb-dispatch-limit Rows Base Limit
+ -> {Tail:tm-table} tm-link-append P (Dispatch Tail) Base Full
+ -> tm-link-append P' Tail Limit Full -> type.
+%mode fnb-dispatch-end +Layout +Span +Tail +Cursor -End.
+
+-nil : fnb-dispatch-end fnb-controller-layout/nil fnb-dispatch-limit/nil Tail Cursor Cursor.
+
+-row : fnb-dispatch-end (fnb-controller-layout/row B Z O Rest) (fnb-dispatch-limit/row Span)
+        Tail Cursor End
+      <- gat-cursor-peel Cursor _ Next
+      <- gat-cursor-peel Next _ Next'
+      <- gat-cursor-peel Next' _ Next''
+      <- gat-cursor-peel Next'' _ DispatchTail
+      <- fnb-dispatch-end Rest Span Tail DispatchTail End.
+
+%worlds () (fnb-dispatch-end _ _ _ _ _).
+%total D (fnb-dispatch-end D _ _ _ _).
+
+
+%% The four shared terminal/bounce rows form a native prefix, so
+%% the first dispatcher starts at the fourth successor of zero.
+fnb-terminal-prefix :
+    {Tail:tm-table} tm-link-append (fnb-controller-terminals tm-table/nil)
+      Tail fnb-first-dispatch (fnb-controller-terminals Tail) -> type.
+%mode fnb-terminal-prefix +Suffix -Cursor.
+
+-at : fnb-terminal-prefix Tail
+       (tm-link-append/row (tm-link-append/row (tm-link-append/row
+         (tm-link-append/row tm-link-append/nil)))).
+
+%worlds () (fnb-terminal-prefix _ _).
+%total {} (fnb-terminal-prefix _ _).
+
+
+%% Move one successor from the left summand to the right, preserving the sum.
+fnb-add-shift-right : nat-add (nat/s A) B Sum -> nat-add A (nat/s B) Sum -> type.
+%mode fnb-add-shift-right +Input -Shifted.
+
+-zero : fnb-add-shift-right (nat-add/s nat-add/z) nat-add/z.
+
+-succ : fnb-add-shift-right (nat-add/s (D:nat-add (nat/s A) B Sum)) (nat-add/s E)
+      <- fnb-add-shift-right D E.
+
+%worlds () (fnb-add-shift-right _ _).
+%total D (fnb-add-shift-right D _).
+
+
+%% Linked table cursors move to the end of a compiled menu according
+%% to its checked span. This computes placement without a machine run.
+fnb-local-code-end :
+    fnb-local-code (M:fnb-menu N) Start TailL TailR L R
+ -> nat-mul N red-two Width -> nat-add Width Start End
+ -> tm-link-append PL L Start FullL -> tm-link-append PR R Start FullR
+ -> tm-link-append PL' TailL End FullL -> tm-link-append PR' TailR End FullR -> type.
+%mode fnb-local-code-end +Code +Width +Span +Zero +One -EndZero -EndOne.
+
+-nil : fnb-local-code-end fnb-local-code/nil nat-mul/z nat-add/z Zero One Zero One.
+
+-cons : fnb-local-code-end (fnb-local-code/cons Rest)
+         (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Width) Address
+         Zero One EndZero EndOne
+       <- fnb-add-shift-right Address Once
+       <- fnb-add-shift-right Once Shifted
+       <- gat-cursor-peel Zero _ ZeroBounce
+       <- gat-cursor-peel ZeroBounce _ ZeroRest
+       <- gat-cursor-peel One _ OneBounce
+       <- gat-cursor-peel OneBounce _ OneRest
+       <- fnb-local-code-end Rest Width Shifted ZeroRest OneRest EndZero EndOne.
+
+%worlds () (fnb-local-code-end _ _ _ _ _ _ _).
+%total D (fnb-local-code-end D _ _ _ _ _ _).
+
+
+%% A guarded menu's paired cursors peel to the exhaustion row or,
+%% after that row, to the linked start of the following menu block.
+fnb-guarded-menu-end :
+    fnb-guarded-menu T Accept Source X M Start Stop End TL TR L R
+ -> tm-link-append PL L Start FullL -> tm-link-append PR R Start FullR
+ -> tm-link-append SL (fnb-stop-row TL) Stop FullL
+ -> tm-link-append SR (fnb-stop-row TR) Stop FullR
+ -> tm-link-append EL TL End FullL -> tm-link-append ER TR End FullR -> type.
+%mode fnb-guarded-menu-end +Layout +Zero +One -StopZero -StopOne -EndZero -EndOne.
+
+-at : fnb-guarded-menu-end (fnb-guarded-menu/at (fnb-guarded-span/at Width Span) Translate Code)
+       Zero One StopZero StopOne EndZero EndOne
+     <- fnb-local-code-end Code Width Span Zero One StopZero StopOne
+     <- gat-cursor-peel StopZero _ EndZero
+     <- gat-cursor-peel StopOne _ EndOne.
+
+%worlds () (fnb-guarded-menu-end _ _ _ _ _ _ _).
+%total {} (fnb-guarded-menu-end _ _ _ _ _ _ _).
+
+
+fnb-placed-menu :
+    fnb-table -> nat -> nat -> nat -> tm-symbol -> fnb-menu N -> bn-machine -> type.
+
+fnb-placed-menu/at :
+    fnb-dispatch-target Dispatch X B Z O Start Bounce
+ -> tm-link-append DPL (fnb-dispatch-rows Dispatch B Z O DTL) Dispatch FullL
+ -> tm-link-append DPR (fnb-dispatch-rows Dispatch B Z O DTR) Dispatch FullR
+ -> fnb-guarded-menu T Accept Source X Menu Start Stop End TL TR L R
+ -> tm-link-append MPL L Start FullL -> tm-link-append MPR R Start FullR
+ -> fnb-placed-menu T Accept Source Dispatch X Menu (bn-machine/at FullL FullR).
+
+
+%% Find the exact dispatcher and guarded menu cursors for a present
+%% source state and scanned symbol in the physical native controller.
+fnb-controller-find-row :
+    fnb-controller-layout T Accept Rows Source Dispatch Menu MakeDispatch L R
+ -> fnb-source-slot Rows Rel Dispatch (fnb-slot/row Row At)
+ -> nat-add Rel Source Absolute
+ -> fnb-slot-menu (fnb-slot/row Row At) X M
+ -> {DTL:tm-table} {DTR:tm-table} tm-link-append DPL (MakeDispatch DTL) Dispatch FullL
+ -> tm-link-append DPR (MakeDispatch DTR) Dispatch FullR
+ -> tm-link-append MPL L Menu FullL -> tm-link-append MPR R Menu FullR
+ -> fnb-placed-menu T Accept Absolute At X M (bn-machine/at FullL FullR)
+ -> type.
+%mode fnb-controller-find-row +Layout +Slot +SourceOffset +Menu
+  +DispatchTailZero +DispatchTailOne +DispZero +DispOne +MenuZero +MenuOne -Placement.
+
+-blank : fnb-controller-find-row (fnb-controller-layout/row B Z O Rest)
+          fnb-source-slot/row nat-add/z fnb-slot-menu/blank DTL DTR DZ DO L R
+          (fnb-placed-menu/at fnb-dispatch-target/blank DZ DO B L R).
+
+-zero : fnb-controller-find-row (fnb-controller-layout/row B Z O Rest)
+         fnb-source-slot/row nat-add/z fnb-slot-menu/zero DTL DTR DZ DO L R
+         (fnb-placed-menu/at fnb-dispatch-target/zero DZ DO Z LZ RZ)
+       <- fnb-guarded-menu-end B L R _ _ LZ RZ.
+
+-one : fnb-controller-find-row (fnb-controller-layout/row B Z O Rest)
+        fnb-source-slot/row nat-add/z fnb-slot-menu/one DTL DTR DZ DO L R
+        (fnb-placed-menu/at fnb-dispatch-target/one DZ DO O LO RO)
+      <- fnb-guarded-menu-end B L R _ _ LZ RZ
+      <- fnb-guarded-menu-end Z LZ RZ _ _ LO RO.
+
+-next : fnb-controller-find-row (fnb-controller-layout/row B Z O Rest)
+         (fnb-source-slot/next Slot) Offset M DTL DTR DZ DO L R Place
+       <- fnb-add-shift-right Offset Shifted
+       <- gat-cursor-peel DZ _ DZ1
+       <- gat-cursor-peel DZ1 _ DZ2
+       <- gat-cursor-peel DZ2 _ DZ3
+       <- gat-cursor-peel DZ3 _ DZ4
+       <- gat-cursor-peel DO _ DO1
+       <- gat-cursor-peel DO1 _ DO2
+       <- gat-cursor-peel DO2 _ DO3
+       <- gat-cursor-peel DO3 _ DO4
+       <- fnb-guarded-menu-end B L R _ _ LZ RZ
+       <- fnb-guarded-menu-end Z LZ RZ _ _ LO RO
+       <- fnb-guarded-menu-end O LO RO _ _ NextL NextR
+       <- fnb-controller-find-row Rest Slot Shifted M DTL DTR DZ4 DO4 NextL NextR Place.
+
+%worlds () (fnb-controller-find-row _ _ _ _ _ _ _ _ _ _ _).
+%total D (fnb-controller-find-row D _ _ _ _ _ _ _ _ _ _).
+
+
+%% The fixed controller exposes the dispatcher and guarded menu
+%% for any present state via the original source lookup.
+fnb-controller-menu :
+    fnb-controller-code T Accept Native
+ -> fnb-source-slot T Q fnb-first-dispatch (fnb-slot/row Row Dispatch)
+ -> fnb-lookup T Q X Menu -> fnb-placed-menu T Accept Q Dispatch X Menu Native -> type.
+%mode fnb-controller-menu +Code +Slot +Lookup -Placement.
+
+-at : fnb-controller-menu
+       (fnb-controller-code/at Limit
+         (Layout:fnb-controller-layout T Accept T nat/z fnb-first-dispatch Menu D Left Right))
+       (Slot:fnb-source-slot T Q fnb-first-dispatch (fnb-slot/row Row Dispatch))
+       Lookup Place
+     <- fnb-slot-menu-forward Slot Lookup View
+     <- fnb-terminal-prefix (D Left) DL
+     <- fnb-terminal-prefix (D Right) DR
+     <- fnb-dispatch-end Layout Limit Left DL ML
+     <- fnb-dispatch-end Layout Limit Right DR MR
+     <- nat-add-right-zero Q Offset
+     <- fnb-controller-find-row Layout Slot Offset View Left Right DL DR ML MR Place.
+
+%worlds () (fnb-controller-menu _ _ _ _).
+%total {} (fnb-controller-menu _ _ _ _).

@@ -67,3 +67,11 @@ and direction. A selected source stop routes through an accepting or
 rejecting preserving bounce according to its source address. Menu
 translation preserves width and choice positions in both directions.
 [finite-branch-tm-addresses.elf](../computability/finite-branch-tm-addresses.elf)
+
+The controller builder combines shared terminal rows, a fixed
+dispatcher prefix, and guarded menu blocks in the two native arms.
+The linked placement theorem locates the exact dispatcher and menu
+of every present source row and scan symbol. Each menu ends in an
+explicit exhaustion stop in both arms, so exhaustion cannot fall
+through into the next block.
+[finite-branch-tm-controller.elf](../computability/finite-branch-tm-controller.elf)
