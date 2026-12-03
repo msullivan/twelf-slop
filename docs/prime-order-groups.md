@@ -21,3 +21,37 @@ the length-two window of the element of order two. The full generator
 theorem is checked with its explicit prime-order hypothesis.
 [Proof template](../templates/group-prime-cyclic.gelf) ·
 [Checked instance](../instances/group-prime-cyclic.elf.in)
+
+# Groups of prime-square order are abelian
+
+The theorem `pq-abelian-${mul}` takes an enumerated group of order
+\(p^2\) and two group members. It computes their common product and
+returns multiplication derivations in both orders. The \(C_4\) query
+checks the product of the members labelled 1 and 2.
+
+The class equation certifies that the center has size divisible by
+\(p\). It contains the identity, so its size is at least \(p\).
+A conjugacy class with at least two members has size divisible by
+\(p\), since its size divides \(p^2\). Orbit–stabilizer then bounds
+the corresponding centralizer by \(p\). A noncentral member would
+make this impossible. Its centralizer contains the whole center and
+that member itself, distinct from every element of the center. The
+proof builds the inclusion and compares the finite list lengths.
+[Prime-square template](../templates/group-prime-square.gelf) ·
+[Cardinality arithmetic](../math/prime-square-centralizer.elf)
+
+# Central cosets
+
+`cq-equivalent-${mul}` relates representatives \(x,y\) when
+\(y=xz\) for some certified central \(z\). The quotient interface
+checks reflexivity, symmetry, transitivity, and compatibility of the
+relation with multiplication. It also proves that products and
+inverses of central elements remain central.
+
+`cc-central-cyclic-abelian-${mul}` takes a generator and a cover
+giving, for every group member, a power of that generator times a
+central element. It returns both orders of each multiplication with
+a common result. The cover expresses cyclic generation modulo the
+center through explicit witnesses.
+[Central coset template](../templates/group-central-quotient.gelf) ·
+[Cyclic quotient criterion](../templates/group-central-cyclic.gelf)
