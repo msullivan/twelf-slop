@@ -99,3 +99,11 @@ standalone packed satisfiability. Soundness runs the proof-producing
 evaluator in `logic/sat-packed-verifier-evidence.elf` internally, so
 callers provide only the clocked acceptance witness. The cubic bound
 for every raw evaluator execution counts abstract cursor work.
+
+`computability/multitape-clock.elf` defines a total fuel evaluator for
+any native multitape table. Its fuel counts every moving tick and the
+final stop tick. `computability/sat-packed-native-clock.elf` applies
+it to arbitrary raw packed words and guesses under the same linear
+deadline. The checker runs the singleton example to acceptance and
+a truncated header to rejection. The fuel evaluator also returns a
+timeout when the deadline is exhausted.
