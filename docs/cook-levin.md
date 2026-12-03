@@ -428,11 +428,9 @@ prescribed by the policy and counts moving ticks against the verifier's
 time policy. Together with the checked two-tape verifier, this gives
 Cook–Levin for the specified native verifier model and packed SAT.
 
-The full-word output theorem uses the 22-tape transducer. The checked
-single-tape simulation from raw input currently returns an encoded
-final configuration. A two-cell transition smoke theorem is checked
-statically. Its optional interpreted query timed out and is excluded
-from the suite.
+The 22-tape reducer includes a checked static one-bit example. An
+optional interpreted query for a two-cell simulation example timed out.
+The suite includes the corresponding static transition theorem.
 
 Load [the fixed reducer](../computability/cook-levin-fixed-native.elf)
 after the fixed-layout proof, native core placement, complete priced
@@ -452,6 +450,15 @@ The head finishes on the first bit, or on a blank for the empty word.
 The run witness includes the native stop and exact phase counts.
 [Compactor](../computability/cook-levin-single-output-compactor.elf) ·
 [Cleanup and cost](cook-levin-single-cleanup.md)
+
+`cl-single-literal-program-build` takes a static multitape-to-ternary
+compiler certificate and fixes a single-tape table and polynomial
+before the input is supplied. `cl-single-literal-reducer-word`
+executes the table on an ordinary binary word and returns the exact
+ordinary packed SAT word with a native halting and polynomial cost
+certificate. `cl-single-literal-forward` and `cl-single-literal-back`
+relate the actual output to acceptance by the original verifier.
+[Single-tape literal reduction](../computability/cook-levin-single-literal-reducer.elf)
 
 ## Certificates with a length bound
 
