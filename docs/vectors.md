@@ -283,3 +283,18 @@ repeated lengths. The construction moves the corresponding whole
 cycle by exchanging its cut with earlier cuts. The reordered
 decomposition covers the exact same source domain. An executable
 example matches the length lists `[3,2]` and `[2,3]`.
+
+[Transporting cycles through a conjugator](../math/vector-permutation-cycle-transport.elf)
+preserves each successor edge, exact cut, and ordered length tally.
+The transported domain and the original canonical range contain
+exactly the same points.
+
+[Matching cycle tallies](../math/vector-permutation-cycle-matching.elf)
+proves that any two decompositions of the same permutation on the
+same duplicate-free point set have equal length multisets. A shared
+point forces two cycles to have the same members and length. After
+matching such a pair, their cuts leave equivalent remaining domains.
+Together with transport, `ct-conjugacy-cycle-type` computes a multiset
+matching from a certified conjugator and arbitrary supplied canonical
+decompositions. The mixed-cycle example checks both directions for
+decompositions with different length orders.
