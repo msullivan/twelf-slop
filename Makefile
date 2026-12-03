@@ -12,6 +12,8 @@ GELF_SIGNATURES += build/necklace-alphabet-incidence.elf build/necklace-content-
     build/necklace-content-orbits.elf build/necklace-content-burnside.elf
 GELF_SIGNATURES += build/sylow-containment.elf build/sylow-p-fixed.elf build/sylow-fixed-coset.elf build/group-sylow.elf build/group-subset-orbit.elf build/group-subset-action.elf build/group-conjugation.elf build/association-map-cost.elf build/association-map-domain.elf build/association-map-equality.elf build/association-map-operations.elf build/association-map.elf build/list-order.elf build/automata-monoid.elf build/list-update.elf build/list-flatten.elf build/list-scan.elf build/list-dedup.elf build/vector-list.elf build/list-partition.elf build/list-laws.elf build/vector-combination.elf build/galois.elf build/natural-lists.elf build/tree-structural.elf build/finite-iteration.elf build/tree-folds.elf build/tree-balanced.elf build/automata-nerode.elf
 
+GELF_SIGNATURES += build/bst-maps.elf
+
 .PHONY: all check test-gelf smlnj
 all: build/gelf
 
@@ -67,6 +69,9 @@ build/association-map-equality.elf: templates/association-equality.gelf
 build/association-map-domain.elf: templates/association-domain.gelf
 
 build/association-map-cost.elf: templates/association-cost.gelf templates/association-union-cost.gelf
+
+build/bst-maps.elf: templates/pair.gelf templates/tree.gelf templates/bst-map.gelf \
+    templates/bst-map-laws.gelf templates/bst-association.gelf
 
 build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf templates/tree-traversal.gelf templates/tree-traversal-laws.gelf
 
