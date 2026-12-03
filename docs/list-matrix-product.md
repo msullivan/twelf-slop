@@ -223,3 +223,21 @@ derived walk sum gives a cell of the same value in any
 derivation of that power. Both endpoints must be in range.
 The Boolean two-cycle example checks that one step reaches the
 other vertex and two steps return to the starting vertex.
+
+## Trace
+
+`templates/list-matrix-trace.gelf` computes the trace of a
+square matrix by summing its diagonal, with zero for the empty
+matrix. Each derivation certifies the matrix's square shape.
+`templates/list-matrix-trace-cyclic.gelf` proves that the
+scalar result is unique under deterministic addition.
+
+For compatible rectangular factors `A` and `B`, the traces of
+`AB` and `BA` are equal under a commutative scalar semiring.
+The proof identifies a trace with the sum of the entrywise
+products of `A` and `B^T`. The same scalar terms appear with
+the factors swapped in the sum for `BA`. The total-sum law in
+`templates/list-matrix-total-sum.gelf` certifies regrouping
+the terms by columns instead of rows. The Boolean queries
+check products of different square sizes and check both orders
+when one factor has zero rows.
