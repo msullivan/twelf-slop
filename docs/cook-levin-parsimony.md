@@ -64,3 +64,10 @@ original run count and the independent census of all satisfying
 assignments of the fixed tableau. The count builder obtains both
 censuses directly from that same packed compilation.
 [Exact equality of the two counts](../computability/finite-branch-tm-parsimonious-count.elf)
+
+The fixed single-tape reducer computes the ordinary packed word
+on its native output tape within its checked polynomial clock.
+Its execution witness retains the exact tableau used in that
+run. The emitted-word count theorem uses that retained tableau,
+so its model count is the bounded source occurrence count.
+[Exact count for the native emitted word](../computability/finite-branch-tm-parsimonious-native.elf)
