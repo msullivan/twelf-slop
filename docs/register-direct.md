@@ -109,3 +109,20 @@ instructions. Its proof of `rrtm-framed-correct` uses the preserved
 right suffix across the body execution, so the same proof applies to
 arbitrary nesting of local evaluations. Load the local entry and exit
 file after the tag and graft files, then load the framed compiler.
+
+## Zero-terminated loops
+
+[register-to-tm-until.elf](../computability/register-to-tm-until.elf)
+links an `until` loop from a compiled local test and a compiled body.
+The branch consumes the test register. On zero it advances to the
+boundary exit. On a positive value it scans to the next register and
+starts the body. A two-row bounce returns to the test with the body's
+output bank. [register-to-tm-segment.elf](../computability/register-to-tm-segment.elf)
+verifies relocation of a module path with arbitrary table segments
+on both sides.
+
+The framed compiler preserves every terminating `until` evaluation,
+including arbitrary nesting, through `rrtm-framed-correct`. The proof
+recurs on the smaller compiled subprograms and on the remaining
+iterations of the source evaluation. Load the segment and until
+files in that order after the local file and before the framed compiler.
