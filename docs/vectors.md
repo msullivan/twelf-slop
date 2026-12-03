@@ -65,6 +65,8 @@ returns a slice or certifies that the offset exceeds the vector
 length or that the requested width exceeds the remaining length.
 `vec-slice-reject-refutes` turns either rejection into a
 contradiction with any purported slice of that offset and width.
+`vec-slice-compose` combines two nested slices into one slice of
+the original vector, with the sum of their offsets.
 
 ## Pointwise equality
 
