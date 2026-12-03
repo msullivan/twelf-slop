@@ -74,3 +74,38 @@ in the input, every input element is equivalent to a representative,
 and any two different positions of the transversal are inequivalent.
 The group instance computes representatives zero and one and locates
 three in the class represented by one.
+
+## Orbit–stabilizer
+
+[Finite action fibers](../templates/finite-action-fiber.gelf)
+filter a finite source enumeration by equality to a chosen image.
+Soundness and completeness of membership identify exactly the
+source elements with that image. In particular, applying the fiber
+construction to the map `g ↦ g·p` at target `p` computes the
+stabilizer enumeration.
+
+[The action proof](../templates/finite-orbit-action.gelf) works
+with an enumerated finite group and point set, a checked left
+action, and a fixed base point. It takes the enumerated subgroup
+with soundness and completeness witnesses for fixing that point.
+It checks that `g·p = h·p` exactly when `g` and `h` belong to
+the same left coset of the stabilizer. In the reverse direction
+it constructs the subgroup witness `g⁻¹h` and the equation
+`g(g⁻¹h)=h`.
+
+[The orbit theorem](../templates/finite-orbit-stabilizer.gelf)
+maps the checked coset transversal into the point set. The fiber
+equivalence makes the image list duplicate-free. The resulting
+enumeration contains only points reached by the action and
+contains every point reached by a group element. Its length is
+the coset count, so the theorem returns a natural multiplication
+witness `orbit size × stabilizer size = group size`.
+
+The cyclic order-four instance acts on two points through
+reduction modulo two. At base point zero, the computed fiber is
+`{0,2}` and the orbit is `{0,1}`. Its orbit-stabilizer query
+checks both sizes and locates the image of group element three
+in the orbit. The same Gelf invocation file generates the
+Lagrange and orbit signatures in dependency order. The build
+target also depends on `finite-action-fiber.gelf`,
+`finite-orbit-action.gelf`, and `finite-orbit-stabilizer.gelf`.
