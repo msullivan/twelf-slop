@@ -1,0 +1,112 @@
+%% Checked nonterminal traces along a longest CNF parse branch
+%% Twelf development contributors
+
+cb-descent : cfg-derive G B V -> cfg-derive G A W -> type.
+cb-descent/left :
+   cb-descent L (cfg-derive/production Lookup Member (cfg-produce/binary Split L R)).
+cb-descent/right :
+   cb-descent R (cfg-derive/production Lookup Member (cfg-produce/binary Split L R)).
+
+
+cb-trace : cfg-derive (G : cfg-grammar N N) A W -> {H : nat} ph-map (nat/s H) N -> type.
+cb-trace/end :
+   dm-ph-index A Code -> cb-trace (D : cfg-derive G A W) nat/z (ph-map/cons Code ph-map/nil).
+cb-trace/next :
+   dm-ph-index A Code -> cb-descent Child (D : cfg-derive G A W) -> cb-trace Child H Tail
+   -> cb-trace D (nat/s H) (ph-map/cons Code Tail).
+
+
+%% Record the nonterminal at each position along a longest parse branch.
+cb-trace-build :
+   cb-height (D : cfg-derive (G : cfg-grammar N N) A W) H -> {F : ph-map (nat/s H) N}
+   cb-trace D H F -> type.
+%mode cb-trace-build +Height -Trace -Evidence.
+
+-leaf : cb-trace-build
+         (cb-height/leaf : cb-height (cfg-derive/production (Lookup : cfg-lookup G A Row) Member cfg-produce/terminal) nat/z)
+         (ph-map/cons Code ph-map/nil) (cb-trace/end I)
+         <- dm-ph-build A Code I.
+-left : cb-trace-build
+         ((cb-height/left L R Bound) : cb-height
+           (cfg-derive/production (Lookup : cfg-lookup G A Row) Member (cfg-produce/binary Split Left Right)) (nat/s H))
+         (ph-map/cons Code Tail) (cb-trace/next I cb-descent/left Trace)
+         <- dm-ph-build A Code I
+         <- cb-trace-build L Tail Trace.
+-right : cb-trace-build
+          ((cb-height/right L R Bound) : cb-height
+            (cfg-derive/production (Lookup : cfg-lookup G A Row) Member (cfg-produce/binary Split Left Right)) (nat/s H))
+          (ph-map/cons Code Tail) (cb-trace/next I cb-descent/right Trace)
+          <- dm-ph-build A Code I
+          <- cb-trace-build R Tail Trace.
+
+%worlds () (cb-trace-build _ _ _).
+%total D (cb-trace-build D _ _).
+
+
+cb-wrapped : cfg-derive G A W -> cfg-derive G B V -> type.
+cb-wrapped/by : {C : cb-context G A B} cb-context-nonempty C -> cb-fill C Hole D -> cb-wrapped D Hole.
+
+
+%% Wrap a filled child context in one additional binary descent, producing a nonempty context.
+cb-wrap :
+   cb-descent Child D -> cb-fill C Hole Child -> cb-wrapped D Hole -> type.
+%mode cb-wrap +Descent +Filled -Wrapped.
+
+-left : cb-wrap
+         (cb-descent/left : cb-descent L (cfg-derive/production Lookup Member (cfg-produce/binary Split L R)))
+         (Fill : cb-fill C Hole L)
+         (cb-wrapped/by (cb-context/left Lookup Member C R) cb-context-nonempty/left (cb-fill/left Fill)).
+-right : cb-wrap
+          (cb-descent/right : cb-descent R (cfg-derive/production Lookup Member (cfg-produce/binary Split L R)))
+          (Fill : cb-fill C Hole R)
+          (cb-wrapped/by (cb-context/right Lookup Member L C) cb-context-nonempty/right (cb-fill/right Fill)).
+
+%worlds () (cb-wrap _ _ _).
+%total {} (cb-wrap _ _ _).
+
+
+cb-hit : cfg-derive (G : cfg-grammar N N) A W -> pr-index N -> type.
+cb-hit/by :
+   {C : cb-context G A B} {Hole : cfg-derive G B V}
+   dm-ph-index B I -> cb-fill C Hole D -> cb-hit D I.
+
+
+%% A wrapped child cut recovers a subtree with the same encoded nonterminal in the parent.
+cb-wrap-hit :
+   dm-ph-index B Code -> cb-wrapped D (Hole : cfg-derive G B V) -> cb-hit D Code -> type.
+%mode cb-wrap-hit +Code +Wrapped -Hit.
+
+- : cb-wrap-hit Code ((cb-wrapped/by C Nonempty Fill) : cb-wrapped D Hole) (cb-hit/by C Hole Code Fill).
+
+%worlds () (cb-wrap-hit _ _ _).
+%total {} (cb-wrap-hit _ _ _).
+
+
+%% Move an identified subtree upward through one more binary descent.
+cb-hit-up : cb-descent Child D -> cb-hit Child Code -> cb-hit D Code -> type.
+%mode cb-hit-up +Descent +Hit -Updated.
+
+- : cb-hit-up Descent (cb-hit/by C Hole I Fill) Hit
+     <- cb-wrap Descent Fill Wrapped
+     <- cb-wrap-hit I Wrapped Hit.
+
+%worlds () (cb-hit-up _ _ _).
+%total {} (cb-hit-up _ _ _).
+
+
+%% Looking up a trace position extracts a subtree of the selected nonterminal and its outer context.
+cb-trace-cut : cb-trace D H F -> ph-lookup F I Code -> cb-hit D Code -> type.
+%mode cb-trace-cut +Trace +Lookup -Hit.
+
+-end : cb-trace-cut ((cb-trace/end (Code : dm-ph-index A I)) : cb-trace D nat/z (ph-map/cons I ph-map/nil))
+        ph-lookup/first
+        (cb-hit/by cb-context/hole D Code cb-fill/hole).
+-first : cb-trace-cut ((cb-trace/next (Code : dm-ph-index A I) Descent Trace)
+           : cb-trace D (nat/s H) (ph-map/cons I Tail)) ph-lookup/first
+          (cb-hit/by cb-context/hole D Code cb-fill/hole).
+-next : cb-trace-cut (cb-trace/next Head Descent Trace) (ph-lookup/next Position) Result
+         <- cb-trace-cut Trace Position Inner
+         <- cb-hit-up Descent Inner Result.
+
+%worlds () (cb-trace-cut _ _ _).
+%total D (cb-trace-cut D _ _).
