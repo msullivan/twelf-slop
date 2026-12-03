@@ -1,0 +1,176 @@
+%% Exact CNF derivations and complete clears of their compiled stack symbols
+%% Twelf development contributors
+
+
+%% The translated rule is uniquely determined by its source production.
+pc-rule-eq : pa-rule N P -> pa-rule N P -> type.
+pc-rule-eq/refl : pc-rule-eq R R.
+
+
+%% Two translations of one production give identical finite pushdown rules.
+pc-rule-determinate : pc-rule P R -> pc-rule P S -> pc-rule-eq R S -> type.
+%mode pc-rule-determinate +First +Second -Equal.
+
+-terminal : pc-rule-determinate pc-rule/terminal pc-rule/terminal pc-rule-eq/refl.
+-binary : pc-rule-determinate pc-rule/binary pc-rule/binary pc-rule-eq/refl.
+
+%worlds () (pc-rule-determinate _ _ _).
+%total {} (pc-rule-determinate _ _ _).
+
+
+%% Equal native rules have interchangeable row membership proofs.
+pc-member-align : pc-rule-eq R S -> pa-member Row S -> pa-member Row R -> type.
+%mode pc-member-align +Equal +Membership -Aligned.
+
+-refl : pc-member-align pc-rule-eq/refl D D.
+
+%worlds () (pc-member-align _ _ _).
+%total {} (pc-member-align _ _ _).
+
+
+%% A grammar production occurrence supplies its translated pushdown transition.
+pc-transition-forward :
+    pc-table G T -> cfg-lookup G A Row -> cfg-member P Row -> pc-rule P (pa-rule/at pc-control Tok pc-control Write)
+    -> pa-transition T pc-control A Tok pc-control Write -> type.
+%mode pc-transition-forward +Table +Lookup +Member +Rule -Transition.
+
+-transition : pc-transition-forward Table Lookup Slot Rule (pa-transition/at Renamed Member)
+               <- pc-lookup-forward Table Lookup _ Renamed Row
+               <- pc-member-forward Row Slot _ Raw Actual
+               <- pc-rule-determinate Rule Actual Equal
+               <- pc-member-align Equal Raw Member.
+
+%worlds () (pc-transition-forward _ _ _ _ _).
+%total {} (pc-transition-forward _ _ _ _ _).
+
+
+pc-original-rule : cfg-grammar N N -> dfa-index N -> pa-rule N (nat/s nat/z) -> type.
+pc-original-rule/at : cfg-lookup G A Row -> cfg-member P Row -> pc-rule P R -> pc-original-rule G A R.
+
+
+%% A compiled transition reflects to its exact original production occurrence.
+pc-transition-back :
+   pc-table G T -> pa-transition T S A Tok F Write -> pc-original-rule G A (pa-rule/at S Tok F Write) -> type.
+%mode pc-transition-back +Table +Transition -Original.
+
+-transition : pc-transition-back Table (pa-transition/at Lookup Slot)
+               (pc-original-rule/at Original Member Rule)
+              <- pc-lookup-back Table Lookup _ Original Row
+              <- pc-member-back Row Slot _ Member Rule.
+
+%worlds () (pc-transition-back _ _ _).
+%total {} (pc-transition-back _ _ _).
+
+
+%% Parsing a nonempty CNF word gives a complete clear of the start symbol with exactly its binary spelling.
+pc-parse-forward :
+   pc-table G T -> cfg-derive G A W -> {C : re-symbol} {Tail : re-word}
+   cfg-nonempty C Tail W -> pa-clear T pc-control A pc-control (re-word/cons C Tail) -> type.
+%mode pc-parse-forward +Table +Parse -Head -Tail -Spelling -Clear.
+
+-terminal : pc-parse-forward Table
+             (cfg-derive/production Lookup Member
+               (cfg-produce/terminal : cfg-produce G (cfg-production/terminal C) (cfg-word/one C)))
+             C re-word/nil cfg-nonempty/one (pa-clear/pop Transition pa-front/read)
+             <- pc-transition-forward Table Lookup Member pc-rule/terminal Transition.
+-binary : pc-parse-forward Table
+           (cfg-derive/production Lookup Member (cfg-produce/binary Split L R))
+           C Tail Enc (pa-clear/two Transition Left Right Append pa-front/quiet)
+           <- pc-transition-forward Table Lookup Member pc-rule/binary Transition
+           <- pc-parse-forward Table L C _ LeftEnc Left
+           <- pc-parse-forward Table R _ _ RightEnc Right
+           <- cb-split-encoding Split LeftEnc RightEnc Tail Enc Append.
+
+%worlds () (pc-parse-forward _ _ _ _ _ _).
+%total D (pc-parse-forward _ D _ _ _ _).
+
+
+pc-original-parse : cfg-grammar N N -> dfa-index N -> re-word -> type.
+pc-original-parse/by :
+   cfg-nonempty C Tail W -> cfg-derive G A W -> pc-original-parse G A (re-word/cons C Tail).
+
+
+%% Align a recovered nonempty grammar parse with another spelling of the same binary word.
+pc-parse-align : dc-word-eq A B -> pc-original-parse G I A -> pc-original-parse G I B -> type.
+%mode pc-parse-align +Equal +Original -Aligned.
+
+-refl : pc-parse-align dc-word-eq/refl D D.
+
+%worlds () (pc-parse-align _ _ _).
+%total {} (pc-parse-align _ _ _).
+
+
+%% An original terminal occurrence reconstructs the leaf of the reflected parse.
+pc-parse-leaf :
+   pc-original-rule G A (pa-rule/at S Tok F pa-write/pop) -> pa-front Tok re-word/nil W
+   -> pc-original-parse G A W -> type.
+%mode pc-parse-leaf +Rule +Front -Parse.
+
+-leaf : pc-parse-leaf (pc-original-rule/at Lookup Slot pc-rule/terminal) pa-front/read
+         (pc-original-parse/by cfg-nonempty/one (cfg-derive/production Lookup Slot cfg-produce/terminal)).
+
+%worlds () (pc-parse-leaf _ _ _).
+%total {} (pc-parse-leaf _ _ _).
+
+
+%% An original binary occurrence joins both reflected children at the exact spelling of the clear.
+pc-parse-branch :
+   pc-original-rule G A (pa-rule/at S Tok F (pa-write/two B C))
+   -> pc-original-parse G B X -> pc-original-parse G C Y -> re-append X Y Body
+   -> pa-front Tok Body W -> pc-original-parse G A W -> type.
+%mode pc-parse-branch +Rule +Left +Right +Append +Front -Parse.
+
+-branch : pc-parse-branch (pc-original-rule/at Lookup Slot pc-rule/binary)
+           (pc-original-parse/by (L : cfg-nonempty LH LT LW) LD)
+           (pc-original-parse/by (R : cfg-nonempty RH RT RW) RD)
+           Given pa-front/quiet Result
+           <- cy-word-append LW RW _ Split
+           <- cb-split-encoding Split L R _ Joined Computed
+           <- cb-append-unique Computed Given Equal
+           <- pc-parse-align Equal
+                (pc-original-parse/by Joined
+                  (cfg-derive/production Lookup Slot (cfg-produce/binary Split LD RD))) Result.
+
+%worlds () (pc-parse-branch _ _ _ _ _ _).
+%total {} (pc-parse-branch _ _ _ _ _ _).
+
+
+%% A compiled single-push rule has no source CNF production.
+pc-one-impossible :
+   pc-original-rule G A (pa-rule/at S Tok F (pa-write/one B)) -> cfg-contradiction -> type.
+%mode pc-one-impossible +Rule -Contradiction.
+
+%worlds () (pc-one-impossible _ _).
+%total {} (pc-one-impossible _ _).
+
+
+%% Contradiction supplies the requested original parse witness.
+pc-parse-absurd :
+   cfg-contradiction -> {G : cfg-grammar N N} {A : dfa-index N} {W : re-word}
+   pc-original-parse G A W -> type.
+%mode pc-parse-absurd +Impossible +Grammar +Index +Word -Parse.
+
+%worlds () (pc-parse-absurd _ _ _ _ _).
+%total {} (pc-parse-absurd _ _ _ _ _).
+
+
+%% Every complete clear in the compiled machine has a corresponding original nonempty derivation.
+pc-parse-back :
+   pc-table G T -> pa-clear T S A F W -> pc-original-parse G A W -> type.
+%mode pc-parse-back +Table +Clear -Parse.
+
+-pop : pc-parse-back Table (pa-clear/pop Transition Front) Result
+        <- pc-transition-back Table Transition Rule
+        <- pc-parse-leaf Rule Front Result.
+-one : pc-parse-back (Table : pc-table G T) ((pa-clear/one Transition Child Front) : pa-clear T S A F W) Result
+        <- pc-transition-back Table Transition Rule
+        <- pc-one-impossible Rule Impossible
+        <- pc-parse-absurd Impossible G A W Result.
+-two : pc-parse-back Table (pa-clear/two Transition Left Right Append Front) Result
+        <- pc-transition-back Table Transition Rule
+        <- pc-parse-back Table Left L
+        <- pc-parse-back Table Right R
+        <- pc-parse-branch Rule L R Append Front Result.
+
+%worlds () (pc-parse-back _ _ _).
+%total D (pc-parse-back _ D _).
