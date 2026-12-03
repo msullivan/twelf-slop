@@ -471,3 +471,13 @@ on the canonical domain and is unique. The examples check the six
 single transpositions on four points, including a round trip for the
 swap of zero and one, and the zero count for two transpositions on
 three points.
+
+### Derangements
+
+`math/vector-derangement-code.elf` defines predecessor codes for
+derangements. For a nonempty domain, choose a predecessor of the first
+point. If the two points form a two-cycle, remove both. Otherwise delete
+the first point, leaving an insertion position after that predecessor.
+The checked recurrence is `D(0) = 1`, `D(1) = 0`, and
+`D(n+2) = (n+1) (D(n+1) + D(n))`. The code ranks and unranks every
+ordinal below this count and proves uniqueness in both directions.
