@@ -22,21 +22,32 @@ with additional internal type checks enabled.
 
 ## Contents
 
-- [Gelf syntax, contracts, and checked list examples](docs/gelf.md)
+### Gelf and project conventions
+
+- [Template syntax, contracts, and checked list examples](docs/gelf.md)
 - [Development practices](docs/AGENTS.md)
-- [Arithmetic and number representations](docs/arithmetic.md)
-- [Programming languages and safety](docs/languages.md)
-- [Computability models](docs/computability.md)
+
+### Mathematics
+
+- [Arithmetic and unboundedness of the primes](docs/arithmetic.md)
+- [Euclidean GCD, Bézout’s identity, and Euclid’s lemma](docs/gcd.md)
+- [Existence and uniqueness of prime factorization](docs/factorization.md)
+- [Rational equality and field laws](docs/rational-laws.md)
 - [Vectors, finite sets, bags, and trees](docs/collections.md)
 - [Generic algebra and lattices](docs/algebra.md)
-- [Algorithmic type synthesis for System F](docs/typecheck.md)
-- [Greatest common divisors](docs/gcd.md)
-- [Numeric coding for the Turing machine translation](docs/tm-to-pr.md)
-- [Rational equality and arithmetic laws](docs/rational-laws.md)
-- [Compilation from partial recursion to Turing machines](docs/pr-to-tm.md)
-- [First-order closure evaluation for lambda calculus](docs/lambda-machine.md)
-- [System Fω kinding, conversion, and term metatheory](docs/fomega.md)
-- [Turing machine determinism](docs/turing-determinism.md)
-- [Prime factorization](docs/factorization.md)
-- [Partial-recursive iteration and minimization](docs/lambda-pr-run.md)
+
+### Programming languages
+
+- [STLC and System F safety](docs/languages.md)
+- [System F type synthesis and operational erasure](docs/typecheck.md)
+- [System Fω kinding, conversion, and term safety](docs/fomega.md)
+
+### Computability
+
+- [Models and verified compilation from partial recursion to lambda calculus](docs/computability.md)
+- [First-order lambda evaluation and its continuation machine](docs/lambda-machine.md)
+- [Turing machine determinism and exact halting fuel](docs/turing-determinism.md)
 - [Turing table relocation and linking](docs/turing-link.md)
+- [Compilation from partial recursion to Turing machines](docs/pr-to-tm.md)
+- [Translation from Turing machines to partial recursion](docs/tm-to-pr.md)
+- [Partial-recursive iteration and minimization](docs/lambda-pr-run.md)
