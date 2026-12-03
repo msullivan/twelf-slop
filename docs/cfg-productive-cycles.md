@@ -6,7 +6,9 @@ A dependency item consists of a nonterminal and the yield it must derive. A prod
 
 `gc-threshold-implies-cycle` turns a derivation with a branch meeting the threshold into a reachable productive cycle. It maps the branch into the finite item range, finds a repeated code, and recovers the original contexts and the descendant derivation. `gc-cycle-implies-threshold` gives the converse. `gc-productive-cycle-unbounded` constructs a derivation with more original production applications than any supplied bound, and `gc-size-unique` proves that a fixed derivation has only one size. Thus the cycle certifies arbitrarily many distinct derivations of the same word.
 
-These theorems give an exact finite-depth target for a derivation-multiplicity decision. The checked interface takes a productive cycle or a branch witness. A total search for either witness, or a certificate that no branch meets the threshold, is still open here. Language normalization is not involved in the criterion or in any claim about derivation counts.
+`gc-cycle-decide` decides whether a branch meets the threshold. It searches each original rule occurrence and each possible yield join, with one designated active child per branch step. At depth zero and at sibling positions it asks whether an item has any derivation, using the existing general CFG membership decision. This use of normalization returns or refutes an original grammar derivation. The search retains original rule slots and actual sibling proofs. It only uses normalization to decide membership.
+
+`gc-derivation-multiplicity-decide` returns either a productive cycle or a universal bound on the number of production applications in a derivation of the original word. The bounded case takes the grammar's total number of RHS positions as a branching bound and iterates `cap(0) = 0`, `cap(n + 1) = 1 + width * cap(n)` up to the branch cutoff. `gc-size-bound-sound` proves that every original derivation fits the resulting cap. The finite case provides a universal size cap. The unbounded case gives distinct derivations of arbitrarily large size, with no comparison of source and normalized derivation counts.
 
 Load after `cfg-general.elf`, `cfg-chart-enumerate.elf`, `automata-min-bound.elf`, `automata-product-index.elf`, `math/association-cost-arithmetic.elf`, and `math/graph-finite.elf`.
 
@@ -22,3 +24,22 @@ Load after `cfg-general.elf`, `cfg-chart-enumerate.elf`, `automata-min-bound.elf
 10. `computability/cfg-productive-cycle-examples.elf`
 
 The closed queries pump `S → S | 0` at the word `0` and extract the productive cycle from a branch of `S → S S | ε` at the empty word.
+
+For the total search and explicit size bound, additionally load `cfg-general-language.elf` and `cfg-parse-proof-equality.elf`. Continue with the following sources.
+
+1. `computability/cfg-productive-item-decision.elf`
+2. `computability/cfg-productive-joins.elf`
+3. `computability/cfg-productive-rhs-decision.elf`
+4. `computability/cfg-productive-cycle-truncate.elf`
+5. `computability/cfg-productive-branch-results.elf`
+6. `computability/cfg-productive-branch-choice.elf`
+7. `computability/cfg-productive-branch-search.elf`
+8. `computability/cfg-productive-branch-refute.elf`
+9. `computability/cfg-productive-cycle-decision.elf`
+10. `computability/cfg-productive-cycle-decision-examples.elf`
+11. `computability/cfg-productive-size-width.elf`
+12. `computability/cfg-productive-size-budget.elf`
+13. `computability/cfg-derivation-multiplicity.elf`
+14. `computability/cfg-derivation-multiplicity-examples.elf`
+
+The decision queries cover the unit loop, the epsilon-enabled binary loop, and the epsilon-only grammar. The latter receives a production-count cap of one.
