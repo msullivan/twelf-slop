@@ -1,0 +1,188 @@
+%% Private action routes with exact preserving delay
+%% Twelf development contributors
+
+%abbrev fnb-action-row =
+    [action:tm-action] [tail:tm-table] tm-table/row action action action tail.
+
+
+fnb-delayed-option : nat -> nat -> nat -> tm-action -> tm-table -> tm-table -> tm-table -> tm-table -> type.
+
+fnb-delayed-option/at :
+    fnb-delay-code K (nat/s Bounce) ActionAddr
+      (fnb-action-row A TL) (fnb-action-row A TR) L R
+ -> fnb-delayed-option K Bounce ActionAddr A TL TR
+      (fnb-local-bounce (nat/s Bounce) L) (fnb-local-bounce (nat/s Bounce) R).
+
+
+%% Allocate an initial return bounce, K preserving delays, and the
+%% selected action row, using the supplied suffixes in the two arms.
+fnb-delayed-option-build :
+    {K:nat} {Bounce:nat} {A:tm-action} {TL:tm-table} {TR:tm-table}
+    {ActionAddr:nat} {L:tm-table} {R:tm-table}
+    fnb-delayed-option K Bounce ActionAddr A TL TR L R -> type.
+%mode fnb-delayed-option-build +Pairs +Bounce +Action +ZeroSuffix +OneSuffix
+  -ActionAddress -ZeroRows -OneRows -Layout.
+
+-at : fnb-delayed-option-build K Bounce A TL TR ActionAddr
+       (fnb-local-bounce (nat/s Bounce) L) (fnb-local-bounce (nat/s Bounce) R)
+       (fnb-delayed-option/at Delay)
+     <- fnb-delay-build K (nat/s Bounce) (fnb-action-row A TL) (fnb-action-row A TR)
+          ActionAddr L R Delay.
+
+%worlds () (fnb-delayed-option-build _ _ _ _ _ _ _ _ _).
+%total {} (fnb-delayed-option-build _ _ _ _ _ _ _ _ _).
+
+
+%% Moving right from a selected option and then left from its
+%% bounce restores the original tape up to an exterior blank.
+fnb-delayed-option-motion :
+    {L:tm-stack} {X:tm-symbol} {R:tm-stack} {R':tm-stack}
+    {ML:tm-stack} {Y:tm-symbol} {MR:tm-stack}
+    tm-shift tm-dir/right (tm-tape/at L X R) X (tm-tape/at ML Y MR)
+ -> tm-shift tm-dir/left (tm-tape/at ML Y MR) Y (tm-tape/at L X R')
+ -> cn-tape-pad (tm-tape/at L X R) (tm-tape/at L X R') -> type.
+%mode fnb-delayed-option-motion +Left +Scan +Right -NewRight -MidLeft -MidScan -MidRight
+  -RightMove -LeftMove -Padding.
+
+-cell : fnb-delayed-option-motion L X (tm-stack/cons Y R) (tm-stack/cons Y R)
+         (tm-stack/cons X L) Y R (tm-shift/right tm-pop/cons) (tm-shift/left tm-pop/cons) Pad
+       <- pt-tape-padding-refl (tm-tape/at L X (tm-stack/cons Y R)) Pad.
+
+-edge : fnb-delayed-option-motion L X tm-stack/nil (tm-stack/cons tm-symbol/blank tm-stack/nil)
+         (tm-stack/cons X L) tm-symbol/blank tm-stack/nil
+         (tm-shift/right tm-pop/nil) (tm-shift/left tm-pop/cons)
+         (cn-tape-pad/at LPad (cn-stack-pad/blank cn-stack-pad/nil))
+       <- cn-stack-pad-refl L LPad.
+
+%worlds () (fnb-delayed-option-motion _ _ _ _ _ _ _ _ _ _).
+%total {} (fnb-delayed-option-motion _ _ _ _ _ _ _ _ _ _).
+
+
+%% Every scanned symbol selects the advertised action at its
+%% action row.
+fnb-delayed-action-lookup :
+    {A:tm-action} {Tail:tm-table} {X:tm-symbol}
+    tm-lookup (fnb-action-row A Tail) nat/z X A -> type.
+%mode fnb-delayed-action-lookup +Action +Suffix +Scan -Lookup.
+
+-blank : fnb-delayed-action-lookup A Tail tm-symbol/blank tm-lookup/blank.
+
+-zero : fnb-delayed-action-lookup A Tail tm-symbol/zero tm-lookup/zero.
+
+-one : fnb-delayed-action-lookup A Tail tm-symbol/one tm-lookup/one.
+
+%worlds () (fnb-delayed-action-lookup _ _ _ _).
+%total {} (fnb-delayed-action-lookup _ _ _ _).
+
+
+%% Follow the chosen selector's preserving transfer and its delay
+%% pairs in exactly 2(K+1) moves. At the exit, both arms carry
+%% the original action on a tape padded only at its exterior.
+fnb-delayed-option-forward :
+    fnb-delayed-option K Bounce ActionAddr A TL TR DL DR
+ -> tm-link-append PL DL Bounce Zero -> tm-link-append PR DR Bounce One
+ -> tm-lookup Zero Q X (pt-keep-action Bounce tm-dir/right X)
+ -> {L:tm-stack} {R:tm-stack} {R':tm-stack} {Moves:nat}
+    nat-mul (nat/s K) red-two Moves
+ -> cn-tape-pad (tm-tape/at L X R) (tm-tape/at L X R')
+ -> fnb-native-path (bn-machine/at Zero One) (tm-sweep-at Q L X R)
+      (tm-sweep-at ActionAddr L X R') Moves
+ -> tm-lookup Zero ActionAddr X A -> tm-lookup One ActionAddr X A -> type.
+%mode fnb-delayed-option-forward +Code +Zero +One +Selected +Left +Right
+  -NewRight -Moves -Product -Padding -Path -ActionZero -ActionOne.
+
+-at : fnb-delayed-option-forward
+       (fnb-delayed-option/at
+         (Delay:fnb-delay-code K (nat/s Bounce) ActionAddr
+           (fnb-action-row A TL) (fnb-action-row A TR) BodyL BodyR))
+       Zero One (Entry:tm-lookup FullZero Q X (pt-keep-action Bounce tm-dir/right X))
+       L R R' (nat/s (nat/s DelayMoves))
+       (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Pad Path ZAction OAction
+     <- fnb-delayed-option-motion L X R MidR _ Y _ ShiftRight ShiftLeft FirstPad
+     <- fnb-local-bounce-lookup (nat/s Bounce) BodyL Y BounceLocal
+     <- gat-cursor-look Zero BounceLocal Return
+     <- gat-cursor-peel Zero _ ZDelay
+     <- gat-cursor-peel One _ ODelay
+     <- fnb-delay-forward Delay ZDelay ODelay L X MidR R' DelayMoves Product RestPad RestPath
+     <- pt-tape-padding-compose FirstPad RestPad Pad
+     <- fnb-native-path-prepend-skip
+          (fnb-native-path/move (bn-select/zero (tm-tick/at (tm-act/move ShiftRight) Entry))
+            (fnb-native-path/move (bn-select/zero (tm-tick/at (tm-act/move ShiftLeft) Return))
+              fnb-native-path/done))
+          RestPath Path
+     <- fnb-delay-placement Delay ZDelay ODelay ZExit OExit
+     <- fnb-delayed-action-lookup A TL X ZLocal
+     <- fnb-delayed-action-lookup A TR X OLocal
+     <- gat-cursor-look ZExit ZLocal ZAction
+     <- gat-cursor-look OExit OLocal OAction.
+
+%worlds () (fnb-delayed-option-forward _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (fnb-delayed-option-forward _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The paired cursors for one private option advance past its
+%% initial bounce, shared delay blocks, and final action row.
+fnb-delayed-option-end :
+    fnb-delayed-option K Bounce ActionAddr A TL TR DL DR
+ -> tm-link-append PL DL Bounce Zero -> tm-link-append PR DR Bounce One
+ -> tm-link-append QL TL (nat/s ActionAddr) Zero
+ -> tm-link-append QR TR (nat/s ActionAddr) One -> type.
+%mode fnb-delayed-option-end +Code +Zero +One -ZeroAfter -OneAfter.
+
+-at : fnb-delayed-option-end (fnb-delayed-option/at Delay) Zero One EndZero EndOne
+     <- gat-cursor-peel Zero _ ZDelay
+     <- gat-cursor-peel One _ ODelay
+     <- fnb-delay-placement Delay ZDelay ODelay ZAction OAction
+     <- gat-cursor-peel ZAction _ EndZero
+     <- gat-cursor-peel OAction _ EndOne.
+
+%worlds () (fnb-delayed-option-end _ _ _ _ _).
+%total {} (fnb-delayed-option-end _ _ _ _ _).
+
+
+%% Any halt after selecting the private transfer takes its
+%% forced bounce and exactly K delay pairs before the action row.
+%% The returned run and both actions are on the actual padded tape.
+fnb-delayed-option-reflect :
+    fnb-delayed-option K Bounce ActionAddr A TL TR DL DR
+ -> tm-link-append PL DL Bounce Zero -> tm-link-append PR DR Bounce One
+ -> tm-act (pt-keep-action Bounce tm-dir/right X) (tm-tape/at L X R) (tm-outcome/next Middle)
+ -> bn-halts (bn-machine/at Zero One) Middle Final Moves
+ -> {R':tm-stack} {Delay:nat} {Remaining:nat} nat-mul K red-two Delay
+ -> nat-add (nat/s Delay) Remaining Moves
+ -> cn-tape-pad (tm-tape/at L X R) (tm-tape/at L X R')
+ -> bn-halts (bn-machine/at Zero One) (tm-sweep-at ActionAddr L X R') Final Remaining
+ -> tm-lookup Zero ActionAddr X A -> tm-lookup One ActionAddr X A -> type.
+%mode fnb-delayed-option-reflect +Code +Zero +One +Transfer +Run
+  -ExitRight -Delay -Remaining -Product -Sum -Padding -Tail -ActionZero -ActionOne.
+
+-at : fnb-delayed-option-reflect
+       (fnb-delayed-option/at
+         (Delay:fnb-delay-code K (nat/s Bounce) ActionAddr
+           (fnb-action-row A TL) (fnb-action-row A TR) BodyL BodyR))
+       Zero One
+       (Act:tm-act (pt-keep-action Bounce tm-dir/right X) (tm-tape/at L X R) (tm-outcome/next Middle))
+       Run R' DelayMoves Remaining Product Sum Pad Tail ZAction OAction
+     <- fnb-delayed-option-motion L X R MidR _ Y _ ShiftRight ShiftLeft FirstPad
+     <- tm-act-unique tm-action-eq/refl (tm-act/move ShiftRight) Act Equal
+     <- fnb-run-align Equal Run AtBounce
+     <- fnb-local-bounce-lookup (nat/s Bounce) BodyL Y ZLocalBounce
+     <- fnb-local-bounce-lookup (nat/s Bounce) BodyR Y OLocalBounce
+     <- gat-cursor-look Zero ZLocalBounce ZReturn
+     <- gat-cursor-look One OLocalBounce OReturn
+     <- fnb-run-tail-both (tm-tick/at (tm-act/move ShiftLeft) ZReturn)
+          (tm-tick/at (tm-act/move ShiftLeft) OReturn) AtBounce Packed
+     <- fnb-run-tail-project Packed _ AtDelay BounceCount
+     <- gat-cursor-peel Zero _ ZDelay
+     <- gat-cursor-peel One _ ODelay
+     <- fnb-delay-reflect Delay ZDelay ODelay AtDelay R' DelayMoves Remaining Product DelayCount RestPad Tail
+     <- fnb-delay-count-align BounceCount (nat-add/s DelayCount) Sum
+     <- pt-tape-padding-compose FirstPad RestPad Pad
+     <- fnb-delay-placement Delay ZDelay ODelay ZExit OExit
+     <- fnb-delayed-action-lookup A TL X ZLocal
+     <- fnb-delayed-action-lookup A TR X OLocal
+     <- gat-cursor-look ZExit ZLocal ZAction
+     <- gat-cursor-look OExit OLocal OAction.
+
+%worlds () (fnb-delayed-option-reflect _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (fnb-delayed-option-reflect _ _ _ _ _ _ _ _ _ _ _ _ _ _).

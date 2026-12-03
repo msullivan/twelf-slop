@@ -117,3 +117,11 @@ ticks. Any native halt from the same entry factors through the
 same padded exit and has an exact `2K`-tick prefix, regardless
 of the binary choices made during the delay.
 [finite-branch-tm-delay.elf](../computability/finite-branch-tm-delay.elf)
+
+A private action route connects a selected preserving right move
+to a matching left bounce, `K` exact delay pairs, and a row holding
+the actual selected action in both native arms. Its path takes
+exactly `2(K+1)` moving steps from selection to the action. Reflection
+of any halt after the transfer recovers the same route, arithmetic
+count, and actual native continuation at the padded action tape.
+[finite-branch-tm-delayed-option.elf](../computability/finite-branch-tm-delayed-option.elf)
