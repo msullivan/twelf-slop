@@ -44,8 +44,7 @@ and right sides. Load `matching-enumerate.elf` and
 `matching-decide.elf` after the three earlier files.
 
 This is exhaustive search over (R^L) maps for (L) left and (R) right
-vertices. A polynomial-time augmenting-path implementation and the
-sufficiency direction of Hall's theorem are separate proof targets.
+vertices. The Hall theorem below gives a second construction via edge deletion.
 
 ## Maximum cardinality
 
@@ -102,3 +101,30 @@ The total theorem `bm-hall-double-delete-refute` checks this argument.
 Load `matching-hall-sufficient-masks.elf`,
 `matching-hall-sufficient-delete.elf`, and
 `matching-hall-sufficient-obstruction.elf` after the Hall checker.
+
+
+### Constructive sufficiency
+
+[The sufficiency theorem](../math/matching-hall-sufficient.elf)
+`bm-hall-sufficient` constructs a full matching from a positive Hall
+certificate. It classifies graphs by their rows. An empty row would
+contradict Hall on the singleton containing that vertex. If every row
+has exactly one neighbor, two rows choosing the same neighbor would
+contradict Hall on that pair of vertices. Otherwise some row has two
+distinct edges. The edge deletion lemma ensures that at least one of
+the two single-edge deletions still satisfies Hall. The construction
+checks both graphs, recurses on one with a positive certificate, and
+lifts its matching along inclusion of the rows. The number of edges
+decreases at each recursive call.
+
+`bm-hall-necessary` constructs a positive Hall certificate from a full
+matching. `bm-hall-alternative-build` takes only the dimensions and graph
+and returns either a full matching or a left subset with a strictly
+smaller neighborhood. Twelf checks totality of all three relations.
+Queries cover a graph requiring edge deletion, two vertices competing
+for one neighbor, and the empty graph. The construction enumerates left
+subsets for its Hall checks.
+
+Load [the sparse-graph cases](../math/matching-hall-sufficient-sparse.elf),
+[the edge count](../math/matching-hall-sufficient-count.elf), and
+`matching-hall-sufficient.elf` in that order after the edge deletion lemma.
