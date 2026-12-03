@@ -1,0 +1,235 @@
+%% Turing implementation of addition by primitive recursion
+%% misc-slop contributors
+%{
+The input is two unary runs separated by a blank. The machine consumes
+the first digit of the first run to leave a left marker. If that run
+is nonempty, it replaces the separator with a one, then rewinds to the
+left marker and advances one cell. If the first run is empty, it moves
+directly to the second run.
+}%
+
+
+prtm-add-fn =
+  pr-fn/rec (pr-fn/proj pr-index/first)
+    (pr-fn/comp pr-fn/succ (pr-fns/cons (pr-fn/proj (pr-index/next pr-index/first))
+      pr-fns/nil)).
+
+prtm-add-eval : pr-eval prtm-add-fn (pr-args/cons X (pr-args/cons Y pr-args/nil)) Z
+                 -> nat-add X Y Z -> type.
+%mode prtm-add-eval +D -A.
+
+-z : prtm-add-eval (pr-eval/rec-z (pr-eval/proj pr-get/first)) nat-add/z.
+
+-s : prtm-add-eval
+      (pr-eval/rec-s
+        (pr-eval/comp pr-eval/succ
+          (pr-eval-fns/cons pr-eval-fns/nil (pr-eval/proj (pr-get/next pr-get/first))))
+        D)
+      (nat-add/s A)
+      <- prtm-add-eval D A.
+
+%worlds () (prtm-add-eval _ _).
+%total D (prtm-add-eval D _).
+
+
+prtm-add-scan-state = nat/s nat/z.
+prtm-add-rewind-state = nat/s prtm-add-scan-state.
+prtm-add-halt-state = nat/s prtm-add-rewind-state.
+
+prtm-add-table =
+  tm-table/row (tm-action/move prtm-add-halt-state tm-symbol/blank tm-dir/right)
+               tm-action/stop
+               (tm-action/move prtm-add-scan-state tm-symbol/blank tm-dir/right)
+    (tm-table/row (tm-action/move prtm-add-rewind-state tm-symbol/one tm-dir/left)
+                  tm-action/stop
+                  (tm-action/move prtm-add-scan-state tm-symbol/one tm-dir/right)
+      (tm-table/row (tm-action/move prtm-add-halt-state tm-symbol/blank tm-dir/right)
+                    tm-action/stop
+                    (tm-action/move prtm-add-rewind-state tm-symbol/one tm-dir/left)
+        tm-table/nil)).
+
+
+prtm-add-stop :
+  tm-halts prtm-add-table (tm-config/at prtm-add-halt-state (tm-tape/at L S R))
+                         (tm-config/at prtm-add-halt-state (tm-tape/at L S R))
+  = tm-halts/stop (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/nil)))).
+
+
+prtm-word-pop : prtm-word X Tail Word
+                 -> {S : tm-symbol} {R : tm-stack} tm-pop Word S R
+                 -> prtm-word X Tail (tm-stack/cons S R) -> type.
+%mode prtm-word-pop +D -S -R -P -W.
+
+-z : prtm-word-pop prtm-word/z tm-symbol/blank Tail tm-pop/cons prtm-word/z.
+
+-s : prtm-word-pop (prtm-word/s W) tm-symbol/one R tm-pop/cons (prtm-word/s W).
+
+%worlds () (prtm-word-pop _ _ _ _ _).
+%total {} (prtm-word-pop _ _ _ _ _).
+
+
+prtm-add-rewind :
+  prtm-word P tm-stack/nil (tm-stack/cons C L) -> prtm-word N Tail (tm-stack/cons S R)
+  -> nat-add P N Y -> {H : tm-config}
+  tm-halts prtm-add-table
+    (tm-config/at prtm-add-rewind-state (tm-tape/at L C (tm-stack/cons S R))) H
+  -> prtm-output H Y -> type.
+%mode prtm-add-rewind +Left +Right +Add -H -Run -Out.
+
+-z : prtm-add-rewind prtm-word/z W nat-add/z
+      (tm-config/at prtm-add-halt-state (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) S R))
+      (tm-halts/next prtm-add-stop
+        (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons))
+          (tm-lookup/s (tm-lookup/s tm-lookup/blank))))
+      (prtm-output/at Out)
+      <- prtm-read (W : prtm-word N Tail (tm-stack/cons S R))
+           (tm-stack/cons tm-symbol/blank tm-stack/nil) Out.
+
+-sz : prtm-add-rewind (prtm-word/s prtm-word/z) W (nat-add/s A) H
+      (tm-halts/next Run
+        (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) (tm-lookup/s (tm-lookup/s tm-lookup/one))))
+      Out
+      <- nat-add-right-succ A A'
+      <- prtm-add-rewind prtm-word/z (prtm-word/s W) A' H Run Out.
+
+-ss : prtm-add-rewind (prtm-word/s (prtm-word/s W0)) W (nat-add/s A) H
+      (tm-halts/next Run
+        (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) (tm-lookup/s (tm-lookup/s tm-lookup/one))))
+      Out
+      <- nat-add-right-succ A A'
+      <- prtm-add-rewind (prtm-word/s W0) (prtm-word/s W) A' H Run Out.
+
+%worlds () (prtm-add-rewind _ _ _ _ _ _).
+%total L (prtm-add-rewind L _ _ _ _ _).
+
+
+prtm-add-slide : nat-add P (nat/s N) K -> nat-add (nat/s P) N K -> type.
+%mode prtm-add-slide +A -B.
+
+-z : prtm-add-slide nat-add/z (nat-add/s nat-add/z).
+
+-s : prtm-add-slide (nat-add/s A) (nat-add/s B)
+      <- prtm-add-slide A B.
+
+%worlds () (prtm-add-slide _ _).
+%total A (prtm-add-slide A _).
+
+
+prtm-add-separator : nat-add P (nat/s nat/z) K -> nat-add K M Y
+                      -> nat-add P (nat/s M) Y -> type.
+%mode prtm-add-separator +A +B -C.
+
+-z : prtm-add-separator nat-add/z (nat-add/s nat-add/z) nat-add/z.
+
+-s : prtm-add-separator (nat-add/s A) (nat-add/s B) (nat-add/s C)
+      <- prtm-add-separator A B C.
+
+%worlds () (prtm-add-separator _ _ _).
+%total A (prtm-add-separator A _ _).
+
+
+prtm-add-scan :
+  prtm-word P tm-stack/nil L
+  -> prtm-word N (tm-stack/cons S R) (tm-stack/cons C B)
+  -> prtm-word M Tail (tm-stack/cons S R)
+  -> nat-add P (nat/s N) K -> nat-add K M Y -> {H : tm-config}
+  tm-halts prtm-add-table (tm-config/at prtm-add-scan-state (tm-tape/at L C B)) H
+  -> prtm-output H Y -> type.
+%mode prtm-add-scan +Left +First +Second +Length +Sum -H -Run -Output.
+
+-z : prtm-add-scan Left prtm-word/z W A B H
+      (tm-halts/next Run
+        (tm-tick/at (tm-act/move (tm-shift/left Pop)) (tm-lookup/s tm-lookup/blank)))
+      Out
+      <- prtm-word-pop Left C' L' Pop L
+      <- prtm-add-separator A B Sum
+      <- prtm-add-rewind L (prtm-word/s W) Sum H Run Out.
+
+-sz : prtm-add-scan Left (prtm-word/s prtm-word/z) Right A B H
+      (tm-halts/next Run
+        (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) (tm-lookup/s tm-lookup/one)))
+      Out
+      <- prtm-add-slide A A'
+      <- prtm-add-scan (prtm-word/s Left) prtm-word/z Right A' B H Run Out.
+
+-ss : prtm-add-scan Left (prtm-word/s (prtm-word/s W0)) Right A B H
+      (tm-halts/next Run
+        (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) (tm-lookup/s tm-lookup/one)))
+      Out
+      <- prtm-add-slide A A'
+      <- prtm-add-scan (prtm-word/s Left) (prtm-word/s W0) Right A' B H Run Out.
+
+%worlds () (prtm-add-scan _ _ _ _ _ _ _ _).
+%total D (prtm-add-scan _ D _ _ _ _ _ _).
+
+
+prtm-add-driver :
+  prtm-word X (tm-stack/cons S R) (tm-stack/cons C B)
+  -> prtm-word M Tail (tm-stack/cons S R) -> nat-add X M Y -> {H : tm-config}
+  tm-halts prtm-add-table (tm-config/at nat/z (tm-tape/at tm-stack/nil C B)) H
+  -> prtm-output H Y -> type.
+%mode prtm-add-driver +First +Second +Add -H -Run -Out.
+
+-z : prtm-add-driver prtm-word/z W nat-add/z
+      (tm-config/at prtm-add-halt-state
+        (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) S R))
+      (tm-halts/next prtm-add-stop
+        (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) tm-lookup/blank))
+      (prtm-output/at Out)
+      <- prtm-read (W : prtm-word M Tail (tm-stack/cons S R))
+           (tm-stack/cons tm-symbol/blank tm-stack/nil) Out.
+
+-s : prtm-add-driver (prtm-word/s W) Right Add H
+      (tm-halts/next Run (tm-tick/at (tm-act/move (tm-shift/right Pop)) tm-lookup/one))
+      Out
+      <- prtm-word-pop W S R Pop First
+      <- prtm-add-scan prtm-word/z First Right nat-add/z Add H Run Out.
+
+%worlds () (prtm-add-driver _ _ _ _ _ _).
+%total {} (prtm-add-driver _ _ _ _ _ _).
+
+
+prtm-add-correct :
+  pr-eval prtm-add-fn (pr-args/cons X (pr-args/cons Y pr-args/nil)) Z
+  -> prtm-input (pr-args/cons X (pr-args/cons Y pr-args/nil)) Word
+  -> tm-pop Word S R -> {H : tm-config}
+  tm-halts prtm-add-table (tm-config/at nat/z (tm-tape/at tm-stack/nil S R)) H
+  -> prtm-output H Z -> type.
+%mode prtm-add-correct +Eval +Input +Head -H -Run -Out.
+
+-second-zero : prtm-add-correct Eval
+                (prtm-input/cons First (prtm-input/cons prtm-word/z prtm-input/nil))
+                tm-pop/cons H Run Out
+                <- prtm-add-eval Eval Add
+                <- prtm-add-driver First prtm-word/z Add H Run Out.
+
+-second-succ : prtm-add-correct Eval
+                (prtm-input/cons First (prtm-input/cons (prtm-word/s W) prtm-input/nil))
+                tm-pop/cons H Run Out
+                <- prtm-add-eval Eval Add
+                <- prtm-add-driver First (prtm-word/s W) Add H Run Out.
+
+-empty : prtm-add-correct Eval (prtm-input/cons First Rest) tm-pop/nil H Run Out
+          <- prtm-word-nonempty First V
+          <- prtm-void-run V prtm-add-table nat/z _ H Run Out.
+
+%worlds () (prtm-add-correct _ _ _ _ _ _).
+%total {} (prtm-add-correct _ _ _ _ _ _).
+
+
+prtm-add-source : nat-add X Y Z
+                   -> pr-eval prtm-add-fn (pr-args/cons X (pr-args/cons Y pr-args/nil)) Z
+                   -> type.
+%mode prtm-add-source +A -D.
+
+-z : prtm-add-source nat-add/z (pr-eval/rec-z (pr-eval/proj pr-get/first)).
+
+-s : prtm-add-source (nat-add/s A)
+      (pr-eval/rec-s
+        (pr-eval/comp pr-eval/succ
+          (pr-eval-fns/cons pr-eval-fns/nil (pr-eval/proj (pr-get/next pr-get/first))))
+        D)
+      <- prtm-add-source A D.
+
+%worlds () (prtm-add-source _ _).
+%total A (prtm-add-source A _).

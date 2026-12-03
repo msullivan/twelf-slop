@@ -45,6 +45,18 @@ last skipped delimiter.
 
 `prtm-compose-correct` proves that every terminating source evaluation
 in the strict-composition fragment gives an actual machine halt whose
-unary output equals the source result. Primitive recursion and
-minimization remain outside the compiler. Load the normal and compose
+unary output equals the source result. Load the normal and compose
 files after the initial compiler, in that order.
+
+[pr-to-tm-add.elf](../computability/pr-to-tm-add.elf) handles a
+binary addition program defined by primitive recursion. The source
+program starts at the second input and applies successor once per
+constructor of the first input. Twelf checks the equivalence of
+its evaluation and Peano addition. Its three-row machine joins
+the two unary input runs by changing the separator to a one, after
+consuming the leading one of the first run as a left marker. An
+empty first run transfers directly to the second run. The scan
+and rewind proofs establish that the final tape decodes to the
+sum for every encoded pair of inputs. Load this file after the
+initial compiler. General primitive recursion and minimization
+still require a machine backend.
