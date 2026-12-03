@@ -43,3 +43,17 @@ conversion files, load the following in order.
 11. [Exact code equality](../pl/fomega-beta-code-equality.elf)
 12. [Conversion decision and refutation](../pl/fomega-beta-decision.elf)
 13. [Executable queries](../pl/fomega-beta-decision-examples.elf)
+
+## Open contexts
+
+`fo-beta-conversion-decide-open` accepts two constructors with kinding
+and scoped code denotations in a shared finite variable telescope. The
+typed embedding pairs each free type variable with one STLC variable.
+Open STLC normalization supplies accessibility without substituting
+closed expressions for those variables. The final comparison uses the
+same Fω scoped code denotations and preserves distinct variable
+positions. Checked queries cover normalization to a free variable and
+inconvertibility of two distinct free variables.
+
+Load [the open decision](../pl/fomega-beta-open-decision.elf) after the
+closed decision and `stlc-full-open-normalization.elf`.
