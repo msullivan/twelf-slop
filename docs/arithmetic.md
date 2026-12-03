@@ -114,3 +114,11 @@ the proper-divisor sum to the preceding power, removes
 unused candidates above it, and applies the full divisor
 sum identity there. The queries verify all three cases
 using the powers of two from 1 through 8.
+
+[math/divisor-complement.elf](../math/divisor-complement.elf)
+checks the quotient correspondence used to reindex a
+divisor column. If `n = c·e`, rows `q` with `e | q | n`
+correspond bijectively to positive divisors `r` of `c`
+through `r·q = n`. The two constructors provide the
+required multiplications and divisibility proofs.
+The uniqueness lemmas certify both inverse directions.
