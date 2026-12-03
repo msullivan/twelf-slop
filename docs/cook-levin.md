@@ -451,14 +451,14 @@ The run witness includes the native stop and exact phase counts.
 [Compactor](../computability/cook-levin-single-output-compactor.elf) ·
 [Cleanup and cost](cook-levin-single-cleanup.md)
 
-`cl-single-literal-program-build` takes a static multitape-to-ternary
+`cl-single-literal-reducer-build` constructs the multitape-to-ternary
 compiler certificate and fixes a single-tape table and polynomial
-before the input is supplied. `cl-single-literal-reducer-word`
+from the source verifier and policies before the input is supplied. `cl-single-literal-reducer-word`
 executes the table on an ordinary binary word and returns the exact
 ordinary packed SAT word with a native halting and polynomial cost
 certificate. `cl-single-literal-forward` and `cl-single-literal-back`
 relate the actual output to acceptance by the original verifier.
-[Single-tape literal reduction](../computability/cook-levin-single-literal-reducer.elf)
+[Single-tape literal reduction](cook-levin-single-literal.md)
 
 ## Certificates with a length bound
 
@@ -477,6 +477,7 @@ preserves that verifier's exact moving count in both directions.
 The new time policy is `B(n) + 2(n + P(n)) + 8`.
 [Operational normalization](../computability/cook-levin-certificate-normalization-correct.elf)
 
-The fixed native reducer uses this normalization to produce a packed SAT
-instance for the original bounded-certificate language.
+The fixed native and single-tape reducers use this normalization to
+produce a packed SAT instance for the original bounded-certificate
+language.
 [Bounded-certificate reducer](cook-levin-certificate-normalization.md)

@@ -89,6 +89,7 @@ with additional internal type checks enabled.
 - [Verified SAT certificates](docs/sat.md)
 - [Packed SAT and its native certificate verifier](docs/sat-packed-verifier.md)
 - [Cook–Levin tableau construction](docs/cook-levin.md)
+- [Cook–Levin on one ternary tape](docs/cook-levin-single-literal.md)
 - [Cook–Levin outputs and native SAT acceptance](docs/cook-levin-native-sat-interface.md)
 - [Concrete runtime components for the SAT compiler](docs/cook-levin-runtime.md)
 - [Runtime transition clause emitter](docs/cook-levin-runtime-emitter.md)
