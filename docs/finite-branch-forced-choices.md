@@ -58,3 +58,14 @@ recovers both linked dispatcher cursors and the corresponding
 guarded translated menu from that fixed native table. Peeling
 paired regions preserves each source slot's physical address.
 [Dispatcher and menu placement](../computability/finite-branch-tm-masked-placement.elf)
+
+At a placed dispatcher, every advertised source occurrence has
+a native route to its translated action. The route preserves the
+tape up to exterior padding. Its literal prefix consists of two
+dispatcher zeros, one-zero per skipped occurrence, a zero transfer,
+and the private zero prefix. A fixed occurrence, private count, and
+suffix determine the private-route word uniquely. Conversely, an
+exact accepting replay entering the dispatcher yields the selected
+source occurrence and the exact suffix at its translated action.
+[Chosen-route replay](../computability/finite-branch-tm-masked-selection.elf)
+[Dispatcher and occurrence reflection](../computability/finite-branch-tm-masked-reflect.elf)
