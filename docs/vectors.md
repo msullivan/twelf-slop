@@ -347,3 +347,13 @@ shows that these images specify both the plan and the commuting
 permutation. The executable two-transposition example computes a
 centralizer of size eight and checks that its last rank recovers
 the commuting vector `[3,2,1,0]` in both directions.
+
+## Factorial ranks and conjugacy classes
+
+[Factorial ranking](../math/vector-permutation-factorial-rank.elf)
+gives an exact bijection between bounded ranks below `n!` and
+certified permutations on `n` points. [The ordinal encoding](../math/vector-permutation-factorial-encoding.elf)
+translates natural-index gathers into bounded map sections and
+constructs both inverse gathers for every injective ordinal endomap.
+The ranks are unique in both directions. An executable query ranks
+a three-cycle below six and decodes its original vector.
