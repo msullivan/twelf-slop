@@ -53,3 +53,27 @@ the parity action of the cyclic group of order four.
 
 The generated signature now also depends on
 `action-orbit-classes.gelf` and `finite-variable-classes.gelf`.
+
+## Burnside count
+
+[The Burnside theorem](../templates/burnside.gelf) combines the
+computed fixed-point incidences with the complete orbit
+partition. At each orbit it takes two numerical certificates:
+the column counts are all the stated stabilizer order, and that
+order times the whole orbit length is the group order. The
+certificate uses the very same cut to partition both the points
+and their column counts. It checks the contribution of each orbit,
+then transfers the resulting total to the sum of the row counts.
+The conclusion is
+`orbit count × group order = Σ_g |Fix(g)|`, with a companion
+divisibility witness.
+
+For the cyclic group action, the checked instance computes the
+single orbit, reads the two actual matrix column counts, and gets
+its local product witness from the checked orbit–stabilizer
+theorem. The Burnside query checks that the four fixed pairs give
+an average of one. This template takes the local numerical
+certificates as inputs.
+
+Add `templates/burnside.gelf` to the prerequisites of
+`build/finite-lagrange.elf`.
