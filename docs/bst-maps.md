@@ -204,3 +204,34 @@ The checked examples count a double-rotation insertion and deletion,
 root replacement, root deletion by successor, and a rotation during
 extract-min. Build `build/bst-avl-update-cost.elf` and load it after
 `build/bst-avl-delete.elf` and `build/bst-avl-complexity.elf`.
+
+## AVL rotation budgets
+
+[Local rotation budgets](../templates/bst-avl-local-budget.gelf) inspect
+the actual balance and rebuild derivations. Each rebuilding ancestor
+records zero, one or two primitive rotations. The checked builders keep
+their existing signatures and produce the evidence used by these bounds.
+
+[The insertion theorem](../templates/bst-avl-insert-rotation-bound.gelf)
+proves at most two rotations in the entire update, independently of
+height. Its invariant says that a height increase carries zero rotations
+and, apart from the creation of a new leaf, the resulting root has
+children of different heights. A growing child can therefore trigger a
+repair at its parent only in a case whose rotation restores the old
+height. Above that repair the tree can be rebuilt without further
+rotations.
+
+[The deletion theorem](../templates/bst-avl-delete-rotation-bound.gelf)
+bounds rotations by twice the sum of search comparisons and successor
+visits. This also bounds the exact rotation count by twice
+the original height. The proof includes the rotations inside extracting
+the successor.
+
+The `bst-avl-insert-builder-budget` and `bst-avl-delete-builder-budget`
+entry points compute the exact costs and prove the bounds from a supplied
+builder derivation. The closed examples use `%solve` to obtain actual
+builder evidence for a double-rotation insertion and for a
+height-preserving single-rotation deletion.
+
+Build `build/bst-avl-rotation-budget.elf` and load it after
+`build/bst-avl-update-cost.elf`.

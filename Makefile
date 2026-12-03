@@ -14,7 +14,7 @@ GELF_SIGNATURES += build/sylow-containment.elf build/sylow-p-fixed.elf build/syl
 
 GELF_SIGNATURES += build/group-runtime-quotient.elf build/group-central-order-p.elf build/group-exact-order.elf build/group-power-subgroup.elf build/group-prime-square.elf build/group-central-quotient.elf build/group-central-cyclic.elf build/group-prime-cyclic.elf build/bst-maps.elf build/sylow-normalizer.elf build/sylow-subgroup-product.elf build/sylow-normalizer-product.elf build/sylow-count.elf build/sylow-congruence.elf build/bst-delete.elf build/bst-rotation.elf build/bst-avl.elf build/bst-avl-delete.elf
 
-GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf build/list-fusion.elf build/vector-slices.elf build/list-windows.elf
+GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf build/list-fusion.elf build/vector-slices.elf build/list-windows.elf build/bst-avl-rotation-budget.elf
 
 .PHONY: all check test-gelf smlnj
 all: build/gelf
@@ -92,6 +92,9 @@ build/bst-avl-complexity.elf: templates/bst-avl-cost.gelf templates/bst-avl-size
     templates/bst-avl-log-bound.gelf
 
 build/bst-avl-update-cost.elf: templates/bst-avl-update-cost.gelf templates/bst-avl-update-bounds.gelf
+
+build/bst-avl-rotation-budget.elf: templates/bst-avl-local-budget.gelf templates/bst-avl-delete-rotation-bound.gelf \
+    templates/bst-avl-insert-rotation-bound.gelf
 
 build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf templates/tree-traversal.gelf templates/tree-traversal-laws.gelf
 
