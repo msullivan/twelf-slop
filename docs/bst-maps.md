@@ -421,3 +421,30 @@ violation, or a subtree whose child heights differ by at least two.
 Each failure rules out a valid ordered AVL view of the raw tree
 under those bounds. Examples exercise successful validation and all
 three rejection cases.
+
+## Cached AVL interval queries
+
+[Cached interval counting](../templates/bst-avl-cache-interval.gelf)
+runs two cached ranks and subtracts the lower rank from the upper
+rank. The endpoint operation budget is `6h + 1`, allowing up to
+`3h` abstract operations for each rank and one for subtraction.
+The raw arithmetic saturates at zero. For nondecreasing endpoints on
+an ordered tree, `bst-cache-interval-exact` shows that the ranks
+are in order and the computed width is the exact interval count.
+Constructing the structural correctness certificate is separate from
+running the endpoint arithmetic.
+
+[Cached range reporting](../templates/bst-avl-cache-report.gelf)
+combines the cached interval query with the pruned traversal.
+`bst-cache-range-exact` proves that the list has the computed length
+and satisfies the exact consecutive-selection specification, so the
+inorder slice theorem applies unchanged. `bst-cache-range-agrees`
+compares the pruned result with any supplied selection-based report.
+The report exposes separate budgets for the endpoint primitives and
+the pruned traversal's nonempty node visits. The latter is bounded by
+`k + 2h` for an exact report of length `k`. These budgets do not
+charge for copying list cells during concatenation.
+
+The examples cover two absent endpoints and an equal-endpoint empty
+report. Load `build/bst-avl-cache-range.elf` after
+`build/bst-avl-cached.elf` and `build/bst-range-pruned.elf`.
