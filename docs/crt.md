@@ -53,3 +53,17 @@ implies coprimality with their product. For the latter implication,
 Euclid's lemma. The empty list has product one and canonical solution
 zero. Load after [crt.elf](../math/crt.elf) and
 [factorization-unique.elf](../math/factorization-unique.elf).
+
+## Checked entry point
+
+[math/crt-decision.elf](../math/crt-decision.elf) computes the pairwise
+coprimality certificates itself. `nat-crt-list-compute` takes any finite
+list of positive moduli and natural residues. It returns either a
+canonical solution or a witness that locates two moduli with nonunit
+gcd. A separate total theorem proves that such a witness contradicts a
+pairwise coprimality certificate. The failure result concerns the
+coprimality precondition of this solver.
+
+The example queries check the canonical solution 5 for the moduli 2, 3
+and 1 with residues 1, 2 and 5. They also check rejection of a list with
+moduli 2 and 4. Load after [crt-list.elf](../math/crt-list.elf).
