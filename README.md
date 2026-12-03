@@ -77,6 +77,7 @@ with additional internal type checks enabled.
 - [Finite automata and regular-expression matching](docs/automata.md)
 - [DFA equivalence and shortest counterexamples](docs/automata-equivalence.md)
 - [Undecidability of halting](docs/halting.md)
+- [Specialization of partial-recursive program codes](docs/rice.md)
 
 ## Formalization backlog
 
