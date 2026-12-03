@@ -32,7 +32,7 @@ build/algebra.elf: \
 
 build/rational-field.elf: templates/setoid-field.gelf
 
-build/polynomials.elf: templates/polynomial.gelf
+build/polynomials.elf: templates/polynomial.gelf templates/polynomial-gcd.gelf
 
 test-gelf: build/gelf
 	sh scripts/test-gelf.sh "$(CURDIR)/build/gelf"
