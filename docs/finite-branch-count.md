@@ -39,6 +39,10 @@ and uses the checked global width certificate.
 The bound is sharp for every positive `D` and every budget `m`.
 A constructed finite table has `m` moving rows, each with `D`
 copies of its next action, followed by `D` copies of the accepting
-stop. It has a certified width bound `D) and an exact catalog
+stop. It has a certified width bound `D` and an exact catalog
 of `D^(m+1)` accepting occurrences on the blank tape.
 [Attaining family](../computability/finite-branch-tm-accept-count-sharp.elf)
+
+Raising the moving budget can only increase the count. Independently
+given catalogs for the same task and budget have equal counts.
+[Monotonicity and uniqueness of the count](../computability/finite-branch-tm-accept-count-monotone.elf)
