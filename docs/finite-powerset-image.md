@@ -21,3 +21,10 @@ preservation of binary intersection with exact bit-vector equality.
 Load after `math/finite-powerset-lattice.elf`. A small query checks
 that two selected source elements mapped to one target give a
 singleton image.
+
+Load `math/finite-powerset-image-membership.elf` next for pointwise
+correctness. A lookup in a preimage returns exactly the bit at the
+corresponding target index, and this lookup correspondence works in
+both directions. For the image, a target is selected exactly when
+some selected source maps to it. The reverse theorem returns a
+bounded source index with proofs of membership and of its map value.
