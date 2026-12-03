@@ -104,3 +104,13 @@ dividend as the bound enumerates every positive divisor.
 as a sum over this independently constructed list. The
 enumeration query checks that the divisors of 6 are
 `[6, 3, 2, 1]`.
+
+[math/mobius-prime-power.elf](../math/mobius-prime-power.elf)
+proves the closed values at powers of any prime. The value
+is 1 at exponent 0, −1 at exponent 1, and 0 at every larger
+exponent. Every proper divisor of the next prime power
+already divides the preceding power. The proof transfers
+the proper-divisor sum to the preceding power, removes
+unused candidates above it, and applies the full divisor
+sum identity there. The queries verify all three cases
+using the powers of two from 1 through 8.
