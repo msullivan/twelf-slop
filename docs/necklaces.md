@@ -56,6 +56,14 @@ Its total decision procedure either finds a reaching offset or
 checks that each canonical offset fails. The negative certificate
 contradicts any reachability witness.
 
+`math/necklace-indexed-action.elf` codes words by the natural numbers
+below their binary cardinality and lifts rotations to an action on
+those codes. The code translations are total and unique in both
+directions. The coded action is total and functional, applies zero
+as identity, and composes by modular addition.
+`math/necklace-range.elf` constructs the finite-incidence library's
+duplicate-free list of all natural codes below any given bound.
+
 ## Three-position cycle index
 
 `instances/necklace-polya.elf.in` instantiates the finite-action
