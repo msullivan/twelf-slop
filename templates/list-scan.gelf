@@ -1,0 +1,194 @@
+%% Inclusive prefix scans of lists
+%% misc-slop contributors
+%% param el : type
+%% param acc : type
+%% param step : el -> acc -> acc -> type
+%% param step-build : {X : el} {A : acc} {B : acc} step X A B -> type
+%% param foldl : list-el -> acc -> acc -> type
+%% param foldl-nil : foldl list-el/nil A A (implicit A)
+%% param foldl-cons : foldl L B C -> step X A B -> foldl (list-el/cons X L) A C
+%% requires el : list.gelf and list-structural.gelf instantiated for el
+%% requires acc : list.gelf and list-structural.gelf instantiated for acc
+%% requires foldl : foldl-nil and foldl-cons exhaust closed derivations
+%% requires step-build : %mode +Element +Accumulator -Result -Witness; %worlds (); %total
+
+
+scanl-${step} : list-${el} -> ${acc} -> list-${acc} -> ${acc} -> type.
+
+scanl-${step}/nil : scanl-${step} list-${el}/nil A (list-${acc}/cons A list-${acc}/nil) A.
+
+scanl-${step}/cons : ${step} X A B -> scanl-${step} L B Trace Z
+                     -> scanl-${step} (list-${el}/cons X L) A (list-${acc}/cons A Trace) Z.
+
+
+%% Scanning a list from a seed returns every intermediate accumulator, including the initial and final states.
+
+scanl-build-${step} :
+ {l : list-${el}} {a : ${acc}} {trace : list-${acc}} {z : ${acc}} scanl-${step} l a trace z -> type.
+%mode scanl-build-${step} +List +Seed -Trace -Final -Scan.
+
+-empty : scanl-build-${step} list-${el}/nil A (list-${acc}/cons A list-${acc}/nil) A scanl-${step}/nil.
+
+-cons : scanl-build-${step} (list-${el}/cons X L) A (list-${acc}/cons A R) Z (scanl-${step}/cons Step Tail)
+         <- ${step-build} X A B Step
+         <- scanl-build-${step} L B R Z Tail.
+
+%worlds () (scanl-build-${step} _ _ _ _ _).
+%total L (scanl-build-${step} L _ _ _ _).
+
+
+%% The trace length is exactly one more than the input length.
+
+scanl-length-${step} : scanl-${step} L A Trace Z -> length-${el} L N -> length-${acc} Trace (nat/s N) -> type.
+%mode scanl-length-${step} +Scan +InputLength -TraceLength.
+
+-empty : scanl-length-${step} scanl-${step}/nil length-${el}/nil (length-${acc}/cons length-${acc}/nil).
+
+-cons : scanl-length-${step} (scanl-${step}/cons Step Tail) (length-${el}/cons Length)
+         (length-${acc}/cons TailLength)
+         <- scanl-length-${step} Tail Length TailLength.
+
+%worlds () (scanl-length-${step} _ _ _).
+%total D (scanl-length-${step} D _ _).
+
+
+%% A scan starts with the supplied seed at trace index zero.
+
+scanl-first-${step} : scanl-${step} L A Trace Z -> lookup-${acc} Trace nat/z A -> type.
+%mode scanl-first-${step} +Scan -SeedLookup.
+
+-empty : scanl-first-${step} scanl-${step}/nil lookup-${acc}/here.
+
+-cons : scanl-first-${step} (scanl-${step}/cons Step Tail) lookup-${acc}/here.
+
+%worlds () (scanl-first-${step} _ _).
+%total {} (scanl-first-${step} _ _).
+
+
+%% At the index equal to the source length the trace contains the final accumulator.
+
+scanl-last-${step} : scanl-${step} L A Trace Z -> length-${el} L N -> lookup-${acc} Trace N Z -> type.
+%mode scanl-last-${step} +Scan +InputLength -FinalLookup.
+
+-empty : scanl-last-${step} scanl-${step}/nil length-${el}/nil lookup-${acc}/here.
+
+-cons : scanl-last-${step} (scanl-${step}/cons Step Tail) (length-${el}/cons Length) (lookup-${acc}/there Last)
+         <- scanl-last-${step} Tail Length Last.
+
+%worlds () (scanl-last-${step} _ _ _).
+%total D (scanl-last-${step} D _ _).
+
+
+%% The final scan accumulator is a result of left fold with the same seed and step relation.
+
+scanl-foldl-${step} : scanl-${step} L A Trace Z -> ${foldl} L A Z -> type.
+%mode scanl-foldl-${step} +Scan -Fold.
+
+-empty : scanl-foldl-${step} scanl-${step}/nil ${foldl-nil}.
+
+-cons : scanl-foldl-${step} (scanl-${step}/cons Step Tail) (${foldl-cons} Fold Step)
+         <- scanl-foldl-${step} Tail Fold.
+
+%worlds () (scanl-foldl-${step} _ _).
+%total D (scanl-foldl-${step} D _).
+
+
+%% A trace lookup at index i is the left fold of a source prefix of length i.
+
+scanl-lookup-prefix-${step} :
+ {l : list-${el}} scanl-${step} l A Trace Z -> lookup-${acc} Trace I B
+ -> {p : list-${el}} {r : list-${el}} append-${el} p r l -> length-${el} p I -> ${foldl} p A B -> type.
+%mode scanl-lookup-prefix-${step} +Input +Scan +Lookup -Prefix -Suffix -Append -PrefixLength -PrefixFold.
+
+-empty : scanl-lookup-prefix-${step} list-${el}/nil scanl-${step}/nil lookup-${acc}/here
+          list-${el}/nil list-${el}/nil append-${el}/nil length-${el}/nil ${foldl-nil}.
+
+-head : scanl-lookup-prefix-${step} (list-${el}/cons X L) (scanl-${step}/cons Step Tail) lookup-${acc}/here
+         list-${el}/nil (list-${el}/cons X L) append-${el}/nil length-${el}/nil ${foldl-nil}.
+
+-tail : scanl-lookup-prefix-${step} (list-${el}/cons X L) (scanl-${step}/cons Step Tail) (lookup-${acc}/there At)
+         (list-${el}/cons X P) R (append-${el}/cons Append) (length-${el}/cons Length) (${foldl-cons} Fold Step)
+         <- scanl-lookup-prefix-${step} L Tail At P R Append Length Fold.
+
+%worlds () (scanl-lookup-prefix-${step} _ _ _ _ _ _ _ _).
+%total D (scanl-lookup-prefix-${step} _ D _ _ _ _ _ _).
+
+
+%% The scan of a concatenation joins the left trace without its final state to the full right trace.
+
+scanl-append-${step} :
+ append-${el} L R Input -> scanl-${step} L A Left B -> scanl-${step} R B Right C
+ -> {pre : list-${acc}} append-${acc} pre (list-${acc}/cons B list-${acc}/nil) Left
+ -> {trace : list-${acc}} append-${acc} pre Right trace -> scanl-${step} Input A trace C -> type.
+%mode scanl-append-${step} +InputAppend +LeftScan +RightScan -BeforeBoundary -LeftTraceAppend
+                            -CombinedTrace -TraceAppend -CombinedScan.
+
+-empty : scanl-append-${step} append-${el}/nil scanl-${step}/nil
+          (R : scanl-${step} Input A Right C) list-${acc}/nil append-${acc}/nil Right append-${acc}/nil R.
+
+-cons : scanl-append-${step} (append-${el}/cons InputAppend)
+         (scanl-${step}/cons (Step : ${step} X A AtTail) Left) Right
+         (list-${acc}/cons A Pre) (append-${acc}/cons Before) (list-${acc}/cons A TailTrace)
+         (append-${acc}/cons TraceAppend) (scanl-${step}/cons Step Tail)
+         <- scanl-append-${step} InputAppend Left Right Pre Before TailTrace TraceAppend Tail.
+
+%worlds () (scanl-append-${step} _ _ _ _ _ _ _ _).
+%total D (scanl-append-${step} D _ _ _ _ _ _ _).
+
+
+%% A scan of a concatenation splits at its prefix boundary into two scans, sharing just one boundary state.
+
+scanl-split-${step} :
+ append-${el} L R Input -> scanl-${step} Input A Trace C
+ -> {b : ${acc}} {left : list-${acc}} {right : list-${acc}} scanl-${step} L A left b -> scanl-${step} R b right C
+ -> {pre : list-${acc}} append-${acc} pre (list-${acc}/cons b list-${acc}/nil) left
+ -> append-${acc} pre right Trace -> type.
+%mode scanl-split-${step} +InputAppend +Scan -Boundary -LeftTrace -RightTrace -LeftScan -RightScan
+                           -BeforeBoundary -LeftTraceAppend -TraceAppend.
+
+-empty : scanl-split-${step} append-${el}/nil (D : scanl-${step} R A Trace C)
+          A (list-${acc}/cons A list-${acc}/nil) Trace scanl-${step}/nil D
+          list-${acc}/nil append-${acc}/nil append-${acc}/nil.
+
+-cons : scanl-split-${step} (append-${el}/cons Append) (scanl-${step}/cons (Step : ${step} X A M) Tail)
+         B (list-${acc}/cons A Left) Right (scanl-${step}/cons Step LP) RP
+         (list-${acc}/cons A Pre) (append-${acc}/cons Cut) (append-${acc}/cons Join)
+         <- scanl-split-${step} Append Tail B Left Right LP RP Pre Cut Join.
+
+%worlds () (scanl-split-${step} _ _ _ _ _ _ _ _ _ _).
+%total D (scanl-split-${step} D _ _ _ _ _ _ _ _ _).
+
+
+%% At the length of an append prefix the trace contains that prefix's fold result.
+
+scanl-prefix-index-${step} :
+ append-${el} L R Input -> length-${el} L N -> scanl-${step} Input A Trace C
+ -> {b : ${acc}} ${foldl} L A b -> lookup-${acc} Trace N b -> type.
+%mode scanl-prefix-index-${step} +Append +PrefixLength +Scan -PrefixResult -PrefixFold -TraceLookup.
+
+-empty : scanl-prefix-index-${step} append-${el}/nil length-${el}/nil
+          (Scan : scanl-${step} Input A Trace C) A ${foldl-nil} First
+          <- scanl-first-${step} Scan First.
+
+-cons : scanl-prefix-index-${step} (append-${el}/cons Append) (length-${el}/cons Length)
+         (scanl-${step}/cons Step Tail) B (${foldl-cons} Fold Step) (lookup-${acc}/there At)
+         <- scanl-prefix-index-${step} Append Length Tail B Fold At.
+
+%worlds () (scanl-prefix-index-${step} _ _ _ _ _ _).
+%total D (scanl-prefix-index-${step} D _ _ _ _ _).
+
+
+%% Every left fold determines a complete scan trace with the same final accumulator.
+
+foldl-scanl-${step} : ${foldl} L A Z -> {trace : list-${acc}} scanl-${step} L A trace Z -> type.
+%mode foldl-scanl-${step} +Fold -Trace -Scan.
+
+-empty : foldl-scanl-${step} (${foldl-nil} : ${foldl} list-${el}/nil A A)
+          (list-${acc}/cons A list-${acc}/nil) scanl-${step}/nil.
+
+-cons : foldl-scanl-${step} (${foldl-cons} Tail (Step : ${step} X A B))
+         (list-${acc}/cons A Rest) (scanl-${step}/cons Step Scan)
+         <- foldl-scanl-${step} Tail Rest Scan.
+
+%worlds () (foldl-scanl-${step} _ _ _).
+%total D (foldl-scanl-${step} D _ _).

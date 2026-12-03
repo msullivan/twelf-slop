@@ -72,3 +72,12 @@ against the complete earlier prefix. It keeps a position precisely
 when its element has no earlier occurrence. A second pass preserves
 the result. The bit instance checks empty input and `[1, 0, 1]` becoming
 `[1, 0]`.
+
+[Inclusive prefix scan](../templates/list-scan.gelf) uses the same step
+relation as left fold. It records the seed at index zero and the final
+state at the input length, for a trace of length one more than the input.
+A scan gives the corresponding fold and every fold gives a scan with
+the same final state. At each trace index, the state is the fold of a
+prefix of that length. Splitting or joining scans at a concatenation
+boundary records the shared state exactly once. The bit toggle example
+checks `[1, 0, 1]` from seed zero, giving trace `[0, 1, 1, 0]`.
