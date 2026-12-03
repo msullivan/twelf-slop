@@ -117,3 +117,6 @@ preserves strict shortlex order. The lexicographic suffix law applies
 when the original lengths are equal. The natural-number examples
 exercise comparisons where lexicographic order and shortlex differ,
 including one where a shared suffix reverses lexicographic order.
+
+[Filter fusion, map commutation, and fold simulation](list-fusion.md)
+cover composition of the generic operations and stable interleaving.

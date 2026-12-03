@@ -14,7 +14,7 @@ GELF_SIGNATURES += build/sylow-containment.elf build/sylow-p-fixed.elf build/syl
 
 GELF_SIGNATURES += build/group-runtime-quotient.elf build/group-central-order-p.elf build/group-exact-order.elf build/group-power-subgroup.elf build/group-prime-square.elf build/group-central-quotient.elf build/group-central-cyclic.elf build/group-prime-cyclic.elf build/bst-maps.elf build/sylow-normalizer.elf build/sylow-subgroup-product.elf build/sylow-normalizer-product.elf build/sylow-count.elf build/sylow-congruence.elf build/bst-delete.elf build/bst-rotation.elf build/bst-avl.elf build/bst-avl-delete.elf
 
-GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf
+GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf build/list-fusion.elf
 
 .PHONY: all check test-gelf smlnj
 all: build/gelf
@@ -44,6 +44,7 @@ build/list-structural.elf: templates/list-structural.gelf templates/list-append-
 build/list-combination.elf: templates/pair.gelf templates/list.gelf templates/list-structural.gelf templates/list-zip.gelf templates/list-subsequence.gelf templates/list-map.gelf templates/list-map-length.gelf templates/list-map-compose.gelf
 
 build/list-partition.elf: templates/list-partition-laws.gelf
+build/list-fusion.elf: templates/list-filter.gelf templates/list-filter-fusion.gelf templates/list-membership.gelf templates/list-filter-map.gelf templates/list-fold.gelf templates/list-fold-fusion.gelf templates/list-interleave.gelf
 
 build/list-dedup.elf: templates/list-dedup.gelf
 
