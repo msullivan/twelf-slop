@@ -152,3 +152,10 @@ among any larger ordered layout and preserves every extra tape.
 Load [the linked length controller](../computability/cook-levin-native-length-chain.elf)
 after the input bootstrap, runtime-lift signature, and native
 length routine.
+
+`cl-packet-pass-lift` places the native input packet writer on any
+ordered pair of tapes, preserves the raw input and every extra tape,
+and returns the exact updated stack spine, explicit stop, and
+`27n+2` moving-count polynomial witness. Load
+[the packet-pass lift](../computability/cook-levin-native-packet-lift.elf)
+after the native packet writer and linked length controller.
