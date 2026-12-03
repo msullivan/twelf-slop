@@ -92,3 +92,20 @@ exactly the ordinary vector-to-list conversion.
 [The natural instance](../instances/vector-enumeration.elf.in)
 checks enumeration from a nonzero offset, both lookup directions,
 projection back to ordinary elements, and the empty vector.
+
+## Gather and permutation
+
+[Gather](../templates/vec-gather.gelf) takes a vector of bounded
+natural indices. The number of indices determines the output
+length. Indices may repeat or omit source positions. The two
+lookup theorems relate each output value to the index selected
+at its position and to the corresponding source value.
+Composing gathers is equivalent to first gathering the index
+vectors and then gathering the source once.
+
+[A permutation certificate](../math/vector-index-permutation.elf)
+requires forward and inverse index vectors of the same length.
+Gathering either index vector by the other must give the identity
+indices. [Applying a permutation](../templates/vec-permute.gelf)
+returns both the forward gather and a gather by the inverse that
+recovers the exact input.
