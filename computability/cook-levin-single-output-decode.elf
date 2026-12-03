@@ -1,0 +1,165 @@
+%% Decode and erase the reversed one-hot blocks of the selected word
+%% Twelf development contributors
+
+%abbrev cl-single-block-size = nat/s (nat/s mg-size).
+
+cl-single-stack-prefix : tm-stack -> tm-stack -> tm-stack -> type.
+
+cl-single-stack-prefix/nil : cl-single-stack-prefix tm-stack/nil Tail Tail.
+
+cl-single-stack-prefix/cons :
+   cl-single-stack-prefix Prefix Tail Full
+   -> cl-single-stack-prefix (tm-stack/cons X Prefix) Tail (tm-stack/cons X Full).
+
+
+cl-single-code-eq : gat-bits N -> gat-bits N -> type.
+
+cl-single-code-eq/refl : cl-single-code-eq B B.
+
+
+%% Prefixing both code vectors with the same encoded bit preserves equality.
+cl-single-code-eq-cons :
+   {X : tm-symbol} {Bit : gat-binary X} cl-single-code-eq A B -> cl-single-code-eq (gat-bits/cons X Bit A) (gat-bits/cons X Bit B) -> type.
+%mode cl-single-code-eq-cons +Symbol +Binary +Equality -Prefixed.
+
+- : cl-single-code-eq-cons X Bit cl-single-code-eq/refl cl-single-code-eq/refl.
+
+%worlds () (cl-single-code-eq-cons _ _ _ _).
+%total {} (cl-single-code-eq-cons _ _ _ _).
+
+
+%% Every all-zero encoding of a fixed width has the same bits.
+cl-single-zero-code-unique :
+   gat-zero-bits (A : gat-bits N) -> gat-zero-bits (B : gat-bits N) -> cl-single-code-eq A B -> type.
+%mode cl-single-zero-code-unique +First +Second -Equal.
+
+-nil : cl-single-zero-code-unique gat-zero-bits/nil gat-zero-bits/nil cl-single-code-eq/refl.
+
+-cons : cl-single-zero-code-unique (gat-zero-bits/cons A) (gat-zero-bits/cons B) Eq
+         <- cl-single-zero-code-unique A B Inner
+         <- cl-single-code-eq-cons tm-symbol/zero gat-binary/zero Inner Eq.
+
+%worlds () (cl-single-zero-code-unique _ _ _).
+%total D (cl-single-zero-code-unique D _ _).
+
+
+%% A finite-alphabet symbol determines its one-hot encoding uniquely.
+cl-single-symbol-code-unique :
+   gat-symbol-code I A -> gat-symbol-code I B -> cl-single-code-eq A B -> type.
+%mode cl-single-symbol-code-unique +First +Second -Equal.
+
+-first : cl-single-symbol-code-unique (gat-symbol-code/first A) (gat-symbol-code/first B) Eq
+          <- cl-single-zero-code-unique A B Inner
+          <- cl-single-code-eq-cons tm-symbol/one gat-binary/one Inner Eq.
+
+-next : cl-single-symbol-code-unique (gat-symbol-code/next A) (gat-symbol-code/next B) Eq
+         <- cl-single-symbol-code-unique A B Inner
+         <- cl-single-code-eq-cons tm-symbol/zero gat-binary/zero Inner Eq.
+
+%worlds () (cl-single-symbol-code-unique _ _ _).
+%total D (cl-single-symbol-code-unique D _ _).
+
+
+%% Reversing the same code before equal prefixes extended by a tail
+%% preserves that tail, so the exact reversed block remains a prefix.
+cl-single-back-prefix :
+   gat-back Bits Prefix Pattern -> gat-back Bits Before Actual
+   -> cl-single-stack-prefix Prefix Base Before -> cl-single-stack-prefix Pattern Base Actual -> type.
+%mode cl-single-back-prefix +Pattern +Actual +Prefix -FullPrefix.
+
+-empty : cl-single-back-prefix gat-back/nil gat-back/nil D D.
+
+-next : cl-single-back-prefix (gat-back/cons Pattern) (gat-back/cons Actual) D Prefix
+         <- cl-single-back-prefix Pattern Actual (cl-single-stack-prefix/cons D) Prefix.
+
+%worlds () (cl-single-back-prefix _ _ _ _).
+%total D (cl-single-back-prefix D _ _ _).
+
+
+%% The canonical reversed block including its leading guard zero
+%% is a prefix of the actual native left stack.
+cl-single-block-prefix :
+   cl-single-code-eq Bits ActualBits
+   -> gat-back Bits (tm-stack/cons tm-symbol/zero tm-stack/nil) Pattern
+   -> gat-back ActualBits (tm-stack/cons tm-symbol/zero Tail) Actual
+   -> cl-single-stack-prefix Pattern Tail Actual -> type.
+%mode cl-single-block-prefix +SameCode +Block +Native -Prefix.
+
+- : cl-single-block-prefix cl-single-code-eq/refl Pattern Actual D
+     <- cl-single-back-prefix Pattern Actual
+          (cl-single-stack-prefix/cons cl-single-stack-prefix/nil) D.
+
+%worlds () (cl-single-block-prefix _ _ _ _).
+%total {} (cl-single-block-prefix _ _ _ _).
+
+
+cl-single-erase-script : tm-table -> nat -> nat -> tm-stack -> nat -> type.
+
+cl-single-erase-script/nil : cl-single-erase-script T Q Q tm-stack/nil nat/z.
+
+cl-single-erase-script/cons :
+   tm-lookup T Q X (tm-action/move Next tm-symbol/blank tm-dir/left)
+   -> cl-single-erase-script T Next Exit Pattern N
+   -> cl-single-erase-script T Q Exit (tm-stack/cons X Pattern) (nat/s N).
+
+
+%% A finite erase script consumes its exact native block and leaves
+%% the unread stack at the head. Each erased cell becomes one blank
+%% on the already traversed side, and costs one native move.
+cl-single-erase-run :
+   cl-single-erase-script T Entry Exit Pattern N
+   -> cl-single-stack-prefix Pattern Base Whole
+   -> tm-pop Whole X Tail -> {Right : tm-stack}
+   {Last : tm-symbol} {Left : tm-stack} tm-pop Base Last Left
+   -> {NewRight : tm-stack} tm-sweep-block tm-symbol/blank N Right NewRight
+   -> {Path : tm-sweep-path T (tm-sweep-at Entry Tail X Right) (tm-sweep-at Exit Left Last NewRight)}
+   mc-tm-path-time Path N -> type.
+%mode cl-single-erase-run +Script +Prefix +Start +Right -Last -Left -EndPop -FinalRight -Gap -Path -Cost.
+
+-empty : cl-single-erase-run cl-single-erase-script/nil cl-single-stack-prefix/nil
+          (Pop : tm-pop Base X Tail) Right X Tail Pop Right tm-sweep-block/z
+          tm-sweep-path/refl mc-tm-path-time/refl.
+
+-next : cl-single-erase-run (cl-single-erase-script/cons Lookup Script)
+         (cl-single-stack-prefix/cons Prefix) tm-pop/cons Right Last Left Pop NewRight Gap
+         (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/left Step)) Lookup) Tail)
+         (mc-tm-path-time/step Count)
+         <- tm-sweep-pop _ _ _ Step
+         <- cl-single-erase-run Script Prefix Step (tm-stack/cons tm-symbol/blank Right)
+              Last Left Pop NewRight Smaller Tail Count
+         <- tm-sweep-unslide Smaller Gap.
+
+%worlds () (cl-single-erase-run _ _ _ _ _ _ _ _ _ _ _).
+%total D (cl-single-erase-run D _ _ _ _ _ _ _ _ _ _).
+
+
+cl-single-block-erase : tm-table -> nat -> nat -> gat-symbol mg-size -> type.
+
+cl-single-block-erase/at :
+   gat-symbol-code I Code
+   -> gat-back Code (tm-stack/cons tm-symbol/zero tm-stack/nil) Pattern
+   -> cl-single-erase-script T Entry Exit Pattern cl-single-block-size
+   -> cl-single-block-erase T Entry Exit I.
+
+
+%% The compiled reverse block path erases the actual encoded symbol
+%% with one native move per block cell.
+cl-single-block-erase-run :
+   cl-single-block-erase T Entry Exit I
+   -> gat-left (gat-stack/cons I G) Whole -> tm-pop Whole X Tail -> {Right : tm-stack}
+   {Base : tm-stack} gat-left G Base
+   -> {Last : tm-symbol} {Left : tm-stack} tm-pop Base Last Left
+   -> {NewRight : tm-stack} tm-sweep-block tm-symbol/blank cl-single-block-size Right NewRight
+   -> {Path : tm-sweep-path T (tm-sweep-at Entry Tail X Right) (tm-sweep-at Exit Left Last NewRight)}
+   mc-tm-path-time Path cl-single-block-size -> type.
+%mode cl-single-block-erase-run +Code +Encoded +Start +Right -Base -Remaining -Last -Left -EndPop
+   -FinalRight -Gap -Path -Cost.
+
+- : cl-single-block-erase-run (cl-single-block-erase/at Code Pattern Script)
+     (gat-left/cons Actual Remaining Back) Start Right Base Remaining Last Left Pop NewRight Gap Path Time
+     <- cl-single-symbol-code-unique Code Actual Same
+     <- cl-single-block-prefix Same Pattern Back Prefix
+     <- cl-single-erase-run Script Prefix Start Right Last Left Pop NewRight Gap Path Time.
+
+%worlds () (cl-single-block-erase-run _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-single-block-erase-run _ _ _ _ _ _ _ _ _ _ _ _ _).
