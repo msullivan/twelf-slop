@@ -150,3 +150,16 @@ common height and summed widths. These laws can be applied
 together to compute each quadrant of a product of two block
 matrices. The Boolean queries exercise an unequal inner split
 and both outer joins.
+
+## Kronecker product
+
+`templates/list-matrix-kronecker.gelf` replaces each entry of
+`A` with the corresponding left scalar multiple of `B` and
+joins the blocks in row-major order. The dimensions multiply
+independently, and every product derivation has this shape.
+`templates/list-matrix-kronecker-lookup.gelf` proves both
+directions of the cell correspondence. A cell at
+`(i·height(B) + k, j·width(B) + l)` is the scalar product
+of `A[i,j]` and `B[k,l]) in that order. Looking up a product
+cell recovers both original cells and the two arithmetic
+index certificates.
