@@ -51,8 +51,21 @@ their units. It includes exchange and omits mix and exponentials.
   enlarged by any extra atom, including a repeated copy of either
   member. Its size analysis uses the natural-number development.
 
+- [linear-search-bound.elf](../logic/linear-search-bound.elf) gives a
+  constructive bound on backward search depth. Its weight counts every
+  formula node in the sequent and ignores the shape of the context tree.
+  Exchange preserves this weight. Every logical premise has weight at
+  least one less than its conclusion. The total theorem `ll-search-bound`
+  takes any chain of backward rule-premise selections and returns a
+  natural-number proof that the number of logical steps is at most the
+  initial weight. `ll-occurrence-path` extracts such a chain from a
+  selected occurrence in a cut-free proof. The bound counts transitions
+  to premises, so it excludes terminal rules and exchange. A complete
+  decision procedure also needs finite enumeration of rule choices modulo
+  exchange.
+
 Load the files in the order above, with [nat.elf](../math/nat.elf)
-loaded before the resource analysis.
+loaded before the resource analysis and the search bound.
 
 The encoding uses ordinary LF and makes the linear contexts explicit.
 For another formulation of one-sided linear sequent rules, see
