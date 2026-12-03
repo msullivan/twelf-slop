@@ -51,6 +51,7 @@ with additional internal type checks enabled.
 - [Linear logic and cut elimination](docs/linear-logic.md)
 - [Constructive MALL proof search](docs/linear-search.md)
 - [Verified SAT certificates](docs/sat.md)
+- [Proof-producing DPLL](docs/sat-dpll.md)
 - [Graph 3-coloring via SAT](docs/coloring.md)
 
 ### Programming languages
