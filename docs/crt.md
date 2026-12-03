@@ -114,3 +114,23 @@ that identifies two distinct remainders. The refutation theorem
 solution. The example queries check the solution 9 for the moduli
 4 and 6 with residues 1 and 3, and refute the residues 1 and 2.
 Load after [crt-inverse.elf](../math/crt-inverse.elf).
+
+## Arbitrary finite systems
+
+[math/crt-general-list.elf](../math/crt-general-list.elf) folds the
+general two-modulus solver over a list of any positive moduli.
+`nat-crt-list-general-compute` is total on closed lists. A success
+returns a bounded solution, the period, and all congruence witnesses.
+A failure gives a conflict whose checked refutation rules out a
+solution of the entire system.
+
+`nat-crt-list-period-multiples` and `nat-crt-list-period-least` show
+that the period is a common multiple of all the moduli and divides
+every common multiple. If a solution exists, then any two solutions
+are congruent modulo the period, and every natural congruent to a
+solution modulo the period is itself a solution.
+`nat-crt-list-period-bounded-unique` states uniqueness below the period.
+
+The example queries solve the system with moduli 2, 4 and 6 and residues
+1, 1 and 3, obtaining 9. Changing the first residue to zero gives
+a checked conflict. Load after [crt-general.elf](../math/crt-general.elf).
