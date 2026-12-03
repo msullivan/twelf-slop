@@ -72,6 +72,7 @@ checked table examples execute successor at zero and a loop that
 removes a one from the first stack. Load
 `register-lower-table.elf`, `register-lower-table-proof.elf`, and
 `register-lower-table-pr.elf` in that order after the stack compiler.
+
 ## Compiling to the generic tape model
 
 [The multitape backend](register-multitape.md) compiles each finite
@@ -80,7 +81,9 @@ each stack on one tape and emits ordinary rows of the
 [arity-indexed multitape model](multitape.md). The preservation and
 reflection proofs recover the complete encoded output store. Composing
 them with the stack compiler gives both directions of halting and
-result agreement for partial-recursive programs.
+result agreement for partial-recursive programs. The same pipeline
+also reaches the ternary single-tape model by composing with the
+general multitape compiler.
 
 ## Interleaved layout on one tape
 

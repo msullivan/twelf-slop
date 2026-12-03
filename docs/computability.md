@@ -122,7 +122,10 @@ The [staged compiler](register-lowering.md) independently preserves and
 reflects halting and results through finite three-stack transition
 tables and [generic multitape machines at arity three](register-multitape.md).
 The stack backend emits rows of the same arity-indexed model used
-for arbitrary finite tape counts.
+for arbitrary finite tape counts. The
+[composed staged compiler](../computability/register-mt-to-turing.elf)
+reaches the ternary single-tape model through that general compiler
+and checks halting and results in both directions.
 
 The [general multitape development](multitape.md) proves a separate
 theorem for arbitrary finite tape counts. It compiles every multitape
