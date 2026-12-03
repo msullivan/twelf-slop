@@ -384,3 +384,20 @@ rotations, replace a value, delete a root by extracting its successor,
 and run rank and select on the result. Load
 `build/bst-avl-cached.elf` after `build/bst-avl-delete.elf` and
 `build/bst-interval.elf`.
+
+[Primitive-cost cached queries](../templates/bst-avl-cache-run.gelf)
+also count numeric work. Rank pays one unit per key comparison, one
+for reading the left-subtree size on an equal or greater comparison,
+and one for adding the left-size offset on a right descent. Selection
+pays one unit for reading the left size and one for comparing the
+index with it, plus one offset subtraction on a right descent.
+`bst-cache-rank-time` and `bst-cache-select-time` bound the exact
+total by three times the AVL height.
+
+The [cost witnesses](../templates/bst-avl-cache-cost.gelf) follow the
+rank or selection derivation and record the actual cache reads.
+The model charges each cache read, comparison, or offset adjustment
+as one primitive. Interpreting the numeric operations as Peano
+recursions and constructing proof certificates have their own costs.
+The examples check exact totals for successful right descents and an
+absent-key rank that reaches the full height budget.
