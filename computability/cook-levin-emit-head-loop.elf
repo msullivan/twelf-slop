@@ -1,0 +1,126 @@
+%% Counted scan of candidate head positions
+%% Twelf development contributors
+
+%abbrev ce-nine = nat/s (nat/s ce-seven).
+%abbrev ce-scan-store =
+  [o : tm-stack] [i : tm-stack] [s : tm-stack] [t : tm-stack] [w : tm-stack]
+  [g : tm-stack] [p : tm-stack] [n : tm-stack] [h : tm-stack]
+  rl-store/cons o (rl-store/cons i (rl-store/cons s (rl-store/cons t
+    (rl-store/cons w (rl-store/cons g (rl-store/cons p (rl-store/cons n (rl-store/cons h rl-store/nil)))))))).
+%abbrev ce-scan-atom = [p : rl-edit] [n : rl-edit]
+  rl-code/atom (rl-edits/cons rl-edit/keep (rl-edits/cons rl-edit/keep
+    (rl-edits/cons rl-edit/keep (rl-edits/cons rl-edit/keep
+    (rl-edits/cons rl-edit/keep (rl-edits/cons rl-edit/keep
+    (rl-edits/cons p (rl-edits/cons n (rl-edits/cons rl-edit/keep rl-edits/nil))))))))).
+%abbrev ce-scan-atom-run = [p : rl-edit-run EP P P'] [n : rl-edit-run EN N N']
+  rl-run/atom (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons
+    (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons
+      (rl-edits-run/cons (rl-edits-run/cons
+        (rl-edits-run/cons rl-edits-run/nil rl-edit-run/keep) n) p)
+      rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/keep)
+    rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/keep)
+  : rl-run (ce-scan-atom EP EN) (ce-scan-store O I S T W G P N H)
+    (ce-scan-store O I S T W G P' N' H).
+%abbrev ce-scan-count = rl-head/next (rl-head/next (rl-head/next (rl-head/next
+  (rl-head/next (rl-head/next (rl-head/next rl-head/here)))))) : rl-head ce-nine.
+%abbrev ce-scan-test = [d : rl-one N B]
+  rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/next
+    (rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/here d)))))))
+  : rl-head-one ce-scan-count (ce-scan-store O I S T W G P N H) B.
+
+ce-scan-dec =
+  rl-code/seq (ce-scan-atom (rl-edit/pop tm-symbol/one) (rl-edit/pop tm-symbol/one))
+    (rl-code/seq (ce-scan-atom (rl-edit/pop tm-symbol/one) rl-edit/keep)
+      (ce-scan-atom (rl-edit/pop tm-symbol/one) rl-edit/keep)).
+
+ce-scan : rl-code ce-nine -> rl-code ce-nine =
+  [Packet] rl-code/while ce-scan-count (rl-code/seq ce-scan-dec Packet).
+
+
+%% Each packet starts at its marker and restores all non-output banks.
+ce-scan-packets : rl-code ce-nine -> nat -> rl-store ce-nine -> rl-store ce-nine
+                  -> tab-bits -> sat-cnf M -> type.
+
+ce-scan-packets/nil : ce-scan-packets Packet nat/z S S Suffix sat-cnf/nil.
+
+ce-scan-packets/cons :
+   ce-block-code Last Suffix Bits K -> sv-native-word Bits Mid
+ -> rl-run Packet (ce-scan-store Raw I S T W G P N H) (ce-scan-store Mid I S T W G P N H)
+ -> ce-scan-packets Packet Count (ce-scan-store Mid I S T W G P N H) End Bits Prefix
+ -> sat-append Prefix Last Full
+ -> ce-scan-packets Packet (nat/s Count)
+      (ce-scan-store Raw I S T W G (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one
+        (tm-stack/cons tm-symbol/one P))) (tm-stack/cons tm-symbol/one N) H)
+      End Suffix Full.
+
+
+ce-scan-cursor : nat -> tm-stack -> tm-stack -> type.
+ce-scan-cursor/zero : ce-scan-cursor nat/z S S.
+ce-scan-cursor/next : ce-scan-cursor N Base P -> ce-scan-cursor (nat/s N) Base
+  (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one P))).
+
+
+%% Execute the fixed head packet in decreasing marker order. Starting
+%% with three cursor ones per remaining candidate, the loop drains both
+%% counters and returns the packet formulas in ascending marker order.
+ce-scan-run :
+   {I : tm-stack} {S : tm-stack} {T : tm-stack} {W : tm-stack} {G : tm-stack} {H : tm-stack}
+   rl-reg Count NG N -> {PosBase : tm-stack} ce-scan-cursor Count PosBase P
+ -> rl-reg Base PG PosBase
+ -> {Raw : tm-stack} sv-native-word Suffix Raw
+ -> {F : sat-cnf M} {Out : tm-stack} {PF : tm-stack}
+    ce-scan-packets Packet Count (ce-scan-store Raw I S T W G P N H)
+      (ce-scan-store Out I S T W G PF (tm-stack/cons tm-symbol/blank NG) H) Suffix F
+ -> {Bits : tab-bits} {Cost : nat}
+    ce-block-code F Suffix Bits Cost -> sv-native-word Bits Out
+ -> rl-reg Base PG PF
+ -> rl-run (ce-scan Packet) (ce-scan-store Raw I S T W G P N H)
+      (ce-scan-store Out I S T W G PF (tm-stack/cons tm-symbol/blank NG) H) -> type.
+%mode ce-scan-run +I +S +T +W +G +H +Count +BaseBank +Cursor +Position +Raw +Suffix
+                  +F +Out +PF +Packets -Bits -Cost -Block -Native -Final -Run.
+
+-zero : ce-scan-run I S T W G H rl-reg/z _ ce-scan-cursor/zero Pos Raw
+         (Native : sv-native-word Bits Raw) sat-cnf/nil Raw _ ce-scan-packets/nil
+         Bits nat/z ce-block-code/nil Native Pos (rl-run/exit (ce-scan-test rl-one/blank)).
+
+-next : ce-scan-run I S T W G H (rl-reg/s (Count : rl-reg C NG CountBank))
+         PosBase (ce-scan-cursor/next (Cursor : ce-scan-cursor C PosBase PositionBank)) Position
+         Raw Native F Out PF
+         (ce-scan-packets/cons (Last : ce-block-code LF Suffix BB KL)
+           (Mid : sv-native-word BB Middle) Run (Tail : ce-scan-packets Packet C (ce-scan-store Middle I S T W G PositionBank CountBank H)
+             (ce-scan-store Out I S T W G PF (tm-stack/cons tm-symbol/blank NG) H) BB Pre) Append)
+         Bits Cost Block Enc Final
+         (rl-run/again More (rl-run/seq Run
+           (rl-run/seq (rl-run/seq (ce-scan-atom-run rl-edit-run/pop rl-edit-run/keep)
+                                   (ce-scan-atom-run rl-edit-run/pop rl-edit-run/keep))
+                       (ce-scan-atom-run rl-edit-run/pop rl-edit-run/pop)))
+           (ce-scan-test rl-one/one))
+         <- ce-scan-run I S T W G H Count PosBase Cursor Position Middle Mid Pre Out PF Tail
+              Bits KC Prefix Enc Final More
+         <- nat-add-witness KC KL Cost Sum
+         <- ce-block-append Append Prefix Last Sum Block.
+
+%worlds () (ce-scan-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (ce-scan-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ D _ _ _ _ _ _).
+
+
+%% The cursor representation adds exactly three times the candidate
+%% count to the unary base register.
+ce-scan-cursor-build :
+   {Count : nat} rl-reg Base Tail BaseBank
+ -> {Span : nat} {Cursor : nat} {Bank : tm-stack}
+    nat-mul Count cl-three Span -> nat-add Span Base Cursor
+ -> ce-scan-cursor Count BaseBank Bank -> rl-reg Cursor Tail Bank -> type.
+%mode ce-scan-cursor-build +Count +Base -Span -Cursor -Bank -Multiply -Add -CursorCode -Register.
+
+-zero : ce-scan-cursor-build nat/z (D : rl-reg Base Tail Bank) nat/z Base Bank
+         nat-mul/z nat-add/z ce-scan-cursor/zero D.
+
+-next : ce-scan-cursor-build (nat/s N) B (nat/s (nat/s (nat/s Span))) (nat/s (nat/s (nat/s Cursor)))
+         (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one Bank)))
+         (nat-mul/s cl-plus-three M) (nat-add/s (nat-add/s (nat-add/s A)))
+         (ce-scan-cursor/next C) (rl-reg/s (rl-reg/s (rl-reg/s D)))
+         <- ce-scan-cursor-build N B Span Cursor Bank M A C D.
+
+%worlds () (ce-scan-cursor-build _ _ _ _ _ _ _ _ _).
+%total N (ce-scan-cursor-build N _ _ _ _ _ _ _ _).
