@@ -357,3 +357,11 @@ translates natural-index gathers into bounded map sections and
 constructs both inverse gathers for every injective ordinal endomap.
 The ranks are unique in both directions. An executable query ranks
 a three-cycle below six and decodes its original vector.
+
+[Conjugation](../math/vector-permutation-conjugacy-action.elf) computes a
+certified result and its unique factorial rank for each ranked
+conjugator. [Conjugacy class enumeration](../math/vector-permutation-conjugacy-enumeration.elf)
+tabulates those images and removes duplicates. It ranks and unranks
+exactly the conjugates, with uniqueness in both directions. Ranking
+takes a certified conjugator, and unranking returns one. A query checks
+the three-cycle's two-member class and its first rank.
