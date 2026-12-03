@@ -50,4 +50,4 @@ check: test-gelf $(GELF_SIGNATURES)
 build/finite-lagrange.elf: templates/finite-coset.gelf templates/finite-classes.gelf \
     templates/finite-action-fiber.gelf templates/finite-orbit-action.gelf \
     templates/finite-orbit-stabilizer.gelf templates/action-incidence.gelf \
-    templates/action-orbit-classes.gelf templates/finite-variable-classes.gelf
+    templates/action-orbit-classes.gelf templates/finite-variable-classes.gelf templates/burnside.gelf
