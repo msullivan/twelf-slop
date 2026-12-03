@@ -62,5 +62,6 @@ with additional internal type checks enabled.
 - [Compilation from partial recursion to register programs](docs/pr-register.md)
 - [Register operations on Turing tapes](docs/register-to-tm.md)
 - [Exact-suffix register operations on a Turing tape](docs/register-direct.md)
+- [Lowering partial recursion to primitive stacks](docs/register-lowering.md)
 - [Finite automata and regular-expression matching](docs/automata.md)
 - [Undecidability of halting](docs/halting.md)
