@@ -94,3 +94,20 @@ files in order.
 7. [Fuel-bounded search](../logic/lambek-search-engine.elf)
 8. [Decision and refutation](../logic/lambek-search-decision.elf)
 9. [Executable examples](../logic/lambek-search-examples.elf)
+
+## Exact proof-search workload
+
+Load [Exact workload counts](../logic/lambek-search-count.elf) after the
+search engine and its dependencies. Given a closed execution witness,
+`lb-count-search` returns separate counts of sequent visits and backward
+rule candidates inspected. A visit includes the initial sequent and any
+zero-fuel visit. A candidate contributes once at its parent sequent, and
+each of its premises contributes recursively. The checker verifies that
+the measurement covers all three kinds of search traces.
+
+The search visits the premises of every enumerated candidate, even when
+an earlier candidate succeeds. These counts measure the search tree.
+Time spent enumerating options, comparing atom labels, or checking LF
+terms is outside the metric. The examples count one visit and one
+candidate for atomic identity, and one visit and zero candidates for
+the empty antecedent with an atomic conclusion.
