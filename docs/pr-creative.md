@@ -213,3 +213,14 @@ and the original graph is included in the extension, every
 extension evaluation is an evaluation of the switch program
 with the same result. In that case the reverse transfer follows
 from the two possible body branches.
+
+[Constructive upward closure under double negation](../computability/pr-rice-shapiro-upward.elf)
+assumes recognition is preserved under the certified graph
+equalities at valid unary codes. The checker verifies graph
+transfer in both directions for those equality certificates.
+If the recognizer accepts a program and its graph is included
+in an extension, a refutation of recognition at the extension
+would refute self-recognition of the switch. The quiet switch
+has the original graph, so extensionality contradicts that
+refutation. An actual recognition run follows when a local
+recognition decision for the extension is supplied.
