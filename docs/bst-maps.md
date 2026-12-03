@@ -613,3 +613,24 @@ costs. The examples read the actual builder proofs and certify two
 rotations in both a join and a split. Load
 `build/bst-avl-spine-cost.elf` after
 `build/bst-avl-rotation-budget.elf` and `build/bst-avl-split.elf`.
+
+## Cached AVL join and split
+
+[Cached join and split](../templates/bst-avl-cache-join-split.gelf)
+run the existing balanced builders and replay their derivations on
+validated caches. A join reuses the untouched children and rebuilds
+the pivot, affected ancestors, and rotated nodes. A split reuses the
+cached children at the pivot and maintains the partition caches
+through its rebuilding joins. The output views carry exact sizes at
+every node and remain usable by cached rank and selection. The
+existing builder height bounds hold for the erased results.
+
+The [count and lookup laws](../templates/bst-avl-cache-join-split-laws.gelf)
+give the input sum plus one for a join. In a split the two partition
+counts sum to the original count after adding one exactly when the
+pivot was present. The laws also expose the strict ordering bounds,
+the pivot lookup, and exact side lookup preservation. The examples
+exercise a double rotation in a join and a split, use cached rank or
+selection afterward, and check the count and lookup at an absent
+pivot. Load `build/bst-avl-cache-join-split.elf` after
+`build/bst-avl-union.elf`.
