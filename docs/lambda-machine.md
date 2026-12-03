@@ -113,3 +113,14 @@ codes to Peano numbers remains open.
 
 Load `lambda-pr-scott.elf` after `pr-to-lambda.elf` and
 `lambda-to-pr.elf`.
+
+[lambda-scott-observe.elf](../computability/lambda-scott-observe.elf)
+checks that two closed lambda probes distinguish the zero and successor
+cases of any runtime closure quoting to a canonical Scott numeral.
+`db-scott-observe-correct` produces the probe execution and a physical
+marker. The zero marker has a variable body. The successor marker has
+an application body and stores a closure quoting to the predecessor in
+the first environment slot. `db-scott-observe-exec` places observation
+in the ordinary continuation machine.
+
+Load `lambda-scott-observe.elf` after `lambda-pr-scott.elf`.
