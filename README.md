@@ -1,0 +1,25 @@
+# Twelf formalizations
+
+The project uses Twelf's LF signatures for mathematics and programming
+languages, with a Standard ML preprocessor for generic definitions.
+
+## Build and check
+
+With Git, Make, and MLton available, run the following from this directory.
+
+```sh
+sh scripts/install-twelf.sh
+make check
+```
+
+The installer builds a pinned revision of [upstream Twelf](https://github.com/standardml/twelf)
+and installs the server into `~/.local/bin`. Pass a prefix to the installer
+or set `TWELF_SERVER=/path/to/twelf-server` to select an existing binary.
+`make check` builds the Gelf executable with MLton, tests expansion, and
+loads [the full configuration](sources.cfg) in a fresh Twelf server.
+`make smlnj` provides a fast compilation check with SML/NJ.
+
+## Contents
+
+- [Gelf syntax, contracts, and checked list examples](docs/gelf.md)
+- [Development practices](docs/AGENTS.md)
