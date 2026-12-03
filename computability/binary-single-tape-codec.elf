@@ -1,0 +1,129 @@
+%% Two-bit tape blocks for a ternary machine
+
+b2-code : tm-symbol -> b2-symbol -> b2-symbol -> type.
+b2-code/blank : b2-code tm-symbol/blank b2-symbol/zero b2-symbol/zero.
+b2-code/zero : b2-code tm-symbol/zero b2-symbol/zero b2-symbol/one.
+b2-code/one : b2-code tm-symbol/one b2-symbol/one b2-symbol/zero.
+
+
+%% Each ternary symbol has a two-bit block, with the blank represented by two zeroes.
+b2-code-build : {X : tm-symbol} {First : b2-symbol} {Second : b2-symbol} b2-code X First Second -> type.
+%mode b2-code-build +Symbol -First -Second -Block.
+
+-blank : b2-code-build tm-symbol/blank b2-symbol/zero b2-symbol/zero b2-code/blank.
+-zero : b2-code-build tm-symbol/zero b2-symbol/zero b2-symbol/one b2-code/zero.
+-one : b2-code-build tm-symbol/one b2-symbol/one b2-symbol/zero b2-code/one.
+
+%worlds () (b2-code-build _ _ _ _).
+%total {} (b2-code-build _ _ _ _).
+
+
+b2-pad : b2-stack -> type.
+b2-pad/nil : b2-pad b2-stack/nil.
+b2-pad/zero : b2-pad P -> b2-pad (b2-stack/cons b2-symbol/zero P).
+
+b2-left : tm-stack -> b2-stack -> type.
+b2-left/nil : b2-pad Pad -> b2-left tm-stack/nil Pad.
+b2-left/cons :
+  b2-code X A B -> b2-left L P
+  -> b2-left (tm-stack/cons X L) (b2-stack/cons B (b2-stack/cons A P)).
+
+b2-right : tm-stack -> b2-stack -> type.
+b2-right/nil : b2-pad Pad -> b2-right tm-stack/nil Pad.
+b2-right/cons :
+  b2-code X A B -> b2-right R P
+  -> b2-right (tm-stack/cons X R) (b2-stack/cons A (b2-stack/cons B P)).
+
+b2-tape-code : tm-tape -> b2-tape -> type.
+b2-tape-code/at :
+  b2-left L EL -> b2-code X A B -> b2-right R ER -> b2-pop Right B ER
+  -> b2-tape-code (tm-tape/at L X R) (b2-tape/at EL A Right).
+
+
+%% Construct a left block representation with no explicit exterior padding.
+b2-left-build : {L : tm-stack} {P : b2-stack} b2-left L P -> type.
+%mode b2-left-build +Left -Physical -Encoding.
+
+-nil : b2-left-build tm-stack/nil b2-stack/nil (b2-left/nil b2-pad/nil).
+-cons : b2-left-build (tm-stack/cons X L) (b2-stack/cons B (b2-stack/cons A P)) (b2-left/cons Code Left)
+        <- b2-code-build X A B Code
+        <- b2-left-build L P Left.
+
+%worlds () (b2-left-build _ _ _).
+%total L (b2-left-build L _ _).
+
+
+%% Construct a right block representation with no explicit exterior padding.
+b2-right-build : {R : tm-stack} {P : b2-stack} b2-right R P -> type.
+%mode b2-right-build +Right -Physical -Encoding.
+
+-nil : b2-right-build tm-stack/nil b2-stack/nil (b2-right/nil b2-pad/nil).
+-cons : b2-right-build (tm-stack/cons X R) (b2-stack/cons A (b2-stack/cons B P)) (b2-right/cons Code Right)
+        <- b2-code-build X A B Code
+        <- b2-right-build R P Right.
+
+%worlds () (b2-right-build _ _ _).
+%total R (b2-right-build R _ _).
+
+
+%% Encode a source tape with its binary head at the first bit of the current block.
+b2-tape-build : {T : tm-tape} {Physical : b2-tape} b2-tape-code T Physical -> type.
+%mode b2-tape-build +Tape -Physical -Encoding.
+
+- : b2-tape-build (tm-tape/at L X R) (b2-tape/at EL A (b2-stack/cons B ER))
+      (b2-tape-code/at Left Code Right b2-pop/cons)
+    <- b2-left-build L EL Left
+    <- b2-code-build X A B Code
+    <- b2-right-build R ER Right.
+
+%worlds () (b2-tape-build _ _ _).
+%total {} (b2-tape-build _ _ _).
+
+
+%% A pop beyond represented source cells reads a zero from physical padding.
+b2-pad-pop : b2-pad P -> {Rest : b2-stack} b2-pop P b2-symbol/zero Rest -> b2-pad Rest -> type.
+%mode b2-pad-pop +Pad -Tail -Pop -RemainingPad.
+
+-nil : b2-pad-pop b2-pad/nil b2-stack/nil b2-pop/nil b2-pad/nil.
+-cons : b2-pad-pop (b2-pad/zero (Pad : b2-pad Rest)) Rest b2-pop/cons Pad.
+
+%worlds () (b2-pad-pop _ _ _ _).
+%total {} (b2-pad-pop _ _ _ _).
+
+
+%% Pop one ternary cell from its encoded left stack, supplying virtual blank bits at the edge.
+b2-left-pop :
+  tm-pop L X Rest -> b2-left L Physical
+  -> {A : b2-symbol} {B : b2-symbol} b2-code X A B
+  -> {Mid : b2-stack} {Tail : b2-stack} b2-pop Physical B Mid -> b2-pop Mid A Tail
+  -> b2-left Rest Tail -> type.
+%mode b2-left-pop +SourcePop +Encoding -First -Second -Block -Middle -Tail -NearPop -FarPop -Remaining.
+
+-cons : b2-left-pop tm-pop/cons (b2-left/cons (Code : b2-code X A B) (Left : b2-left Rest Tail))
+          A B Code (b2-stack/cons A Tail) Tail b2-pop/cons b2-pop/cons Left.
+-nil : b2-left-pop tm-pop/nil (b2-left/nil Pad) b2-symbol/zero b2-symbol/zero b2-code/blank
+         Mid Tail First Second (b2-left/nil Smaller)
+       <- b2-pad-pop Pad Mid First Remaining
+       <- b2-pad-pop Remaining Tail Second Smaller.
+
+%worlds () (b2-left-pop _ _ _ _ _ _ _ _ _ _).
+%total {} (b2-left-pop _ _ _ _ _ _ _ _ _ _).
+
+
+%% Pop one ternary cell from its encoded right stack, supplying virtual blank bits at the edge.
+b2-right-pop :
+  tm-pop R X Rest -> b2-right R Physical
+  -> {A : b2-symbol} {B : b2-symbol} b2-code X A B
+  -> {Mid : b2-stack} {Tail : b2-stack} b2-pop Physical A Mid -> b2-pop Mid B Tail
+  -> b2-right Rest Tail -> type.
+%mode b2-right-pop +SourcePop +Encoding -First -Second -Block -Middle -Tail -NearPop -FarPop -Remaining.
+
+-cons : b2-right-pop tm-pop/cons (b2-right/cons (Code : b2-code X A B) (Right : b2-right Rest Tail))
+          A B Code (b2-stack/cons B Tail) Tail b2-pop/cons b2-pop/cons Right.
+-nil : b2-right-pop tm-pop/nil (b2-right/nil Pad) b2-symbol/zero b2-symbol/zero b2-code/blank
+         Mid Tail First Second (b2-right/nil Smaller)
+       <- b2-pad-pop Pad Mid First Remaining
+       <- b2-pad-pop Remaining Tail Second Smaller.
+
+%worlds () (b2-right-pop _ _ _ _ _ _ _ _ _ _).
+%total {} (b2-right-pop _ _ _ _ _ _ _ _ _ _).

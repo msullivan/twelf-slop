@@ -1,0 +1,159 @@
+%% Deterministic single-tape machines over exactly two symbols
+%% Twelf development contributors
+%{
+Zero is the blank symbol. State rows contain exactly two actions.
+The finite stacks record explicitly visited cells, nearest first.
+}%
+
+b2-symbol : type.
+
+b2-symbol/zero  : b2-symbol.
+b2-symbol/one   : b2-symbol.
+
+
+b2-stack : type.
+
+b2-stack/nil  : b2-stack.
+b2-stack/cons : b2-symbol -> b2-stack -> b2-stack.
+
+
+b2-tape : type.
+
+b2-tape/at : b2-stack -> b2-symbol -> b2-stack -> b2-tape.
+
+
+b2-action : type.
+
+b2-action/stop : b2-action.
+b2-action/move : nat -> b2-symbol -> tm-dir -> b2-action.
+
+
+b2-table : type.
+
+b2-table/nil : b2-table.
+b2-table/row : b2-action -> b2-action -> b2-table -> b2-table.
+
+
+b2-config : type.
+
+b2-config/at : nat -> b2-tape -> b2-config.
+
+
+b2-outcome : type.
+
+b2-outcome/stop : b2-outcome.
+b2-outcome/next : b2-config -> b2-outcome.
+
+
+
+
+%% Table lookup selects the action for the state and scanned symbol.
+
+b2-lookup : b2-table -> nat -> b2-symbol -> b2-action -> type.
+%mode b2-lookup +T +Q +S -A.
+
+b2-lookup/nil : b2-lookup b2-table/nil Q S b2-action/stop.
+
+b2-lookup/zero : b2-lookup (b2-table/row A _ _) nat/z b2-symbol/zero A.
+
+b2-lookup/one : b2-lookup (b2-table/row _ A _) nat/z b2-symbol/one A.
+
+b2-lookup/s : b2-lookup (b2-table/row _ _ T) (nat/s Q) S A
+               <- b2-lookup T Q S A.
+
+%worlds () (b2-lookup _ _ _ _).
+%total T (b2-lookup T _ _ _).
+
+
+%% Pop a cell from a stack, returning a virtual blank and empty
+%% tail at the edge of the explicit tape.
+
+b2-pop : b2-stack -> b2-symbol -> b2-stack -> type.
+%mode b2-pop +S -X -T.
+
+b2-pop/nil : b2-pop b2-stack/nil b2-symbol/zero b2-stack/nil.
+
+b2-pop/cons : b2-pop (b2-stack/cons X T) X T.
+
+%worlds () (b2-pop _ _ _).
+%total {} (b2-pop _ _ _).
+
+
+%% Write the given symbol and move one cell in the specified
+%% direction, revealing a blank if the destination was implicit.
+b2-shift : tm-dir -> b2-tape -> b2-symbol -> b2-tape -> type.
+%mode b2-shift +D +T +W -T'.
+
+b2-shift/left : b2-shift tm-dir/left (b2-tape/at L _ R) W
+                 (b2-tape/at L' X (b2-stack/cons W R))
+                 <- b2-pop L X L'.
+
+b2-shift/right : b2-shift tm-dir/right (b2-tape/at L _ R) W
+                  (b2-tape/at (b2-stack/cons W L) X R')
+                  <- b2-pop R X R'.
+
+%worlds () (b2-shift _ _ _ _).
+%total {} (b2-shift _ _ _ _).
+
+
+%% Apply the action and compute a tick's result.
+
+b2-act : b2-action -> b2-tape -> b2-outcome -> type.
+%mode b2-act +A +T -O.
+
+b2-act/stop : b2-act b2-action/stop T b2-outcome/stop.
+
+b2-act/move : b2-act (b2-action/move Q W D) T (b2-outcome/next (b2-config/at Q T'))
+               <- b2-shift D T W T'.
+
+%worlds () (b2-act _ _ _).
+%total {} (b2-act _ _ _).
+
+
+%% Compute one tick from any configuration using the selected
+%% action for its state and scanned symbol.
+b2-tick : b2-table -> b2-config -> b2-outcome -> type.
+%mode b2-tick +T +C -O.
+
+b2-tick/at : b2-tick T (b2-config/at Q (b2-tape/at L X R)) O
+              <- b2-lookup T Q X A
+              <- b2-act A (b2-tape/at L X R) O.
+
+%worlds () (b2-tick _ _ _).
+%total {} (b2-tick _ _ _).
+
+
+
+
+%% Finite halting derivations and a fuel-bounded simulator.
+
+b2-halts : b2-table -> b2-config -> b2-config -> type.
+
+b2-halts/stop : b2-halts T C C
+                 <- b2-tick T C b2-outcome/stop.
+
+b2-halts/next : b2-halts T C H
+                 <- b2-tick T C (b2-outcome/next C')
+                 <- b2-halts T C' H.
+
+
+
+
+%% Finite prefixes count only moving ticks.
+b2-path : b2-table -> b2-config -> b2-config -> nat -> type.
+b2-path/nil : b2-path T C C nat/z.
+b2-path/cons :
+  b2-tick T C (b2-outcome/next Next) -> b2-path T Next End N
+  -> b2-path T C End (nat/s N).
+
+
+%% Each halting computation includes its final stopping tick.
+b2-halt-time : b2-halts T C H -> nat -> type.
+%mode b2-halt-time +Proof -Ticks.
+
+-stop : b2-halt-time (b2-halts/stop _) (nat/s nat/z).
+-next : b2-halt-time (b2-halts/next Tail Step) (nat/s N)
+        <- b2-halt-time Tail N.
+
+%worlds () (b2-halt-time _ _).
+%total D (b2-halt-time D _).
