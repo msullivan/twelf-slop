@@ -221,3 +221,35 @@ The view theorem reads the original components of a joined assignment.
 The mask compiler enforces each constant write or copy, and a model
 reconstructs the corresponding update. Load these in that order after
 `logic/sat-tableau-rows.elf` and `logic/sat-circuit-clauses.elf`.
+
+## Transition clauses for a fixed source state
+
+At each candidate head position the compiler generates one guarded
+action for each of the three possible scanned symbols. A move's mask
+writes the old head cell, changes the neighboring marker, and copies
+all other cells. One-hot destination bits are written separately.
+A move off the fixed window emits an empty action clause, and a stop
+copies both control and tape. `cl-motion-mask-back` assumes the input
+tape is a valid encoded row. In particular, that assumption ensures
+that moving right never encounters a second marker. Its result is a
+Boolean motion, which preserves validity by `cl-bit-motion-back`.
+The initial encoding is valid by construction.
+
+`cl-step-tape-build` constructs the complete transition CNF for a
+fixed old state. `cl-step-tape-forward` and `cl-step-tape-back` prove
+that, on a valid source row in that state, the CNF agrees with a native
+Boolean tick. Reflection produces a destination control code. At the
+top level the suffix is the entire old tape and the skipped-head prefix
+is empty. The next layer will guard these state-specific CNFs by the
+old control bits.
+
+Load these files in order after the preceding Boolean trace and CNF
+developments, including `logic/sat-tableau-pin.elf`,
+`logic/sat-tableau-mask.elf`, and `computability/turing-determinism.elf`.
+
+1. [Positional motion masks and boundary tests](../computability/cook-levin-motion-mask.elf)
+2. [Native action classification and mask correctness](../computability/cook-levin-case-mask.elf)
+3. [Selected instruction body CNFs](../computability/cook-levin-case-cnf.elf)
+4. [Head and symbol guards over variable views](../computability/cook-levin-head-guard.elf)
+5. [All guarded symbol cases at one head position](../computability/cook-levin-head-cnf.elf)
+6. [All head positions at a fixed state](../computability/cook-levin-step-tape.elf)

@@ -1,0 +1,217 @@
+%% Compiling every candidate head position in a Boolean tape
+%% Twelf development contributors
+
+cl-step-tape :
+   tm-table -> nat -> nat -> nat-mul N cl-three M -> cl-case-views K M Z
+   -> nat-mul R cl-three W -> tab-vars W Z -> sat-cnf Z -> type.
+
+cl-step-tape/nil : cl-step-tape T Q P D V nat-mul/z tab-vars/nil sat-cnf/nil.
+
+cl-step-tape/cons :
+   cl-head-cases T Q P D V H I J Local -> cl-step-tape T Q (nat/s P) D V Remaining Vars Tail
+   -> sat-append Local Tail Out
+   -> cl-step-tape T Q P D V (nat-mul/s cl-plus-three Remaining)
+        (tab-vars/cons H (tab-vars/cons I (tab-vars/cons J Vars))) Out.
+
+
+%% If a nonempty suffix of length R + 1 starts at position P, then P
+%% is strictly less than the full width P + R + 1.
+cl-used-position : nat-add P (nat/s R) N -> nat-lt P N -> type.
+%mode cl-used-position +Sum -Strict.
+
+-zero : cl-used-position nat-add/z nat-lt/z.
+
+-succ : cl-used-position (nat-add/s D) (nat-lt/s E)
+         <- cl-used-position D E.
+
+%worlds () (cl-used-position _ _).
+%total D (cl-used-position D _).
+
+
+cl-vars-columns : tab-vars (nat/s (nat/s (nat/s W))) Z -> sat-var Z -> sat-var Z
+                    -> sat-var Z -> tab-vars W Z -> type.
+
+cl-vars-columns/at : cl-vars-columns (tab-vars/cons H (tab-vars/cons I (tab-vars/cons J Rest))) H I J Rest.
+
+
+%% A view of at least three bits splits into a cell's three columns and a suffix.
+cl-vars-columns-build :
+   {Vars : tab-vars (nat/s (nat/s (nat/s W))) Z}
+   {H : sat-var Z} {I : sat-var Z} {J : sat-var Z} {Rest : tab-vars W Z}
+   cl-vars-columns Vars H I J Rest -> type.
+%mode cl-vars-columns-build +View -Head -First -Second -Tail -Columns.
+
+- : cl-vars-columns-build (tab-vars/cons H (tab-vars/cons I (tab-vars/cons J Rest))) H I J Rest
+     cl-vars-columns/at.
+
+%worlds () (cl-vars-columns-build _ _ _ _ _ _).
+%total {} (cl-vars-columns-build _ _ _ _ _ _).
+
+
+%% Given a column split and the compiled head and tail formulas, combine them into one tape case.
+cl-step-tape-cons :
+   cl-vars-columns Columns H I J Vars -> cl-head-cases T Q P D V H I J Local
+   -> cl-step-tape T Q (nat/s P) D V R Vars Tail -> sat-append Local Tail F
+   -> cl-step-tape T Q P D V (nat-mul/s cl-plus-three R) Columns F -> type.
+%mode cl-step-tape-cons +Columns +Head +Tail +Append -Compile.
+
+- : cl-step-tape-cons cl-vars-columns/at Head Tail Add (cl-step-tape/cons Head Tail Add).
+
+%worlds () (cl-step-tape-cons _ _ _ _ _).
+%total {} (cl-step-tape-cons _ _ _ _ _).
+
+
+%% Compile the candidate head blocks at every cell of a suffix, given
+%% that the suffix starts at P and runs to the end of the full tape.
+cl-step-tape-build :
+   {T : tm-table} {Q : nat} {P : nat} {K : nat} {M : nat}
+   {D : nat-mul N cl-three M} {V : cl-case-views K M Z}
+   {R : nat-mul N' cl-three W} {Vars : tab-vars W Z}
+   cl-table-fits K T -> nat-add P N' N -> {F : sat-cnf Z}
+   cl-step-tape T Q P D V R Vars F -> type.
+%mode cl-step-tape-build +Table +State +Position +ControlWidth +TapeWidth +FullTriples
+                         +Views +RemainingTriples +RemainingView +Fits +Offset -Formula -Compile.
+
+-nil : cl-step-tape-build T Q P K M D V nat-mul/z tab-vars/nil Fits Offset
+        sat-cnf/nil cl-step-tape/nil.
+
+-cons : cl-step-tape-build T Q P K M D V (nat-mul/s cl-plus-three R)
+         Columns Fits Offset F Result
+         <- cl-vars-columns-build Columns H I J Vars Split
+         <- cl-used-position Offset Valid
+         <- cl-head-cases-build T Q P K M D V H I J Fits Valid Local Head
+         <- cl-add-right-unsucc Offset Earlier A Eq
+         <- cl-sum-equal Eq (nat-add/s A) Next
+         <- cl-step-tape-build T Q (nat/s P) K M D V R Vars Fits Next Rest Tail
+         <- sat-append-build Local Rest F Add
+         <- cl-step-tape-cons Split Head Tail Add Result.
+
+%worlds () (cl-step-tape-build _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cl-step-tape-build _ _ _ _ _ _ _ D _ _ _ _ _).
+
+
+cl-prehead : nat -> sat-assignment M -> sat-assignment W -> type.
+
+cl-prehead/start : cl-prehead nat/z A A.
+
+cl-prehead/skip :
+   cl-prehead P Full (sat-assignment/cons sat-bit/false (sat-assignment/cons X (sat-assignment/cons Y Tail)))
+    -> cl-prehead (nat/s P) Full Tail.
+
+
+%% A positional scan in a suffix preceded by unmarked cells gives a
+%% scan of the entire tape at the prefix width plus its local offset.
+cl-prehead-scan :
+   cl-prehead P Full Suffix -> cl-scan-at I Suffix A B -> nat-add P I J -> cl-scan-at J Full A B -> type.
+%mode cl-prehead-scan +Prefix +SuffixScan +Offset -FullScan.
+
+-start : cl-prehead-scan cl-prehead/start Scan nat-add/z Scan.
+
+-skip : cl-prehead-scan (cl-prehead/skip Prefix) Scan (nat-add/s Add) Full
+         <- nat-add-right-succ Add Earlier
+         <- cl-prehead-scan Prefix (cl-scan-at/under Scan) Earlier Full.
+
+%worlds () (cl-prehead-scan _ _ _ _).
+%total D (cl-prehead-scan D _ _ _).
+
+
+%% A head marker at the current suffix start gives a full-tape scan at the current position.
+cl-prehead-here :
+   {P : nat} cl-prehead P Full (sat-assignment/cons sat-bit/true
+     (sat-assignment/cons A (sat-assignment/cons B Tail))) -> cl-scan-at P Full A B -> type.
+%mode cl-prehead-here +Position +Prefix -Scan.
+
+- : cl-prehead-here P D Scan
+     <- nat-add-right-zero P Add
+     <- cl-prehead-scan D cl-scan-at/head Add Scan.
+
+%worlds () (cl-prehead-here _ _ _).
+%total {} (cl-prehead-here _ _ _).
+
+
+%% A view read into an unmarked strip satisfies every candidate head block.
+cl-step-tape-off :
+   cl-step-tape T Q P Width V R Vars F -> tab-vars-read Vars Whole Bits
+   -> cl-strip-bits Strip Bits -> sat-true F Whole -> type.
+%mode cl-step-tape-off +Compile +Read +Unmarked -Truth.
+
+-nil : cl-step-tape-off cl-step-tape/nil tab-vars-read/nil cl-strip-bits/nil sat-true/nil.
+
+-cons : cl-step-tape-off (cl-step-tape/cons Head Tail Add)
+         (tab-vars-read/cons H (tab-vars-read/cons I (tab-vars-read/cons J Rest)))
+         (cl-strip-bits/cons Code Bits) Truth
+         <- cl-head-cases-off Head H Local
+         <- cl-step-tape-off Tail Rest Bits More
+         <- sat-append-forward Add Local More Truth.
+
+%worlds () (cl-step-tape-off _ _ _ _).
+%total D (cl-step-tape-off D _ _ _).
+
+
+%% A Boolean tick satisfies the compiled tape transition under valid
+%% control codes and an old tape whose scanned marker is in this suffix.
+cl-step-tape-forward :
+   {Q : nat} {Whole : sat-assignment Z} {OldC : sat-assignment K} {NewC : sat-assignment K}
+   {OldT : sat-assignment M} {Width : nat-mul N cl-three M} {P : nat}
+   cl-step-tape T Q P Width (V : cl-case-views K M Z) R Vars F
+   -> cl-case-read V Whole OldC OldT NewC NewT -> cl-control Q OldC -> cl-control Q' NewC
+   -> cl-prehead P OldT Bits -> tab-vars-read Vars Whole Bits -> cl-row-bits Row Bits
+   -> cl-boolean-tick T Q OldT Q' NewT -> sat-true F Whole -> type.
+%mode cl-step-tape-forward +State +Assignment +OldControl +NewControl +OldTape +Triples +Position
+                            +Compile +Read +OldCode +NewCode +Prefix +SuffixRead +SuffixCode
+                            +Tick -Truth.
+
+-head : cl-step-tape-forward Q Whole OldC NewC OldT Width P (cl-step-tape/cons Head Tail Add)
+         Read Before After Prefix
+         (tab-vars-read/cons H (tab-vars-read/cons I (tab-vars-read/cons J Rest)))
+         (cl-row-bits/head Code Bits) Tick Truth
+         <- cl-prehead-here P Prefix Scan
+         <- cl-head-cases-on Q Whole OldC NewC OldT Width Head Read Before After Scan Code
+             I J Tick Local
+         <- cl-step-tape-off Tail Rest Bits More
+         <- sat-append-forward Add Local More Truth.
+
+-cell : cl-step-tape-forward Q Whole OldC NewC OldT Width P (cl-step-tape/cons Head Tail Add)
+         Read Before After Prefix
+         (tab-vars-read/cons H (tab-vars-read/cons I (tab-vars-read/cons J Rest)))
+         (cl-row-bits/cell Code Bits) Tick Truth
+         <- cl-head-cases-off Head H Local
+         <- cl-step-tape-forward Q Whole OldC NewC OldT Width (nat/s P) Tail Read
+             Before After (cl-prehead/skip Prefix) Rest Bits Tick More
+         <- sat-append-forward Add Local More Truth.
+
+%worlds () (cl-step-tape-forward _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cl-step-tape-forward _ _ _ _ _ _ _ D _ _ _ _ _ _ _ _).
+
+
+%% A model of the compiled tape transition gives the prescribed
+%% Boolean tick and next control code from a valid source configuration.
+cl-step-tape-back :
+   {Q : nat} {Whole : sat-assignment Z} {OldT : sat-assignment M} {NewT : sat-assignment M}
+   {NewC : sat-assignment K} {P : nat} cl-step-tape T Q P Width (V : cl-case-views K M Z) R Vars F
+   -> cl-case-read V Whole OldC OldT NewC NewT -> cl-control Q OldC -> cl-row-bits OldRow OldT
+   -> cl-prehead P OldT Bits -> tab-vars-read Vars Whole Bits -> cl-row-bits Row Bits
+   -> sat-true F Whole -> {Q' : nat} cl-control Q' NewC -> cl-boolean-tick T Q OldT Q' NewT -> type.
+%mode cl-step-tape-back +State +Assignment +OldTape +NewTape +NewControl +Position +Compile
+                         +Read +OldCode +OldTapeCode +Prefix +SuffixRead +SuffixCode +Truth
+                         -NextState -NextCode -Tick.
+
+-head : cl-step-tape-back Q Whole OldT NewT NewC P (cl-step-tape/cons Head Tail Add)
+         Read Before OldBits Prefix
+         (tab-vars-read/cons H (tab-vars-read/cons I (tab-vars-read/cons J Rest)))
+         (cl-row-bits/head Code Bits) Truth Q' After Tick
+         <- cl-prehead-here P Prefix Scan
+         <- sat-append-reflect Add Truth Local More
+         <- cl-head-cases-back Q Whole OldT NewT NewC Head Read Before Scan Code OldBits
+             H I J Local Q' After Tick.
+
+-cell : cl-step-tape-back Q Whole OldT NewT NewC P (cl-step-tape/cons Head Tail Add)
+         Read Before OldBits Prefix
+         (tab-vars-read/cons H (tab-vars-read/cons I (tab-vars-read/cons J Rest)))
+         (cl-row-bits/cell Code Bits) Truth Q' After Tick
+         <- sat-append-reflect Add Truth Local More
+         <- cl-step-tape-back Q Whole OldT NewT NewC (nat/s P) Tail Read Before OldBits
+             (cl-prehead/skip Prefix) Rest Bits More Q' After Tick.
+
+%worlds () (cl-step-tape-back _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cl-step-tape-back _ _ _ _ _ _ D _ _ _ _ _ _ _ _ _ _).

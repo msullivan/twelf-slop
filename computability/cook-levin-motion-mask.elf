@@ -1,0 +1,553 @@
+%% Positional write/copy masks for Boolean tape motions
+%% Twelf development contributors
+
+cl-copy-all : tab-mask M -> type.
+
+cl-copy-all/nil : cl-copy-all tab-mask/nil.
+
+cl-copy-all/cons : cl-copy-all A -> cl-copy-all (tab-mask/copy A).
+
+
+%% Given a width, construct the mask consisting solely of copies.
+cl-copy-all-build : {M : nat} {A : tab-mask M} cl-copy-all A -> type.
+%mode cl-copy-all-build +Width -Mask -Copies.
+
+-zero : cl-copy-all-build nat/z tab-mask/nil cl-copy-all/nil.
+
+-succ : cl-copy-all-build (nat/s M) (tab-mask/copy A) (cl-copy-all/cons D)
+         <- cl-copy-all-build M A D.
+
+%worlds () (cl-copy-all-build _ _ _).
+%total N (cl-copy-all-build N _ _).
+
+
+%% A copy-only mask can execute from an assignment to itself.
+cl-copy-all-forward :
+   {A : sat-assignment M} cl-copy-all (W : tab-mask M) -> tab-mask-run W A A -> type.
+%mode cl-copy-all-forward +Bits +Copies -Run.
+
+-nil : cl-copy-all-forward sat-assignment/nil cl-copy-all/nil tab-mask-run/nil.
+
+-cons : cl-copy-all-forward (sat-assignment/cons X A) (cl-copy-all/cons W) (tab-mask-run/copy Run)
+         <- cl-copy-all-forward A W Run.
+
+%worlds () (cl-copy-all-forward _ _ _).
+%total D (cl-copy-all-forward _ D _).
+
+
+%% A copy-only mask run leaves the assignment unchanged.
+cl-copy-all-back : cl-copy-all W -> tab-mask-run W A B -> tab-pin-eq A B -> type.
+%mode cl-copy-all-back +Copies +Run -Equal.
+
+-nil : cl-copy-all-back cl-copy-all/nil tab-mask-run/nil tab-pin-eq/refl.
+
+-cons : cl-copy-all-back (cl-copy-all/cons W) (tab-mask-run/copy Run) Equal
+         <- cl-copy-all-back W Run Tail
+         <- tab-pin-eq-cons sat-bit-eq/refl Tail Equal.
+
+%worlds () (cl-copy-all-back _ _ _).
+%total D (cl-copy-all-back D _ _).
+
+
+
+
+%% The positional scan records the cell number of the first marked triple.
+
+cl-scan-at : nat -> sat-assignment M -> sat-bit -> sat-bit -> type.
+
+cl-scan-at/head : cl-scan-at nat/z
+                   (sat-assignment/cons sat-bit/true (sat-assignment/cons A (sat-assignment/cons B Tail))) A B.
+
+cl-scan-at/under : cl-scan-at P Tail A B
+                    -> cl-scan-at (nat/s P)
+                        (sat-assignment/cons sat-bit/false (sat-assignment/cons X (sat-assignment/cons Y Tail))) A B.
+
+
+%% Given a Boolean scan, locate its head position and retain both scanned bits.
+cl-scan-at-build : cl-bit-scan A X Y -> {P : nat} cl-scan-at P A X Y -> type.
+%mode cl-scan-at-build +Scan -Position -IndexedScan.
+
+-head : cl-scan-at-build cl-bit-scan/head nat/z cl-scan-at/head.
+
+-under : cl-scan-at-build (cl-bit-scan/under D) (nat/s P) (cl-scan-at/under E)
+          <- cl-scan-at-build D P E.
+
+%worlds () (cl-scan-at-build _ _ _).
+%total D (cl-scan-at-build D _ _).
+
+
+%% Forgetting a positional scan's position recovers the Boolean scan.
+cl-scan-at-forget : cl-scan-at P A X Y -> cl-bit-scan A X Y -> type.
+%mode cl-scan-at-forget +IndexedScan -Scan.
+
+-head : cl-scan-at-forget cl-scan-at/head cl-bit-scan/head.
+
+-under : cl-scan-at-forget (cl-scan-at/under D) (cl-bit-scan/under E)
+          <- cl-scan-at-forget D E.
+
+%worlds () (cl-scan-at-forget _ _).
+%total D (cl-scan-at-forget D _).
+
+
+%% The head position of a scan is strictly below the allotted cell count.
+cl-scan-at-bound :
+   cl-scan-at P (A : sat-assignment M) X Y -> nat-mul N cl-three M -> nat-lt P N -> type.
+%mode cl-scan-at-bound +IndexedScan +Triples -PositionBound.
+
+-head : cl-scan-at-bound cl-scan-at/head (nat-mul/s cl-plus-three Width) nat-lt/z.
+
+-under : cl-scan-at-bound (cl-scan-at/under D) (nat-mul/s cl-plus-three Width) (nat-lt/s E)
+          <- cl-scan-at-bound D Width E.
+
+%worlds () (cl-scan-at-bound _ _ _).
+%total D (cl-scan-at-bound D _ _).
+
+
+
+
+%% A motion mask updates the old head and its neighbor and copies every other bit.
+
+%abbrev cl-keep-three = [W] tab-mask/copy (tab-mask/copy (tab-mask/copy W)).
+%abbrev cl-two-cells = [D] nat-mul/s cl-plus-three (nat-mul/s cl-plus-three D).
+
+cl-motion-mask : tm-dir -> nat -> sat-bit -> sat-bit -> nat-mul N cl-three M -> tab-mask M -> type.
+
+cl-motion-mask/left :
+   cl-copy-all W -> cl-motion-mask tm-dir/left (nat/s nat/z) A B (cl-two-cells D) (tab-mask/set sat-bit/true (tab-mask/copy (tab-mask/copy (tab-mask/set sat-bit/false (tab-mask/set A (tab-mask/set B W)))))).
+
+cl-motion-mask/right :
+   cl-copy-all W -> cl-motion-mask tm-dir/right nat/z A B (cl-two-cells D) (tab-mask/set sat-bit/false (tab-mask/set A (tab-mask/set B (tab-mask/set sat-bit/true (tab-mask/copy (tab-mask/copy W)))))).
+
+cl-motion-mask/under :
+   cl-motion-mask Dir P A B D W
+   -> cl-motion-mask Dir (nat/s P) A B (nat-mul/s cl-plus-three D) (cl-keep-three W).
+
+
+
+
+%% Given an actual Boolean motion, its old head position and a tape width,
+%% construct the motion mask and a run realizing that motion.
+cl-motion-mask-forward :
+   cl-bit-motion Dir A B (Old : sat-assignment M) New -> cl-scan-at P Old X Y
+   -> {D : nat-mul N cl-three M} {W : tab-mask M} cl-motion-mask Dir P A B D W
+   -> tab-mask-run W Old New -> type.
+%mode cl-motion-mask-forward +Move +IndexedScan +Triples -Mask -MotionMask -MaskRun.
+
+-left : cl-motion-mask-forward
+         (cl-bit-motion/left : cl-bit-motion tm-dir/left A B
+           (sat-assignment/cons sat-bit/false (sat-assignment/cons X (sat-assignment/cons Y
+             (sat-assignment/cons sat-bit/true (sat-assignment/cons U (sat-assignment/cons V Tail))))))
+           (sat-assignment/cons sat-bit/true (sat-assignment/cons X (sat-assignment/cons Y
+             (sat-assignment/cons sat-bit/false (sat-assignment/cons A (sat-assignment/cons B Tail)))))))
+         (cl-scan-at/under cl-scan-at/head) (cl-two-cells (D : nat-mul N cl-three M))
+         (tab-mask/set sat-bit/true (tab-mask/copy (tab-mask/copy (tab-mask/set sat-bit/false (tab-mask/set A (tab-mask/set B W)))))) (cl-motion-mask/left Copies) (tab-mask-run/set (tab-mask-run/copy (tab-mask-run/copy (tab-mask-run/set (tab-mask-run/set (tab-mask-run/set Run))))))
+         <- cl-copy-all-build M W Copies
+         <- cl-copy-all-forward Tail Copies Run.
+
+-right : cl-motion-mask-forward
+          (cl-bit-motion/right : cl-bit-motion tm-dir/right A B
+            (sat-assignment/cons sat-bit/true (sat-assignment/cons X (sat-assignment/cons Y
+              (sat-assignment/cons sat-bit/false (sat-assignment/cons U (sat-assignment/cons V Tail))))))
+            (sat-assignment/cons sat-bit/false (sat-assignment/cons A (sat-assignment/cons B
+              (sat-assignment/cons sat-bit/true (sat-assignment/cons U (sat-assignment/cons V Tail)))))))
+          cl-scan-at/head (cl-two-cells (D : nat-mul N cl-three M))
+          (tab-mask/set sat-bit/false (tab-mask/set A (tab-mask/set B (tab-mask/set sat-bit/true (tab-mask/copy (tab-mask/copy W)))))) (cl-motion-mask/right Copies) (tab-mask-run/set (tab-mask-run/set (tab-mask-run/set (tab-mask-run/set (tab-mask-run/copy (tab-mask-run/copy Run))))))
+          <- cl-copy-all-build M W Copies
+          <- cl-copy-all-forward Tail Copies Run.
+
+-under : cl-motion-mask-forward (cl-bit-motion/under Move) (cl-scan-at/under Scan) (nat-mul/s cl-plus-three D)
+          (cl-keep-three W) (cl-motion-mask/under Mask) (tab-mask-run/copy (tab-mask-run/copy (tab-mask-run/copy Run)))
+          <- cl-motion-mask-forward Move Scan D W Mask Run.
+
+%worlds () (cl-motion-mask-forward _ _ _ _ _ _).
+%total D (cl-motion-mask-forward D _ _ _ _ _).
+
+
+%% Equal tails complete a left motion with unchanged suffix.
+cl-motion-left-tail :
+   {A : sat-bit} {B : sat-bit} {X : sat-bit} {Y : sat-bit} {U : sat-bit} {V : sat-bit}
+   tab-pin-eq Tail Rest
+   -> cl-bit-motion tm-dir/left A B
+       (sat-assignment/cons sat-bit/false (sat-assignment/cons X (sat-assignment/cons Y
+         (sat-assignment/cons sat-bit/true (sat-assignment/cons U (sat-assignment/cons V Tail))))))
+       (sat-assignment/cons sat-bit/true (sat-assignment/cons X (sat-assignment/cons Y
+         (sat-assignment/cons sat-bit/false (sat-assignment/cons A (sat-assignment/cons B Rest)))))) -> type.
+%mode cl-motion-left-tail +WriteFirst +WriteSecond +AdjacentFirst +AdjacentSecond +OldFirst +OldSecond
+                          +Equal -Motion.
+
+- : cl-motion-left-tail A B X Y U V tab-pin-eq/refl cl-bit-motion/left.
+
+%worlds () (cl-motion-left-tail _ _ _ _ _ _ _ _).
+%total {} (cl-motion-left-tail _ _ _ _ _ _ _ _).
+
+
+%% Equal tails complete a right motion with unchanged suffix.
+cl-motion-right-tail :
+   {A : sat-bit} {B : sat-bit} {X : sat-bit} {Y : sat-bit} {U : sat-bit} {V : sat-bit}
+   tab-pin-eq Tail Rest
+   -> cl-bit-motion tm-dir/right A B
+       (sat-assignment/cons sat-bit/true (sat-assignment/cons U (sat-assignment/cons V
+         (sat-assignment/cons sat-bit/false (sat-assignment/cons X (sat-assignment/cons Y Tail))))))
+       (sat-assignment/cons sat-bit/false (sat-assignment/cons A (sat-assignment/cons B
+         (sat-assignment/cons sat-bit/true (sat-assignment/cons X (sat-assignment/cons Y Rest)))))) -> type.
+%mode cl-motion-right-tail +WriteFirst +WriteSecond +AdjacentFirst +AdjacentSecond +OldFirst +OldSecond
+                           +Equal -Motion.
+
+- : cl-motion-right-tail A B X Y U V tab-pin-eq/refl cl-bit-motion/right.
+
+%worlds () (cl-motion-right-tail _ _ _ _ _ _ _ _).
+%total {} (cl-motion-right-tail _ _ _ _ _ _ _ _).
+
+
+%% Given a valid old row, a head position and a run of its positional mask,
+%% reconstruct the corresponding local Boolean motion.
+cl-motion-mask-back :
+   {A : sat-bit} {B : sat-bit} cl-motion-mask Dir P A B (D : nat-mul N cl-three M) W
+   -> cl-scan-at P (Old : sat-assignment M) X Y -> cl-row-bits Row Old
+   -> tab-mask-run W Old New -> cl-bit-motion Dir A B Old New -> type.
+%mode cl-motion-mask-back +WriteFirst +WriteSecond +Mask +IndexedScan +ValidRow +Run -Motion.
+
+-left : cl-motion-mask-back A B (cl-motion-mask/left Copies)
+         (cl-scan-at/under cl-scan-at/head :
+           cl-scan-at (nat/s nat/z)
+             (sat-assignment/cons sat-bit/false (sat-assignment/cons X (sat-assignment/cons Y
+               (sat-assignment/cons sat-bit/true (sat-assignment/cons U (sat-assignment/cons V Tail)))))) U V)
+         Code
+         (tab-mask-run/set (tab-mask-run/copy (tab-mask-run/copy
+           (tab-mask-run/set (tab-mask-run/set (tab-mask-run/set Run)))))) Motion
+         <- cl-copy-all-back Copies Run Equal
+         <- cl-motion-left-tail A B X Y U V Equal Motion.
+
+-right : cl-motion-mask-back A B (cl-motion-mask/right Copies) cl-scan-at/head
+          (cl-row-bits/head (Mark : cl-symbol-code Scanned U V)
+            (cl-strip-bits/cons (Code : cl-symbol-code Adj X Y) Tape))
+          (tab-mask-run/set (tab-mask-run/set (tab-mask-run/set
+            (tab-mask-run/set (tab-mask-run/copy (tab-mask-run/copy Run)))))) Motion
+          <- cl-copy-all-back Copies Run Equal
+          <- cl-motion-right-tail A B X Y U V Equal Motion.
+
+-under : cl-motion-mask-back A B (cl-motion-mask/under Mask) (cl-scan-at/under Scan)
+          (cl-row-bits/cell Code Tail)
+          (tab-mask-run/copy (tab-mask-run/copy (tab-mask-run/copy Run))) (cl-bit-motion/under Motion)
+          <- cl-motion-mask-back A B Mask Scan Tail Run Motion.
+
+%worlds () (cl-motion-mask-back _ _ _ _ _ _ _).
+%total D (cl-motion-mask-back _ _ D _ _ _ _).
+
+
+
+
+%% A boundary status explains why an instruction cannot execute at a position.
+
+cl-motion-blocked : tm-dir -> nat -> nat-mul N cl-three M -> type.
+
+cl-motion-blocked/left : cl-motion-blocked tm-dir/left nat/z D.
+
+cl-motion-blocked/right : cl-motion-blocked tm-dir/right nat/z (nat-mul/s cl-plus-three nat-mul/z).
+
+cl-motion-blocked/under : cl-motion-blocked tm-dir/right P D
+                           -> cl-motion-blocked tm-dir/right (nat/s P) (nat-mul/s cl-plus-three D).
+
+
+cl-motion-choice : tm-dir -> nat -> sat-bit -> sat-bit -> nat-mul N cl-three M -> type.
+
+cl-motion-choice/masked : {W : tab-mask M} cl-motion-mask Dir P A B D W
+                            -> cl-motion-choice Dir P A B D.
+
+cl-motion-choice/blocked : cl-motion-blocked Dir P D -> cl-motion-choice Dir P A B D.
+
+
+%% For an in-bounds head position with a predecessor, construct the left motion mask.
+cl-left-mask-build :
+   {P : nat} {A : sat-bit} {B : sat-bit} {D : nat-mul N cl-three M}
+   nat-lt (nat/s P) N -> {W : tab-mask M} cl-motion-mask tm-dir/left (nat/s P) A B D W -> type.
+%mode cl-left-mask-build +Predecessor +First +Second +Triples +Bound -Mask -MotionMask.
+
+-zero : cl-left-mask-build nat/z A B (cl-two-cells (D : nat-mul N cl-three M)) (nat-lt/s nat-lt/z)
+         _ (cl-motion-mask/left Copies)
+         <- cl-copy-all-build M W Copies.
+
+-succ : cl-left-mask-build (nat/s P) A B (nat-mul/s cl-plus-three D) (nat-lt/s L)
+         (cl-keep-three W) (cl-motion-mask/under Step)
+         <- cl-left-mask-build P A B D L W Step.
+
+%worlds () (cl-left-mask-build _ _ _ _ _ _ _).
+%total P (cl-left-mask-build P _ _ _ _ _ _).
+
+
+%% Lift either the right motion mask or its blocked status under an ordinary cell.
+cl-right-mask-under : cl-motion-choice tm-dir/right P A B D
+                       -> cl-motion-choice tm-dir/right (nat/s P) A B (nat-mul/s cl-plus-three D) -> type.
+%mode cl-right-mask-under +Inner -Outer.
+
+-mask : cl-right-mask-under (cl-motion-choice/masked W D)
+         (cl-motion-choice/masked (cl-keep-three W) (cl-motion-mask/under D)).
+
+-block : cl-right-mask-under (cl-motion-choice/blocked D)
+          (cl-motion-choice/blocked (cl-motion-blocked/under D)).
+
+%worlds () (cl-right-mask-under _ _).
+%total {} (cl-right-mask-under _ _).
+
+
+%% For an in-bounds head position, construct the right motion mask or its boundary proof.
+cl-right-mask-build :
+   {P : nat} {A : sat-bit} {B : sat-bit} {D : nat-mul N cl-three M} nat-lt P N
+   -> cl-motion-choice tm-dir/right P A B D -> type.
+%mode cl-right-mask-build +Position +First +Second +Triples +Bound -Choice.
+
+-edge : cl-right-mask-build nat/z A B (nat-mul/s cl-plus-three nat-mul/z) nat-lt/z
+         (cl-motion-choice/blocked cl-motion-blocked/right).
+
+-zero : cl-right-mask-build nat/z A B (cl-two-cells (D : nat-mul N cl-three M)) nat-lt/z
+         (cl-motion-choice/masked _ (cl-motion-mask/right Copies))
+         <- cl-copy-all-build M W Copies.
+
+-succ : cl-right-mask-build (nat/s P) A B (nat-mul/s cl-plus-three D) (nat-lt/s L) Choice
+         <- cl-right-mask-build P A B D L Inner
+         <- cl-right-mask-under Inner Choice.
+
+%worlds () (cl-right-mask-build _ _ _ _ _ _).
+%total P (cl-right-mask-build P _ _ _ _ _).
+
+
+%% For either direction, classify a motion at an in-bounds head position
+%% by constructing its mask or a boundary proof.
+cl-motion-mask-build :
+   {Dir : tm-dir} {P : nat} {A : sat-bit} {B : sat-bit} {D : nat-mul N cl-three M}
+   nat-lt P N -> cl-motion-choice Dir P A B D -> type.
+%mode cl-motion-mask-build +Direction +Position +First +Second +Triples +Bound -Choice.
+
+-left-edge : cl-motion-mask-build tm-dir/left nat/z A B D Bound
+              (cl-motion-choice/blocked cl-motion-blocked/left).
+
+-left-inner : cl-motion-mask-build tm-dir/left (nat/s P) A B D Bound (cl-motion-choice/masked W Step)
+               <- cl-left-mask-build P A B D Bound W Step.
+
+-right : cl-motion-mask-build tm-dir/right P A B D Bound Choice
+          <- cl-right-mask-build P A B D Bound Choice.
+
+%worlds () (cl-motion-mask-build _ _ _ _ _ _ _).
+%total {} (cl-motion-mask-build _ _ _ _ _ _ _).
+
+
+%% A boundary proof excludes any motion mask for the same direction and position.
+cl-motion-mask-excludes : cl-motion-blocked Dir P D -> cl-motion-mask Dir P A B D W
+                           -> cl-no-window -> type.
+%mode cl-motion-mask-excludes +Boundary +Mask -Impossible.
+
+-under : cl-motion-mask-excludes (cl-motion-blocked/under D) (cl-motion-mask/under E) Impossible
+          <- cl-motion-mask-excludes D E Impossible.
+
+%worlds () (cl-motion-mask-excludes _ _ _).
+%total D (cl-motion-mask-excludes D _ _).
+
+
+cl-mask-eq : tab-mask M -> tab-mask M -> type.
+
+cl-mask-eq/refl : cl-mask-eq A A.
+
+
+%% Equal masks remain equal after adding one copy operation.
+cl-mask-eq-copy : cl-mask-eq W U -> cl-mask-eq (tab-mask/copy W) (tab-mask/copy U) -> type.
+%mode cl-mask-eq-copy +Equal -Extended.
+
+- : cl-mask-eq-copy cl-mask-eq/refl cl-mask-eq/refl.
+
+%worlds () (cl-mask-eq-copy _ _).
+%total {} (cl-mask-eq-copy _ _).
+
+
+%% Equal masks remain equal after adding the same constant write.
+cl-mask-eq-set :
+   {X : sat-bit} cl-mask-eq W U -> cl-mask-eq (tab-mask/set X W) (tab-mask/set X U) -> type.
+%mode cl-mask-eq-set +Bit +Equal -Extended.
+
+- : cl-mask-eq-set X cl-mask-eq/refl cl-mask-eq/refl.
+
+%worlds () (cl-mask-eq-set _ _ _).
+%total {} (cl-mask-eq-set _ _ _).
+
+
+%% Two copy-only masks of the same width are equal.
+cl-copy-all-unique : cl-copy-all (A : tab-mask M) -> cl-copy-all (B : tab-mask M) -> cl-mask-eq A B -> type.
+%mode cl-copy-all-unique +First +Second -Equal.
+
+-nil : cl-copy-all-unique cl-copy-all/nil cl-copy-all/nil cl-mask-eq/refl.
+
+-cons : cl-copy-all-unique (cl-copy-all/cons D) (cl-copy-all/cons E) Eq
+         <- cl-copy-all-unique D E Tail
+         <- cl-mask-eq-copy Tail Eq.
+
+%worlds () (cl-copy-all-unique _ _ _).
+%total D (cl-copy-all-unique D _ _).
+
+
+%% Equal masks remain equal under a left-motion prefix.
+cl-left-mask-eq :
+   {A : sat-bit} {B : sat-bit} cl-mask-eq W U
+   -> cl-mask-eq
+       (tab-mask/set sat-bit/true (tab-mask/copy (tab-mask/copy
+         (tab-mask/set sat-bit/false (tab-mask/set A (tab-mask/set B W))))))
+       (tab-mask/set sat-bit/true (tab-mask/copy (tab-mask/copy
+         (tab-mask/set sat-bit/false (tab-mask/set A (tab-mask/set B U)))))) -> type.
+%mode cl-left-mask-eq +First +Second +Equal -Extended.
+
+- : cl-left-mask-eq A B cl-mask-eq/refl cl-mask-eq/refl.
+
+%worlds () (cl-left-mask-eq _ _ _ _).
+%total {} (cl-left-mask-eq _ _ _ _).
+
+
+%% Equal masks remain equal under a right-motion prefix.
+cl-right-mask-eq :
+   {A : sat-bit} {B : sat-bit} cl-mask-eq W U
+   -> cl-mask-eq
+       (tab-mask/set sat-bit/false (tab-mask/set A (tab-mask/set B
+         (tab-mask/set sat-bit/true (tab-mask/copy (tab-mask/copy W))))))
+       (tab-mask/set sat-bit/false (tab-mask/set A (tab-mask/set B
+         (tab-mask/set sat-bit/true (tab-mask/copy (tab-mask/copy U)))))) -> type.
+%mode cl-right-mask-eq +First +Second +Equal -Extended.
+
+- : cl-right-mask-eq A B cl-mask-eq/refl cl-mask-eq/refl.
+
+%worlds () (cl-right-mask-eq _ _ _ _).
+%total {} (cl-right-mask-eq _ _ _ _).
+
+
+%% The direction, position, write bits and tape width uniquely determine the motion mask.
+cl-motion-mask-unique :
+   {A : sat-bit} {B : sat-bit} cl-motion-mask Dir P A B D W -> cl-motion-mask Dir P A B D U
+   -> cl-mask-eq W U -> type.
+%mode cl-motion-mask-unique +First +Second +Mask1 +Mask2 -Equal.
+
+-left : cl-motion-mask-unique A B (cl-motion-mask/left D) (cl-motion-mask/left E) Eq
+         <- cl-copy-all-unique D E Tail
+         <- cl-left-mask-eq A B Tail Eq.
+
+-right : cl-motion-mask-unique A B (cl-motion-mask/right D) (cl-motion-mask/right E) Eq
+          <- cl-copy-all-unique D E Tail
+          <- cl-right-mask-eq A B Tail Eq.
+
+-under : cl-motion-mask-unique A B (cl-motion-mask/under D) (cl-motion-mask/under E) Eq
+          <- cl-motion-mask-unique A B D E Tail
+          <- cl-mask-eq-copy Tail One
+          <- cl-mask-eq-copy One Two
+          <- cl-mask-eq-copy Two Eq.
+
+%worlds () (cl-motion-mask-unique _ _ _ _ _).
+%total D (cl-motion-mask-unique _ _ D _ _).
+
+
+%% Transport a mask run along equality of its two masks.
+cl-mask-run-align : cl-mask-eq W U -> tab-mask-run W A B -> tab-mask-run U A B -> type.
+%mode cl-mask-run-align +Equal +Run -Aligned.
+
+- : cl-mask-run-align cl-mask-eq/refl D D.
+
+%worlds () (cl-mask-run-align _ _ _).
+%total {} (cl-mask-run-align _ _ _).
+
+
+
+
+%% Constant masks prescribe an entire control vector.
+
+cl-set-all : sat-assignment M -> tab-mask M -> type.
+
+cl-set-all/nil : cl-set-all sat-assignment/nil tab-mask/nil.
+
+cl-set-all/cons : cl-set-all A W -> cl-set-all (sat-assignment/cons X A) (tab-mask/set X W).
+
+
+%% Given the target vector, construct the mask that writes all its bits.
+cl-set-all-build : {A : sat-assignment M} {W : tab-mask M} cl-set-all A W -> type.
+%mode cl-set-all-build +Target -Mask -Writes.
+
+-nil : cl-set-all-build sat-assignment/nil tab-mask/nil cl-set-all/nil.
+
+-cons : cl-set-all-build (sat-assignment/cons X A) (tab-mask/set X W) (cl-set-all/cons D)
+         <- cl-set-all-build A W D.
+
+%worlds () (cl-set-all-build _ _ _).
+%total A (cl-set-all-build A _ _).
+
+
+%% The all-write mask runs from any source to its prescribed target.
+cl-set-all-forward :
+   {A : sat-assignment M} cl-set-all B W -> tab-mask-run W A B -> type.
+%mode cl-set-all-forward +Source +Writes -Run.
+
+-nil : cl-set-all-forward sat-assignment/nil cl-set-all/nil tab-mask-run/nil.
+
+-cons : cl-set-all-forward (sat-assignment/cons X A) (cl-set-all/cons D) (tab-mask-run/set Run)
+         <- cl-set-all-forward A D Run.
+
+%worlds () (cl-set-all-forward _ _ _).
+%total D (cl-set-all-forward _ D _).
+
+
+%% Any run of an all-write mask gives exactly its prescribed target.
+cl-set-all-back : cl-set-all A W -> tab-mask-run W Old B -> tab-pin-eq A B -> type.
+%mode cl-set-all-back +Writes +Run -Equal.
+
+-nil : cl-set-all-back cl-set-all/nil tab-mask-run/nil tab-pin-eq/refl.
+
+-cons : cl-set-all-back (cl-set-all/cons D) (tab-mask-run/set Run) Eq
+         <- cl-set-all-back D Run Tail
+         <- tab-pin-eq-cons sat-bit-eq/refl Tail Eq.
+
+%worlds () (cl-set-all-back _ _ _).
+%total D (cl-set-all-back D _ _).
+
+
+%% Equal assignments preserve the target of an all-write mask.
+cl-set-all-align : tab-pin-eq A B -> cl-set-all A W -> cl-set-all B W -> type.
+%mode cl-set-all-align +Equal +Writes -Aligned.
+
+- : cl-set-all-align tab-pin-eq/refl D D.
+
+%worlds () (cl-set-all-align _ _ _).
+%total {} (cl-set-all-align _ _ _).
+
+
+%% An all-zero vector has a unique encoding at a fixed control width.
+cl-zeros-code-unique : cl-zeros (A : sat-assignment K) -> cl-zeros (B : sat-assignment K)
+                        -> tab-pin-eq A B -> type.
+%mode cl-zeros-code-unique +First +Second -Equal.
+
+-nil : cl-zeros-code-unique cl-zeros/nil cl-zeros/nil tab-pin-eq/refl.
+
+-cons : cl-zeros-code-unique (cl-zeros/cons X) (cl-zeros/cons Y) Out
+         <- cl-zeros-code-unique X Y Tail
+         <- tab-pin-eq-cons sat-bit-eq/refl Tail Out.
+
+%worlds () (cl-zeros-code-unique _ _ _).
+%total D (cl-zeros-code-unique D _ _).
+
+
+%% A state has a unique one-hot control encoding at a fixed control width.
+cl-control-code-unique : cl-control Q (A : sat-assignment K) -> cl-control Q (B : sat-assignment K)
+                          -> tab-pin-eq A B -> type.
+%mode cl-control-code-unique +First +Second -Equal.
+
+-zero : cl-control-code-unique (cl-control/zero X) (cl-control/zero Y) Out
+         <- cl-zeros-code-unique X Y Tail
+         <- tab-pin-eq-cons sat-bit-eq/refl Tail Out.
+
+-succ : cl-control-code-unique (cl-control/succ X) (cl-control/succ Y) Out
+         <- cl-control-code-unique X Y Tail
+         <- tab-pin-eq-cons sat-bit-eq/refl Tail Out.
+
+%worlds () (cl-control-code-unique _ _ _).
+%total D (cl-control-code-unique D _ _).
+
+
+%% Equal bit vectors encode the same control state.
+cl-control-code-align : tab-pin-eq A B -> cl-control Q A -> cl-control Q B -> type.
+%mode cl-control-code-align +Equal +Before -After.
+
+- : cl-control-code-align tab-pin-eq/refl D D.
+
+%worlds () (cl-control-code-align _ _ _).
+%total {} (cl-control-code-align _ _ _).
