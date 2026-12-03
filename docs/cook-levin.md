@@ -187,3 +187,27 @@ with one unit clause per Boolean bit. It is satisfied by exactly the
 given row and has structural weight twice the row's arity. Thus the
 Boolean initial configuration built from a native instance already
 has a uniform CNF endpoint. Load it after `logic/sat-tableau-size.elf`.
+
+## Acceptance CNF for full Boolean rows
+
+The acceptance compiler emits a guarded clause for every moving action
+that could apply at a marked tape cell. It uses the one-hot control
+vector to select the predicate for the current state. On a row that
+represents a finite native window, satisfaction is equivalent to the
+native table selecting stop. The construction emits at most three
+clauses per cell and state, and each final clause has four literals.
+Those counts follow from the compiler clauses. The checked acceptance
+theorems concern satisfaction and reflection.
+
+Load the following files after
+`logic/sat-tableau-guard.elf`, `logic/sat-tableau-rename.elf`,
+`computability/turing-determinism.elf`, and the full Boolean trace
+development.
+
+1. [CNF selection by a one-hot control code](../computability/cook-levin-select.elf)
+2. [Local stopping conditions](../computability/cook-levin-stop-cell.elf)
+3. [Tape-wide stopping conditions](../computability/cook-levin-stop-tape.elf)
+4. [Full acceptance predicates and correctness](../computability/cook-levin-accept-cnf.elf)
+
+The initial and accepting predicates now have uniform CNF compilers.
+The transition CNF for adjacent full rows remains open.

@@ -1,0 +1,189 @@
+%% Compiling full Boolean acceptance to CNF
+%% Twelf development contributors
+
+cl-stop-classifiers : tm-table -> nat -> nat-mul N cl-three M -> cl-classifiers K M -> type.
+
+cl-stop-classifiers/nil : cl-stop-classifiers T Q D cl-classifiers/nil.
+
+cl-stop-classifiers/cons : cl-stop-tape T Q D F -> cl-stop-classifiers T (nat/s Q) D Fs
+                           -> cl-stop-classifiers T Q D (cl-classifiers/cons F Fs).
+
+
+%% Starting at the given state number, compile a tape predicate for
+%% each consecutive state in the control vector.
+cl-stop-classifiers-build :
+   {T : tm-table} {Q : nat} {K : nat} {M : nat} {D : nat-mul N cl-three M}
+   {Fs : cl-classifiers K M} cl-stop-classifiers T Q D Fs -> type.
+%mode cl-stop-classifiers-build +Table +Base +Count +TapeBits +Triples -Predicates -Compile.
+
+-zero : cl-stop-classifiers-build T Q nat/z M D cl-classifiers/nil cl-stop-classifiers/nil.
+
+-succ : cl-stop-classifiers-build T Q (nat/s K) M D (cl-classifiers/cons F Fs)
+         (cl-stop-classifiers/cons P Ps)
+         <- cl-stop-tape-build T Q M D F P
+         <- cl-stop-classifiers-build T (nat/s Q) K M D Fs Ps.
+
+%worlds () (cl-stop-classifiers-build _ _ _ _ _ _ _).
+%total K (cl-stop-classifiers-build _ _ K _ _ _ _).
+
+
+%% A control index inside the predicate list selects one of its formulas.
+cl-classifier-index :
+   {Fs : cl-classifiers K M} {Q : nat} nat-lt Q K -> {F : sat-cnf M} cl-classifier Fs Q F -> type.
+%mode cl-classifier-index +Predicates +State +Bound -Formula -Selected.
+
+-zero : cl-classifier-index (cl-classifiers/cons F Fs) nat/z nat-lt/z F cl-classifier/first.
+
+-succ : cl-classifier-index (cl-classifiers/cons F Fs) (nat/s Q) (nat-lt/s L)
+         G (cl-classifier/next D)
+         <- cl-classifier-index Fs Q L G D.
+
+%worlds () (cl-classifier-index _ _ _ _ _).
+%total Q (cl-classifier-index _ Q _ _ _).
+
+
+%% Equal states have the same compiled tape predicate.
+cl-stop-tape-align : nat-eq P Q -> cl-stop-tape T P D F -> cl-stop-tape T Q D F -> type.
+%mode cl-stop-tape-align +Equal +Input -Output.
+
+- : cl-stop-tape-align nat-eq/refl D D.
+
+%worlds () (cl-stop-tape-align _ _ _).
+%total {} (cl-stop-tape-align _ _ _).
+
+
+%% Selecting offset zero uses the stopping predicate of the base state.
+cl-classifier-zero : nat-add Base nat/z Q -> cl-stop-tape T Base D F
+                       -> cl-stop-tape T Q D F -> type.
+%mode cl-classifier-zero +Addition +Base -Selected.
+
+- : cl-classifier-zero (Add : nat-add Base nat/z Q) P Out
+     <- nat-add-right-zero Base Exact
+     <- nat-add-unique Exact Add Eq
+     <- cl-stop-tape-align Eq P Out.
+
+%worlds () (cl-classifier-zero _ _ _).
+%total {} (cl-classifier-zero _ _ _).
+
+
+%% The classifier at offset I is compiled for the native state Base + I.
+cl-classifier-at : cl-stop-classifiers T Base D Fs -> cl-classifier Fs I F
+                    -> nat-add Base I Q -> cl-stop-tape T Q D F -> type.
+%mode cl-classifier-at +List +Selection +State -TapeCompile.
+
+-first : cl-classifier-at (cl-stop-classifiers/cons P Ps) cl-classifier/first Add Out
+          <- cl-classifier-zero Add P Out.
+
+-next : cl-classifier-at (cl-stop-classifiers/cons P Ps) (cl-classifier/next I) Add Out
+         <- cl-add-right-unsucc Add Prev Earlier Equal
+         <- cl-sum-equal Equal (nat-add/s Earlier) Now
+         <- cl-classifier-at Ps I Now Out.
+
+%worlds () (cl-classifier-at _ _ _ _).
+%total D (cl-classifier-at _ D _ _).
+
+
+cl-accept-compile : tm-table -> tab-shape K M J -> nat-mul N cl-three M -> sat-cnf J -> type.
+
+cl-accept-compile/intro :
+   cl-stop-classifiers T nat/z D Fs -> cl-select Fs Shape F -> cl-accept-compile T Shape D F.
+
+
+%% Given the native table and packed Boolean row layout, construct the
+%% accepting CNF by selecting the tape stopping predicate by control state.
+cl-accept-build :
+   {T : tm-table} {K : nat} {M : nat} {Shape : tab-shape K M J} {D : nat-mul N cl-three M}
+   {F : sat-cnf J} cl-accept-compile T Shape D F -> type.
+%mode cl-accept-build +Table +ControlWidth +TapeWidth +Layout +Triples -Formula -Compile.
+
+- : cl-accept-build T K M Shape D F (cl-accept-compile/intro C S)
+     <- cl-stop-classifiers-build T nat/z K M D Fs C
+     <- cl-select-build Fs Shape F S.
+
+%worlds () (cl-accept-build _ _ _ _ _ _ _).
+%total {} (cl-accept-build _ _ _ _ _ _ _).
+
+
+%% A valid Boolean frame satisfies the accepting CNF when its marked cell
+%% selects a stop in the native table.
+cl-accept-row-forward :
+   {Q : nat} cl-accept-compile T Shape Width F -> cl-frame Shape Q A All
+   -> cl-row-bits Row A -> cl-row-scan Row X -> tm-lookup T Q X tm-action/stop
+   -> sat-true F All -> type.
+%mode cl-accept-row-forward +State +Compile +Frame +TapeCode +Scan +Stop -Truth.
+
+- : cl-accept-row-forward Q (cl-accept-compile/intro (C : cl-stop-classifiers T nat/z Width Fs) S)
+     (cl-frame/at Code Join) Bits Scan Stop Truth
+     <- cl-control-fits Code Bound
+     <- cl-classifier-index Fs Q Bound G Classifier
+     <- cl-classifier-at C Classifier nat-add/z Tape
+     <- cl-stop-tape-forward Tape Bits Scan Stop Local
+     <- cl-select-forward S Code Join Classifier Local Truth.
+
+%worlds () (cl-accept-row-forward _ _ _ _ _ _ _).
+%total {} (cl-accept-row-forward _ _ _ _ _ _ _).
+
+
+%% If a valid Boolean frame satisfies the accepting CNF, its marked
+%% cell selects stop in the native table.
+cl-accept-row-back :
+   {Q : nat} cl-accept-compile T Shape Width F -> cl-frame Shape Q A All
+   -> cl-row-bits Row A -> cl-row-scan Row X -> sat-true F All
+   -> tm-lookup T Q X tm-action/stop -> type.
+%mode cl-accept-row-back +State +Compile +Frame +TapeCode +Scan +Truth -Stop.
+
+- : cl-accept-row-back Q (cl-accept-compile/intro (C : cl-stop-classifiers T nat/z Width Fs) S)
+     (cl-frame/at Code Join) Bits Scan Truth Stop
+     <- cl-control-fits Code Bound
+     <- cl-classifier-index Fs Q Bound G Classifier
+     <- cl-classifier-at C Classifier nat-add/z Tape
+     <- cl-select-back S Code Join Classifier Truth Local
+     <- cl-stop-tape-back Tape Bits Scan Local Stop.
+
+%worlds () (cl-accept-row-back _ _ _ _ _ _ _).
+%total {} (cl-accept-row-back _ _ _ _ _ _ _).
+
+
+%% A stopping window and its Boolean representation satisfy the compiled acceptance CNF.
+cl-accept-window-forward :
+   {Q : nat} cl-accept-compile T Shape Width F -> cl-linear L R Tape Row
+   -> cl-row-bits Row A -> cl-frame Shape Q A All
+   -> cl-window-halt T (tm-config/at Q Tape) -> sat-true F All -> type.
+%mode cl-accept-window-forward +State +Compile +Linear +Code +Frame +Halt -Truth.
+
+- : cl-accept-window-forward Q D (cl-linear/intro S P) Code Frame (cl-window-halt/at Stop) Truth
+     <- cl-prefix-scan P cl-row-scan/head Scan
+     <- cl-accept-row-forward Q D Frame Code Scan Stop Truth.
+
+%worlds () (cl-accept-window-forward _ _ _ _ _ _ _).
+%total {} (cl-accept-window-forward _ _ _ _ _ _ _).
+
+
+%% Acceptance of a represented Boolean row implies satisfaction of its compiled CNF.
+cl-accept-cnf-forward :
+   cl-accept-compile T Shape Width F -> cl-window-frame Shape L R C All
+   -> cl-frame-accept T Shape All -> sat-true F All -> type.
+%mode cl-accept-cnf-forward +Compile +Frame +Accept -Truth.
+
+- : cl-accept-cnf-forward D (cl-window-frame/at Q A (cl-linear/intro S P) Code Frame) Accept Truth
+     <- cl-frame-accept-back (cl-window-frame/at Q A (cl-linear/intro S P) Code Frame) Accept Halt
+     <- cl-accept-window-forward Q D (cl-linear/intro S P) Code Frame Halt Truth.
+
+%worlds () (cl-accept-cnf-forward _ _ _ _).
+%total {} (cl-accept-cnf-forward _ _ _ _).
+
+
+%% Satisfaction of the compiled CNF at a represented row implies Boolean acceptance.
+cl-accept-cnf-back :
+   cl-accept-compile T Shape Width F -> cl-window-frame Shape L R C All
+   -> sat-true F All -> cl-frame-accept T Shape All -> type.
+%mode cl-accept-cnf-back +Compile +Frame +Truth -Accept.
+
+- : cl-accept-cnf-back D (cl-window-frame/at Q A (cl-linear/intro S P) Code Frame) Truth Accept
+     <- cl-prefix-scan P cl-row-scan/head Scan
+     <- cl-accept-row-back Q D Frame Code Scan Truth Stop
+     <- cl-frame-accept-forward (cl-window-frame/at Q A (cl-linear/intro S P) Code Frame)
+         (cl-window-halt/at Stop) Accept.
+
+%worlds () (cl-accept-cnf-back _ _ _ _).
+%total {} (cl-accept-cnf-back _ _ _ _).

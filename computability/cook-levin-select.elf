@@ -1,0 +1,163 @@
+%% CNF selection by a one-hot control vector
+%% Twelf development contributors
+
+%{ Each control position selects one predicate on the tape suffix.
+   The compiler guards every tape predicate by its control bit. }%
+
+cl-classifiers : nat -> nat -> type.
+
+cl-classifiers/nil  : cl-classifiers nat/z M.
+cl-classifiers/cons : sat-cnf M -> cl-classifiers K M -> cl-classifiers (nat/s K) M.
+
+
+cl-classifier : cl-classifiers K M -> nat -> sat-cnf M -> type.
+
+cl-classifier/first : cl-classifier (cl-classifiers/cons F Fs) nat/z F.
+
+cl-classifier/next : cl-classifier Fs Q G -> cl-classifier (cl-classifiers/cons F Fs) (nat/s Q) G.
+
+
+%abbrev cl-inactive = sat-clause/cons (sat-literal/negative sat-var/first) sat-clause/nil.
+
+cl-select : cl-classifiers K M -> tab-shape K M J -> sat-cnf J -> type.
+
+cl-select/nil : cl-select cl-classifiers/nil tab-shape/zero sat-cnf/nil.
+
+cl-select/cons :
+   tab-shift (tab-shape/succ S) F Wide -> tab-guard-compile cl-inactive Wide Guarded
+   -> cl-select Fs S Local -> sat-lift Local Tail -> sat-append Guarded Tail All
+   -> cl-select (cl-classifiers/cons F Fs) (tab-shape/succ S) All.
+
+
+%% Given the list of tape predicates and the control layout, construct the
+%% CNF that enforces each predicate whenever its control bit is true.
+cl-select-build : {Fs : cl-classifiers K M} {S : tab-shape K M J} {F : sat-cnf J}
+                    cl-select Fs S F -> type.
+%mode cl-select-build +Predicates +Layout -Formula -Compile.
+
+-nil : cl-select-build cl-classifiers/nil tab-shape/zero sat-cnf/nil cl-select/nil.
+
+-cons : cl-select-build (cl-classifiers/cons F Fs) (tab-shape/succ S) Result
+         (cl-select/cons A B D E G)
+         <- tab-shift-build (tab-shape/succ S) F Wide A
+         <- tab-guard-build cl-inactive Wide Guarded B
+         <- cl-select-build Fs S Local D
+         <- sat-lift-build Local Tail E
+         <- sat-append-build Guarded Tail Result G.
+
+%worlds () (cl-select-build _ _ _ _).
+%total D (cl-select-build D _ _ _).
+
+
+
+
+%% Once no control bit is set, all predicates are disabled.
+
+%% The escape clause is true when the first control bit is false.
+cl-escape-true : {A : sat-assignment N}
+                   sat-clause-true cl-inactive (sat-assignment/cons sat-bit/false A) -> type.
+%mode cl-escape-true +Tail -Truth.
+
+- : cl-escape-true A
+     (sat-clause-true/head (sat-lit-eval/negative sat-not/false sat-lookup/first)).
+
+%worlds () (cl-escape-true _ _).
+%total {} (cl-escape-true _ _).
+
+
+%% The escape clause is false when the first control bit is true.
+cl-escape-false : {A : sat-assignment N}
+                    sat-clause-eval cl-inactive (sat-assignment/cons sat-bit/true A)
+                      sat-bit/false -> type.
+%mode cl-escape-false +Tail -Evaluation.
+
+- : cl-escape-false A
+     (sat-clause-eval/cons sat-or/false sat-clause-eval/nil
+       (sat-lit-eval/negative sat-not/true sat-lookup/first)).
+
+%worlds () (cl-escape-false _ _).
+%total {} (cl-escape-false _ _).
+
+
+%% With no control bit set, any tape satisfies the selection CNF.
+cl-select-off : cl-select Fs S F -> cl-zeros A -> tab-join S A Tape Out
+                 -> sat-true F Out -> type.
+%mode cl-select-off +Compile +Zeros +Join -Truth.
+
+-nil : cl-select-off cl-select/nil cl-zeros/nil tab-join/zero sat-true/nil.
+
+-cons : cl-select-off (cl-select/cons A G D Lift Add) (cl-zeros/cons Z)
+         (tab-join/succ (J : tab-join S Control Tape Mid)) Truth
+         <- cl-escape-true Mid Condition
+         <- tab-guard-skip G Condition Head
+         <- cl-select-off D Z J More
+         <- sat-lift-forward sat-bit/false Lift More Tail
+         <- sat-append-forward Add Head Tail Truth.
+
+%worlds () (cl-select-off _ _ _ _).
+%total D (cl-select-off D _ _ _).
+
+
+%% Truth of the selected tape predicate yields truth of the entire selection CNF
+%% on the joined assignment with that one-hot control code.
+cl-select-forward :
+   cl-select Fs S F -> cl-control Q A -> tab-join S A Tape Out
+   -> cl-classifier Fs Q G -> sat-true G Tape -> sat-true F Out -> type.
+%mode cl-select-forward +Compile +OneHot +Join +Classifier +TapeTruth -Truth.
+
+-first : cl-select-forward (cl-select/cons Wide Guard D Lift Add) (cl-control/zero Z)
+          (tab-join/succ J) cl-classifier/first Local Truth
+          <- tab-shift-forward Wide (tab-join/succ J) Local Whole
+          <- tab-guard-fire Guard Whole Head
+          <- cl-select-off D Z J More
+          <- sat-lift-forward sat-bit/true Lift More Tail
+          <- sat-append-forward Add Head Tail Truth.
+
+-next : cl-select-forward (cl-select/cons Wide Guard D Lift Add) (cl-control/succ Code)
+         (tab-join/succ (J : tab-join S Ctrl Tape Mid)) (cl-classifier/next C) Local Truth
+         <- cl-escape-true Mid Off
+         <- tab-guard-skip Guard Off Head
+         <- cl-select-forward D Code J C Local More
+         <- sat-lift-forward sat-bit/false Lift More Tail
+         <- sat-append-forward Add Head Tail Truth.
+
+%worlds () (cl-select-forward _ _ _ _ _ _).
+%total D (cl-select-forward D _ _ _ _ _).
+
+
+%% Under a false escape, remove the guard from each clause in its body.
+cl-guard-force :
+   tab-guard-compile G F Out -> sat-clause-eval G A sat-bit/false -> sat-true Out A
+   -> sat-true F A -> type.
+%mode cl-guard-force +Compile +Escape +Truth -Body.
+
+- : cl-guard-force (D : tab-guard-compile G F Out)
+     (E : sat-clause-eval G A sat-bit/false) Truth Body
+     <- tab-guard-active F A D E Truth Body.
+
+%worlds () (cl-guard-force _ _ _ _).
+%total {} (cl-guard-force _ _ _ _).
+
+
+%% A model of the selection CNF with a one-hot control code satisfies
+%% the selected tape predicate.
+cl-select-back :
+   cl-select Fs S F -> cl-control Q A -> tab-join S A Tape Out
+   -> cl-classifier Fs Q G -> sat-true F Out -> sat-true G Tape -> type.
+%mode cl-select-back +Compile +OneHot +Join +Classifier +Truth -TapeTruth.
+
+-first : cl-select-back (cl-select/cons Wide Guard D Lift Add) (cl-control/zero Z)
+          (tab-join/succ (J : tab-join S Ctrl Tape Mid)) cl-classifier/first Truth Local
+          <- sat-append-reflect Add Truth Head Tail
+          <- cl-escape-false Mid Fire
+          <- cl-guard-force Guard Fire Head Body
+          <- tab-shift-back Wide (tab-join/succ J) Body Local.
+
+-next : cl-select-back (cl-select/cons Wide Guard D Lift Add) (cl-control/succ Code)
+         (tab-join/succ J) (cl-classifier/next C) Truth Local
+         <- sat-append-reflect Add Truth Head Tail
+         <- sat-lift-reflect Lift Tail More
+         <- cl-select-back D Code J C More Local.
+
+%worlds () (cl-select-back _ _ _ _ _ _).
+%total D (cl-select-back D _ _ _ _ _).
