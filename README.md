@@ -104,6 +104,7 @@ with additional internal type checks enabled.
 - [Shared resolution certificates](docs/resolution-dag.md)
 - [Packed CNF to 3-CNF normalization](docs/sat-three-cnf.md)
 - [SAT to clique with exact graph size](docs/sat-clique.md)
+- [Clique, independent set, and vertex cover](docs/clique-vertex-cover.md)
 - [Certified 2-SAT](docs/two-sat.md)
 - [Graph 3-coloring via SAT](docs/coloring.md)
 
