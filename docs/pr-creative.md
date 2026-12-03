@@ -489,3 +489,10 @@ tabulation records source evaluations and absence at each
 inspected input. Every recorded pair is genuine and every
 actual evaluation occurs in the table.
 [Exact bounded tabulation](../computability/pr-domain-bounded-tabulation.elf)
+
+No unary recognizer can certify a farther defined input upon
+acceptance and be complete even just for pointwise total
+programs. The reduction maps negative diagonal halting to
+total programs and uses an actual positive-halting witness
+to bound the opposing image's domain.
+[Unboundedness is unrecognizable](../computability/pr-domain-unbounded-unrecognizable.elf)
