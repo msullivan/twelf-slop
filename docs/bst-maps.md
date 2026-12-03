@@ -411,3 +411,13 @@ produces an exact view of the supplied cache or reports a mismatched
 node and a certified repair. The rejection theorem rules out all
 exact views of a rejected cache. The example checks a wrong child
 count beneath a root whose stored count is correct.
+
+[Full raw AVL validation](../templates/bst-avl-validate-cached.gelf)
+also checks strict key order within optional outer bounds and AVL
+balance. A successful result includes the exact sizes, order proof
+and balanced height; it can be passed directly to cached selection or
+updates. Failure locates a wrong size, an inherited key bound
+violation, or a subtree whose child heights differ by at least two.
+Each failure rules out a valid ordered AVL view of the raw tree
+under those bounds. Examples exercise successful validation and all
+three rejection cases.
