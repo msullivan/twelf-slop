@@ -110,3 +110,17 @@ for source footprint `S` on `N` tapes. That count includes entry,
 the full read phase, rewind, and the final stop.
 
 Load the rewind and stop signatures after the linked read proof.
+
+## Local edit time
+
+[The edit proof](../computability/multitape-cost-edit.elf) constructs
+the native halt for each motion and counts its ticks exactly. Let
+`P` be the width of the emitted segment, including its separator.
+Staying costs `P + 1` ticks and shifting to an existing cell costs
+`P + 3`. Extending at the right edge costs `P + 2*K + 5`.
+Extending at the left edge costs `P + 2*K + 3`. In the extension
+cases `K` is the width of the marked word strictly after the old
+head cell and includes the remaining segments and the end cell.
+
+Load the edit proof after the scanner, insertion, word-width, and
+linking signatures.
