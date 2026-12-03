@@ -99,3 +99,24 @@ bound on normalized serialized length. The checked native
 execution covers the original packed CNF emission. The guarded
 normalization is a separate checked transformation of that word.
 [3-CNF count for the emitted packed word](../computability/finite-branch-tm-parsimonious-three.elf)
+
+## Signed exact-one gadgets
+
+`logic/sat-exact-one-gates.elf` checks two Boolean gadgets for the
+version of exact-one 3SAT that allows negated literals. An OR gadget
+introduces an output and three slack bits. The checked truth table
+computes all four values uniquely from its two input literal values.
+A true pin uses three slack bits. It is satisfiable precisely when
+its input literal is true, and every satisfying assignment sets all
+three slack bits false.
+
+The assignment-level OR and pin compilers in
+`logic/sat-exact-one-or-box.elf` and `logic/sat-exact-one-pin-box.elf`
+shift the original literal indices over the allocated cells. Their
+forward and backward theorems use evaluations of the original literals
+and the actual exact-one clauses on the extended assignment.
+`logic/sat-exact-one-formula.elf` defines exact-one truth on
+three-literal clauses and checks how truth behaves under appending
+formulas and shifting indices across an assignment prefix.
+`logic/sat-exact-one-compose.elf` checks the forward and backward
+assembly of consecutive constraint stages.
