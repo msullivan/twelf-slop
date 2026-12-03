@@ -77,3 +77,24 @@ idempotence by exact matrix equality. `bm-positive-path-shorten`
 constructively replaces an arbitrary positive path with a positive
 path between the same vertices of length at most the dimension.
 Load this signature after `math/boolean-matrix-transitive.elf`.
+
+## Reflexive reachability and cycle decision
+
+`math/boolean-matrix-reflexive.elf` computes reflexive-transitive
+closure from diagonal singleton seed rows. Its entries correspond
+exactly to finite walks, including length-zero walks. Every enabled
+entry yields a walk of length strictly less than the dimension of
+the matrix. For dimension zero, there are no entries to read.
+
+`math/boolean-matrix-cycle.elf` enumerates the diagonal of the
+positive transitive closure. If a bit is selected, `bm-cycle-decide`
+produces a positive closed walk of length at most the number of
+vertices. Otherwise the returned `bm-acyclic` certificate refutes
+every proposed positive closed walk via `bm-acyclic-refute`.
+The cycle witness may repeat vertices.
+
+`math/boolean-matrix-cycle-examples.elf` checks exact reflexive
+reachability for the three-node chain and the cycle decision for
+the empty graph, chain, and directed three-cycle. Load the reflexive
+and cycle signatures after the transitive signatures above. Load
+the example signature last.
