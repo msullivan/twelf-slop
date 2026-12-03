@@ -37,3 +37,34 @@ program. The codes agree by the result relation.
 
 Load both files after `computability/turing.elf` and
 `computability/tm-to-pr-code.elf`, in the order above.
+
+## Halting and final configuration
+
+[tm-to-pr-correct.elf](../computability/tm-to-pr-correct.elf) aligns the
+native transition relation and the compiled tick function in both
+directions. It uses native transition determinism and partial-recursive
+evaluation determinism to match the arbitrary input derivation with the
+one constructed by `tm-pr-tick-eval`.
+
+[tm-to-pr-run.elf](../computability/tm-to-pr-run.elf) compiles each table
+to one unary partial-recursive program. Independently, its input encoder
+maps each initial configuration to a tagged natural number. Both
+`tm-pr-compile` and `tm-pr-initial` are total. The program uses primitive
+recursion to iterate its tick function and minimization to find the first
+halt tag. Twelf checks both directions of halting correspondence:
+
+- `tm-pr-halt-preserve` converts a native halting derivation to evaluation
+  of the compiled program, with the final configuration's numeric code
+  as its result.
+- `tm-pr-halt-reflect` converts any successful evaluation on an encoded
+  input back to a native halting derivation. The same code represents
+  the final configuration in both models.
+
+This correspondence uses arbitrary tables and configurations, including
+a table with no row for the starting state. The input is a numeric encoding
+of the full machine configuration. It is separate from any convention for
+representing a numerical function's input and output on a Turing tape.
+
+Load `tm-to-pr-correct.elf` after the table compiler and
+`turing-determinism.elf`, then load `tm-to-pr-run.elf` after the generic
+runner in `lambda-pr-run.elf`.
