@@ -75,3 +75,29 @@ obtain the contradiction.
 Load `pr-totality-certificates.elf`, `pr-totality-negative.elf`,
 and `pr-totality-classify.elf` after
 `pr-totality-reduction.elf`, in the listed order.
+
+## Nonrecognizability
+
+[The final theorems](../computability/pr-totality-unrecognizable.elf)
+first rule out a recognizer that is disjoint from positive
+diagonal halting and complete for the checked negative-halting
+certificates. The fixed-point argument supplies a refutation
+before invoking completeness. It works without an assumed
+dichotomy between termination and nontermination.
+
+For unary totality, soundness of a proposed recognizer means
+that accepting a valid code gives a terminating computation at
+every input of its program. Completeness requires acceptance
+when a checked totality certificate is supplied. The bounded
+reduction contradicts the coexistence of these obligations.
+
+For the complement, soundness can yield a specific counterexample
+or refute pointwise totality. Completeness requires acceptance
+of every valid code with a concrete gap certificate. The gate
+reduction contradicts even these obligations, so the result
+applies both to recognition of witnessed gaps and to recognition
+of refutations of totality.
+
+Load `pr-totality-unrecognizable.elf` after
+`pr-totality-classify.elf`. All checked judgments use the
+empty LF context.
