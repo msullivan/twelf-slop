@@ -34,3 +34,23 @@ the selected branch.
 The query simulates a move left into an implicit blank, a write and
 move right, and a halt at a missing row. It checks preservation and
 translates the resulting lambda evaluation back to a source halt.
+
+## Composition through lambda into partial recursion
+
+Load `tm-lambda-direct-denote.elf` after the direct compiler and
+`lambda-first-order.elf`. The relation `tl-db-application` constructs
+a closed de Bruijn term and a denotation witness for every compiled
+application. Each proof follows the compiler's binders and leaves
+subterms representing machine data or table rows to recursive calls.
+
+Load `tm-lambda-direct-pr.elf` after the denotation file and
+`lambda-to-pr.elf`. The total relation `tl-pr-input-build` computes
+the initial interpreter code from a table and one initial configuration,
+using its closed lambda application. For that code, `tl-pr-preserve`
+turns any source halt into a partial-recursive evaluation.
+`tl-pr-reflect` recovers the source halt from any terminating
+partial-recursive evaluation. Each proof relates the returned natural
+to a closure whose quote is the exact structured encoding of the final
+Turing configuration. The input builder specializes the closed term at
+the initial configuration. The partial-recursive runner itself is
+the existing unary lambda interpreter.
