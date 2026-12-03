@@ -46,3 +46,26 @@ quotient.
 [Exact order](../math/runtime-group-order.elf) ·
 [Cyclic cardinality](../math/runtime-group-order-divides.elf) ·
 [Central subgroup](../math/runtime-group-central-subgroup.elf)
+
+## Successive central quotients
+
+`rgt-tower-build` works directly on an arbitrary runtime group
+algebra of order \(p^e\). It constructs \(e\) successive quotients
+by central subgroups of order \(p\) and ends at a one-element
+algebra. Each step records its central subgroup, complete coset
+catalog, exact index equation, and a fully checked quotient algebra
+that the recursion uses for the next step.
+
+Multiplication is independent of the chosen parent representatives.
+The quotient group laws follow by projection from the parent laws,
+and the same bounded table reifier serves both static and runtime
+catalogs. The checked kernel interface proves that a parent element
+projects to the identity exactly when it belongs to the listed
+central subgroup.
+
+The earlier quotient examples check subgroup extraction from the
+exported order-two quotient of \(C_4\). Twelf checks the full
+tower by totality over the prime-power exponent.
+[Runtime quotient laws](../math/runtime-group-cyclic-quotient-laws.elf) ·
+[Kernel](../math/runtime-group-cyclic-kernel.elf) ·
+[Quotient tower](../math/runtime-p-group-series.elf)
