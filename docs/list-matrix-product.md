@@ -7,8 +7,8 @@ computes one dot product for each left row and right column. Each
 dot product multiplies a left entry by a right entry in that order,
 then adds the products with the supplied zero as the empty sum.
 
-Multiplying an (H)-by-(K) matrix by a (K)-by-(W) matrix gives
-an (H)-by-(W) matrix. The shape theorem certifies all three shapes
+Multiplying an `H × K` matrix by a `K × W` matrix gives
+an `H × W` matrix. The shape theorem certifies all three shapes
 from every product derivation. The shape includes the width of an
 empty matrix.
 
@@ -32,6 +32,14 @@ width. These proofs use supplied laws witnessing the two additive
 zero laws, multiplication by zero on either side, and multiplication
 by one on either side. The core product construction only needs the
 total operations. The identity proofs do not assume commutativity.
+
+When the scalar operations each have a unique result,
+`templates/list-matrix-product-unique.gelf` proves that dot
+products and entire matrix products have unique results.
+`templates/list-matrix-identity-unique.gelf` then proves that
+every product derivation with either identity returns the original
+matrix. The Boolean query computes both identity products via the
+ordinary product builder and checks the resulting equalities.
 
 The bit queries also check a zero inner dimension. Multiplying a
 two-by-zero matrix by a zero-by-three matrix yields a two-by-three
