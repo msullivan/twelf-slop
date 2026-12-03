@@ -12,3 +12,18 @@ exactly (x+1) from its image. The bounded minimum proof
 identifies the candidate it stores rather than merely showing
 that some candidate passed.
 [Bounded predecessor search](../computability/pr-cb-predecessor.elf)
+
+An object-language tick follows the certified smaller predecessor
+on the opposite side or stays at a root. Starting at an index
+(x), (x+1) iterations suffice to reach a root. Injectivity
+makes the root side independent of the choice of proof
+certificate. [Numeric tick](../computability/pr-cb-tick.elf),
+[bounded iteration](../computability/pr-cb-origin.elf),
+[root uniqueness](../computability/pr-cb-origin-unique.elf)
+
+The forward map uses the first injection on chains rooted on
+the left and the inverse of the second injection on chains
+rooted on the right. The backward map is symmetric. Both are
+total primitive-recursive object programs and each undoes every
+actual evaluation of the other. [Generated maps](../computability/pr-cb-bijection.elf),
+[inverse laws](../computability/pr-cb-inverse-laws.elf)
