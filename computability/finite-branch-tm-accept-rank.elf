@@ -1,0 +1,148 @@
+%% Rank bounded accepting paths by their menu-occurrence sequences
+%% Twelf development contributors
+
+fac-path : fac-task Phase N -> nat -> tm-tape -> nat -> type.
+
+fac-path/run :
+    fnb-lookup T Q X Menu
+ -> fac-path (fac-task/menu T Accept (tm-sweep-at Q L X R) Menu) Fuel Final Moves
+ -> fac-path (fac-task/run T Accept (tm-sweep-at Q L X R)) Fuel Final Moves.
+
+fac-path/first :
+    fac-path (fac-task/action T Accept C A) Fuel Final Moves
+ -> fac-path (fac-task/menu T Accept C (fnb-menu/cons A Rest)) Fuel Final Moves.
+
+fac-path/next :
+    fac-path (fac-task/menu T Accept C Rest) Fuel Final Moves
+ -> fac-path (fac-task/menu T Accept C (fnb-menu/cons A Rest)) Fuel Final Moves.
+
+fac-path/accept :
+    fac-path (fac-task/action T Accept (tm-config/at Accept Tape) tm-action/stop) Fuel Tape nat/z.
+
+fac-path/move :
+    tm-act (tm-action/move Q W D) Tape (tm-outcome/next Next)
+ -> fac-path (fac-task/run T Accept Next) Fuel Final Moves
+ -> fac-path (fac-task/action T Accept (tm-config/at Source Tape) (tm-action/move Q W D))
+      (nat/s Fuel) Final (nat/s Moves).
+
+
+fac-index-split : nat-add A B C -> pr-index C -> type.
+
+fac-index-split/left : es-left Sum Left I -> fac-index-split Sum I.
+
+fac-index-split/right : es-right Sum Right I -> fac-index-split Sum I.
+
+
+%% Lift a split of an index across one extra left-side position.
+fac-index-split-next :
+    fac-index-split Sum I -> fac-index-split (nat-add/s Sum) (pr-index/next I) -> type.
+%mode fac-index-split-next +Split -LargerSplit.
+
+-left : fac-index-split-next (fac-index-split/left Left)
+         (fac-index-split/left (es-left/next Left)).
+
+-right : fac-index-split-next (fac-index-split/right Right)
+          (fac-index-split/right (es-right/next Right)).
+
+%worlds () (fac-index-split-next _ _).
+%total {} (fac-index-split-next _ _).
+
+
+%% Locate a rank in the first action block or the remaining menu,
+%% retaining the exact embedding into the entire counted range.
+fac-index-split-build :
+    {Sum:nat-add A B C} {I:pr-index C} fac-index-split Sum I -> type.
+%mode fac-index-split-build +Sum +Rank -Split.
+
+-empty-left : fac-index-split-build nat-add/z I (fac-index-split/right es-right/zero).
+
+-first : fac-index-split-build (nat-add/s Sum) pr-index/first (fac-index-split/left es-left/first).
+
+-next : fac-index-split-build (nat-add/s Sum) (pr-index/next I) Split
+       <- fac-index-split-build Sum I Below
+       <- fac-index-split-next Below Split.
+
+%worlds () (fac-index-split-build _ _ _).
+%total D (fac-index-split-build D _ _).
+
+
+fac-ranked : fac-catalog Task Fuel Count -> pr-index Count -> fac-path Task Fuel Final Moves -> type.
+
+fac-ranked/run :
+    fac-ranked Menu I Path
+ -> fac-ranked (fac-catalog/run Lookup Menu) I (fac-path/run Lookup Path).
+
+fac-ranked/first :
+    es-left Sum I J -> fac-ranked First I Path
+ -> fac-ranked (fac-catalog/cons First Later Sum) J (fac-path/first Path).
+
+fac-ranked/next :
+    es-right Sum I J -> fac-ranked Later I Path
+ -> fac-ranked (fac-catalog/cons First Later Sum) J (fac-path/next Path).
+
+fac-ranked/accept : fac-ranked fac-catalog/accept pr-index/first fac-path/accept.
+
+fac-ranked/move :
+    fac-ranked Next I Path -> fac-ranked (fac-catalog/move Act Next) I (fac-path/move Act Path).
+
+
+fac-seek : fac-catalog Task Fuel Count -> pr-index Count -> nat -> type.
+
+fac-seek/any : fac-seek Catalog I (nat/s nat/z).
+
+fac-seek/split :
+    fac-index-split Sum I -> fac-seek (fac-catalog/cons First Later Sum) I nat/z.
+
+
+%% Unrank each bounded position of the calculated count into the
+%% corresponding occurrence-distinct accepting path.
+fac-unrank-build :
+    {Catalog:fac-catalog Task Fuel Count} {I:pr-index Count} {Stage:nat} fac-seek Catalog I Stage
+ -> {Final:tm-tape} {Moves:nat} {Path:fac-path Task Fuel Final Moves}
+    fac-ranked Catalog I Path -> type.
+%mode fac-unrank-build +Catalog +Rank +Stage +Search -FinalTape -Moves -Path -Indexed.
+
+-run : fac-unrank-build (fac-catalog/run Lookup Menu) I (nat/s nat/z) fac-seek/any
+        Final Moves (fac-path/run Lookup Path) (fac-ranked/run Rank)
+      <- fac-unrank-build Menu I (nat/s nat/z) fac-seek/any Final Moves Path Rank.
+
+-cons : fac-unrank-build (fac-catalog/cons First Later Sum) I (nat/s nat/z) fac-seek/any
+         Final Moves Path Rank
+       <- fac-index-split-build Sum I Split
+       <- fac-unrank-build (fac-catalog/cons First Later Sum) I nat/z (fac-seek/split Split)
+            Final Moves Path Rank.
+
+-first : fac-unrank-build (fac-catalog/cons First Later Sum) I nat/z
+          (fac-seek/split (fac-index-split/left (Embed:es-left Sum J I)))
+          Final Moves (fac-path/first Path) (fac-ranked/first Embed Rank)
+        <- fac-unrank-build First J (nat/s nat/z) fac-seek/any Final Moves Path Rank.
+
+-next : fac-unrank-build (fac-catalog/cons First Later Sum) I nat/z
+         (fac-seek/split (fac-index-split/right (Embed:es-right Sum J I)))
+         Final Moves (fac-path/next Path) (fac-ranked/next Embed Rank)
+       <- fac-unrank-build Later J (nat/s nat/z) fac-seek/any Final Moves Path Rank.
+
+-accept : fac-unrank-build fac-catalog/accept pr-index/first (nat/s nat/z) fac-seek/any
+           _ nat/z fac-path/accept fac-ranked/accept.
+
+-move : fac-unrank-build (fac-catalog/move Act Next) I (nat/s nat/z) fac-seek/any
+         Final (nat/s Moves) (fac-path/move Act Path) (fac-ranked/move Rank)
+       <- fac-unrank-build Next I (nat/s nat/z) fac-seek/any Final Moves Path Rank.
+
+%worlds () (fac-unrank-build _ _ _ _ _ _ _ _).
+%total {D P} (fac-unrank-build D _ P _ _ _ _ _).
+
+
+%% Enumerate the accepting path at a position in an exact
+%% bounded accepting-run catalog.
+fac-unrank :
+    {Catalog:fac-catalog Task Fuel Count} {I:pr-index Count}
+    {Final:tm-tape} {Moves:nat} {Path:fac-path Task Fuel Final Moves}
+    fac-ranked Catalog I Path -> type.
+%mode fac-unrank +Catalog +Rank -FinalTape -Moves -Path -Indexed.
+
+-at : fac-unrank Catalog I Final Moves Path Rank
+     <- fac-unrank-build Catalog I (nat/s nat/z) fac-seek/any Final Moves Path Rank.
+
+%worlds () (fac-unrank _ _ _ _ _ _).
+%total {} (fac-unrank _ _ _ _ _ _).
