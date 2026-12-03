@@ -35,16 +35,16 @@ acceptance in both directions at each actual numerical image.
 
 The numeric padding operator returns a code strictly larger
 than its stored tag for every natural-number source input.
-For valid unary program codes, the same lower bound follows
+The padding operator is jointly injective in its two numeric
+arguments. For valid unary program codes, the lower bound also follows
 directly from the padded syntax certificate. Both proofs use
 the strict coordinate bounds for the numeric pair encoding.
 [Padding growth](../computability/pr-cb-padding-growth.elf)
 
-A primitive-recursive map into valid unary codes becomes
-strictly growing and injective when its output is padded
-with the original numerical input. The padded program
-computes the same partial function as the original output
-program. [Padded maps](../computability/pr-cb-padded-map.elf)
+Any primitive-recursive numeric map becomes strictly growing
+and injective when its output is padded with the original
+numerical input. If the original output is a valid unary code,
+the padded code computes the same partial function. [Padded maps](../computability/pr-cb-padded-map.elf)
 
 For two extensional unary recognizers, suppose primitive-recursive
 many-one reductions exist in both directions and always produce
