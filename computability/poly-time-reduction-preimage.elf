@@ -139,6 +139,87 @@ pt-preimage-clock :
 %total {} (pt-preimage-clock _ _ _ _ _ _ _ _ _ _ _ _).
 
 
+%% The composition of two trailing-blank extensions is another
+%% trailing-blank extension of the original stack.
+pt-stack-padding-compose :
+    cn-stack-pad A B -> cn-stack-pad B C -> cn-stack-pad A C -> type.
+%mode pt-stack-padding-compose +First +Second -Combined.
+
+-nil : pt-stack-padding-compose cn-stack-pad/nil Second Second.
+
+-blank : pt-stack-padding-compose (cn-stack-pad/blank A) (cn-stack-pad/cons B) (cn-stack-pad/blank Both)
+          <- pt-stack-padding-compose A B Both.
+
+-cons : pt-stack-padding-compose (cn-stack-pad/cons A) (cn-stack-pad/cons B) (cn-stack-pad/cons Both)
+         <- pt-stack-padding-compose A B Both.
+
+%worlds () (pt-stack-padding-compose _ _ _).
+%total D (pt-stack-padding-compose D _ _).
+
+
+%% Preserve the scanned symbol while combining successive tape padding.
+pt-tape-padding-compose :
+    cn-tape-pad A B -> cn-tape-pad B C -> cn-tape-pad A C -> type.
+%mode pt-tape-padding-compose +First +Second -Combined.
+
+-compose : pt-tape-padding-compose (cn-tape-pad/at A B) (cn-tape-pad/at C D) (cn-tape-pad/at L R)
+            <- pt-stack-padding-compose A C L
+            <- pt-stack-padding-compose B D R.
+
+%worlds () (pt-tape-padding-compose _ _ _).
+%total {} (pt-tape-padding-compose _ _ _).
+
+
+%% Zero padding leaves an ordinary tape unchanged.
+pt-tape-padding-refl : {A:tm-tape} cn-tape-pad A A -> type.
+%mode pt-tape-padding-refl +Tape -Padding.
+
+-refl : pt-tape-padding-refl (tm-tape/at L X R) (cn-tape-pad/at A B)
+         <- cn-stack-pad-refl L A
+         <- cn-stack-pad-refl R B.
+
+%worlds () (pt-tape-padding-refl _ _).
+%total {} (pt-tape-padding-refl _ _).
+
+
+%% The real transducer output may already carry trailing blanks
+%% beyond a canonical literal on its two sides.
+pt-padded-native-reduction :
+    tm-table -> re-word -> re-word -> nat -> type.
+
+pt-padded-native-reduction/at :
+    red-tape-word W Input -> red-tape-word Mid Canonical -> cn-tape-pad Canonical Written
+ -> tm-halt-time (Run:tm-halts T (tm-config/at nat/z Input) (tm-config/at Exit Written)) Ticks
+ -> pt-padded-native-reduction T W Mid Ticks.
+
+
+%% The compiled decider sees the transducer's actual padded output.
+%% The decision, clock and output length bound refer to the same word.
+pt-preimage-run-padded :
+    pt-preimage-program Reduce P Decide Q Native Clock
+ -> pt-padded-native-reduction Reduce W Mid SourceTicks -> red-bound P W Mid SourceTicks
+ -> pt-single-episode Decide Q Mid Bit -> pt-single-episode Native Clock W Bit -> type.
+%mode pt-preimage-run-padded +Program +Reduce +ReductionBound +Decision -Combined.
+
+-run : pt-preimage-run-padded (pt-preimage-program/at Link Fits Params)
+        (pt-padded-native-reduction/at Literal (Middle:red-tape-word Mid Intermediate)
+          (OriginalPad:cn-tape-pad Intermediate Written) Reduction) Bound
+        (pt-single-episode/at TargetInput Decision Answer Count MidLength Eval DecisionFits)
+        (pt-single-episode/at Literal Run Final Time Length Value Within)
+       <- red-tape-word-unique TargetInput Middle Exact
+       <- pt-padded-reader-align Exact Count _ Same
+       <- pt-padded-reader-tape Written _ Materialized
+       <- pt-padded-handoff-padding Materialized HandoffPad
+       <- pt-tape-padding-compose OriginalPad HandoffPad Padding
+       <- pt-padded-decision Padding Same Answer _ Final _ Padded
+       <- pt-lt-widen (nat-lt/z:nat-lt nat/z red-one) Fits Start
+       <- pt-padded-sequence-run Link Start Reduction Materialized Padded _ _ Run _ Time Sum
+       <- pt-preimage-clock Params Bound _ MidLength Eval DecisionFits Sum _ Length _ Value Within.
+
+%worlds () (pt-preimage-run-padded _ _ _ _ _).
+%total {} (pt-preimage-run-padded _ _ _ _ _).
+
+
 %% Running a literal reduction followed by a decision on its actual
 %% output yields the same decision in the compiled table. The exact
 %% handoff also covers the empty intermediate word.
@@ -148,18 +229,11 @@ pt-preimage-run :
  -> pt-single-episode Decide Q Mid Bit -> pt-single-episode Native Clock W Bit -> type.
 %mode pt-preimage-run +Program +Reduce +ReductionBound +Decision -Combined.
 
--run : pt-preimage-run (pt-preimage-program/at Link Fits Params)
-        (red-run/native Reduction (Middle:red-tape-word Mid Intermediate) Literal) Bound
-        (pt-single-episode/at TargetInput Decision Answer Count MidLength Eval DecisionFits)
-        (pt-single-episode/at Literal Run Final Time Length Value Within)
-       <- red-tape-word-unique TargetInput Middle Exact
-       <- pt-padded-reader-align Exact Count _ Same
-       <- pt-padded-reader-tape Intermediate _ Materialized
-       <- pt-padded-handoff-padding Materialized Padding
-       <- pt-padded-decision Padding Same Answer _ Final _ Padded
-       <- pt-lt-widen (nat-lt/z:nat-lt nat/z red-one) Fits Start
-       <- pt-padded-sequence-run Link Start Reduction Materialized Padded _ _ Run _ Time Sum
-       <- pt-preimage-clock Params Bound _ MidLength Eval DecisionFits Sum _ Length _ Value Within.
+-run : pt-preimage-run Program
+        (red-run/native Reduction (Middle:red-tape-word Mid Intermediate) Literal) Bound Decision Combined
+       <- pt-tape-padding-refl Intermediate Same
+       <- pt-preimage-run-padded Program (pt-padded-native-reduction/at Literal Middle Same Reduction)
+            Bound Decision Combined.
 
 %worlds () (pt-preimage-run _ _ _ _ _).
 %total {} (pt-preimage-run _ _ _ _ _).
