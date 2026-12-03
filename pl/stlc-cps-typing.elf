@@ -1,0 +1,126 @@
+%% Type preservation for call-by-value CPS
+%% Twelf development contributors
+
+%%%%% The target type of a given source type is unique
+
+sc-type-eq : stlc-tp -> stlc-tp -> type.
+
+sc-type-eq/refl : sc-type-eq A A.
+
+
+%% Equal domains and codomains give equal arrow types.
+sc-type-eq-arrow : sc-type-eq A A' -> sc-type-eq B B'
+                      -> sc-type-eq (stlc-tp/arr A B) (stlc-tp/arr A' B') -> type.
+%mode sc-type-eq-arrow +Domain +Codomain -Arrow.
+
+-refl : sc-type-eq-arrow sc-type-eq/refl sc-type-eq/refl sc-type-eq/refl.
+
+%worlds () (sc-type-eq-arrow _ _ _).
+%total {} (sc-type-eq-arrow _ _ _).
+
+
+%% Two translations of the same source type give equal target types.
+sc-type-unique : sc-type A B -> sc-type A C -> sc-type-eq B C -> type.
+%mode sc-type-unique +First +Second -Equality.
+
+-bool : sc-type-unique sc-type/bool sc-type/bool sc-type-eq/refl.
+
+-arr : sc-type-unique (sc-type/arr L R) (sc-type/arr L' R') Eq
+        <- sc-type-unique L L' Domain
+        <- sc-type-unique R R' Result
+        <- sc-type-eq-arrow Result sc-type-eq/refl Cont
+        <- sc-type-eq-arrow Cont sc-type-eq/refl Codomain
+        <- sc-type-eq-arrow Domain Codomain Eq.
+
+%worlds () (sc-type-unique _ _ _).
+%total D (sc-type-unique D _ _).
+
+
+%%%%% Preservation for translated values and computations
+
+%% A typed source value and a value translation give a translated value
+%% type and a typing for the target expression at that type. Paired free
+%% variables must carry the corresponding source and target typings.
+sc-value-typing : stlc-of E A -> sc-value E V
+                     -> {b : stlc-tp} sc-type A b -> sc-of V b -> type.
+%mode sc-value-typing +Source +Translation -Type -TypeTranslation -Target.
+
+%% A typed source computation translated with a continuation from its
+%% translated value type to Bool has a target typing at Bool. Paired
+%% free variables carry corresponding source and target typings.
+sc-computation-typing : stlc-of E A -> sc-computation E K C -> sc-type A B
+                           -> sc-of K (stlc-tp/arr B stlc-tp/bool)
+                           -> sc-of C stlc-tp/bool -> type.
+%mode sc-computation-typing +Source +Translation +TypeTranslation +Continuation -Target.
+
+%block sc-typing-pair :
+   some {A : stlc-tp} {A' : stlc-tp} {P : sc-type A A'}
+   block {x : stlc-exp} {dx : stlc-of x A} {y : sc-exp} {dy : sc-of y A'}
+         {v : sc-value x y} {w : sc-value-typing dx v A' P dy}.
+
+%block sc-typing-target :
+   some {A : stlc-tp}
+   block {k : sc-exp} {dk : sc-of k A}.
+
+%% A target expression keeps its typing at an equal type.
+sc-type-align : sc-type-eq A B -> sc-of E A -> sc-of E B -> type.
+%mode sc-type-align +Equality +Typing -Typing'.
+
+-refl : sc-type-align sc-type-eq/refl D D.
+
+%worlds (sc-typing-pair | sc-typing-target) (sc-type-align _ _ _).
+%total {} (sc-type-align _ _ _).
+
+
+-true : sc-value-typing stlc-of/true sc-value/true stlc-tp/bool sc-type/bool sc-of/true.
+
+-false : sc-value-typing stlc-of/false sc-value/false stlc-tp/bool sc-type/bool sc-of/false.
+
+-lam : sc-value-typing (stlc-of/lam (D : {x : stlc-exp} stlc-of x A -> stlc-of (E x) B))
+         (sc-value/lam V)
+         (stlc-tp/arr A' (stlc-tp/arr (stlc-tp/arr B' stlc-tp/bool) stlc-tp/bool))
+         (sc-type/arr P Q) (sc-of/lam [y] [dy] sc-of/lam (F y dy))
+        <- sc-type-build A A' P
+        <- sc-type-build B B' Q
+        <- ({x : stlc-exp} {dx : stlc-of x A} {y : sc-exp} {dy : sc-of y A'}
+             {v : sc-value x y} {w : sc-value-typing dx v A' P dy}
+             {k : sc-exp} {dk : sc-of k (stlc-tp/arr B' stlc-tp/bool)}
+             sc-computation-typing (D x dx) (V x y v k) Q dk (F y dy k dk)).
+
+-return : sc-computation-typing D (sc-computation/return V) P K (sc-of/app W' K)
+           <- sc-value-typing D V _ Q W
+           <- sc-type-unique Q P Equal
+           <- sc-type-align Equal W W'.
+
+-app : sc-computation-typing (stlc-of/app (D : stlc-of F A) E) (sc-computation/app Arg Fun) Q K Result
+        <- sc-type-build A A' P
+        <- ({f : sc-exp}
+             {df : sc-of f (stlc-tp/arr A'
+                             (stlc-tp/arr (stlc-tp/arr B' stlc-tp/bool) stlc-tp/bool))}
+             sc-computation-typing D (Arg f) P
+               (sc-of/lam [v] [dv] sc-of/app K (sc-of/app dv df)) (Cont f df))
+        <- sc-computation-typing E Fun (sc-type/arr P (Q : sc-type B B')) (sc-of/lam Cont) Result.
+
+-if : sc-computation-typing (stlc-of/if H F E) (sc-computation/if Else Then Guard) P K Result
+       <- sc-computation-typing H Else P K ElseD
+       <- sc-computation-typing F Then P K ThenD
+       <- sc-computation-typing E Guard sc-type/bool
+            (sc-of/lam [b] [db] sc-of/if ElseD ThenD db) Result.
+
+%worlds (sc-typing-pair | sc-typing-target)
+   (sc-value-typing _ _ _ _ _) (sc-computation-typing _ _ _ _ _).
+%total (V C) (sc-value-typing _ V _ _ _) (sc-computation-typing _ C _ _ _).
+
+
+%% Every closed typed source expression and typed continuation at its
+%% translated type have a CPS computation typed at Bool.
+sc-translate-typed : stlc-of E A -> sc-type A B -> sc-of K (stlc-tp/arr B stlc-tp/bool)
+                        -> {c : sc-exp} sc-computation E K c -> sc-of c stlc-tp/bool -> type.
+%mode sc-translate-typed +Source +TypeTranslation +Continuation -Computation -Translation -Target.
+
+-at : sc-translate-typed D P (K : sc-of Cont (stlc-tp/arr B stlc-tp/bool)) C Translation Result
+       <- sc-build D Cont C Translation
+       <- sc-computation-typing D Translation P K Result.
+
+%worlds () (sc-translate-typed _ _ _ _ _ _).
+%total {} (sc-translate-typed _ _ _ _ _ _).
