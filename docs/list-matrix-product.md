@@ -74,3 +74,25 @@ zero laws, and distributivity. It includes matrices with zero
 dimensions. The Boolean query independently computes both
 associations of a two-by-three matrix, its transpose, and the
 original matrix.
+
+## Matrix addition and distributivity
+
+`templates/list-matrix-add.gelf` adds rectangular matrices
+entry by entry. The builder takes two shape certificates with
+equal height and width and returns a sum of that same shape.
+Transposition preserves the pointwise addition relation.
+
+`templates/list-matrix-distribute.gelf` uses the dot-product
+laws to show that `A(B+C)` is a sum of `AB` and `AC`, and
+`(A+B)C` is a sum of `AC` and `BC`.
+`templates/list-matrix-add-unique.gelf` gives exact equality to
+an independently derived result sum when scalar addition has
+a unique result.
+
+`templates/list-matrix-zero.gelf` builds zero matrices of any
+shape and proves that transposition exchanges their dimensions.
+`templates/list-matrix-absorption.gelf` proves that every
+product with a zero operand has zero entries and agrees exactly
+with the zero matrix of the product's dimensions. The Boolean
+queries check both distributive equalities with rectangular
+operands and compute products with zero on either side.
