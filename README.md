@@ -117,6 +117,7 @@ with additional internal type checks enabled.
 - [Binarizing long grammar productions](docs/cfg-binarize.md)
 - [Eliminating nullable productions](docs/cfg-nullable.md)
 - [CFG normalization with long nullable productions](docs/cfg-long-epsilon.md)
+- [CNF normalization for general finite binary CFGs](docs/cfg-general.md)
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
 - [Numeric universal evaluation and fixed-point proofs](docs/pr-universal.md)
@@ -148,5 +149,5 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, quadratic extensions over prime fields, and isomorphisms between odd-prime nonsquare presentations | Formalize trace and norm properties of extensions |
 | Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, recognizer–enumerator equivalence, constructive Π₂ completeness of unary totality, and Σ₂ completeness of witnessed unary gaps | Check effective inseparability of diagonal output sets |
 | Complexity classes | Polynomially bounded native verification with designated accepting exits reduces to packed SAT with polynomial output size. Packed SAT has a clocked native two-tape verifier | Prove polynomial runtime for a concrete reduction machine |
-| Context-free languages | Certified CYK with a cubic candidate bound and normalization for long nullable productions | Handle mixed right-hand sides and interleaved unit rules |
-| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with staged principal pairs | Connect successful rank-one inference to standard fixed-environment typing |
+| Context-free languages | Certified CYK with a cubic candidate bound and normalization for arbitrary finite binary grammars | Extend the grammar pipeline to arbitrary finite terminal alphabets |
+| Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with principal fixed-environment typings after fresh extension | Prove STLC normalization by logical relations |
