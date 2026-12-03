@@ -19,3 +19,13 @@ to common successor addresses. A delay of K pairs takes exactly
 has 2K prescribed zero bits and a continuation from the padded
 exit. The forward theorem prepends that same literal prefix.
 [Forced choices, dispatch and delay](../computability/finite-branch-tm-forced-choice.elf)
+
+A deliberate selector skip consumes one to choose the next option,
+then zero for the administrative return. The verified menu compiler
+places its zero-arm action at the original selected occurrence.
+Forward execution prepends one-zero per skipped occurrence and a
+final zero for the selected action. Reverse reflection recovers the
+original occurrence, its action execution, and the actual replay
+continuation. Exhausting the guarded menu gives rejection. The
+prefix theorem distinguishes positions even if their actions agree.
+[Masked selector and occurrence uniqueness](../computability/finite-branch-tm-forced-selector.elf)

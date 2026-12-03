@@ -1,0 +1,359 @@
+%% Canonical choices of finite-menu occurrence positions
+%% Twelf development contributors
+
+%abbrev fnb-forced-skip-one =
+    [entry:nat] [tail:tm-table]
+    pt-keep-bits-row (nat/s entry) tm-dir/right
+      (pt-keep-action (nat/s entry) tm-dir/right tm-symbol/blank) (fnb-stop-row tail).
+
+
+%% The one arm starts a skip by moving right while preserving the
+%% scanned symbol. The following one-arm bounce row is an explicit stop.
+fnb-forced-skip-lookup :
+    {Entry:nat} {Tail:tm-table} {X:tm-symbol}
+    tm-lookup (fnb-forced-skip-one Entry Tail) nat/z X
+      (pt-keep-action (nat/s Entry) tm-dir/right X) -> type.
+%mode fnb-forced-skip-lookup +Entry +Tail +Symbol -Lookup.
+
+-blank : fnb-forced-skip-lookup Entry Tail tm-symbol/blank tm-lookup/blank.
+
+-zero : fnb-forced-skip-lookup Entry Tail tm-symbol/zero tm-lookup/zero.
+
+-one : fnb-forced-skip-lookup Entry Tail tm-symbol/one tm-lookup/one.
+
+%worlds () (fnb-forced-skip-lookup _ _ _ _).
+%total {} (fnb-forced-skip-lookup _ _ _ _).
+
+
+fnb-forced-skip : bn-machine -> tm-config -> tm-config -> type.
+
+fnb-forced-skip/at :
+    tm-tick One A (tm-outcome/next B) -> fnb-forced-zero (bn-machine/at Zero One) B C
+ -> fnb-forced-skip (bn-machine/at Zero One) A C.
+
+
+%% Construct the deliberate selector skip and its forced return.
+%% It preserves the tape up to a possible exterior blank.
+fnb-forced-skip-build :
+    tm-link-append P (fnb-local-zero A Entry L) Entry Zero
+ -> tm-link-append Q (fnb-forced-skip-one Entry R) Entry One
+ -> {Left:tm-stack} {X:tm-symbol} {Right:tm-stack} {R':tm-stack}
+    cn-tape-pad (tm-tape/at Left X Right) (tm-tape/at Left X R')
+ -> fnb-forced-skip (bn-machine/at Zero One)
+      (tm-sweep-at Entry Left X Right) (tm-sweep-at (nat/s (nat/s Entry)) Left X R') -> type.
+%mode fnb-forced-skip-build +Zero +One +Left +Scan +Right -NewRight -Padding -Skip.
+
+-at : fnb-forced-skip-build
+       (Zero:tm-link-append P (fnb-local-zero A Entry L) Entry Z)
+       (One:tm-link-append Q (fnb-forced-skip-one Entry R) Entry O)
+       Left X Right R' Pad
+       (fnb-forced-skip/at (tm-tick/at (tm-act/move Go) First)
+         (fnb-forced-zero/at (nat-le/s nat-le/z)
+           (tm-tick/at (tm-act/move Back) Return) (tm-tick/at tm-act/stop Reject)))
+     <- fnb-delayed-option-motion Left X Right R' _ Y _ Go Back Pad
+     <- fnb-forced-skip-lookup Entry R X LocalFirst
+     <- gat-cursor-look One LocalFirst First
+     <- gat-cursor-peel Zero _ ZBounce
+     <- gat-cursor-peel One _ OBounce
+     <- fnb-local-bounce-lookup (nat/s (nat/s Entry)) L Y LocalReturn
+     <- fnb-stop-row-look R Y LocalReject
+     <- gat-cursor-look ZBounce LocalReturn Return
+     <- gat-cursor-look OBounce LocalReject Reject.
+
+%worlds () (fnb-forced-skip-build _ _ _ _ _ _ _ _).
+%total {} (fnb-forced-skip-build _ _ _ _ _ _ _ _).
+
+
+%% Prepend a canonical skip, which consumes one followed by zero.
+fnb-forced-skip-forward :
+    fnb-forced-skip M A B -> bn-replay M B Tail Result
+ -> bn-replay M A (re-word/cons re-symbol/one (re-word/cons re-symbol/zero Tail)) Result -> type.
+%mode fnb-forced-skip-forward +Skip +Suffix -Replay.
+
+-at : fnb-forced-skip-forward (fnb-forced-skip/at First Return) Replay
+       (bn-replay/cons (bn-select/one First) (bn-resume/move Inner))
+     <- fnb-force-zero-forward Return Replay Inner.
+
+%worlds () (fnb-forced-skip-forward _ _ _).
+%total {} (fnb-forced-skip-forward _ _ _).
+
+
+%% When an accepting replay takes the skip arm, the return bit
+%% must be zero, and the suffix begins at the next option.
+fnb-forced-skip-back :
+    fnb-forced-skip M A B
+ -> bn-replay M A (re-word/cons re-symbol/one W) (bn-result/halt (tm-config/at fnb-accept-state End))
+ -> {Tail:re-word} fnb-zero-prefix red-one W Tail
+ -> bn-replay M B Tail (bn-result/halt (tm-config/at fnb-accept-state End)) -> type.
+%mode fnb-forced-skip-back +Skip +Replay -Suffix -ReturnBit -Continuation.
+
+-at : fnb-forced-skip-back (fnb-forced-skip/at First Return)
+       (bn-replay/cons (bn-select/one Actual) Resume) Tail Zero Remaining
+     <- tm-tick-unique First Actual Equal
+     <- fnb-force-zero-moving Equal Resume AtBounce
+     <- fnb-force-zero-back Return AtBounce Tail Zero Remaining.
+
+%worlds () (fnb-forced-skip-back _ _ _ _ _).
+%total {} (fnb-forced-skip-back _ _ _ _ _).
+
+
+fnb-forced-selector-code : fnb-menu N -> nat -> tm-table -> tm-table -> tm-table -> tm-table -> type.
+
+fnb-forced-selector-code/nil : fnb-forced-selector-code fnb-menu/nil Start TL TR TL TR.
+
+fnb-forced-selector-code/cons :
+    fnb-forced-selector-code Rest (nat/s (nat/s Start)) TL TR L R
+ -> fnb-forced-selector-code (fnb-menu/cons A Rest) Start TL TR
+      (fnb-local-zero A Start L) (fnb-forced-skip-one Start R).
+
+
+%% Build a two-arm selector with a prescribed bounce bit at each
+%% option, preserving the option count and linked table span.
+fnb-forced-selector-build :
+    {Menu:fnb-menu N} {Start:nat} {TL:tm-table} {TR:tm-table} {L:tm-table} {R:tm-table}
+    fnb-forced-selector-code Menu Start TL TR L R -> type.
+%mode fnb-forced-selector-build +Menu +Start +ZeroSuffix +OneSuffix -Zero -One -Code.
+
+-nil : fnb-forced-selector-build fnb-menu/nil Start TL TR TL TR fnb-forced-selector-code/nil.
+
+-cons : fnb-forced-selector-build (fnb-menu/cons A Rest) Start TL TR
+         (fnb-local-zero A Start L) (fnb-forced-skip-one Start R)
+         (fnb-forced-selector-code/cons Code)
+       <- fnb-forced-selector-build Rest (nat/s (nat/s Start)) TL TR L R Code.
+
+%worlds () (fnb-forced-selector-build _ _ _ _ _ _ _).
+%total D (fnb-forced-selector-build D _ _ _ _ _ _).
+
+
+fnb-selector-choice-prefix : fnb-choice Menu A -> re-word -> re-word -> type.
+
+fnb-selector-choice-prefix/first : fnb-selector-choice-prefix fnb-choice/first W W.
+
+fnb-selector-choice-prefix/skip :
+    fnb-selector-choice-prefix Choice W Tail
+ -> fnb-selector-choice-prefix (fnb-choice/next Choice)
+      (re-word/cons re-symbol/one (re-word/cons re-symbol/zero W)) Tail.
+
+
+fnb-selector-skip-chain : bn-machine -> tm-config -> tm-config -> fnb-choice Menu A -> type.
+
+fnb-selector-skip-chain/first : fnb-selector-skip-chain M C C fnb-choice/first.
+
+fnb-selector-skip-chain/skip :
+    fnb-forced-skip M A B -> fnb-selector-skip-chain M B C Choice
+ -> fnb-selector-skip-chain M A C (fnb-choice/next Choice).
+
+
+%% Reach the selected occurrence with its checked skip chain.
+%% The zero arm at the exit provides exactly the chosen action.
+fnb-forced-selector-place :
+    fnb-forced-selector-code Menu Start TL TR L R
+ -> tm-link-append P L Start Zero -> tm-link-append Q R Start One
+ -> {Choice:fnb-choice Menu A} {Left:tm-stack} {X:tm-symbol} {Right:tm-stack}
+    {Stop:nat} {R':tm-stack} cn-tape-pad (tm-tape/at Left X Right) (tm-tape/at Left X R')
+ -> fnb-selector-skip-chain (bn-machine/at Zero One)
+      (tm-sweep-at Start Left X Right) (tm-sweep-at Stop Left X R') Choice
+ -> tm-lookup Zero Stop X A -> type.
+%mode fnb-forced-selector-place +Code +Zero +One +Choice +Left +Scan +Right
+  -SelectedAddress -SelectedRight -Padding -Skips -SelectedAction.
+
+-first : fnb-forced-selector-place (fnb-forced-selector-code/cons Rest)
+          (Zero:tm-link-append P (fnb-local-zero A Start Tail) Start Z)
+          One fnb-choice/first Left X Right Start Right Pad fnb-selector-skip-chain/first Lookup
+        <- fnb-local-action-lookup A Start Tail X Local
+        <- gat-cursor-look Zero Local Lookup
+        <- pt-tape-padding-refl (tm-tape/at Left X Right) Pad.
+
+-next : fnb-forced-selector-place (fnb-forced-selector-code/cons Rest)
+         Zero One (fnb-choice/next Choice) Left X Right Stop R' Pad
+         (fnb-selector-skip-chain/skip Skip Skips) Lookup
+       <- fnb-forced-skip-build Zero One Left X Right Mid FirstPad Skip
+       <- gat-cursor-peel Zero _ ZBounce
+       <- gat-cursor-peel ZBounce _ ZNext
+       <- gat-cursor-peel One _ OBounce
+       <- gat-cursor-peel OBounce _ ONext
+       <- fnb-forced-selector-place Rest ZNext ONext Choice Left X Mid Stop R' NextPad Skips Lookup
+       <- pt-tape-padding-compose FirstPad NextPad Pad.
+
+%worlds () (fnb-forced-selector-place _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (fnb-forced-selector-place D _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% An occurrence's canonical skip chain prepends exactly a pair
+%% one-zero per earlier option to a literal suffix replay.
+fnb-selector-chain-forward :
+    fnb-selector-skip-chain M A B Choice -> {Tail:re-word} bn-replay M B Tail Result
+ -> {W:re-word} fnb-selector-choice-prefix Choice W Tail -> bn-replay M A W Result -> type.
+%mode fnb-selector-chain-forward +Chain +Suffix +Replay -Word -Prefix -Extended.
+
+-first : fnb-selector-chain-forward fnb-selector-skip-chain/first Tail Replay
+          Tail fnb-selector-choice-prefix/first Replay.
+
+-skip : fnb-selector-chain-forward (fnb-selector-skip-chain/skip Skip Chain) Tail Replay
+         (re-word/cons re-symbol/one (re-word/cons re-symbol/zero W))
+         (fnb-selector-choice-prefix/skip Prefix) Extended
+       <- fnb-selector-chain-forward Chain Tail Replay W Prefix Inner
+       <- fnb-forced-skip-forward Skip Inner Extended.
+
+%worlds () (fnb-selector-chain-forward _ _ _ _ _ _).
+%total D (fnb-selector-chain-forward D _ _ _ _ _).
+
+
+fnb-forced-selector-result :
+    fnb-menu N -> bn-machine -> tm-tape -> tm-config -> re-word -> type.
+
+fnb-forced-selector-result/at :
+    {Choice:fnb-choice Menu Action}
+    fnb-selector-choice-prefix Choice W (re-word/cons re-symbol/zero Tail)
+ -> cn-tape-pad Tape Physical -> tm-act Action Physical Outcome
+ -> bn-resume M (tm-config/at Q Physical) Outcome Tail (bn-result/halt End)
+ -> fnb-forced-selector-result Menu M Tape End W.
+
+
+%% An impossible guarded-menu acceptance discharges its
+%% corresponding selection result.
+fnb-forced-selector-impossible :
+    collection-false -> {Menu:fnb-menu N} {M:bn-machine} {Tape:tm-tape} {End:tm-config}
+    {W:re-word} fnb-forced-selector-result Menu M Tape End W -> type.
+%mode fnb-forced-selector-impossible +Impossible +Menu +Machine +Tape +End +Word -Result.
+
+%worlds () (fnb-forced-selector-impossible _ _ _ _ _ _ _).
+%total {} (fnb-forced-selector-impossible _ _ _ _ _ _ _).
+
+
+%% One deliberate skip adds the canonical one-zero pair, retains
+%% the suffix replay, and advances the recovered menu occurrence.
+fnb-forced-selector-raise :
+    cn-tape-pad Tape Physical -> fnb-zero-prefix red-one W Tail
+ -> fnb-forced-selector-result Rest M Physical End Tail
+ -> {Head:tm-action}
+    fnb-forced-selector-result (fnb-menu/cons Head Rest) M Tape End (re-word/cons re-symbol/one W)
+ -> type.
+%mode fnb-forced-selector-raise +Padding +ReturnBit +TailChoice +Skipped -Raised.
+
+-at : fnb-forced-selector-raise Before (fnb-zero-prefix/cons fnb-zero-prefix/nil)
+       (fnb-forced-selector-result/at Choice Prefix After Act Resume) Head
+       (fnb-forced-selector-result/at (fnb-choice/next Choice)
+         (fnb-selector-choice-prefix/skip Prefix) Pad Act Resume)
+     <- pt-tape-padding-compose Before After Pad.
+
+%worlds () (fnb-forced-selector-raise _ _ _ _ _).
+%total {} (fnb-forced-selector-raise _ _ _ _ _).
+
+
+%% An exact accepting replay of a masked menu selects one original
+%% occurrence. Its prefix consists of one-zero per skipped option
+%% followed by the zero that executes the selected action.
+fnb-forced-selector-reflect :
+    fnb-forced-selector-code Menu Start (fnb-stop-row TL) (fnb-stop-row TR) L R
+ -> nat-le red-one Start
+ -> tm-link-append P L Start Zero -> tm-link-append Q R Start One
+ -> bn-replay (bn-machine/at Zero One) (tm-sweep-at Start Left X Right) W
+      (bn-result/halt (tm-config/at fnb-accept-state End))
+ -> fnb-forced-selector-result Menu (bn-machine/at Zero One) (tm-tape/at Left X Right)
+      (tm-config/at fnb-accept-state End) W -> type.
+%mode fnb-forced-selector-reflect +Code +Positive +Zero +One +Replay -Selection.
+
+-nil : fnb-forced-selector-reflect fnb-forced-selector-code/nil Pos Zero One
+        (Replay:bn-replay (bn-machine/at Z O) (tm-sweep-at Start Left X Right) W
+          (bn-result/halt (tm-config/at fnb-accept-state End))) Selection
+      <- bn-replay-halt Replay _ Halt _
+      <- fnb-guard-run Zero One Halt Stop
+      <- fnb-positive-stop-reject Pos Stop Impossible
+      <- fnb-forced-selector-impossible Impossible fnb-menu/nil (bn-machine/at Z O)
+           (tm-tape/at Left X Right) (tm-config/at fnb-accept-state End) W Selection.
+
+-zero : fnb-forced-selector-reflect (fnb-forced-selector-code/cons Rest) Pos
+         (Zero:tm-link-append P (fnb-local-zero A Start Tail) Start Z)
+         One
+         (bn-replay/cons (bn-select/zero (tm-tick/at
+           (Actual:tm-act Act (tm-tape/at Left X Right) Outcome) Lookup)) Resume)
+         (fnb-forced-selector-result/at fnb-choice/first fnb-selector-choice-prefix/first
+           Pad Matched Resume)
+       <- fnb-local-action-lookup A Start Tail X Local
+       <- gat-cursor-look Zero Local Chosen
+       <- tm-lookup-unique Chosen Lookup Equal
+       <- fnb-action-align Equal Actual Matched
+       <- pt-tape-padding-refl (tm-tape/at Left X Right) Pad.
+
+-one : fnb-forced-selector-reflect
+        (fnb-forced-selector-code/cons Rest)
+        Pos (Zero:tm-link-append P (fnb-local-zero A Start L) Start Z) One
+        (Replay:bn-replay (bn-machine/at Z O) (tm-sweep-at Start Left X Right)
+          (re-word/cons re-symbol/one W) (bn-result/halt (tm-config/at fnb-accept-state End)))
+        Selection
+      <- fnb-forced-skip-build Zero One Left X Right Mid Pad Skip
+      <- fnb-forced-skip-back Skip Replay _ Return Remaining
+      <- gat-cursor-peel Zero _ ZBounce
+      <- gat-cursor-peel ZBounce _ ZNext
+      <- gat-cursor-peel One _ OBounce
+      <- gat-cursor-peel OBounce _ ONext
+      <- fnb-forced-selector-reflect Rest (nat-le/s nat-le/z) ZNext ONext Remaining Chosen
+      <- fnb-forced-selector-raise Pad Return Chosen A Selection.
+
+%worlds () (fnb-forced-selector-reflect _ _ _ _ _ _).
+%total D (fnb-forced-selector-reflect D _ _ _ _ _).
+
+
+fnb-selector-occurrence-eq :
+    fnb-choice Menu A -> fnb-choice Menu B -> re-word -> re-word -> type.
+
+fnb-selector-occurrence-eq/refl : fnb-selector-occurrence-eq Choice Choice Tail Tail.
+
+
+%% Equal occurrences and suffixes stay equal under skipping the same head.
+fnb-selector-occurrence-eq-next :
+    {A:tm-action} fnb-selector-occurrence-eq X Y Tail Tail'
+ -> fnb-selector-occurrence-eq
+      (fnb-choice/next X:fnb-choice (fnb-menu/cons A Menu) Selected)
+      (fnb-choice/next Y) Tail Tail' -> type.
+%mode fnb-selector-occurrence-eq-next +Skipped +Equal -Extended.
+
+-at : fnb-selector-occurrence-eq-next A fnb-selector-occurrence-eq/refl fnb-selector-occurrence-eq/refl.
+
+%worlds () (fnb-selector-occurrence-eq-next _ _ _).
+%total {} (fnb-selector-occurrence-eq-next _ _ _).
+
+
+%% Two selections in the same menu encoded by the same literal
+%% prefix followed by zero agree on occurrence and remaining word.
+fnb-selector-choice-unique :
+    fnb-selector-choice-prefix Choice W (re-word/cons re-symbol/zero Tail)
+ -> fnb-selector-choice-prefix Choice' W (re-word/cons re-symbol/zero Tail')
+ -> fnb-selector-occurrence-eq Choice Choice' Tail Tail' -> type.
+%mode fnb-selector-choice-unique +First +Second -Equal.
+
+-first : fnb-selector-choice-unique fnb-selector-choice-prefix/first fnb-selector-choice-prefix/first
+          fnb-selector-occurrence-eq/refl.
+
+-skip : fnb-selector-choice-unique
+         (fnb-selector-choice-prefix/skip
+           (X:fnb-selector-choice-prefix (Choice:fnb-choice Menu Selected) Raw (re-word/cons re-symbol/zero Suffix))
+           : fnb-selector-choice-prefix
+              (fnb-choice/next Choice:fnb-choice (fnb-menu/cons A Menu) Selected)
+              (re-word/cons re-symbol/one (re-word/cons re-symbol/zero Raw)) (re-word/cons re-symbol/zero Suffix))
+         (fnb-selector-choice-prefix/skip Y) Equal
+       <- fnb-selector-choice-unique X Y Tail
+       <- fnb-selector-occurrence-eq-next A Tail Equal.
+
+%worlds () (fnb-selector-choice-unique _ _ _).
+%total D (fnb-selector-choice-unique D _ _).
+
+
+%% Follow an occurrence's skip chain, execute its selected zero-arm
+%% action, and append the supplied continuation at that outcome.
+fnb-forced-selector-execute :
+    fnb-selector-skip-chain (bn-machine/at Zero One) Start (tm-sweep-at Q L X R) Choice
+ -> tm-lookup Zero Q X Action -> tm-act Action (tm-tape/at L X R) Outcome
+ -> {Tail:re-word} bn-resume (bn-machine/at Zero One) (tm-sweep-at Q L X R) Outcome Tail Result
+ -> {W:re-word} fnb-selector-choice-prefix Choice W (re-word/cons re-symbol/zero Tail)
+ -> bn-replay (bn-machine/at Zero One) Start W Result -> type.
+%mode fnb-forced-selector-execute +Skips +Lookup +Execution +Suffix +Continuation
+  -Word -Prefix -Replay.
+
+-at : fnb-forced-selector-execute Skips Lookup Act Tail Resume W Prefix Replay
+     <- fnb-selector-chain-forward Skips (re-word/cons re-symbol/zero Tail)
+          (bn-replay/cons (bn-select/zero (tm-tick/at Act Lookup)) Resume) W Prefix Replay.
+
+%worlds () (fnb-forced-selector-execute _ _ _ _ _ _ _ _).
+%total {} (fnb-forced-selector-execute _ _ _ _ _ _ _ _).
