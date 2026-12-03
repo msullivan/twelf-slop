@@ -36,3 +36,4 @@ with additional internal type checks enabled.
 - [Compilation from partial recursion to Turing machines](docs/pr-to-tm.md)
 - [First-order closure evaluation for lambda calculus](docs/lambda-machine.md)
 - [System Fω kinding, conversion, and term metatheory](docs/fomega.md)
+- [Turing machine determinism](docs/turing-determinism.md)
