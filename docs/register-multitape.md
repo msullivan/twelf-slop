@@ -24,3 +24,14 @@ an `mt-tapes rg-three` vector. The encoding relates each stack to a
 marker-and-payload tape with a blank-padded right side. The
 closed-world total `rg-cell-forward` and `rg-cell-reflect` verify
 the three component edits under that encoding using `mt-move`.
+
+Load `register-mt-ticks.elf`, `register-mt-tests.elf`, and
+`register-mt-blocks.elf` in that order. Their earlier prerequisites
+include `multitape-one.elf`, `multitape-marked-run.elf`, and
+`register-lower-table-proof.elf`.
+The closed-world total `rg-block-forward` builds a nonempty
+`rg-path` of ordinary `mt-tick` steps for any live source action.
+The closed-world total `rg-block-reflect` consumes the corresponding
+prefix of a generic halting run and returns the source action and a
+strictly smaller suffix. Its invalid-pop cases use the checked
+`rg-sink-no-halt` proof.
