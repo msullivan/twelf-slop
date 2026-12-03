@@ -476,3 +476,9 @@ direction a bounded image refutes the universal source witness
 condition. The reverse conclusion supplies a refutation,
 without selecting an individual missing input.
 [Bounded prefix reductions](../computability/pr-domain-bounded-prefix.elf)
+
+A finite list covering every evaluation supplies a concrete
+upper bound on the domain. The checked proof works for exact
+realization certificates, finite freeze supports, or a supplied
+pointwise list coverage witness.
+[Finite graph bounds](../computability/pr-domain-finite-bound.elf)
