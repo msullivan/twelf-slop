@@ -13,7 +13,9 @@ make check
 ```
 
 The installer builds a pinned revision of [upstream Twelf](https://github.com/standardml/twelf)
-and installs the server into `~/.local/bin`. Pass a prefix to the installer
+with room for 100,000 LF constants and installs the server into `~/.local/bin`.
+The full configuration exceeds upstream's default 20,000-constant capacity.
+Pass a prefix to the installer
 or set `TWELF_SERVER=/path/to/twelf-server` to select an existing binary.
 `make check` builds the Gelf executable with MLton, tests expansion, and
 loads [the full configuration](sources.cfg) in a fresh Twelf server
@@ -99,11 +101,12 @@ with additional internal type checks enabled.
 - [Certified DFA minimization](docs/automata-min.md)
 - [Certified context-free parsing](docs/cfg.md)
 - [Certified bottom-up CYK charts](docs/cfg-chart.md)
+- [Eliminating unit productions before CYK](docs/cfg-unit-normal.md)
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
 - [Numeric universal evaluation and fixed-point proofs](docs/pr-universal.md)
 - [Numeric halting and Rice undecidability](docs/pr-universal-undecidability.md)
-- [Primitive-recursive coding and bounded search](docs/pr-normal-form.md)
+- [Kleene normal form with one unbounded search](docs/pr-normal-form.md)
 
 ## Formalization backlog
 
@@ -120,7 +123,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, and constructive Hall’s theorem | Verify a capacity-independent bound for shortest-path augmentation |
 | Finite counting | Fixed-weight ranking, the binomial expansion, and Vandermonde’s identity | Verify multinomial counting by ranking words with prescribed letter counts |
 | Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, and Wilson’s theorem in both directions | Prove the converse of the square case of Euler’s criterion and develop finite field extensions |
-| Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem, and numeric halting and Rice undecidability | Certify primitive-recursive coding operations and Kleene normal form |
+| Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem, and numeric halting and Rice undecidability, and Kleene normal form | Verify recognizer and enumerator equivalence |
 | Complexity classes | Polynomial bound composition and a costed native parity reduction | Native composition overhead and a costed reduction to SAT |
-| Context-free languages | Certified parsing and bottom-up CYK chart construction with a cubic bound on enumerated candidates | Certify a conversion to Chomsky normal form |
+| Context-free languages | Certified parsing and bottom-up CYK chart construction with a cubic bound on enumerated candidates | Verify elimination of nullable rules and binarization of arbitrary right-hand sides |
 | Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, and most-general unification | Verify rank-one type inference and STLC weak normalization |
