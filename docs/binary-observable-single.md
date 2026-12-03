@@ -138,3 +138,11 @@ stop-inclusive polynomial plus two. The forward theorem constructs an
 accepting run, and the reverse theorem uses deterministic halting
 uniqueness to recover the corresponding original accepting decision.
 [poly-time-binary-np.elf](../computability/poly-time-binary-np.elf)
+
+The fixed complement adapter returns to the original answer cell
+after flipping its bit. It preserves literal input conventions and
+adds exactly four stop-inclusive ticks, including the padded handoff.
+The pointwise decision theorem works from a total checked source
+decider, and reflection identifies every actual complemented decision
+at the same word with the opposite source answer.
+[poly-time-complement.elf](../computability/poly-time-complement.elf)
