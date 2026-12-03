@@ -57,3 +57,14 @@ right recognizer accepts it, the chooser makes the indexed program
 return zero and puts the index in the left extension. The two checked
 exclusion judgments reject these acceptances by disjointness.
 Load this file after the uniform diagonal code producer.
+
+[Simultaneous many-one completeness](../computability/pr-inseparable-pair-complete.elf)
+uses a single primitive-recursive index map for both sides of any
+pair of disjoint recognizable predicates. On a query (x), the
+returned code lies in the diagonal output-zero set exactly when
+the left recognizer accepts (x), and in the diagonal output-one
+set exactly when the right recognizer accepts (x). The ternary
+producer takes both numeric recognizer codes and the query. Fixing
+the codes gives a unary primitive-recursive reduction with both
+equivalences. The backward directions inspect an actual chooser
+evaluation to recover a source recognizer witness.
