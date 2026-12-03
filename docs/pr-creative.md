@@ -266,3 +266,9 @@ graph. Extensionality yields recognition at the fixed point and
 contradicts the refutation. The theorem refutes absence of finite
 support without extracting a positive witness from double
 negation.
+
+[Tagged finite graph lookup](../computability/pr-finite-graph-lookup.elf)
+compiles a finite list to a primitive-recursive program. It
+returns zero for a missing key and the successor of the first
+matching output otherwise. Every positive result has an exact
+listed-pair witness.
