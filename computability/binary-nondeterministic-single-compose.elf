@@ -1,0 +1,261 @@
+%% Compose measured writer paths and prepend guarded symbols
+%% Twelf development contributors
+
+%% A moving lookup in a finite prefix remains a moving lookup when
+%% rows are appended. Since its action is a move, the lookup already
+%% certifies that its source row exists in the original table.
+bnf-moving-prefix :
+    tm-link-append L R K T
+ -> tm-lookup L Q X (tm-action/move Next Y D)
+ -> tm-lookup T Q X (tm-action/move Next Y D) -> type.
+%mode bnf-moving-prefix +Append +Before -After.
+
+-blank : bnf-moving-prefix (tm-link-append/row _) tm-lookup/blank tm-lookup/blank.
+
+-zero : bnf-moving-prefix (tm-link-append/row _) tm-lookup/zero tm-lookup/zero.
+
+-one : bnf-moving-prefix (tm-link-append/row _) tm-lookup/one tm-lookup/one.
+
+-tail : bnf-moving-prefix (tm-link-append/row App) (tm-lookup/s Lookup) (tm-lookup/s New)
+        <- bnf-moving-prefix App Lookup New.
+
+%worlds () (bnf-moving-prefix _ _ _).
+%total D (bnf-moving-prefix _ D _).
+
+
+%% Appending table rows preserves an entire measured moving path,
+%% including a terminal continuation beyond the old last row.
+bnf-path-prefix :
+    tm-link-append L R K T
+ -> mc-tm-path-time (Path:tm-sweep-path L A B) N
+ -> {New:tm-sweep-path T A B} mc-tm-path-time New N -> type.
+%mode bnf-path-prefix +Append +Original -Path -Count.
+
+-refl : bnf-path-prefix _ mc-tm-path-time/refl tm-sweep-path/refl mc-tm-path-time/refl.
+
+-next : bnf-path-prefix App
+         (mc-tm-path-time/step Rest:mc-tm-path-time
+           (tm-sweep-path/step (tm-tick/at (tm-act/move Move) Lookup) _) _)
+         (tm-sweep-path/step (tm-tick/at (tm-act/move Move) New) Path) (mc-tm-path-time/step Time)
+        <- bnf-moving-prefix App Lookup New
+        <- bnf-path-prefix App Rest Path Time.
+
+%worlds () (bnf-path-prefix _ _ _ _).
+%total D (bnf-path-prefix _ D _ _).
+
+
+%% Relocate a moving path into the suffix of a linked table.
+%% The initial and final state shift by the same offset and the path
+%% keeps both exact tape endpoints and its exact number of moves.
+bnf-path-suffix :
+    tm-link L R K T -> nat-add K Q NewQ
+ -> mc-tm-path-time (Path:tm-sweep-path R (tm-config/at Q Input) (tm-config/at Dest Output)) N
+ -> {NewDest:nat} nat-add K Dest NewDest
+ -> {New:tm-sweep-path T (tm-config/at NewQ Input) (tm-config/at NewDest Output)}
+    mc-tm-path-time New N -> type.
+%mode bnf-path-suffix +Link +Entry +Original -Exit -ExitAddress -Path -Count.
+
+-refl : bnf-path-suffix _ Entry mc-tm-path-time/refl _ Entry tm-sweep-path/refl mc-tm-path-time/refl.
+
+-next : bnf-path-suffix Link Entry
+          (mc-tm-path-time/step Rest:mc-tm-path-time (tm-sweep-path/step Tick _) _)
+          End Address (tm-sweep-path/step Lifted Path) (mc-tm-path-time/step Count)
+         <- tm-link-tick-next-right Link Entry Tick _ Middle Lifted
+         <- bnf-path-suffix Link Middle Rest End Address Path Count.
+
+%worlds () (bnf-path-suffix _ _ _ _ _ _ _).
+%total D (bnf-path-suffix _ _ D _ _ _ _).
+
+
+%% Execute one guarded symbol writer in the growing binary context.
+%% The run adds one new marked symbol, preserves the supplied suffix,
+%% and costs the fixed sixteen moves of a guarded block and handoff.
+bnf-native-prepend :
+    pt-write-module I Entry Target Next Tail Body -> tm-link-append Prefix Body Entry T
+ -> {F:tm-stack -> tm-stack} {Width:nat} pt-tape-context F Width -> pt-relative-code Payload F
+ -> {Left:tm-stack} gat-pad Left -> {Right:tm-stack}
+    {AfterLeft:tm-stack} gat-pad AfterLeft
+ -> {G:tm-stack -> tm-stack} {AfterWidth:nat} pt-tape-context G AfterWidth
+ -> pt-relative-code (gat-stack/cons I Payload) G
+ -> nat-add pt-block-size Width AfterWidth
+ -> {Path:tm-sweep-path T (tm-sweep-at Entry Left tm-symbol/blank (F Right))
+                           (tm-sweep-at Target AfterLeft tm-symbol/blank (G Right))}
+    mc-tm-path-time Path pt-init-n16 -> type.
+%mode bnf-native-prepend +Writer +Cursor +Context +Width +Binary +Payload +Left +Pad +Right
+                         -AfterLeft -AfterPad -AfterContext -AfterWidth -AfterBinary -AfterPayload
+                         -WidthSum -Path -Count.
+
+-prepend : bnf-native-prepend Writer Cursor F Width Binary Payload Left Pad Right
+           AfterLeft AfterPad ([R] tm-stack/cons tm-symbol/zero (G R)) (nat/s NextWidth)
+           (pt-tape-context/cons gat-binary/zero BitsContext) (pt-relative-code/cons Code Payload ContextWord)
+           (nat-add/s WidthSum) Path Count
+          <- pt-write-module-run Writer Cursor Left Pad (F Right) AfterLeft AfterPad _ _ Write Bits Code Word Codec Guard
+          <- pt-context-extend Bits F Binary G NextWidth BitsContext WidthSum ContextWord
+          <- pt-context-word-unique Codec (ContextWord Right) WordEqual
+          <- pt-context-cons-eq tm-symbol/zero WordEqual WithGuard
+          <- pt-context-eq-trans Guard WithGuard Equal
+          <- pt-context-path-align Equal Write Path Count.
+
+%worlds () (bnf-native-prepend _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-native-prepend _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A closed literal stack has an exact number of represented cells.
+bnf-stack-size :
+    {S:tm-stack} {N:nat} mc-stack-size S N -> type.
+%mode bnf-stack-size +Stack -Size -Proof.
+
+-nil : bnf-stack-size tm-stack/nil nat/z mc-stack-size/nil.
+
+-cell : bnf-stack-size (tm-stack/cons _ Rest) (nat/s N) (mc-stack-size/cons Size)
+         <- bnf-stack-size Rest N Size.
+
+%worlds () (bnf-stack-size _ _ _).
+%total S (bnf-stack-size S _ _).
+
+
+bnf-branch-streams : tm-stack -> tm-stack -> nat -> nat -> nat -> nat
+                       -> nat -> tm-table -> tm-table -> type.
+
+bnf-branch-streams/at :
+    pt-stream-module Empty Start TargetE PosAddr PosBody Body
+ -> pt-stream-module Positive PosAddr TargetP Next Tail PosBody
+ -> bnf-branch-streams Empty Positive Start PosAddr TargetE TargetP Next Tail Body.
+
+
+%% Compile the two guarded stream branches at an arbitrary base.
+%% Each entry goes to its specified continuation after the emission.
+bnf-branch-streams-build :
+    {Empty:tm-stack} {Positive:tm-stack} {First:nat} {TargetE:nat} {TargetP:nat} {Tail:tm-table}
+    {PosAddr:nat} {Next:nat} {Body:tm-table}
+    bnf-branch-streams Empty Positive First PosAddr TargetE TargetP Next Tail Body -> type.
+%mode bnf-branch-streams-build +Empty +Positive +First +TargetE +TargetP +Tail -PosAddr -Next -Body -Writers.
+
+-build : bnf-branch-streams-build Empty Positive First TargetE TargetP Tail
+           (nat/s (nat/s E)) (nat/s (nat/s P)) Body (bnf-branch-streams/at EWriter PWriter)
+        <- bnf-stack-size Empty EWidth ESize
+        <- bnf-stack-size Positive PWidth PSize
+        <- nat-add-witness EWidth First E EAddr
+        <- nat-add-witness PWidth (nat/s (nat/s E)) P PAddr
+        <- pt-stream-module-build Positive (nat/s (nat/s E)) TargetP Tail P PSize PAddr PosBody PWriter
+        <- pt-stream-module-build Empty First TargetE PosBody E ESize EAddr Body EWriter.
+
+%worlds () (bnf-branch-streams-build _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-branch-streams-build _ _ _ _ _ _ _ _ _ _).
+
+
+%% The placement of the branch writers in a larger table also locates
+%% their common tail immediately after the second branch.
+bnf-branch-streams-next :
+    bnf-branch-streams E P First Second TE TP Next Tail Body
+ -> tm-link-append Prefix Body First T
+ -> {New:tm-table} tm-link-append New Tail Next T -> type.
+%mode bnf-branch-streams-next +Writers +Cursor -Prefix -Tail.
+
+-next : bnf-branch-streams-next (bnf-branch-streams/at E P) Cursor Prefix Tail
+         <- pt-stream-module-next E Cursor _ Middle
+         <- pt-stream-module-next P Middle Prefix Tail.
+
+%worlds () (bnf-branch-streams-next _ _ _ _).
+%total {} (bnf-branch-streams-next _ _ _ _).
+
+
+%% Follow the branch selected by the raw word's first-cell test and
+%% retrieve the matching compiled stream and its exact placement.
+bnf-branch-streams-select :
+    bnf-branch-streams E P First Second TE TP Next Tail Body
+ -> bnf-boot-route Bits First Second Chosen
+ -> tm-link-append Prefix Body First T
+ -> {Stream:tm-stack} {Target:nat} {After:nat} {Rest:tm-table} {Selected:tm-table}
+    pt-stream-module Stream Chosen Target After Rest Selected
+ -> {Before:tm-table} tm-link-append Before Selected Chosen T -> type.
+%mode bnf-branch-streams-select +Writers +Choice +Cursor -Stream -Target -After -Tail -Body
+                                -Module -Prefix -Placement.
+
+-empty : bnf-branch-streams-select (bnf-branch-streams/at E _) bnf-boot-route/empty Cursor
+           _ _ _ _ _ E _ Cursor.
+
+-positive : bnf-branch-streams-select (bnf-branch-streams/at E P) bnf-boot-route/positive Cursor
+              _ _ _ _ _ P _ Middle
+             <- pt-stream-module-next E Cursor _ Middle.
+
+%worlds () (bnf-branch-streams-select _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-branch-streams-select _ _ _ _ _ _ _ _ _ _ _).
+
+
+bnf-marked-append : gat-stack mg-size -> gat-stack mg-size -> gat-stack mg-size -> type.
+
+bnf-marked-append/nil : bnf-marked-append gat-stack/nil B B.
+
+bnf-marked-append/cons :
+    bnf-marked-append A B C -> bnf-marked-append (gat-stack/cons X A) B (gat-stack/cons X C).
+
+
+%% Composing binary contexts adds their exact widths.
+bnf-context-compose :
+    {F:tm-stack -> tm-stack} {G:tm-stack -> tm-stack} {N:nat} {M:nat}
+    pt-tape-context F N -> pt-tape-context G M
+ -> {Total:nat} nat-add N M Total -> pt-tape-context ([r] F (G r)) Total -> type.
+%mode bnf-context-compose +Outer +Inner +OuterWidth +InnerWidth +OuterCode +InnerCode
+                           -Width -Sum -Context.
+
+-nil : bnf-context-compose ([r] r) G nat/z M pt-tape-context/nil Inner M nat-add/z Inner.
+
+-cons : bnf-context-compose ([r] tm-stack/cons X (F r)) G (nat/s N) M
+          (pt-tape-context/cons Bit Outer) Inner (nat/s Total) (nat-add/s Sum) (pt-tape-context/cons Bit Code)
+         <- bnf-context-compose F G N M Outer Inner Total Sum Code.
+
+%worlds () (bnf-context-compose _ _ _ _ _ _ _ _ _).
+%total D (bnf-context-compose _ _ _ _ D _ _ _ _).
+
+
+%% Concatenating marked words corresponds to composing their binary
+%% contexts. Each code block keeps its symbol witness.
+bnf-relative-append :
+    {F:tm-stack -> tm-stack} {G:tm-stack -> tm-stack}
+    pt-relative-code A F -> pt-relative-code B G
+ -> {C:gat-stack mg-size} bnf-marked-append A B C -> pt-relative-code C ([r] F (G r)) -> type.
+%mode bnf-relative-append +Outer +Inner +OuterCode +InnerCode -Word -Append -Code.
+
+-nil : bnf-relative-append ([r] r) G pt-relative-code/nil Inner _ bnf-marked-append/nil Inner.
+
+-cons : bnf-relative-append ([r] tm-stack/cons tm-symbol/zero (R r)) G
+          (pt-relative-code/cons Block Tail Data) Inner (gat-stack/cons X C)
+          (bnf-marked-append/cons Append) (pt-relative-code/cons Block Join ([r] Data (G r)))
+         <- bnf-relative-append _ G Tail Inner C Append Join.
+
+%worlds () (bnf-relative-append _ _ _ _ _ _ _).
+%total D (bnf-relative-append _ _ D _ _ _ _).
+
+
+%% Executing a static stream writer prefixes its marked word to an
+%% existing dynamic payload, with the combined binary context and
+%% exact width, without changing the remainder of the tape.
+bnf-stream-prepend :
+    pt-boot-stream A Stream
+ -> pt-stream-module Stream Entry Target Next Tail Body -> tm-link-append Prefix Body Entry T
+ -> {G:tm-stack -> tm-stack} {GWidth:nat} pt-tape-context G GWidth -> pt-relative-code B G
+ -> {L:tm-stack} gat-pad L -> {Raw:tm-stack}
+    {NewL:tm-stack} gat-pad NewL
+ -> {H:tm-stack -> tm-stack} {HWidth:nat} pt-tape-context H HWidth
+ -> {C:gat-stack mg-size} bnf-marked-append A B C -> pt-relative-code C H
+ -> {Path:tm-sweep-path T (tm-sweep-at Entry L tm-symbol/blank (G Raw))
+                           (tm-sweep-at Target NewL tm-symbol/blank (H Raw))}
+    {W:nat} mc-stack-size Stream W -> {Moves:nat} nat-add W red-two Moves -> mc-tm-path-time Path Moves
+ -> type.
+%mode bnf-stream-prepend +Static +Writer +Cursor +Existing +ExistingWidth +ExistingBinary +ExistingPayload
+                          +Left +Padding +Raw -FinalLeft -FinalPadding -Context -Width -Binary
+                          -Word -Append -Payload -Path -StreamWidth -StreamSize -Moves -Sum -Count.
+
+-prepend : bnf-stream-prepend
+           (pt-boot-stream/at (Outer:pt-tape-context F N) OuterCode Layout) Writer Cursor
+           G GWidth Inner InnerCode L Padding Raw NewL NewPadding
+           ([r] F (G r)) HWidth Context C Append Code Path W Size Moves Sum Time
+          <- pt-stream-module-run Writer Cursor L Padding (G Raw) NewL NewPadding _ Emitted _ W Size Moves Sum Written
+          <- pt-symbol-stream-matches OuterCode Layout Emitted Equal
+          <- bnf-context-compose F G N GWidth Outer Inner HWidth _ Context
+          <- bnf-relative-append F G OuterCode InnerCode C Append Code
+          <- pt-context-path-align Equal Written Path Time.
+
+%worlds () (bnf-stream-prepend _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-stream-prepend _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
