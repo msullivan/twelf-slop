@@ -29,3 +29,8 @@ list and its complete fixed-action witness.
 
 Load the generated [C4 instance](../instances/sylow-p-fixed.elf.in)
 after the first Sylow theorem and the runtime coset-space module.
+
+The C4 queries exercise both branches of the tally. The order-two
+subgroup fixes the only point of a one-coset space. Its action on
+the four singleton masks produces two orbits, and the tally
+certifies that 2 divides their total size.
