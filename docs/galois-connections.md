@@ -26,3 +26,10 @@ order on the corresponding fixed points. Any choice of round trip
 on a fixed point returns an order-equivalent element. Together these
 theorems describe the order correspondence between the closed lower
 and kernel-fixed upper elements.
+
+`templates/galois-bounds.gelf` adds binary bound preservation for
+adjunctions with supplied joins and meets. The left adjoint preserves
+joins and the right adjoint preserves meets, each up to preorder
+equivalence. Load `math/galois-nat-bounds.elf` before the generated
+instance for the exact natural-number equations proved by
+`gc-double-max` and `gc-half-min`.

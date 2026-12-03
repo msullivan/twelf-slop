@@ -75,7 +75,7 @@ build/necklace-polya.elf: templates/finite-coset.gelf templates/action-incidence
     templates/action-burnside.gelf
 
 
-build/galois.elf: templates/galois-connection.gelf
+build/galois.elf: templates/galois-connection.gelf templates/galois-bounds.gelf
 
 build/natural-lists.elf: templates/list.gelf templates/list-structural.gelf \
     templates/list-membership.gelf templates/list-membership-decision.gelf templates/list-permutation.gelf
