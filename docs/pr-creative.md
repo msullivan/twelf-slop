@@ -92,3 +92,9 @@ to one that evaluates the original program and then returns zero.
 A pointwise totality certificate gives equality of the normalized
 graph with the everywhere-zero graph. From that equality, at any
 supplied scalar input the checker constructs a source evaluation.
+
+[Exact numeric graph witnesses](../computability/pr-extensional-witness.elf)
+retain the output of the Kleene decoder. Any accepted witness
+with decoded value V gives a source evaluation with output V,
+including witnesses that are larger than the least accepted one.
+Every source evaluation yields such a numeric witness.
