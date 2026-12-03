@@ -70,3 +70,26 @@ It can admit additional instances because earlier quantified
 variables are preserved. `pl/ml-w-generality-examples.elf`
 checks this construction with one captured variable and one
 quantifiable variable.
+
+## Principal pairs for open environments
+
+With `pl/ml-w-generality.elf` loaded before
+`pl/ml-w-body.elf`, the body engine also handles open
+schemes whose free metavariables belong to the symbolic
+environment. Load `pl/ml-w-open.elf` after the body
+generation and completeness files. It reserves distinct
+coordinates for the existing metavariables and for new
+inference slots, so a solver substitution can be restricted
+to a substitution on the input environment.
+
+`mw-open-infer` returns a declaratively typed pair
+consisting of an environment substitution and a result type,
+or a rejection trace. `mw-open-principal` proves that any
+typing under any instance of the input environment factors
+through this pair. The same factor applies to the inferred
+result type and composes with the inferred substitution on
+the environment. `mw-open-refutes` excludes a typing under
+any instance of the input environment after rejection.
+`pl/ml-w-open-examples.elf` checks constraining a captured
+monomorphic function parameter, and separately constraining
+only the free part of an open scheme.
