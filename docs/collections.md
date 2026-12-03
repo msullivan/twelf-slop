@@ -95,3 +95,10 @@ have equal canonical bags. It moves one matching occurrence to the
 front and cancels that insertion before recursing on the remaining
 lists. The example reconstructs a permutation of two lists with a
 repeated key.
+
+[Stable natural-list deduplication](../math/natural-list-dedup.elf)
+scans left to right and emits the first occurrence of each key.
+Membership is preserved in both directions, the result is
+duplicate-free, and a second pass keeps the result intact. Its
+length equals the cardinality of the original list's compact set.
+The checked example maps `[1, 0, 1, 2, 0]` to `[1, 0, 2]`.
