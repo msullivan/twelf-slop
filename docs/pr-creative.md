@@ -34,3 +34,14 @@ on the right forces zero.
 
 Load `pr-diagonal-output.elf` and `pr-diagonal-chooser.elf`
 after `pr-halting-creative.elf`.
+
+[The uniform diagonal code producer](../computability/pr-effective-inseparability-code.elf)
+is primitive-recursive. It uses the numeric prefix specializer
+to fix two recognizer codes in a shared body, then specializes
+that body at its own resulting code. Its returned unary code
+comes with a checked fixed-point witness. A choice computed at
+that index is the result of evaluating the returned program on
+any scalar input.
+
+Load `pr-effective-inseparability-code.elf` after
+`pr-diagonal-chooser.elf`.
