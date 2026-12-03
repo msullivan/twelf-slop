@@ -42,3 +42,23 @@ compiled initial configuration.
 
 Load the time signature after the footprint signature and
 `multitape-to-turing.elf`.
+
+## Native segment operations
+
+[The scan proof](../computability/multitape-cost-scan.elf) counts
+exactly one rightward move per cell through the segment separator
+and one stop at the selected exit. `mc-scan-segment-time` applies
+this formula to every halting derivation from the encoded starting
+configuration. The proof uses uniqueness of the enlarged-alphabet
+machine's halting time, which is also checked in the time signature.
+
+[The insertion proof](../computability/multitape-cost-insert.elf)
+gives the exact cost `2 * K + 3` for a suffix of `K` stored cells.
+The carry and rewind each traverse the suffix once. The remaining
+three ticks handle the exterior blank, restore the anchor, and
+stop. `mc-insert-observed-time` applies the count to any halt of
+the insertion macro on that input.
+
+Load these signatures after the time signature. The scan signature
+uses the marked-segment scan table, and the insertion signature
+uses the marked-word insertion table.
