@@ -154,3 +154,22 @@ and accounts for the fixed marker and root writes. Substituting the
 certificate policy gives a fixed polynomial in the original data
 length for every permitted certificate.
 [binary-nondeterministic-single-clock-bound.elf](../computability/binary-nondeterministic-single-clock-bound.elf)
+
+## Physical two-symbol source tapes
+
+`binary-alphabet-nondeterministic-embedding.elf` and
+`binary-alphabet-nondeterministic.elf` define a version with exactly two tape
+symbols, where zero is also the exterior blank. Each step selects one of two
+actual binary table rows. The adapter lets both ternary zero and ternary blank
+represent physical zero, duplicates the corresponding read action, and uses
+ternary blank for physical zero writes.
+
+`bna-halts-forward` and `bna-halts-back` transport a halting branch trace in
+both directions. They preserve the literal choice word, including its final
+stop choice, and leave the move count and state addresses unchanged.
+`bna-literal-accept-forward` and `bna-literal-accept-back` give both directions
+for polynomially bounded acceptance, measured against the length of the
+literal physical payload. On launch the head is at the first payload bit or
+at zero for an empty payload. A physical input protocol that needs to
+distinguish trailing payload zeros from exterior zeros can use the paired
+wire representation from the binary reducer as its literal payload.

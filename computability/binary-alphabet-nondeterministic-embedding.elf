@@ -1,0 +1,272 @@
+%% Cell-for-cell embedding of an actual binary-alphabet tape into the ternary ABI
+%% Twelf development contributors
+
+bna-symbol : b2-symbol -> tm-symbol -> type.
+bna-symbol/blank : bna-symbol b2-symbol/zero tm-symbol/blank.
+bna-symbol/zero  : bna-symbol b2-symbol/zero tm-symbol/zero.
+bna-symbol/one   : bna-symbol b2-symbol/one tm-symbol/one.
+
+bna-stack : b2-stack -> tm-stack -> type.
+bna-stack/nil : bna-stack b2-stack/nil tm-stack/nil.
+bna-stack/cons :
+    bna-symbol Bit Symbol -> bna-stack B T
+ -> bna-stack (b2-stack/cons Bit B) (tm-stack/cons Symbol T).
+
+bna-tape : b2-tape -> tm-tape -> type.
+bna-tape/at :
+    bna-stack BL TL -> bna-symbol Bit Symbol -> bna-stack BR TR
+ -> bna-tape (b2-tape/at BL Bit BR) (tm-tape/at TL Symbol TR).
+
+bna-config : b2-config -> tm-config -> type.
+bna-config/at : bna-tape B T -> bna-config (b2-config/at Q B) (tm-config/at Q T).
+
+bna-outcome : b2-outcome -> tm-outcome -> type.
+bna-outcome/stop : bna-outcome b2-outcome/stop tm-outcome/stop.
+bna-outcome/next : bna-config B T -> bna-outcome (b2-outcome/next B) (tm-outcome/next T).
+
+
+bna-action : b2-action -> tm-action -> type.
+bna-action/stop : bna-action b2-action/stop tm-action/stop.
+bna-action/zero :
+    bna-action (b2-action/move Q b2-symbol/zero D) (tm-action/move Q tm-symbol/blank D).
+bna-action/one :
+    bna-action (b2-action/move Q b2-symbol/one D) (tm-action/move Q tm-symbol/one D).
+
+
+%% Zero writes use the ternary blank, and one writes the represented one.
+bna-action-build :
+    {A:b2-action} {U:tm-action} bna-action A U -> type.
+%mode bna-action-build +Binary -Ternary -Action.
+
+-stop : bna-action-build b2-action/stop tm-action/stop bna-action/stop.
+
+-zero : bna-action-build (b2-action/move Q b2-symbol/zero D) (tm-action/move Q tm-symbol/blank D) bna-action/zero.
+
+-one : bna-action-build (b2-action/move Q b2-symbol/one D) (tm-action/move Q tm-symbol/one D) bna-action/one.
+
+%worlds () (bna-action-build _ _ _).
+%total {} (bna-action-build _ _ _).
+
+
+bna-table : b2-table -> tm-table -> type.
+bna-table/nil : bna-table b2-table/nil tm-table/nil.
+bna-table/row :
+    bna-action B0 A0 -> bna-action B1 A1 -> bna-table B T
+ -> bna-table (b2-table/row B0 B1 B) (tm-table/row A0 A0 A1 T).
+
+
+%% Compile a two-symbol table without changing its state addresses;
+%% both ternary aliases of the binary zero have the same action.
+bna-table-build :
+    {B:b2-table} {T:tm-table} bna-table B T -> type.
+%mode bna-table-build +Binary -Ternary -Compilation.
+
+-nil : bna-table-build b2-table/nil tm-table/nil bna-table/nil.
+
+-row : bna-table-build (b2-table/row B0 B1 B) (tm-table/row A0 A0 A1 T) (bna-table/row First Second Rest)
+      <- bna-action-build B0 A0 First
+      <- bna-action-build B1 A1 Second
+      <- bna-table-build B T Rest.
+
+%worlds () (bna-table-build _ _ _).
+%total D (bna-table-build D _ _).
+
+
+%% Reading a represented or implicit zero on the binary tape is
+%% simulated by the corresponding ternary zero alias.
+bna-pop-forward :
+    b2-pop B Bit BT -> bna-stack B T
+ -> {S:tm-symbol} {TT:tm-stack} tm-pop T S TT -> bna-symbol Bit S -> bna-stack BT TT -> type.
+%mode bna-pop-forward +Read +Tape -Symbol -Tail -TernaryRead -SymbolAlias -TailAlias.
+
+-nil : bna-pop-forward b2-pop/nil bna-stack/nil tm-symbol/blank tm-stack/nil
+        tm-pop/nil bna-symbol/blank bna-stack/nil.
+
+-cons : bna-pop-forward b2-pop/cons (bna-stack/cons (S:bna-symbol Bit Symbol) (Tail:bna-stack BT TT))
+         Symbol TT tm-pop/cons S Tail.
+
+%worlds () (bna-pop-forward _ _ _ _ _ _ _).
+%total {} (bna-pop-forward _ _ _ _ _ _ _).
+
+
+%% An actual two-symbol move corresponds to the same move, with the
+%% same head and stack positions, on the aliased ternary tape.
+bna-shift-forward :
+    b2-shift D B Bit B' -> bna-tape B T -> bna-symbol Bit S
+ -> {T':tm-tape} tm-shift D T S T' -> bna-tape B' T' -> type.
+%mode bna-shift-forward +Move +Tape +Written -TernaryTape -TernaryMove -Aligned.
+
+-left : bna-shift-forward (b2-shift/left Pop) (bna-tape/at L _ (R:bna-stack BR TR)) (Write:bna-symbol Bit S)
+         (tm-tape/at TT X (tm-stack/cons S TR)) (tm-shift/left Read)
+         (bna-tape/at Left Head (bna-stack/cons Write R))
+       <- bna-pop-forward Pop L X TT Read Head Left.
+
+-right : bna-shift-forward (b2-shift/right Pop) (bna-tape/at (L:bna-stack BL TL) _ R) Write
+          (tm-tape/at (tm-stack/cons S TL) X TT) (tm-shift/right Read)
+          (bna-tape/at (bna-stack/cons Write L) Head Right)
+        <- bna-pop-forward Pop R X TT Read Head Right.
+
+%worlds () (bna-shift-forward _ _ _ _ _ _).
+%total {} (bna-shift-forward _ _ _ _ _ _).
+
+
+%% Execute the translated action in the same number of ticks.
+bna-act-forward :
+    b2-act A Tape O -> bna-tape Tape T -> bna-action A V
+ -> {R:tm-outcome} tm-act V T R -> bna-outcome O R -> type.
+%mode bna-act-forward +Execution +Tape +Action -Outcome -TernaryAction -Aligned.
+
+-stop : bna-act-forward b2-act/stop _ bna-action/stop tm-outcome/stop tm-act/stop bna-outcome/stop.
+
+-zero : bna-act-forward (b2-act/move (Move:b2-shift D Tape b2-symbol/zero Out)) Encode
+         (bna-action/zero:bna-action (b2-action/move Q b2-symbol/zero D) (tm-action/move Q tm-symbol/blank D))
+         (tm-outcome/next (tm-config/at Q T)) (tm-act/move Shift) (bna-outcome/next (bna-config/at Final))
+       <- bna-shift-forward Move Encode bna-symbol/blank T Shift Final.
+
+-one : bna-act-forward (b2-act/move (Move:b2-shift D Tape b2-symbol/one Out)) Encode
+        (bna-action/one:bna-action (b2-action/move Q b2-symbol/one D) (tm-action/move Q tm-symbol/one D))
+        (tm-outcome/next (tm-config/at Q T)) (tm-act/move Shift) (bna-outcome/next (bna-config/at Final))
+      <- bna-shift-forward Move Encode bna-symbol/one T Shift Final.
+
+%worlds () (bna-act-forward _ _ _ _ _ _).
+%total {} (bna-act-forward _ _ _ _ _ _).
+
+
+%% The same selected row and address are used by the translated table.
+bna-lookup-forward :
+    bna-table B T -> b2-lookup B Q X Act -> bna-symbol X S
+ -> {U:tm-action} tm-lookup T Q S U -> bna-action Act U -> type.
+%mode bna-lookup-forward +Table +Read +Symbol -Action -TernaryRead -ActionAlias.
+
+-nil : bna-lookup-forward bna-table/nil b2-lookup/nil _ tm-action/stop tm-lookup/nil bna-action/stop.
+
+-blank : bna-lookup-forward (bna-table/row (A:bna-action B V) _ _) b2-lookup/zero bna-symbol/blank
+          V tm-lookup/blank A.
+
+-zero : bna-lookup-forward (bna-table/row (A:bna-action B V) _ _) b2-lookup/zero bna-symbol/zero
+         V tm-lookup/zero A.
+
+-one : bna-lookup-forward (bna-table/row _ (A:bna-action B V) _) b2-lookup/one bna-symbol/one
+        V tm-lookup/one A.
+
+-next : bna-lookup-forward (bna-table/row _ _ Rest) (b2-lookup/s Read) Alias V (tm-lookup/s Lookup) Action
+       <- bna-lookup-forward Rest Read Alias V Lookup Action.
+
+%worlds () (bna-lookup-forward _ _ _ _ _ _).
+%total D (bna-lookup-forward D _ _ _ _ _).
+
+
+%% Every actual binary tick is simulated by one ternary tick, without
+%% introducing any extra halt decision or changing the state address.
+bna-tick-forward :
+    bna-table B T -> b2-tick B Start O -> bna-config Start Config
+ -> {R:tm-outcome} tm-tick T Config R -> bna-outcome O R -> type.
+%mode bna-tick-forward +Table +Tick +Configuration -Outcome -TernaryTick -Aligned.
+
+-at : bna-tick-forward Compile (b2-tick/at Move Read)
+      (bna-config/at (bna-tape/at Left Alias Right)) R (tm-tick/at Execute Lookup) Match
+     <- bna-lookup-forward Compile Read Alias _ Lookup Action
+     <- bna-act-forward Move (bna-tape/at Left Alias Right) Action R Execute Match.
+
+%worlds () (bna-tick-forward _ _ _ _ _ _).
+%total {} (bna-tick-forward _ _ _ _ _ _).
+
+
+%% Reconstruct the exact binary popped symbol and stack suffix from
+%% the aligned ternary pop, including implicit zero beyond the tape.
+bna-pop-back :
+    tm-pop T S TT -> bna-stack B T
+ -> {Bit:b2-symbol} {BT:b2-stack} b2-pop B Bit BT -> bna-symbol Bit S -> bna-stack BT TT -> type.
+%mode bna-pop-back +TernaryRead +Tape -Bit -Tail -BinaryRead -SymbolAlias -TailAlias.
+
+-nil : bna-pop-back tm-pop/nil bna-stack/nil b2-symbol/zero b2-stack/nil
+        b2-pop/nil bna-symbol/blank bna-stack/nil.
+
+-cons : bna-pop-back tm-pop/cons (bna-stack/cons (Head:bna-symbol Bit S) (Rest:bna-stack BT TT))
+         Bit BT b2-pop/cons Head Rest.
+
+%worlds () (bna-pop-back _ _ _ _ _ _ _).
+%total {} (bna-pop-back _ _ _ _ _ _ _).
+
+
+%% Reflect a translated tape move to the physical two-symbol tape.
+bna-shift-back :
+    tm-shift D T S T' -> bna-tape B T -> bna-symbol Bit S
+ -> {B':b2-tape} b2-shift D B Bit B' -> bna-tape B' T' -> type.
+%mode bna-shift-back +TernaryMove +Initial +Written -Physical -BinaryMove -Aligned.
+
+-left : bna-shift-back (tm-shift/left Read) (bna-tape/at L _ (R:bna-stack BR TR)) (Write:bna-symbol Bit S)
+         (b2-tape/at BT X (b2-stack/cons Bit BR)) (b2-shift/left Pop)
+         (bna-tape/at Left Head (bna-stack/cons Write R))
+       <- bna-pop-back Read L X BT Pop Head Left.
+
+-right : bna-shift-back (tm-shift/right Read) (bna-tape/at (L:bna-stack BL TL) _ R) (Write:bna-symbol Bit S)
+          (b2-tape/at (b2-stack/cons Bit BL) X BT) (b2-shift/right Pop)
+          (bna-tape/at (bna-stack/cons Write L) Head Right)
+        <- bna-pop-back Read R X BT Pop Head Right.
+
+%worlds () (bna-shift-back _ _ _ _ _ _).
+%total {} (bna-shift-back _ _ _ _ _ _).
+
+
+%% Reflect the chosen translated action exactly, preserving the amount
+%% of physical tape traversed by the original binary step.
+bna-act-back :
+    tm-act V T R -> bna-tape Tape T -> bna-action A V
+ -> {O:b2-outcome} b2-act A Tape O -> bna-outcome O R -> type.
+%mode bna-act-back +TernaryAction +Tape +ActionAlias -Outcome -BinaryAction -Aligned.
+
+-stop : bna-act-back tm-act/stop _ bna-action/stop b2-outcome/stop b2-act/stop bna-outcome/stop.
+
+-zero : bna-act-back (tm-act/move (Move:tm-shift D Tape tm-symbol/blank Out)) Encode
+         (bna-action/zero:bna-action (b2-action/move Q b2-symbol/zero D) (tm-action/move Q tm-symbol/blank D))
+         (b2-outcome/next (b2-config/at Q T)) (b2-act/move Shift) (bna-outcome/next (bna-config/at Final))
+       <- bna-shift-back Move Encode bna-symbol/blank T Shift Final.
+
+-one : bna-act-back (tm-act/move (Move:tm-shift D Tape tm-symbol/one Out)) Encode
+        (bna-action/one:bna-action (b2-action/move Q b2-symbol/one D) (tm-action/move Q tm-symbol/one D))
+        (b2-outcome/next (b2-config/at Q T)) (b2-act/move Shift) (bna-outcome/next (bna-config/at Final))
+      <- bna-shift-back Move Encode bna-symbol/one T Shift Final.
+
+%worlds () (bna-act-back _ _ _ _ _ _).
+%total {} (bna-act-back _ _ _ _ _ _).
+
+
+%% Reflect a translated row lookup to the actual binary table.
+bna-lookup-back :
+    bna-table B T -> tm-lookup T Q S U -> bna-symbol X S
+ -> {Act:b2-action} b2-lookup B Q X Act -> bna-action Act U -> type.
+%mode bna-lookup-back +Table +TernaryRead +Symbol -Action -PhysicalRead -Aligned.
+
+-nil : bna-lookup-back bna-table/nil tm-lookup/nil _ b2-action/stop b2-lookup/nil bna-action/stop.
+
+-blank : bna-lookup-back (bna-table/row (A:bna-action B V) _ _) tm-lookup/blank bna-symbol/blank
+          B b2-lookup/zero A.
+
+-zero : bna-lookup-back (bna-table/row (A:bna-action B V) _ _) tm-lookup/zero bna-symbol/zero
+         B b2-lookup/zero A.
+
+-one : bna-lookup-back (bna-table/row _ (A:bna-action B V) _) tm-lookup/one bna-symbol/one
+        B b2-lookup/one A.
+
+-next : bna-lookup-back (bna-table/row _ _ Rest) (tm-lookup/s Read) Alias Act (b2-lookup/s Lookup) Action
+       <- bna-lookup-back Rest Read Alias Act Lookup Action.
+
+%worlds () (bna-lookup-back _ _ _ _ _ _).
+%total D (bna-lookup-back D _ _ _ _ _).
+
+
+%% Every tick of the embedded table on an aligned configuration
+%% reflects to one actual two-symbol tick with the same outcome.
+bna-tick-back :
+    bna-table B T -> tm-tick T Config R -> bna-config Start Config
+ -> {O:b2-outcome} b2-tick B Start O -> bna-outcome O R -> type.
+%mode bna-tick-back +Table +TernaryTick +Configuration -Outcome -Tick -Aligned.
+
+-at : bna-tick-back Compile (tm-tick/at Move Read)
+      (bna-config/at (bna-tape/at Left Alias Right)) O (b2-tick/at Execute Lookup) Match
+     <- bna-lookup-back Compile Read Alias _ Lookup Action
+     <- bna-act-back Move (bna-tape/at Left Alias Right) Action O Execute Match.
+
+%worlds () (bna-tick-back _ _ _ _ _ _).
+%total {} (bna-tick-back _ _ _ _ _ _).
