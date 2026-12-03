@@ -97,7 +97,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Automata | DFA equivalence with shortest distinguishing words | DFA minimization with distinguishing witnesses for inequivalent states |
 | Linear logic | MALL proof search modulo exchange with proof or refutation | A bound on the complete search, including its branch enumeration |
 | SAT | Proof-producing DPLL and sound resolution refutations | Translate DPLL refutations to resolution with factoring |
-| Graph optimization | Maximum bipartite matching, Hall necessity, and residual-flow augmentation | A total maximum-flow solver and a constructive Hall obstruction |
+| Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, and certified Hall tests | Turn nonmatchability into an explicit deficient subset, and verify a capacity-independent augmentation bound |
 | Finite counting | Fixed-weight ranking bijection and symbolic semiring binomial expansion | Vandermonde’s identity by a bijection |
 | Computability theory | Effective finite-prefix specialization on Gödel codes and a Rice diagonal | A checked numeric universal evaluator and fixed-point theorem |
 | Complexity classes | Polynomial bound composition and a costed native parity reduction | Native composition overhead and a costed reduction to SAT |
