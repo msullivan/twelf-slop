@@ -124,3 +124,9 @@ certificate, chooses its empty or nonempty writer, and returns to the
 left boundary. For input length `n` and certificate length `k`, it
 uses exactly `2n+2k+7` moves and preserves the original bit sequences.
 [binary-nondeterministic-single-bootstrap.elf](../computability/binary-nondeterministic-single-bootstrap.elf)
+
+After certificate encoding, the handoff scans the existing encoded
+prefix to inspect the raw input's first cell. It restores that
+prefix and selects the corresponding input writer, preserving all
+bits. A prefix of width `W` costs exactly `2W+6` moves.
+[binary-nondeterministic-single-input-handoff.elf](../computability/binary-nondeterministic-single-input-handoff.elf)
