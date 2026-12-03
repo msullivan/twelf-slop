@@ -39,3 +39,24 @@ polymorphic type, rejection of self-application at an abstract type,
 and rejection of an operand whose type differs from the arrow domain.
 
 Load `system-f.elf`, `system-f-unique.elf`, then `typecheck.elf`.
+
+## Operational erasure
+
+[The erasure relation](../pl/typecheck-erasure.elf) translates explicit
+System F into the untyped call-by-value lambda calculus. It discards
+type annotations, represents each type abstraction as a thunk with an
+unused parameter, and represents type application by forcing that
+thunk with the closed identity value. A type abstraction remains a
+value even when its body can step.
+
+Twelf checks total erasure by structural descent, including free type
+variables and paired variables in the source and target. It also
+checks that each closed source value erases to a target value and
+that every closed source step is matched by one target step to an
+erasure of the reduct. The step proof does not require typing.
+For term beta the erasure hypothesis under the binder takes the
+argument erasure as input. For type beta its premise is instantiated
+with the type argument in LF.
+
+Load `system-f.elf`, `system-f-unique.elf`, and
+`computability/lambda.elf` before `typecheck-erasure.elf`.
