@@ -25,3 +25,24 @@ two-element neighborhood.
 Load `matching.elf`, `matching-hall.elf`, and
 `matching-neighbors.elf` after `pigeonhole-injections.elf` and its
 prerequisites.
+
+## Complete decision procedure
+
+[Map enumeration](../math/matching-enumerate.elf) constructs the finite
+list of all maps of the specified dimensions. The total theorem
+`bm-all-maps-complete` constructs an occurrence in that list for every
+well-typed map. The [decision procedure](../math/matching-decide.elf)
+scans the list, first checking that a map chooses edges and then testing
+injectivity. A positive decision carries the matching. A negative
+decision carries one missing-edge or collision certificate for every
+candidate. The theorem `bm-matching-refute` locates a purported matching
+in the enumeration and derives a contradiction from its rejection.
+
+Queries check the successful three-by-three graph, two left vertices
+competing for one right vertex, and the boundary cases of empty left
+and right sides. Load `matching-enumerate.elf` and
+`matching-decide.elf` after the three earlier files.
+
+This is exhaustive search over (R^L) maps for (L) left and (R) right
+vertices. A polynomial-time augmenting-path implementation and the
+sufficiency direction of Hall's theorem are separate proof targets.
