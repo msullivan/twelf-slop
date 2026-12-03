@@ -79,3 +79,9 @@ The queries check that two left vertices competing for one right
 neighbor yield one matching edge and that the empty graph yields
 the empty matching.
 [Solver, optimality, and queries](../math/matching-flow-maximum.elf)
+
+The companion König development converts vertex covers to equal-capacity
+cuts and arbitrary cuts to covers bounded by their capacity. It uses
+the same unit-capacity network to construct a minimum cover and a
+maximum matching of equal size.
+[Constructive König duality](konig.md)
