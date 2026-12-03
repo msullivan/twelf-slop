@@ -130,7 +130,8 @@ build/bst-avl-cached.elf: templates/bst-avl-cache.gelf templates/bst-avl-cache-u
 
 build/bst-avl-cache-range.elf: templates/bst-avl-cache-interval.gelf templates/bst-avl-cache-report.gelf
 
-build/bst-split.elf: templates/bst-split.gelf templates/bst-split-membership.gelf templates/bst-split-inorder.gelf
+build/bst-split.elf: templates/bst-split.gelf templates/bst-split-membership.gelf templates/bst-split-inorder.gelf \
+    templates/bst-split-rejoin.gelf templates/bst-split-rejoin-lookup.gelf
 
 build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf templates/tree-traversal.gelf templates/tree-traversal-laws.gelf
 

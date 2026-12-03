@@ -473,3 +473,11 @@ pivot exactly when it is present.
 The examples split the tree with keys 0, 2, and 4 at a present pivot
 and a missing pivot. Load `build/bst-split.elf` after
 `build/bst-delete.elf` and `build/bst-range.elf`.
+
+[Rejoining](../templates/bst-split-rejoin.gelf) places a present
+pivot at the root. When the pivot is absent, it grafts the upper
+tree onto the right spine of the lower tree. The rejoined tree
+preserves the original strict ordering bounds and the exact inorder
+list. [The lookup theorem](../templates/bst-split-rejoin-lookup.gelf)
+therefore preserves every result, including absence at a missing
+pivot. A rejoin can change the tree shape and its balance.
