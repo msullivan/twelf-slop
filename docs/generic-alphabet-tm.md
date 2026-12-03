@@ -27,7 +27,7 @@ blocks or unallocated blank cells.
 
 Load the codec after the machine definition, the script assembler
 after the codec, `turing-link.elf` and
-`register-to-tm-sweeps.elf`, and the motion lemmas after the assembler.
+`turing-sweeps.elf`, and the motion lemmas after the assembler.
 
 [The allocation routine](../computability/generic-alphabet-tm-allocate.elf)
 selects an existing block or writes a blank-symbol block into unused
@@ -87,5 +87,5 @@ its left and right, is encoded at the native halt. A concrete query
 exercises a nonblank write, rightward allocation, and a missing-state
 halt.
 
-Load the correctness file after the step theorem,
-`turing-determinism.elf`, and `register-to-tm-reflect-segment.elf`.
+Load the correctness file after the step theorem and
+`turing-determinism.elf`.

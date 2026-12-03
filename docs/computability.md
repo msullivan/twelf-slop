@@ -108,17 +108,11 @@ specialized unary partial-recursive evaluator agrees on termination and
 the decoded Peano result.
 
 Every partial-recursive program compiles to the [register language](pr-register.md)
-with agreement on termination and results. The
-[native single-tape backend](register-direct.md) compiles every register
-program to a finite transition table. The composed compiler
-`rrtm-pr-native-build` accepts every partial-recursive code. On a
-canonical unary-bank input, `rrtm-pr-native-preserve` and
-`rrtm-pr-native-reflect` establish halting and result agreement in
-both directions, including primitive recursion and minimization.
+with agreement on termination and results.
 The [earlier small compiler](pr-to-tm.md) also contains independently
 verified composition and unary addition examples.
 
-The [staged compiler](register-lowering.md) independently preserves and
+The [staged compiler](register-lowering.md) preserves and
 reflects halting and results through finite three-stack transition
 tables and [generic multitape machines at arity three](register-multitape.md).
 The stack backend emits rows of the same arity-indexed model used
