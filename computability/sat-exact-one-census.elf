@@ -1,0 +1,255 @@
+%% Exhaustive finite census of signed exact-one models
+%% Twelf development contributors
+
+eo-model-census : sat-frame K N -> sat-cnf N -> nat -> type.
+
+eo-model-census/no :
+    sat-fill P sat-assignment/nil A -> eo-eval F A sat-bit/false
+ -> eo-model-census P F nat/z.
+
+eo-model-census/yes :
+    sat-fill P sat-assignment/nil A -> eo-eval F A sat-bit/true
+ -> eo-model-census P F (nat/s nat/z).
+
+eo-model-census/fork :
+    eo-model-census (sat-frame/push sat-bit/false P) F L
+ -> eo-model-census (sat-frame/push sat-bit/true P) F R
+ -> nat-add L R Count -> eo-model-census P F Count.
+
+
+%% A fully assigned frame contributes one exactly when its formula is true.
+eo-census-leaf :
+    sat-fill P sat-assignment/nil A -> eo-eval F A X
+ -> {Count:nat} eo-model-census P F Count -> type.
+%mode eo-census-leaf +Fill +Value -Count -Census.
+
+-no : eo-census-leaf Fill (Eval:eo-eval F A sat-bit/false)
+       nat/z (eo-model-census/no Fill Eval).
+
+-yes : eo-census-leaf Fill (Eval:eo-eval F A sat-bit/true)
+        (nat/s nat/z) (eo-model-census/yes Fill Eval).
+
+%worlds () (eo-census-leaf _ _ _ _).
+%total {} (eo-census-leaf _ _ _ _).
+
+
+%% Count the satisfying completions of a Boolean frame by splitting
+%% on every free position exactly once.
+eo-model-census-build :
+    {K:nat} {P:sat-frame K N} {F:sat-cnf N} eo-width F -> {Count:nat}
+    eo-model-census P F Count -> type.
+%mode eo-model-census-build +Free +Frame +Formula +Width -Count -Census.
+
+-leaf : eo-model-census-build nat/z P F Width Count Census
+       <- sat-fill-build P sat-assignment/nil A Fill
+       <- eo-eval-build F Width A _ Eval
+       <- eo-census-leaf Fill Eval Count Census.
+
+-fork : eo-model-census-build (nat/s K) P F Width Count (eo-model-census/fork L R Sum)
+       <- eo-model-census-build K (sat-frame/push sat-bit/false P) F Width Left L
+       <- eo-model-census-build K (sat-frame/push sat-bit/true P) F Width Right R
+       <- nat-add-witness Left Right Count Sum.
+
+%worlds () (eo-model-census-build _ _ _ _ _ _).
+%total K (eo-model-census-build K _ _ _ _ _).
+
+
+eo-model-position : eo-model-census (P:sat-frame K N) F Count
+                  -> pr-index Count -> sat-assignment K -> type.
+
+eo-model-position/leaf :
+    eo-model-position (eo-model-census/yes Fill Eval) pr-index/first sat-assignment/nil.
+
+eo-model-position/zero :
+    es-left Sum I J -> eo-model-position Left I Bits
+ -> eo-model-position (eo-model-census/fork Left Right Sum) J
+      (sat-assignment/cons sat-bit/false Bits).
+
+eo-model-position/one :
+    es-right Sum I J -> eo-model-position Right I Bits
+ -> eo-model-position (eo-model-census/fork Left Right Sum) J
+      (sat-assignment/cons sat-bit/true Bits).
+
+
+eo-census-seek : eo-model-census P F Count -> pr-index Count -> nat -> type.
+
+eo-census-seek/at : eo-census-seek Census I (nat/s nat/z).
+
+eo-census-seek/split :
+    fac-index-split Sum I -> eo-census-seek (eo-model-census/fork L R Sum) I nat/z.
+
+
+%% Each rank decodes to a satisfying completion and its checked
+%% position. The split step chooses the appropriate summand.
+eo-census-unrank :
+    {Census:eo-model-census (P:sat-frame K N) F Count} {I:pr-index Count}
+    {Stage:nat} eo-census-seek Census I Stage
+ -> {Bits:sat-assignment K} {A:sat-assignment N} sat-fill P Bits A -> eo-true F A
+ -> eo-model-position Census I Bits -> type.
+%mode eo-census-unrank +Census +Index +Stage +Seek -Suffix -Assignment -Fill -Model -Position.
+
+-leaf : eo-census-unrank (eo-model-census/yes Fill Eval) pr-index/first
+         (nat/s nat/z) eo-census-seek/at sat-assignment/nil _ Fill Model eo-model-position/leaf
+       <- eo-eval-sound Eval Model.
+
+-fork : eo-census-unrank (eo-model-census/fork L R Sum) I (nat/s nat/z) eo-census-seek/at
+         Bits A Fill Model Pos
+       <- fac-index-split-build Sum I Split
+       <- eo-census-unrank (eo-model-census/fork L R Sum) I nat/z (eo-census-seek/split Split)
+            Bits A Fill Model Pos.
+
+-zero : eo-census-unrank (eo-model-census/fork L R Sum) I nat/z
+         (eo-census-seek/split (fac-index-split/left (Embed:es-left Sum J I)))
+         (sat-assignment/cons sat-bit/false Bits) A Fill Model (eo-model-position/zero Embed Pos)
+       <- eo-census-unrank L J (nat/s nat/z) eo-census-seek/at Bits A Inner Model Pos
+       <- sv-census-fill-pop Inner Fill.
+
+-one : eo-census-unrank (eo-model-census/fork L R Sum) I nat/z
+        (eo-census-seek/split (fac-index-split/right (Embed:es-right Sum J I)))
+        (sat-assignment/cons sat-bit/true Bits) A Fill Model (eo-model-position/one Embed Pos)
+      <- eo-census-unrank R J (nat/s nat/z) eo-census-seek/at Bits A Inner Model Pos
+      <- sv-census-fill-pop Inner Fill.
+
+%worlds () (eo-census-unrank _ _ _ _ _ _ _ _ _).
+%total {D P} (eo-census-unrank D _ P _ _ _ _ _ _).
+
+
+%% A false leaf cannot receive a rank for a satisfying completion.
+eo-census-position-impossible :
+    sat-contradiction -> {Census:eo-model-census (P:sat-frame K N) F Count}
+    {Bits:sat-assignment K} {I:pr-index Count} eo-model-position Census I Bits -> type.
+%mode eo-census-position-impossible +False +Census +Suffix -Index -Position.
+
+%worlds () (eo-census-position-impossible _ _ _ _ _).
+%total {} (eo-census-position-impossible _ _ _ _ _).
+
+
+%% Every satisfying completion receives a rank in its frame census.
+eo-census-rank :
+    {Census:eo-model-census (P:sat-frame K N) F Count} {Bits:sat-assignment K}
+    sat-fill P Bits A -> eo-true F A
+ -> {I:pr-index Count} eo-model-position Census I Bits -> type.
+%mode eo-census-rank +Census +Suffix +Fill +Truth -Index -Position.
+
+-yes : eo-census-rank (eo-model-census/yes _ _) sat-assignment/nil _ _
+        pr-index/first eo-model-position/leaf.
+
+-no : eo-census-rank (eo-model-census/no Original False) sat-assignment/nil (Fill:sat-fill Frame sat-assignment/nil A) (Model:eo-true F A) I Pos
+      <- sat-fill-unique Original Fill Equal
+      <- eo-eval-complete Model True
+      <- eo-eval-conflict Equal False True Impossible
+      <- eo-census-position-impossible Impossible (eo-model-census/no Original False)
+           sat-assignment/nil I Pos.
+
+-zero : eo-census-rank (eo-model-census/fork L R Sum) (sat-assignment/cons sat-bit/false Bits)
+         Fill Model I (eo-model-position/zero Embed Pos)
+       <- eo-census-rank L Bits (sat-fill/push Fill) Model J Pos
+       <- es-left-build Sum J I Embed.
+
+-one : eo-census-rank (eo-model-census/fork L R Sum) (sat-assignment/cons sat-bit/true Bits)
+        Fill Model I (eo-model-position/one Embed Pos)
+      <- eo-census-rank R Bits (sat-fill/push Fill) Model J Pos
+      <- es-right-build Sum J I Embed.
+
+%worlds () (eo-census-rank _ _ _ _ _ _).
+%total D (eo-census-rank D _ _ _ _ _).
+
+
+%% Two ranks for the same satisfying suffix agree.
+eo-model-position-index-unique :
+    eo-model-position Census I Bits -> eo-model-position Census J Bits -> ph-index-eq I J -> type.
+%mode eo-model-position-index-unique +First +Second -Equal.
+
+-leaf : eo-model-position-index-unique eo-model-position/leaf eo-model-position/leaf ph-index-eq/refl.
+
+-zero : eo-model-position-index-unique (eo-model-position/zero X A) (eo-model-position/zero Y B) Equal
+       <- eo-model-position-index-unique A B Inner
+       <- fac-rank-left-functional Inner X Y Equal.
+
+-one : eo-model-position-index-unique (eo-model-position/one X A) (eo-model-position/one Y B) Equal
+      <- eo-model-position-index-unique A B Inner
+      <- fac-rank-right-functional Inner X Y Equal.
+
+%worlds () (eo-model-position-index-unique _ _ _).
+%total D (eo-model-position-index-unique D _ _).
+
+
+%% Move a model position across equality of its bounded index.
+eo-model-position-align :
+    ph-index-eq I J -> eo-model-position Census J Bits -> eo-model-position Census I Bits -> type.
+%mode eo-model-position-align +IndexEqual +Position -Aligned.
+
+-at : eo-model-position-align ph-index-eq/refl Pos Pos.
+
+%worlds () (eo-model-position-align _ _ _).
+%total {} (eo-model-position-align _ _ _).
+
+
+%% One index denotes at most one satisfying suffix in a census.
+eo-model-position-assignment-unique :
+    eo-model-position Census I A -> eo-model-position Census I B -> sat-assignment-eq A B -> type.
+%mode eo-model-position-assignment-unique +First +Second -Equal.
+
+-leaf : eo-model-position-assignment-unique eo-model-position/leaf eo-model-position/leaf
+         sat-assignment-eq/refl.
+
+-zero : eo-model-position-assignment-unique (eo-model-position/zero X A) (eo-model-position/zero Y B)
+         Equal
+       <- es-left-injective X Y Indices
+       <- eo-model-position-align Indices B Same
+       <- eo-model-position-assignment-unique A Same Inner
+       <- sv-assignment-eq-prepend sat-bit/false Inner Equal.
+
+-one : eo-model-position-assignment-unique (eo-model-position/one X A) (eo-model-position/one Y B)
+        Equal
+      <- es-right-injective X Y Indices
+      <- eo-model-position-align Indices B Same
+      <- eo-model-position-assignment-unique A Same Inner
+      <- sv-assignment-eq-prepend sat-bit/true Inner Equal.
+
+-zero-one : eo-model-position-assignment-unique
+             (eo-model-position/zero X (A:eo-model-position L I As))
+             (eo-model-position/one Y (B:eo-model-position R J Bs)) Equal
+           <- es-blocks-disjoint X Y Impossible
+           <- sv-census-assignment-impossible Impossible
+                (sat-assignment/cons sat-bit/false As) (sat-assignment/cons sat-bit/true Bs) Equal.
+
+-one-zero : eo-model-position-assignment-unique
+             (eo-model-position/one X (A:eo-model-position R I As))
+             (eo-model-position/zero Y (B:eo-model-position L J Bs)) Equal
+           <- es-blocks-disjoint Y X Impossible
+           <- sv-census-assignment-impossible Impossible
+                (sat-assignment/cons sat-bit/true As) (sat-assignment/cons sat-bit/false Bs) Equal.
+
+%worlds () (eo-model-position-assignment-unique _ _ _).
+%total D (eo-model-position-assignment-unique D _ _).
+
+
+%% Any two censuses of a fixed formula and frame compute the same count.
+eo-model-census-unique :
+    eo-model-census P F N -> eo-model-census P F M -> nat-eq N M -> type.
+%mode eo-model-census-unique +First +Second -Equal.
+
+-no : eo-model-census-unique (eo-model-census/no _ _) (eo-model-census/no _ _) nat-eq/refl.
+
+-yes : eo-model-census-unique (eo-model-census/yes _ _) (eo-model-census/yes _ _) nat-eq/refl.
+
+-no-yes : eo-model-census-unique (eo-model-census/no D False) (eo-model-census/yes E True) Equal
+         <- sat-fill-unique D E Assignments
+         <- eo-eval-conflict Assignments False True Impossible
+         <- sv-census-count-impossible Impossible nat/z (nat/s nat/z) Equal.
+
+-yes-no : eo-model-census-unique (eo-model-census/yes D True) (eo-model-census/no E False) Equal
+         <- sat-fill-unique E D Assignments
+         <- eo-eval-conflict Assignments False True Impossible
+         <- sv-census-count-impossible Impossible (nat/s nat/z) nat/z Equal.
+
+-fork : eo-model-census-unique (eo-model-census/fork L R Sum) (eo-model-census/fork L' R' Sum') Equal
+       <- eo-model-census-unique L L' Left
+       <- eo-model-census-unique R R' Right
+       <- sv-census-sum-unique Left Right Sum Sum' Equal.
+
+%worlds () (eo-model-census-unique _ _ _).
+%total D (eo-model-census-unique D _ _).
+
+

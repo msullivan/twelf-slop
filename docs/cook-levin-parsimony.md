@@ -148,3 +148,11 @@ three adds at most eleven variables and nine clauses per input clause.
 `logic/sat-exact-one-packed.elf` serializes the checked compiler result
 using the ordinary packed syntax, with its header updated for the new
 variable arity. The emitted clauses use exact-one semantics.
+
+The signed exact-one census in
+`computability/sat-exact-one-census.elf` enumerates both values of
+every free variable. At a complete assignment it uses the checked
+exact-one truth table from `logic/sat-exact-one-eval.elf`.
+The census ranks all satisfying assignments, there is one assignment
+per rank, and any two censuses of the same formula and frame have
+the same count.
