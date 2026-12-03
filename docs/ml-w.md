@@ -252,3 +252,12 @@ suffix, populates the disjoint prefix with distinct variables,
 and supplies the inverse bound map and absence witnesses.
 `pl/ml-w-freshening-prefix-examples.elf` uses this builder
 in the captured-let freshening example.
+
+`pl/ml-w-support-substitution.elf` checks that two substitutions
+which agree on a symbolic environment's support produce the
+same monomorphic entries and open schemes. In particular,
+`mw-freshening-preserve-env` reconstructs a generalized type
+while preserving the entire transformed environment, including
+its open scheme entries. Its example follows the earlier
+freshening example and checks a changed quantified image
+while preserving a captured free variable.
