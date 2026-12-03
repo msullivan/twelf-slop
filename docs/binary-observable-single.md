@@ -28,6 +28,9 @@ counted ternary halt within this polynomial whose physical read is one.
 `bms-physical-back` takes an exact split encoding, any actual ternary halt
 from it with a one at that position, and the literal bounded certificate.
 It reconstructs accepting binary replay on that same certificate.
+For the converse on a supplied actual run, `bms-physical-forward` takes
+accepting replay and any halt starting from the exact encoding and proves
+that the same physical cell is one.
 For any actual halt from the exact encoding, `bms-observe` classifies the
 same cell as zero with rejection or one with native acceptance.
 
