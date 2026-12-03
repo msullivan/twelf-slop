@@ -115,3 +115,18 @@ index vector and the reverse-order composition of the inverse
 indices. It certifies both inverse equations. The checked natural
 examples exercise repeated-index gather, permutation by a swap,
 and a three-cycle composed with its inverse.
+
+## Inversions and parity
+
+[Inversion counting](../math/vector-inversions.elf) computes the
+number of positions `i < j` whose entries strictly decrease in a
+natural index vector. Equal entries contribute zero. The count
+is unique.
+
+[The adjacent-swap theorem](../math/vector-inversion-swaps.elf)
+proves the exact directed change. Swapping two increasing entries
+adds one inversion, and swapping two decreasing entries subtracts
+one. A retained prefix contributes the same count in both
+orderings. [The parity theorem](../math/vector-inversion-parity.elf)
+computes the unique parity and proves that either adjacent swap
+flips it.
