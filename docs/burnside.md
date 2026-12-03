@@ -31,3 +31,25 @@ and incidence lookup after `math/finite-partition.elf`. Generate
 `build/finite-lagrange.elf` with `templates/action-incidence.gelf`
 added to its prerequisites, and load the generated signature after
 these files.
+
+## Computing the orbit partition
+
+[Orbit enumeration](../templates/action-orbit-classes.gelf)
+computes the distinct points reachable from any point by scanning the
+group's finite enumeration. The orbit certificate records an action
+reaching each included point and a recorded image for every group
+element. Multiplication and inversion verify transitivity and
+symmetry of reachability, and the identity verifies reflexivity.
+
+[Variable-size class partitioning](../templates/finite-variable-classes.gelf)
+uses the finite stable cut to remove these complete orbits. Its
+remaining-list invariant shows that whenever a representative
+remains, all points equivalent to that representative remain. The
+certificate records complete orbit containment and equality between
+the selected length and the whole orbit length at each step. The
+result covers the point enumeration with one step per orbit and
+allows different orbit sizes. The example computes one orbit for
+the parity action of the cyclic group of order four.
+
+The generated signature now also depends on
+`action-orbit-classes.gelf` and `finite-variable-classes.gelf`.
