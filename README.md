@@ -72,7 +72,7 @@ with additional internal type checks enabled.
 - [Stirling numbers by exact set-partition ranking](docs/stirling.md)
 - [Finite-group Lagrange and orbit–stabilizer theorems](docs/finite-lagrange.md)
 - [Constructive Cauchy theorem for finite groups](docs/group-cauchy.md)
-- [The conjugation class equation and the center of a finite p-group](docs/p-group-center.md)
+- [The conjugation class equation and the center of a finite p-group](docs/finite-p-group-center.md)
 - [Prime-period finite orbits and fixed-point counts](docs/cyclic-orbits.md)
 - [Finite action counting and Burnside’s formula](docs/burnside.md)
 - [Binary necklace counting for all positive lengths](docs/necklaces.md)
@@ -213,7 +213,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Finite maps | Generic association-list lookup, update, removal, left-biased union, key restriction, extensional equality with a concrete counterexample key, exact domain and cardinality laws, and comparison bounds | Compare map representations | |
 | Sorting | Stable insertion and merge sort with comparison bounds | Check an adaptive sort with comparison costs tied to presorted runs |
 | Automata | DFA equivalence with shortest distinguishing words, canonical shortlex tables, verified partition refinement, an exponential DFA state lower bound, the Myhill–Nerode correspondence, closure under erasing homomorphisms, fixed-word quotients, Boolean DFA products, emptiness, and regular left, right, and two-sided quotients | Verify additional closure and decision results |
-| Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, Burnside’s lemma for finite actions, Cauchy’s theorem, and exact binary necklace counts | Extend cyclic coloring counts to arbitrary finite alphabets |
+| Finite groups | Lagrange’s theorem, coset transversals, orbit–stabilizer, Burnside’s lemma for finite actions, Cauchy’s theorem, nontrivial centers of nontrivial finite p-groups, and exact binary necklace counts | Extend cyclic coloring counts to arbitrary finite alphabets |
 | Linear logic | MALL proof search modulo exchange with an eager-tree bound on sequent visits and candidate enumeration, and cut elimination and certified ordered proof search for associative Lambek L* | Verify bounds for ordered proof search |
 | SAT | Proof-producing DPLL, shared resolution with numeric and bit-string checking and pack–check round trips, 2-SAT via strongly connected components, least-model Horn, greatest-model dual-Horn, and signed XOR-SAT via Gaussian elimination | Verify a native machine for checking packed resolution proofs |
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, the Edmonds–Karp solver count bound, matching via unit-capacity flow, König duality, Dilworth and Mirsky dualities, Sperner’s theorem, the LYM inequality, and constructive Erdős–Szekeres with ties, and exact topological orders and certified all-pairs longest paths in finite acyclic graphs | Verify further finite graph algorithms |
