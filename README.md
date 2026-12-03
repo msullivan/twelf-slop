@@ -126,6 +126,7 @@ with additional internal type checks enabled.
 - [Decidability by complementary recognizers](docs/pr-decidable.md)
 - [Numeric halting completeness](docs/pr-halting-completeness.md)
 - [Constructive nonrecognizability of totality and its complement](docs/pr-totality.md)
+- [Constructive Π₂ completeness of unary totality](docs/pr-totality-pi2.md)
 
 ## Formalization backlog
 
@@ -142,7 +143,7 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Graph optimization | Maximum flow with a minimum cut, maximum bipartite matching, Hall’s theorem, the Edmonds–Karp solver count bound, and matching via unit-capacity flow | Derive König duality |
 | Finite counting | Fixed-weight ranking, the binomial expansion, and Vandermonde’s identity | Verify multinomial counting by ranking words with prescribed letter counts |
 | Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, quadratic extensions over prime fields, and isomorphisms between odd-prime nonsquare presentations | Formalize trace and norm properties of extensions |
-| Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, and recognizer–enumerator equivalence, and nonrecognizability of unary totality and its complement | Prove constructive Π₂ completeness of unary totality |
+| Computability theory | Effective specialization, a numeric universal evaluator, Kleene’s recursion theorem at every finite arity, numeric halting and Rice undecidability, Kleene normal form, and recognizer–enumerator equivalence, and constructive Π₂ completeness of unary totality | Classify the witnessed-gap index set |
 | Complexity classes | Polynomially bounded native verification reduced to packed SAT with polynomial output size. Packed SAT has a clocked native two-tape verifier | Prove polynomial runtime for a concrete reduction machine and connect verifier acceptance conventions |
 | Context-free languages | Certified parsing and bottom-up CYK chart construction with a cubic bound on enumerated candidates | Compose long-production binarization with epsilon and unit elimination |
 | Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with staged principal pairs | Connect successful rank-one inference to standard fixed-environment typing |
