@@ -1,0 +1,190 @@
+%% Construct an assignment from the selected occurrence labels
+%% Twelf development contributors
+
+sl-not-positive : sat-var V -> sat-literal V -> type.
+sl-not-positive/negative : sl-not-positive Var (sat-literal/negative Other).
+sl-not-positive/distinct : sat-dag-var-neq Var Other -> sl-not-positive Var (sat-literal/positive Other).
+
+sl-no-positive : sl-labels V C K -> sat-var V -> type.
+sl-no-positive/nil : sl-no-positive sl-labels/nil Var.
+sl-no-positive/cons : sl-not-positive Var Lit -> sl-no-positive L Var
+                      -> sl-no-positive (sl-labels/cons Tag Lit L) Var.
+
+sl-pos-choice : sl-labels V C K -> sat-var V -> sat-bit -> type.
+sl-pos-choice/yes : sl-at L I Tag (sat-literal/positive Var) -> sl-pos-choice L Var sat-bit/true.
+sl-pos-choice/no : sl-no-positive L Var -> sl-pos-choice L Var sat-bit/false.
+
+
+%% A head other than the queried positive literal leaves the tail decision unchanged.
+sl-pos-extend : {Tag : pr-index C} {Lit : sat-literal V} sl-not-positive Var Lit
+               -> sl-pos-choice (L : sl-labels V C K) Var B
+               -> {Result : sat-bit} sl-pos-choice (sl-labels/cons Tag Lit L) Var Result -> type.
+%mode sl-pos-extend +Tag +Literal +Different +Tail -Bit -Proof.
+
+-yes : sl-pos-extend Tag Lit _ (sl-pos-choice/yes At) sat-bit/true (sl-pos-choice/yes (sl-at/next At)).
+-no : sl-pos-extend Tag Lit D (sl-pos-choice/no No) sat-bit/false (sl-pos-choice/no (sl-no-positive/cons D No)).
+
+%worlds () (sl-pos-extend _ _ _ _ _ _).
+%total {} (sl-pos-extend _ _ _ _ _ _).
+
+
+%% A positive head decides membership when its variable matches, and otherwise the tail decides.
+sl-pos-compare : {Tag : pr-index C} {Other : sat-var V} sat-dag-var-comparison Var Other
+                -> sl-pos-choice (L : sl-labels V C K) Var B
+                -> {Result : sat-bit} sl-pos-choice (sl-labels/cons Tag (sat-literal/positive Other) L) Var Result -> type.
+%mode sl-pos-compare +Tag +Variable +Comparison +Tail -Bit -Proof.
+
+-same : sl-pos-compare Tag Var sat-dag-var-comparison/same _ sat-bit/true (sl-pos-choice/yes sl-at/first).
+-different : sl-pos-compare Tag Other (sat-dag-var-comparison/different D) Tail Bit Out
+             <- sl-pos-extend Tag (sat-literal/positive Other) (sl-not-positive/distinct D) Tail Bit Out.
+
+%worlds () (sl-pos-compare _ _ _ _ _ _).
+%total {} (sl-pos-compare _ _ _ _ _ _).
+
+
+%% Decide whether the queried variable occurs positively in the selected labels.
+sl-pos-build : {L : sl-labels V C K} {Var : sat-var V} {Bit : sat-bit} sl-pos-choice L Var Bit -> type.
+%mode sl-pos-build +Labels +Variable -Bit -Proof.
+
+-nil : sl-pos-build sl-labels/nil Var sat-bit/false (sl-pos-choice/no sl-no-positive/nil).
+-negative : sl-pos-build (sl-labels/cons Tag (sat-literal/negative Other) L) Var Bit Out
+            <- sl-pos-build L Var _ Tail
+            <- sl-pos-extend Tag (sat-literal/negative Other) sl-not-positive/negative Tail Bit Out.
+-positive : sl-pos-build (sl-labels/cons Tag (sat-literal/positive Other) L) Var Bit Out
+            <- sl-pos-build L Var _ Tail
+            <- sat-dag-var-compare Var Other Decision
+            <- sl-pos-compare Tag Other Decision Tail Bit Out.
+
+%worlds () (sl-pos-build _ _ _ _).
+%total L (sl-pos-build L _ _ _).
+
+
+%% A positive occurrence contradicts a checked absence of that variable.
+sl-positive-refute : sl-no-positive L Var -> sl-at L I Tag (sat-literal/positive Var) -> ph-false -> type.
+%mode sl-positive-refute +Absent +Occurrence -Impossible.
+
+-first : sl-positive-refute (sl-no-positive/cons (sl-not-positive/distinct D) _) sl-at/first X
+         <- sl-different-var-impossible D X.
+-next : sl-positive-refute (sl-no-positive/cons _ D) (sl-at/next At) X
+        <- sl-positive-refute D At X.
+
+%worlds () (sl-positive-refute _ _ _).
+%total D (sl-positive-refute D _ _).
+
+
+sl-index-var : pr-index V -> sat-var V -> type.
+sl-index-var/first : sl-index-var pr-index/first sat-var/first.
+sl-index-var/next : sl-index-var I Var -> sl-index-var (pr-index/next I) (sat-var/next Var).
+
+
+%% Convert a finite index to the equivalent SAT variable.
+sl-index-var-build : {I : pr-index V} {Var : sat-var V} sl-index-var I Var -> type.
+%mode sl-index-var-build +Index -Variable -Proof.
+
+-first : sl-index-var-build pr-index/first sat-var/first sl-index-var/first.
+-next : sl-index-var-build (pr-index/next I) (sat-var/next Var) (sl-index-var/next D)
+        <- sl-index-var-build I Var D.
+
+%worlds () (sl-index-var-build _ _ _).
+%total I (sl-index-var-build I _ _).
+
+
+%% Convert a SAT variable to the equivalent finite index.
+sl-var-index-build : {Var : sat-var V} {I : pr-index V} sl-index-var I Var -> type.
+%mode sl-var-index-build +Variable -Index -Proof.
+
+-first : sl-var-index-build sat-var/first pr-index/first sl-index-var/first.
+-next : sl-var-index-build (sat-var/next Var) (pr-index/next I) (sl-index-var/next D)
+        <- sl-var-index-build Var I D.
+
+%worlds () (sl-var-index-build _ _ _).
+%total Var (sl-var-index-build Var _ _).
+
+
+sl-var-eq : sat-var V -> sat-var V -> type.
+sl-var-eq/refl : sl-var-eq Var Var.
+
+
+%% Equality of SAT variables is preserved by successor.
+sl-var-eq-next : sl-var-eq Var Other -> sl-var-eq (sat-var/next Var) (sat-var/next Other) -> type.
+%mode sl-var-eq-next +Equality -SuccessorEquality.
+
+- : sl-var-eq-next sl-var-eq/refl sl-var-eq/refl.
+
+%worlds () (sl-var-eq-next _ _).
+%total {} (sl-var-eq-next _ _).
+
+
+%% Two translations of a finite index produce equal variables.
+sl-index-var-unique : sl-index-var I Var -> sl-index-var I Other -> sl-var-eq Var Other -> type.
+%mode sl-index-var-unique +First +Second -Equality.
+
+-first : sl-index-var-unique sl-index-var/first sl-index-var/first sl-var-eq/refl.
+-next : sl-index-var-unique (sl-index-var/next A) (sl-index-var/next B) Eq
+        <- sl-index-var-unique A B Tail
+        <- sl-var-eq-next Tail Eq.
+
+%worlds () (sl-index-var-unique _ _ _).
+%total A (sl-index-var-unique A _ _).
+
+
+%% A positive occurrence decision transfers to an equal variable.
+sl-pos-align : sl-var-eq Var Other -> sl-pos-choice L Var Bit -> sl-pos-choice L Other Bit -> type.
+%mode sl-pos-align +Equality +Decision -Aligned.
+
+- : sl-pos-align sl-var-eq/refl D D.
+
+%worlds () (sl-pos-align _ _ _).
+%total {} (sl-pos-align _ _ _).
+
+
+sl-assignment : sl-labels V C K -> ph-map J V -> sat-assignment J -> type.
+sl-assignment/nil : sl-assignment L ph-map/nil sat-assignment/nil.
+sl-assignment/cons : sl-index-var I Var -> sl-pos-choice L Var Bit -> sl-assignment L Map A
+                     -> sl-assignment L (ph-map/cons I Map) (sat-assignment/cons Bit A).
+
+
+%% Tabulate positive-occurrence decisions for the variables in the given finite map.
+sl-assignment-build : {L : sl-labels V C K} {Map : ph-map J V}
+                      {A : sat-assignment J} sl-assignment L Map A -> type.
+%mode sl-assignment-build +Labels +Map -Assignment -Proof.
+
+-nil : sl-assignment-build L ph-map/nil sat-assignment/nil sl-assignment/nil.
+-cons : sl-assignment-build L (ph-map/cons I Map) (sat-assignment/cons Bit A) (sl-assignment/cons At D Tail)
+        <- sl-index-var-build I Var At
+        <- sl-pos-build L Var Bit D
+        <- sl-assignment-build L Map A Tail.
+
+%worlds () (sl-assignment-build _ _ _ _).
+%total M (sl-assignment-build _ M _ _).
+
+
+%% Read the occurrence decision and assignment bit stored at a mapped position.
+sl-assignment-project : sl-assignment L Map A -> ph-lookup Map I J -> sl-index-var I Local
+                        -> sl-index-var J Var -> {Bit : sat-bit}
+                        sat-lookup Local A Bit -> sl-pos-choice L Var Bit -> type.
+%mode sl-assignment-project +Table +Index +Local +Variable -Bit -Lookup -Occurrence.
+
+-first : sl-assignment-project (sl-assignment/cons At D _) ph-lookup/first sl-index-var/first Ref Bit sat-lookup/first Out
+         <- sl-index-var-unique At Ref Eq
+         <- sl-pos-align Eq D Out.
+-next : sl-assignment-project (sl-assignment/cons _ _ Tail) (ph-lookup/next At) (sl-index-var/next Local)
+        Ref Bit (sat-lookup/next Get) Out
+        <- sl-assignment-project Tail At Local Ref Bit Get Out.
+
+%worlds () (sl-assignment-project _ _ _ _ _ _ _).
+%total D (sl-assignment-project D _ _ _ _ _ _).
+
+
+%% On the identity map every SAT variable gets its own occurrence decision.
+sl-assignment-decision : ph-identity Map -> sl-assignment L Map A -> {Var : sat-var V}
+                         {Bit : sat-bit} sat-lookup Var A Bit -> sl-pos-choice L Var Bit -> type.
+%mode sl-assignment-decision +Identity +Assignment +Variable -Bit -Lookup -Decision.
+
+- : sl-assignment-decision Id D Var Bit Get Decision
+    <- sl-var-index-build Var I At
+    <- ph-identity-lookup Id I Lookup
+    <- sl-assignment-project D Lookup At At Bit Get Decision.
+
+%worlds () (sl-assignment-decision _ _ _ _ _ _).
+%total {} (sl-assignment-decision _ _ _ _ _ _).
