@@ -2,11 +2,11 @@
 
 ## Native output readout
 
-`ro-table` is a concrete four-tape ternary table. It consumes an
+`ro-table` is a concrete seven-tape ternary table. It consumes an
 interleaved binary stack encoding on tape one, preserves tapes two
-and three, and writes an ordinary binary word onto tape four. The
+through six, and writes an ordinary binary word onto tape seven. The
 input stack's logical contents end in an explicit blank payload.
-Tape four starts with a blank left sentinel and a blank-only right
+Tape seven starts with a blank left sentinel and a blank-only right
 stack. Its scanned symbol can initially be any ternary symbol.
 
 `ro-copy-rewind` constructs the copying and rewind path in exactly
@@ -25,14 +25,14 @@ The readout remains executable when other rows follow its explicit stop.
 [The linker](../computability/cook-levin-readout-link.elf) places the
 decoder at addresses zero through three and shifts generator states
 accordingly. It changes an explicit generator stop to one decoder
-entry tick. At that entry it blanks the four scanned cells while
+entry tick. At that entry it blanks all seven scanned cells while
 preserving every head position and both side stacks.
 
 [The composition proof](../computability/cook-levin-readout-compose.elf)
 checks the complete linked runtime from a certified structured generator.
 A generator that finishes with a packed binary output stack on its
-first bank and an empty fourth bank yields a conventional binary output
-word on the fourth tape. The moving-tick count is the weighted
+first bank and an empty seventh bank yields a conventional binary output
+word on the seventh tape. The moving-tick count is the weighted
 structured cost plus the compiler root jump, one decoder entry tick
 and the decoder's 3*n+3 moves. The final stop costs one tick. These
 theorems use the encoded initial stack machine configuration.
