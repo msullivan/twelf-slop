@@ -69,3 +69,13 @@ exact accepting replay entering the dispatcher yields the selected
 source occurrence and the exact suffix at its translated action.
 [Chosen-route replay](../computability/finite-branch-tm-masked-selection.elf)
 [Dispatcher and occurrence reflection](../computability/finite-branch-tm-masked-reflect.elf)
+
+A translated accepting stop performs two preserving zero-only
+moves and then stops on a third zero. This covers both present
+accepting rows and the shared missing-row entry. The checked
+whole-path forward theorem extends the terminal replay by
+each source move's dispatcher, selector, private route, and
+translated action, preserving the source final tape up to
+exterior blank padding.
+[Canonical finish](../computability/finite-branch-tm-masked-finish.elf)
+[Whole-path forward replay](../computability/finite-branch-tm-masked-forward.elf)
