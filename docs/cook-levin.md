@@ -444,3 +444,11 @@ The native forward selector for tape 13 starts from the ternary simulation
 output and reaches the designated terminal block while preserving the encoded
 contents. Its tick bound is affine in the logical tape footprint.
 [Single-tape output selector](cook-levin-single-selector.md)
+
+From that terminal block, the standalone ternary compactor erases the
+remaining encoded suffix, copies the exact selected bits into one
+contiguous word, and removes the encoded prefix and temporary sentinel.
+The head finishes on the first bit, or on a blank for the empty word.
+The run witness includes the native stop and exact phase counts.
+[Compactor](../computability/cook-levin-single-output-compactor.elf) ·
+[Cleanup and cost](cook-levin-single-cleanup.md)
