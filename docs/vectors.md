@@ -275,3 +275,11 @@ relabelings to compute a conjugator and its inverse. It verifies the
 equation `G[A[j]] = A[F[j]]` by two gathers with the same result.
 An executable example constructs a conjugator between a three-cycle
 and its inverse.
+
+[Reordering cycle types](../math/vector-permutation-cycle-reorder.elf)
+extends conjugator construction to equal multisets of cycle lengths.
+A matching certificate selects one occurrence at a time, including
+repeated lengths. The construction moves the corresponding whole
+cycle by exchanging its cut with earlier cuts. The reordered
+decomposition covers the exact same source domain. An executable
+example matches the length lists `[3,2]` and `[2,3]`.
