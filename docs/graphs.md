@@ -24,3 +24,24 @@ The files load in this order, after `math/nat.elf`.
   `graph-shortest-sound` and `graph-bounded-miss-sound`. The first
   excludes every strictly shorter path when a path is returned. The
   second excludes every path at or below the search bound when it fails.
+
+[graph-finite.elf](../math/graph-finite.elf) adds the global decision
+`graph-search`. It also uses `nat-add-witness` from
+[euclid.elf](../math/euclid.elf). Load it after the three graph files.
+
+To bound the search, consider the first edge in the list. A path that
+uses it can retain its prefix before the first use and its suffix after
+the last use, joining them with one use of that edge. Both retained
+pieces are paths using only the remaining edges. Thus a bound of
+`B` for the tail gives the bound `2B + 1` for the full list. The empty
+list has bound zero. Twelf checks this argument in `graph-shorten`,
+which takes any path and returns a path between the same endpoints
+within the computed budget.
+
+The decision returns a shortest path or a global unreachability
+certificate. `graph-unreachable-sound` rules out any path, irrespective
+of length, by shortening it and applying the bounded rejection
+theorem. The finite bound is deliberately simple and grows
+exponentially with the edge-list length. The checker also runs examples
+covering a two-edge shortest path in a cyclic graph, an unreachable
+pair, and a zero-length shortest path.
