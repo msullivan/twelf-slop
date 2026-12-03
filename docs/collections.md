@@ -1,0 +1,25 @@
+# Collections
+
+[The vector template](../templates/vec.gelf) specializes a length-indexed
+list to an existing LF element type. The empty vector has index zero.
+Prepending an element increments the index. Concatenation is total on
+two closed vectors, and `vec-append-length-*` produces a derivation
+showing that the result index is the sum of the two input indices.
+
+[The binary tree template](../templates/tree.gelf) specializes an ordered
+tree with empty leaves and element labels on internal nodes. Mirroring
+is total on closed trees. `tree-mirror-involutive-*` reverses a mirror
+derivation, giving a derivation that the mirror of the resulting tree
+is the original tree. [The instances](../instances/collections.elf.in)
+instantiate the two templates over natural numbers and check concrete queries.
+
+[Finite sets](../math/finite-set.elf) are finite sequences of presence bits
+indexed by natural numbers, with absent entries beyond the end. Membership
+and insertion are total. Twelf checks that the inserted key is present and
+that repeating insertion of the same key yields the same representation.
+
+[Finite bags](../math/bag.elf) are finite sequences of counts indexed by
+natural numbers, with zero counts beyond the end. Looking up a count and
+inserting a copy of an element are total. Twelf checks that insertion
+increments the inserted key's count. Set and bag representations permit
+trailing default slots. Extensional equality and normalization are open.
