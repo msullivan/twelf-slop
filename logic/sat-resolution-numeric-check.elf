@@ -1,0 +1,158 @@
+%% Executable checker for proof-free shared resolution scripts
+%% Twelf development contributors
+
+sat-num-script : sat-cnf N -> type.
+sat-num-script/nil : sat-num-script F.
+sat-num-script/snoc : sat-num-script F -> sat-num-node F -> sat-num-script F.
+
+sat-num-trace : sat-num-script (F : sat-cnf N) -> sat-cnf N -> type.
+sat-num-trace/nil : sat-num-trace sat-num-script/nil sat-cnf/nil.
+sat-num-trace/snoc : sat-num-trace S Env -> sat-num-valid Node Env C
+                     -> sat-num-trace (sat-num-script/snoc S Node) (sat-cnf/cons C Env).
+
+sat-num-bad-script : sat-num-script F -> type.
+sat-num-bad-script/prior : {Node : sat-num-node F} sat-num-bad-script S
+                           -> sat-num-bad-script (sat-num-script/snoc S Node).
+sat-num-bad-script/node : sat-num-trace S Env -> sat-num-invalid Node Env
+                          -> sat-num-bad-script (sat-num-script/snoc S Node).
+
+sat-num-script-result : sat-num-script F -> type.
+sat-num-script-result/yes : sat-num-trace S Env -> sat-num-script-result S.
+sat-num-script-result/no : sat-num-bad-script S -> sat-num-script-result S.
+
+
+%% A node check either extends the verified prefix or identifies its failure.
+sat-num-script-extend :
+   sat-num-trace S Env -> sat-num-node-result Node Env -> sat-num-script-result (sat-num-script/snoc S Node) -> type.
+%mode sat-num-script-extend +Prefix +Node -Result.
+
+-yes : sat-num-script-extend Trace (sat-num-node-result/yes Valid)
+         (sat-num-script-result/yes (sat-num-trace/snoc Trace Valid)).
+-no : sat-num-script-extend Trace (sat-num-node-result/no Invalid)
+        (sat-num-script-result/no (sat-num-bad-script/node Trace Invalid)).
+
+%worlds () (sat-num-script-extend _ _ _).
+%total {} (sat-num-script-extend _ _ _).
+
+
+%% Keep the first failure or check the next node in its verified prefix.
+sat-num-script-next :
+   {Node : sat-num-node F} sat-num-script-result S -> sat-num-script-result (sat-num-script/snoc S Node) -> type.
+%mode sat-num-script-next +Node +Prefix -Result.
+
+-yes : sat-num-script-next Node (sat-num-script-result/yes (Trace : sat-num-trace S Env)) Result
+         <- sat-num-node-check Node Env NodeResult
+         <- sat-num-script-extend Trace NodeResult Result.
+-no : sat-num-script-next Node (sat-num-script-result/no Failure)
+        (sat-num-script-result/no (sat-num-bad-script/prior Node Failure)).
+
+%worlds () (sat-num-script-next _ _ _).
+%total {} (sat-num-script-next _ _ _).
+
+
+%% Every proof-free script has a valid trace or a specific invalid node.
+sat-num-script-check : {S : sat-num-script F} sat-num-script-result S -> type.
+%mode sat-num-script-check +Script -Result.
+
+-nil : sat-num-script-check sat-num-script/nil (sat-num-script-result/yes sat-num-trace/nil).
+-snoc : sat-num-script-check (sat-num-script/snoc S Node) Result
+          <- sat-num-script-check S Prefix
+          <- sat-num-script-next Node Prefix Result.
+
+%worlds () (sat-num-script-check _ _).
+%total S (sat-num-script-check S _).
+
+
+%% Elaborate a verified numeric script to the existing shared DAG.
+sat-num-trace-elaborate :
+   sat-num-trace (Raw : sat-num-script F) Env -> {S : sat-dag-script F} sat-dag-trace S Env -> type.
+%mode sat-num-trace-elaborate +NumericTrace -Script -DAGTrace.
+
+-nil : sat-num-trace-elaborate sat-num-trace/nil sat-dag-script/nil sat-dag-trace/nil.
+-snoc : sat-num-trace-elaborate (sat-num-trace/snoc Earlier Valid) (sat-dag-script/snoc S Node)
+          (sat-dag-trace/snoc Prefix Evidence)
+          <- sat-num-trace-elaborate Earlier S Prefix
+          <- sat-num-node-elaborate Valid Node Evidence.
+
+%worlds () (sat-num-trace-elaborate _ _ _).
+%total T (sat-num-trace-elaborate T _ _).
+
+
+sat-num-refutation : sat-num-script F -> nat -> type.
+sat-num-refutation/proof : sat-num-trace S Env -> sat-dag-index I Env sat-clause/nil -> sat-num-refutation S I.
+
+sat-num-bad-refutation : sat-num-script F -> nat -> type.
+sat-num-bad-refutation/script : sat-num-bad-script S -> sat-num-bad-refutation S I.
+sat-num-bad-refutation/output :
+   sat-num-trace S Env -> sat-dag-bad-ref I Env sat-clause/nil -> sat-num-bad-refutation S I.
+
+sat-num-refutation-result : sat-num-script F -> nat -> type.
+sat-num-refutation-result/yes : sat-num-refutation S I -> sat-num-refutation-result S I.
+sat-num-refutation-result/no : sat-num-bad-refutation S I -> sat-num-refutation-result S I.
+
+
+%% The selected output must be a stored empty clause.
+sat-num-refutation-at :
+   sat-num-trace S Env -> sat-dag-ref-result I Env sat-clause/nil -> sat-num-refutation-result S I -> type.
+%mode sat-num-refutation-at +Trace +Lookup -Result.
+
+-yes : sat-num-refutation-at Trace (sat-dag-ref-result/valid Empty)
+         (sat-num-refutation-result/yes (sat-num-refutation/proof Trace Empty)).
+-no : sat-num-refutation-at Trace (sat-dag-ref-result/invalid Wrong)
+        (sat-num-refutation-result/no (sat-num-bad-refutation/output Trace Wrong)).
+
+%worlds () (sat-num-refutation-at _ _ _).
+%total {} (sat-num-refutation-at _ _ _).
+
+
+%% Check the output on a verified script or propagate the rejected node.
+sat-num-refutation-finish :
+   {I : nat} sat-num-script-result S -> sat-num-refutation-result S I -> type.
+%mode sat-num-refutation-finish +OutputPosition +Script -Result.
+
+-yes : sat-num-refutation-finish I (sat-num-script-result/yes (Trace : sat-num-trace S Env)) Result
+         <- sat-dag-ref-check I Env sat-clause/nil Lookup
+         <- sat-num-refutation-at Trace Lookup Result.
+-no : sat-num-refutation-finish I (sat-num-script-result/no Invalid)
+        (sat-num-refutation-result/no (sat-num-bad-refutation/script Invalid)).
+
+%worlds () (sat-num-refutation-finish _ _ _).
+%total {} (sat-num-refutation-finish _ _ _).
+
+
+%% Check a proof-free script and a designated refutation output.
+sat-num-refutation-check :
+   {S : sat-num-script F} {I : nat} sat-num-refutation-result S I -> type.
+%mode sat-num-refutation-check +Script +OutputPosition -Result.
+
+- : sat-num-refutation-check S I Result
+     <- sat-num-script-check S ScriptResult
+     <- sat-num-refutation-finish I ScriptResult Result.
+
+%worlds () (sat-num-refutation-check _ _ _).
+%total {} (sat-num-refutation-check _ _ _).
+
+
+%% A verified numeric output yields a refutation in the existing format.
+sat-num-refutation-elaborate :
+   sat-num-refutation (Raw : sat-num-script F) I -> {S : sat-dag-script F} sat-dag-refutation S I -> type.
+%mode sat-num-refutation-elaborate +Numeric -Script -Refutation.
+
+- : sat-num-refutation-elaborate (sat-num-refutation/proof T Index) S (sat-dag-refutation/proof Trace Index)
+     <- sat-num-trace-elaborate T S Trace.
+
+%worlds () (sat-num-refutation-elaborate _ _ _).
+%total {} (sat-num-refutation-elaborate _ _ _).
+
+
+%% No assignment satisfies a numerically certified refuted formula.
+sat-num-refutation-sound :
+   sat-num-refutation (S : sat-num-script F) I -> sat-true F A -> sat-contradiction -> type.
+%mode sat-num-refutation-sound +Certificate +Model -Impossible.
+
+- : sat-num-refutation-sound Certificate Model Bad
+     <- sat-num-refutation-elaborate Certificate _ Verified
+     <- sat-dag-refutation-sound Verified Model Bad.
+
+%worlds () (sat-num-refutation-sound _ _ _).
+%total {} (sat-num-refutation-sound _ _ _).
