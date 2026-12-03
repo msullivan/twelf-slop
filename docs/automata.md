@@ -36,8 +36,7 @@ state and can read either symbol from any state.
 
 Twelf checks that lookup, symbol transitions, word paths, and acceptance
 are total and that each has a unique result. Example queries check a
-two-state machine that accepts precisely when the number of ones is even
-on two sample words.
+two-state machine on an even and an odd number of ones.
 
 Load `automata.elf` after `math/nat.elf` and `regex.elf`.
 
@@ -92,6 +91,13 @@ it exits. [The finite vertex enumeration](../computability/automata-thompson-fin
 constructs a list of vertices for every expression and proves that
 every vertex of the transition graph occurs in that list.
 
+[The finite edge enumeration](../computability/automata-thompson-edges.elf)
+constructs a flat list of labeled transitions and proves that every graph
+transition occurs there. A listed path uses only members of this list.
+`th-table-sound` and `th-table-complete` prove that the listed automaton
+recognizes the expression on every word.
+
 Load `automata-thompson.elf` after `regex.elf`, then load
-`automata-thompson-finite.elf`. This direction produces epsilon
-automata. Determinization is a separate construction.
+`automata-thompson-finite.elf` and `automata-thompson-edges.elf`.
+This direction produces epsilon automata. Determinization is a
+separate construction.
