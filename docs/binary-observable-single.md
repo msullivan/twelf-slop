@@ -1,0 +1,39 @@
+# Observable acceptance on the ternary single tape
+
+The observable verifier places its marker on the first of three tapes. The
+single-tape compiler encodes those three tapes in order. For each binary
+machine, source entry and accepting address, `bms-program-build` fixes one
+ternary table and entry before the input and certificate are known.
+
+`bms-split-launch` gives an exact initial encoding with the isolated blank
+marker followed by the original data and choice tapes. The launch is split
+across those source tapes. The resulting native tape already contains their
+guarded binary encoding.
+
+The halt observation is a physical read at index 21 in the right stack,
+where index 0 refers to the immediate neighbor of the root guard. The
+remainder of the root block contains 13 bits. The marker-head block begins
+with its guard. Its bit at index 7 distinguishes the marked one from the
+marked blank. `bms-output-read` checks this position from the actual
+`mp-ternary-output` witness, and `bms-stack-read-unique` proves the read is
+single-valued. Ordinary data and certificate cells occur after the first
+lane and may vary freely.
+
+A certificate of length at most `P(n)+1` gives starting footprint at most
+`n+P(n)+4`. Accepting source executions use at most `P(n)+2` moving
+multitape steps, including the marker write. Applying the existing compiler
+envelope at arity three gives the fixed polynomial `bms-split-clock P F`,
+where `F` is the compiler factor. `bms-split-forward` supplies an actual
+counted ternary halt within this polynomial whose physical read is one.
+`bms-physical-back` takes an exact split encoding, any actual ternary halt
+from it with a one at that position, and the literal bounded certificate.
+It reconstructs accepting binary replay on that same certificate.
+For any actual halt from the exact encoding, `bms-observe` classifies the
+same cell as zero with rejection or one with native acceptance.
+
+Load these files after `binary-nondeterministic-single-split.elf` and
+`binary-nondeterministic-marker-runs.elf`, in this order:
+
+1. `computability/binary-nondeterministic-marker-single.elf`
+2. `computability/binary-nondeterministic-marker-readout.elf`
+3. `computability/binary-nondeterministic-marker-single-runs.elf`
