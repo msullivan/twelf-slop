@@ -44,3 +44,12 @@ ordinary product builder and checks the resulting equalities.
 The bit queries also check a zero inner dimension. Multiplying a
 two-by-zero matrix by a zero-by-three matrix yields a two-by-three
 zero matrix, with the empty dot-product witness at each cell.
+
+## Dot-product distribution
+
+`templates/list-matrix-dot-distribution.gelf` proves that dot
+products distribute over pointwise addition in either input. The
+proof uses scalar distributivity to separate the head products,
+then reorders the four resulting terms using associativity and
+commutativity of addition. Each multiplication keeps its left and
+right operands in their original order.
