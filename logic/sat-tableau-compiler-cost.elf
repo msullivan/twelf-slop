@@ -1,0 +1,264 @@
+%% Structural work bounds for tableau compilation
+%% Twelf development contributors
+
+%{ A stage charges one call for the compiler itself. The shape and
+   associativity recursions each visit K + 1 constructors. Shapes and
+   variable indices are shared in the persistent syntax representation. }%
+
+tab-step-visits : tab-compile Q Init Step (nat/s T) P F -> nat -> type.
+
+tab-step-visits/intro :
+   tab-wide-visits Wide WideCost -> tab-shift-visits Shift ShiftCost
+   -> tab-append-visits Join AppendCost
+   -> nat-add (nat/s K) (nat/s K) Shapes
+   -> nat-add WideCost AppendCost Local
+   -> nat-add Local ShiftCost Sweep -> nat-add Shapes Sweep Stage
+   -> tab-step-visits
+        (tab-compile/succ D (Assoc : tab-assoc Q S (P : tab-shape K N M) R) Wide Shift Join)
+        (nat/s Stage).
+
+
+tab-compile-visits : tab-compile Q Init Step T P F -> nat -> type.
+
+tab-compile-visits/zero : tab-wide-visits Wide C -> nat-add (nat/s K) C Work
+                          -> tab-compile-visits
+                               (tab-compile/zero (Wide : tab-wide (S : tab-shape K nat/z M) Init F))
+                               (nat/s Work).
+
+tab-compile-visits/succ : tab-compile-visits D C -> tab-step-visits
+                            (tab-compile/succ D Assoc Wide Shift Join) Stage
+                           -> nat-add Stage C Work -> tab-compile-visits
+                                (tab-compile/succ D Assoc Wide Shift Join) Work.
+
+
+tab-reduction-visits : tab-reduction Q Init Step Accept T S F -> nat -> type.
+
+tab-reduction-visits/intro : tab-compile-visits D Build -> tab-wide-visits Wide W
+                             -> tab-append-visits Join J -> nat-add W J Stage
+                             -> nat-add (nat/s Stage) Build Work
+                             -> tab-reduction-visits (tab-reduction/intro D Wide Join) Work.
+
+
+
+
+%% Monotonicity for the two parameters of a rectangular budget.
+
+tab-work-mul-left : nat-le A B -> nat-mul A K P -> nat-mul B K Q -> nat-le P Q -> type.
+%mode tab-work-mul-left +Order +Small +Large -Bound.
+
+-zero : tab-work-mul-left nat-le/z nat-mul/z P nat-le/z.
+
+-succ : tab-work-mul-left (nat-le/s Order) (nat-mul/s (Add : nat-add K X P) R)
+         (nat-mul/s More S) Bound
+         <- tab-reflexive-le K Equal
+         <- tab-work-mul-left Order R S Prev
+         <- graph-add-monotone Equal Prev Add More Bound.
+
+%worlds () (tab-work-mul-left _ _ _ _).
+%total D (tab-work-mul-left D _ _ _).
+
+
+tab-work-mul-right : nat-le A B -> nat-mul K A P -> nat-mul K B Q -> nat-le P Q -> type.
+%mode tab-work-mul-right +Order +Small +Large -Bound.
+
+-zero : tab-work-mul-right Order nat-mul/z nat-mul/z nat-le/z.
+
+-succ : tab-work-mul-right Order (nat-mul/s Add R) (nat-mul/s More S) Bound
+         <- tab-work-mul-right Order R S Prev
+         <- graph-add-monotone Order Prev Add More Bound.
+
+%worlds () (tab-work-mul-right _ _ _ _).
+%total D (tab-work-mul-right _ D _ _).
+
+
+
+
+%% Polynomial stage limits, computed from syntax sizes and a history ceiling.
+
+tab-initial-limit : nat -> nat -> nat -> type.
+%mode tab-initial-limit +Width +Weight -Limit.
+
+tab-initial-limit/intro : tab-initial-limit K I (nat/s Cap)
+                           <- nat-mul I (nat/s (nat/s K)) P
+                           <- nat-add (nat/s K) (nat/s P) Cap.
+
+%worlds () (tab-initial-limit _ _ _).
+%total {} (tab-initial-limit _ _ _).
+
+
+tab-stage-limit : nat -> nat -> nat -> nat -> nat -> type.
+%mode tab-stage-limit +Width +PairWidth +StepWeight +HistoryCeiling -Limit.
+
+tab-stage-limit/intro : tab-stage-limit K J B H (nat/s Cap)
+                         <- nat-mul B (nat/s (nat/s J)) P
+                         <- nat-mul H (nat/s (nat/s nat/z)) Twice
+                         <- nat-mul K (nat/s (nat/s Twice)) Q
+                         <- nat-add (nat/s K) (nat/s K) Shapes
+                         <- nat-add (nat/s P) (nat/s B) WideAppend
+                         <- nat-add WideAppend (nat/s Q) Sweep
+                         <- nat-add Shapes Sweep Cap.
+
+%worlds () (tab-stage-limit _ _ _ _ _).
+%total {} (tab-stage-limit _ _ _ _ _).
+
+
+tab-final-limit : nat -> nat -> nat -> type.
+%mode tab-final-limit +Width +Weight -Limit.
+
+tab-final-limit/intro : tab-final-limit K A (nat/s Cap)
+                         <- nat-mul A (nat/s (nat/s K)) P
+                         <- nat-add (nat/s P) (nat/s A) Cap.
+
+%worlds () (tab-final-limit _ _ _).
+%total {} (tab-final-limit _ _ _).
+
+
+tab-initial-bound : {F : sat-cnf K}
+                      {D : tab-compile Q F Step nat/z (S : tab-shape K N M) G}
+                      tab-weight F I -> tab-initial-limit K I Limit -> {Cost : nat}
+                      tab-compile-visits D Cost -> nat-le Cost Limit -> type.
+%mode tab-initial-bound +Input +Compile +Weight +Limit -Cost -Visits -Bound.
+
+- : tab-initial-bound F (tab-compile/zero Wide) Weight (tab-initial-limit/intro Add Product)
+     (nat/s Cost) (tab-compile-visits/zero Visit Work) (nat-le/s Bound)
+     <- tab-wide-visit-bound F Wide Weight Product C Visit L
+     <- nat-add-witness _ C Cost Work
+     <- tab-reflexive-le _ Shape
+     <- graph-add-monotone Shape L Work Add Bound.
+
+%worlds () (tab-initial-bound _ _ _ _ _ _ _).
+%total {} (tab-initial-bound _ _ _ _ _ _ _).
+
+
+tab-stage-bound : {Step : sat-cnf J} {D : tab-compile Q Init Step T S F}
+                    {Assoc : tab-assoc (Q : tab-shape K K J) S P R}
+                    {Wide : tab-wide R Step Local} {Shift : tab-shift P F Prior}
+                    {Join : sat-append Local Prior All} tab-weight Step B -> tab-weight F H
+                    -> nat-le H U -> tab-stage-limit K J B U Limit -> {Cost : nat}
+                    tab-step-visits (tab-compile/succ D Assoc Wide Shift Join) Cost
+                    -> nat-le Cost Limit -> type.
+%mode tab-stage-bound +Step +Prior +Associate +Widen +Shift +Append +Weight +History
+                       +HistoryBound +Limit -Cost -Visits -Bound.
+
+- : tab-stage-bound Step D Assoc Wide Shift Join W (Hist : tab-weight F H) LE
+     (tab-stage-limit/intro Totals SweepAdd LocalAdd Shapes MulShift Double MulWide)
+     (nat/s Work)
+     (tab-step-visits/intro Vwide Vshift Vappend Shapes Local Sweep Stage)
+     (nat-le/s Bound)
+     <- tab-wide-visit-bound Step Wide W MulWide WideCost Vwide WideBound
+     <- tab-wide-weight Wide W StepGlobal
+     <- tab-append-visit-bound Join StepGlobal AppendCost Vappend AppendBound
+     <- nat-mul-witness H (nat/s (nat/s nat/z)) DoubleHist MulHist
+     <- tab-work-mul-left LE MulHist Double DoubleBound
+     <- nat-mul-witness _ (nat/s (nat/s DoubleHist)) ShiftBudget Here
+     <- tab-shift-exact Shift Hist MulHist Here Vshift
+     <- tab-work-mul-right (nat-le/s (nat-le/s DoubleBound)) Here MulShift ShiftBound
+     <- nat-add-witness WideCost AppendCost LocalWork Local
+     <- nat-add-witness LocalWork (nat/s ShiftBudget) SweepWork Sweep
+     <- nat-add-witness _ SweepWork Work Stage
+     <- graph-add-monotone WideBound AppendBound Local LocalAdd L
+     <- graph-add-monotone L (nat-le/s ShiftBound) Sweep SweepAdd S
+     <- tab-reflexive-le _ ShapesEqual
+     <- graph-add-monotone ShapesEqual S Stage Totals Bound.
+
+%worlds () (tab-stage-bound _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (tab-stage-bound _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+
+
+%% Accumulate a common per-transition limit over the bounded run.
+
+tab-history-visit-bound :
+   {Init : sat-cnf K} {Step : sat-cnf J} {D : tab-compile (Q : tab-shape K K J) Init Step T S F}
+   tab-weight Init I -> tab-weight Step B -> nat-mul T B P -> nat-add P I H -> nat-le H Ceiling
+   -> tab-initial-limit K I Base -> tab-stage-limit K J B Ceiling Stage
+   -> nat-mul T Stage Stages -> nat-add Stages Base Limit -> {Cost : nat}
+   tab-compile-visits D Cost -> nat-le Cost Limit -> type.
+%mode tab-history-visit-bound +Init +Step +Compile +InitWeight +StepWeight +Repeat +HistorySize
+                               +HistoryCeiling +BaseLimit +StageLimit +Stages +Limit
+                               -Cost -Visits -Bound.
+
+-zero : tab-history-visit-bound Init Step (tab-compile/zero Wide) I B nat-mul/z nat-add/z History
+         Base Stage nat-mul/z nat-add/z C Work Bound
+         <- tab-initial-bound Init (tab-compile/zero Wide) I Base C Work Bound.
+
+-succ : tab-history-visit-bound Init Step (tab-compile/succ D Assoc Wide Shift Join) I B
+         (nat-mul/s SizeAdd Weights) Size Ceiling Base Stage
+         (nat-mul/s BudgetAdd Budgets) Limit W
+         (tab-compile-visits/succ PriorVisits StageVisits CostAdd) Bound
+         <- nat-add-assoc SizeAdd Size PriorSize SizeOut
+         <- nat-add-comm SizeOut SizeComm
+         <- graph-le-add SizeComm Order
+         <- graph-le-trans Order Ceiling Earlier
+         <- nat-add-assoc BudgetAdd Limit PreviousLimit StageAdd
+         <- tab-history-weight D I B Weights PriorSize PreviousWeight
+         <- tab-history-visit-bound Init Step D I B Weights PriorSize Earlier Base Stage
+             Budgets PreviousLimit PriorCost PriorVisits PriorBound
+         <- tab-stage-bound Step D Assoc Wide Shift Join B PreviousWeight Earlier Stage
+             StageCost StageVisits StageBound
+         <- nat-add-witness StageCost PriorCost W CostAdd
+         <- graph-add-monotone StageBound PriorBound CostAdd StageAdd Bound.
+
+%worlds () (tab-history-visit-bound _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (tab-history-visit-bound _ _ D _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+tab-work-limit : nat -> nat -> nat -> nat -> nat -> nat -> nat -> nat -> type.
+%mode tab-work-limit +Width +PairWidth +Time +Init +Step +Accept +History -Limit.
+
+tab-work-limit/intro : tab-work-limit K J T I B A H Limit
+                        <- tab-initial-limit K I Begin
+                        <- tab-stage-limit K J B H Step
+                        <- tab-final-limit K A End
+                        <- nat-mul T Step Repeat
+                        <- nat-add Repeat Begin Partial
+                        <- nat-add End Partial Limit.
+
+%worlds () (tab-work-limit _ _ _ _ _ _ _ _).
+%total {} (tab-work-limit _ _ _ _ _ _ _ _).
+
+
+tab-final-stage-bound :
+   {Accept : sat-cnf K} {Wide : tab-wide S Accept Final} {Join : sat-append Final History F}
+   tab-weight Accept A -> tab-final-limit K A Limit -> {W : nat} {C : nat} {Stage : nat}
+   tab-wide-visits Wide W -> tab-append-visits Join C -> nat-add W C Stage
+   -> nat-le (nat/s Stage) Limit -> type.
+%mode tab-final-stage-bound +Accept +Widen +Join +Weight +Limit
+                            -WideCost -AppendCost -Stage -WideVisits -AppendVisits -Sum -Bound.
+
+- : tab-final-stage-bound Accept Wide Join A (tab-final-limit/intro Limit Product) W C Stage
+     WideVisits AppendVisits Sum (nat-le/s L)
+     <- tab-wide-visit-bound Accept Wide A Product W WideVisits WB
+     <- tab-wide-weight Wide A Final
+     <- tab-append-visit-bound Join Final C AppendVisits CB
+     <- nat-add-witness W C Stage Sum
+     <- graph-add-monotone WB CB Sum Limit L.
+
+%worlds () (tab-final-stage-bound _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (tab-final-stage-bound _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+tab-compiler-work :
+   {Init : sat-cnf K} {Step : sat-cnf J} {Accept : sat-cnf K}
+   {D : tab-reduction (Q : tab-shape K K J) Init Step Accept T S F}
+   tab-weight Init I -> tab-weight Step B -> tab-weight Accept A
+   -> nat-mul T B P -> nat-add P I H -> tab-work-limit K J T I B A H Limit
+   -> {Cost : nat} tab-reduction-visits D Cost -> nat-le Cost Limit -> type.
+%mode tab-compiler-work +Init +Step +Accept +Compile +InitWeight +StepWeight +AcceptWeight
+                        +RepeatedSize +HistorySize +Limit -Cost -Visits -Bound.
+
+- : tab-compiler-work Init Step Accept (tab-reduction/intro D Wide Join) I B A
+     Weights (Size : nat-add P X H)
+     (tab-work-limit/intro Limit PriorLimit Budgets End Stage Base) W
+     (tab-reduction-visits/intro PriorVisits WideVisits AppendVisits Sum Add) Bound
+     <- tab-reflexive-le H Equal
+     <- tab-history-visit-bound Init Step D I B Weights Size Equal Base Stage
+         Budgets PriorLimit PriorCost PriorVisits PriorBound
+     <- tab-final-stage-bound Accept Wide Join A End WideCost AppendCost StepCost
+         WideVisits AppendVisits Sum EndBound
+     <- nat-add-witness (nat/s StepCost) PriorCost W Add
+     <- graph-add-monotone EndBound PriorBound Add Limit Bound.
+
+%worlds () (tab-compiler-work _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (tab-compiler-work _ _ _ _ _ _ _ _ _ _ _ _ _).
