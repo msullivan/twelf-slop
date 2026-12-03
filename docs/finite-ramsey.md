@@ -14,8 +14,8 @@ with a same-color edge between each earlier and later position.
 [Induced colorings](../math/finite-ramsey-subsets.elf) ·
 [Homogeneous subsets](../math/finite-ramsey-homogeneous.elf)
 
-The checked recurrence is (R(0,b)=R(a,0)=0), (R(1,b)=R(a,1)=1)
-for positive (a,b), and (R(a,b)=R(a-1,b)+R(a,b-1)) when both
+The checked recurrence is `R(0,b) = R(a,0) = 0`, `R(1,b) = R(a,1) = 1`
+for positive `a` and `b`, and `R(a,b) = R(a−1,b) + R(a,b−1)` when both
 are at least two. `ra-bound-build` computes this sufficient size.
 The proof removes one vertex, divides the remainder by the
 colors of its incident edges, and checks that one class meets its
