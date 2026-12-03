@@ -46,3 +46,39 @@ new type at kind `*`.
    polymorphic identity term to a unary type operator and a proper type.
    A query checks preservation across two type applications. Their result
    type converts by β-reduction in both the domain and codomain.
+
+## Bidirectional elaboration with conversion annotations
+
+The annotated surface shares the core Fω types. Type abstractions
+carry their binder kinds explicitly, and term abstractions acquire
+their domain annotations from the expected arrow type. Applications,
+explicit type instantiations, ascriptions, and conversion annotations
+synthesize types. A synthesizing term can check against the same type
+up to LF equality, including renaming of binders.
+[`fomega-elaboration.elf`](../pl/fomega-elaboration.elf)
+
+A conversion annotation supplies a `fo-conv A B` derivation. The
+elaborator checks that its argument synthesizes exactly `A` and that
+`B` has kind `star`. It synthesizes `B` and keeps the argument's
+core term. Soundness uses the core's existing conversion rule to type
+that term at `B`. This interface makes conversion proofs inputs to
+elaboration. Completeness ranges over the declarative surface
+judgments with those same proof-bearing annotations.
+
+`fo-elab-kind` reconstructs kinds of annotated types, terminates by
+structural descent, and returns the original declarative kinding
+derivation. `fo-elab-kind-complete` recognizes every declarative
+kinding derivation with matching assumptions for free types.
+[`fomega-algorithmic-kinding.elf`](../pl/fomega-algorithmic-kinding.elf)
+
+Twelf checks termination of both elaboration modes, soundness for
+declarative surface typing and core typing, and completeness for the
+annotated surface syntax. The proofs admit open terms in paired
+variable contexts. The examples check higher-kinded identity,
+specialization, an explicit β-conversion proof, and rejection at
+a wrong kind or a missing conversion annotation.
+[`fomega-elaboration-examples.elf`](../pl/fomega-elaboration-examples.elf)
+
+Load algorithmic kinding after the Fω core, elaboration after
+algorithmic kinding, and the elaboration examples after both
+elaboration and `fomega-example.elf`.
