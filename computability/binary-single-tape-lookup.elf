@@ -1,0 +1,156 @@
+%% Exact binary row locations and instruction lookup
+
+b2-suffix : b2-table -> nat -> b2-table -> type.
+b2-suffix/z : b2-suffix T nat/z T.
+b2-suffix/nil : b2-suffix b2-table/nil (nat/s Q) b2-table/nil.
+b2-suffix/s : b2-suffix T Q S -> b2-suffix (b2-table/row A B T) (nat/s Q) S.
+
+
+%% Shift a lookup from a table suffix to the full table.
+b2-suffix-lookup :
+  b2-suffix T Base S -> nat-add Base Off Addr -> b2-lookup S Off X A -> b2-lookup T Addr X A -> type.
+%mode b2-suffix-lookup +Suffix +Address +Local -Global.
+
+-z : b2-suffix-lookup b2-suffix/z nat-add/z Local Local.
+-nil : b2-suffix-lookup b2-suffix/nil (nat-add/s Sum) b2-lookup/nil b2-lookup/nil.
+-s : b2-suffix-lookup (b2-suffix/s Rest) (nat-add/s Sum) Local (b2-lookup/s Lifted)
+     <- b2-suffix-lookup Rest Sum Local Lifted.
+
+%worlds () (b2-suffix-lookup _ _ _ _).
+%total D (b2-suffix-lookup D _ _ _).
+
+
+%% Shift a lookup whose offset-plus-base derivation fixes its absolute address.
+b2-located :
+  b2-suffix T Base S -> nat-add Off Base Addr -> b2-lookup S Off X A -> b2-lookup T Addr X A -> type.
+%mode b2-located +Suffix +AbsoluteAddress +Local -Global.
+
+- : b2-located Suffix Add Local Global
+    <- nat-add-comm Add Reverse
+    <- b2-suffix-lookup Suffix Reverse Local Global.
+
+%worlds () (b2-located _ _ _ _).
+%total {} (b2-located _ _ _ _).
+
+
+%% Move the width of a compiler row from the left summand to the offset.
+b2-address-offset-step :
+  nat-add (b2-plus10 Base) Offset Addr -> nat-add Base (b2-plus10 Offset) Addr -> type.
+%mode b2-address-offset-step +Original -Moved.
+
+- : b2-address-offset-step (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s Add)))))))))) Result
+    <- nat-add-right-succ Add A1
+    <- nat-add-right-succ A1 A2
+    <- nat-add-right-succ A2 A3
+    <- nat-add-right-succ A3 A4
+    <- nat-add-right-succ A4 A5
+    <- nat-add-right-succ A5 A6
+    <- nat-add-right-succ A6 A7
+    <- nat-add-right-succ A7 A8
+    <- nat-add-right-succ A8 A9
+    <- nat-add-right-succ A9 Result.
+
+%worlds () (b2-address-offset-step _ _).
+%total {} (b2-address-offset-step _ _).
+
+
+%% Every entry address decomposes as the compilation base and a relative row offset.
+b2-address-offset :
+  b2-address Base Q Addr -> {Off : nat} nat-add Base Off Addr -> type.
+%mode b2-address-offset +Address -Offset -Sum.
+
+-z : b2-address-offset (b2-address/z : b2-address Base nat/z Base) nat/z Sum
+     <- nat-add-right-zero Base Sum.
+-s : b2-address-offset (b2-address/s Tail) (b2-plus10 Off) Result
+     <- b2-address-offset Tail Off Add
+     <- b2-address-offset-step Add Result.
+
+%worlds () (b2-address-offset _ _ _).
+%total D (b2-address-offset D _ _).
+
+
+%% The empty table stays empty after dropping any number of rows.
+b2-empty-suffix : {Offset : nat} b2-suffix b2-table/nil Offset b2-table/nil -> type.
+%mode b2-empty-suffix +Offset -Suffix.
+
+-z : b2-empty-suffix nat/z b2-suffix/z.
+-s : b2-empty-suffix (nat/s Q) b2-suffix/nil.
+
+%worlds () (b2-empty-suffix _ _).
+%total {} (b2-empty-suffix _ _).
+
+
+%% Dropping a compiled row advances ten binary states.
+b2-row-drop :
+  b2-row-code Base B Z O Tail Rows -> b2-suffix Tail Offset S
+  -> b2-suffix Rows (b2-plus10 Offset) S -> type.
+%mode b2-row-drop +Row +Suffix -Shifted.
+
+- : b2-row-drop (b2-row-code/at Blank Zero One) Suffix (b2-suffix/s (b2-suffix/s (b2-suffix/s (b2-suffix/s (b2-suffix/s (b2-suffix/s (b2-suffix/s (b2-suffix/s (b2-suffix/s (b2-suffix/s Suffix)))))))))).
+
+%worlds () (b2-row-drop _ _ _).
+%total {} (b2-row-drop _ _ _).
+
+
+b2-select : tm-symbol -> tm-action -> tm-action -> tm-action -> tm-action -> type.
+b2-select/blank : b2-select tm-symbol/blank B Z O B.
+b2-select/zero : b2-select tm-symbol/zero B Z O Z.
+b2-select/one : b2-select tm-symbol/one B Z O O.
+
+b2-row-view : nat -> tm-symbol -> tm-action -> b2-table -> type.
+b2-row-view/missing : b2-row-view Addr X tm-action/stop b2-table/nil.
+b2-row-view/present :
+  b2-row-code Addr B Z O Tail Rows -> b2-select X B Z O A -> b2-row-view Addr X A Rows.
+
+
+%% Follow a ternary lookup through compilation and identify the corresponding binary block or missing row.
+b2-lookup-view :
+  b2-compile-at Base Source Target -> b2-address Base Q Addr -> tm-lookup Source Q X A
+  -> {Offset : nat} nat-add Base Offset Addr -> {Rows : b2-table} b2-suffix Target Offset Rows
+  -> b2-row-view Addr X A Rows -> type.
+%mode b2-lookup-view +Compilation +Address +SourceLookup -Offset -Sum -Rows -Suffix -View.
+
+-nil : b2-lookup-view b2-compile-at/nil Address tm-lookup/nil Off Add b2-table/nil Suffix b2-row-view/missing
+       <- b2-address-offset Address Off Add
+       <- b2-empty-suffix Off Suffix.
+-blank : b2-lookup-view (b2-compile-at/row (Code : b2-row-code Base B Z O Tail Rows) Compiled)
+           b2-address/z tm-lookup/blank nat/z Add Rows b2-suffix/z (b2-row-view/present Code b2-select/blank)
+         <- nat-add-right-zero Base Add.
+-zero : b2-lookup-view (b2-compile-at/row (Code : b2-row-code Base B Z O Tail Rows) Compiled)
+          b2-address/z tm-lookup/zero nat/z Add Rows b2-suffix/z (b2-row-view/present Code b2-select/zero)
+        <- nat-add-right-zero Base Add.
+-one : b2-lookup-view (b2-compile-at/row (Code : b2-row-code Base B Z O Tail Rows) Compiled)
+         b2-address/z tm-lookup/one nat/z Add Rows b2-suffix/z (b2-row-view/present Code b2-select/one)
+       <- nat-add-right-zero Base Add.
+-next : b2-lookup-view (b2-compile-at/row Code Compiled) (b2-address/s Address) (tm-lookup/s Source)
+          (b2-plus10 Off) Add Rows Suffix View
+        <- b2-lookup-view Compiled Address Source Off Old Rows S View
+        <- b2-address-offset-step Old Add
+        <- b2-row-drop Code S Suffix.
+
+%worlds () (b2-lookup-view _ _ _ _ _ _ _ _).
+%total D (b2-lookup-view D _ _ _ _ _ _ _).
+
+
+%% A zero compilation base leaves the absolute suffix at the relative offset.
+b2-suffix-zero-align : nat-add nat/z Off Addr -> b2-suffix T Off S -> b2-suffix T Addr S -> type.
+%mode b2-suffix-zero-align +Offset +Suffix -Aligned.
+
+- : b2-suffix-zero-align nat-add/z Suffix Suffix.
+
+%worlds () (b2-suffix-zero-align _ _ _).
+%total {} (b2-suffix-zero-align _ _ _).
+
+
+%% A lookup in a machine compiled at zero yields the exact addressed suffix.
+b2-lookup-global :
+  b2-compile Source Target -> b2-address nat/z Q Addr -> tm-lookup Source Q X A
+  -> {Rows : b2-table} b2-suffix Target Addr Rows -> b2-row-view Addr X A Rows -> type.
+%mode b2-lookup-global +Compilation +Address +SourceLookup -Rows -Suffix -View.
+
+- : b2-lookup-global Compile Address Source Rows Suffix View
+    <- b2-lookup-view Compile Address Source Off Add Rows Local View
+    <- b2-suffix-zero-align Add Local Suffix.
+
+%worlds () (b2-lookup-global _ _ _ _ _ _).
+%total {} (b2-lookup-global _ _ _ _ _ _).
