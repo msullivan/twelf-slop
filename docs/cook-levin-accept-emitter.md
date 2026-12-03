@@ -27,9 +27,15 @@ control literal to each clause of that predicate.
   to `cl-stop-tape`. `ce-accept-tape-build` produces a stopping-tape
   compiler certificate with a widening witness for each cell.
   `ce-accept-tape-slice` translates that certificate, at a given
-  tableau offset, to a slice certified to enumerate exactly its clauses.
+  tableau offset, to a slice certified to enumerate exactly its clauses and returns the
+  one-past-last offset as the base plus the tape bit width.
+- `computability/cook-levin-emit-accept-state.elf` composes the above.
+  `ce-accept-state-build` depends only on the table and state.
+  `ce-accept-state-run` checks the packet against the shifted
+  `cl-stop-tape` CNF and the negative literal for the supplied control
+  bit. It takes the offset, width, and guard registers at runtime.
 
-Load these four files in the order above after
+Load these five files in the order above after
 `computability/cook-levin-emit-guarded-frame.elf`. The slice theorem
 checks the final tape predicate for one state with prepared registers.
 The length is a packed output bit count. It excludes the existing
