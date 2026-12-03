@@ -155,3 +155,17 @@ and carries the standard composed clock plus one handoff tick.
 The reverse theorem recovers the exact emitted intermediate word
 and the matching target decision from any actual combined answer.
 [poly-time-reduction-preimage.elf](../computability/poly-time-reduction-preimage.elf)
+
+## Conditional collapse from a literal SAT decider
+
+A total literal polynomial-time decider for packed SAT, with
+soundness and completeness for the packed SAT language, supplies a
+fixed literal polynomial-time decider for every bounded binary
+nondeterministic machine in this development. The composition uses
+the actual single-tape Cook–Levin output, interprets its trailing
+blanks as padding, and runs the SAT decider on that same physical
+tape. The output length is bounded from the measured native time and
+initial footprint. Forward acceptance, reflection, and pointwise
+total decisions are checked.
+[poly-time-sat-collapse.elf](../computability/poly-time-sat-collapse.elf)
+[poly-time-sat-collapse-output.elf](../computability/poly-time-sat-collapse-output.elf)
