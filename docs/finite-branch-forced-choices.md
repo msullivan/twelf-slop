@@ -94,3 +94,17 @@ for the same word recover the same occurrence and suffix. The
 private delay pair count is determined by the occurrence's position
 and the global width.
 [Local literal block uniqueness](../computability/finite-branch-tm-masked-word.elf)
+
+Both whole-path proofs now retain the same literal grammar,
+indexed by the exact occurrence path. The functional law proves
+that encoding a path fixes its entire native word. The inverse law
+proves that an accepting native word at a fixed source configuration
+and width fixes the entire occurrence path, including its stopping
+occurrence and exact native actions in the source proof.
+
+A present block consumes exactly 2D+3 bits at width D. For a
+source path with N moving steps, the entire raw word including
+the native stop bit has length at most (N+1)(2D+3)+2.
+[Whole-path grammar](../computability/finite-branch-tm-masked-path.elf)
+[Whole-path inverse laws](../computability/finite-branch-tm-masked-inverses.elf)
+[Literal clock](../computability/finite-branch-tm-masked-budget.elf)

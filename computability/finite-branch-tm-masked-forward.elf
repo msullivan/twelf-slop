@@ -16,11 +16,11 @@ fnb-masked-slot-positive :
 %total D (fnb-masked-slot-positive D _ _).
 
 
-fnb-masked-forward-result : bn-machine -> tm-config -> tm-tape -> type.
+fnb-masked-finish-result : bn-machine -> tm-config -> tm-tape -> type.
 
-fnb-masked-forward-result/at :
-    {Word:re-word} bn-replay M Start Word (bn-result/halt (tm-config/at fnb-accept-state Physical))
- -> cn-tape-pad Original Physical -> fnb-masked-forward-result M Start Original.
+fnb-masked-finish-result/at :
+    bn-replay M Start fnb-masked-final-three (bn-result/halt (tm-config/at fnb-accept-state Physical))
+ -> cn-tape-pad Original Physical -> fnb-masked-finish-result M Start Original.
 
 
 %% Replay a translated accepting action with exactly three zeros,
@@ -31,13 +31,11 @@ fnb-masked-finish-forward :
  -> tm-lookup Zero Q X (pt-keep-action fnb-accept-bounce tm-dir/right X)
  -> tm-lookup One Q X tm-action/stop
  -> cn-tape-pad Original (tm-tape/at L X R)
- -> fnb-masked-forward-result (bn-machine/at Zero One) (tm-sweep-at Q L X R) Original -> type.
+ -> fnb-masked-finish-result (bn-machine/at Zero One) (tm-sweep-at Q L X R) Original -> type.
 %mode fnb-masked-finish-forward +Code +Positive +Zero +One +Pad -Result.
 
 -at : fnb-masked-finish-forward Code Positive ZLook OLook Before
-       (fnb-masked-forward-result/at
-         (re-word/cons re-symbol/zero (re-word/cons re-symbol/zero (re-word/cons re-symbol/zero re-word/nil)))
-         Replay Pad)
+       (fnb-masked-finish-result/at Replay Pad)
      <- fnb-masked-finish-build Code Positive ZLook OLook _ _ _ After Pair Terminal
      <- fnb-forced-terminal-forward Terminal Halt
      <- fnb-forced-pair-forward Pair Halt Replay
@@ -47,24 +45,34 @@ fnb-masked-finish-forward :
 %total {} (fnb-masked-finish-forward _ _ _ _ _ _).
 
 
+fnb-masked-stop-result :
+    bn-machine -> tm-config -> tm-tape -> fnb-choice Menu tm-action/stop -> nat -> type.
+
+fnb-masked-stop-result/at :
+    {Word:re-word} bn-replay M Start Word (bn-result/halt (tm-config/at fnb-accept-state Physical))
+ -> cn-tape-pad Original Physical
+ -> fnb-masked-block-word Choice Width Word fnb-masked-final-two
+ -> fnb-masked-stop-result M Start Original Choice Width.
+
+
 %% Resolve a selected accepting stop and prepend its dispatcher
 %% and menu route to the canonical three-zero terminal replay.
 fnb-masked-present-stop :
     fnb-masked-controller-code T Accept Width M
- -> fnb-masked-selection T Accept Accept X M Addr Physical tm-action/stop
+ -> fnb-masked-selection T Accept Accept X M Addr Physical (Choice:fnb-choice Menu tm-action/stop) Width
  -> cn-tape-pad Original Physical
- -> fnb-masked-forward-result M (tm-config/at Addr Physical) Original -> type.
+ -> fnb-masked-stop-result M (tm-config/at Addr Physical) Original Choice Width -> type.
 %mode fnb-masked-present-stop +Code +Selection +Padding -Result.
 
 -at : fnb-masked-present-stop Code
-       (fnb-masked-selection/at Translate SelectionPad Dispatch Route Positive ZAction OAction)
-       Before (fnb-masked-forward-result/at Word Replay Pad)
+       (fnb-masked-selection/at Choice Translate SelectionPad Dispatch Route Position Positive ZAction OAction)
+       Before (fnb-masked-stop-result/at Word Replay Pad Block)
      <- fnb-uniform-accept-translation Translate Equal
      <- fnb-lookup-action-align Equal ZAction ZRoute
      <- pt-tape-padding-compose Before SelectionPad After
      <- fnb-masked-finish-forward Code Positive ZRoute OAction After
-          (fnb-masked-forward-result/at Tail Halt Pad)
-     <- fnb-masked-selection-prefix Dispatch Route Tail Halt Word Replay.
+          (fnb-masked-finish-result/at Halt Pad)
+     <- fnb-masked-block-prefix Position Dispatch Route fnb-masked-final-two Halt Word Block Replay.
 
 %worlds () (fnb-masked-present-stop _ _ _ _).
 %total {} (fnb-masked-present-stop _ _ _ _).
@@ -73,21 +81,22 @@ fnb-masked-present-stop :
 %% Transport a logical move through its selected action row,
 %% exposing the native successor and exact padding of the next tape.
 fnb-masked-moving-prefix :
-    fnb-masked-selection T Accept Source X M Addr Physical A
+    fnb-masked-selection T Accept Source X M Addr Physical (Choice:fnb-choice (Menu:fnb-menu N) A) Width
  -> cn-tape-pad Original Physical
  -> tm-act A Original (tm-outcome/next (tm-config/at Q Next))
  -> {Selected:tm-config} {Addr':nat} {Physical':tm-tape}
     fnb-uniform-address T Accept Q Addr'
  -> {AtMenu:tm-config} fnb-forced-pair M (tm-config/at Addr Physical) AtMenu
- -> {MenuSize:nat} {Routed:fnb-menu MenuSize} {Chosen:tm-action} {Occurrence:fnb-choice Routed Chosen}
-    {Clock:nat} fnb-masked-route M AtMenu Selected Occurrence Clock
+ -> {Routed:fnb-menu N} {Chosen:tm-action} {Occurrence:fnb-choice Routed Chosen}
+    {Clock:nat} fnb-masked-route M AtMenu Selected Occurrence Width Clock
+ -> fnb-masked-occurrence Choice Occurrence
  -> fnb-forced-zero M Selected (tm-config/at Addr' Physical')
  -> cn-tape-pad Next Physical' -> type.
-%mode fnb-masked-moving-prefix +Selection +Padding +Action -Selected -NextAddr -NextTape -NextMap -AtMenu -Dispatch -MenuSize -Routed -Chosen -Occurrence -Clock -Route -Tick -NextPadding.
+%mode fnb-masked-moving-prefix +Selection +Padding +Action -Selected -NextAddr -NextTape -NextMap -AtMenu -Dispatch -Routed -Chosen -Occurrence -Clock -Route -Position -Tick -NextPadding.
 
 -at : fnb-masked-moving-prefix
-       (fnb-masked-selection/at (fnb-uniform-action/move Map) SelectionPad Dispatch Route Positive ZAction OAction)
-       Before (tm-act/move Shift) _ _ _ Map _ Dispatch _ _ _ _ _ Route
+       (fnb-masked-selection/at Choice (fnb-uniform-action/move Map) SelectionPad Dispatch Route Position Positive ZAction OAction)
+       Before (tm-act/move Shift) _ _ _ Map _ Dispatch _ _ _ _ Route Position
        (fnb-forced-zero/at Positive (tm-tick/at (tm-act/move PhysicalShift) ZAction)
          (tm-tick/at tm-act/stop OAction)) NextPad
      <- pt-tape-padding-compose Before SelectionPad Pad
@@ -97,14 +106,24 @@ fnb-masked-moving-prefix :
 %total {} (fnb-masked-moving-prefix _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
 
 
+fnb-masked-path-forward-result :
+    bn-machine -> tm-config -> nat -> fnb-halts T Source (tm-config/at Accept Final) Moves -> type.
+
+fnb-masked-path-forward-result/at :
+    {Word:re-word} bn-replay M Start Word (bn-result/halt (tm-config/at fnb-accept-state Physical))
+ -> cn-tape-pad Final Physical -> fnb-masked-path-word Width Run Word
+ -> fnb-masked-path-forward-result M Start Width Run.
+
+
 %% An impossible source trace can never require a native replay.
 fnb-masked-forward-impossible :
-    collection-false -> {M:bn-machine} {Addr:nat} {Physical:tm-tape} {Final:tm-tape}
-    fnb-masked-forward-result M (tm-config/at Addr Physical) Final -> type.
-%mode fnb-masked-forward-impossible +False +Machine +Address +Tape +Final -Result.
+    collection-false -> {M:bn-machine} {Addr:nat} {Physical:tm-tape} {Width:nat}
+    {Run:fnb-halts T Start (tm-config/at Accept Final) Moves}
+    fnb-masked-path-forward-result M (tm-config/at Addr Physical) Width Run -> type.
+%mode fnb-masked-forward-impossible +False +Machine +Address +Tape +Width +Run -Result.
 
-%worlds () (fnb-masked-forward-impossible _ _ _ _ _ _).
-%total {} (fnb-masked-forward-impossible _ _ _ _ _ _).
+%worlds () (fnb-masked-forward-impossible _ _ _ _ _ _ _).
+%total {} (fnb-masked-forward-impossible _ _ _ _ _ _ _).
 
 
 %% Every accepting source occurrence path produces a literal
@@ -113,20 +132,22 @@ fnb-masked-controller-forward :
     fnb-masked-controller-code T Accept Width M
  -> fnb-uniform-address T Accept Source Addr
  -> cn-tape-pad Original Physical
- -> fnb-halts T (tm-config/at Source Original) (tm-config/at Accept Final) Moves
- -> fnb-masked-forward-result M (tm-config/at Addr Physical) Final -> type.
+ -> {Run:fnb-halts T (tm-config/at Source Original) (tm-config/at Accept Final) Moves}
+    fnb-masked-path-forward-result M (tm-config/at Addr Physical) Width Run -> type.
 %mode fnb-masked-controller-forward +Code +Address +Padding +SourcePath -Replay.
 
 -absent-accept : fnb-masked-controller-forward Code (fnb-uniform-address/accept Slot)
-                  (Pad:cn-tape-pad Original (tm-tape/at L X R)) (fnb-halts/stop Stop) Result
+                  (Pad:cn-tape-pad Original (tm-tape/at L X R)) (fnb-halts/stop Stop)
+                  (fnb-masked-path-forward-result/at fnb-masked-final-three Replay FinalPad
+                    (fnb-masked-path-word/default Slot))
                 <- fnb-masked-default-accept Code X ZLook OLook
-                <- fnb-masked-finish-forward Code (nat-le/s nat-le/z) ZLook OLook Pad Result.
+                <- fnb-masked-finish-forward Code (nat-le/s nat-le/z) ZLook OLook Pad (fnb-masked-finish-result/at Replay FinalPad).
 
 -absent-reject : fnb-masked-controller-forward (Code:fnb-masked-controller-code T Accept Width M)
                   (fnb-uniform-address/reject Slot Apart)
                   (Pad:cn-tape-pad Original Physical) (fnb-halts/stop Stop) Result
                 <- collection-key-apart-irreflexive Apart False
-                <- fnb-masked-forward-impossible False M fnb-reject-state Physical Original Result.
+                <- fnb-masked-forward-impossible False M fnb-reject-state Physical Width (fnb-halts/stop Stop) Result.
 
 -absent-move-accept : fnb-masked-controller-forward
                       (Code:fnb-masked-controller-code T Accept Width M)
@@ -137,7 +158,7 @@ fnb-masked-controller-forward :
                       Result
                     <- fnb-slot-menu-forward Slot Lookup View
                     <- fnb-missing-move-impossible View Choice Act False
-                    <- fnb-masked-forward-impossible False M fnb-uniform-missing-accept Physical Final Result.
+                    <- fnb-masked-forward-impossible False M fnb-uniform-missing-accept Physical Width (fnb-halts/next (fnb-select/at Lookup Choice Act) Rest) Result.
 
 -absent-move-reject : fnb-masked-controller-forward
                       (Code:fnb-masked-controller-code T Accept Width M)
@@ -148,29 +169,30 @@ fnb-masked-controller-forward :
                       Result
                     <- fnb-slot-menu-forward Slot Lookup View
                     <- fnb-missing-move-impossible View Choice Act False
-                    <- fnb-masked-forward-impossible False M fnb-reject-state Physical Final Result.
+                    <- fnb-masked-forward-impossible False M fnb-reject-state Physical Width (fnb-halts/next (fnb-select/at Lookup Choice Act) Rest) Result.
 
 -stop : fnb-masked-controller-forward Code (fnb-uniform-address/present Slot)
          (cn-tape-pad/at (LP:cn-stack-pad L L') (RP:cn-stack-pad R R'))
-         (fnb-halts/stop (fnb-select/at Lookup Choice tm-act/stop)) Result
+         (fnb-halts/stop (fnb-select/at Lookup Choice tm-act/stop))
+         (fnb-masked-path-forward-result/at Word Replay Pad (fnb-masked-path-word/final Slot Block))
        <- fnb-masked-slot-positive Slot (nat-le/s nat-le/z) Positive
        <- fnb-masked-controller-menu Code Slot Lookup Placement
        <- fnb-masked-placed-select Placement Positive Choice L' R' Select
-       <- fnb-masked-present-stop Code Select (cn-tape-pad/at LP RP) Result.
+       <- fnb-masked-present-stop Code Select (cn-tape-pad/at LP RP) (fnb-masked-stop-result/at Word Replay Pad Block).
 
 -next : fnb-masked-controller-forward Code (fnb-uniform-address/present Slot)
          (cn-tape-pad/at (LP:cn-stack-pad L L') (RP:cn-stack-pad R R'))
-         (fnb-halts/next (fnb-select/at Lookup Choice Act) SourceTail)
-         (fnb-masked-forward-result/at Word Replay FinalPad)
+         (fnb-halts/next (fnb-select/at Lookup Choice (tm-act/move Shift)) SourceTail)
+         (fnb-masked-path-forward-result/at Word Replay FinalPad (fnb-masked-path-word/move Slot Block Path))
        <- fnb-masked-slot-positive Slot (nat-le/s nat-le/z) Positive
        <- fnb-masked-controller-menu Code Slot Lookup Placement
        <- fnb-masked-placed-select Placement Positive Choice L' R' Select
-       <- fnb-masked-moving-prefix Select (cn-tape-pad/at LP RP) Act
-            _ _ _ Map _ Dispatch _ _ _ _ _ Route Tick Pad
+       <- fnb-masked-moving-prefix Select (cn-tape-pad/at LP RP) (tm-act/move Shift)
+            _ _ _ Map _ Dispatch _ _ _ _ Route Position Tick Pad
        <- fnb-masked-controller-forward Code Map Pad SourceTail
-            (fnb-masked-forward-result/at Tail TailReplay FinalPad)
+            (fnb-masked-path-forward-result/at Tail TailReplay FinalPad Path)
        <- fnb-force-zero-forward Tick TailReplay Extended
-       <- fnb-masked-selection-prefix Dispatch Route (re-word/cons re-symbol/zero Tail) Extended Word Replay.
+       <- fnb-masked-block-prefix Position Dispatch Route Tail Extended Word Block Replay.
 
 %worlds () (fnb-masked-controller-forward _ _ _ _ _).
 %total D (fnb-masked-controller-forward _ _ _ D _).
