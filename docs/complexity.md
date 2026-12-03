@@ -166,3 +166,12 @@ moving ticks, `mc-mp-native-upper` constructs a halting
 expanded-alphabet execution taking at most `(T + 1) * B(N, S + N*T)`
 ticks, including the stop. For any fixed arity this is
 `O((T + 1) * (S + T + 1))`.
+
+[The ternary corollary](../computability/multitape-cost-ternary.elf)
+composes that bound with the finite-alphabet encoder's
+[linear time overhead](alphabet-cost.md). The intermediate
+alphabet has 12 symbols, so the ternary run costs at most
+`150 * (T + 1) * B(N, S + N*T)` ticks. The proof constructs
+a ternary execution and uses deterministic elapsed time to
+give the same bound for any observed halting execution
+from that encoding.
