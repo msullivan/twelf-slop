@@ -1,0 +1,176 @@
+%% Progress for well-typed configurations
+%% Twelf development contributors
+
+sr-progress-result : sr-store -> sr-exp -> type.
+
+sr-progress-result/value : sr-value E -> sr-progress-result M E.
+
+sr-progress-result/step  : sr-step M E M' E' -> sr-progress-result M E.
+
+
+%%%%% Canonical forms and redexes after checking the evaluation position
+
+%% A typed closed function position and progress outcomes for both
+%% subexpressions give a progress outcome for their application.
+
+sr-progress-app : sr-of G sr-types/nil E (sr-type/arr A B) -> sr-progress-result M E
+                     -> sr-progress-result M F -> sr-progress-result M (sr-exp/app E F) -> type.
+%mode sr-progress-app +Typing +Function +Argument -Result.
+
+-function : sr-progress-app _ (sr-progress-result/step Step) _
+              (sr-progress-result/step (sr-step/app-function Step)).
+
+-argument : sr-progress-app _ (sr-progress-result/value V) (sr-progress-result/step Step)
+              (sr-progress-result/step (sr-step/app-argument V Step)).
+
+-beta : sr-progress-app (sr-of/lam (_ : sr-of G (sr-types/cons A sr-types/nil) Body B))
+          (sr-progress-result/value sr-value/lam) (sr-progress-result/value (V : sr-value F))
+          (sr-progress-result/step (sr-step/beta V Subst))
+         <- sr-substitute-build (sr-substitution/cons F sr-substitution/id) Body _ Subst.
+
+%worlds () (sr-progress-app _ _ _ _).
+%total {} (sr-progress-app _ _ _ _).
+
+
+%% A typed closed Boolean guard and its progress outcome give a
+%% progress outcome for the conditional with the chosen branches.
+
+sr-progress-if : sr-of G sr-types/nil E sr-type/bool -> sr-progress-result M E
+                    -> {f : sr-exp} {h : sr-exp} sr-progress-result M (sr-exp/if E f h) -> type.
+%mode sr-progress-if +Typing +Guard +Then +Else -Result.
+
+-guard : sr-progress-if _ (sr-progress-result/step Step) F H
+           (sr-progress-result/step (sr-step/if-guard Step)).
+
+-true  : sr-progress-if sr-of/true (sr-progress-result/value sr-value/true) F H
+           (sr-progress-result/step sr-step/if-true).
+
+-false : sr-progress-if sr-of/false (sr-progress-result/value sr-value/false) F H
+           (sr-progress-result/step sr-step/if-false).
+
+%worlds () (sr-progress-if _ _ _ _ _).
+%total {} (sr-progress-if _ _ _ _ _).
+
+
+%% Every progress outcome for the initializer in a store gives a
+%% progress outcome for its allocation in that store.
+
+sr-progress-alloc : {m : sr-store} sr-progress-result m E
+                       -> sr-progress-result m (sr-exp/alloc E) -> type.
+%mode sr-progress-alloc +Store +Argument -Result.
+
+-argument : sr-progress-alloc M (sr-progress-result/step Step)
+              (sr-progress-result/step (sr-step/alloc-exp Step)).
+
+-value    : sr-progress-alloc M (sr-progress-result/value (V : sr-value E))
+              (sr-progress-result/step (sr-step/alloc-value V Add))
+             <- sr-store-add-build M E _ _ Add.
+
+%worlds () (sr-progress-alloc _ _ _).
+%total {} (sr-progress-alloc _ _ _).
+
+
+%% A typed closed reference expression and its progress outcome in
+%% a well-typed store give a progress outcome for a dereference.
+
+sr-progress-read : sr-store-ok G G M -> sr-of G sr-types/nil E (sr-type/ref A)
+                      -> sr-progress-result M E -> sr-progress-result M (sr-exp/read E) -> type.
+%mode sr-progress-read +Store +Typing +Argument -Result.
+
+-argument : sr-progress-read _ _ (sr-progress-result/step Step)
+              (sr-progress-result/step (sr-step/read-exp Step)).
+
+-location : sr-progress-read Store (sr-of/loc Loc) (sr-progress-result/value sr-value/loc)
+              (sr-progress-result/step (sr-step/read-loc Get))
+             <- sr-store-get-build Store Loc _ Get.
+
+%worlds () (sr-progress-read _ _ _ _).
+%total {} (sr-progress-read _ _ _ _).
+
+
+%% A typed closed reference target and progress outcomes for the
+%% target and source in a well-typed store give a progress outcome
+%% for their assignment.
+
+sr-progress-write : sr-store-ok G G M -> sr-of G sr-types/nil E (sr-type/ref A)
+                       -> sr-progress-result M E -> sr-progress-result M F
+                       -> sr-progress-result M (sr-exp/write E F) -> type.
+%mode sr-progress-write +Store +Typing +Target +Argument -Result.
+
+-target : sr-progress-write _ _ (sr-progress-result/step Step) _
+            (sr-progress-result/step (sr-step/write-left Step)).
+
+-argument : sr-progress-write _ (sr-of/loc _) (sr-progress-result/value sr-value/loc)
+              (sr-progress-result/step Step) (sr-progress-result/step (sr-step/write-right Step)).
+
+-location : sr-progress-write Store (sr-of/loc Loc) (sr-progress-result/value sr-value/loc)
+              (sr-progress-result/value (V : sr-value F))
+              (sr-progress-result/step (sr-step/write-loc V Put))
+             <- sr-store-put-build Store Loc F _ Put.
+
+%worlds () (sr-progress-write _ _ _ _ _).
+%total {} (sr-progress-write _ _ _ _ _).
+
+
+%%%%% Every closed, well-typed configuration is a value or can take a step
+
+%% A closed typed expression in a well-typed store is a value or
+%% can take a step from that store.
+sr-progress : sr-store-ok G G M -> sr-of G sr-types/nil E A -> sr-progress-result M E -> type.
+%mode sr-progress +Store +Typing -Result.
+
+-lam   : sr-progress _ (sr-of/lam _) (sr-progress-result/value sr-value/lam).
+
+-unit  : sr-progress _ sr-of/unit (sr-progress-result/value sr-value/unit).
+
+-true  : sr-progress _ sr-of/true (sr-progress-result/value sr-value/true).
+
+-false : sr-progress _ sr-of/false (sr-progress-result/value sr-value/false).
+
+-loc   : sr-progress _ (sr-of/loc _) (sr-progress-result/value sr-value/loc).
+
+-app   : sr-progress Store (sr-of/app D F) Result
+          <- sr-progress Store D Function
+          <- sr-progress Store F Argument
+          <- sr-progress-app D Function Argument Result.
+
+-if    : sr-progress Store
+           (sr-of/if D (F : sr-of G sr-types/nil Then A) (H : sr-of G sr-types/nil Else A)) Result
+          <- sr-progress Store D Guard
+          <- sr-progress-if D Guard Then Else Result.
+
+-alloc : sr-progress (Store : sr-store-ok G G M) (sr-of/alloc D) Result
+          <- sr-progress Store D Argument
+          <- sr-progress-alloc M Argument Result.
+
+-read  : sr-progress Store (sr-of/read D) Result
+          <- sr-progress Store D Argument
+          <- sr-progress-read Store D Argument Result.
+
+-write : sr-progress Store (sr-of/write D F) Result
+          <- sr-progress Store D Target
+          <- sr-progress Store F Argument
+          <- sr-progress-write Store D Target Argument Result.
+
+%worlds () (sr-progress _ _ _).
+%total D (sr-progress _ D _).
+
+
+%%%%% Any finite execution from a well-typed configuration is safe
+
+%% Every finite execution from a well-typed closed configuration
+%% ends with a well-typed store and an expression of the original
+%% type under an extended store typing. That expression is a value
+%% or can take another step.
+
+sr-safety : sr-store-ok G G M -> sr-of G sr-types/nil E A -> sr-steps M E M' E'
+              -> {g' : sr-types} sr-extends G g' -> sr-store-ok g' g' M'
+              -> sr-of g' sr-types/nil E' A -> sr-progress-result M' E' -> type.
+%mode sr-safety +Store +Typing +Steps -Signature -Ext -Store' -Typing' -Result.
+
+-at : sr-safety Store D Steps G' Ext Store' D' Progress
+       <- sr-steps-preservation Store D Steps G' Ext Store' D'
+       <- sr-progress Store' D' Progress.
+
+%worlds () (sr-safety _ _ _ _ _ _ _ _).
+%total {} (sr-safety _ _ _ _ _ _ _ _).
