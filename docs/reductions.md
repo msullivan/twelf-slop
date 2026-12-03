@@ -26,6 +26,13 @@ constructs a certificate for the two-stage script with the sum of
 the actual component costs. The bound module itself is independent of
 which Turing tables perform the bitstring transformations.
 
+[Script determinism](../computability/poly-reduction-unique.elf) proves
+that any two successful executions from the same word have the same
+output and tick count. The terminal blank makes the word encoding
+injective. The native case uses the checked uniqueness of both the
+halt configuration and its exact tick count. The sequential case
+aligns the intermediate words and adds the unique stage costs.
+
 ## Native example
 
 [The prefix transformer](../computability/poly-reduction-native.elf)
@@ -55,7 +62,12 @@ model. It does not compile an arbitrary staged script to a single
 transition table. The SAT development currently checks a different
 cost measure, counting [Tseitin clauses and their widths](sat.md).
 
-Load the four reduction signatures in the order linked above
-(polynomials, bounds, native example machine, certificates) after
-`math/graph-finite.elf`, `computability/automata.elf`, and
+Load `math/graph-finite.elf`, `computability/automata.elf`, and
 `computability/turing-determinism.elf` with their prerequisites.
+Then load the reduction signatures in this order.
+
+1. `poly-reduction-polynomials.elf`
+2. `poly-reduction-bounds.elf`
+3. `poly-reduction-native.elf`
+4. `poly-reduction-example.elf`
+5. `poly-reduction-unique.elf`
