@@ -33,3 +33,4 @@ with additional internal type checks enabled.
 - [Greatest common divisors](docs/gcd.md)
 - [Numeric coding for the Turing machine translation](docs/tm-to-pr.md)
 - [Rational equality and arithmetic laws](docs/rational-laws.md)
+- [Compilation from partial recursion to Turing machines](docs/pr-to-tm.md)
