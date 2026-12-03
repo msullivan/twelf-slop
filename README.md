@@ -186,6 +186,7 @@ with additional internal type checks enabled.
 - [Deciding CFG language finiteness](docs/cfg-finiteness.md)
 - [Exact CNF parse enumeration and bounded ambiguity](docs/cfg-parse-ambiguity.md)
 - [Counting distinct labeled CNF parse trees](docs/cfg-parse-tree-count.md)
+- [Arithmetic and chart counts of CNF derivations](docs/cfg-derivation-count.md)
 - [A counterexample to context-freeness of the unary powers-of-two language](docs/cfg-noncontextfree-powers.md)
 - [Undecidability of halting](docs/halting.md)
 - [Specialization of program codes and Rice’s theorem](docs/rice.md)
