@@ -1,0 +1,330 @@
+%% Self-delimiting bit encodings of numeric resolution nodes
+%% Twelf development contributors
+
+sat-wire-claim-code : sat-wire-fields K -> sat-clause N -> tab-bits -> tab-bits -> type.
+sat-wire-claim-code/by :
+   sat-wire-fields-code F Mid W -> tab-code-clause C Tail Mid Count -> sat-wire-claim-code F C Tail W.
+
+sat-wire-bad-claim : nat -> nat -> tab-bits -> type.
+sat-wire-bad-claim/fields : sat-wire-bad-fields K W -> sat-wire-bad-claim N K W.
+sat-wire-bad-claim/clause :
+   sat-wire-fields-code (F : sat-wire-fields K) Mid W -> sat-wire-bad-clause N Mid -> sat-wire-bad-claim N K W.
+
+sat-wire-claim-result : nat -> nat -> tab-bits -> type.
+sat-wire-claim-result/yes :
+   sat-wire-claim-code (F : sat-wire-fields K) (C : sat-clause N) Tail W -> sat-wire-claim-result N K W.
+sat-wire-claim-result/no : sat-wire-bad-claim N K W -> sat-wire-claim-result N K W.
+
+
+%% Emit the claim's clause using the existing CNF format, then prepend the fields.
+sat-wire-claim-build :
+   {F : sat-wire-fields K} {C : sat-clause N} {Tail : tab-bits} {W : tab-bits}
+   sat-wire-claim-code F C Tail W -> type.
+%mode sat-wire-claim-build +Fields +Clause +Suffix -Bits -Code.
+
+- : sat-wire-claim-build F C Tail W (sat-wire-claim-code/by Fields Clause)
+     <- tab-code-clause-build C Tail Mid _ Clause
+     <- sat-wire-fields-build F Mid W Fields.
+
+%worlds () (sat-wire-claim-build _ _ _ _ _).
+%total {} (sat-wire-claim-build _ _ _ _ _).
+
+
+%% Combine the clause reading with the preceding decoded fields.
+sat-wire-claim-finish :
+   sat-wire-fields-code (F : sat-wire-fields K) Mid W -> sat-wire-clause-result N Mid
+   -> sat-wire-claim-result N K W -> type.
+%mode sat-wire-claim-finish +Fields +Clause -Result.
+
+-yes : sat-wire-claim-finish F (sat-wire-clause-result/yes C) (sat-wire-claim-result/yes (sat-wire-claim-code/by F C)).
+-no : sat-wire-claim-finish F (sat-wire-clause-result/no C) (sat-wire-claim-result/no (sat-wire-bad-claim/clause F C)).
+
+%worlds () (sat-wire-claim-finish _ _ _).
+%total {} (sat-wire-claim-finish _ _ _).
+
+
+%% Require all fields before decoding the clause from the remaining bits.
+sat-wire-claim-continue :
+   {N : nat} sat-wire-fields-result K W -> sat-wire-claim-result N K W -> type.
+%mode sat-wire-claim-continue +Arity +Fields -Result.
+
+-no : sat-wire-claim-continue N (sat-wire-fields-result/no E) (sat-wire-claim-result/no (sat-wire-bad-claim/fields E)).
+-yes : sat-wire-claim-continue N (sat-wire-fields-result/yes (F : sat-wire-fields-code Fields Mid W)) Result
+         <- sat-wire-clause-read N Mid Clause
+         <- sat-wire-claim-finish F Clause Result.
+
+%worlds () (sat-wire-claim-continue _ _ _).
+%total {} (sat-wire-claim-continue _ _ _).
+
+
+%% Read a fixed tuple of fields followed by one ordered clause.
+sat-wire-claim-read : {N : nat} {K : nat} {W : tab-bits} sat-wire-claim-result N K W -> type.
+%mode sat-wire-claim-read +Arity +Fields +Bits -Result.
+
+- : sat-wire-claim-read N K W Result
+     <- sat-wire-fields-read K W Fields
+     <- sat-wire-claim-continue N Fields Result.
+
+%worlds () (sat-wire-claim-read _ _ _ _).
+%total {} (sat-wire-claim-read _ _ _ _).
+
+
+sat-wire-claim-eq : sat-wire-fields K -> sat-wire-fields K -> sat-clause N -> sat-clause N -> tab-bits -> tab-bits -> type.
+sat-wire-claim-eq/refl : sat-wire-claim-eq F F C C Tail Tail.
+
+
+%% Transport the clause code over equal field suffixes.
+sat-wire-claim-align :
+   sat-wire-fields-eq F G X Y -> tab-code-clause C Tail Y Count -> tab-code-clause C Tail X Count -> type.
+%mode sat-wire-claim-align +Equal +Code -Aligned.
+
+- : sat-wire-claim-align sat-wire-fields-eq/refl C C.
+
+%worlds () (sat-wire-claim-align _ _ _).
+%total {} (sat-wire-claim-align _ _ _).
+
+
+%% Equality of fields and agreement on the clause imply claim equality.
+sat-wire-claim-eq-combine :
+   sat-wire-fields-eq F G X Y -> tab-clause-decoded C D S T -> sat-wire-claim-eq F G C D S T -> type.
+%mode sat-wire-claim-eq-combine +Fields +Clause -Equal.
+
+- : sat-wire-claim-eq-combine sat-wire-fields-eq/refl tab-clause-decoded/refl sat-wire-claim-eq/refl.
+
+%worlds () (sat-wire-claim-eq-combine _ _ _).
+%total {} (sat-wire-claim-eq-combine _ _ _).
+
+
+%% Reading a claim determines precisely its fields, clause and suffix.
+sat-wire-claim-unique :
+   sat-wire-claim-code F C S W -> sat-wire-claim-code G D T W -> sat-wire-claim-eq F G C D S T -> type.
+%mode sat-wire-claim-unique +First +Second -Equal.
+
+- : sat-wire-claim-unique (sat-wire-claim-code/by A C) (sat-wire-claim-code/by B D) Eq
+     <- sat-wire-fields-unique A B Fields
+     <- sat-wire-claim-align Fields D Aligned
+     <- tab-clause-read-unique C Aligned Clause
+     <- sat-wire-claim-eq-combine Fields Clause Eq.
+
+%worlds () (sat-wire-claim-unique _ _ _).
+%total {} (sat-wire-claim-unique _ _ _).
+
+
+%% Transfer malformed clause evidence across equal number suffixes.
+sat-wire-claim-failure-align :
+   sat-wire-fields-eq F G X Y -> sat-wire-bad-clause N Y -> sat-wire-bad-clause N X -> type.
+%mode sat-wire-claim-failure-align +Fields +Failure -Aligned.
+
+- : sat-wire-claim-failure-align sat-wire-fields-eq/refl D D.
+
+%worlds () (sat-wire-claim-failure-align _ _ _).
+%total {} (sat-wire-claim-failure-align _ _ _).
+
+
+%% A valid claim excludes both kinds of malformed claim.
+sat-wire-claim-conflict :
+   sat-wire-claim-code (F : sat-wire-fields K) (C : sat-clause N) Tail W
+   -> sat-wire-bad-claim N K W -> sat-contradiction -> type.
+%mode sat-wire-claim-conflict +Code +Failure -Impossible.
+
+-fields : sat-wire-claim-conflict (sat-wire-claim-code/by A C) (sat-wire-bad-claim/fields Failure) Bad
+            <- sat-wire-fields-conflict A Failure Bad.
+-clause : sat-wire-claim-conflict (sat-wire-claim-code/by A C) (sat-wire-bad-claim/clause B Failure) Bad
+            <- sat-wire-fields-unique A B Eq
+            <- sat-wire-claim-failure-align Eq Failure Align
+            <- sat-wire-clause-conflict C Align Bad.
+
+%worlds () (sat-wire-claim-conflict _ _ _).
+%total {} (sat-wire-claim-conflict _ _ _).
+
+
+%abbrev sat-wire-one = nat/s nat/z.
+%abbrev sat-wire-four = nat/s (nat/s (nat/s sat-wire-one)).
+%abbrev sat-wire-single = [I : nat] sat-wire-fields/cons I sat-wire-fields/nil.
+%abbrev sat-wire-quad = [I : nat] [J : nat] [L : nat] [R : nat]
+   sat-wire-fields/cons I (sat-wire-fields/cons J (sat-wire-fields/cons L (sat-wire-single R))).
+
+sat-wire-node-code : sat-num-node F -> tab-bits -> tab-bits -> type.
+sat-wire-node-code/axiom :
+   sat-wire-fields-code (sat-wire-single I) T W
+   -> sat-wire-node-code (sat-num-node/axiom I) T (tab-bits/zero W).
+sat-wire-node-code/structural :
+   sat-wire-claim-code (sat-wire-single I) C T W
+   -> sat-wire-node-code (sat-num-node/structural I C) T (tab-bits/one (tab-bits/zero W)).
+sat-wire-node-code/resolve :
+   sat-wire-claim-code (sat-wire-quad I J L R) C T W
+   -> sat-wire-node-code (sat-num-node/resolve I J L R C) T (tab-bits/one (tab-bits/one W)).
+
+
+%% Encode one raw node using tags 0, 10, and 11.
+sat-wire-node-build :
+   {Op : sat-num-node F} {Tail : tab-bits} {W : tab-bits} sat-wire-node-code Op Tail W -> type.
+%mode sat-wire-node-build +Node +Suffix -Bits -Code.
+
+-axiom : sat-wire-node-build (sat-num-node/axiom I) Tail (tab-bits/zero W) (sat-wire-node-code/axiom D)
+           <- sat-wire-fields-build (sat-wire-single I) Tail W D.
+-structural : sat-wire-node-build (sat-num-node/structural I C) Tail (tab-bits/one (tab-bits/zero W))
+                (sat-wire-node-code/structural D)
+                <- sat-wire-claim-build (sat-wire-single I) C Tail W D.
+-resolve : sat-wire-node-build (sat-num-node/resolve I J L R C) Tail (tab-bits/one (tab-bits/one W))
+             (sat-wire-node-code/resolve D)
+             <- sat-wire-claim-build (sat-wire-quad I J L R) C Tail W D.
+
+%worlds () (sat-wire-node-build _ _ _ _).
+%total {} (sat-wire-node-build _ _ _ _).
+
+
+sat-wire-bad-node : nat -> tab-bits -> type.
+sat-wire-bad-node/empty : sat-wire-bad-node N tab-bits/nil.
+sat-wire-bad-node/short-tag : sat-wire-bad-node N (tab-bits/one tab-bits/nil).
+sat-wire-bad-node/axiom : sat-wire-bad-fields sat-wire-one W -> sat-wire-bad-node N (tab-bits/zero W).
+sat-wire-bad-node/structural :
+   sat-wire-bad-claim N sat-wire-one W -> sat-wire-bad-node N (tab-bits/one (tab-bits/zero W)).
+sat-wire-bad-node/resolve :
+   sat-wire-bad-claim N sat-wire-four W -> sat-wire-bad-node N (tab-bits/one (tab-bits/one W)).
+
+sat-wire-node-result : sat-cnf N -> tab-bits -> type.
+sat-wire-node-result/yes : sat-wire-node-code (Op : sat-num-node F) Tail W -> sat-wire-node-result F W.
+sat-wire-node-result/no : sat-wire-bad-node N W -> sat-wire-node-result (F : sat-cnf N) W.
+
+
+%% Attach the axiom tag to exactly one read numeric field.
+sat-wire-node-axiom :
+   {F : sat-cnf N} sat-wire-fields-result sat-wire-one W -> sat-wire-node-result F (tab-bits/zero W) -> type.
+%mode sat-wire-node-axiom +Formula +Fields -Result.
+
+-yes : sat-wire-node-axiom F (sat-wire-fields-result/yes (D : sat-wire-fields-code (sat-wire-single I) Tail W))
+         (sat-wire-node-result/yes (sat-wire-node-code/axiom D)).
+-no : sat-wire-node-axiom F (sat-wire-fields-result/no E) (sat-wire-node-result/no (sat-wire-bad-node/axiom E)).
+
+%worlds () (sat-wire-node-axiom _ _ _).
+%total {} (sat-wire-node-axiom _ _ _).
+
+
+%% Attach the structural tag to one premise field and its claim.
+sat-wire-node-structural :
+   {F : sat-cnf N} sat-wire-claim-result N sat-wire-one W
+   -> sat-wire-node-result F (tab-bits/one (tab-bits/zero W)) -> type.
+%mode sat-wire-node-structural +Formula +Claim -Result.
+
+-yes : sat-wire-node-structural F
+         (sat-wire-claim-result/yes (D : sat-wire-claim-code (sat-wire-single I) C Tail W))
+         (sat-wire-node-result/yes (sat-wire-node-code/structural D)).
+-no : sat-wire-node-structural F (sat-wire-claim-result/no E)
+        (sat-wire-node-result/no (sat-wire-bad-node/structural E)).
+
+%worlds () (sat-wire-node-structural _ _ _).
+%total {} (sat-wire-node-structural _ _ _).
+
+
+%% Attach the resolution tag to two premises, two pivots, and the claim.
+sat-wire-node-resolve :
+   {F : sat-cnf N} sat-wire-claim-result N sat-wire-four W
+   -> sat-wire-node-result F (tab-bits/one (tab-bits/one W)) -> type.
+%mode sat-wire-node-resolve +Formula +Claim -Result.
+
+-yes : sat-wire-node-resolve F
+         (sat-wire-claim-result/yes (D : sat-wire-claim-code (sat-wire-quad I J L R) C Tail W))
+         (sat-wire-node-result/yes (sat-wire-node-code/resolve D)).
+-no : sat-wire-node-resolve F (sat-wire-claim-result/no E)
+        (sat-wire-node-result/no (sat-wire-bad-node/resolve E)).
+
+%worlds () (sat-wire-node-resolve _ _ _).
+%total {} (sat-wire-node-resolve _ _ _).
+
+
+%% Parse one numeric proof node or report a malformed tag or payload.
+sat-wire-node-read : {N : nat} {F : sat-cnf N} {W : tab-bits} sat-wire-node-result F W -> type.
+%mode sat-wire-node-read +Arity +Formula +Bits -Result.
+
+-empty : sat-wire-node-read N F tab-bits/nil (sat-wire-node-result/no sat-wire-bad-node/empty).
+-short-tag : sat-wire-node-read N F (tab-bits/one tab-bits/nil) (sat-wire-node-result/no sat-wire-bad-node/short-tag).
+-axiom : sat-wire-node-read N F (tab-bits/zero W) Result
+           <- sat-wire-fields-read sat-wire-one W Fields
+           <- sat-wire-node-axiom F Fields Result.
+-structural : sat-wire-node-read N F (tab-bits/one (tab-bits/zero W)) Result
+                <- sat-wire-claim-read N sat-wire-one W Claim
+                <- sat-wire-node-structural F Claim Result.
+-resolve : sat-wire-node-read N F (tab-bits/one (tab-bits/one W)) Result
+             <- sat-wire-claim-read N sat-wire-four W Claim
+             <- sat-wire-node-resolve F Claim Result.
+
+%worlds () (sat-wire-node-read _ _ _ _).
+%total {} (sat-wire-node-read _ _ _ _).
+
+
+sat-wire-node-eq : sat-num-node F -> sat-num-node F -> tab-bits -> tab-bits -> type.
+sat-wire-node-eq/refl : sat-wire-node-eq Op Op T T.
+
+
+%% Equal axiom payloads determine equal nodes and suffixes.
+sat-wire-axiom-eq :
+   {F : sat-cnf N} sat-wire-fields-eq (sat-wire-single I) (sat-wire-single J) X Y
+   -> sat-wire-node-eq (sat-num-node/axiom I : sat-num-node F) (sat-num-node/axiom J) X Y -> type.
+%mode sat-wire-axiom-eq +Formula +Fields -Equal.
+
+- : sat-wire-axiom-eq F sat-wire-fields-eq/refl sat-wire-node-eq/refl.
+
+%worlds () (sat-wire-axiom-eq _ _ _).
+%total {} (sat-wire-axiom-eq _ _ _).
+
+
+%% Equal structural payloads determine equal nodes and suffixes.
+sat-wire-structural-eq :
+   {F : sat-cnf N} sat-wire-claim-eq (sat-wire-single I) (sat-wire-single J) (C : sat-clause N) D X Y
+   -> sat-wire-node-eq (sat-num-node/structural I C : sat-num-node F) (sat-num-node/structural J D) X Y -> type.
+%mode sat-wire-structural-eq +Formula +Claim -Equal.
+
+- : sat-wire-structural-eq F sat-wire-claim-eq/refl sat-wire-node-eq/refl.
+
+%worlds () (sat-wire-structural-eq _ _ _).
+%total {} (sat-wire-structural-eq _ _ _).
+
+
+%% Equal resolution payloads determine equal nodes and suffixes.
+sat-wire-resolve-eq :
+   {F : sat-cnf N} sat-wire-claim-eq (sat-wire-quad I J L R) (sat-wire-quad IP JP LP RP) (C : sat-clause N) D X Y
+   -> sat-wire-node-eq (sat-num-node/resolve I J L R C : sat-num-node F) (sat-num-node/resolve IP JP LP RP D) X Y -> type.
+%mode sat-wire-resolve-eq +Formula +Claim -Equal.
+
+- : sat-wire-resolve-eq F sat-wire-claim-eq/refl sat-wire-node-eq/refl.
+
+%worlds () (sat-wire-resolve-eq _ _ _).
+%total {} (sat-wire-resolve-eq _ _ _).
+
+
+%% At a fixed formula, a node prefix determines its value and suffix.
+sat-wire-node-unique :
+   sat-wire-node-code (A : sat-num-node F) X W -> sat-wire-node-code (B : sat-num-node F) Y W
+   -> sat-wire-node-eq A B X Y -> type.
+%mode sat-wire-node-unique +First +Second -Equal.
+
+-axiom : sat-wire-node-unique (sat-wire-node-code/axiom A : sat-wire-node-code (sat-num-node/axiom I : sat-num-node F) X (tab-bits/zero W)) (sat-wire-node-code/axiom B) Eq
+           <- sat-wire-fields-unique A B Compare
+           <- sat-wire-axiom-eq F Compare Eq.
+-structural : sat-wire-node-unique (sat-wire-node-code/structural A : sat-wire-node-code (sat-num-node/structural I C : sat-num-node F) X (tab-bits/one (tab-bits/zero W))) (sat-wire-node-code/structural B) Eq
+                <- sat-wire-claim-unique A B Compare
+                <- sat-wire-structural-eq F Compare Eq.
+-resolve : sat-wire-node-unique (sat-wire-node-code/resolve A : sat-wire-node-code (sat-num-node/resolve I J L R C : sat-num-node F) X (tab-bits/one (tab-bits/one W))) (sat-wire-node-code/resolve B) Eq
+             <- sat-wire-claim-unique A B Compare
+             <- sat-wire-resolve-eq F Compare Eq.
+
+%worlds () (sat-wire-node-unique _ _ _).
+%total {} (sat-wire-node-unique _ _ _).
+
+
+%% No correctly encoded node prefix can be marked malformed.
+sat-wire-node-conflict :
+   sat-wire-node-code (Op : sat-num-node (F : sat-cnf N)) Tail W -> sat-wire-bad-node N W
+   -> sat-contradiction -> type.
+%mode sat-wire-node-conflict +Code +Malformed -Impossible.
+
+-axiom : sat-wire-node-conflict (sat-wire-node-code/axiom D) (sat-wire-bad-node/axiom E) Bad
+           <- sat-wire-fields-conflict D E Bad.
+-structural : sat-wire-node-conflict (sat-wire-node-code/structural D) (sat-wire-bad-node/structural E) Bad
+                <- sat-wire-claim-conflict D E Bad.
+-resolve : sat-wire-node-conflict (sat-wire-node-code/resolve D) (sat-wire-bad-node/resolve E) Bad
+             <- sat-wire-claim-conflict D E Bad.
+
+%worlds () (sat-wire-node-conflict _ _ _).
+%total {} (sat-wire-node-conflict _ _ _).
