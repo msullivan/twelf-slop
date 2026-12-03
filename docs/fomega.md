@@ -29,3 +29,16 @@ conversion rule requires a kinding derivation for the new type at kind `*`.
 
 Load the core signature first, followed by parallel reduction, conversion,
 and progress.
+
+- [Congruence](../pl/fomega-congruence.elf) checks that conversion respects
+  type contexts, including both argument positions of type application
+  and both binding constructors. A single type-level β-contraction also
+  gives conversion.
+- [Preservation](../pl/fomega-preservation.elf) checks that one evaluation
+  step preserves the type of a closed term, including through conversion.
+  Ordinary β uses arrow injectivity to convert the argument's type to the
+  annotated domain. Type β uses universal-type injectivity to match binder
+  kinds and instantiate the conversion between the bodies.
+
+Load congruence anywhere after conversion. Preservation needs progress
+for the typing inversion lemmas and kinding metatheory for regularity.
