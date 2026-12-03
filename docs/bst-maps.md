@@ -180,3 +180,27 @@ child hits, a miss in a nonempty tree, and the empty-tree zero count.
 Build `build/bst-avl-complexity.elf` after the AVL template. Load it
 after natural-order arithmetic, floor halving and the merge-sort
 arithmetic that defines powers of two and ceiling logarithms.
+
+## AVL update costs
+
+[Update costs](../templates/bst-avl-update-cost.gelf) are indexed by
+the actual insertion, deletion, or extract-min derivation. Insertion
+counts one comparison per visited nonempty node and each recorded
+rotation. Deletion counts comparisons, additional node visits during
+successor extraction, and rotations separately. Extract-min follows
+left-child pointers and records visits and rotations. The count
+uniqueness theorems say that each fixed operation derivation has a
+single exact tuple of counts.
+
+[The update bounds](../templates/bst-avl-update-bounds.gelf) show that
+insertion's comparison count and deletion's sum of comparisons and
+successor visits are each at most the original AVL height. Both are
+therefore at most (2\lceil\log_2(n+1)\rceil+1) for an original tree
+with (n) nodes. The rotation numbers are exact counts of the supplied
+rotation sequences. Each contextual rotation counts as one primitive
+turn at its recorded position.
+
+The checked examples count a double-rotation insertion and deletion,
+root replacement, root deletion by successor, and a rotation during
+extract-min. Build `build/bst-avl-update-cost.elf` and load it after
+`build/bst-avl-delete.elf` and `build/bst-avl-complexity.elf`.

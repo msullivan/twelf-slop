@@ -14,7 +14,7 @@ GELF_SIGNATURES += build/sylow-containment.elf build/sylow-p-fixed.elf build/syl
 
 GELF_SIGNATURES += build/group-runtime-quotient.elf build/group-central-order-p.elf build/group-exact-order.elf build/group-power-subgroup.elf build/group-prime-square.elf build/group-central-quotient.elf build/group-central-cyclic.elf build/group-prime-cyclic.elf build/bst-maps.elf build/sylow-normalizer.elf build/sylow-subgroup-product.elf build/sylow-normalizer-product.elf build/sylow-count.elf build/sylow-congruence.elf build/bst-delete.elf build/bst-rotation.elf build/bst-avl.elf build/bst-avl-delete.elf
 
-GELF_SIGNATURES += build/bst-avl-complexity.elf
+GELF_SIGNATURES += build/bst-avl-complexity.elf build/bst-avl-update-cost.elf
 
 .PHONY: all check test-gelf smlnj
 all: build/gelf
@@ -88,6 +88,8 @@ build/bst-avl-delete.elf: templates/bst-avl-shrink.gelf templates/bst-avl-delete
 
 build/bst-avl-complexity.elf: templates/bst-avl-cost.gelf templates/bst-avl-size-bound.gelf \
     templates/bst-avl-log-bound.gelf
+
+build/bst-avl-update-cost.elf: templates/bst-avl-update-cost.gelf templates/bst-avl-update-bounds.gelf
 
 build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf templates/tree-traversal.gelf templates/tree-traversal-laws.gelf
 
