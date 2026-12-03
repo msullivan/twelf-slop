@@ -69,7 +69,8 @@ unreachability from the source.
 ## Residual updates and critical-edge growth
 
 Continue with `edmonds-karp-reversal.elf`, `edmonds-karp-critical.elf`,
-`edmonds-karp-count.elf`, `edmonds-karp-vertices.elf`, and
+`edmonds-karp-count.elf`, `edmonds-karp-vertices.elf`,
+`edmonds-karp-position.elf`, and
 `edmonds-karp-solve.elf`. The closed-world total
 `ek-bottleneck-reversal` returns an exact construction of the
 updated residual graph and a reversal certificate for it. The replay
@@ -89,9 +90,8 @@ between those graphs and a later graph, the closed-world total
 `ek-critical-growth` proves that any later path from the source
 to `U` has length at least the initial distance to `U` plus two.
 The capacity-independent augmentation count still needs a checked
-assignment of each augmentation to a saturated positional arc,
-and a proof that reuse requires an intervening opposite update on
-that position.
+assignment of each augmentation to a saturated positional arc and
+a charge trace instantiating the rank-budget theorem.
 [Chain and distance growth](../math/edmonds-karp-critical.elf)
 
 The closed-world total `ek-rank-charge-bound` proves the finite
@@ -111,3 +111,13 @@ finite vertex index and uses breadth-first rejection histories
 to show that each new position visits a vertex absent from its
 prefix. The resulting finite injection gives the length bound.
 [Shortest-path vertex bound](../math/edmonds-karp-vertices.elf)
+
+The closed-world total `ek-simple-trail-build` constructs an
+explicit no-repeated-vertices witness for a shortest trail. The
+closed-world total `ek-forward-restoration-find` and
+`ek-backward-restoration-find` identify the intervening opposite
+move in a finite chain whenever a residual direction reappears.
+These witnesses identify the original arc by list position, so a
+move on a parallel arc does not qualify as a restoration.
+[Trail simplicity](../math/edmonds-karp-vertices.elf) ·
+[Positional updates and restoration](../math/edmonds-karp-position.elf)

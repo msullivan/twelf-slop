@@ -1,0 +1,485 @@
+%% Positional flow updates and restoration of a saturated residual direction
+%% Twelf development contributors
+
+
+ek-position : mf-network N -> type.
+
+ek-position/here : ek-position (mf-network/arc U V C G).
+
+ek-position/skip : ek-position G -> ek-position (mf-network/arc U V C G).
+
+
+ek-position-amount : ek-position G -> mf-flow G -> nat -> nat -> type.
+
+ek-position-amount/here : ek-position-amount ek-position/here
+                            (mf-flow/arc A Bound Tail : mf-flow (mf-network/arc U V C G)) A C.
+
+ek-position-amount/skip : ek-position-amount (ek-position/skip Position) (mf-flow/arc A Bound Tail) F C
+                            <- ek-position-amount Position Tail F C.
+
+
+ek-position-raised : ek-raise D (Old : mf-flow G) U V New -> ek-position G -> type.
+
+ek-position-raised/here : ek-position-raised (ek-raise/here Added) ek-position/here.
+
+ek-position-raised/skip : ek-position-raised (ek-raise/skip Raise) (ek-position/skip Position)
+                            <- ek-position-raised Raise Position.
+
+
+ek-position-effect : ek-raise D (Old : mf-flow G) U V New -> ek-position G -> nat -> nat -> type.
+
+ek-position-effect/unchanged : ek-position-effect Raise Position F F.
+
+ek-position-effect/raised : ek-position-effect (Raise : ek-raise D _ _ _ _) Position F H
+                              <- ek-position-raised Raise Position
+                              <- nat-add D F H.
+
+
+%% Two lookups at the same position of the same assignment return equal
+%% flow amounts, including when capacity proofs were supplied separately.
+ek-position-unique : ek-position-amount P F A C -> ek-position-amount P F B D -> nat-eq A B -> type.
+%mode ek-position-unique +First +Second -Equality.
+
+-here : ek-position-unique ek-position-amount/here ek-position-amount/here nat-eq/refl.
+
+-skip : ek-position-unique (ek-position-amount/skip A) (ek-position-amount/skip B) Eq
+         <- ek-position-unique A B Eq.
+
+%worlds () (ek-position-unique _ _ _).
+%total D (ek-position-unique D _ _).
+
+
+%% Equal amounts at a tail position remain equal when the head arc changes.
+ek-position-unchanged-tail : {Raise : ek-raise D (Old : mf-flow (mf-network/arc U V C G)) X Y New}
+                               nat-eq A B -> {P : ek-position G}
+                               ek-position-effect Raise (ek-position/skip P) A B -> type.
+%mode ek-position-unchanged-tail +Raise +Equality +Position -Effect.
+
+-refl : ek-position-unchanged-tail Raise nat-eq/refl P ek-position-effect/unchanged.
+
+%worlds () (ek-position-unchanged-tail _ _ _ _).
+%total {} (ek-position-unchanged-tail _ _ _ _).
+
+
+%% Lift the effect of an update through a head arc when both the queried
+%% position and the actual update occur in the tail.
+ek-position-effect-skip : {U : pr-index N} {V : pr-index N} {C : nat} {F : nat}
+                            {Bound : nat-le F C}
+                            ek-position-effect (Raise : ek-raise D (Old : mf-flow G) X Y New)
+                              Position A B
+                            -> ek-position-effect
+                                 (ek-raise/skip Raise :
+                                   ek-raise D (mf-flow/arc F Bound Old : mf-flow (mf-network/arc U V C G))
+                                     X Y (mf-flow/arc F Bound New))
+                                 (ek-position/skip Position) A B -> type.
+%mode ek-position-effect-skip +Source +Target +Capacity +Amount +Bound +Effect -Lifted.
+
+-unchanged : ek-position-effect-skip _ _ _ _ _ ek-position-effect/unchanged ek-position-effect/unchanged.
+
+-raised : ek-position-effect-skip _ _ _ _ _ (ek-position-effect/raised Added Position)
+           (ek-position-effect/raised Added (ek-position-raised/skip Position)).
+
+%worlds () (ek-position-effect-skip _ _ _ _ _ _ _).
+%total {} (ek-position-effect-skip _ _ _ _ _ _ _).
+
+
+%% Raising an arc either leaves the queried position unchanged, or raises
+%% that exact position by the declared amount.
+ek-position-raise-effect : {Raise : ek-raise D Old U V New}
+                            ek-position-amount Position Old A C -> ek-position-amount Position New B C
+                            -> ek-position-effect Raise Position A B -> type.
+%mode ek-position-raise-effect +Raise +Before +After -Effect.
+
+-here-here : ek-position-raise-effect (ek-raise/here Added)
+               ek-position-amount/here ek-position-amount/here
+               (ek-position-effect/raised Added ek-position-raised/here).
+
+-here-skip : ek-position-raise-effect (ek-raise/here Added)
+               (ek-position-amount/skip (A : ek-position-amount P _ _ _))
+               (ek-position-amount/skip B) Effect
+               <- ek-position-unique A B Eq
+               <- ek-position-unchanged-tail (ek-raise/here Added) Eq P Effect.
+
+-skip-here : ek-position-raise-effect (ek-raise/skip Raise)
+               ek-position-amount/here ek-position-amount/here ek-position-effect/unchanged.
+
+-skip-skip : ek-position-raise-effect
+               (ek-raise/skip Raise :
+                 ek-raise D (mf-flow/arc F Bound Tail : mf-flow (mf-network/arc U V C G)) X Y _)
+               (ek-position-amount/skip A) (ek-position-amount/skip B) Effect
+               <- ek-position-raise-effect Raise A B Prior
+               <- ek-position-effect-skip U V C F Bound Prior Effect.
+
+%worlds () (ek-position-raise-effect _ _ _ _).
+%total D (ek-position-raise-effect D _ _ _).
+
+
+%% A natural cannot be strictly smaller than itself.
+ek-position-no-self-lt : nat-lt A A -> graph-impossible -> type.
+%mode ek-position-no-self-lt +Strict -Impossible.
+
+-at : ek-position-no-self-lt Strict Impossible
+       <- mf-forward-bound Strict Bound
+       <- mf-no-succ-le Bound Impossible.
+
+%worlds () (ek-position-no-self-lt _ _).
+%total {} (ek-position-no-self-lt _ _).
+
+
+%% A flow whose forward residual direction was absent can regain it only
+%% when a backward move lowers that same arc.
+ek-restored-forward : ek-move D (Old : mf-flow G) U V New -> ek-position G -> type.
+
+ek-restored-forward/at : ek-restored-forward (ek-move/backward Lower) Position
+                           <- ek-position-raised Lower Position.
+
+
+%% A flow whose backward residual direction was absent can regain it only
+%% when a forward move raises that same arc.
+ek-restored-backward : ek-move D (Old : mf-flow G) U V New -> ek-position G -> type.
+
+ek-restored-backward/at : ek-restored-backward (ek-move/forward Raise) Position
+                            <- ek-position-raised Raise Position.
+
+
+ek-position-update : ek-move D (Old : mf-flow G) U V New -> ek-position G -> nat -> nat -> type.
+
+ek-position-update/unchanged : ek-position-update Move Position F F.
+
+ek-position-update/raised : ek-position-update (ek-move/forward (Raise : ek-raise D _ _ _ _)) Position F H
+                              <- ek-position-raised Raise Position
+                              <- nat-add D F H.
+
+ek-position-update/lowered : ek-position-update (ek-move/backward (Raise : ek-raise D _ _ _ _)) Position H F
+                               <- ek-position-raised Raise Position
+                               <- nat-add D F H.
+
+
+%% Interpreting an arc raise as a forward move preserves its positional effect.
+ek-position-as-forward : ek-position-effect Raise Position A B
+                           -> ek-position-update (ek-move/forward Raise) Position A B -> type.
+%mode ek-position-as-forward +Effect -Update.
+
+-unchanged : ek-position-as-forward ek-position-effect/unchanged ek-position-update/unchanged.
+
+-raised : ek-position-as-forward (ek-position-effect/raised Added Position)
+           (ek-position-update/raised Added Position).
+
+%worlds () (ek-position-as-forward _ _).
+%total {} (ek-position-as-forward _ _).
+
+
+%% Interpreting an arc raise in reverse as a backward move inverts its effect.
+ek-position-as-backward : ek-position-effect Raise Position A B
+                            -> ek-position-update (ek-move/backward Raise) Position B A -> type.
+%mode ek-position-as-backward +Effect -Update.
+
+-unchanged : ek-position-as-backward ek-position-effect/unchanged ek-position-update/unchanged.
+
+-lowered : ek-position-as-backward (ek-position-effect/raised Added Position)
+            (ek-position-update/lowered Added Position).
+
+%worlds () (ek-position-as-backward _ _).
+%total {} (ek-position-as-backward _ _).
+
+
+%% A move either leaves the queried arc unchanged or carries evidence that it
+%% changes that exact arc by the augmentation amount in the stated direction.
+ek-position-move-effect : {Move : ek-move D Old U V New}
+                            ek-position-amount Position Old A C -> ek-position-amount Position New B C
+                            -> ek-position-update Move Position A B -> type.
+%mode ek-position-move-effect +Move +OldAmount +NewAmount -Update.
+
+-forward : ek-position-move-effect (ek-move/forward Raise) Before After Update
+            <- ek-position-raise-effect Raise Before After Effect
+            <- ek-position-as-forward Effect Update.
+
+-backward : ek-position-move-effect (ek-move/backward Raise) Before After Update
+             <- ek-position-raise-effect Raise After Before Effect
+             <- ek-position-as-backward Effect Update.
+
+%worlds () (ek-position-move-effect _ _ _ _).
+%total {} (ek-position-move-effect _ _ _ _).
+
+
+%% A contradiction yields a specified forward-restoration witness.
+ek-impossible-restore-forward : graph-impossible -> {Move : ek-move D (Old : mf-flow G) U V New}
+                                  {Position : ek-position G} ek-restored-forward Move Position -> type.
+%mode ek-impossible-restore-forward +Impossible +Move +Position -Restored.
+%worlds () (ek-impossible-restore-forward _ _ _ _).
+%total {} (ek-impossible-restore-forward _ _ _ _).
+
+
+%% A contradiction yields a specified backward-restoration witness.
+ek-impossible-restore-backward : graph-impossible -> {Move : ek-move D (Old : mf-flow G) U V New}
+                                   {Position : ek-position G} ek-restored-backward Move Position -> type.
+%mode ek-impossible-restore-backward +Impossible +Move +Position -Restored.
+%worlds () (ek-impossible-restore-backward _ _ _ _).
+%total {} (ek-impossible-restore-backward _ _ _ _).
+
+
+%% If an arc at capacity becomes strictly less than capacity in one positional
+%% update, that update lowers the arc.
+ek-restore-forward-effect : {Move : ek-move D (Old : mf-flow G) U V New}
+                              {P : ek-position G} ek-position-update Move P C F
+                              -> nat-lt F C -> ek-restored-forward Move P -> type.
+%mode ek-restore-forward-effect +Move +Position +Effect +Slack -Restored.
+
+-unchanged : ek-restore-forward-effect Move P ek-position-update/unchanged Slack Restored
+              <- ek-position-no-self-lt Slack Impossible
+              <- ek-impossible-restore-forward Impossible Move P Restored.
+
+-raised : ek-restore-forward-effect (ek-move/forward Raise) P (ek-position-update/raised Added _) Slack Restored
+           <- nat-add-comm Added Swapped
+           <- graph-le-add Swapped Growth
+           <- mf-forward-bound Slack Bound
+           <- graph-le-trans (nat-le/s Growth) Bound ImpossibleBound
+           <- mf-no-succ-le ImpossibleBound Impossible
+           <- ek-impossible-restore-forward Impossible (ek-move/forward Raise) P Restored.
+
+-lowered : ek-restore-forward-effect _ _ (ek-position-update/lowered _ At) _
+            (ek-restored-forward/at At).
+
+%worlds () (ek-restore-forward-effect _ _ _ _ _).
+%total {} (ek-restore-forward-effect _ _ _ _ _).
+
+
+%% A decrease cannot leave a positive amount when the arc previously held zero.
+ek-positive-le-zero : nat-le (nat/s F) nat/z -> graph-impossible -> type.
+%mode ek-positive-le-zero +Bound -Impossible.
+%worlds () (ek-positive-le-zero _ _).
+%total {} (ek-positive-le-zero _ _).
+
+
+%% If an arc at zero becomes positive in one positional update, that update
+%% raises the arc.
+ek-restore-backward-effect : {Move : ek-move D (Old : mf-flow G) U V New}
+                               {P : ek-position G} ek-position-update Move P nat/z (nat/s F)
+                               -> ek-restored-backward Move P -> type.
+%mode ek-restore-backward-effect +Move +Position +Effect -Restored.
+
+-raised : ek-restore-backward-effect _ _ (ek-position-update/raised _ At)
+           (ek-restored-backward/at At).
+
+-lowered : ek-restore-backward-effect (ek-move/backward Raise) P (ek-position-update/lowered Added _) Restored
+            <- nat-add-comm Added Swapped
+            <- graph-le-add Swapped Shrink
+            <- ek-positive-le-zero Shrink Impossible
+            <- ek-impossible-restore-backward Impossible (ek-move/backward Raise) P Restored.
+
+%worlds () (ek-restore-backward-effect _ _ _ _).
+%total {} (ek-restore-backward-effect _ _ _ _).
+
+
+%% A forward residual direction that reappears at an original arc position
+%% must have been restored by a backward move at that position.
+ek-restore-forward : {Move : ek-move D Old U V New}
+                       ek-position-amount P Old C C -> ek-position-amount P New F C
+                       -> nat-lt F C -> ek-restored-forward Move P -> type.
+%mode ek-restore-forward +Move +Before +After +Slack -Restored.
+
+-at : ek-restore-forward Move (Old : ek-position-amount P _ _ _) New Slack Restored
+       <- ek-position-move-effect Move Old New Effect
+       <- ek-restore-forward-effect Move P Effect Slack Restored.
+
+%worlds () (ek-restore-forward _ _ _ _ _).
+%total {} (ek-restore-forward _ _ _ _ _).
+
+
+%% A backward residual direction that reappears at an original arc position
+%% must have been restored by a forward move at that position.
+ek-restore-backward : {Move : ek-move D Old U V New}
+                        ek-position-amount P Old nat/z C -> ek-position-amount P New (nat/s F) C
+                        -> ek-restored-backward Move P -> type.
+%mode ek-restore-backward +Move +Before +After -Restored.
+
+-at : ek-restore-backward Move (Old : ek-position-amount P _ _ _) New Restored
+       <- ek-position-move-effect Move Old New Effect
+       <- ek-restore-backward-effect Move P Effect Restored.
+
+%worlds () (ek-restore-backward _ _ _ _).
+%total {} (ek-restore-backward _ _ _ _).
+
+
+%% Reading a previously selected arc position in a new assignment returns
+%% its current amount and retains the position's original capacity.
+ek-position-read : ek-position-amount P (Old : mf-flow G) A C -> {New : mf-flow G}
+                     {B : nat} ek-position-amount P New B C -> type.
+%mode ek-position-read +Position +Assignment -Amount -Lookup.
+
+-here : ek-position-read ek-position-amount/here (mf-flow/arc F _ _) F ek-position-amount/here.
+
+-skip : ek-position-read (ek-position-amount/skip Old) (mf-flow/arc _ _ New)
+         F (ek-position-amount/skip Lookup)
+         <- ek-position-read Old New F Lookup.
+
+%worlds () (ek-position-read _ _ _ _).
+%total D (ek-position-read D _ _ _).
+
+
+%% Every amount read at an arc position is bounded by that arc's capacity.
+ek-position-bound : ek-position-amount P F A C -> nat-le A C -> type.
+%mode ek-position-bound +Lookup -Bound.
+
+-here : ek-position-bound (ek-position-amount/here : ek-position-amount _ (mf-flow/arc _ Bound _) _ _) Bound.
+
+-skip : ek-position-bound (ek-position-amount/skip Rest) Bound
+         <- ek-position-bound Rest Bound.
+
+%worlds () (ek-position-bound _ _).
+%total D (ek-position-bound D _).
+
+
+ek-move-chain : mf-flow G -> mf-flow G -> type.
+
+ek-move-chain/zero : ek-move-chain F F.
+
+ek-move-chain/next : ek-move-chain First Last
+                       <- ek-move D First U V Mid
+                       <- ek-move-chain Mid Last.
+
+
+ek-forward-restoration : ek-move-chain (First : mf-flow G) Last -> ek-position G -> type.
+
+ek-forward-restoration/here : ek-forward-restoration (ek-move-chain/next Rest Move) Position
+                                 <- ek-restored-forward Move Position.
+
+ek-forward-restoration/later : ek-forward-restoration (ek-move-chain/next Rest Move) Position
+                                  <- ek-forward-restoration Rest Position.
+
+
+ek-backward-restoration : ek-move-chain (First : mf-flow G) Last -> ek-position G -> type.
+
+ek-backward-restoration/here : ek-backward-restoration (ek-move-chain/next Rest Move) Position
+                                  <- ek-restored-backward Move Position.
+
+ek-backward-restoration/later : ek-backward-restoration (ek-move-chain/next Rest Move) Position
+                                   <- ek-backward-restoration Rest Position.
+
+
+%% Transport a strict upper bound to an equal lower operand.
+ek-position-strict-cast : nat-eq A B -> nat-lt B C -> nat-lt A C -> type.
+%mode ek-position-strict-cast +Equality +Before -After.
+
+-refl : ek-position-strict-cast nat-eq/refl Bound Bound.
+
+%worlds () (ek-position-strict-cast _ _ _).
+%total {} (ek-position-strict-cast _ _ _).
+
+
+%% Zero cannot equal a positive natural.
+ek-position-zero-distinct : nat-eq nat/z (nat/s F) -> graph-impossible -> type.
+%mode ek-position-zero-distinct +Equality -Impossible.
+%worlds () (ek-position-zero-distinct _ _).
+%total {} (ek-position-zero-distinct _ _).
+
+
+%% A contradiction yields a forward-restoration witness for a specified chain.
+ek-impossible-forward-chain : graph-impossible -> {Chain : ek-move-chain (First : mf-flow G) Last}
+                                {Position : ek-position G} ek-forward-restoration Chain Position -> type.
+%mode ek-impossible-forward-chain +Impossible +Chain +Position -Restored.
+%worlds () (ek-impossible-forward-chain _ _ _ _).
+%total {} (ek-impossible-forward-chain _ _ _ _).
+
+
+%% A contradiction yields a backward-restoration witness for a specified chain.
+ek-impossible-backward-chain : graph-impossible -> {Chain : ek-move-chain (First : mf-flow G) Last}
+                                 {Position : ek-position G} ek-backward-restoration Chain Position -> type.
+%mode ek-impossible-backward-chain +Impossible +Chain +Position -Restored.
+%worlds () (ek-impossible-backward-chain _ _ _ _).
+%total {} (ek-impossible-backward-chain _ _ _ _).
+
+
+ek-restoration-search-phase : nat -> type.
+ek-restoration-search-phase/search : ek-restoration-search-phase nat/z.
+ek-restoration-step-phase : nat -> type.
+ek-restoration-step-phase/step : ek-restoration-step-phase (nat/s nat/z).
+
+
+%% If an arc is initially full and later has spare capacity, the move chain
+%% contains a backward move at that original position.
+ek-forward-restoration-find : {Phase : nat} ek-restoration-search-phase Phase
+                                -> {Chain : ek-move-chain First Last}
+                                ek-position-amount P First C C -> ek-position-amount P Last F C
+                                -> nat-lt F C -> ek-forward-restoration Chain P -> type.
+%mode ek-forward-restoration-find +Phase +Tag +Chain +Before +After +Slack -Restored.
+
+
+%% With an exact midpoint amount, either the first move restores forward
+%% room or the tail must contain that restoration.
+ek-forward-restoration-step : {Phase : nat} ek-restoration-step-phase Phase
+                                -> {Rest : ek-move-chain Mid Last} {Move : ek-move D First U V Mid}
+                                ek-position-amount P First C C -> ek-position-amount P Mid H C
+                                -> ek-position-amount P Last F C -> nat-lt F C -> mf-capacity-case H C
+                                -> ek-forward-restoration (ek-move-chain/next Rest Move) P -> type.
+%mode ek-forward-restoration-step +Phase +Tag +Rest +Move +Before +Middle +After +Slack +Room -Restored.
+
+-zero : ek-forward-restoration-find nat/z ek-restoration-search-phase/search ek-move-chain/zero
+         (Before : ek-position-amount P _ _ _) After Slack Restored
+         <- ek-position-unique Before After Eq
+         <- ek-position-strict-cast Eq Slack Absurd
+         <- ek-position-no-self-lt Absurd Impossible
+         <- ek-impossible-forward-chain Impossible ek-move-chain/zero P Restored.
+
+-next : ek-forward-restoration-find nat/z ek-restoration-search-phase/search
+         (ek-move-chain/next Rest (Move : ek-move _ _ _ _ Mid)) Before After Slack Restored
+         <- ek-position-read Before Mid _ Middle
+         <- ek-position-bound Middle Bound
+         <- mf-capacity-decide Bound Room
+         <- ek-forward-restoration-step (nat/s nat/z) ek-restoration-step-phase/step
+              Rest Move Before Middle After Slack Room Restored.
+
+-full : ek-forward-restoration-step (nat/s nat/z) ek-restoration-step-phase/step
+         Rest Move _ Middle After Slack mf-capacity-case/full (ek-forward-restoration/later Restored)
+         <- ek-forward-restoration-find nat/z ek-restoration-search-phase/search Rest Middle After Slack Restored.
+
+-space : ek-forward-restoration-step (nat/s nat/z) ek-restoration-step-phase/step
+          Rest Move Before Middle _ _ (mf-capacity-case/space Space) (ek-forward-restoration/here Restored)
+          <- ek-restore-forward Move Before Middle Space Restored.
+
+%worlds () (ek-forward-restoration-find _ _ _ _ _ _ _) (ek-forward-restoration-step _ _ _ _ _ _ _ _ _ _).
+%total {(C R) (P Q)} (ek-forward-restoration-find P _ C _ _ _ _)
+                     (ek-forward-restoration-step Q _ R _ _ _ _ _ _ _).
+
+
+%% If an arc initially carries zero and later carries positive flow, the
+%% move chain contains a forward move at that original position.
+ek-backward-restoration-find : {Phase : nat} ek-restoration-search-phase Phase
+                                 -> {Chain : ek-move-chain First Last}
+                                 ek-position-amount P First nat/z C -> ek-position-amount P Last (nat/s F) C
+                                 -> ek-backward-restoration Chain P -> type.
+%mode ek-backward-restoration-find +Phase +Tag +Chain +Before +After -Restored.
+
+
+%% With an exact midpoint amount, either the first move restores backward
+%% room or the tail must contain that restoration.
+ek-backward-restoration-step : {Phase : nat} ek-restoration-step-phase Phase
+                                 -> {Rest : ek-move-chain Mid Last} {Move : ek-move D First U V Mid}
+                                 ek-position-amount P First nat/z C -> {H : nat}
+                                 ek-position-amount P Mid H C -> ek-position-amount P Last (nat/s F) C
+                                 -> ek-backward-restoration (ek-move-chain/next Rest Move) P -> type.
+%mode ek-backward-restoration-step +Phase +Tag +Rest +Move +Before +Amount +Middle +After -Restored.
+
+-zero : ek-backward-restoration-find nat/z ek-restoration-search-phase/search ek-move-chain/zero
+         (Before : ek-position-amount P _ _ _) After Restored
+         <- ek-position-unique Before After Eq
+         <- ek-position-zero-distinct Eq Impossible
+         <- ek-impossible-backward-chain Impossible ek-move-chain/zero P Restored.
+
+-next : ek-backward-restoration-find nat/z ek-restoration-search-phase/search
+         (ek-move-chain/next Rest (Move : ek-move _ _ _ _ Mid)) Before After Restored
+         <- ek-position-read Before Mid Amount Middle
+         <- ek-backward-restoration-step (nat/s nat/z) ek-restoration-step-phase/step
+              Rest Move Before Amount Middle After Restored.
+
+-empty : ek-backward-restoration-step (nat/s nat/z) ek-restoration-step-phase/step
+          Rest Move _ nat/z Middle After (ek-backward-restoration/later Restored)
+          <- ek-backward-restoration-find nat/z ek-restoration-search-phase/search Rest Middle After Restored.
+
+-positive : ek-backward-restoration-step (nat/s nat/z) ek-restoration-step-phase/step
+             Rest Move Before (nat/s H) Middle _ (ek-backward-restoration/here Restored)
+             <- ek-restore-backward Move Before Middle Restored.
+
+%worlds () (ek-backward-restoration-find _ _ _ _ _ _) (ek-backward-restoration-step _ _ _ _ _ _ _ _ _).
+%total {(C R) (P Q)} (ek-backward-restoration-find P _ C _ _ _)
+                     (ek-backward-restoration-step Q _ R _ _ _ _ _ _).
