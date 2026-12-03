@@ -165,3 +165,10 @@ forward run and reflection from any native halt give exactly two
 moving ticks from the transfer entry. Both reserved terminal rows
 themselves stop without moving.
 [finite-branch-tm-uniform-terminal.elf](../computability/finite-branch-tm-uniform-terminal.elf)
+
+The uniform controller's forward simulation constructs a native
+accepting run from each accepting source run. A source move costs
+exactly `F = 2D+3` native moving steps. Its final source stop costs
+`F+1` at a present row or `2` at an absent accepting row. The
+native witness also retains the final tape relation.
+[finite-branch-tm-uniform-forward.elf](../computability/finite-branch-tm-uniform-forward.elf)
