@@ -67,3 +67,10 @@ workspace. `cp-export-placed` uses that workspace to evaluate into
 an earlier selected target bank, preserving the input length and
 restoring the scratch banks. It returns the exact fixed polynomial
 price for the calculation and transfer together.
+
+`cp-geometry-export-placed` initializes `J`, `T*J`, and `T`
+in that order on three selected early banks. Its six later work
+banks are reusable and the source input length remains in place.
+The other active compiler banks can keep their existing data,
+including the packed output and scratch registers used by the
+emitter.
