@@ -46,3 +46,21 @@ augmentation once that count reaches the cut capacity. Queries cover
 an empty network and single-augmentation networks with equal or
 unequal residual capacities along the path.
 [Solver and queries](../math/edmonds-karp-solve.elf)
+
+## Shortest-prefix reversals
+
+Continue with `edmonds-karp-distance.elf`. The closed-world total
+`ek-prefix-history` restricts the rejection history for a shortest
+path to its penultimate vertex. The closed-world total
+`ek-shortest-trail` assigns positional erasures to a shortest path
+and preserves its length. If an edge had already been consumed, its
+earlier use would give a shorter path to the endpoint than the
+rejection history permits.
+
+The closed-world total `ek-distance-monotone` is a graph theorem.
+Assume every edge of the new graph either occurs in the old graph or
+reverses the last edge of an old shortest path prefix from the same
+source. Every new path from that source then has an old counterpart
+of at most the same length. This includes preservation of
+unreachability from the source.
+[Shortest-prefix graph lemmas](../math/edmonds-karp-distance.elf)
