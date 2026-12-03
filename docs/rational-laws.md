@@ -37,3 +37,21 @@ closed derivations.
   reciprocal. Nonzeroness and reciprocal results are invariant under
   fraction equality. Coverage proves that a nonzero numerator cannot be
   equal to zero and that zero and one are distinct.
+- [rat-laws-assoc.elf](../math/rat-laws-assoc.elf) loads after the
+  identities. It proves literal associativity of fraction addition.
+  Signed addition associates by viewing its operands as differences of
+  naturals and then associating each component.
+- [rat-laws-distribute.elf](../math/rat-laws-distribute.elf) loads last.
+  Its left and right distributivity theorems produce both factor
+  products and their sum, with an equality proof to the original
+  product of the sum. The denominators differ by a positive factor,
+  so the result is stated as cross-product equality. This file also
+  proves negation congruence and constructs a decision between
+  zero-equivalence and nonzeroness for each closed fraction.
+
+These laws give a commutative field on the equivalence classes of
+unreduced fractions. The LF carrier still stores raw fractions.
+Associativity, commutativity, and the identities preserve the literal
+fraction where stated. Inverses and distributivity use cross-product
+equality. The congruence theorems apply to any derivations, so the laws
+on equivalence classes are independent of the chosen witnesses.
