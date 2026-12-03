@@ -144,3 +144,10 @@ inversion count of its final index vector. Consequently any two
 supplied sequences from the identity to the same endpoint have
 the same parity. The example checks two and four swaps to the
 same three-cycle.
+
+[Adjacent transposition generation](../math/vector-permutation-generation.elf)
+computes a path from the identity to every certified index permutation.
+It swaps strict adjacent descents until the vector is increasing.
+Injectivity excludes equal neighbors, and an increasing vector of
+length `n` with indices bounded by `n` is the identity. The computed
+path has exactly as many swaps as the original vector has inversions.
