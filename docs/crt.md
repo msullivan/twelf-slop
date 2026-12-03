@@ -32,3 +32,24 @@ The example queries check the solution 8 to the residues 2 modulo 3 and
 3 modulo 5, and the canonical solution 0 when both moduli are 1. Load
 after [prime-product.elf](../math/prime-product.elf), with its Euclidean
 arithmetic dependencies.
+
+## Finite families
+
+[math/crt-list.elf](../math/crt-list.elf) extends the theorem to any
+finite list of positive moduli with pairwise coprimality certificates.
+Each list entry stores a modulus predecessor and a residue.
+
+- `nat-crt-list-solve` computes the product and the canonical solution.
+  It returns a strict range proof and a congruence certificate for every
+  entry.
+- `nat-crt-list-unique` proves congruence of arbitrary solutions modulo
+  the list product. `nat-crt-list-bounded-unique` gives equality when
+  both solutions lie below the product.
+
+The recursion combines the tail solution with the head residue using
+the two-modulus solver. Coprimality of the head with each tail modulus
+implies coprimality with their product. For the latter implication,
+`nat-crt-coprime-mul` rules out any prime divisor of a nonunit gcd by
+Euclid's lemma. The empty list has product one and canonical solution
+zero. Load after [crt.elf](../math/crt.elf) and
+[factorization-unique.elf](../math/factorization-unique.elf).
