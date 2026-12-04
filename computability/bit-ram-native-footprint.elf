@@ -1,0 +1,110 @@
+%% Physical space bound for tagged RAM memory
+%% Twelf development contributors
+
+% A finite prefix of the indicated length ends at the supplied stack suffix.
+rnf-span : tm-stack -> tm-stack -> nat -> type.
+rnf-span/end : rnf-span Tail Tail nat/z.
+rnf-span/step : rnf-span From Tail N -> rnf-span (tm-stack/cons Bit From) Tail (nat/s N).
+
+% Concatenate two physical prefixes.
+rnf-span-add : rnf-span A B M -> rnf-span B C N -> {total : nat} nat-add M N total
+    -> rnf-span A C total -> type.
+%mode rnf-span-add +First +Second -Length -Sum -Prefix.
+-nil : rnf-span-add rnf-span/end Right _ nat-add/z Right.
+-cons : rnf-span-add (rnf-span/step Left) Right (nat/s N) (nat-add/s Sum) (rnf-span/step Whole)
+        <- rnf-span-add Left Right N Sum Whole.
+%worlds () (rnf-span-add _ _ _ _ _).
+%total P (rnf-span-add P _ _ _ _).
+
+% A positive RAM frame uses two cells per charged bit and one delimiter.
+rnf-positive-span : rnf-positive P W -> rnf-frame W Tail Stack -> ram-pos-width P N
+    -> {double : nat} nat-add N N double -> rnf-span Stack Tail (nat/s double) -> type.
+%mode rnf-positive-span +Bits +Frame +Width -Double -Addition -Prefix.
+-one : rnf-positive-span rnf-positive/one (rnf-frame/one rnf-frame/end) ram-pos-width/one
+       _ (nat-add/s nat-add/z) (rnf-span/step (rnf-span/step (rnf-span/step rnf-span/end))).
+-even : rnf-positive-span (rnf-positive/even P) (rnf-frame/zero Frame) (ram-pos-width/even Len)
+        (nat/s (nat/s N)) (nat-add/s Larger) (rnf-span/step (rnf-span/step Span))
+        <- rnf-positive-span P Frame Len N Twice Span
+        <- nat-add-right-succ Twice Larger.
+-odd : rnf-positive-span (rnf-positive/odd P) (rnf-frame/one Frame) (ram-pos-width/odd Len)
+       (nat/s (nat/s N)) (nat-add/s Larger) (rnf-span/step (rnf-span/step Span))
+       <- rnf-positive-span P Frame Len N Twice Span
+       <- nat-add-right-succ Twice Larger.
+%worlds () (rnf-positive-span _ _ _ _ _ _).
+%total P (rnf-positive-span P _ _ _ _ _).
+
+% A bounded RAM word takes at most twice the common width plus one cell.
+rnf-word-span : rnf-word Word Tail Stack -> ram-word-fits W Word -> nat-add W W Twice
+    -> {cells : nat} rnf-span Stack Tail cells -> nat-le cells (nat/s Twice) -> type.
+%mode rnf-word-span +Encoding +Fits +Double -Length -Prefix -Bound.
+-zero : rnf-word-span rnf-word/zero (ram-word-fits/at ram-width/zero Bound) Sum
+        (nat/s nat/z) (rnf-span/step rnf-span/end) (nat-le/s nat-le/z).
+-pos : rnf-word-span (rnf-word/pos Bits Frame) (ram-word-fits/at (ram-width/pos Width) Bound) Limit
+       (nat/s D) Span (nat-le/s Within)
+       <- rnf-positive-span Bits Frame Width D Sum Span
+       <- nat-gcd-cost-add-monotone Sum Limit Bound Bound Within.
+%worlds () (rnf-word-span _ _ _ _ _ _).
+%total E (rnf-word-span E _ _ _ _ _).
+
+% A list of C records fits in C times the per-record limit, plus one end tag.
+% The per-record limit is one tag followed by two bounded words.
+rnf-memory-span : rnf-memory Memory Tail Stack -> ram-memory-fits W Memory -> ram-memory-length Memory Count
+    -> nat-add W W Double -> nat-add (nat/s Double) (nat/s Double) Pair
+    -> {cells : nat} {bound : nat} rnf-span Stack Tail cells -> nat-mul Count (nat/s Pair) bound
+    -> nat-le cells (nat/s bound) -> type.
+%mode rnf-memory-span +Encoding +Fits +Count +Double +Pair -Cells -Limit -Prefix -Product -Bound.
+-nil : rnf-memory-span rnf-memory/nil ram-memory-fits/nil ram-memory-length/nil Doubled Pair
+       (nat/s nat/z) nat/z (rnf-span/step rnf-span/end) nat-mul/z (nat-le/s nat-le/z).
+-cons : rnf-memory-span (rnf-memory/cons Key Val Next) (ram-memory-fits/cons KeyFit ValFit TailFit)
+         (ram-memory-length/cons TailCount) Double
+         (PairSum : nat-add (nat/s MaxWord) (nat/s MaxWord) MaxPair)
+         (nat/s Prefix) (nat/s Partial) (rnf-span/step Whole) (nat-mul/s (nat-add/s AddPartial) Prod) (nat-le/s Upper)
+         <- rnf-word-span Key KeyFit Double K KeySpan KLe
+         <- rnf-word-span Val ValFit Double V ValSpan VLe
+         <- rnf-span-add KeySpan ValSpan KV AddKV PairSpan
+         <- nat-gcd-cost-add-monotone AddKV PairSum KLe VLe PairLe
+         <- rnf-memory-span Next TailFit TailCount Double PairSum S Rest RestSpan Prod RestLe
+         <- rnf-span-add PairSpan RestSpan Prefix AddWhole Whole
+         <- nat-add-witness MaxPair Rest Partial AddPartial
+         <- nat-add-right-succ AddPartial Shift
+         <- nat-gcd-cost-add-monotone AddWhole Shift PairLe RestLe Upper.
+%worlds () (rnf-memory-span _ _ _ _ _ _ _ _ _ _).
+%total D (rnf-memory-span D _ _ _ _ _ _ _ _ _).
+
+% For a fixed record width, raising the record-count limit raises its space budget.
+rnf-record-product-widen : nat-le Count Limit -> nat-mul Count Width Footprint
+    -> nat-mul Limit Width Budget -> nat-le Footprint Budget -> type.
+%mode rnf-record-product-widen +Counts +Actual +Budget -Bound.
+-z : rnf-record-product-widen nat-le/z nat-mul/z Budget nat-le/z.
+-s : rnf-record-product-widen (nat-le/s Counts) (nat-mul/s Sum Actual) (nat-mul/s Total Budget) Bound
+     <- rnf-record-product-widen Counts Actual Budget Tail
+     <- nat-gcd-le-refl _ Same
+     <- nat-gcd-cost-add-monotone Sum Total Same Tail Bound.
+%worlds () (rnf-record-product-widen _ _ _ _).
+%total D (rnf-record-product-widen D _ _ _).
+
+% After S steps of aggregate bit cost B, a memory with initial count C0 and width W0
+% takes at most 1+(C0+S)*(4*(W0+B)+3) tagged tape cells.
+rnf-run-memory-span :
+    ram-run Program Start (ram-config/at PC Registers Memory) Steps BitCost
+    -> ram-config-fits W0 Start -> ram-config-records Start C0 -> {tail : tm-stack}
+    {stack : tm-stack} rnf-memory Memory tail stack -> {cells : nat} rnf-span stack tail cells
+    -> {w : nat} nat-add W0 BitCost w -> {c : nat} nat-add C0 Steps c
+    -> {double : nat} nat-add w w double -> {pair : nat} nat-add (nat/s double) (nat/s double) pair
+    -> {limit : nat} nat-mul c (nat/s pair) limit -> nat-le cells (nat/s limit) -> type.
+%mode rnf-run-memory-span +Run +InitialWidth +InitialCount +Suffix
+    -Stack -Encoding -Cells -View -WidthCap -WidthSum -CountCap -CountSum
+    -Double -DoubleSum -Pair -PairSum -Limit -Product -Bound.
+- : rnf-run-memory-span (Run : ram-run Program Start (ram-config/at PC Register M) S B) Width Count Tail
+      Stack Encoding Cells View W WidthSum C CountSum D DSum P PSum Limit Prod FinalBound
+    <- ram-run-width-bound Run Width W WidthSum (ram-config-fits/at RF MF)
+    <- ram-run-record-bound Run Count Actual C CountSum (ram-config-records/at Records) CountLe
+    <- nat-add-witness W W D DSum
+    <- nat-add-witness (nat/s D) (nat/s D) P PSum
+    <- rnf-memory-build M Tail Stack Encoding
+    <- rnf-memory-span Encoding MF Records DSum PSum Cells ActualLimit View ActualProd ActualBound
+    <- nat-mul-witness C (nat/s P) Limit Prod
+    <- rnf-record-product-widen CountLe ActualProd Prod Bound
+    <- nat-gcd-le-trans ActualBound (nat-le/s Bound) FinalBound.
+%worlds () (rnf-run-memory-span _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (rnf-run-memory-span _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

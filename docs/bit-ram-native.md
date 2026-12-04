@@ -15,3 +15,7 @@ The scanner is the word-transfer primitive. The RAM instruction dispatcher, inde
 `computability/bit-ram-native-fanout.elf` verifies a three-lane version of the fixed transfer program. It consumes one frame and yields independently delimited, reversed copies over two arbitrary tape suffixes. Both copies carry the same bit sequence, and the source lane exposes the suffix after the original frame.
 
 `computability/bit-ram-native-reverse.elf` proves reversal involutive on binary words and connects that proof to a second native transfer. The second pass returns an original-order frame above any caller-supplied suffix.
+
+`computability/bit-ram-native-footprint.elf` counts physical cells through an arbitrary unchanged tape suffix. After (s) RAM steps with total bit cost (b), memory with initial record count (c_0) and initial word width bound (w_0) fits in (1+(c_0+s)(4(w_0+b)+3)) tagged cells. Each record uses one record tag and two framed words.
+
+`computability/bit-ram-native-record-scan.elf` verifies the fixed two-lane structured loop that can pass one complete RAM record or traverse every record to the end tag. It moves the address and payload bit pairs onto the accumulator as it traverses them. Key comparison and stopping on a match remain at the abstract cursor level.
