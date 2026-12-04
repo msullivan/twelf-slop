@@ -203,3 +203,26 @@ three. Both ranges exclude their upper endpoint.
 [Interval sums and telescoping](../math/newton-antidifference.elf)
 [Normalized uniqueness and exact degree](../math/newton-antidifference-unique.elf)
 [Hockey-stick identity and examples](../math/newton-hockey-stick.elf)
+
+## Summation by parts
+
+`nb-parts-build` constructs the summation-by-parts certificate for
+any two finite integer Newton expansions and any half-open interval
+$[m,n)$. The certificate gives product evaluations at both endpoints
+and two separately computed sums. In additive form its equation is
+
+$$
+ F(m)G(m)
+ +\sum_{k=m}^{n-1} (\Delta F)(k)G(k+1)
+ +\sum_{k=m}^{n-1} F(k)(\Delta G)(k)
+ =F(n)G(n).
+$$
+
+The two summands use the actual coefficient tails and the checked
+one-step shift. The proof sums the two terms of the discrete product
+rule and telescopes the resulting product difference. Empty
+coefficients or an empty interval are allowed. The checked example
+uses $F(n)=n$ and $G(n)=n^2$ on $[0,3)$, with sums fourteen and thirteen,
+and product endpoint values zero and twenty-seven. A separate example
+checks an empty factor on a noninitial interval.
+[Summation by parts and examples](../math/newton-summation-parts.elf)
