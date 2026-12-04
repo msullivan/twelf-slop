@@ -1,0 +1,219 @@
+%% Renumbering bounded Turing machine states
+%% Twelf development contributors
+
+%% A monotone embedding of old states into a larger state space.
+it-addresses : nat -> nat -> type.
+
+it-addresses/nil  : it-addresses nat/z K.
+it-addresses/keep : it-addresses N K -> it-addresses (nat/s N) (nat/s K).
+it-addresses/skip : it-addresses N K -> it-addresses N (nat/s K).
+
+
+%% Compute the target of a state under an address embedding.
+it-address-at : it-addresses N K -> fin N -> fin K -> type.
+%mode it-address-at +Addresses +Index -Address.
+
+it-address-at/z : it-address-at (it-addresses/keep _) fin/z fin/z.
+
+it-address-at/keep : it-address-at (it-addresses/keep Map) (fin/s Q) (fin/s New)
+                     <- it-address-at Map Q New.
+
+it-address-at/skip : it-address-at (it-addresses/skip Map) Q (fin/s New)
+                     <- it-address-at Map Q New.
+
+%worlds () (it-address-at _ _ _).
+%total Map (it-address-at Map _ _).
+
+
+%% Relabel the target of a move, leaving its writes and motions unchanged.
+it-relocate-action :
+    it-addresses S K -> it-action T S A -> it-action T K A -> type.
+%mode it-relocate-action +Addresses +Source -Action.
+
+it-relocate-action/stop : it-relocate-action _ it-action/stop it-action/stop.
+
+it-relocate-action/go :
+    it-relocate-action Map (it-action/go Old Edits) (it-action/go New Edits)
+     <- it-address-at Map Old New.
+
+%worlds () (it-relocate-action _ _ _).
+%total {} (it-relocate-action _ _ _).
+
+
+%% Relabel each action in a transition decision tree.
+it-relocate-row : it-addresses S K -> it-row T S A D -> it-row T K A D -> type.
+
+%% Relabel each child in a branch vector.
+it-relocate-branches :
+    it-addresses S K -> it-branches T S A D N -> it-branches T K A D N -> type.
+
+%mode it-relocate-row +Addresses +Source -Row.
+%mode it-relocate-branches +Addresses +Source -Branches.
+
+it-relocate-row/leaf :
+    it-relocate-row Map (it-row/leaf Old) (it-row/leaf New)
+     <- it-relocate-action Map Old New.
+
+it-relocate-row/branch :
+    it-relocate-row Map (it-row/branch Old) (it-row/branch New)
+     <- it-relocate-branches Map Old New.
+
+it-relocate-branches/nil : it-relocate-branches _ it-branches/nil it-branches/nil.
+
+it-relocate-branches/cons :
+    it-relocate-branches Map (it-branches/cons Row Tail) (it-branches/cons New Rest)
+     <- it-relocate-row Map Row New
+     <- it-relocate-branches Map Tail Rest.
+
+%worlds () (it-relocate-row _ _ _) (it-relocate-branches _ _ _).
+%total (R B) (it-relocate-row _ R _) (it-relocate-branches _ B _).
+
+
+%% Renumber the action targets of every row, preserving the table length.
+it-relocate-table : it-addresses S K -> it-table T S A N -> it-table T K A N -> type.
+%mode it-relocate-table +Addresses +Source -Table.
+
+it-relocate-table/nil : it-relocate-table _ it-table/nil it-table/nil.
+
+it-relocate-table/cons :
+    it-relocate-table Map (it-table/cons Row Tail) (it-table/cons New Rest)
+     <- it-relocate-row Map Row New
+     <- it-relocate-table Map Tail Rest.
+
+%worlds () (it-relocate-table _ _ _).
+%total Table (it-relocate-table _ Table _).
+
+
+%% Corresponding table rows have the same local lookup index.
+it-relocate-table-lookup :
+    it-relocate-table Map Old New -> it-table-lookup Old Q Row
+    -> {Relocated:it-row T K A T} it-table-lookup New Q Relocated
+    -> it-relocate-row Map Row Relocated -> type.
+%mode it-relocate-table-lookup +Mapping +SourceLookup -Row -Lookup -Translation.
+
+- : it-relocate-table-lookup (it-relocate-table/cons _ Row) it-table-lookup/z
+                             _ it-table-lookup/z Row.
+
+- : it-relocate-table-lookup (it-relocate-table/cons Rest _) (it-table-lookup/s Old)
+                             Row (it-table-lookup/s New) Related
+     <- it-relocate-table-lookup Rest Old Row New Related.
+
+%worlds () (it-relocate-table-lookup _ _ _ _ _).
+%total D (it-relocate-table-lookup _ D _ _ _).
+
+
+%% Corresponding branch vectors select corresponding child rows.
+it-relocate-branch-lookup :
+    it-relocate-branches Map Old New -> it-branch-lookup Old X Row
+    -> {Relocated:it-row T K A D} it-branch-lookup New X Relocated
+    -> it-relocate-row Map Row Relocated -> type.
+%mode it-relocate-branch-lookup +Mapping +SourceLookup -Row -Lookup -Translation.
+
+- : it-relocate-branch-lookup (it-relocate-branches/cons _ Row) it-branch-lookup/z
+                              _ it-branch-lookup/z Row.
+
+- : it-relocate-branch-lookup (it-relocate-branches/cons Rest _) (it-branch-lookup/s Old)
+                              Row (it-branch-lookup/s New) Related
+     <- it-relocate-branch-lookup Rest Old Row New Related.
+
+%worlds () (it-relocate-branch-lookup _ _ _ _ _).
+%total D (it-relocate-branch-lookup _ D _ _ _).
+
+
+%% Dispatch on the same symbols before and after renumbering yields related actions.
+it-relocate-row-lookup :
+    it-relocate-row Map Old New -> it-row-lookup Old Xs Act
+    -> {Relocated:it-action T K A} it-row-lookup New Xs Relocated
+    -> it-relocate-action Map Act Relocated -> type.
+%mode it-relocate-row-lookup +Mapping +SourceLookup -Action -Lookup -Translation.
+
+- : it-relocate-row-lookup (it-relocate-row/leaf Act) it-row-lookup/leaf
+                           _ it-row-lookup/leaf Act.
+
+- : it-relocate-row-lookup (it-relocate-row/branch Bs) (it-row-lookup/branch Old Branch)
+                           Act (it-row-lookup/branch New Branch') Related
+     <- it-relocate-branch-lookup Bs Branch _ Branch' Row
+     <- it-relocate-row-lookup Row Old Act New Related.
+
+%worlds () (it-relocate-row-lookup _ _ _ _ _).
+%total D (it-relocate-row-lookup _ D _ _ _).
+
+
+%% Build both the renamed address and the lookup derivation.
+it-address-at-build :
+    {Map:it-addresses N K} {Q:fin N} {Addr:fin K} it-address-at Map Q Addr -> type.
+%mode it-address-at-build +Addresses +Index -Address -Lookup.
+
+- : it-address-at-build (it-addresses/keep _) fin/z fin/z it-address-at/z.
+
+- : it-address-at-build (it-addresses/keep Map) (fin/s Q) (fin/s New) (it-address-at/keep D)
+     <- it-address-at-build Map Q New D.
+
+- : it-address-at-build (it-addresses/skip Map) Q (fin/s New) (it-address-at/skip D)
+     <- it-address-at-build Map Q New D.
+
+%worlds () (it-address-at-build _ _ _ _).
+%total D (it-address-at-build D _ _ _).
+
+
+%% Construct a relocated action and its translation derivation.
+it-relocate-action-build :
+    {Map:it-addresses S K} {Act:it-action T S A} {New:it-action T K A}
+    it-relocate-action Map Act New -> type.
+%mode it-relocate-action-build +Addresses +Source -Action -Translation.
+
+- : it-relocate-action-build _ it-action/stop it-action/stop it-relocate-action/stop.
+
+- : it-relocate-action-build Map (it-action/go Q Edits) (it-action/go New Edits)
+                             (it-relocate-action/go D)
+     <- it-address-at-build Map Q New D.
+
+%worlds () (it-relocate-action-build _ _ _ _).
+%total {} (it-relocate-action-build _ _ _ _).
+
+
+%% Produce the relocated row and its translation derivation.
+it-relocate-row-build :
+    {Map:it-addresses S K} {Old:it-row T S A D} {New:it-row T K A D}
+    it-relocate-row Map Old New -> type.
+
+%% Produce the relocated branch vector and its translation derivation.
+it-relocate-branches-build :
+    {Map:it-addresses S K} {Old:it-branches T S A D N} {New:it-branches T K A D N}
+    it-relocate-branches Map Old New -> type.
+
+%mode it-relocate-row-build +Addresses +Source -Row -Translation.
+%mode it-relocate-branches-build +Addresses +Source -Branches -Translation.
+
+- : it-relocate-row-build Map (it-row/leaf Act) (it-row/leaf New) (it-relocate-row/leaf D)
+     <- it-relocate-action-build Map Act New D.
+
+- : it-relocate-row-build Map (it-row/branch Bs) (it-row/branch New) (it-relocate-row/branch D)
+     <- it-relocate-branches-build Map Bs New D.
+
+- : it-relocate-branches-build _ it-branches/nil it-branches/nil it-relocate-branches/nil.
+
+- : it-relocate-branches-build Map (it-branches/cons Row Tail) (it-branches/cons New Rest)
+                                (it-relocate-branches/cons More Head)
+     <- it-relocate-row-build Map Row New Head
+     <- it-relocate-branches-build Map Tail Rest More.
+
+%worlds () (it-relocate-row-build _ _ _ _) (it-relocate-branches-build _ _ _ _).
+%total (R B) (it-relocate-row-build _ R _ _) (it-relocate-branches-build _ B _ _).
+
+
+%% Build both the relocated table and the translation derivation.
+it-relocate-table-build :
+    {Map:it-addresses S K} {Old:it-table T S A N} {New:it-table T K A N}
+    it-relocate-table Map Old New -> type.
+%mode it-relocate-table-build +Addresses +Source -Table -Translation.
+
+- : it-relocate-table-build _ it-table/nil it-table/nil it-relocate-table/nil.
+
+- : it-relocate-table-build Map (it-table/cons Row Tail) (it-table/cons New Rest)
+                             (it-relocate-table/cons More Head)
+     <- it-relocate-row-build Map Row New Head
+     <- it-relocate-table-build Map Tail Rest More.
+
+%worlds () (it-relocate-table-build _ _ _ _).
+%total T (it-relocate-table-build _ T _ _).
