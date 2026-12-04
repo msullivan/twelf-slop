@@ -486,3 +486,12 @@ three matrices, the theorem returns the exact scalar addition
 witness. The proof aligns the three factorial enumerations,
 uses distributivity on each corresponding entry product, and
 combines the even and odd tallies separately.
+
+`list-matrix-leibniz-row-scale` in
+`templates/list-matrix-leibniz-row-scale.gelf` proves the
+scaling law for any single row over commutative multiplication.
+A scalar multiple of the selected row multiplies each term
+and each of the two tallies by that scalar. The final
+certificate is the exact product of the original determinant
+and the scalar. A two-element-field example checks both laws
+on the second row, including scaling by zero.

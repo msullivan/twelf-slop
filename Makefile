@@ -86,7 +86,7 @@ build/list-matrix-leibniz.elf: templates/list-split-laws.gelf templates/list-loo
 build/list-matrix-leibniz-specialize.elf: templates/list-matrix-leibniz-compare.gelf templates/list-matrix-leibniz-specialize.gelf
 build/list-matrix-leibniz-transpose.elf: templates/list-transpose-lookup.gelf templates/list-matrix-leibniz-transpose.gelf templates/vec.gelf templates/vec-gather.gelf templates/vec-permuted-product.gelf templates/list-matrix-leibniz-transpose-product.gelf templates/scalar-mul-interchange.gelf templates/list-matrix-leibniz-transpose-sum.gelf
 build/list-matrix-leibniz-duplicate.elf: templates/vec.gelf templates/vec-gather.gelf templates/list-matrix-leibniz-row-symmetry.gelf templates/list-matrix-leibniz-row-cancel.gelf templates/list-matrix-leibniz-duplicate-rows.gelf
-build/list-matrix-leibniz-row-linearity.elf: templates/list-matrix-leibniz-row-add-terms.gelf templates/list-matrix-leibniz-row-add.gelf
+build/list-matrix-leibniz-row-linearity.elf: templates/list-matrix-leibniz-row-add-terms.gelf templates/list-matrix-leibniz-row-add.gelf templates/list-matrix-leibniz-row-scale.gelf
 
 build/list-dedup.elf: templates/list-dedup.gelf
 
