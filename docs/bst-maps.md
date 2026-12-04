@@ -955,3 +955,19 @@ inorder lists for later merging. Equal keys stop descending runs, so the
 mirrors never exchange equal-key payloads. The example checks two runs
 separated by a tie on input keys 2, 1, 1, 0 and checks the normalized forest.
 The signature loads after the descending cached AVL fast path.
+
+## Stable cached AVL natural mergesort
+
+The sorter detects and normalizes natural runs, then repeatedly merges
+neighboring cached runs left first. It carries a trailing unpaired run
+through each pass. The actual splits, mirrors, and merges yield an exact
+derivation in the existing directional list natural mergesort. The final
+cache has sorted inorder, a permutation witness, the original cardinality,
+and the same projection of payloads at every key.
+
+For input size (n) and detected run count (r), the checked budget is
+(max(n-1,0)+nlceillog_2 rceil) key comparisons, taking depth zero for
+zero or one run. The count covers run detection and merge comparisons.
+The example sorts keys 2, 1, 1, 0 in six comparisons with a budget of seven,
+preserving the two distinct payloads at key 1. The signature loads after
+cached AVL natural runs.
