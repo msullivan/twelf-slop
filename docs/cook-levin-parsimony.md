@@ -677,3 +677,19 @@ run with its explicit stop row to the native phase linker. The
 arity-one, offset-three example checks output `0111110` in eleven
 moves. The result is one anchor occurrence so it can be called when
 emitting any of the three fixed anchor clauses.
+
+### Linked native anchor clauses
+
+`naa-run` uses a fixed two-tape table to append all three shifted
+anchor clauses in their original order. Each outer entry flag,
+literal entry flag, positive anchor occurrence, and clause-end zero
+has an exact native witness. The final output stays at the blank
+append cursor, and the input head returns to its unchanged body.
+An initially implicit left blank may become explicit.
+
+The prefix is open at the outer clause boundary, ready for subsequent
+body emission. `naa-prefix-close` joins it to a supplied body code
+and certifies the serialization of the concatenated formula.
+`naa-anchor-moves` proves the linked run takes exactly (27N+98)
+moving ticks and one stopping tick. This includes twenty-three
+one-move handoffs between the twenty-four constituent phases.
