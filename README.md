@@ -1,6 +1,6 @@
 # Hugely Slopped Twelf formalizations
 
-HUMAN PART:
+## HUMAN PART
 
 I don't know why I did this. It is useful to no-one.
 
@@ -33,6 +33,126 @@ I haven't, of course, actually personally checked that its theorems are stated c
 
 Everything below this is is AI written.
 
+---
+
+[Main results](#what-twelf-checks) · [Build and check](#build-and-check) ·
+[Documentation index](docs/results.md) · [Formalization backlog](#formalization-backlog)
+
+## What Twelf checks
+
+The project formalizes discrete mathematics, computability, and programming
+languages in Twelf. For a theorem marked `%total`, Twelf checks that the
+proof relation produces the stated result for every input allowed by its
+mode and LF context. The topic notes give exact hypotheses, encodings, and
+theorem names. [Development practices](docs/AGENTS.md)
+
+### Complexity and computability
+
+- **Cook–Levin.** Packed CNF-SAT is NP-complete for the machine and input
+  encodings used here. The NP-hardness construction fixes a deterministic
+  single-tape reducer before seeing the input. It runs in polynomial time
+  on the source machine's framed binary input and outputs a packed CNF
+  formula whose satisfying assignments are in bijection with the source's
+  accepting branch words within the given polynomial move bound. A fixed
+  two-tape verifier establishes SAT in NP by checking one assignment bit
+  per declared variable. For a packed input of length `n`, the certificate
+  bound is `n` bits and the clock is `4n + 2` ticks.
+  [NP-hardness](docs/binary-nondeterministic-tm.md#shared-physical-input) ·
+  [Branch-to-assignment bijection](docs/binary-nondeterministic-tm.md#actual-binary-cooklevin-reduction) ·
+  [SAT in NP](docs/sat-packed-verifier.md#native-verifier-table)
+- **Compilers between models of computation.** An arity-indexed
+  partial-recursive program compiles through register code, stack tables,
+  and multitape machines to a ternary single-tape machine. The compiler
+  preserves and reflects halting and decoded results. The development also
+  translates Turing machines into partial-recursive programs and directly
+  into call-by-value lambda terms.
+  [Staged compiler](docs/computability.md) · [Turing machines to partial recursion](docs/tm-to-pr.md) ·
+  [Turing machines to lambda calculus](docs/tm-lambda-direct.md)
+- **Undecidability and recursion theory.** The numeric program system has a
+  universal evaluator and specialization, Kleene's recursion theorem at
+  arbitrary arity, and a normal form using one unbounded search. It proves
+  numeric halting and Rice undecidability and constructive Π₂-completeness
+  of the index set of total unary programs.
+  [Universal evaluation](docs/pr-universal.md) · [Recursion theorem](docs/pr-fixed-arity.md) ·
+  [Normal form](docs/pr-normal-form.md) · [Undecidability](docs/pr-universal-undecidability.md) ·
+  [Unary totality](docs/pr-totality-pi2.md)
+
+### Automata and grammars
+
+- **Finite automata.** Binary DFA equivalence returns either a proof of language
+  equality or a shortest distinguishing word. The development checks
+  partition refinement and constructs canonical shortlex tables for minimal
+  DFAs. The Myhill–Nerode development identifies the states of a minimal
+  DFA with distinct language residuals and constructs a DFA from a finite
+  right-invariant classification of prefixes.
+  [Equivalence](docs/automata-equivalence.md) · [Refinement](docs/automata-refinement.md) ·
+  [Canonical tables](docs/automata-canonical.md) · [Myhill–Nerode](docs/automata-nerode.md)
+- **Context-free grammars.** Finite binary-terminal CFGs compile to CNF with
+  language preservation, and CYK decides membership with certified charts.
+  For a fixed word in a general grammar, the derivation counter gives an
+  exact count of original production-occurrence trees in the finite case.
+  In the unbounded case, a productive cycle yields trees of arbitrarily
+  large size.
+  [CNF normalization](docs/cfg-general.md) · [CYK](docs/cfg-chart.md) ·
+  [Original derivation counts](docs/cfg-original-derivation-count.md)
+
+### Logic and programming languages
+
+- **Cut elimination and proof search.** The project checks cut elimination
+  for multiplicative-additive linear logic and associative Lambek calculi,
+  and constructs proof search procedures with explicit search-work bounds.
+  The SAT development includes proof-producing DPLL and translation of
+  refutations to factored resolution.
+  [Linear logic](docs/linear-logic.md) · [MALL search bounds](docs/linear-search-cost.md) ·
+  [Ordered proof search](docs/lambek-additives.md) · [DPLL and resolution](docs/dpll-resolution.md)
+- **Type safety, normalization, and inference.** The STLC development proves
+  strong normalization for full reduction of open and closed well-typed
+  terms, confluence, and decidable conversion. Other signatures cover
+  System F and Fω safety and rank-one Algorithm W. The latter gives
+  principal Hindley–Milner typings after a finite fresh extension of the
+  ambient type context and refutes typing on rejection.
+  [STLC full reduction](docs/stlc-full-reduction.md) · [Conversion](docs/stlc-conversion.md) ·
+  [System F](docs/languages.md) · [Fω](docs/fomega.md) · [Algorithm W](docs/ml-w.md#ordinary-hindleymilner-soundness)
+
+### Discrete mathematics and verified algorithms
+
+- **Arithmetic and finite algebra.** For every natural number the prime
+  development constructs a larger prime. The arithmetic results also give
+  prime factorization of positive naturals, unique up to permutation,
+  primitive roots for every prime modulus, and field laws for quadratic
+  extensions of prime fields. For enumerated finite groups, the Sylow
+  development constructs subgroups of the required order, proves
+  containment and conjugacy, and counts them with the divisibility and
+  congruence laws.
+  A separate result proves that the lower central series of a group of
+  order `p^e` reaches the identity within `e` steps.
+  [Unbounded primes](docs/arithmetic.md) · [Factorization](docs/factorization.md) ·
+  [Primitive roots](docs/prime-primitive-roots.md) ·
+  [Quadratic extensions](docs/quadratic-field.md) · [Sylow existence](docs/sylow.md) ·
+  [Containment and conjugacy](docs/sylow-containment.md) · [Counting](docs/sylow-count.md) ·
+  [Finite p-groups](docs/runtime-p-group-nilpotency.md)
+- **Finite combinatorics and optimization.** The Ramsey proofs construct
+  homogeneous sets for finite colorings of pairs and triples and establish
+  `R(3,3) = 6`. The flow solver produces an integral flow and a cut of equal
+  value. Other constructions give witnesses for Hall, König, Dilworth, and
+  Mirsky.
+  [Ramsey for pairs](docs/finite-color-ramsey.md) · [Triples](docs/triple-ramsey.md) ·
+  [Exact triangle bound](docs/finite-ramsey.md#the-exact-triangle-ramsey-number) ·
+  [Max-flow/min-cut](docs/max-flow.md) · [Hall](docs/matching.md) ·
+  [König](docs/konig.md) · [Dilworth](docs/dilworth.md) · [Mirsky](docs/mirsky.md)
+- **Data structures and sorting.** Generic AVL maps have verified insertion,
+  deletion, split, join, and set operations. The sorting development proves
+  stability for natural merge sort with ascending and strictly descending
+  runs, and gives a run-sensitive comparison bound.
+  [AVL maps](docs/bst-maps.md) · [Natural merge sort](docs/natural-merge-sort.md) ·
+  [Descending runs](docs/natural-descending-sort.md)
+
+The [theorem and documentation index](docs/results.md) links to more results
+and supporting developments. [Gelf](docs/gelf.md) explains the template
+expander used to instantiate generic signatures such as lists and algebraic
+structures. [The full Twelf configuration](sources.cfg) gives the signature
+load order.
+
 ## Build and check
 
 With Git, Make, and MLton available, run the following from this directory.
@@ -51,217 +171,6 @@ or set `TWELF_SERVER=/path/to/twelf-server` to select an existing binary.
 loads [the full configuration](sources.cfg) in a fresh Twelf server
 with additional internal type checks enabled.
 `make smlnj` provides a fast compilation check with SML/NJ.
-
-## Contents
-
-### Gelf and project conventions
-
-- [Template syntax, contracts, and checked list examples](docs/gelf.md)
-- [Development practices](docs/AGENTS.md)
-
-### Mathematics
-
-- [Arithmetic and unboundedness of the primes](docs/arithmetic.md)
-- [Euclidean GCD, Bézout’s identity, and Euclid’s lemma](docs/gcd.md)
-- [Existence and uniqueness of prime factorization](docs/factorization.md)
-- [Rational equality and field laws](docs/rational-laws.md)
-- [Vectors, finite sets, bags, and trees](docs/collections.md)
-- [Generic search trees, rotations, and AVL insertion](docs/bst-maps.md)
-- [Galois connections and induced closure operators](docs/galois-connections.md)
-- [Least fixed points by bounded monotone iteration](docs/finite-iteration.md)
-- [Finite powerset lattice and implication](docs/finite-powerset.md)
-- [Finite direct image and preimage adjunction](docs/finite-powerset-image.md)
-- [Boolean matrices and finite relation composition](docs/boolean-matrices.md)
-- [Generic binary tree measures and traversals](docs/tree-structural.md)
-- [Generic tree folds and fusion](docs/tree-folds.md)
-- [Indexed vector operations and laws](docs/vectors.md)
-- [Generic vector map and zip](docs/vector-combination.md)
-- [Generic list membership, permutations, folds, scans, and filtering](docs/list-laws.md)
-- [Stable filter fusion, map commutation, and fold simulation](docs/list-fusion.md)
-- [Generic structural list operations and laws](docs/list-structural.md)
-- [Generic zip and unzip](docs/list-zip.md)
-- [Generic algebra and lattices](docs/algebra.md)
-- [Chinese remainder theorem](docs/crt.md)
-- [Residue fields for arbitrary primes](docs/prime-residue.md)
-- [Quadratic field extensions over prime fields](docs/quadratic-field.md)
-- [Primitive roots at every prime modulus](docs/prime-primitive-roots.md)
-- [Finite graph search and shortest paths](docs/graphs.md)
-- [Certified topological sorting and cycle detection](docs/topological.md)
-- [Certified strongly connected components](docs/graph-scc.md)
-- [Constructive finite combinatorics](docs/combinatorics.md)
-- [Bipartite matching and Hall’s condition](docs/matching.md)
-- [Bipartite matching via integral flow](docs/matching-flow.md)
-- [König duality for bipartite matchings](docs/konig.md)
-- [Constructive Dilworth duality](docs/dilworth.md)
-- [Constructive Mirsky duality](docs/mirsky.md)
-- [Constructive Sperner theorem](docs/sperner.md)
-- [Constructive LYM inequality](docs/lym.md)
-- [Constructive pigeonhole, injections, and surjections](docs/pigeonhole.md)
-- [Constructive Erdős–Szekeres subsequences](docs/erdos-szekeres.md)
-- [Constructive finite two-color Ramsey theorem](docs/finite-ramsey.md)
-- [Constructive Ramsey theorem for finitely many colors](docs/finite-color-ramsey.md)
-- [Constructive finite-color Ramsey theorem for triples](docs/triple-ramsey.md)
-- [Multinomial counting by exact word ranking](docs/multinomial.md)
-- [Stirling numbers by exact set-partition ranking](docs/stirling.md)
-- [Catalan reflection and full binary-tree ranks](docs/catalan.md)
-- [Finite-group Lagrange and orbit–stabilizer theorems](docs/finite-lagrange.md)
-- [Constructive Cauchy theorem for finite groups](docs/group-cauchy.md)
-- [Cyclicity of prime-order groups and abelianness at prime-square order](docs/prime-order-groups.md)
-- [The conjugation class equation and the center of a finite p-group](docs/finite-p-group-center.md)
-- [Central normal subgroups of prime order](docs/central-subgroup-order-p.md)
-- [Runtime quotients of finite groups](docs/runtime-group-quotients.md)
-- [Reusable runtime group algebras and a central-series step](docs/runtime-group-algebras.md)
-- [Prime-period finite orbits and fixed-point counts](docs/cyclic-orbits.md)
-- [Prime-modular binomial counts for Sylow existence](docs/sylow-binomial.md)
-- [Constructive Sylow subgroup existence](docs/sylow.md)
-- [Constructive Sylow containment and conjugacy](docs/sylow-containment.md)
-- [Exact Sylow subgroup count and prime congruence](docs/sylow-count.md)
-- [Finite action counting and Burnside’s formula](docs/burnside.md)
-- [Binary necklace counting for all positive lengths](docs/necklaces.md)
-- [Constructive max-flow and min-cut](docs/max-flow.md)
-- [Bottleneck flow augmentation](docs/edmonds-karp.md)
-- [Binomial coefficients and fixed-weight subsets](docs/binomial.md)
-- [Vandermonde’s identity](docs/vandermonde.md)
-- [Verified stable sorting](docs/sorting.md)
-- [The comparison-sorting lower bound](docs/comparison-sorting.md)
-- [Stable merge sort and comparison bound](docs/merge-sort.md)
-- [Adaptive stable merge sort by natural runs](docs/natural-merge-sort.md)
-- [Natural merge sort with both run directions](docs/natural-descending-sort.md)
-- [Generic polynomial arithmetic](docs/polynomials.md)
-- [Generic Gaussian elimination](docs/gaussian.md)
-
-### Logic
-
-- [Linear logic and cut elimination](docs/linear-logic.md)
-- [Constructive MALL proof search](docs/linear-search.md)
-- [MALL search work and branch enumeration](docs/linear-search-cost.md)
-- [Associative Lambek calculus and cut elimination](docs/lambek.md)
-- [Cut elimination and proof search for ordered units and additives](docs/lambek-additives.md)
-- [Verified SAT certificates](docs/sat.md)
-- **Cook–Levin theorem (checked).** Packed CNF-SAT is NP-complete for the machine and input encodings used here.
-  The [NP-hardness proof](docs/binary-nondeterministic-tm.md#shared-physical-input)
-  builds a fixed single-tape reducer that runs in polynomial time and emits
-  a satisfiable formula exactly when the source has a bounded accepting branch.
-  The [SAT-in-NP proof](docs/sat-packed-verifier.md) gives a native verifier
-  with polynomial certificate length and running time.
-- [Cook–Levin tableau construction](docs/cook-levin.md)
-- [Cook–Levin on one ternary tape](docs/cook-levin-single-literal.md)
-- [Binary nondeterministic machines and literal branch certificates](docs/binary-nondeterministic-tm.md)
-- [Observable acceptance on an output tape](docs/binary-observable-acceptance.md)
-- [Literal certificates for arbitrary finite branching](docs/finite-branching.md)
-- [Exact counts of bounded accepting paths](docs/finite-branch-count.md)
-- [Bounded binary nondeterminism and the fixed single-tape SAT reduction](docs/binary-observable-single.md)
-- [Cook–Levin outputs and native SAT acceptance](docs/cook-levin-native-sat-interface.md)
-- [Concrete runtime components for the SAT compiler](docs/cook-levin-runtime.md)
-- [Runtime transition clause emitter](docs/cook-levin-runtime-emitter.md)
-- [Transition controller execution counts](docs/cook-levin-controller-cost.md)
-- [Runtime initial-row clause emitter](docs/cook-levin-open-row-emitter.md)
-- [Runtime input setup and polynomial policies](docs/cook-levin-policy-runtime.md)
-- [Proof-producing DPLL](docs/sat-dpll.md)
-- [DPLL refutations in factored resolution](docs/dpll-resolution.md)
-- [Shared resolution certificates](docs/resolution-dag.md)
-- [Packed CNF to 3-CNF normalization](docs/sat-three-cnf.md)
-- [Certified Horn and dual-Horn SAT solving](docs/horn-sat.md)
-- [Signed XOR-SAT via binary Gaussian elimination](docs/xor-sat.md)
-- [SAT to clique with exact graph size](docs/sat-clique.md)
-- [Clique, independent set, and vertex cover](docs/clique-vertex-cover.md)
-- [Vertex cover to Boolean set cover](docs/vertex-set-cover.md)
-- [Certified 2-SAT](docs/two-sat.md)
-- [Graph 3-coloring via SAT](docs/coloring.md)
-
-### Programming languages
-
-- [STLC and System F safety](docs/languages.md)
-- [STLC call-by-value normalization](docs/stlc-normalization.md)
-- [Bidirectional elaboration into explicit System F](docs/system-f-elaboration.md)
-- [Decidable beta conversion for open and closed Fω constructors](docs/fomega-beta-decision.md)
-- [Full STLC reduction and accessibility certificates](docs/stlc-full-reduction.md)
-- [Decidable full STLC conversion](docs/stlc-conversion.md)
-- [STLC with mutable references](docs/stlc-ref.md)
-- [Typed call-by-value CPS translation](docs/stlc-cps.md)
-- [Finite-type substitutions and unification](docs/unification.md)
-- [Principal monomorphic type inference](docs/ml-inference.md)
-- [Principal inference under rank-one schemes](docs/ml-w.md)
-- [System F type synthesis and operational erasure](docs/typecheck.md)
-- [System Fω kinding, conversion, and term safety](docs/fomega.md)
-
-### Computability
-
-- [Models and verified compilation from partial recursion to lambda calculus](docs/computability.md)
-- [First-order lambda evaluation and its continuation machine](docs/lambda-machine.md)
-- [Turing machine determinism and exact halting fuel](docs/turing-determinism.md)
-- [Turing table relocation and linking](docs/turing-link.md)
-- [Compilation from partial recursion to Turing machines](docs/pr-to-tm.md)
-- [Translation from Turing machines to partial recursion](docs/tm-to-pr.md)
-- [Direct compilation from Turing machines to lambda calculus](docs/tm-lambda-direct.md)
-- [The staged partial-recursive round trip](docs/pr-staged-to-lambda.md)
-- [Machine simulation costs](docs/complexity.md)
-- [Finite-alphabet encoding overhead](docs/alphabet-cost.md)
-- [Costed polynomial-time reductions](docs/reductions.md)
-- [Polynomial-time tape simulation and decision languages](docs/poly-time.md)
-- [Partial-recursive iteration and minimization](docs/lambda-pr-run.md)
-- [Compilation from partial recursion to register programs](docs/pr-register.md)
-- [Notes on the former direct unary-bank compiler](docs/register-direct.md)
-- [Lowering partial recursion to primitive stacks](docs/register-lowering.md)
-- [Compiling stack programs to the generic multitape model](docs/register-multitape.md)
-- [Arity-indexed multitape machines and marked-word simulation](docs/multitape.md)
-- [Embedding one tape into any positive tape arity](docs/multitape-one.md)
-- [Finite-alphabet single-tape machines](docs/generic-alphabet-tm.md)
-- [Finite automata and regular-expression matching](docs/automata.md)
-- [DFA equivalence and shortest counterexamples](docs/automata-equivalence.md)
-- [Certified DFA minimization](docs/automata-min.md)
-- [Canonical shortlex tables for minimal DFAs](docs/automata-canonical.md)
-- [Verified DFA partition refinement](docs/automata-refinement.md)
-- [DFA pumping and nonregularity of balanced blocks](docs/automata-pumping.md)
-- [Exponential DFA state lower bound](docs/automata-exponential.md)
-- [Constructive Myhill–Nerode correspondence](docs/automata-nerode.md)
-- [Finite transition maps and syntactic congruence](docs/automata-syntactic-congruence.md)
-- [Recognizing finite monoids and their syntactic factors](docs/automata-monoid.md)
-- [Regular homomorphic images and inverse images](docs/automata-homomorphism.md)
-- [Fixed-word left, right, and two-sided DFA quotients](docs/automata-word-quotients.md)
-- [Boolean products of DFAs](docs/automata-product.md)
-- [DFA inclusion and shortest directional counterexamples](docs/automata-inclusion.md)
-- [DFA emptiness and right quotients by regular languages](docs/automata-regular-quotient.md)
-- [Left and two-sided quotients by regular languages](docs/automata-regular-left-quotient.md)
-- [Reversal of binary words, regular expressions, and DFAs](docs/automata-reverse.md)
-- [DFA language finiteness and finite tries](docs/automata-finite-language.md)
-- [Certified context-free parsing](docs/cfg.md)
-- [Certified bottom-up CYK charts](docs/cfg-chart.md)
-- [Eliminating unit productions before CYK](docs/cfg-unit-normal.md)
-- [Binarizing long grammar productions](docs/cfg-binarize.md)
-- [Eliminating nullable productions](docs/cfg-nullable.md)
-- [CFG normalization with long nullable productions](docs/cfg-long-epsilon.md)
-- [CNF normalization for general finite binary CFGs](docs/cfg-general.md)
-- [Intersection of a CNF grammar and a DFA](docs/cfg-dfa-intersection.md)
-- [CNF emptiness and inclusion in a regular language](docs/cfg-emptiness.md)
-- [Constructive CNF pumping lemma](docs/cfg-pumping.md)
-- [A DFA compiler for unary context-free languages](docs/cfg-unary-regular.md)
-- [Deciding CFG language finiteness](docs/cfg-finiteness.md)
-- [Exact CNF parse enumeration and bounded ambiguity](docs/cfg-parse-ambiguity.md)
-- [Counting distinct labeled CNF parse trees](docs/cfg-parse-tree-count.md)
-- [Arithmetic and chart counts of CNF derivations](docs/cfg-derivation-count.md)
-- [Exact production-occurrence ranks for CNF derivations](docs/cfg-occurrence-rank.md)
-- [Finite versus unbounded derivations in general CFGs](docs/cfg-productive-cycles.md)
-- [Exact original derivation counts in general CFGs](docs/cfg-original-derivation-count.md)
-- [A counterexample to context-freeness of the unary powers-of-two language](docs/cfg-noncontextfree-powers.md)
-- [Undecidability of halting](docs/halting.md)
-- [Specialization of program codes and Rice’s theorem](docs/rice.md)
-- [Numeric universal evaluation and fixed-point proofs](docs/pr-universal.md)
-- [Kleene’s recursion theorem at arbitrary arity](docs/pr-fixed-arity.md)
-- [Numeric halting and Rice undecidability](docs/pr-universal-undecidability.md)
-- [Kleene normal form with one unbounded search](docs/pr-normal-form.md)
-- [Recognizers and primitive-recursive enumeration](docs/pr-enumeration.md)
-- [Decidability by complementary recognizers](docs/pr-decidable.md)
-- [Numeric halting completeness](docs/pr-halting-completeness.md)
-- [Constructive nonrecognizability of totality and its complement](docs/pr-totality.md)
-- [Constructive Π₂ completeness of unary totality](docs/pr-totality-pi2.md)
-- [Constructive Σ₂ completeness of witnessed unary gaps](docs/pr-gap-sigma2.md)
-- [Creative halting and recursive inseparability](docs/pr-creative.md)
-- [Primitive-recursive Schröder–Bernstein for growing injections](docs/pr-cb.md)
-- [Numeric compilation of primitive-recursive prefix weakening](docs/pr-code-weakening.md)
-- [Numeric argument reindexing](docs/pr-code-reindex.md)
-- [Object-level maps over packed numeric lists](docs/pr-code-value-map.md)
-- [Deciding validity of numeric program codes](docs/pr-code-validation.md)
 
 ## Formalization backlog
 
@@ -284,6 +193,6 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Finite counting | Fixed-weight and multinomial word ranking, binomial expansion, Vandermonde’s identity, canonical Stirling and Bell ranking, the traditional Stirling recurrence, and exact Catalan path and tree ranks | Verify additional incidence and enumeration identities |
 | Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, quadratic extensions over prime fields, and isomorphisms between odd-prime nonsquare presentations, additive trace and multiplicative norm, and Frobenius as conjugation | Verify trace and norm for more general finite extensions |
 | Computability theory | Numeric universality and specialization, Kleene recursion and normal form, Rice undecidability, effective inseparability, and constructive hierarchy results for unary-domain and graph index sets | Extend constructive effective isomorphism results |
-| Complexity classes | [Cook–Levin](#logic) proves packed CNF-SAT NP-complete. Also checked are the ternary single-tape reduction for exact or polynomially bounded certificates and native P⊆NP. | Verify closure and alternative native verifier models |
+| Complexity classes | [Cook–Levin](docs/binary-nondeterministic-tm.md#shared-physical-input) proves packed CNF-SAT NP-complete. Also checked are the ternary single-tape reduction for exact or polynomially bounded certificates and native P⊆NP. | Verify closure and alternative native verifier models |
 | Context-free languages | Certified CYK, CNF normalization, DFA intersection and inclusion, emptiness and finiteness, pumping, unary regularity, and word and finite-language ambiguity decisions | Extend the grammar pipeline to arbitrary finite terminal alphabets |
 | Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with principal fixed-environment typings after fresh extension, plus strong normalization, confluence, and decidable conversion for full STLC and annotated elaboration for System F and Fω, including scoped-code elaboration and conversion decisions for well-kinded open and closed Fω constructors | Extend the verified front ends |
