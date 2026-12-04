@@ -679,3 +679,20 @@ supply the existing exact fiber plan at size K. Its solution
 ranks biject with all preimages of the selected target. The executable
 example checks that squaring modulo four has one image value, the
 residue 1, and two preimages in its fiber.
+
+### Power automorphisms of modular units
+
+`math/modular-power-automorphism.elf` proves that taking the
+d-th power is an automorphism of the bounded units modulo each
+positive m exactly when d is coprime to the Carmichael exponent
+λ(m). `nat-modular-power-automorphism` constructs an inverse
+exponent in the coprime case. Otherwise it exhibits distinct units
+with the same power, one of them the identity.
+
+The power map preserves multiplication, and composing two power
+maps multiplies their exponents. Exponents congruent modulo λ(m)
+give the same map. Both composition orders with the constructed
+inverse give the identity. The inverse certifies injectivity and
+surjectivity, and `nat-mpa-image-size` identifies the corresponding
+kernel size as one and the image size as the totient. The executable
+queries check cubing and squaring modulo four.
