@@ -195,3 +195,10 @@ the length of its own physical input frame.
 `bna-sat-forward` and `bna-sat-back` prove both directions of acceptance
 equivalence. `bna-sat-output` exposes the physical tape, packed-word decode,
 exact tick count, and bound.
+
+`binary-alphabet-nondeterministic-sat-traces.elf` retains the exact tableau
+from that actual reduction and pairs each bounded physical branch-choice
+word with a literal satisfying-model word. The correspondence is total in
+both directions, and both words determine each other uniquely. The final
+stop bit belongs to the branch word, so identical actions from the two
+branch tables still count as separate choices.
