@@ -172,7 +172,7 @@ this to the exact height and produces the existing checked floor-half
 and power-of-two witnesses.
 
 [The logarithmic bound](../templates/bst-avl-log-bound.gelf) uses the
-existing ceiling logarithm. For a tree with (n) nodes,
+existing ceiling logarithm. For a tree with `n` nodes,
 `bst-avl-lookup-log` produces the exact comparison count together with
 the bound (2\lceil\log_2(n+1)\rceil+1). The instance checks root and
 child hits, a miss in a nonempty tree, and the empty-tree zero count.
@@ -196,7 +196,7 @@ single exact tuple of counts.
 insertion's comparison count and deletion's sum of comparisons and
 successor visits are each at most the original AVL height. Both are
 therefore at most (2\lceil\log_2(n+1)\rceil+1) for an original tree
-with (n) nodes. The rotation numbers are exact counts of the supplied
+with `n` nodes. The rotation numbers are exact counts of the supplied
 rotation sequences. Each contextual rotation counts as one primitive
 turn at its recorded position.
 
@@ -914,8 +914,8 @@ after cached sequence merge.
 The adaptive sort checks successive inorder pairs for the first inversion.
 A successful scan proves sortedness and returns the original tree, cache,
 and balance witness. It uses zero key comparisons on an empty sequence and
-exactly (n-1) on a nonempty sorted sequence. A failed scan certifies an
-adjacent inversion and uses at most (n-1) comparisons.
+exactly `n − 1` on a nonempty sorted sequence. A failed scan certifies an
+adjacent inversion and uses at most `n − 1` comparisons.
 
 On failure the algorithm runs cached stable mergesort on the original
 sequence and returns its exact list mergesort derivation. The comparison
@@ -927,7 +927,7 @@ on keys 1, 0, 1. The signature loads after cached sequence mergesort.
 ## Strictly descending cached AVL fast path
 
 The descending probe tries every adjacent pair in order until it encounters a
-nondecreasing pair. Successful nonempty inputs use exactly (n-1) comparisons.
+nondecreasing pair. Successful nonempty inputs use exactly `n − 1` comparisons.
 The checked strict-order witness puts each binding above every later binding.
 This excludes ties on the mirror path. Mirroring yields exact reversed sorted
 inorder at the original size and AVL height.
@@ -945,7 +945,7 @@ strict transitivity lemma from descending natural mergesort.
 The natural-run recognizer compares every adjacent inorder pair once. It
 partitions the input into greedy nonempty nondecreasing or strictly
 decreasing runs, retaining an exact concatenation witness and the boundary
-comparisons. For nonempty inputs its comparison ledger is exactly (n-1).
+comparisons. For nonempty inputs its comparison ledger is exactly `n − 1`.
 The empty input has zero comparisons.
 
 The cached builder materializes each run with ordinal split. It keeps
@@ -965,8 +965,8 @@ derivation in the existing directional list natural mergesort. The final
 cache has sorted inorder, a permutation witness, the original cardinality,
 and the same projection of payloads at every key.
 
-For input size (n) and detected run count (r), the checked budget is
-(max(n-1,0)+nlceillog_2 rceil) key comparisons, taking depth zero for
+For input size `n` and detected run count `r`, the checked budget is
+`max(n − 1, 0) + n⌈log₂ r⌉` key comparisons, taking depth zero for
 zero or one run. The count covers run detection and merge comparisons.
 The example sorts keys 2, 1, 1, 0 in six comparisons with a budget of seven,
 preserving the two distinct payloads at key 1. The signature loads after
@@ -989,12 +989,12 @@ after cached natural mergesort.
 
 ### Bounds on reconstruction work
 
-For input size (n), detected run count (r), and actual join launches (J),
-natural mergesort launches at most (nlceillog_2 rceil) reconstruction
+For input size `n`, detected run count `r`, and actual join launches `J`,
+natural mergesort launches at most `n⌈log₂ r⌉` reconstruction
 joins. Every pass preserves the total run length and launches at most one
 join per binding. The depth is zero for zero or one run.
 
-The checked spine allowance is (Jn), using the input size as a uniform
+The checked spine allowance is `Jn`, using the input size as a uniform
 upper bound on the height of each cached rebuild tail. The rotation allowance
 is twice the actual number of spine descents. The work certificate carries
 that rotation bound, and the reconstruction theorem returns both the launch
@@ -1003,8 +1003,29 @@ by the sort derivation. The bounds signature loads after the exact
 reconstruction accounting.
 
 The logarithmic spine theorem uses the fact that each prepend join's tail
-has at most (n-1) bindings. Its AVL height is therefore at most
-(2lceillog_2 nceil+1), with the library's zero-depth convention for
-(n=0) or (n=1). This yields a second checked spine allowance of
-(J(2lceillog_2 nceil+1)) for the same exact reconstruction counts
+has at most `n − 1` bindings. Its AVL height is therefore at most
+`2⌈log₂ n⌉ + 1`, with the library's zero-depth convention for
+`n = 0` or `n = 1`. This yields a second checked spine allowance of
+(J`2⌈log₂ n⌉ + 1`) for the same exact reconstruction counts
 and the same run-dependent launch budget.
+
+## Cursor-based cached AVL merge reconstruction
+
+Given an exact length, the cursor builder computes the two subtree sizes,
+consumes the left prefix, reads the root, and consumes the right prefix. It
+returns any unconsumed suffix exactly. Each output cache stores its exact
+subtree count, and the generic size-balance theorem supplies AVL balance.
+A separate traversal proof gives the exact consumed inorder prefix.
+
+The linear merge entry point uses the same stable counted list merge and
+builds its output with the cursor. On `n` merged bindings it reads `n`
+bindings, assembles `n` nodes, and launches zero joins. The comparison
+theorem reuses an actual prepend-merge derivation for the same inorder
+output and shows its `n` join launches alongside the new counts. This
+abstract metric counts cursor reads and cache construction. It omits
+arithmetic and construction of proof witnesses. The checked examples cover
+an unconsumed suffix and a duplicate key with distinct left and right
+payloads.
+
+The signature loads after the existing cached natural mergesort work bounds,
+whose exact prepend accounting is used for the comparison theorem.
