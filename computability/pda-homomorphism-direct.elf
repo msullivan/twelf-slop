@@ -1,0 +1,89 @@
+%% Direct output-marker encoding for pushdown homomorphic images
+%% Twelf development contributors
+
+
+%abbrev phd-zero = [N : nat] (dfa-index/first : dfa-index (nat/s (nat/s N))).
+%abbrev phd-one = [N : nat] (dfa-index/next dfa-index/first : dfa-index (nat/s (nat/s N))).
+%abbrev phd-symbol = [A : dfa-index N] (dfa-index/next (dfa-index/next A)).
+
+phd-mark : re-symbol -> dfa-index (nat/s (nat/s N)) -> type.
+phd-mark/zero : phd-mark re-symbol/zero (phd-zero N).
+phd-mark/one : phd-mark re-symbol/one (phd-one N).
+
+
+phd-pending : re-word -> pa-stack (nat/s (nat/s N)) -> pa-stack (nat/s (nat/s N)) -> type.
+phd-pending/nil : phd-pending re-word/nil Tail Tail.
+phd-pending/cons :
+   phd-mark C A -> phd-pending W Tail Rest -> phd-pending (re-word/cons C W) Tail (pa-stack/cons A Rest).
+
+
+%% Put a given output string onto the stack as ordered bit markers above an arbitrary continuation.
+phd-pending-build :
+   {Image : re-word} {Tail : pa-stack (nat/s (nat/s N))}
+   {Full : pa-stack (nat/s (nat/s N))} phd-pending Image Tail Full -> type.
+%mode phd-pending-build +Image +Tail -Full -Encoding.
+
+-nil : phd-pending-build re-word/nil Tail Tail phd-pending/nil.
+-zero : phd-pending-build (re-word/cons re-symbol/zero W) (Tail : pa-stack (nat/s (nat/s N)))
+         (pa-stack/cons (phd-zero N) Rest) (phd-pending/cons phd-mark/zero D)
+        <- phd-pending-build W Tail Rest D.
+-one : phd-pending-build (re-word/cons re-symbol/one W) (Tail : pa-stack (nat/s (nat/s N)))
+        (pa-stack/cons (phd-one N) Rest) (phd-pending/cons phd-mark/one D)
+       <- phd-pending-build W Tail Rest D.
+
+%worlds () (phd-pending-build _ _ _ _).
+%total W (phd-pending-build W _ _ _).
+
+
+phd-rewrite : pa-write N -> pa-stack (nat/s (nat/s N)) -> type.
+phd-rewrite/pop : phd-rewrite pa-write/pop pa-stack/nil.
+phd-rewrite/one : phd-rewrite (pa-write/one A) (pa-stack/cons (phd-symbol A) pa-stack/nil).
+phd-rewrite/two : phd-rewrite (pa-write/two A B)
+   (pa-stack/cons (phd-symbol A) (pa-stack/cons (phd-symbol B) pa-stack/nil)).
+
+
+phd-emission : re-word -> re-word -> pa-token -> re-word -> type.
+phd-emission/quiet : phd-emission Zero One pa-token/quiet re-word/nil.
+phd-emission/read : rh-letter Zero One C Word -> phd-emission Zero One (pa-token/read C) Word.
+
+
+%% Every source token has a determined finite emission, with quiet steps emitting the empty word.
+phd-emission-build :
+   {Zero : re-word} {One : re-word} {Tok : pa-token} {Word : re-word} phd-emission Zero One Tok Word -> type.
+%mode phd-emission-build +Zero +One +Token -Output -Emission.
+
+-quiet : phd-emission-build Zero One pa-token/quiet re-word/nil phd-emission/quiet.
+-read : phd-emission-build Zero One (pa-token/read C) Word (phd-emission/read D)
+         <- rh-letter-build Zero One C Word D.
+
+%worlds () (phd-emission-build _ _ _ _ _).
+%total {} (phd-emission-build _ _ _ _ _).
+
+
+phd-rule : re-word -> re-word -> pa-rule N P -> pl-rule (nat/s (nat/s N)) P -> type.
+phd-rule/at :
+   phd-emission Zero One Tok Image -> phd-rewrite Rewrite Enc -> phd-pending Image Enc Push
+   -> phd-rule Zero One (pa-rule/at S Tok Q Rewrite) (pl-rule/at S pa-token/quiet Q Push).
+
+
+%% Compile a source command by pushing its whole emission above the ordinary stack rewrite.
+phd-rule-build :
+   {Zero : re-word} {One : re-word} {Source : pa-rule N P}
+   {Target : pl-rule (nat/s (nat/s N)) P} phd-rule Zero One Source Target -> type.
+%mode phd-rule-build +Zero +One +Source -Target -Rule.
+
+-pop : phd-rule-build Zero One (pa-rule/at S Tok Q pa-write/pop) (pl-rule/at S pa-token/quiet Q Push)
+        (phd-rule/at Emit phd-rewrite/pop D)
+       <- phd-emission-build Zero One Tok Word Emit
+       <- phd-pending-build Word pa-stack/nil Push D.
+-one : phd-rule-build Zero One (pa-rule/at S Tok Q (pa-write/one A)) (pl-rule/at S pa-token/quiet Q Push)
+        (phd-rule/at Emit phd-rewrite/one D)
+       <- phd-emission-build Zero One Tok Word Emit
+       <- phd-pending-build Word (pa-stack/cons (phd-symbol A) pa-stack/nil) Push D.
+-two : phd-rule-build Zero One (pa-rule/at S Tok Q (pa-write/two A B)) (pl-rule/at S pa-token/quiet Q Push)
+        (phd-rule/at Emit phd-rewrite/two D)
+       <- phd-emission-build Zero One Tok Word Emit
+       <- phd-pending-build Word (pa-stack/cons (phd-symbol A) (pa-stack/cons (phd-symbol B) pa-stack/nil)) Push D.
+
+%worlds () (phd-rule-build _ _ _ _ _).
+%total {} (phd-rule-build _ _ _ _ _).
