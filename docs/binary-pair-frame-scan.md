@@ -29,3 +29,23 @@ phase.
 certifies confinement to the scanner's five rows and builds a link to an
 arbitrary native continuation at the accepting exit. The rejecting row
 remains a stop.
+
+## Reset for input validation
+
+The [rewind machine](../computability/binary-pair-frame-rewind.elf) starts
+at the delimiter and scans left over the data pairs. It recognizes the
+all-zero padding on the left in the same pair alignment, then moves right
+to the first frame cell. The [replay proof](../computability/binary-pair-frame-reset.elf)
+constructs its reverse-prefix witness from the scanner's forward parse.
+
+The [closed-frame validator](../computability/binary-pair-frame-validate.elf)
+links the scanner and rewind. For a closed word of length (n),
+`bfr-validate` proves a native halt at the original input head with the
+same `cl-b2-word` and an exact clock of (4n+9) ticks. The two passes and
+the link preserve the tape symbols. Traversing the edges may make implicit
+exterior zeros explicit in the finite tape representation.
+
+`bfr-validator-continue` links a native continuation at the rewind's
+stopping row. The forward scanner's `11` rejection exits before rewind.
+The validation theorem assumes a closed frame, while the initial scanner
+still follows prefix semantics and respects the first `00` delimiter.
