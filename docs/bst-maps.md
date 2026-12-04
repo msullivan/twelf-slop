@@ -780,3 +780,19 @@ original inorder sequence. The example reverses the last two
 bindings of a three-key tree and checks the restored sequence.
 Load `build/bst-avl-range-reverse.elf` after the AVL splice, reversal,
 and rotation signatures.
+
+## Cached ordinal segment move
+
+[Segment move](../templates/bst-avl-move.gelf) removes `[lo, hi)`
+and inserts the segment at an ordinal in the remaining sequence.
+It uses cached slicing, ordinal split, and balanced concatenation.
+The result is balanced and keeps exact cached sizes. Its total size
+equals the original size.
+
+The inorder theorem certifies that the remainder is exactly the
+old prefix followed by the old suffix. The result inserts the
+unchanged segment at the requested cut in that remainder. This
+preserves the order within both the moved segment and all other
+bindings. The examples move the middle binding of a three-key tree
+to the start, end, and its original position. Load
+`build/bst-avl-move.elf` after the range-reversal signature.
