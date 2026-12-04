@@ -20,7 +20,7 @@ GELF_SIGNATURES += build/bst-order-statistics.elf build/bst-interval.elf build/b
 
 .PHONY: all check test-gelf smlnj
 GELF_SIGNATURES += build/vector-gather.elf build/vector-permutations.elf
-GELF_SIGNATURES += build/list-matrix-determinant-two.elf build/list-matrix-inverse-two.elf build/list-matrix-inverse-two-laws.elf build/list-matrix-determinant-three.elf build/list-matrix-adjugate-three.elf build/list-matrix-inverse-three.elf build/list-matrix-leibniz.elf build/list-matrix-leibniz-specialize.elf build/list-matrix-leibniz-transpose.elf build/list-matrix-leibniz-duplicate.elf build/list-matrix-leibniz-row-linearity.elf build/list-matrix-leibniz-row-replace.elf
+GELF_SIGNATURES += build/list-matrix-determinant-two.elf build/list-matrix-inverse-two.elf build/list-matrix-inverse-two-laws.elf build/list-matrix-determinant-three.elf build/list-matrix-adjugate-three.elf build/list-matrix-inverse-three.elf build/list-matrix-leibniz.elf build/list-matrix-leibniz-specialize.elf build/list-matrix-leibniz-transpose.elf build/list-matrix-leibniz-duplicate.elf build/list-matrix-leibniz-row-linearity.elf build/list-matrix-leibniz-row-replace.elf build/list-matrix-leibniz-row-swap.elf
 GELF_SIGNATURES += build/runtime-frattini-cosets.elf
 GELF_SIGNATURES += build/vector-enumeration.elf build/group-runtime-algebra.elf \
     build/runtime-group-center-count.elf build/runtime-group-cyclic-count.elf build/runtime-group-cyclic-algebra.elf
@@ -88,6 +88,7 @@ build/list-matrix-leibniz-transpose.elf: templates/list-transpose-lookup.gelf te
 build/list-matrix-leibniz-duplicate.elf: templates/vec.gelf templates/vec-gather.gelf templates/list-matrix-leibniz-row-symmetry.gelf templates/list-matrix-leibniz-row-cancel.gelf templates/list-matrix-leibniz-duplicate-rows.gelf
 build/list-matrix-leibniz-row-linearity.elf: templates/list-matrix-leibniz-row-add-terms.gelf templates/list-matrix-leibniz-row-add.gelf templates/list-matrix-leibniz-row-scale.gelf
 build/list-matrix-leibniz-row-replace.elf: templates/list-update.gelf templates/list-matrix-leibniz-row-replace.gelf templates/list-matrix-leibniz-row-replace-det.gelf
+build/list-matrix-leibniz-row-swap.elf: templates/list-matrix-leibniz-row-swap.gelf templates/list-matrix-leibniz-row-swap-det.gelf
 
 build/list-dedup.elf: templates/list-dedup.gelf
 

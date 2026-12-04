@@ -507,3 +507,15 @@ The scaling law keeps that term zero, and the row addition
 law identifies the original and updated determinants.
 A checked two-element-field example adds the first row of the
 identity matrix to its second row.
+
+`list-matrix-leibniz-row-swap` in
+`templates/list-matrix-leibniz-row-swap-det.gelf` proves
+that exchanging two distinct rows negates the determinant.
+It returns an exact witness that the original and swapped
+determinants add to zero. The swap relation covers any two
+valid positions, including nonadjacent positions. Its
+factorial rank permutation exchanges the even and odd
+tallies. `list-matrix-leibniz-column-swap` proves the
+column law by transposing both matrices. A checked
+two-element-field example exchanges the first and third
+rows of the three-by-three identity.
