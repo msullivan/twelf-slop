@@ -386,3 +386,14 @@ to prove the left identity. Both ordinary matrix products
 equal the determinant times the identity across independently
 derived products. Two-element field queries check both orders
 for a determinant-one matrix and a singular matrix.
+
+## Three-by-three inverses
+
+`templates/list-matrix-inverse-three.gelf` constructs a
+three-by-three inverse from a nonzero determinant by multiplying
+each adjugate entry by the determinant's reciprocal. Both
+ordinary products equal the identity, including when they are
+evaluated independently. `templates/list-matrix-scale-product.gelf`
+proves the scalar scaling law for any compatible rectangular
+product. The right-factor law uses commutative multiplication.
+The two-element field example checks both identity products.

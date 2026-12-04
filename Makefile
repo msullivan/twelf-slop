@@ -20,7 +20,7 @@ GELF_SIGNATURES += build/bst-order-statistics.elf build/bst-interval.elf build/b
 
 .PHONY: all check test-gelf smlnj
 GELF_SIGNATURES += build/vector-gather.elf build/vector-permutations.elf
-GELF_SIGNATURES += build/list-matrix-determinant-two.elf build/list-matrix-inverse-two.elf build/list-matrix-inverse-two-laws.elf build/list-matrix-determinant-three.elf build/list-matrix-adjugate-three.elf
+GELF_SIGNATURES += build/list-matrix-determinant-two.elf build/list-matrix-inverse-two.elf build/list-matrix-inverse-two-laws.elf build/list-matrix-determinant-three.elf build/list-matrix-adjugate-three.elf build/list-matrix-inverse-three.elf
 GELF_SIGNATURES += build/runtime-frattini-cosets.elf
 GELF_SIGNATURES += build/vector-enumeration.elf build/group-runtime-algebra.elf \
     build/runtime-group-center-count.elf build/runtime-group-cyclic-count.elf build/runtime-group-cyclic-algebra.elf
@@ -69,7 +69,7 @@ build/list-matrix-dot-distribution.elf: templates/list-matrix-dot-distribution.g
 build/list-matrix-add.elf: templates/list-matrix-add.gelf templates/list-matrix-distribute.gelf templates/list-matrix-zero.gelf templates/list-matrix-absorption.gelf templates/list-matrix-add-unique.gelf templates/list-matrix-add-laws.gelf
 build/list-matrix-product-transpose.elf: templates/list-matrix-product-transpose.gelf
 build/list-matrix-block.elf: templates/list-matrix-block.gelf templates/list-matrix-product-joins.gelf
-build/list-matrix-kronecker.elf: templates/list-matrix-kronecker.gelf templates/list-matrix-kronecker-lookup.gelf templates/list-matrix-kronecker-transpose.gelf templates/list-matrix-kronecker-unique.gelf
+build/list-matrix-kronecker.elf: templates/list-matrix-kronecker.gelf templates/list-matrix-kronecker-lookup.gelf templates/list-matrix-kronecker-transpose.gelf templates/list-matrix-kronecker-unique.gelf templates/list-matrix-scale.gelf templates/list-matrix-scale-transpose.gelf
 build/list-matrix-kronecker-mixed.elf: templates/list-matrix-kronecker-dot.gelf templates/list-matrix-kronecker-rows.gelf templates/list-matrix-kronecker-mixed.gelf templates/list-suffix-lookup.gelf templates/list-matrix-extensional.gelf templates/list-matrix-kronecker-mixed-equality.gelf templates/scalar-mul-interchange.gelf
 build/list-matrix-power.elf: templates/list-matrix-power.gelf templates/list-matrix-identity-lookup.gelf templates/list-matrix-power-walk.gelf
 build/list-matrix-trace.elf: templates/list-matrix-trace.gelf templates/list-matrix-total-sum.gelf templates/list-matrix-trace-cyclic.gelf templates/list-matrix-entrywise-product.gelf
@@ -81,6 +81,7 @@ build/list-matrix-inverse-two.elf: templates/list-matrix-adjugate-two.gelf templ
 build/list-matrix-inverse-two-laws.elf: templates/list-matrix-identity.gelf templates/list-matrix-identity-laws.gelf templates/list-matrix-dot-compose.gelf templates/list-matrix-assoc.gelf templates/list-matrix-product-transpose.gelf templates/list-matrix-two-inverse-laws.gelf
 build/list-matrix-determinant-three.elf: templates/list-matrix-determinant-three.gelf templates/list-matrix-determinant-three-laws.gelf templates/list-matrix-determinant-three-laplace.gelf
 build/list-matrix-adjugate-three.elf: templates/list-matrix-adjugate-three.gelf templates/list-matrix-adjugate-three-right.gelf templates/list-matrix-adjugate-three-left.gelf
+build/list-matrix-inverse-three.elf: templates/list-matrix-scale.gelf templates/list-matrix-scale-transpose.gelf templates/list-matrix-scale-product.gelf templates/list-matrix-inverse-three.gelf
 
 build/list-dedup.elf: templates/list-dedup.gelf
 
