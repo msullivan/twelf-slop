@@ -1,0 +1,113 @@
+%% A width-only schedule for moving the middle delimiter of two equal frames
+%% Twelf development contributors
+
+%abbrev bfp-separator = (bfi-pair/at b2-symbol/zero b2-symbol/zero).
+%abbrev bfp-separator-pair = (bfi-list/cons bfp-separator bfi-list/nil).
+%abbrev bfp-delimiter = [Tail : b2-stack]
+  (b2-stack/cons b2-symbol/zero (b2-stack/cons b2-symbol/zero Tail)).
+
+
+%% A lane of logical data bits, without exhausted-word padding pairs.
+bfp-data : tab-bits -> bfi-list N -> type.
+bfp-data/nil : bfp-data tab-bits/nil bfi-list/nil.
+bfp-data/zero : bfp-data W Tail -> bfp-data (tab-bits/zero W)
+  (bfi-list/cons (bfi-pair/at b2-symbol/zero b2-symbol/one) Tail).
+bfp-data/one : bfp-data W Tail -> bfp-data (tab-bits/one W)
+  (bfi-list/cons (bfi-pair/at b2-symbol/one b2-symbol/zero) Tail).
+
+
+%% A completely present data lane is also a comparator lane.
+bfp-data-lane : bfp-data W Lane -> bfi-lane W Lane -> type.
+%mode bfp-data-lane +Data -Lane.
+-nil : bfp-data-lane bfp-data/nil bfi-lane/nil.
+-zero : bfp-data-lane (bfp-data/zero Rest) (bfi-lane/cons bfc-head/zero Lane)
+        <- bfp-data-lane Rest Lane.
+-one : bfp-data-lane (bfp-data/one Rest) (bfi-lane/cons bfc-head/one Lane)
+        <- bfp-data-lane Rest Lane.
+%worlds () (bfp-data-lane _ _).
+%total D (bfp-data-lane D _).
+
+
+bfp-slide-pattern : nat -> bfi-positions -> type.
+bfp-slide-pattern/z : bfp-slide-pattern nat/z bfi-positions/nil.
+bfp-slide-pattern/s :
+  bfp-slide-pattern N Old -> bfi-position-lift Old Lift
+  -> bfp-slide-pattern (nat/s N) (bfi-positions/cons nat/z Lift).
+
+
+%% Build the consecutive-index slide through N pairs.
+bfp-slide-build :
+  {N : nat} {P : bfi-positions} bfp-slide-pattern N P -> type.
+%mode bfp-slide-build +Width -Positions -Pattern.
+-z : bfp-slide-build nat/z bfi-positions/nil bfp-slide-pattern/z.
+-s : bfp-slide-build (nat/s N) (bfi-positions/cons nat/z Lift) (bfp-slide-pattern/s Pattern Raise)
+     <- bfp-slide-build N P Pattern
+     <- bfi-position-lift-proof P Lift Raise.
+%worlds () (bfp-slide-build _ _ _).
+%total N (bfp-slide-build N _ _).
+
+
+bfp-prefix-pattern : nat -> bfi-positions -> bfi-positions -> type.
+bfp-prefix-pattern/z : bfp-prefix-pattern nat/z P P.
+bfp-prefix-pattern/s :
+  bfp-prefix-pattern N P Q -> bfi-position-lift Q R -> bfp-prefix-pattern (nat/s N) P R.
+
+
+%% Shift a schedule past N pairs on its left.
+bfp-prefix-build :
+  {N : nat} {P : bfi-positions} {Q : bfi-positions} bfp-prefix-pattern N P Q -> type.
+%mode bfp-prefix-build +Width +Positions -Shifted -Pattern.
+-z : bfp-prefix-build nat/z P P bfp-prefix-pattern/z.
+-s : bfp-prefix-build (nat/s N) P R (bfp-prefix-pattern/s Prefix Lift)
+     <- bfp-prefix-build N P Q Prefix
+     <- bfi-position-lift-proof Q R Lift.
+%worlds () (bfp-prefix-build _ _ _ _).
+%total N (bfp-prefix-build N _ _ _).
+
+
+%% Move the separator past exactly N pairs, preserving their order.
+bfp-slide-script :
+  bfp-slide-pattern N P -> {B : bfi-list N}
+  {K : nat} {End : bfi-list K} bfi-append B bfp-separator-pair End
+  -> {Script : bfi-script (bfi-list/cons bfp-separator B) End N} bfi-script-positions Script P -> type.
+%mode bfp-slide-script +Pattern +SecondLane -Size -End -Append -Script -Positions.
+-z : bfp-slide-script bfp-slide-pattern/z bfi-list/nil b2-n1 bfp-separator-pair bfi-append/nil
+       bfi-script/nil bfi-script-positions/nil.
+-s : bfp-slide-script (bfp-slide-pattern/s Pattern Lift) (bfi-list/cons H Rest)
+       (nat/s K) (bfi-list/cons H End) (bfi-append/cons Append)
+       (bfi-script/cons bfi-swap-at/first Lifted) (bfi-script-positions/cons LiftedPositions)
+     <- bfp-slide-script Pattern Rest K End Append Script Positions
+     <- bfi-pattern-lock Lift H Positions Lifted LiftedPositions.
+%worlds () (bfp-slide-script _ _ _ _ _ _ _).
+%total D (bfp-slide-script D _ _ _ _ _ _).
+
+
+%% Lock the first lane while preserving the shifted index schedule.
+bfp-prefix-script :
+  bfp-prefix-pattern N P Q -> {A : bfi-list N}
+  bfi-append A Before Initial -> bfi-script-positions (Script : bfi-script Before After K) P
+  -> {I : nat} {Final : bfi-list I} bfi-append A After Final
+  -> {Whole : bfi-script Initial Final K} bfi-script-positions Whole Q -> type.
+%mode bfp-prefix-script +Pattern +Prefix +Initial +Positions -Size -Final -Append -Script -WholePositions.
+-z : bfp-prefix-script bfp-prefix-pattern/z bfi-list/nil bfi-append/nil
+       (Positions : bfi-script-positions (Script : bfi-script Before (After : bfi-list I) K) P)
+       I After bfi-append/nil Script Positions.
+-s : bfp-prefix-script (bfp-prefix-pattern/s Prefix Lift) (bfi-list/cons H A) (bfi-append/cons Initial) Positions
+       (nat/s I) (bfi-list/cons H Final) (bfi-append/cons Append) New NewPositions
+     <- bfp-prefix-script Prefix A Initial Positions I Final Append Script Lifted
+     <- bfi-pattern-lock Lift H Lifted New NewPositions.
+%worlds () (bfp-prefix-script _ _ _ _ _ _ _ _ _).
+%total D (bfp-prefix-script D _ _ _ _ _ _ _ _).
+
+
+%% Compile the middle-separator slide from the common lane width alone.
+bfp-build :
+  {N : nat} {P : bfi-positions} bfp-slide-pattern N P -> {Q : bfi-positions} bfp-prefix-pattern N P Q
+  -> {T : b2-table} {Exit : nat} bfi-position-table Q T Exit -> b2-stop-row T Exit -> type.
+%mode bfp-build +Width -BasePositions -Slide -Positions -Prefix -Table -Exit -Program -Stop.
+- : bfp-build N P Slide Q Prefix T Exit Program Stop
+    <- bfp-slide-build N P Slide
+    <- bfp-prefix-build N P Q Prefix
+    <- bfi-compile-positions Q T Exit Program Stop.
+%worlds () (bfp-build _ _ _ _ _ _ _ _ _).
+%total {} (bfp-build _ _ _ _ _ _ _ _ _).
