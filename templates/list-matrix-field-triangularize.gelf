@@ -1,0 +1,181 @@
+%% Total triangularization with a certified row-operation transcript
+%% Twelf development contributors
+%% param el : type
+%% param zero : el
+%% param one : el
+%% param add : el -> el -> el -> type
+%% param mul : el -> el -> el -> type
+%% param mul-build : {X : el} {Y : el} {Z : el} mul X Y Z -> type
+%% param mul-comm : mul X Y Z -> mul Y X Z -> type
+%% param mul-one-right : {X : el} mul X one X -> type
+%% param mul-zero-right : {X : el} mul X zero zero -> type
+%% param add-comm : add X Y Z -> add Y X Z -> type
+%% param add-cancel : add X Y Z -> add X W Z -> value-eq Y W -> type
+%% param value-eq : el -> el -> type
+%% param value-refl : value-eq X X
+%% param distribute-left : add Y Z S -> mul X Y P -> mul X Z Q -> mul X S R -> add P Q R -> type
+%% requires mul-build : %mode +First +Second -Value -Witness; %worlds (); %total
+%% requires mul-comm : %mode +Original -Swapped; %worlds (); %total
+%% requires mul-one-right : %mode +Value -Product; %worlds (); %total
+%% requires mul-zero-right : %mode +Value -Product; %worlds (); %total
+%% requires add-comm : %mode +Original -Swapped; %worlds (); %total
+%% requires add-cancel : %mode +First +Second -Equal; %worlds (); %total
+%% requires value-eq : exact equality with sole constructor value-refl
+%% requires distribute-left : %mode +Sum +First +Second +Combined -Distributed; %worlds (); %total
+%% Depends on field pivot phases, transcript composition, and scalar interchange.
+
+matrix-pivot-invertible-diagonal-${mul} : list-${el} -> type.
+matrix-pivot-invertible-diagonal-${mul}/nil : matrix-pivot-invertible-diagonal-${mul} list-${el}/nil.
+matrix-pivot-invertible-diagonal-${mul}/cons :
+   {Inv : ${el}} ${mul} Inv X ${one} -> matrix-pivot-invertible-diagonal-${mul} D
+   -> matrix-pivot-invertible-diagonal-${mul} (list-${el}/cons X D).
+
+matrix-pivot-diagonal-status-${mul} : list-${el} -> type.
+matrix-pivot-diagonal-status-${mul}/invertible :
+   matrix-pivot-invertible-diagonal-${mul} D -> matrix-pivot-diagonal-status-${mul} D.
+matrix-pivot-diagonal-status-${mul}/zero : lookup-${el} D J ${zero} -> matrix-pivot-diagonal-status-${mul} D.
+
+%% A failed pivot yields a zero diagonal entry and a successful pivot extends the diagonal's invertibility evidence.
+matrix-pivot-diagonal-status-step-${mul} :
+   matrix-pivot-phase-kind-${mul} J M P -> matrix-pivot-diagonal-status-${mul} D
+   -> matrix-pivot-diagonal-status-${mul} (list-${el}/cons P D) -> type.
+%mode matrix-pivot-diagonal-status-step-${mul} +PivotResult +TailStatus -Status.
+
+-failed : matrix-pivot-diagonal-status-step-${mul} (matrix-pivot-phase-kind-${mul}/zero _) _
+          (matrix-pivot-diagonal-status-${mul}/zero lookup-${el}/here).
+-chosen-invertible : matrix-pivot-diagonal-status-step-${mul} (matrix-pivot-phase-kind-${mul}/chosen _ _ Inv R)
+                     (matrix-pivot-diagonal-status-${mul}/invertible D)
+                     (matrix-pivot-diagonal-status-${mul}/invertible (matrix-pivot-invertible-diagonal-${mul}/cons Inv R D)).
+-chosen-zero : matrix-pivot-diagonal-status-step-${mul} (matrix-pivot-phase-kind-${mul}/chosen _ _ _ _)
+               (matrix-pivot-diagonal-status-${mul}/zero At)
+               (matrix-pivot-diagonal-status-${mul}/zero (lookup-${el}/there At)).
+
+%worlds () (matrix-pivot-diagonal-status-step-${mul} _ _ _).
+%total {} (matrix-pivot-diagonal-status-step-${mul} _ _ _).
+
+%% The determinant factor of a pivot phase is its own reciprocal.
+matrix-pivot-unit-inverse-${mul} :
+   matrix-pivot-unit-${mul} F -> ${mul} F F ${one} -> type.
+%mode matrix-pivot-unit-inverse-${mul} +UnitFactor -Reciprocal.
+
+-one : matrix-pivot-unit-inverse-${mul} matrix-pivot-unit-${mul}/one M
+       <- ${mul-one-right} ${one} M.
+-minus : matrix-pivot-unit-inverse-${mul} (matrix-pivot-unit-${mul}/minus (Neg : ${add} F ${one} ${zero})) Out
+         <- ${mul-build} F F _ Square
+         <- ${mul-one-right} F Unit
+         <- ${mul-zero-right} F Z
+         <- ${distribute-left} Neg Square Unit Z Sum
+         <- ${add-comm} Sum Comm
+         <- ${add-cancel} Comm Neg Eq
+         <- matrix-leibniz-row-scale-align-${mul} Eq Square Out.
+
+%worlds () (matrix-pivot-unit-inverse-${mul} _ _).
+%total {} (matrix-pivot-unit-inverse-${mul} _ _).
+
+%% The product of reciprocals is a reciprocal of the product in reverse order.
+matrix-pivot-factor-inverse-compose-${mul} :
+   ${mul} R B ${one} -> ${mul} L A ${one} -> ${mul} B A C
+   -> {I : ${el}} ${mul} I C ${one} -> type.
+%mode matrix-pivot-factor-inverse-compose-${mul} +RightInverse +LeftInverse +Factor -Inverse -Reciprocal.
+
+-at : matrix-pivot-factor-inverse-compose-${mul} (R : ${mul} RI B ${one}) (L : ${mul} LI A ${one})
+      (AB : ${mul} B A C) I Out
+      <- ${mul-build} RI LI I ReversedInverse
+      <- ${mul-build} I C _ Raw
+      <- scalar-mul-interchange-${mul} ReversedInverse AB Raw R L Units
+      <- ${mul-one-right} ${one} One
+      <- matrix-leibniz-mul-eq-${mul} ${value-refl} ${value-refl} Units One Eq
+      <- matrix-leibniz-row-scale-align-${mul} Eq Raw Out.
+
+%worlds () (matrix-pivot-factor-inverse-compose-${mul} _ _ _ _ _).
+%total {} (matrix-pivot-factor-inverse-compose-${mul} _ _ _ _ _).
+
+%% A column offset is in bounds when there is at least one active position left.
+matrix-pivot-offset-bound : nat-add (nat/s K) J W -> nat-lt J W -> type.
+%mode matrix-pivot-offset-bound +RemainingAndOffset -InBounds.
+
+-at : matrix-pivot-offset-bound (nat-add/s T) B
+      <- nat-add-comm T C
+      <- nat-gcd-le-add C Le
+      <- cop-le-lt-pred (nat-le/s Le) B.
+
+%worlds () (matrix-pivot-offset-bound _ _).
+%total {} (matrix-pivot-offset-bound _ _).
+
+%% A triangularization trace records the exact choice or zero-column failure at every processed diagonal position.
+matrix-pivot-trace-${mul} : nat -> nat -> nat -> list-list-${el} -> list-${el} -> type.
+matrix-pivot-trace-${mul}/nil : matrix-pivot-trace-${mul} nat/z J W list-list-${el}/nil list-${el}/nil.
+matrix-pivot-trace-${mul}/step :
+   matrix-pivot-phase-kind-${mul} J M P -> matrix-leibniz-upper-row-${mul} J Row P
+   -> list-matrix-rect-${el} Tail H W -> matrix-pivot-zero-prefixes-${mul} (nat/s J) Tail
+   -> matrix-leibniz-elimination-${mul} (nat/s H) M (list-list-${el}/cons Row Tail) F
+   -> matrix-pivot-trace-${mul} H (nat/s J) W Tail D
+   -> matrix-pivot-trace-${mul} (nat/s H) J W M (list-${el}/cons P D).
+
+%% Triangularize every active row, returning its diagonal, pivot trace and a transcript with an invertible factor.
+matrix-triangularize-from-${mul} :
+   {H : nat} {J : nat} {W : nat} nat-add H J W
+   -> list-matrix-rect-${el} M H W -> matrix-pivot-zero-prefixes-${mul} J M
+   -> {U : list-list-${el}} {D : list-${el}} list-matrix-rect-${el} U H W -> matrix-leibniz-upper-from-${mul} J U D
+   -> matrix-pivot-trace-${mul} H J W M D -> matrix-pivot-diagonal-status-${mul} D
+   -> {F : ${el}} {Inv : ${el}} matrix-leibniz-elimination-${mul} H M U F -> ${mul} Inv F ${one} -> type.
+%mode matrix-triangularize-from-${mul} +Height +Offset +Width +Partition +Shape +ZeroPrefixes
+   -Result -Diagonal -ResultShape -Upper -Pivots -DiagonalStatus -Factor -Inverse -Transcript -Reciprocal.
+
+-empty : matrix-triangularize-from-${mul} nat/z J J nat-add/z
+         list-matrix-rect-${el}/nil matrix-pivot-zero-prefixes-${mul}/nil list-list-${el}/nil list-${el}/nil
+         list-matrix-rect-${el}/nil matrix-leibniz-upper-from-${mul}/nil matrix-pivot-trace-${mul}/nil
+         (matrix-pivot-diagonal-status-${mul}/invertible matrix-pivot-invertible-diagonal-${mul}/nil)
+         ${one} ${one} matrix-leibniz-elimination-${mul}/done Unit
+         <- ${mul-one-right} ${one} Unit.
+-step : matrix-triangularize-from-${mul} (nat/s H) J (nat/s W) (nat-add/s Add)
+        (Shape : list-matrix-rect-${el} M (nat/s H) (nat/s W)) Prefixes (list-list-${el}/cons Row U) (list-${el}/cons P D)
+        (list-matrix-rect-${el}/cons Len OutShape) (matrix-leibniz-upper-from-${mul}/cons Upper OutUpper)
+        (matrix-pivot-trace-${mul}/step Kind Upper Tail Zs First Trace) Status
+        F Inv Transcript Reciprocal
+        <- matrix-pivot-offset-bound (nat-add/s Add) B
+        <- matrix-pivot-phase-${mul} H (nat/s W) J B Shape Prefixes
+             (matrix-pivot-phase-result-${mul}/at (Kind : matrix-pivot-phase-kind-${mul} J M P)
+                (Upper : matrix-leibniz-upper-row-${mul} J Row P) Len Tail Zs
+                (First : matrix-leibniz-elimination-${mul} (nat/s H) M (list-list-${el}/cons Row T) F1) Unit)
+        <- nat-add-right-succ Add Next
+        <- matrix-triangularize-from-${mul} H (nat/s J) (nat/s W) Next Tail Zs U D OutShape OutUpper Trace TailStatus F2 I2 Rest RI
+        <- matrix-pivot-diagonal-status-step-${mul} Kind TailStatus Status
+        <- matrix-pivot-transcript-under-${mul} Row Rest Lifted
+        <- ${mul-build} F2 F1 F Product
+        <- matrix-pivot-transcript-concat-${mul} First Lifted Product Transcript
+        <- matrix-pivot-unit-inverse-${mul} Unit LI
+        <- matrix-pivot-factor-inverse-compose-${mul} RI LI Product Inv Reciprocal.
+
+%worlds () (matrix-triangularize-from-${mul} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total H (matrix-triangularize-from-${mul} H _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+%% No rows have to be checked to certify a zero prefix of length zero.
+matrix-pivot-zero-prefixes-start-${mul} :
+   list-matrix-rect-${el} M H W -> matrix-pivot-zero-prefixes-${mul} nat/z M -> type.
+%mode matrix-pivot-zero-prefixes-start-${mul} +Shape -Prefixes.
+
+-nil : matrix-pivot-zero-prefixes-start-${mul} list-matrix-rect-${el}/nil matrix-pivot-zero-prefixes-${mul}/nil.
+-cons : matrix-pivot-zero-prefixes-start-${mul} (list-matrix-rect-${el}/cons _ Tail)
+        (matrix-pivot-zero-prefixes-${mul}/cons matrix-pivot-zero-prefix-${mul}/nil Zs)
+        <- matrix-pivot-zero-prefixes-start-${mul} Tail Zs.
+
+%worlds () (matrix-pivot-zero-prefixes-start-${mul} _ _).
+%total D (matrix-pivot-zero-prefixes-start-${mul} D _).
+
+%% Every square field matrix triangularizes, with a reciprocal for its transcript factor and evidence for each pivot outcome.
+list-matrix-triangularize-${mul} :
+   {H : nat} list-matrix-rect-${el} M H H
+   -> {U : list-list-${el}} {D : list-${el}} list-matrix-rect-${el} U H H -> matrix-leibniz-upper-from-${mul} nat/z U D
+   -> matrix-pivot-trace-${mul} H nat/z H M D -> matrix-pivot-diagonal-status-${mul} D
+   -> {F : ${el}} {Inv : ${el}} matrix-leibniz-elimination-${mul} H M U F -> ${mul} Inv F ${one} -> type.
+%mode list-matrix-triangularize-${mul} +Size +Shape -Result -Diagonal -ResultShape -Upper -Pivots -DiagonalStatus
+                                          -Factor -Inverse -Transcript -Reciprocal.
+
+-at : list-matrix-triangularize-${mul} H Shape U D Out Upper Pivots Status F Inv Transcript Reciprocal
+      <- matrix-pivot-zero-prefixes-start-${mul} Shape Prefixes
+      <- nat-add-comm (nat-add/z : nat-add nat/z H H) Partition
+      <- matrix-triangularize-from-${mul} H nat/z H Partition Shape Prefixes U D Out Upper Pivots Status F Inv Transcript Reciprocal.
+
+%worlds () (list-matrix-triangularize-${mul} _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (list-matrix-triangularize-${mul} _ _ _ _ _ _ _ _ _ _ _ _).

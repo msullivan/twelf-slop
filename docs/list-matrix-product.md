@@ -674,3 +674,22 @@ clear its column in all subsequent active rows. It preserves
 the earlier zero prefixes, extends each cleared row's prefix
 through the pivot column, and returns a row-addition transcript
 with accumulated factor one.
+
+`list-matrix-triangularize` constructs an upper triangular
+form for every square matrix over the supplied field
+operations. At a nonzero pivot it performs the selected
+swap and clears below. If an active column is zero, it
+records the zero-column witness and advances to the next
+diagonal position. The result includes the exact row
+operation transcript, a reciprocal of its determinant
+factor, and a trace of the successful or failed pivot
+selection at every position.
+
+`list-matrix-triangularize-det-status` connects the final
+diagonal to an independently computed determinant. It
+returns exact equality to zero if the triangularizer
+records a zero diagonal entry, and an explicit determinant
+reciprocal if all diagonal entries are invertible. Checked
+examples over the two-element field cover a three-by-three
+matrix requiring a pivot swap and a two-by-two matrix that
+reaches an all-zero active column.
