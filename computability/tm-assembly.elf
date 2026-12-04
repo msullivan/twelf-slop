@@ -61,3 +61,118 @@ asm-outcome/next : asm-config T A -> asm-outcome T A.
                         [Z:asm-row T Space asm-three D]
     asm-row/branch (asm-branches/cons X
       (asm-branches/cons Y (asm-branches/cons Z asm-branches/nil))).
+
+
+%% Read a decision child at the supplied finite alphabet index.
+asm-branch-get :
+    asm-branches T Space A D N -> fin N -> asm-row T Space A D -> type.
+%mode asm-branch-get +Branches +Symbol -Child.
+
+asm-branch-get/z : asm-branch-get (asm-branches/cons Child _) fin/z Child.
+
+asm-branch-get/s : asm-branch-get (asm-branches/cons _ Tail) (fin/s X) Child
+                    <- asm-branch-get Tail X Child.
+
+%worlds () (asm-branch-get _ _ _).
+%total X (asm-branch-get _ X _).
+
+
+%% Dispatch on the scanned symbols of a row.
+asm-row-get :
+    asm-row T Space A D -> it-symbols A D -> it-command T Space A -> type.
+%mode asm-row-get +Row +Symbols -Action.
+
+asm-row-get/leaf : asm-row-get (asm-row/leaf Act) it-symbols/nil Act.
+
+asm-row-get/branch :
+    asm-row-get (asm-row/branch Bs) (it-symbols/cons X Xs) Act
+     <- asm-branch-get Bs X Child
+     <- asm-row-get Child Xs Act.
+
+%worlds () (asm-row-get _ _ _).
+%total Xs (asm-row-get _ Xs _).
+
+
+%% Select an action at a raw label, treating labels beyond the table as stops.
+asm-lookup :
+    asm-table T Space A -> nat -> it-symbols A T -> it-command T Space A -> type.
+%mode asm-lookup +Table +Label +Symbols -Action.
+
+asm-lookup/nil : asm-lookup asm-table/nil _ _ it-command/stop.
+
+asm-lookup/z : asm-lookup (asm-table/cons Row _) nat/z Xs Act
+                <- asm-row-get Row Xs Act.
+
+asm-lookup/s : asm-lookup (asm-table/cons _ Tail) (nat/s Q) Xs Act
+                <- asm-lookup Tail Q Xs Act.
+
+%worlds () (asm-lookup _ _ _ _).
+%total Table (asm-lookup Table _ _ _).
+
+
+%% Execute a raw action on the shared tape data. Resolved finite actions
+%% execute through it-tick, while this compatibility view retains labels.
+asm-act :
+    fin A -> it-command T Space A -> it-tapes A T -> asm-outcome T A -> type.
+%mode asm-act +Blank +Action +Tapes -Outcome.
+
+asm-act/stop : asm-act _ it-command/stop _ asm-outcome/stop.
+
+asm-act/one-head :
+    asm-act Blank (it-command/one-head Q X Dir) (it-tapes/cons Tape it-tapes/nil)
+            (asm-outcome/next (asm-single-config Q End))
+     <- it-write Blank X (it-motion/shift Dir) Tape End.
+
+asm-act/many-head :
+    asm-act Blank (it-command/many-head Q Edits) Ts (asm-outcome/next (asm-config/at Q Next))
+     <- it-edit Blank Edits Ts Next.
+
+%% Only unresolved actions are interpreted by this compatibility view.
+%% Keep the space explicit so coverage checks can exclude resolved commands.
+asm-raw-space : it-address-space -> type.
+
+asm-raw-space/one-head : asm-raw-space asm-single.
+asm-raw-space/many-head : asm-raw-space asm-multi.
+
+
+%% Resolve an action in the raw compatibility semantics.
+asm-act-build :
+    asm-raw-space Space -> {Blank:fin A} {Action:it-command T Space A} {Tapes:it-tapes A T}
+    {Out:asm-outcome T A} asm-act Blank Action Tapes Out -> type.
+%mode asm-act-build +Space +Blank +Action +Tapes -Outcome -Derivation.
+
+- : asm-act-build _ _ it-command/stop _ asm-outcome/stop asm-act/stop.
+
+- : asm-act-build asm-raw-space/one-head Blank (it-command/one-head Q X Dir)
+                  (it-tapes/cons Tape it-tapes/nil) (asm-outcome/next (asm-single-config Q End))
+                  (asm-act/one-head Write)
+     <- it-write-build Blank X (it-motion/shift Dir) Tape Write.
+
+- : asm-act-build asm-raw-space/many-head Blank (it-command/many-head Q Edits)
+                  Ts (asm-outcome/next (asm-config/at Q Next)) (asm-act/many-head Apply)
+     <- it-edit-build Blank Edits Ts Apply.
+
+%worlds () (asm-act-build _ _ _ _ _ _).
+%total {} (asm-act-build _ _ _ _ _ _).
+
+
+%% One raw tick consists of a scan, a lookup, and a tape action.
+asm-tick :
+    fin A -> asm-table T Space A -> asm-config T A -> asm-outcome T A -> type.
+
+asm-tick/at :
+    asm-tick Blank Table (asm-config/at Q Ts) Out
+     <- it-scan Ts Xs
+     <- asm-lookup Table Q Xs Act
+     <- asm-act Blank Act Ts Out.
+
+
+asm-halts :
+    fin A -> asm-table T Space A -> asm-config T A -> asm-config T A -> type.
+
+asm-halts/stop :
+    asm-tick Blank Table C asm-outcome/stop -> asm-halts Blank Table C C.
+
+asm-halts/next :
+    asm-tick Blank Table C (asm-outcome/next D)
+    -> asm-halts Blank Table D End -> asm-halts Blank Table C End.
