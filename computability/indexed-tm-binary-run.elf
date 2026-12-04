@@ -1,0 +1,231 @@
+%% Halting correspondence for the direct indexed binary compiler
+%% Twelf development contributors
+
+%% The layout proof is unique at its fixed source and target bounds.
+ib-layout-eq : ib-layout S M -> ib-layout S M -> type.
+
+ib-layout-eq/refl : ib-layout-eq D D.
+
+
+%% Lifting equal suffix layouts gives equal whole layouts.
+ib-layout-eq/s : ib-layout-eq D D' -> ib-layout-eq (ib-layout/s D) (ib-layout/s D') -> type.
+%mode ib-layout-eq/s +Inner -Equality.
+
+-refl : ib-layout-eq/s ib-layout-eq/refl ib-layout-eq/refl.
+
+%worlds () (ib-layout-eq/s _ _).
+%total {} (ib-layout-eq/s _ _).
+
+
+%% Compare layout derivations for the same source and target counts.
+ib-layout-unique : {D:ib-layout S M} {D':ib-layout S M} ib-layout-eq D D' -> type.
+%mode ib-layout-unique +First +Second -Equality.
+
+-z : ib-layout-unique ib-layout/z ib-layout/z ib-layout-eq/refl.
+
+-s : ib-layout-unique (ib-layout/s D) (ib-layout/s D') Eq
+      <- ib-layout-unique D D' Inner
+      <- ib-layout-eq/s Inner Eq.
+
+%worlds () (ib-layout-unique _ _ _).
+%total D (ib-layout-unique D _ _).
+
+
+%% Align an initial encoding to the layout used by the compiler.
+ib-input-transport : ib-layout-eq D D' -> ib-input D Blank C BC -> ib-input D' Blank C BC -> type.
+%mode ib-input-transport +Equality +Input -Aligned.
+
+-refl : ib-input-transport ib-layout-eq/refl Input Input.
+
+%worlds () (ib-input-transport _ _ _).
+%total {} (ib-input-transport _ _ _).
+
+
+%% Transfer the final encoding back to the original layout.
+ib-final-layout-transport : ib-layout-eq D D' -> ib-final D' Blank H BH -> ib-final D Blank H BH -> type.
+%mode ib-final-layout-transport +Equality +Input -Aligned.
+
+-refl : ib-final-layout-transport ib-layout-eq/refl Final Final.
+
+%worlds () (ib-final-layout-transport _ _ _).
+%total {} (ib-final-layout-transport _ _ _).
+
+
+%% Transport the final encoding across equality of target configurations.
+ib-final-end-transport : it-conf-eq BH BH' -> ib-final D Blank H BH -> ib-final D Blank H BH' -> type.
+%mode ib-final-end-transport +Equality +Encoding -Aligned.
+
+-refl : ib-final-end-transport it-conf-eq/refl Final Final.
+
+%worlds () (ib-final-end-transport _ _ _).
+%total {} (ib-final-end-transport _ _ _).
+
+
+%% Induct on a source halt, prepending the binary moves for each macro.
+ib-run-forward :
+    ib-compile-rows D Blank ([q] q) Source Bs
+    -> ib-flatten D Bs Table
+    -> ib-input D Blank C BC
+    -> it-halts (it-machine/make Blank Source) C H
+    -> it-halts (it-machine/make ib-bit0 Table) BC BH
+    -> ib-final D Blank H BH -> type.
+%mode ib-run-forward +Rows +Flatten +Input +Source -Target -Final.
+
+-stop : ib-run-forward Rows Flatten Input (it-halts/stop (it-stop/at Tick))
+          (it-halts/step Step Run) Final
+         <- ib-tick-sim Rows Flatten Input Tick (ib-macro/stop Step Path Stop Final)
+         <- it-halts-prefix Path (it-halts/stop Stop) Run.
+
+-go : ib-run-forward Rows Flatten Input (it-halts/step (it-step/at Tick) Halt)
+        (it-halts/step Step Run) Final
+       <- ib-tick-sim Rows Flatten Input Tick (ib-macro/go Step Path Next)
+       <- ib-run-forward Rows Flatten Next Halt Rest Final
+       <- it-halts-prefix Path Rest Run.
+
+%worlds () (ib-run-forward _ _ _ _ _ _).
+%total H (ib-run-forward _ _ _ H _ _).
+
+
+%% A binary halt must follow the computed macro. Each moving source tick
+%% removes at least one binary move before the recursive reflection.
+ib-run-back :
+    ib-compile-rows D Blank ([q] q) Source Bs
+    -> ib-flatten D Bs Table
+    -> it-tick (it-machine/make Blank Source) C Out
+    -> ib-macro D Blank (it-machine/make ib-bit0 Table) C BC Out
+    -> it-halts (it-machine/make ib-bit0 Table) BC BH
+    -> it-halts (it-machine/make Blank Source) C H
+    -> ib-final D Blank H BH -> type.
+%mode ib-run-back +Rows +Flatten +Tick +Macro +Target -Source -Final.
+
+-stop : ib-run-back Rows Flatten Tick (ib-macro/stop Step Path Stop Encoding) Run
+          (it-halts/stop (it-stop/at Tick)) Final
+         <- it-halts-tail Step Run Tail
+         <- it-halts-suffix Path Tail Suffix
+         <- it-stop-end Stop Suffix Equal
+         <- ib-final-end-transport Equal Encoding Final.
+
+-go : ib-run-back (Rows:ib-compile-rows D Blank ([q] q) Source Bs) Flatten Tick
+        (ib-macro/go Step Path (Next:ib-input D Blank C' BC')) Run
+        (it-halts/step (it-step/at Tick) Rest) Final
+       <- it-halts-tail Step Run Tail
+       <- it-halts-suffix Path Tail Suffix
+       <- it-tick-build (it-machine/make Blank Source) C' NextTick
+       <- ib-tick-sim Rows Flatten Next NextTick NextMacro
+       <- ib-run-back Rows Flatten NextTick NextMacro Suffix Rest Final.
+
+%worlds () (ib-run-back _ _ _ _ _ _ _).
+%total Run (ib-run-back _ _ _ _ Run _ _).
+
+
+%% An indexed ternary halt yields a binary halt with the exact encoded
+%% final tape at the corresponding block's stop row.
+ib-preserve :
+    ib-compile (it-machine/make Blank Source) Target -> ib-input D Blank C BC
+    -> it-halts (it-machine/make Blank Source) C H
+    -> it-halts Target BC BH -> ib-final D Blank H BH -> type.
+%mode ib-preserve +Compiler +Input +Source -Target -Final.
+
+-at : ib-preserve (ib-compile/at Layout Rows Flatten) (Input:ib-input D Blank C BC)
+        Halt Run Final
+       <- ib-layout-unique D Layout Equal
+       <- ib-input-transport Equal Input Aligned
+       <- ib-run-forward Rows Flatten Aligned Halt Run Encoding
+       <- ib-final-layout-transport Equal Encoding Final.
+
+%worlds () (ib-preserve _ _ _ _ _).
+%total {} (ib-preserve _ _ _ _ _).
+
+
+%% A binary halt from an encoded launch recovers a ternary halt and
+%% relates the observed binary endpoint to the exact final ternary tape.
+ib-reflect :
+    ib-compile (it-machine/make Blank Source) Target -> ib-input D Blank C BC
+    -> it-halts Target BC BH -> it-halts (it-machine/make Blank Source) C H
+    -> ib-final D Blank H BH -> type.
+%mode ib-reflect +Compiler +Input +Target -Source -Final.
+
+-at : ib-reflect
+        (ib-compile/at Layout (Rows:ib-compile-rows Layout Blank ([q] q) Source Bs) Flatten)
+        (Input:ib-input D Blank C BC) Run Halt Final
+       <- ib-layout-unique D Layout Equal
+       <- ib-input-transport Equal Input Aligned
+       <- it-tick-build (it-machine/make Blank Source) C Tick
+       <- ib-tick-sim Rows Flatten Aligned Tick Macro
+       <- ib-run-back Rows Flatten Tick Macro Run Halt Encoding
+       <- ib-final-layout-transport Equal Encoding Final.
+
+%worlds () (ib-reflect _ _ _ _ _).
+%total {} (ib-reflect _ _ _ _ _).
+
+
+%% Use the compilation witness to build the binary launch configuration.
+ib-compile-input :
+    ib-compile (it-machine/make Blank (Source:it-table ib-one S ib-three S))
+               (Target:it-sttm M ib-two)
+    -> {C:it-conf ib-one S ib-three} {Layout:ib-layout S M}
+       ib-input Layout Blank C BC -> type.
+%mode ib-compile-input +Compiler +Source -Layout -Input.
+
+-at : ib-compile-input (ib-compile/at Layout
+        (Rows:ib-compile-rows Layout Blank ([q] q) Source Bs) Flatten) C Layout Input
+       <- ib-input-build Layout Blank C Input.
+
+%worlds () (ib-compile-input _ _ _ _).
+%total {} (ib-compile-input _ _ _ _).
+
+
+%% The final ternary alphabet ordinal is the blank. The machine moves
+%% right and left, then writes in place and stops in the first state.
+%abbrev ib-example-q0 : fin ib-two = fin/z.
+%abbrev ib-example-q1 : fin ib-two = fin/s fin/z.
+%abbrev ib-example-x0 : fin ib-three = fin/z.
+%abbrev ib-example-x1 : fin ib-three = fin/s fin/z.
+%abbrev ib-example-blank : fin ib-three = fin/s (fin/s fin/z).
+
+%abbrev ib-example-machine =
+  it-machine/make ib-example-blank
+  (it-table/cons
+    (ib-ternary-row (ib-go ib-example-q0 ib-example-x1 it-motion/stay)
+      it-action/stop (ib-go ib-example-q1 ib-example-x0 it-motion/right))
+  (it-table/cons
+    (ib-ternary-row it-action/stop it-action/stop
+      (ib-go ib-example-q0 ib-example-x1 it-motion/left)) it-table/nil)).
+
+%abbrev ib-example-start = ib-source-conf ib-example-q0
+  (it-tape/at fin-list/nil ib-example-blank fin-list/nil).
+
+%abbrev ib-example-after-right = ib-source-conf ib-example-q1
+  (it-tape/at (fin-list/cons ib-example-x0 fin-list/nil) ib-example-blank fin-list/nil).
+
+%abbrev ib-example-after-left = ib-source-conf ib-example-q0
+  (it-tape/at fin-list/nil ib-example-x0 (fin-list/cons ib-example-x1 fin-list/nil)).
+
+%abbrev ib-example-final = ib-source-conf ib-example-q0
+  (it-tape/at fin-list/nil ib-example-x1 (fin-list/cons ib-example-x1 fin-list/nil)).
+
+ib-run-example : type.
+
+-at : ib-run-example
+       <- ib-compile-build ib-example-machine _ Compiler
+       <- ib-compile-input Compiler ib-example-start _ Input
+       <- it-tick-build ib-example-machine ib-example-start
+            (Right:it-tick ib-example-machine ib-example-start
+              (it-outcome/next ib-example-after-right))
+       <- it-tick-build ib-example-machine ib-example-after-right
+            (Left:it-tick ib-example-machine ib-example-after-right
+              (it-outcome/next ib-example-after-left))
+       <- it-tick-build ib-example-machine ib-example-after-left
+            (Stay:it-tick ib-example-machine ib-example-after-left
+              (it-outcome/next ib-example-final))
+       <- it-tick-build ib-example-machine ib-example-final
+            (Stop:it-tick ib-example-machine ib-example-final it-outcome/stop)
+       <- ib-preserve Compiler Input
+            (it-halts/step (it-step/at Right)
+             (it-halts/step (it-step/at Left)
+              (it-halts/step (it-step/at Stay) (it-halts/stop (it-stop/at Stop)))))
+            Binary Encoded
+       <- ib-reflect Compiler Input Binary
+            (Reflected:it-halts ib-example-machine ib-example-start ib-example-final) ReflectedEncoding.
+
+%query 1 1 ib-run-example.
