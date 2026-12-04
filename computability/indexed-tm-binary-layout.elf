@@ -1,0 +1,233 @@
+%% Fixed-width binary table blocks and checked address placement
+%% Twelf development contributors
+
+%abbrev ib-one = nat/s nat/z.
+%abbrev ib-two = nat/s ib-one.
+%abbrev ib-shift = [N:nat]
+  nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s N))))))))).
+%abbrev ib-ten = ib-shift nat/z.
+%abbrev ib-shift-fin = [N:nat] [I:fin N]
+  fin/s (fin/s (fin/s (fin/s (fin/s (fin/s (fin/s (fin/s (fin/s (fin/s I))))))))).
+%abbrev ib-add-ten = nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s
+  (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))))))))).
+
+%% Each source state adds ten consecutive rows to the target table.
+ib-layout : nat -> nat -> type.
+
+ib-layout/z : ib-layout nat/z nat/z.
+ib-layout/s : ib-layout S M -> ib-layout (nat/s S) (ib-shift M).
+
+
+%% Compute the exact indexed target size and its layout witness.
+ib-layout-build : {S:nat} {M:nat} ib-layout S M -> type.
+%mode ib-layout-build +States -Count -Layout.
+
+-z : ib-layout-build nat/z nat/z ib-layout/z.
+-s : ib-layout-build (nat/s S) (ib-shift M) (ib-layout/s Layout)
+      <- ib-layout-build S M Layout.
+
+%worlds () (ib-layout-build _ _ _).
+%total S (ib-layout-build S _ _).
+
+
+%% Embed a prefix index into the concatenated table length.
+ib-prefix : nat-add P N M -> fin P -> fin M -> type.
+%mode ib-prefix +Sum +Offset -Address.
+
+ib-prefix/z : ib-prefix (nat-add/s _) fin/z fin/z.
+ib-prefix/s : ib-prefix (nat-add/s Sum) (fin/s I) (fin/s J)
+               <- ib-prefix Sum I J.
+
+
+%worlds () (ib-prefix _ _ _).
+%total I (ib-prefix _ I _).
+
+
+%% Construct the embedded prefix index and its derivation.
+ib-prefix-build : {Sum:nat-add P N M} {I:fin P} {J:fin M} ib-prefix Sum I J -> type.
+%mode ib-prefix-build +Sum +Offset -Address -Proof.
+
+-z : ib-prefix-build (nat-add/s _) fin/z fin/z ib-prefix/z.
+-s : ib-prefix-build (nat-add/s Sum) (fin/s I) (fin/s J) (ib-prefix/s Proof)
+      <- ib-prefix-build Sum I J Proof.
+
+%worlds () (ib-prefix-build _ _ _ _).
+%total I (ib-prefix-build _ I _ _).
+
+
+%% Place the first block at address zero and shift later blocks by ten rows.
+ib-address : ib-layout S M -> fin S -> fin ib-ten -> fin M -> type.
+%mode ib-address +Layout +State +Offset -Address.
+
+ib-address/z : ib-address (ib-layout/s D) fin/z O I
+                <- ib-prefix (ib-add-ten : nat-add ib-ten N (ib-shift N)) O I.
+
+ib-address/s : ib-address (ib-layout/s D) (fin/s Q) O (ib-shift-fin M I)
+                <- ib-address (D:ib-layout S M) Q O I.
+
+
+%worlds () (ib-address _ _ _ _).
+%total Q (ib-address _ Q _ _).
+
+
+%% Construct the bounded address and its placement derivation.
+ib-address-build : {D:ib-layout S M} {Q:fin S} {O:fin ib-ten} {I:fin M}
+                    ib-address D Q O I -> type.
+%mode ib-address-build +Layout +State +Offset -Address -Proof.
+
+-z : ib-address-build (ib-layout/s D) fin/z O I (ib-address/z Prefix)
+      <- ib-prefix-build ib-add-ten O I Prefix.
+
+-s : ib-address-build (ib-layout/s D) (fin/s Q) O (ib-shift-fin M I) (ib-address/s Place)
+      <- ib-address-build (D:ib-layout S M) Q O I Place.
+
+%worlds () (ib-address-build _ _ _ _ _).
+%total Q (ib-address-build _ Q _ _ _).
+
+
+%% A compilation block may refer to states anywhere in the target table.
+%abbrev ib-table = [K:nat] [N:nat] it-table ib-one K ib-two N.
+
+ib-blocks : nat -> nat -> type.
+
+ib-blocks/nil  : ib-blocks nat/z K.
+ib-blocks/cons : ib-table K ib-ten -> ib-blocks S K -> ib-blocks (nat/s S) K.
+
+
+%% Read the block for the selected source state.
+ib-block-lookup : ib-blocks S K -> fin S -> ib-table K ib-ten -> type.
+%mode ib-block-lookup +Blocks +State -Block.
+
+ib-block-lookup/z : ib-block-lookup (ib-blocks/cons Block _) fin/z Block.
+ib-block-lookup/s : ib-block-lookup (ib-blocks/cons _ Rest) (fin/s Q) Block
+                     <- ib-block-lookup Rest Q Block.
+
+%worlds () (ib-block-lookup _ _ _).
+%total Q (ib-block-lookup _ Q _).
+
+
+%% Construct the lookup derivation for the selected source state.
+ib-block-lookup-build : {Bs:ib-blocks S K} {Q:fin S} ib-block-lookup Bs Q Block -> type.
+%mode ib-block-lookup-build +Blocks +State -Lookup.
+
+-z : ib-block-lookup-build (ib-blocks/cons _ _) fin/z ib-block-lookup/z.
+-s : ib-block-lookup-build (ib-blocks/cons _ Rest) (fin/s Q) (ib-block-lookup/s Look)
+      <- ib-block-lookup-build Rest Q Look.
+
+%worlds () (ib-block-lookup-build _ _ _).
+%total Q (ib-block-lookup-build _ Q _).
+
+
+%% Concatenate binary table vectors with the given length witness.
+ib-append : nat-add P N M -> ib-table K P -> ib-table K N -> ib-table K M -> type.
+%mode ib-append +Length +Left +Right -Table.
+
+ib-append/nil : ib-append nat-add/z it-table/nil R R.
+ib-append/cons : ib-append (nat-add/s Sum) (it-table/cons Row L) R (it-table/cons Row T)
+                  <- ib-append Sum L R T.
+
+
+%worlds () (ib-append _ _ _ _).
+%total D (ib-append D _ _ _).
+
+
+%% Construct a concatenated table and its derivation.
+ib-append-build : {Sum:nat-add P N M} {L:ib-table K P} {R:ib-table K N} {T:ib-table K M}
+                   ib-append Sum L R T -> type.
+%mode ib-append-build +Sum +Left +Right -Table -Proof.
+
+-nil : ib-append-build nat-add/z it-table/nil R R ib-append/nil.
+-cons : ib-append-build (nat-add/s Sum) (it-table/cons Row L) R
+          (it-table/cons Row T) (ib-append/cons Append)
+         <- ib-append-build Sum L R T Append.
+
+%worlds () (ib-append-build _ _ _ _ _).
+%total Sum (ib-append-build Sum _ _ _ _).
+
+
+%% Lay out the blocks in order, retaining exactly ten rows per source state.
+ib-flatten : ib-layout S M -> ib-blocks S K -> ib-table K M -> type.
+%mode ib-flatten +Layout +Blocks -Table.
+
+ib-flatten/nil : ib-flatten ib-layout/z ib-blocks/nil it-table/nil.
+ib-flatten/cons : ib-flatten (ib-layout/s D) (ib-blocks/cons Block Rest) Table
+                   <- ib-flatten D Rest Tail
+                   <- ib-append ib-add-ten Block Tail Table.
+
+
+%worlds () (ib-flatten _ _ _).
+%total Bs (ib-flatten _ Bs _).
+
+
+%% Construct the flattened table and witness.
+ib-flatten-build : {D:ib-layout S M} {Bs:ib-blocks S K} {T:ib-table K M}
+                    ib-flatten D Bs T -> type.
+%mode ib-flatten-build +Layout +Blocks -Table -Proof.
+
+-nil : ib-flatten-build ib-layout/z ib-blocks/nil it-table/nil ib-flatten/nil.
+-cons : ib-flatten-build (ib-layout/s D) (ib-blocks/cons Block Rest) Table
+          (ib-flatten/cons Append Place)
+         <- ib-flatten-build D Rest Tail Place
+         <- ib-append-build ib-add-ten Block Tail Table Append.
+
+%worlds () (ib-flatten-build _ _ _ _).
+%total Bs (ib-flatten-build _ Bs _ _).
+
+
+%% Lookup in an appended table at a prefix address reads the same row.
+ib-append-prefix-lookup : ib-append Sum L R T -> ib-prefix Sum I J
+                           -> it-table-lookup L I Row -> it-table-lookup T J Row -> type.
+%mode ib-append-prefix-lookup +Append +Prefix +Lookup -Lookup'.
+
+-z : ib-append-prefix-lookup (ib-append/cons _) ib-prefix/z it-table-lookup/z it-table-lookup/z.
+-s : ib-append-prefix-lookup (ib-append/cons Append) (ib-prefix/s Prefix)
+       (it-table-lookup/s Look) (it-table-lookup/s Result)
+      <- ib-append-prefix-lookup Append Prefix Look Result.
+
+%worlds () (ib-append-prefix-lookup _ _ _ _).
+%total D (ib-append-prefix-lookup D _ _ _).
+
+
+%% Shift a suffix index by the length of the prepended table.
+ib-suffix : nat-add P N M -> fin N -> fin M -> type.
+
+ib-suffix/nil : ib-suffix nat-add/z I I.
+ib-suffix/cons : ib-suffix (nat-add/s Sum) I (fin/s J)
+                 <- ib-suffix Sum I J.
+
+%abbrev ib-suffix-ten = ib-suffix/cons (ib-suffix/cons (ib-suffix/cons
+  (ib-suffix/cons (ib-suffix/cons (ib-suffix/cons (ib-suffix/cons
+    (ib-suffix/cons (ib-suffix/cons (ib-suffix/cons ib-suffix/nil))))))))).
+
+
+%% A shifted suffix index selects the same row after prepending the table.
+ib-append-suffix-lookup : ib-append Sum L R T -> ib-suffix Sum I J
+                           -> it-table-lookup R I Row -> it-table-lookup T J Row -> type.
+%mode ib-append-suffix-lookup +Append +Suffix +Lookup -Lookup'.
+
+-nil : ib-append-suffix-lookup ib-append/nil ib-suffix/nil Look Look.
+-cons : ib-append-suffix-lookup (ib-append/cons Append) (ib-suffix/cons Suffix)
+          Look (it-table-lookup/s Result)
+         <- ib-append-suffix-lookup Append Suffix Look Result.
+
+%worlds () (ib-append-suffix-lookup _ _ _ _).
+%total D (ib-append-suffix-lookup D _ _ _).
+
+
+%% The flattened lookup at the computed address selects exactly the block row.
+ib-flatten-lookup : ib-flatten D Bs T -> ib-block-lookup Bs Q Block
+                     -> it-table-lookup Block O Row -> ib-address D Q O I
+                     -> it-table-lookup T I Row -> type.
+%mode ib-flatten-lookup +Flatten +Block +Row +Address -Lookup.
+
+-z : ib-flatten-lookup (ib-flatten/cons Append _) ib-block-lookup/z Row
+       (ib-address/z Prefix) Found
+      <- ib-append-prefix-lookup Append Prefix Row Found.
+
+-s : ib-flatten-lookup (ib-flatten/cons Append Flat) (ib-block-lookup/s Block) Row
+       (ib-address/s Address) Found
+      <- ib-flatten-lookup Flat Block Row Address Inner
+      <- ib-append-suffix-lookup Append ib-suffix-ten Inner Found.
+
+%worlds () (ib-flatten-lookup _ _ _ _ _).
+%total D (ib-flatten-lookup D _ _ _ _).
