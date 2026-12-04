@@ -9,3 +9,5 @@ The RAM simulation uses little-endian bit frames. Each bit has a leading one tag
 | `computability/bit-ram-native-frame-machine.elf` | The verified stack-machine and multitape compilers produce a fixed ternary single-tape machine for this scanner. Its halting run has the compiler's counted time envelope, with the input tape footprint explicitly certified. |
 
 The scanner is the word-transfer primitive. The RAM instruction dispatcher, indexed memory search, and binary arithmetic require separate simulation lemmas.
+
+`computability/bit-ram-native-memory.elf` connects these frames to the RAM's canonical words and first-match sparse memory. The record decoder recognizes a zero end tag or a one tag followed by an address and a payload. The total theorem `rnf-search` returns the address lookup proof, the tape suffix beginning at the first matching record or end tag, and a count of records skipped. The theorem describes the tape representation and its abstract cursor. A transition-level implementation of the cursor is a separate simulation result.
