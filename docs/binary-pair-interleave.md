@@ -184,3 +184,25 @@ these verdicts and the exact final tape and clock to any observed halt.
 
 Checked examples take seven ticks on two empty frames, eleven ticks
 on a first-bit mismatch, and thirty-one ticks on two equal one-bit frames.
+
+## Restoring a separate-mark frame
+
+The [cleanup table](../computability/binary-mark-restore-machine.elf)
+uses a three-cell data block. Its first cell is a mark flag and its
+last two cells hold the original `01` or `10` payload. The middle
+delimiter is an explicit `000`. The final delimiter and the left
+anchor can come from the implicit zero exterior.
+
+[The restoration theorem](../computability/binary-mark-restore-run.elf)
+proves that the fixed table clears every flag for arbitrary original
+flags, preserves the order and value of both payloads, and returns to
+the first physical cell. It takes exactly $6|A|+6|B|+17$ ticks.
+Some exterior zero cells may become explicit. Checked examples
+restore empty frames in 17 ticks and two flagged one-bit frames in
+29 ticks.
+
+[The two-entry cleanup](../computability/binary-mark-restore-verdict.elf)
+preserves a selected equal or different verdict through its final
+native state, at the same restoration cost. Its two final addresses
+are distinct. This is a restoration phase for the separate-mark ABI.
+The earlier two-cell comparator overwrites its marked payload bits.
