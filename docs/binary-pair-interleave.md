@@ -231,5 +231,18 @@ provides the concrete verdict-specific stopping rows. Checked runs take
 [The rewind input certificate](../computability/binary-separate-mark-equality-rewind-ready.elf)
 locates the decisive triple explicitly, proves that its right suffix has
 clear flags, and verifies the single middle delimiter to its left.
-The separate cleanup pass begins at the original head, so the linked
-rewind and cleanup from the comparison exits remains open.
+[The backward cleanup](../computability/binary-separate-mark-rewind-run.elf)
+consumes that certificate directly. It clears the marked prefix of
+the second frame, crosses the middle delimiter, clears the first
+frame, and turns at the left zero anchor. Its exact clock is three
+ticks per traversed data triple plus ten ticks for the turns and halt.
+
+[The restored comparator](../computability/binary-separate-mark-equality-restored.elf)
+links both comparison exits into the verdict-tagged cleanup. It uses a
+single fixed table and returns with both payloads and all flags restored
+at the original head. Its native clock includes the exact comparison
+clock, exact backward cleanup clock, and one handoff tick. Its two
+distinct stopping addresses retain the logical equality or mismatch
+witness. [The reflection theorem](../computability/binary-separate-mark-equality-restored-reflect.elf)
+gives the same restoration, verdict, and clock for every observed halt
+on the certified input.
