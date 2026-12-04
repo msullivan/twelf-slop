@@ -1,14 +1,14 @@
 # Indexed single-tape machines in lambda calculus
 
 The direct compiler accepts any `it-sttm H S A`, the one-tape instance of
-the indexed machine model with `S` transition rows and `A` symbols.
+the indexed machine model with `S` transition rows, a nonempty
+alphabet of size `A`, and stay allowance `H`.
 The compiler encodes natural-number state labels and finite symbol
 indices as Scott numerals. The table selector reads the row at the
 current state, then the action at the scanned symbol. A state label
 past the table selects stop and is retained in the final encoding.
-Symbol zero is blank. The tape stores its
-two stacks as Scott lists, with the
-nearest neighbor first. Popping an empty stack supplies the machine's
+Symbol zero is blank. The tape stores its two stacks as Scott lists,
+with the nearest neighbor first. Popping an empty stack supplies the
 encoded blank. A stationary write replaces the scanned symbol and
 preserves both stacks.
 
@@ -34,7 +34,10 @@ Load `computability/indexed-tm-lambda.elf` after `math/fin.elf`,
 administrative lemmas in `computability/lambda-scott-encoding.elf`.
 Load `computability/indexed-tm-lambda-run.elf` after that compiler
 and `computability/indexed-tm-tick-build.elf`. The run signature
-includes a query for both proof directions on a machine with two rows,
+includes a query for both proof directions on a machine with two rows
 and four symbols. It moves left off the
 stored tape, writes in place, and jumps past the table. The exact final
 state label and tape are recovered.
+
+The [partial-recursive composition](tm-lambda-direct.md) reuses this
+evaluator and its checked de Bruijn denotation.
