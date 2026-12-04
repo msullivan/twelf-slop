@@ -19,3 +19,21 @@ to `[2,-3,7]`, and checks degree two in the forward Pascal dot product.
 [Transform and inverse](../math/binomial-sequence-transform.elf)
 [Pascal specification and round trips](../math/binomial-sequence-coefficients.elf)
 [Pascal rows](../math/binomial-rows.elf)
+
+## Closed inverse formula
+
+For every (0le n<N), the inverse coefficient is
+(x_n=sum_{j=0}^{n}(-1)^{n-j}inom{n}{j}y_j).
+The alternating dot starts with the sign of the degree and reverses it
+after each weight. `bi-dot-build` evaluates this signed dot directly.
+`bi-closed-inverse` independently runs the difference-based inverse,
+builds the standard Pascal row and its alternating signed evaluation,
+and proves that the two resulting coefficients agree.
+
+The proof expands a signed dot against consecutive differences into
+a dot against right endpoints and an opposite-signed dot against left
+endpoints. Combining those two dot products uses the successor Pascal
+row recurrence. The example checks the odd and even inverse coefficients
+(-3) and (7) for `[2,-1,3]`.
+[Signed dot operations](../math/binomial-inverse-dot.elf)
+[Closed formula and example](../math/binomial-inverse-formula.elf)
