@@ -725,3 +725,17 @@ determinant has a reciprocal, `list-matrix-field-triangularize-nonsingular`
 certifies that elimination produces such an invertible diagonal,
 and returns the exact elimination transcript with its factor and
 reciprocal.
+
+`list-matrix-field-solve` applies the same elementary operations
+to an arbitrary right-hand side, uses triangular back substitution,
+and verifies that the resulting vector solves the original system.
+The transport certificates cover row swaps, invertible scalings,
+and addition of one row's multiple to another.
+
+`list-matrix-field-inverse` uses a single triangularization to
+solve all identity columns and assembles them into an exact right
+inverse. Transpose invariance of the determinant supplies a right
+inverse for the transposed input. Transposing it back gives a left
+inverse, and associativity proves the two inverses coincide. An executable two-by-two example over the
+two-element field checks the exact inverse and both products after a
+leading pivot swap.
