@@ -521,3 +521,23 @@ checks six moving ticks and one stopping tick.
 body's first flag and explicit following cell make the handoff
 tape-preserving. The linked halt takes exactly (N+B+4) ticks for arity
 (N) and body length (B), including the extra handoff tick.
+
+### Packed SAT literal complement
+
+`nfl-at-literal` flips the sign of a literal in place on the ternary
+single tape. It preserves the unary variable index and the unread
+suffix, then stops on the next literal flag. Its proof returns the
+opposite typed literal and its exact wire encoding. For a sign and
+index field of length (L), the clock is (L+2), including the entry flag
+and stopping tick.
+
+`nfl-first-from-formula` starts on the first clause flag after the
+arity splitter. It requires a nonempty first clause, preserves the
+arity bank below the separator, and takes (L+3) ticks. The checked
+example flips a positive variable-zero literal in five ticks.
+
+`nfl-linked-from-packed` joins the arity splitter and complement
+controller into one fixed table. It runs on the ordinary packed input
+and produces the same final tape as the local complement proof.
+For arity (N), the exact linked clock is (N+L+6), including the
+handoff.
