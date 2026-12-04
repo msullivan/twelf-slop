@@ -1,0 +1,121 @@
+%% Three-cell physical records with an immutable payload projection
+%% Twelf development contributors
+
+bne-right : fxe-list -> fxe-list -> b2-stack -> type.
+bne-right/nil : b2-pad Tail -> bne-right fxe-list/nil fxe-list/nil Tail.
+bne-right/cons :
+  bne-color H P F X Y -> bne-right R S Tail
+  -> bne-right (fxe-list/cons H R) (fxe-list/cons P S)
+       (b2-stack/cons F (b2-stack/cons X (b2-stack/cons Y Tail))).
+
+bne-left : b2-stack -> fxe-list -> fxe-list -> b2-stack -> type.
+bne-left/nil : bne-left Ext fxe-list/nil fxe-list/nil Ext.
+bne-left/cons :
+  bne-color H P F X Y -> bne-left Ext L S Tail
+  -> bne-left Ext (fxe-list/cons H L) (fxe-list/cons P S)
+       (b2-stack/cons Y (b2-stack/cons X (b2-stack/cons F Tail))).
+
+bne-tape : b2-stack -> fxe-list -> fxe-token -> fxe-list -> fxe-list -> fxe-token -> fxe-list -> b2-tape -> type.
+bne-tape/at :
+  bne-left Ext L A Left -> bne-color H P F X Y
+  -> b2-pop Right X Mid -> b2-pop Mid Y Tail -> bne-right R C Tail
+  -> bne-tape Ext L H R A P C (b2-tape/at Left F Right).
+
+
+%% Read the full physical triple for a logical right pop, allowing implicit zeros.
+bne-read :
+  fxe-pop R H Tail -> bne-right R C Stack
+  -> {P : fxe-token} {Rest : fxe-list} fxe-pop C P Rest
+  -> {F : b2-symbol} {X : b2-symbol} {Y : b2-symbol} bne-color H P F X Y
+  -> {Mid : b2-stack} {Last : b2-stack} {Right : b2-stack}
+  b2-pop Stack F Mid -> b2-pop Mid X Last -> b2-pop Last Y Right -> bne-right Tail Rest Right -> type.
+%mode bne-read +LogicalPop +Encoding -Payload -PayloadTail -PayloadPop -Flag -First -Second -Color
+  -FlagTail -FirstTail -Right -FlagPop -FirstPop -SecondPop -EncodingAfter.
+-nil : bne-read fxe-pop/nil (bne-right/nil Pad)
+         fxe-token/end fxe-list/nil fxe-pop/nil b2-symbol/zero b2-symbol/zero b2-symbol/zero bne-color/end
+         Mid Last Right Flag First Second (bne-right/nil Rest)
+       <- b2-pad-pop Pad Mid Flag P1
+       <- b2-pad-pop P1 Last First P2
+       <- b2-pad-pop P2 Right Second Rest.
+-cons : bne-read fxe-pop/cons
+          (bne-right/cons (Color : bne-color H P F X Y) (Tail : bne-right R S Right))
+          P S fxe-pop/cons F X Y Color (b2-stack/cons X (b2-stack/cons Y Right)) (b2-stack/cons Y Right)
+          Right b2-pop/cons b2-pop/cons b2-pop/cons Tail.
+%worlds () (bne-read _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bne-read _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+bne-tail : fxe-list -> type.
+bne-tail/nil : bne-tail fxe-list/nil.
+bne-tail/end : bne-tail R -> bne-tail (fxe-list/cons fxe-token/end R).
+
+bne-extension : fxe-list -> fxe-list -> type.
+bne-extension/nil : bne-tail R -> bne-extension fxe-list/nil R.
+bne-extension/cons : bne-extension R S -> bne-extension (fxe-list/cons H R) (fxe-list/cons H S).
+
+bne-origin : fxe-list -> fxe-list -> fxe-token -> fxe-list -> type.
+bne-origin/front : bne-extension Whole (fxe-list/cons H R) -> bne-origin Whole fxe-list/nil H R.
+bne-origin/next :
+  bne-origin Whole L Before (fxe-list/cons H R) -> bne-origin Whole (fxe-list/cons Before L) H R.
+
+
+%% A payload list is an extension of itself.
+bne-extension-refl : {S : fxe-list} bne-extension S S -> type.
+%mode bne-extension-refl +List -Extension.
+-nil : bne-extension-refl fxe-list/nil (bne-extension/nil bne-tail/nil).
+-cons : bne-extension-refl (fxe-list/cons X R) (bne-extension/cons Tail)
+        <- bne-extension-refl R Tail.
+%worlds () (bne-extension-refl _ _).
+%total D (bne-extension-refl D _).
+
+
+%% Extending a zero-only suffix keeps it zero-only.
+bne-extension-tail : bne-tail R -> bne-extension R S -> bne-tail S -> type.
+%mode bne-extension-tail +Zeros +Extension -NewZeros.
+-nil : bne-extension-tail bne-tail/nil (bne-extension/nil Tail) Tail.
+-cons : bne-extension-tail (bne-tail/end Zeros) (bne-extension/cons Extension) (bne-tail/end End)
+        <- bne-extension-tail Zeros Extension End.
+%worlds () (bne-extension-tail _ _ _).
+%total D (bne-extension-tail D _ _).
+
+
+%% Compose extensions without changing any original payload tokens.
+bne-extension-compose : bne-extension A B -> bne-extension B C -> bne-extension A C -> type.
+%mode bne-extension-compose +First +Second -Combined.
+-nil : bne-extension-compose (bne-extension/nil Tail) More (bne-extension/nil End)
+       <- bne-extension-tail Tail More End.
+-cons : bne-extension-compose (bne-extension/cons First) (bne-extension/cons Second) (bne-extension/cons Full)
+        <- bne-extension-compose First Second Full.
+%worlds () (bne-extension-compose _ _ _).
+%total D (bne-extension-compose D _ _).
+
+
+%% Adding explicit zeros to the right leaves the same payload anchored at its origin.
+bne-origin-more : bne-origin Whole L H R -> bne-extension R S -> bne-origin Whole L H S -> type.
+%mode bne-origin-more +Origin +Extension -New.
+-front : bne-origin-more (bne-origin/front Before) Extension (bne-origin/front After)
+         <- bne-extension-compose Before (bne-extension/cons Extension) After.
+-next : bne-origin-more (bne-origin/next Before) Extension (bne-origin/next After)
+        <- bne-origin-more Before (bne-extension/cons Extension) After.
+%worlds () (bne-origin-more _ _ _).
+%total D (bne-origin-more D _ _).
+
+
+%% Moving right updates only the cursor and may expose a virtual end triple.
+bne-origin-right :
+  bne-origin Whole L H R -> fxe-pop R X Tail -> bne-origin Whole (fxe-list/cons H L) X Tail -> type.
+%mode bne-origin-right +Origin +Move -After.
+-cons : bne-origin-right Origin fxe-pop/cons (bne-origin/next Origin).
+-nil : bne-origin-right Origin fxe-pop/nil (bne-origin/next More)
+       <- bne-origin-more Origin (bne-extension/nil (bne-tail/end bne-tail/nil)) More.
+%worlds () (bne-origin-right _ _ _).
+%total {} (bne-origin-right _ _ _).
+
+
+%% Moving left updates only the cursor along the same anchored payload.
+bne-origin-left :
+  bne-origin Whole (fxe-list/cons X L) H R -> bne-origin Whole L X (fxe-list/cons H R) -> type.
+%mode bne-origin-left +Origin -After.
+- : bne-origin-left (bne-origin/next Origin) Origin.
+%worlds () (bne-origin-left _ _).
+%total {} (bne-origin-left _ _).
