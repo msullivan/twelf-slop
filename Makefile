@@ -231,7 +231,7 @@ build/tree-structural.elf: templates/tree.gelf templates/tree-measures.gelf temp
 
 build/tree-folds.elf: templates/tree-fold.gelf templates/tree-fold-mirror.gelf templates/tree-fold-fusion.gelf
 
-build/collections.elf: templates/vec.gelf templates/tree.gelf
+build/collections.elf: templates/vec.gelf templates/vec-fin.gelf templates/tree.gelf
 
 build/vector-slices.elf: templates/vec-slice.gelf templates/vec-pointwise.gelf
 build/vector-gather.elf: templates/vec-gather.gelf

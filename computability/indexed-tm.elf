@@ -1,0 +1,230 @@
+%% State-, alphabet-, and tape-indexed deterministic Turing machines
+%% Twelf development contributors
+
+it-motion : type.
+
+it-motion/left  : it-motion.
+it-motion/right : it-motion.
+it-motion/stay  : it-motion.
+
+
+it-edits : nat -> nat -> type.
+
+it-edits/nil  : it-edits A nat/z.
+it-edits/cons : fin A -> it-motion -> it-edits A T -> it-edits A (nat/s T).
+
+
+it-action : nat -> nat -> nat -> type.
+
+it-action/stop : it-action T S A.
+it-action/go   : fin S -> it-edits A T -> it-action T S A.
+
+
+%% The last index is the number of scanned symbols still to dispatch on.
+it-row : nat -> nat -> nat -> nat -> type.
+
+%% Branch vectors are indexed separately by their length.
+it-branches : nat -> nat -> nat -> nat -> nat -> type.
+
+it-row/leaf   : it-action T S A -> it-row T S A nat/z.
+it-row/branch : it-branches T S A D A -> it-row T S A (nat/s D).
+
+it-branches/nil  : it-branches T S A D nat/z.
+it-branches/cons : it-row T S A D -> it-branches T S A D N
+                    -> it-branches T S A D (nat/s N).
+
+
+it-table : nat -> nat -> nat -> nat -> type.
+
+it-table/nil  : it-table T S A nat/z.
+it-table/cons : it-row T S A T -> it-table T S A N -> it-table T S A (nat/s N).
+
+
+it-machine : nat -> nat -> nat -> type.
+
+it-machine/make : fin A -> it-table T S A S -> it-machine T S A.
+
+%abbrev it-sttm : nat -> nat -> type = [S:nat] [A:nat] it-machine (nat/s nat/z) S A.
+
+
+it-stack : nat -> type.
+
+it-stack/nil  : it-stack A.
+it-stack/cons : fin A -> it-stack A -> it-stack A.
+
+
+%% The stacks list the cells on either side in nearest-first order.
+it-tape : nat -> type.
+
+it-tape/at : it-stack A -> fin A -> it-stack A -> it-tape A.
+
+
+it-tapes : nat -> nat -> type.
+
+it-tapes/nil  : it-tapes A nat/z.
+it-tapes/cons : it-tape A -> it-tapes A T -> it-tapes A (nat/s T).
+
+
+it-symbols : nat -> nat -> type.
+
+it-symbols/nil  : it-symbols A nat/z.
+it-symbols/cons : fin A -> it-symbols A T -> it-symbols A (nat/s T).
+
+
+it-conf : nat -> nat -> nat -> type.
+
+it-conf/at : fin S -> it-tapes A T -> it-conf T S A.
+
+
+%% Look up the row at a finite index into the table vector.
+it-table-lookup : it-table T S A N -> fin N -> it-row T S A T -> type.
+%mode it-table-lookup +Table +Index -Row.
+
+it-table-lookup/z : it-table-lookup (it-table/cons R _) fin/z R.
+
+it-table-lookup/s : it-table-lookup (it-table/cons _ Rest) (fin/s Q) R
+                     <- it-table-lookup Rest Q R.
+
+%worlds () (it-table-lookup _ _ _).
+%total Q (it-table-lookup _ Q _).
+
+
+%% Read one child at the selected finite alphabet index.
+it-branch-lookup : it-branches T S A D N -> fin N -> it-row T S A D -> type.
+%mode it-branch-lookup +Branches +Index -Row.
+
+it-branch-lookup/z : it-branch-lookup (it-branches/cons R _) fin/z R.
+
+it-branch-lookup/s : it-branch-lookup (it-branches/cons _ Rest) (fin/s I) R
+                      <- it-branch-lookup Rest I R.
+
+%worlds () (it-branch-lookup _ _ _).
+%total I (it-branch-lookup _ I _).
+
+
+%% Select the action at the leaf indexed by the vector of scanned symbols.
+it-row-lookup : it-row T S A D -> it-symbols A D -> it-action T S A -> type.
+%mode it-row-lookup +Row +Symbols -Action.
+
+it-row-lookup/leaf : it-row-lookup (it-row/leaf Act) it-symbols/nil Act.
+
+it-row-lookup/branch :
+    it-row-lookup (it-row/branch Bs) (it-symbols/cons X Xs) Act
+     <- it-branch-lookup Bs X R
+     <- it-row-lookup R Xs Act.
+
+%worlds () (it-row-lookup _ _ _).
+%total Xs (it-row-lookup _ Xs _).
+
+
+%% Read the current symbol on each tape.
+it-scan : it-tapes A T -> it-symbols A T -> type.
+%mode it-scan +Tapes -Symbols.
+
+it-scan/nil : it-scan it-tapes/nil it-symbols/nil.
+
+it-scan/cons :
+    it-scan (it-tapes/cons (it-tape/at _ X _) Ts) (it-symbols/cons X Xs)
+     <- it-scan Ts Xs.
+
+%worlds () (it-scan _ _).
+%total Ts (it-scan Ts _).
+
+
+%% Pop an explicit cell or supply an implicit blank beyond the stored stack.
+it-pop : fin A -> it-stack A -> fin A -> it-stack A -> type.
+%mode it-pop +Blank +Stack -Symbol -Tail.
+
+it-pop/nil  : it-pop Blank it-stack/nil Blank it-stack/nil.
+it-pop/cons : it-pop _ (it-stack/cons X Xs) X Xs.
+
+%worlds () (it-pop _ _ _ _).
+%total {} (it-pop _ _ _ _).
+
+
+%% Write one cell and move its head using the machine's blank symbol.
+it-write : fin A -> fin A -> it-motion -> it-tape A -> it-tape A -> type.
+%mode it-write +Blank +Write +Motion +Tape -Result.
+
+it-write/left :
+    it-write Blank X it-motion/left (it-tape/at L _ R)
+          (it-tape/at L' Y (it-stack/cons X R))
+     <- it-pop Blank L Y L'.
+
+it-write/right :
+    it-write Blank X it-motion/right (it-tape/at L _ R)
+          (it-tape/at (it-stack/cons X L) Y R')
+     <- it-pop Blank R Y R'.
+
+it-write/stay :
+    it-write _ X it-motion/stay (it-tape/at L _ R) (it-tape/at L X R).
+
+%worlds () (it-write _ _ _ _ _).
+%total {} (it-write _ _ _ _ _).
+
+
+%% Apply the vector of writes and head motions to the tape vector.
+it-edit : fin A -> it-edits A T -> it-tapes A T -> it-tapes A T -> type.
+%mode it-edit +Blank +Edits +Tapes -Result.
+
+it-edit/nil : it-edit _ it-edits/nil it-tapes/nil it-tapes/nil.
+
+it-edit/cons :
+    it-edit Blank (it-edits/cons X Move Es) (it-tapes/cons Tape Ts)
+             (it-tapes/cons Tape' Ts')
+     <- it-write Blank X Move Tape Tape'
+     <- it-edit Blank Es Ts Ts'.
+
+%worlds () (it-edit _ _ _ _).
+%total Es (it-edit _ Es _ _).
+
+
+it-outcome : nat -> nat -> nat -> type.
+
+it-outcome/stop : it-outcome T S A.
+it-outcome/next : it-conf T S A -> it-outcome T S A.
+
+
+%% Interpret a selected action in the current tape vector.
+it-act : fin A -> it-action T S A -> it-tapes A T -> it-outcome T S A -> type.
+%mode it-act +Blank +Action +Tapes -Outcome.
+
+it-act/stop : it-act _ it-action/stop _ it-outcome/stop.
+
+it-act/go :
+    it-act Blank (it-action/go Q Edits) Tapes (it-outcome/next (it-conf/at Q Next))
+     <- it-edit Blank Edits Tapes Next.
+
+%worlds () (it-act _ _ _ _).
+%total {} (it-act _ _ _ _).
+
+
+%% Every bounded configuration has a next outcome, including an explicit stop.
+it-tick : it-machine T S A -> it-conf T S A -> it-outcome T S A -> type.
+%mode it-tick +Machine +Configuration -Outcome.
+
+it-tick/at :
+    it-tick (it-machine/make Blank Table) (it-conf/at Q Tapes) Out
+     <- it-table-lookup Table Q Row
+     <- it-scan Tapes Symbols
+     <- it-row-lookup Row Symbols Action
+     <- it-act Blank Action Tapes Out.
+
+%worlds () (it-tick _ _ _).
+%total {} (it-tick _ _ _).
+
+
+it-step : it-machine T S A -> it-conf T S A -> it-conf T S A -> type.
+
+it-step/at : it-tick M C (it-outcome/next D) -> it-step M C D.
+
+
+it-stop : it-machine T S A -> it-conf T S A -> type.
+
+it-stop/at : it-tick M C it-outcome/stop -> it-stop M C.
+
+
+it-halts : it-machine T S A -> it-conf T S A -> it-conf T S A -> type.
+
+it-halts/stop : it-stop M C -> it-halts M C C.
+it-halts/step : it-step M C D -> it-halts M D E -> it-halts M C E.
