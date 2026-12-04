@@ -693,3 +693,13 @@ reciprocal if all diagonal entries are invertible. Checked
 examples over the two-element field cover a three-by-three
 matrix requiring a pivot swap and a two-by-two matrix that
 reaches an all-zero active column.
+
+## Nontrivial kernels of singular matrices
+
+`matrix-null-upper` in `templates/list-matrix-upper-kernel.gelf`
+constructs a nonzero kernel vector for an upper triangular field
+matrix with a zero diagonal lookup. It sets the coordinate at
+the first zero pivot to one and the trailing coordinates to zero,
+then solves the earlier rows by back substitution. Its result
+contains an exact zero dot product for every row and a reciprocal
+witness for one of the vector's coordinates.
