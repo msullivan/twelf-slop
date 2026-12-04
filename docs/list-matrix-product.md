@@ -601,3 +601,8 @@ strictly ordered by its choice vectors.
 each choice occurs at one position, with the same
 membership witness for any two derivations of that
 occurrence.
+
+`list-matrix-leibniz-factorial-scaled-sum` turns the factorial
+tally into a list that weights each entry product by the same
+scalar and negates its odd contributions. The exact list sum
+is that scalar times the determinant.
