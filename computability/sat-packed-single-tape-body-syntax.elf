@@ -1,0 +1,217 @@
+%% Syntax reflection for the native packed SAT body scanner
+%% Twelf development contributors
+
+nbs-state : nat -> type.
+nbs-state/body : nbs-state nat/z.
+nbs-state/clause : nbs-state nbs-clause.
+nbs-state/sign : nbs-state nbs-sign.
+nbs-state/index : nbs-state nbs-index.
+nbs-state/done : nbs-state nbs-done.
+
+nbs-edge : nat -> tab-bits -> nat -> tab-bits -> type.
+nbs-edge/body-zero : nbs-edge nat/z (tab-bits/zero Tail) nbs-done Tail.
+nbs-edge/body-one : nbs-edge nat/z (tab-bits/one Tail) nbs-clause Tail.
+nbs-edge/clause-zero : nbs-edge nbs-clause (tab-bits/zero Tail) nat/z Tail.
+nbs-edge/clause-one : nbs-edge nbs-clause (tab-bits/one Tail) nbs-sign Tail.
+nbs-edge/sign-zero : nbs-edge nbs-sign (tab-bits/zero Tail) nbs-index Tail.
+nbs-edge/sign-one : nbs-edge nbs-sign (tab-bits/one Tail) nbs-index Tail.
+nbs-edge/index-zero : nbs-edge nbs-index (tab-bits/zero Tail) nbs-clause Tail.
+nbs-edge/index-one : nbs-edge nbs-index (tab-bits/one Tail) nbs-index Tail.
+
+nbs-syntax : nat -> tab-bits -> type.
+nbs-syntax/end : nbs-syntax nbs-done tab-bits/nil.
+nbs-syntax/step : nbs-edge Q Word Next Tail -> nbs-syntax Next Tail -> nbs-syntax Q Word.
+
+nbs-syntax-trace : nat -> tab-bits -> nat -> tab-bits -> type.
+nbs-syntax-trace/end : nbs-syntax-trace Q tab-bits/nil Q tab-bits/nil.
+nbs-syntax-trace/trailing-zero :
+    nbs-syntax-trace nbs-done (tab-bits/zero W) nbs-done (tab-bits/zero W).
+nbs-syntax-trace/trailing-one :
+    nbs-syntax-trace nbs-done (tab-bits/one W) nbs-done (tab-bits/one W).
+nbs-syntax-trace/step :
+    nbs-edge Q Word Next Tail -> nbs-syntax-trace Next Tail Exit Rest
+ -> nbs-syntax-trace Q Word Exit Rest.
+
+
+%% The binary grammar determines the full native run on an ordinary
+%% tape, including truncation at blank or residual bits after outer zero.
+nbs-syntax-run :
+    nbs-state Q -> {L:tm-stack} ro-word Word (tm-stack/cons X R)
+ -> {Exit:nat} {EndLeft:tm-stack} {H:tm-symbol} {Right:tm-stack} {Rest:tab-bits}
+    ro-word Rest (tm-stack/cons H Right)
+ -> {Run:tm-halts nbs-table (tm-config/at Q (tm-tape/at L X R))
+      (tm-config/at Exit (tm-tape/at EndLeft H Right))}
+    nbs-syntax-trace Q Word Exit Rest -> type.
+%mode nbs-syntax-run +State +Left +Word -Exit -LeftAfter -Head -Right -Residual -Read -Halt -Trace.
+
+-body-end : nbs-syntax-run nbs-state/body L (ro-word/end (Pad:rl-tape-padding R))
+      nat/z L tm-symbol/blank R tab-bits/nil (ro-word/end Pad)
+      (tm-halts/stop (tm-tick/at tm-act/stop tm-lookup/blank)) nbs-syntax-trace/end.
+
+-clause-end : nbs-syntax-run nbs-state/clause L (ro-word/end (Pad:rl-tape-padding R))
+      nbs-clause L tm-symbol/blank R tab-bits/nil (ro-word/end Pad)
+      (tm-halts/stop (tm-tick/at tm-act/stop (tm-lookup/s tm-lookup/blank))) nbs-syntax-trace/end.
+
+-sign-end : nbs-syntax-run nbs-state/sign L (ro-word/end (Pad:rl-tape-padding R))
+      nbs-sign L tm-symbol/blank R tab-bits/nil (ro-word/end Pad)
+      (tm-halts/stop (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s tm-lookup/blank)))) nbs-syntax-trace/end.
+
+-index-end : nbs-syntax-run nbs-state/index L (ro-word/end (Pad:rl-tape-padding R))
+      nbs-index L tm-symbol/blank R tab-bits/nil (ro-word/end Pad)
+      (tm-halts/stop (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank))))) nbs-syntax-trace/end.
+
+-done-end : nbs-syntax-run nbs-state/done L (ro-word/end (Pad:rl-tape-padding R))
+      nbs-done L tm-symbol/blank R tab-bits/nil (ro-word/end Pad)
+      (tm-halts/stop (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank)))))) nbs-syntax-trace/end.
+
+-body-zero : nbs-syntax-run nbs-state/body L
+      (ro-word/cons ro-word-bit/zero (Tail:ro-word W (tm-stack/cons X R)))
+      Exit Out H Right Rest Read
+      (tm-halts/next Remaining (nbs-body-zero L X R))
+      (nbs-syntax-trace/step nbs-edge/body-zero Trace)
+      <- nbs-syntax-run nbs-state/done (tm-stack/cons tm-symbol/zero L) Tail
+           Exit Out H Right Rest Read Remaining Trace.
+
+-body-one : nbs-syntax-run nbs-state/body L
+      (ro-word/cons ro-word-bit/one (Tail:ro-word W (tm-stack/cons X R)))
+      Exit Out H Right Rest Read
+      (tm-halts/next Remaining (nbs-body-one L X R))
+      (nbs-syntax-trace/step nbs-edge/body-one Trace)
+      <- nbs-syntax-run nbs-state/clause (tm-stack/cons tm-symbol/one L) Tail
+           Exit Out H Right Rest Read Remaining Trace.
+
+-clause-zero : nbs-syntax-run nbs-state/clause L
+      (ro-word/cons ro-word-bit/zero (Tail:ro-word W (tm-stack/cons X R)))
+      Exit Out H Right Rest Read
+      (tm-halts/next Remaining (nbs-clause-zero L X R))
+      (nbs-syntax-trace/step nbs-edge/clause-zero Trace)
+      <- nbs-syntax-run nbs-state/body (tm-stack/cons tm-symbol/zero L) Tail
+           Exit Out H Right Rest Read Remaining Trace.
+
+-clause-one : nbs-syntax-run nbs-state/clause L
+      (ro-word/cons ro-word-bit/one (Tail:ro-word W (tm-stack/cons X R)))
+      Exit Out H Right Rest Read
+      (tm-halts/next Remaining (nbs-clause-one L X R))
+      (nbs-syntax-trace/step nbs-edge/clause-one Trace)
+      <- nbs-syntax-run nbs-state/sign (tm-stack/cons tm-symbol/one L) Tail
+           Exit Out H Right Rest Read Remaining Trace.
+
+-sign-zero : nbs-syntax-run nbs-state/sign L
+      (ro-word/cons ro-word-bit/zero (Tail:ro-word W (tm-stack/cons X R)))
+      Exit Out H Right Rest Read
+      (tm-halts/next Remaining (nbs-sign-zero L X R))
+      (nbs-syntax-trace/step nbs-edge/sign-zero Trace)
+      <- nbs-syntax-run nbs-state/index (tm-stack/cons tm-symbol/zero L) Tail
+           Exit Out H Right Rest Read Remaining Trace.
+
+-sign-one : nbs-syntax-run nbs-state/sign L
+      (ro-word/cons ro-word-bit/one (Tail:ro-word W (tm-stack/cons X R)))
+      Exit Out H Right Rest Read
+      (tm-halts/next Remaining (nbs-sign-one L X R))
+      (nbs-syntax-trace/step nbs-edge/sign-one Trace)
+      <- nbs-syntax-run nbs-state/index (tm-stack/cons tm-symbol/one L) Tail
+           Exit Out H Right Rest Read Remaining Trace.
+
+-index-zero : nbs-syntax-run nbs-state/index L
+      (ro-word/cons ro-word-bit/zero (Tail:ro-word W (tm-stack/cons X R)))
+      Exit Out H Right Rest Read
+      (tm-halts/next Remaining (nbs-index-zero L X R))
+      (nbs-syntax-trace/step nbs-edge/index-zero Trace)
+      <- nbs-syntax-run nbs-state/clause (tm-stack/cons tm-symbol/zero L) Tail
+           Exit Out H Right Rest Read Remaining Trace.
+
+-index-one : nbs-syntax-run nbs-state/index L
+      (ro-word/cons ro-word-bit/one (Tail:ro-word W (tm-stack/cons X R)))
+      Exit Out H Right Rest Read
+      (tm-halts/next Remaining (nbs-index-one L X R))
+      (nbs-syntax-trace/step nbs-edge/index-one Trace)
+      <- nbs-syntax-run nbs-state/index (tm-stack/cons tm-symbol/one L) Tail
+           Exit Out H Right Rest Read Remaining Trace.
+
+-done-zero : nbs-syntax-run nbs-state/done L
+      (ro-word/cons ro-word-bit/zero (Tail:ro-word W R))
+      nbs-done L tm-symbol/zero R (tab-bits/zero W) (ro-word/cons ro-word-bit/zero Tail)
+      (tm-halts/stop (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero)))))) nbs-syntax-trace/trailing-zero.
+
+-done-one : nbs-syntax-run nbs-state/done L
+      (ro-word/cons ro-word-bit/one (Tail:ro-word W R))
+      nbs-done L tm-symbol/one R (tab-bits/one W) (ro-word/cons ro-word-bit/one Tail)
+      (tm-halts/stop (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/one)))))) nbs-syntax-trace/trailing-one.
+
+%worlds () (nbs-syntax-run _ _ _ _ _ _ _ _ _ _ _).
+%total D (nbs-syntax-run _ _ D _ _ _ _ _ _ _ _).
+
+
+%% A trace reaching the designated final state with an empty suffix
+%% follows the complete literal/clause list grammar.
+nbs-syntax-trace-complete :
+    nbs-syntax-trace Q W nbs-done tab-bits/nil -> nbs-syntax Q W -> type.
+%mode nbs-syntax-trace-complete +Trace -Syntax.
+
+-end : nbs-syntax-trace-complete nbs-syntax-trace/end nbs-syntax/end.
+
+-step : nbs-syntax-trace-complete (nbs-syntax-trace/step Edge Trace) (nbs-syntax/step Edge Syntax)
+         <- nbs-syntax-trace-complete Trace Syntax.
+
+%worlds () (nbs-syntax-trace-complete _ _).
+%total D (nbs-syntax-trace-complete D _).
+
+
+%% Align the computed trace with the actual designated blank halt
+%% and use the ordinary word view to rule out a trailing literal bit.
+nbs-syntax-end-align :
+    tm-config-eq (tm-config/at Exit (tm-tape/at L H R))
+      (tm-config/at nbs-done (tm-tape/at Other tm-symbol/blank Tail))
+ -> ro-word Rest (tm-stack/cons H R) -> nbs-syntax-trace Q Word Exit Rest
+ -> nbs-syntax Q Word -> type.
+%mode nbs-syntax-end-align +SameEnd +Residual +Trace -Syntax.
+
+- : nbs-syntax-end-align tm-config-eq/refl (ro-word/end _) Trace Syntax
+     <- nbs-syntax-trace-complete Trace Syntax.
+
+%worlds () (nbs-syntax-end-align _ _ _ _).
+%total {} (nbs-syntax-end-align _ _ _ _).
+
+
+%% Any actual body run that halts at the designated exit on blank
+%% reflects to the complete lexical grammar. Unary variable bounds
+%% are supplied separately by the typed formula serialization.
+nbs-syntax-reflect :
+    ro-word Body (tm-stack/cons X R)
+ -> tm-halts nbs-table (tm-config/at nat/z (tm-tape/at L X R))
+      (tm-config/at nbs-done (tm-tape/at EndLeft tm-symbol/blank EndRight))
+ -> nbs-syntax nat/z Body -> type.
+%mode nbs-syntax-reflect +Literal +ActualHalt -Syntax.
+
+- : nbs-syntax-reflect Word
+     (Actual:tm-halts nbs-table (tm-config/at nat/z (tm-tape/at L X R))
+       (tm-config/at nbs-done (tm-tape/at EndLeft tm-symbol/blank EndRight))) Syntax
+     <- nbs-syntax-run nbs-state/body L Word _ _ _ _ _ Residual Expected Trace
+     <- tm-halts-unique Expected Actual Equal
+     <- nbs-syntax-end-align Equal Residual Trace Syntax.
+
+%worlds () (nbs-syntax-reflect _ _ _).
+%total {} (nbs-syntax-reflect _ _ _).
+
+
+nbs-one-literal-example : type.
+
+%% The arity-one body for a single positive variable-zero clause has
+%% six bits, takes seven ticks, and reflects to whole-body syntax.
+- : nbs-one-literal-example
+     <- tab-code-build
+          (sat-cnf/cons
+            (sat-clause/cons (sat-literal/positive (sat-var/first:sat-var nsh-stop)) sat-clause/nil)
+            sat-cnf/nil)
+          tab-bits/nil _ (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s nat/z)))))) Code
+     <- nbs-body-run Code
+          (nsh-split/at
+            (nsh-ones/cons (nsh-ones/nil:nsh-ones nat/z tm-stack/nil tm-stack/nil))
+            (ro-word/cons ro-word-bit/one (ro-word/cons ro-word-bit/one
+              (ro-word/cons ro-word-bit/zero (ro-word/cons ro-word-bit/zero
+                (ro-word/cons ro-word-bit/zero (ro-word/cons ro-word-bit/zero
+                  (ro-word/end rl-tape-padding/nil))))))))
+          (nbs-body-result/at _ _ Run _ (nsh-split/at _ Body))
+     <- nbs-syntax-reflect Body Run _.
+
+%query 1 1 nbs-one-literal-example.

@@ -499,3 +499,20 @@ including the handoff. `nsh-binary-link-run` compiles that linked
 execution to the physical two-symbol tape and retains the block-aligned
 split layout and exact binary clock. The binary clock is at most four
 times the linked ternary clock.
+
+### Packed SAT body traversal
+
+`nbs-table` traverses the body in place from the header splitter's
+cursor. It preserves the bits and the arity bank below the separator.
+`nbs-literal-boundary` advances from a literal entry flag across its sign
+and unary index. `nbs-clause-boundary` advances from an outer entry flag
+to the next outer flag. Both proofs retain the exact residual word and
+take one moving tick per consumed bit.
+
+`nbs-body-run` stops on the first exterior blank after the final outer
+list flag, taking exactly the serialized body length plus one tick.
+`nbs-syntax-reflect` recovers the complete lexical grammar from an actual
+halt at the designated exit on blank. The typed `tab-code` witness
+supplies the variable-arity bounds. The scanner itself checks the
+placement of flags, signs and unary terminators. The one-literal example
+checks six moving ticks and one stopping tick.
