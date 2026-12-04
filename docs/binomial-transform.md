@@ -259,3 +259,20 @@ convention includes $0^0=1$.
 [Evaluation of the falling-factorial expansion](../math/newton-power-evaluation.elf)
 [Newton coefficient and evaluation bridge](../math/newton-power-basis.elf)
 [Power sums and examples](../math/newton-power-sums.elf)
+
+### Exact power-sum degree and uniqueness
+
+`pd-power-sum-top` proves that the normalized Newton power-sum row
+has a positive last coefficient of exactly $d!$ at degree $d+1$.
+It uses the checked monicity of the original falling-basis Stirling
+row. `pd-power-sum-exact` also gives the difference certificate at
+every natural argument. Order $d+1$ gives $d!$, and every higher
+order gives zero.
+
+Among coefficient rows of width $d+2$, `pd-power-sum-unique` proves
+that normalization at zero and agreement of the first differences
+with the actual natural powers $0^d$ through $d^d$ determine the row.
+The checked square-sum example has degree three and last coefficient
+two, and the uniqueness example uses the first three squared
+natural arguments.
+[Exact degree and uniqueness](../math/newton-power-sum-degree.elf)
