@@ -1,6 +1,6 @@
 # Direct indexed ternary-to-binary compilation
 
-The compiler takes `it-sttm S 3` and constructs `it-sttm M 2` with
+The compiler takes `it-sttm it-stays/allowed S 3` and constructs `it-sttm it-stays/allowed M 2` with
 `M = 10*S`. It maps zero to `00`
 and the remaining symbols in increasing order to `01` and `10`.
 The binary blank is zero. Every source state has one ten-row block

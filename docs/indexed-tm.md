@@ -1,16 +1,17 @@
 # Length-indexed Turing machines
 
-`it-machine T S A` has `T` tapes, `S` transition rows, and `A`
-tape symbols. `it-sttm S A` abbreviates the one-tape instance.
+`it-machine H T S A` has `T` tapes, `S` transition rows, and `A`
+tape symbols. `it-sttm H S A` abbreviates the one-tape instance.
+The motion index `H` selects `it-stays/allowed` or `it-stays/forbidden`.
 States and jump targets are natural numbers. A label beyond the
 table stops at that label without changing the tape. Symbols have
 type `fin A`, with zero as blank.
 
-`it-table T A S` is a vector of `S` transition rows. Each row has
+`it-table H T A S` is a vector of `S` transition rows. Each row has
 one level per tape and a vector of `A` branches at each level.
 The symbols under the heads select a leaf, which either stops or gives
 a next state and a vector of writes and motions. Each head can move
-left or right or stay in place. A tape stores the scanned symbol between
+left or right. Only `it-stays/allowed` permits a stationary write. A tape stores the scanned symbol between
 two `fin-list A` lists of cells in nearest-first order. Moving past
 the stored cells reads zero.
 
@@ -30,5 +31,6 @@ accepts any sized one-tape machine. Both preserve and reflect halting
 with a final-configuration encoding. The [multitape table conversion](indexed-tm-multitape.md)
 connects the sized table view to existing multitape developments.
 [Indexed multitape-to-single-tape compilation](indexed-tm-legacy-multitape.md)
-covers ternary machines with zero as blank and encodes the complete
+compiles ternary multitape machines with stays to a one-tape machine
+whose motion index permits only left and right. It encodes the complete
 final source tape vector.
