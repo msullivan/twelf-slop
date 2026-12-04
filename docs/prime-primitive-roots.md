@@ -490,3 +490,12 @@ multiplication is a bijection from pairs of bounded units of
 the coprime orders to bounded units of their product order.
 The selector powers give a factorization of every product-order
 unit and determine both factors uniquely.
+
+`math/modular-order-product-count.elf` lifts the unit bijection
+to the certified exact-order rank ordinals. At every positive
+modulus, the count of units of order `ab` is the product of the
+counts at `a` and `b` when those positive orders are coprime.
+The theorem applies equally when one or both of the counts is
+zero. The examples verify the selectors for orders two and
+three and the numerical count for orders one and two modulo
+three.
