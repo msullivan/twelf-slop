@@ -74,20 +74,18 @@ theorem names. [Development practices](docs/AGENTS.md)
   [Staged compiler](docs/computability.md#translation-coverage) ·
   [Single-tape machines to lambda calculus](docs/tm-lambda-direct.md) ·
   [Checked composition](docs/pr-staged-to-lambda.md)
-- **Indexed machine models.** The multitape model indexes tape count,
-  transition-row count, and alphabet size. The single-tape model is its
-  one-tape instance. State labels are naturals, and missing rows halt.
-  The list and vector views share one interpreter. A direct compiler
-  from `it-sttm S 3` to `it-sttm M 2`
-  allocates ten binary states per source state and uses two-cell symbol
-  blocks. It preserves and reflects halting and the encoded final tape,
-  including stationary moves and arbitrary choices of source blank.
-  The indexed multitape-to-single-tape theorem covers ternary machines
-  with zero as blank. The single-tape-to-lambda compiler checks both
-  directions for any state count and alphabet size.
+- **Indexed Turing machines.** One model indexes tape count, transition-row
+  count, alphabet size, and whether stay moves are allowed. Single-tape
+  machines have one tape. Symbols are finite ordinals with zero as blank.
+  State labels are naturals, and a missing row halts at its label.
+  The multitape compiler produces a ternary single-tape machine with
+  only left and right moves. The ternary-to-binary compiler uses two-cell
+  blocks and allocates ten binary rows per ternary row. It preserves and
+  reflects halting with exact tick counts. The generic single-tape-to-lambda
+  compiler preserves and reflects halting for either motion policy.
   [Indexed machines](docs/indexed-tm.md) · [Binary compilation](docs/binary-single-tape.md) ·
   [Multitape compilation](docs/indexed-tm-legacy-multitape.md#indexed-multitape-to-indexed-single-tape-compilation) ·
-  [Generic lambda compilation](docs/indexed-tm-lambda.md)
+  [Lambda compilation](docs/indexed-tm-lambda.md)
 - **Undecidability and recursion theory.** The numeric program system has a
   universal evaluator and specialization, Kleene's recursion theorem at
   arbitrary arity, and a normal form using one unbounded search. It proves

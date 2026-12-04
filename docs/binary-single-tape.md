@@ -16,7 +16,7 @@ same interpreter. An address past the table stops in place.
 `asm-reindex-build` equips the existing table with its length index
 while keeping its tapes and control addresses.
 [Shared semantics](../computability/indexed-tm.elf) ·
-[Table conversion](tm-assembler.md)
+[Indexed table model](indexed-tm.md)
 
 The ternary compiler uses two-cell blocks. The source symbols blank, zero,
 and one use the codes (00,01,10), respectively. At each source entry

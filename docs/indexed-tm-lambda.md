@@ -1,6 +1,6 @@
 # Indexed single-tape machines in lambda calculus
 
-The direct compiler accepts any `it-sttm S A`, the one-tape instance of
+The direct compiler accepts any `it-sttm H S A`, the one-tape instance of
 the indexed machine model with `S` transition rows and `A` symbols.
 The compiler encodes natural-number state labels and finite symbol
 indices as Scott numerals. The table selector reads the row at the
