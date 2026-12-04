@@ -75,8 +75,10 @@ theorem names. [Development practices](docs/AGENTS.md)
   [Single-tape machines to lambda calculus](docs/tm-lambda-direct.md) ·
   [Checked composition](docs/pr-staged-to-lambda.md)
 - **Indexed machine models.** The multitape model indexes tape count,
-  state count, and alphabet size. The single-tape model is its one-tape
-  instance. A direct compiler from `it-sttm S 3` to `it-sttm M 2`
+  transition-row count, and alphabet size. The single-tape model is its
+  one-tape instance. State labels are naturals, and missing rows halt.
+  The list and vector views share one interpreter. A direct compiler
+  from `it-sttm S 3` to `it-sttm M 2`
   allocates ten binary states per source state and uses two-cell symbol
   blocks. It preserves and reflects halting and the encoded final tape,
   including stationary moves and arbitrary choices of source blank.

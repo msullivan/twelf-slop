@@ -9,10 +9,10 @@ the indexed pop judgment with the first symbol as its blank.
 
 The transition compiler's source tables retain natural-number
 addresses and explicit rows of `K + 1` transitions. Lookup, actions,
-ticks, and halts specialize the shared [assembly semantics](../computability/tm-assembly.elf)
+ticks, and halts specialize the shared [assembly semantics](../computability/indexed-tm.elf)
 to one tape with the first symbol as blank. A missing state halts.
 
-Load this file after `turing.elf`, `indexed-tm.elf`, `tm-assembly.elf`,
+Load this file after `turing.elf`, `indexed-tm.elf`,
 and `partial-recursive.elf`.
 
 [generic-alphabet-tm-determinism.elf](../computability/generic-alphabet-tm-determinism.elf)
