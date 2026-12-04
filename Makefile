@@ -97,7 +97,7 @@ build/list-matrix-field-kernel.elf: templates/list-matrix-kernel.gelf templates/
 build/list-matrix-field-kernel.elf: templates/list-matrix-kernel-operations.gelf templates/list-matrix-kernel-det.gelf \
   templates/list-matrix-field-solve.gelf templates/list-matrix-field-solve-nonsingular.gelf templates/list-matrix-field-solve-actions.gelf \
   templates/list-matrix-field-solve-rhs.gelf templates/list-matrix-field-solve-transcript.gelf templates/vec-permute.gelf \
-  templates/list-matrix-field-inverse.gelf templates/list-matrix-field-inverse-two-sided.gelf
+  templates/list-matrix-field-inverse.gelf templates/list-matrix-field-inverse-two-sided.gelf templates/list-matrix-field-solution-laws.gelf
 
 build/list-dedup.elf: templates/list-dedup.gelf
 

@@ -739,3 +739,25 @@ inverse for the transposed input. Transposing it back gives a left
 inverse, and associativity proves the two inverses coincide. An executable two-by-two example over the
 two-element field checks the exact inverse and both products after a
 leading pivot swap.
+
+`list-matrix-field-solve-matrix` accepts a rectangular right-hand
+side of any width. It reuses the same triangularization for each
+column and returns an exact matrix product equal to the right-hand
+side. The right-inverse construction is its identity-matrix case.
+A checked example solves three right-hand sides for a two-row
+coefficient matrix.
+
+`list-matrix-field-solve-matrix-unique` and
+`list-matrix-field-solve-unique` give exact equality of two matrix
+or vector solutions. Their underlying cancellation theorems use only
+a left inverse. For vectors, the solutions are required to have the
+coefficient matrix's column width. `matrix-field-inverse-unique`
+proves equality of any left and right inverses.
+
+`list-matrix-field-inverse-det` proves the converse to the
+inverse constructor. The determinant of a right inverse is a
+reciprocal of the original determinant. A zero determinant
+therefore rules out a right inverse.
+`list-matrix-field-invertibility` returns either a nontrivial
+kernel vector with determinant zero or a two-sided inverse with
+a determinant reciprocal.
