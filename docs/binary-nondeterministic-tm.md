@@ -236,3 +236,21 @@ zeros. The timed linker and clock in the two `shared-link` and
 consumer without changing the packed word. Their envelope is four times the
 sum of both phase envelopes and one handoff tick, all evaluated at the
 measured physical length.
+
+The unconditional shared-frame interface is in
+`binary-alphabet-nondeterministic-shared-standard.elf`.
+`bna-standard-program-build` fixes the binary table before seeing its
+input. `bna-standard-word` runs it from the same concrete tape as the
+two-symbol nondeterministic source and returns the exact packed SAT output
+and common count. The first phase expands the logical word on the simulated
+ternary tape. The second phase uses the verified literal reducer. The
+polynomial clock includes both phases, their actual handoff, and binary
+simulation.
+
+`bna-shared-sat-forward` and `bna-shared-sat-back` give the two directions
+for bounded source acceptance on that very physical launch tape.
+`bna-standard-input` decodes the common initial tape back to the logical
+word. `bna-standard-output` exposes the binary halt with its exact count of
+machine ticks and clock at the measured input frame length. The shared
+source cutoff is still evaluated at the payload length, counting two cells
+per logical bit and excluding the terminal zeros.
