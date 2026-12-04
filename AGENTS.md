@@ -3,6 +3,14 @@
 Read [the Twelf development practices](docs/AGENTS.md) before editing
 signatures, templates, or the verification workflow.
 
+## Commits
+
+When Codex contributes to a commit, include this Git commit trailer.
+
+```text
+Co-authored-by: Codex <codex@openai.com>
+```
+
 ## Main orchestrating agent
 
 Follow this section when coordinating the project as the main agent.
