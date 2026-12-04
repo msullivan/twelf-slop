@@ -1077,3 +1077,9 @@ For a perfect size n = 2ʰ − 1, the checked trace satisfies the exact
 recurrence q₀ = 0 and qₕ₊₁ = (2ʰ − 1) + 2qₕ. The proof identifies both
 children as having size 2ʰ − 1 and proves that the perfect recursion
 count is unique at each height. The height-two fixture has q = 1.
+
+The closed form for perfect sizes is q = (h − 2)·2ʰ⁻¹ + 1 for h ≥ 2.
+A separate height-one theorem gives q = 0, the value of the same formula
+when evaluated with signed arithmetic. The closed-form proof works
+directly with natural numbers by writing h = e + 2. The height-three
+query rebuilds seven bindings and checks q = 5 for each split helper.
