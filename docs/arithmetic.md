@@ -454,3 +454,12 @@ extracts the executed sweep trace and proves that a fresh write to a key
 rules out another fresh write to that key in any later row. A later
 occurrence would either target a cell the cursor has already passed or
 find the first write's mark still present.
+
+[math/least-prime-sieve-mark-origin.elf](../math/least-prime-sieve-mark-origin.elf)
+traces a consumed mark back to its first write or to an occupied input
+cell. With an empty initial cursor only the fresh-write case is possible.
+[math/least-prime-sieve-composite-origin.elf](../math/least-prime-sieve-composite-origin.elf)
+connects every composite member of the complete driver's output catalog
+to a marked consumption and returns its fresh-write witness in the
+extracted sweep. The sweep uniqueness theorem identifies any two such
+witnesses for the same key.
