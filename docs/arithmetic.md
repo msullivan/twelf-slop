@@ -463,3 +463,34 @@ connects every composite member of the complete driver's output catalog
 to a marked consumption and returns its fresh-write witness in the
 extracted sweep. The sweep uniqueness theorem identifies any two such
 witnesses for the same key.
+
+### Coprime-square evaluation from the sieve
+
+[math/mobius-sieve-table.elf](../math/mobius-sieve-table.elf) runs the
+complete least-prime sieve, evaluates the ascending Möbius recurrence
+using that catalog, and projects the resulting integers in descending
+divisor order. The projection carries a witness identifying each value
+with its recurrence entry.
+
+[math/coprime-floor-sieve-eval.elf](../math/coprime-floor-sieve-eval.elf)
+consumes those integers by the existing quotient-block rule. The
+calculation needs the values themselves. Its independent correctness
+proof lifts the same window, quotient, square, and summation witnesses
+to the certified Möbius relation, then uses the coprime-square theorem.
+[math/coprime-floor-sieve-correct.elf](../math/coprime-floor-sieve-correct.elf)
+
+[math/coprime-floor-sieve-compose.elf](../math/coprime-floor-sieve-compose.elf)
+exposes the complete numeric pipeline from a bound. It records the sieve
+and recurrence counts separately, two floor divisions and one square
+per quotient block, and one visit per bound entry for each of the
+projection and grouped scans. It sums sieve and recurrence comparisons
+and sums recurrence value reads with both complete value scans.
+These counters describe the named operations. They exclude certificate
+remainder work and the cost of traversing linked indices.
+
+The example at six computes 23 coprime pairs with eleven sieve comparisons,
+eight sieve products, two hits and fresh writes, five recurrence updates,
+two recurrence comparisons, one recurrence value read, four quotient
+blocks, eight floor divisions, and thirteen projected or read values
+across the three value-reading stages. The example at four also checks
+the coprime-square certificate for eleven pairs.
