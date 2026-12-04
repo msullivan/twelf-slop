@@ -877,3 +877,19 @@ The example replaces the accumulator with each visited key and stores a
 bit indicating whether that accumulator is nonzero. It checks output bits
 0, 1, 1 and final accumulator 4 for the input keys 0, 2, 4. The generated
 signature loads after the cached AVL sequence fold.
+
+## Stable cached AVL sequence merge
+
+The stable merge takes two cached sequences with sorted inorder witnesses.
+It runs the existing counted list merge on their inorder sequences and builds
+a balanced exact cache by prepending each merged binding with cached AVL join.
+The resulting inorder is the exact sorted list-merge output. On equal keys
+the merge emits the left binding first and keeps both payloads. This sequence
+operation allows repeated keys.
+
+The result's stored count is the sum of the input counts and bounds the list
+merge's key comparisons. That count measures the merge comparisons only.
+The natural-key example merges two equal-key singletons, checks the order of
+their distinct bit payloads, and verifies that exactly one comparison is made.
+The generated signature loads after the sorting arithmetic and cached AVL
+join and its inorder laws.
