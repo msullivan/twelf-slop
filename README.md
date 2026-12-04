@@ -1,7 +1,37 @@
-# Twelf formalizations
+# Hugely Slopped Twelf formalizations
 
-The project uses Twelf's LF signatures for mathematics and programming
-languages, with a Standard ML preprocessor for generic definitions.
+HUMAN PART:
+
+I don't know why I did this. It is useful to no-one.
+
+I had an expiring chatgpt subscription and felt some desire to use a
+lot of tokens, so decided to have codex go 6.2 Sol go formalize a
+bunch of discrete math in Twelf. It was Sol instead of Astra basically
+by accident.
+
+First I had it build a generics facility (gelf) based on just
+substituting in constant names, so that we can have generic lists and
+stuff. It doesn't seem to have remembered to use those lists consistently
+everywhere it needed lists though.
+
+Then I had it start with arithmetic, some theory about primes, simple
+algebraic structures, data structures, and basic computability stuff
+(lambda calculus -> partial recursion -> some kind of weird register
+machines -> multi-tape turing machine -> single tape turing
+machine). I gave some pointers on how I wanted the computability
+equivalences done but mostly just let it do its thing. Then I pointed
+it at some basic complexity theory and I think it proved Cook-Levin.
+
+There were a few other theorems I asked for but then I set up a
+recurring loop to remind it to keep dispatching tasks to its subagents
+and to keep its queue of math to do full by thinking of stuff to
+prove.
+
+TODO: Make the robot organize and explain what it has done better, I guess.
+
+I haven't, of course, actually personally checked that its theorems are stated correctly. It would be a little surprising if at least one wasn't wrong!
+
+Everything below this is is AI written.
 
 ## Build and check
 
