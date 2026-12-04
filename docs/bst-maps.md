@@ -1072,3 +1072,8 @@ each child by half the current power-of-two capacity and sums the
 actual recursion counters. It applies to each split helper's shared
 count q. Substituting into the expanded ledger gives the upper bound
 8n + 2 + 2n⌈log₂ n⌉ under that cost model.
+
+For a perfect size n = 2ʰ − 1, the checked trace satisfies the exact
+recurrence q₀ = 0 and qₕ₊₁ = (2ʰ − 1) + 2qₕ. The proof identifies both
+children as having size 2ʰ − 1 and proves that the perfect recursion
+count is unique at each height. The height-two fixture has q = 1.
