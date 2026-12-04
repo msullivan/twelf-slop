@@ -35,3 +35,19 @@ The separate `bmr-clear` phase takes four moves. Starting at the marker,
 it restores the saved bit in the first marker cell, writes zero into the
 second marker cell, and moves past the resulting three-cell block. The
 proof gives the exact next head and contents for any original pair.
+
+The controller uses distinct first- and second-frame entries. The two-move
+`bfd-first` and `bfd-second` dispatch proofs distinguish `01` and
+`10` payload pairs from a `00` delimiter. The first delimiter gets a
+zero mark and transfers control to the second frame. The final delimiter
+is already followed entirely by zeros and ends iteration. The two-move
+`bfd-seed` phase saves the original left bit in the exit state and puts
+the first marker one in its cell. The fixed insertion round then uses
+`bmr-round` on the first frame and `bfsr-round` on the second frame.
+
+`bfc-head-build` identifies the exact unconverted suffix after an ordinary
+pair. At the middle delimiter it returns the entire second payload, and at
+the final delimiter it returns the zero-padding witness. The reusable
+`b2-fill-place` theorem relocates moving paths of these local tables into
+a controller whose stopping branches are wired to continuations. Each
+relocated path keeps its exact tapes and clock.
