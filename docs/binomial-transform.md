@@ -78,3 +78,24 @@ coefficient is nonzero. The checked example uses `[2,-3,7]` and gives
 order-two value (7) and order-three value zero at argument (3).
 [One-step Pascal identity](../math/newton-difference-step.elf)
 [Iteration, vanishing, and exact top value](../math/newton-forward-differences.elf)
+
+## Translation of Newton expansions
+
+`ns-shift-build` constructs a coefficient row (C') of the original
+width for any natural offset (h). `ns-shift-values` constructs the
+equal evaluations (F_{C'}(n)=F_C(n+h)) at any natural (n).
+`ns-shift-coefficient` independently computes coefficient (j) by
+evaluating the original coefficient suffix starting at (j) at the
+shift offset. It proves the exact convolution
+(C'_j=sum_i inom{h}{i} C_{j+i}), with the sum restricted to the
+finite suffix and weights outside a Pascal row treated as zero.
+
+`ns-shift-samples` starts from a finite sample row and produces the
+original and shifted Newton coefficients and the shifted sample row.
+`ns-shift-sample-at` identifies each resulting sample with evaluation
+of the original expansion at the translated argument. The checked
+example shifts coefficients `[2,-3,7]` by two, obtains `[3,11,7]`,
+checks the degree-one convolution, and compares values at arguments
+one and three.
+[Coefficient addition and one-step translation](../math/newton-shift-step.elf)
+[Exact convolution, shifted samples, and example](../math/newton-shift.elf)

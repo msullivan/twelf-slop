@@ -1,0 +1,177 @@
+%% Translation and binomial convolution of Newton coefficients
+%% Twelf development contributors
+
+
+ns-shift : nat -> si-poly N -> si-poly N -> type.
+ns-shift/zero : ns-shift nat/z X X.
+ns-shift/step : ns-shift K X P -> ns-step P Y -> ns-shift (nat/s K) X Y.
+
+
+%% Construct all coefficients of a shifted Newton expansion.
+ns-shift-build :
+    {K:nat} {X:si-poly N} {Y:si-poly N} ns-shift K X Y -> type.
+%mode ns-shift-build +Offset +Original -Shifted -Shift.
+
+-zero : ns-shift-build nat/z X X ns-shift/zero.
+-step : ns-shift-build (nat/s K) X Y (ns-shift/step Past Last)
+        <- ns-shift-build K X Middle Past
+        <- ns-step-build Middle Y Last.
+%worlds () (ns-shift-build _ _ _ _).
+%total K (ns-shift-build K _ _ _).
+
+
+%% A shifted Newton evaluation gives the same value at the translated
+%% natural argument of the original expansion.
+ns-shift-eval :
+    {N:nat} ns-shift K X Y -> nat-add K N M -> ni-eval N Y V -> ni-eval M X V -> type.
+%mode ns-shift-eval +Argument +Shift +ArgumentSum +ShiftedEvaluation -OriginalEvaluation.
+
+-zero : ns-shift-eval N ns-shift/zero nat-add/z E E.
+-step : ns-shift-eval N (ns-shift/step Past Last) (nat-add/s Sum) Shifted Original
+        <- ns-step-eval N Last _ Candidate Before
+        <- ni-eval-unique Candidate Shifted Eq
+        <- ni-eval-align Eq Before Exact
+        <- nat-add-right-succ Sum Next
+        <- ns-shift-eval (nat/s N) Past Next Exact Original.
+%worlds () (ns-shift-eval _ _ _ _ _).
+%total D (ns-shift-eval _ D _ _ _).
+
+
+%% Shifted evaluations can be constructed at any argument together with
+%% their equal original evaluations at the translated argument.
+ns-shift-values :
+    {N:nat} ns-shift K X (Y:si-poly W) -> nat-add K N M
+    -> {V:int} ni-eval N Y V -> ni-eval M X V -> type.
+%mode ns-shift-values +Argument +Shift +ArgumentSum -Value -ShiftedEvaluation -OriginalEvaluation.
+
+-at : ns-shift-values N (Shift:ns-shift K X Y) Sum V Old New
+      <- ni-eval-build N Y V Old
+      <- ns-shift-eval N Shift Sum Old New.
+%worlds () (ns-shift-values _ _ _ _ _ _).
+%total {} (ns-shift-values _ _ _ _ _ _).
+
+
+%% Translating a forward-difference derivation gives a derivation of the
+%% same difference order at the translated original argument.
+ns-shift-difference :
+    {N:nat} ns-shift K X Y -> nat-add K N M
+    -> nd-difference D N Y V -> nd-difference D M X V -> type.
+%mode ns-shift-difference +Argument +Shift +ArgumentSum +ShiftedDifference -OriginalDifference.
+
+-value : ns-shift-difference N Shift Sum (nd-difference/value E) (nd-difference/value F)
+         <- ns-shift-eval N Shift Sum E F.
+-succ : ns-shift-difference N Shift Sum (nd-difference/succ Left Right Delta)
+          (nd-difference/succ Original OriginalNext Delta)
+        <- ns-shift-difference N Shift Sum Left Original
+        <- nat-add-right-succ Sum Next
+        <- ns-shift-difference (nat/s N) Shift Next Right OriginalNext.
+%worlds () (ns-shift-difference _ _ _ _ _).
+%total D (ns-shift-difference _ _ _ D _).
+
+
+%% A bounded coefficient is the head of its exact remaining row.
+ns-coefficient-drop :
+    {K:nat} {X:si-poly N} nat-lt K N
+    -> {V:int} {M:nat} {Tail:si-poly M}
+    si-int-coeff X K V -> nd-drop K X (si-poly/cons V Tail) -> type.
+%mode ns-coefficient-drop +Index +Row +Bound -Value -TailWidth -Tail -Read -Drop.
+
+-head : ns-coefficient-drop nat/z (si-poly/cons V (Tail:si-poly M)) nat-lt/z
+          V M Tail si-int-coeff/head nd-drop/zero.
+-tail : ns-coefficient-drop (nat/s K) (si-poly/cons H X) (nat-lt/s Bound)
+          V M Tail (si-int-coeff/tail Read) Out
+        <- ns-coefficient-drop K X Bound V M Tail Read Drops
+        <- nd-drop-prepend H Drops Out.
+%worlds () (ns-coefficient-drop _ _ _ _ _ _ _ _).
+%total K (ns-coefficient-drop K _ _ _ _ _ _ _).
+
+
+%% At argument zero, a nonempty Newton expansion has the value of
+%% its first coefficient.
+ns-eval-head : {V:int} {T:si-poly N} ni-eval nat/z (si-poly/cons V T) V -> type.
+%mode ns-eval-head +Head +Tail -Evaluation.
+
+-at : ns-eval-head V T (ni-eval/at bc-power-row/z (ni-dot/last si-signed/plus Product))
+      <- int-mul-one-right V One
+      <- int-mul-comm One Product.
+%worlds () (ns-eval-head _ _ _).
+%total {} (ns-eval-head _ _ _).
+
+
+%% For every bounded coefficient degree J, the shifted coefficient is
+%% the Newton dot of the original suffix beginning at J, at the offset.
+%% Equivalently it equals the sum of C[J+i] times binom(K,i).
+ns-shift-coefficient :
+    {J:nat} {K:nat} {X:si-poly N} {Y:si-poly N} ns-shift K X Y -> nat-lt J N
+    -> {V:int} {W:int} {M:nat} {Tail:si-poly M}
+    nd-drop J X Tail -> ni-eval K Tail W -> si-int-coeff Y J V -> int-eq V W -> type.
+%mode ns-shift-coefficient +Degree +Offset +Original +Shifted +Shift +DegreeBound
+                           -Coefficient -DotValue -SuffixWidth -Suffix -Drop -Dot -Read -Equality.
+
+-at : ns-shift-coefficient J K X Y Shift Bound V W M Tail Drop Eval Read Eq
+      <- ns-coefficient-drop J Y Bound V _ After Read ShiftedDrop
+      <- ns-eval-head V After Head
+      <- nd-difference-realize nat/z ShiftedDrop Head Difference
+      <- nat-add-right-zero K Sum
+      <- ns-shift-difference nat/z Shift Sum Difference Original
+      <- nd-drop-build J X M Tail Drop
+      <- ni-eval-build K Tail W Eval
+      <- nd-difference-realize K Drop Eval Direct
+      <- nd-difference-unique Original Direct Eq.
+%worlds () (ns-shift-coefficient _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ns-shift-coefficient _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Starting from a finite sample row, construct its Newton coefficients,
+%% their translated coefficients, and a same-width shifted sample row.
+ns-shift-samples :
+    {N:nat} {K:nat} {Samples:si-poly N}
+    {X:si-poly N} {Y:si-poly N} {Shifted:si-poly N}
+    bt-transform X Samples -> ns-shift K X Y -> bt-transform Y Shifted -> type.
+%mode ns-shift-samples +Width +Offset +Samples -Coefficients -ShiftedCoefficients
+                         -ShiftedSamples -OriginalTransform -Shift -ShiftedTransform.
+
+-at : ns-shift-samples N K Samples X Y Shifted Start Move End
+      <- bt-transform-backward N Samples X Start
+      <- ns-shift-build K X Y Move
+      <- bt-transform-forward Y Shifted End.
+%worlds () (ns-shift-samples _ _ _ _ _ _ _ _ _).
+%total {} (ns-shift-samples _ _ _ _ _ _ _ _ _).
+
+
+%% At every in-range shifted sample index, the shifted sample is the
+%% evaluation of the original Newton expansion at the translated index.
+ns-shift-sample-at :
+    {J:nat} ns-shift K X Y -> bt-transform Y (Samples:si-poly N)
+    -> nat-lt J N -> nat-add K J M -> {V:int}
+    si-int-coeff Samples J V -> ni-eval M X V -> type.
+%mode ns-shift-sample-at +Index +Shift +Samples +Bound +TranslatedIndex
+                            -Value -SampleRead -OriginalEvaluation.
+
+-at : ns-shift-sample-at J Shift Transform Bound Sum V Read Original
+      <- ni-eval-bounded J Transform Bound V Read Evaluation
+      <- ns-shift-eval J Shift Sum Evaluation Original.
+%worlds () (ns-shift-sample-at _ _ _ _ _ _ _ _).
+%total {} (ns-shift-sample-at _ _ _ _ _ _ _ _).
+
+
+%abbrev ns-ten = nat/s (nat/s (nat/s ni-seven)).
+%abbrev ns-eleven = int/pos ns-ten.
+%abbrev ns-shifted-example =
+    si-poly/cons (int/pos (nat/s (nat/s nat/z)))
+      (si-poly/cons ns-eleven (si-poly/cons (int/pos (nat/s (nat/s (nat/s bt-test-width)))) si-poly/nil)).
+
+
+%% Shifting the Newton row (2,-3,7) by two gives (3,11,7). Its
+%% degree-one binomial convolution gives eleven and its value at one
+%% matches the original value fourteen at three.
+ns-example : type.
+
+-check : ns-example
+         <- ns-shift-build (nat/s (nat/s nat/z)) bt-test-inverse ns-shifted-example Shift
+         <- ns-shift-coefficient (nat/s nat/z) (nat/s (nat/s nat/z)) bt-test-inverse ns-shifted-example
+              Shift (nat-lt/s nat-lt/z) ns-eleven ns-eleven _ _ _ _ _ int-eq/refl
+         <- ns-shift-values (nat/s nat/z) Shift (nat-add/s (nat-add/s nat-add/z))
+              (int/pos ni-thirteen) _ _.
+
+%query 1 1 ns-example.
