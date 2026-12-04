@@ -637,3 +637,25 @@ matches the two lists by exact labelled contributions and
 uses finite sum reindexing to equate their totals. Checked
 two-element-field examples cover a two-by-two product and
 the zero-by-zero case.
+
+## Determinants from row-operation elimination
+
+`templates/list-matrix-leibniz-row-operations.gelf` checks
+that adding a scalar multiple of another row, scaling a
+row, and swapping distinct rows all preserve rectangular
+shape. Each operation carries its determinant factor.
+These are one, the scaling scalar, and minus one,
+respectively. Scaling by zero is covered as well.
+
+`list-matrix-leibniz-elimination` checks any finite
+transcript of these operations. Its accumulated factor
+times the independently computed initial determinant equals
+the independently computed final determinant.
+`list-matrix-leibniz-elimination-upper` gives the product
+of the final diagonal when the final matrix has an upper
+triangular certificate. If a reciprocal of the accumulated
+factor is available, `list-matrix-leibniz-elimination-recover`
+relates that reciprocal times the diagonal product to the
+original determinant. A checked two-element-field example
+swaps two rows, clears a lower entry, and recovers the original
+determinant from the final diagonal.
