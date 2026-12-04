@@ -140,3 +140,13 @@ component by exact division. The pair is unique when
 `a` and `b` are coprime, and every pair of positive divisors
 of the respective factors occurs. The query checks the list
 for `2·3`.
+
+[math/mobius-divisor-grid.elf](../math/mobius-divisor-grid.elf)
+constructs the Cartesian list of products of the divisors of
+two positive integers. When the integers are coprime, the list
+has distinct entries and the same membership as the independently
+enumerated list of divisors of their product.
+`nat-mobius-grid-reindex` therefore identifies the Möbius
+fold over this Cartesian list with the ordinary divisor sum.
+The checked example builds `[6, 2, 3, 1]` in Cartesian order
+and certifies its sum of zero.
