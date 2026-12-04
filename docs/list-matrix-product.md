@@ -578,3 +578,11 @@ permutation gives exact equality. An odd permutation gives
 an exact witness that the two determinants add to zero.
 The proof factors the permutation into adjacent swaps and
 uses the swap-negation theorem at each step.
+
+`list-matrix-leibniz-product-flat` in
+`templates/list-matrix-leibniz-expand-flat.gelf` flattens that
+tree into a finite list of weighted contributions, each labelled
+by its original row-choice vector. The resulting list sum is
+exactly the product determinant. Its proof uses distributivity
+to move each coefficient inside a subtree sum and associativity
+to join the lists of contributions from successive choices.
