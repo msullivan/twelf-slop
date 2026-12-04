@@ -1045,3 +1045,23 @@ preserves total run length, and carrying an unpaired run consumes none of
 this budget. The metric covers reconstruction of merged runs. The examples
 check the three-binding work ledger and the four-binding tie order and
 comparison count. The cursor-based signature loads after linear rebuild.
+
+### Cursor reconstruction arithmetic
+
+The arithmetic ledger follows the actual cursor builder execution. Each
+node requests one floor half, one complementary half, two fit
+transports, one successor adjustment and one sum reassociation. Charging
+each request one unit gives exactly 6n arithmetic requests. The n
+cursor reads and n cache assemblies give 8n combined traversal units.
+The whole-list entry point adds two setup requests for the initial size
+bound and the zero-remainder sum.
+
+A second ledger measures proper recursive calls inside the actual unary
+halving and complement derivations. At a node with s bindings each
+helper calls itself exactly floor((s − 1)/2) times. If their common
+count summed over all nodes is q, the expanded metric is 8n + 2 + 2q.
+This metric charges the selected recursive calls in addition to the
+abstract requests. It excludes the recursive costs of other arithmetic
+helpers and the later construction of inorder and AVL proof witnesses.
+The three-binding query checks 18 arithmetic requests, 26 setup and
+traversal units, and 28 units in the expanded metric.
