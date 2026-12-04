@@ -133,3 +133,29 @@ theorem for arbitrary finite tape counts. It compiles every multitape
 table to a finite ternary single-tape table and preserves and reflects
 halting with the full final tape vector encoded. The reverse direction
 embeds a single tape in any positive tape count.
+
+## Bit-cost random-access machine
+
+[ram-word.elf](../computability/ram-word.elf) gives the RAM canonical
+least-significant-bit-first natural numbers with a one-bit zero. It
+checks reference value encoding and decoding, positive-word increment,
+and bit-width measurement. [ram-memory.elf](../computability/ram-memory.elf)
+provides a fixed register bank and finite sparse memory. An absent address
+reads zero. A write replaces the first matching record or appends a
+record, preserving the order of all other records.
+
+[ram-machine.elf](../computability/ram-machine.elf) gives finite labeled
+programs and bit-cost small steps for literals, register copies, addition,
+truncated subtraction, multiplication, indirect loads and stores, jumps,
+zero tests, and less-than tests. Each nonhalting step charges one unit for
+control. Charges account for word widths, including address and value
+widths for memory access and the product of the input widths for
+multiplication. Register numbers and labels are static. Arithmetic
+results are specified by natural-number relations on the binary
+encodings. Finite runs retain both their step count and total charge.
+
+[ram-examples.elf](../computability/ram-examples.elf) checks a halted
+four-step store/load execution with cost 22 and multiplication of
+two-bit operands 2 and 3 with cost 12.
+[ram-space.elf](../computability/ram-space.elf) checks local width
+properties of the cost rules and sparse updates.

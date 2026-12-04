@@ -1,0 +1,147 @@
+%% Width and sparse allocation invariants for bit-cost RAM executions
+%% Twelf development contributors
+
+ram-word-fits : nat -> ram-word -> type.
+ram-word-fits/at : ram-width Word Width -> nat-le Width Limit -> ram-word-fits Limit Word.
+
+ram-registers-fit : nat -> ram-registers R -> type.
+ram-registers-fit/nil : ram-registers-fit Limit ram-registers/nil.
+ram-registers-fit/cons : ram-word-fits Limit Word -> ram-registers-fit Limit Tail
+  -> ram-registers-fit Limit (ram-registers/cons Word Tail).
+
+ram-memory-fits : nat -> ram-memory -> type.
+ram-memory-fits/nil : ram-memory-fits Limit ram-memory/nil.
+ram-memory-fits/cons : ram-word-fits Limit Address -> ram-word-fits Limit Value -> ram-memory-fits Limit Tail
+  -> ram-memory-fits Limit (ram-memory/cons Address Value Tail).
+
+ram-config-fits : nat -> ram-config R C -> type.
+ram-config-fits/at : ram-registers-fit Limit Registers -> ram-memory-fits Limit Memory
+  -> ram-config-fits Limit (ram-config/at PC Registers Memory).
+
+
+%% Word widths remain bounded when the available budget increases.
+ram-word-fits-widen : ram-word-fits Old Word -> nat-le Old New -> ram-word-fits New Word -> type.
+%mode ram-word-fits-widen +Before +Wider -After.
+
+-widen : ram-word-fits-widen (ram-word-fits/at Width Bound) Wider (ram-word-fits/at Width Result)
+          <- nat-gcd-le-trans Bound Wider Result.
+
+%worlds () (ram-word-fits-widen _ _ _).
+%total {} (ram-word-fits-widen _ _ _).
+
+
+%% Increase a common register width bound.
+ram-registers-fit-widen : ram-registers-fit Old Registers -> nat-le Old New -> ram-registers-fit New Registers -> type.
+%mode ram-registers-fit-widen +Before +Wider -After.
+
+-nil : ram-registers-fit-widen ram-registers-fit/nil Wider ram-registers-fit/nil.
+
+-cons : ram-registers-fit-widen (ram-registers-fit/cons Head Tail) Wider (ram-registers-fit/cons Word Result)
+         <- ram-word-fits-widen Head Wider Word
+         <- ram-registers-fit-widen Tail Wider Result.
+
+%worlds () (ram-registers-fit-widen _ _ _).
+%total F (ram-registers-fit-widen F _ _).
+
+
+%% Increase the width bound on addresses and values in sparse memory.
+ram-memory-fits-widen : ram-memory-fits Old Memory -> nat-le Old New -> ram-memory-fits New Memory -> type.
+%mode ram-memory-fits-widen +Before +Wider -After.
+
+-nil : ram-memory-fits-widen ram-memory-fits/nil Wider ram-memory-fits/nil.
+
+-cons : ram-memory-fits-widen (ram-memory-fits/cons Address Value Tail) Wider
+         (ram-memory-fits/cons NewAddress NewValue Result)
+         <- ram-word-fits-widen Address Wider NewAddress
+         <- ram-word-fits-widen Value Wider NewValue
+         <- ram-memory-fits-widen Tail Wider Result.
+
+%worlds () (ram-memory-fits-widen _ _ _).
+%total F (ram-memory-fits-widen F _ _).
+
+
+%% Replacing a register with a fitting word preserves the width bound.
+ram-reg-put-fits : ram-reg-put Register Before Word After -> ram-word-fits Limit Word
+  -> ram-registers-fit Limit Before -> ram-registers-fit Limit After -> type.
+%mode ram-reg-put-fits +Write +Word +Before -After.
+
+-here : ram-reg-put-fits ram-reg-put/here Fitting (ram-registers-fit/cons Old Tail)
+         (ram-registers-fit/cons Fitting Tail).
+
+-next : ram-reg-put-fits (ram-reg-put/next Write) Fitting (ram-registers-fit/cons Head Tail)
+         (ram-registers-fit/cons Head Result)
+         <- ram-reg-put-fits Write Fitting Tail Result.
+
+%worlds () (ram-reg-put-fits _ _ _ _).
+%total W (ram-reg-put-fits W _ _ _).
+
+
+%% A fitting address and value preserve the memory width bound.
+ram-mem-put-fits : ram-mem-put Before Address Value After -> ram-word-fits Limit Address
+  -> ram-word-fits Limit Value -> ram-memory-fits Limit Before -> ram-memory-fits Limit After -> type.
+%mode ram-mem-put-fits +Write +Address +Value +Before -After.
+
+-nil : ram-mem-put-fits ram-mem-put/nil Address Value ram-memory-fits/nil
+        (ram-memory-fits/cons Address Value ram-memory-fits/nil).
+
+-hit : ram-mem-put-fits ram-mem-put/hit Address Value (ram-memory-fits/cons OldAddress OldValue Tail)
+        (ram-memory-fits/cons Address Value Tail).
+
+-skip : ram-mem-put-fits (ram-mem-put/skip Apart Write) Address Value (ram-memory-fits/cons A V Tail)
+         (ram-memory-fits/cons A V Result)
+         <- ram-mem-put-fits Write Address Value Tail Result.
+
+%worlds () (ram-mem-put-fits _ _ _ _ _).
+%total W (ram-mem-put-fits W _ _ _ _).
+
+
+%% A single-word charge bounds that word's width.
+ram-one-cost-fits : ram-cost-one Word Cost -> ram-word-fits Cost Word -> type.
+%mode ram-one-cost-fits +Charge -Fits.
+
+-one : ram-one-cost-fits (ram-cost-one/at (Width : ram-width Word N)) (ram-word-fits/at Width Bound)
+        <- nat-gcd-le-refl N Same
+        <- nat-half-le-widen Same Bound.
+
+%worlds () (ram-one-cost-fits _ _).
+%total {} (ram-one-cost-fits _ _).
+
+
+%% A two-word charge bounds both scanned words.
+ram-two-cost-fits : ram-cost-two X Y Cost -> ram-word-fits Cost X -> ram-word-fits Cost Y -> type.
+%mode ram-two-cost-fits +Charge -Left -Right.
+
+-two : ram-two-cost-fits (ram-cost-two/at WX WY Sum) (ram-word-fits/at WX Left) (ram-word-fits/at WY Right)
+        <- nat-gcd-le-add Sum WithinLeft
+        <- nat-add-comm Sum Rotated
+        <- nat-gcd-le-add Rotated WithinRight
+        <- nat-half-le-widen WithinLeft Left
+        <- nat-half-le-widen WithinRight Right.
+
+%worlds () (ram-two-cost-fits _ _ _).
+%total {} (ram-two-cost-fits _ _ _).
+
+
+%% The full arithmetic charge bounds the result's bit width.
+ram-arith-cost-fits : ram-cost-arith Op X Y Z Cost -> ram-word-fits Cost Z -> type.
+%mode ram-arith-cost-fits +Charge -Result.
+
+-add : ram-arith-cost-fits (ram-cost-arith/add WX WY WZ Input Bits) (ram-word-fits/at WZ Within)
+        <- nat-add-comm Bits Rotated
+        <- nat-gcd-le-add Rotated Bound
+        <- nat-half-le-widen Bound Within.
+
+-sub : ram-arith-cost-fits (ram-cost-arith/sub WX WY WZ Input Bits) (ram-word-fits/at WZ Within)
+        <- nat-add-comm Bits Rotated
+        <- nat-gcd-le-add Rotated Bound
+        <- nat-half-le-widen Bound Within.
+
+-mul : ram-arith-cost-fits (ram-cost-arith/mul WX WY WZ Input Bits Product Work) (ram-word-fits/at WZ Within)
+        <- nat-add-comm Bits Rotated
+        <- nat-gcd-le-add Rotated Width
+        <- nat-gcd-le-add Work Charge
+        <- nat-gcd-le-trans Width Charge Bound
+        <- nat-half-le-widen Bound Within.
+
+%worlds () (ram-arith-cost-fits _ _).
+%total {} (ram-arith-cost-fits _ _).
