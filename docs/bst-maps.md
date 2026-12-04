@@ -1065,3 +1065,10 @@ abstract requests. It excludes the recursive costs of other arithmetic
 helpers and the later construction of inorder and AVL proof witnesses.
 The three-binding query checks 18 arithmetic requests, 26 setup and
 traversal units, and 28 units in the expanded metric.
+
+The unary split bound for an input of n bindings is q ≤ n⌈log₂ n⌉,
+with depth zero for an empty or singleton input. The proof bounds
+each child by half the current power-of-two capacity and sums the
+actual recursion counters. It applies to each split helper's shared
+count q. Substituting into the expanded ledger gives the upper bound
+8n + 2 + 2n⌈log₂ n⌉ under that cost model.
