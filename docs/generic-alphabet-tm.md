@@ -98,26 +98,11 @@ Load the correctness file after the step theorem and
 
 ## Bounded source tables
 
-`gti-compile-build` compiles any legacy finite-alphabet source table
-with `S` rows and `A` symbols to `it-sttm (S + 1) A`. Old state
-ordinals below `S` retain their addresses. Every larger ordinal maps
-to the appended all-stop state. The symbol indices and both tape
-stacks are shared, so the configuration conversion keeps every
-recorded cell, including explicit blanks.
-
-`gti-halts-forward` and `gti-halts-reflect` are total in closed worlds.
-The first turns a legacy halting run into an indexed one. The second
-turns any indexed halting run on a given encoded launch into a legacy
-one. Both return the final configuration correspondence and a common
-tick count including the final stop. Reflection uses the original
-legacy launch and branch targets to recover the actual legacy endpoint
-even though all out-of-range state addresses share one indexed state.
-
-Load `indexed-tm-generic.elf` after `generic-alphabet-tm.elf` and
-`indexed-tm-generic-correct.elf` after the embedding and
-`indexed-tm-determinism.elf`. The checked example uses a four-symbol
-alphabet and jumps to a missing address. It takes two ticks in
-both models, preserving an explicitly recorded blank.
+The [shared assembler](tm-assembler.md) compiles any finite-alphabet
+assembly table with `S` rows and `A` symbols to `it-sttm (S + 1) A`.
+Present state ordinals keep their addresses. Missing ordinals map
+to one appended explicit stop row. Halting correspondence holds
+in both directions with the same tick count and recorded tape.
 
 ## Indexed caller interface
 
@@ -132,12 +117,10 @@ and exact encoded final configurations to the indexed source runs.
 The construction erases the source's finite bounds internally for the
 existing finite-alphabet compiler. The erasure uses exact state ordinals
 and shares the indexed tape representation, preserving one tick in
-both directions. It rebuilds the target's indexed bounds through the
-legacy ternary embedding. The caller-facing compile, input, and halting
+both directions. It resolves the target table with the shared assembler. The caller-facing compile, input, and halting
 judgments all use indexed machines and configurations.
 
-Load `indexed-tm-generic-erase.elf` after `indexed-tm-generic.elf`,
-then `indexed-tm-generic-erase-correct.elf`. Load
-`indexed-tm-generic-ternary.elf` after those files, the
-finite-alphabet compiler correctness file, and the [indexed ternary
-multitape embedding](indexed-tm-multitape.md) and its witness builders.
+Load `indexed-tm-generic-erase.elf` and
+`indexed-tm-generic-erase-correct.elf` after the generic-alphabet model.
+Load `indexed-tm-generic-ternary.elf` after those files, the assembler
+correctness proof, and the finite-alphabet compiler correctness file.

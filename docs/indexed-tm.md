@@ -43,6 +43,8 @@ numeric labels so relocation and concatenation can describe targets before
 the final state bound is known. The old tape, state-observation, lookup, and
 execution names preserve the spelling used in existing proofs. Their stop
 instructions and the resolved `it-action/stop` use the same constructor.
+The [shared assembler](tm-assembler.md) resolves labels to finite states
+and preserves ticks, halting, and exact recorded tape cells.
 
 The indexed [bounded linker](indexed-tm-link.md) handles already resolved
 components. Its state embeddings preserve each component's execution and

@@ -32,7 +32,7 @@ the exact tape-edit correspondence used here.
 `irm-sttm-build` takes the table of a ternary indexed machine with
 blank `fin/z` and emits a ternary `it-sttm (nat/s L) 3` for a computed
 `L`. It decodes the indexed table, reuses the existing marked-word
-multitape compiler, and re-embeds the resulting simulator as an indexed
+multitape compiler, and assembles the resulting simulator as an indexed
 machine with one tape. `irm-sttm-encode` builds a target configuration
 for any source configuration.
 
@@ -43,8 +43,5 @@ the actual final configurations that relates the entire source tape
 vector to the end of the single-tape execution.
 [Indexed compiler and correctness](../computability/indexed-tm-flatten-ternary.elf)
 
-Load `indexed-tm-multitape-build.elf` after the original indexed
-multitape embedding to obtain proof-retaining machine and configuration
-constructors. Load `indexed-tm-flatten-ternary.elf` after those
-constructors, the two erasure files, `multitape-one.elf`, and
-`multitape-to-turing-build.elf`.
+Load `indexed-tm-flatten-ternary.elf` after the two erasure files,
+`multitape-to-turing-build.elf`, and the [shared assembler](tm-assembler.md).
