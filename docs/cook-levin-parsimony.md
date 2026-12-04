@@ -693,3 +693,27 @@ and certifies the serialization of the concatenated formula.
 `naa-anchor-moves` proves the linked run takes exactly (27N+98)
 moving ticks and one stopping tick. This includes twenty-three
 one-move handoffs between the twenty-four constituent phases.
+
+### One native marked complement-slot guard
+
+A marked header replaces one of its unary ones with a zero, keeping
+the original delimiter and body. The index (I) is the number of unary
+ones to the left of the mark, and (J) is the number to its right, so
+(N = I+J+1). `nsc-seek` moves from the body to just after the mark.
+`nsc-return` returns to the body. These moves preserve the target
+append tape and the original header cells.
+
+`nsg-marked-anchor-run` counts both unary blocks and the marked
+cell when writing the false anchor at index (2N). It restores the
+marked source cursor, with at most one newly explicit exterior blank,
+and takes (3N+5) moves plus a stop. The interior-mark example checks
+the exact field `01111110`.
+
+`nsg-guard-run` links ten fixed two-tape phases to emit one complete
+monotone complement guard. Its exact packed clause contains the
+positive occurrences at (2I), (2I+1), and (2N), and the input head
+returns to the original body with the marker in the same slot.
+The clock witness `nsg-guard-clock` adds each measured phase and
+all nine handoffs. Its component sums give (6I+2J+3N+34) moves
+and one stopping tick. The stage consumes an already marked source
+header.

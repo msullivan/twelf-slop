@@ -1,0 +1,200 @@
+%% Seek to a marked slot and return to the intact formula body
+%% Twelf development contributors
+
+%abbrev nsc-second = nat/s nat/z.
+%abbrev nsc-left = nat/s nsc-second.
+%abbrev nsc-found = nat/s nsc-left.
+%abbrev nsc-keep = [q:nat] [x:tm-symbol] [motion:mt-motion]
+    npl-blank-lane (sv-native-move q x tm-symbol/blank motion sv-stay).
+
+nsc-seek-table : mt-table sv-two =
+    mt-table/row
+      (mt-row/branch (nsc-keep nsc-second tm-symbol/blank sv-west)
+        (nsc-keep nsc-second tm-symbol/zero sv-west) (nsc-keep nsc-second tm-symbol/one sv-west))
+      (mt-table/row
+        (mt-row/branch (npl-blank-lane mt-action/stop)
+          (nsc-keep nsc-left tm-symbol/zero sv-west) (npl-blank-lane mt-action/stop))
+        (mt-table/row
+          (mt-row/branch (npl-blank-lane mt-action/stop)
+            (nsc-keep nsc-found tm-symbol/zero sv-east) (nsc-keep nsc-left tm-symbol/one sv-west))
+          npl-stop-tail)).
+
+nsc-return-table : mt-table sv-two =
+    mt-table/row
+      (mt-row/branch (npl-blank-lane mt-action/stop)
+        (nsc-keep nsc-second tm-symbol/zero sv-east) (nsc-keep nat/z tm-symbol/one sv-east))
+      npl-stop-tail.
+
+
+%% The seek leaves the body symbol unchanged whichever bit was read.
+nsc-seek-lookup :
+    {X:tm-symbol} mt-lookup nsc-seek-table nat/z (sv-pair-symbols X tm-symbol/blank)
+      (sv-native-move nsc-second X tm-symbol/blank sv-west sv-stay) -> type.
+%mode nsc-seek-lookup +InputHead -Lookup.
+
+-blank : nsc-seek-lookup tm-symbol/blank (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf))).
+-zero : nsc-seek-lookup tm-symbol/zero (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))).
+-one : nsc-seek-lookup tm-symbol/one (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))).
+
+%worlds () (nsc-seek-lookup _ _).
+%total {} (nsc-seek-lookup _ _).
+
+
+nsc-route : nat -> tab-bits -> tab-bits -> type.
+nsc-route/zero : nsc-route nat/z Tail Tail.
+nsc-route/one : nsc-route J Tail Word -> nsc-route (nat/s J) Tail (tab-bits/one Word).
+
+%% Attribute an already crossed leading one to the route length.
+nsc-route-add-one :
+    nsc-route N (tab-bits/one Tail) Word -> nsc-route (nat/s N) Tail Word -> type.
+%mode nsc-route-add-one +Before -After.
+
+-zero : nsc-route-add-one nsc-route/zero (nsc-route/one nsc-route/zero).
+-next : nsc-route-add-one (nsc-route/one A) (nsc-route/one B)
+        <- nsc-route-add-one A B.
+
+%worlds () (nsc-route-add-one _ _).
+%total D (nsc-route-add-one D _).
+
+
+nsc-seek-span : nat -> tm-stack -> tm-tape -> tm-stack -> tab-bits -> type.
+nsc-seek-span/at :
+    {X:tm-symbol} {R:tm-stack} {Word:tab-bits}
+    nsc-route J Tail Word -> ro-word Word (tm-stack/cons X R)
+ -> sv-native-path nsc-seek-table (sv-pair-config nsc-left Start (npl-blank-cursor O))
+      (sv-pair-config nsc-found (tm-tape/at (tm-stack/cons tm-symbol/zero MarkLeft) X R)
+        (npl-blank-cursor O)) (nat/s J)
+ -> nsc-seek-span J MarkLeft Start O Tail.
+
+
+%% Walk left across the right part of the header and back one cell
+%% from the marker. The output tape and every crossed source cell
+%% keep their original contents.
+nsc-seek-span-build :
+    nsh-ones J (tm-stack/cons tm-symbol/zero MarkLeft) Right -> tm-pop Right X L
+ -> {O:tm-stack} ro-word Tail (tm-stack/cons Y R)
+ -> nsc-seek-span J MarkLeft (tm-tape/at L X (tm-stack/cons Y R)) O Tail -> type.
+%mode nsc-seek-span-build +RightBlock +Pop +Output +Suffix -Path.
+
+-zero : nsc-seek-span-build nsh-ones/nil tm-pop/cons O Word
+          (nsc-seek-span/at _ _ _ nsc-route/zero Word (sv-native-path/step Move sv-native-path/empty))
+        <- npa-tick
+             (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))))
+             (mt-move/shift (tm-shift/right tm-pop/cons)) mt-move/stay Move.
+
+-one : nsc-seek-span-build
+         (nsh-ones/cons (Block:nsh-ones J (tm-stack/cons tm-symbol/zero MarkLeft) L))
+         tm-pop/cons O (Word:ro-word Tail (tm-stack/cons Y R))
+         (nsc-seek-span/at Head Rest Wire Route Found (sv-native-path/step Move Path))
+       <- nsg-pop-mark Block _ _ Pop
+       <- npa-tick
+            (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf)))))
+            (mt-move/shift (tm-shift/left Pop)) mt-move/stay Move
+       <- nsc-seek-span-build Block Pop O (ro-word/cons ro-word-bit/one Word)
+            (nsc-seek-span/at Head Rest Wire Shift Found Path)
+       <- nsc-route-add-one Shift Route.
+
+%worlds () (nsc-seek-span-build _ _ _ _ _).
+%total D (nsc-seek-span-build D _ _ _ _).
+
+
+nsc-seek-result : nsg-mark N I Body E Start -> tm-stack -> type.
+nsc-seek-result/at :
+    nat-add J (nat/s I) N -> nsc-route J (tab-bits/zero Body) Word
+ -> npa-cursor I Word E Mid
+ -> ml-chain-runs (ml-phases/last nsc-seek-table nat/z) (sv-pair-tapes Start (npl-blank-cursor O)) nsc-found
+      (sv-pair-tapes Mid (npl-blank-cursor O)) (nat/s (nat/s (nat/s J)))
+ -> nsc-seek-result (Marked:nsg-mark N I Body E Start) O.
+
+
+%% Execute the native seek from the formula body. The resulting
+%% cursor has exactly the i preceding ones of the selected slot
+%% below its marker and takes J+3 moves plus its stop.
+nsc-seek :
+    {Marked:nsg-mark N I Body E Start} {O:tm-stack} nsc-seek-result Marked O -> type.
+%mode nsc-seek +MarkedSource +Output -ActualSeek.
+
+- : nsc-seek
+      (nsg-mark/at Left Pad Right Sum (Body:ro-word W (tm-stack/cons X R))) O
+      (nsc-seek-result/at Sum Route (npa-cursor/at Left Pad Word)
+        (ml-chain-runs/last Halt Clock (rg-prefix/s (rg-prefix/s (rg-prefix/s rg-prefix/z)))))
+    <- nsc-seek-lookup X Entry
+    <- npa-tick Entry (mt-move/shift (tm-shift/left tm-pop/cons)) mt-move/stay First
+    <- nsg-pop-mark Right _ _ Pop
+    <- npa-tick (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))))
+         (mt-move/shift (tm-shift/left Pop)) mt-move/stay Second
+    <- nsc-seek-span-build Right Pop O (ro-word/cons ro-word-bit/zero Body)
+         (nsc-seek-span/at H RR _ Route Word Path)
+    <- npl-list-stop-lookup (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next npl-stop-at/here))) H Lookup
+    <- sv-native-path-halt (sv-native-path/step First (sv-native-path/step Second Path))
+         (mt-tick/at mt-act/stop Lookup (mt-scan/cons (mt-scan/cons mt-scan/nil))) Halt Clock.
+
+%worlds () (nsc-seek _ _ _).
+%total {} (nsc-seek _ _ _).
+
+
+nsc-return-span : nat -> tm-stack -> tm-tape -> tm-stack -> tab-bits -> type.
+nsc-return-span/at :
+    {Left:tm-stack} {X:tm-symbol} {R:tm-stack} nsh-ones J Before Left
+ -> ro-word Body (tm-stack/cons X R)
+ -> sv-native-path nsc-return-table (sv-pair-config nat/z Start (npl-blank-cursor O))
+      (sv-pair-config nsc-second (tm-tape/at (tm-stack/cons tm-symbol/zero Left) X R)
+        (npl-blank-cursor O)) (nat/s J)
+ -> nsc-return-span J Before Start O Body.
+
+
+%% Read the right arm of the marked header and its original zero.
+%% Recover the exact arity cells on the left and leave the body under
+%% the head, without writing any output cells.
+nsc-return-span-build :
+    nsc-route J (tab-bits/zero Body) Word -> {L:tm-stack} {O:tm-stack}
+    ro-word Word (tm-stack/cons X R) -> nsc-return-span J L (tm-tape/at L X R) O Body -> type.
+%mode nsc-return-span-build +Route +Left +Output +Word -Path.
+
+-zero : nsc-return-span-build nsc-route/zero L O
+          (ro-word/cons ro-word-bit/zero (Body:ro-word W (tm-stack/cons X R)))
+          (nsc-return-span/at L _ _ nsh-ones/nil Body (sv-native-path/step Move sv-native-path/empty))
+        <- npa-tick (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))
+             (mt-move/shift (tm-shift/right tm-pop/cons)) mt-move/stay Move.
+
+-one : nsc-return-span-build (nsc-route/one Route) L O
+         (ro-word/cons ro-word-bit/one (Word:ro-word W (tm-stack/cons X R)))
+         (nsc-return-span/at EndLeft H RR Arity Body (sv-native-path/step Move Path))
+       <- npa-tick (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf)))
+            (mt-move/shift (tm-shift/right tm-pop/cons)) mt-move/stay Move
+       <- nsc-return-span-build Route (tm-stack/cons tm-symbol/one L) O Word
+            (nsc-return-span/at EndLeft H RR Prior Body Path)
+       <- nsh-ones-rise Prior Arity.
+
+%worlds () (nsc-return-span-build _ _ _ _ _).
+%total D (nsc-return-span-build D _ _ _ _).
+
+
+nsc-return-result : nat-add J (nat/s I) N -> nsc-route J (tab-bits/zero Body) Word
+                    -> npa-cursor I Word E Mid -> tm-stack -> type.
+nsc-return-result/at :
+    nsg-mark N I Body E Final
+ -> ml-chain-runs (ml-phases/last nsc-return-table nat/z) (sv-pair-tapes Mid (npl-blank-cursor O)) nsc-second
+      (sv-pair-tapes Final (npl-blank-cursor O)) (nat/s J)
+ -> nsc-return-result (Sum:nat-add J (nat/s I) N) (Route:nsc-route J (tab-bits/zero Body) Word)
+      (Cursor:npa-cursor I Word E Mid) O.
+
+
+%% Restore the source body cursor from the selected slot. The marker
+%% stays in its exact original slot and the output tape is unchanged.
+nsc-return :
+    {Sum:nat-add J (nat/s I) N} {Route:nsc-route J (tab-bits/zero Body) Word}
+    {Cursor:npa-cursor I Word E Mid} {O:tm-stack} nsc-return-result Sum Route Cursor O -> type.
+%mode nsc-return +Arity +Route +SlotCursor +Output -ActualReturn.
+
+- : nsc-return Sum Route (npa-cursor/at (Left:nsh-ones I E L) Pad Word) O
+      (nsc-return-result/at (nsg-mark/at Left Pad Right Sum Body)
+        (ml-chain-runs/last Halt Clock (rg-prefix/s rg-prefix/z)))
+    <- nsc-return-span-build Route (tm-stack/cons tm-symbol/zero L) O Word
+         (nsc-return-span/at _ X _ Right Body Path)
+    <- npl-list-stop-lookup (npl-stop-at/next npl-stop-at/here) X Lookup
+    <- sv-native-path-halt Path
+         (mt-tick/at mt-act/stop Lookup (mt-scan/cons (mt-scan/cons mt-scan/nil))) Halt Clock.
+
+%worlds () (nsc-return _ _ _ _ _).
+%total {} (nsc-return _ _ _ _ _).
