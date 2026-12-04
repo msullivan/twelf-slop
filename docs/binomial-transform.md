@@ -347,3 +347,33 @@ stored coefficients.
 [Leading coefficient](../math/faulhaber-leading.elf)
 [Penultimate Stirling contributions](../math/faulhaber-penultimate-matrix.elf)
 [Penultimate rational coefficient and example](../math/faulhaber-penultimate.elf)
+
+### The Bernoulli linear coefficient
+
+`fb-bernoulli-build` constructs the generalized Faulhaber polynomial
+for every natural exponent $d$, reads its actual linear coefficient,
+and gives exact rational equality with
+
+$$
+B_d=\sum_{k=0}^{d}(-1)^k\frac{k!}{k+1}S(d,k).
+$$
+
+The proof reads the linear column of the signed first-kind matrix.
+The falling factorial of degree $k+1$ contributes linear coefficient
+$(-1)^k k!$. Certified factorial clearing then gives each summand
+with its own denominator $k+1$. The separate
+`fb-bernoulli-value-build` computes the displayed rational sum from
+the second-kind Stirling recurrence without constructing the monomial
+matrix. The checked examples give $B_0=1$, $B_1=-1/2$, $B_2=1/6$, and
+$B_3=0$, using the convention $B_1=-1/2$.
+
+`fb-faulhaber-constant` also proves that the actual stored constant
+coefficient has numerator zero. This follows by evaluating the
+normalized expansion at zero, where the positive monomial powers
+vanish. The first-power example checks both low coefficients in
+the constructed polynomial.
+[Linear falling-factorial coefficients](../math/faulhaber-bernoulli-falling.elf)
+[Signed matrix extraction](../math/faulhaber-bernoulli-matrix.elf)
+[Exact rational term and sum equalities](../math/faulhaber-bernoulli-rational.elf)
+[Bernoulli formula and examples](../math/faulhaber-bernoulli-linear.elf)
+[Constant coefficient and polynomial example](../math/faulhaber-constant.elf)
