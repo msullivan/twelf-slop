@@ -552,3 +552,14 @@ uses that correspondence to count and rank each admissible fiber.
 The example checks five coprime pairs in the 2 by 3 rectangle and
 one pair in its gcd-two fiber, namely (2,2). The count implementation
 enumerates filtered square ranks.
+
+[math/coprime-rectangle-cutoff.elf](../math/coprime-rectangle-cutoff.elf)
+selects the smaller side as the exact gcd cutoff.
+[math/coprime-rectangle-fiber-sum.elf](../math/coprime-rectangle-fiber-sum.elf)
+ranks and unranks the disjoint sum of the gcd fibers through that
+cutoff. [math/coprime-rectangle-product-rank.elf](../math/coprime-rectangle-product-rank.elf)
+provides ordinary rectangular product ranks.
+[math/coprime-rectangle-partition.elf](../math/coprime-rectangle-partition.elf)
+tabulates the bijection between those ranks and the disjoint sum.
+It proves that the gcd fiber counts sum to A × B, with a checked
+2 by 3 example.
