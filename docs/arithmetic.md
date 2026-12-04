@@ -530,3 +530,25 @@ in four blocks. It saves two online weight additions, and the cold cache
 and weights use ten additions. Reusing that cache through four gives
 eleven pairs in three blocks. The direct example through four also
 checks the coprime-square certificate.
+
+### Coprime rectangles and their gcd fibers
+
+[math/coprime-rectangle-count.elf](../math/coprime-rectangle-count.elf)
+computes the number of coprime ordered pairs in a positive rectangle.
+It takes the square whose side is the larger rectangle bound and
+filters its existing coprime ranks by the two coordinate bounds.
+[math/coprime-rectangle-rank.elf](../math/coprime-rectangle-rank.elf)
+proves that the retained indices and the rectangle's coprime pairs
+are in bijection. Ranking covers every pair, unranking is sound, and
+both the pair at an index and the index of a pair are unique.
+
+[math/coprime-rectangle-scaling.elf](../math/coprime-rectangle-scaling.elf)
+proves that division by a positive common gcd g and scaling by g
+give inverse correspondences between the exact gcd-g fiber of the
+rectangle with sides A and B and the coprime pairs with sides
+floor(A/g) and floor(B/g). The two bounds are certified independently.
+[math/coprime-rectangle-fibers.elf](../math/coprime-rectangle-fibers.elf)
+uses that correspondence to count and rank each admissible fiber.
+The example checks five coprime pairs in the 2 by 3 rectangle and
+one pair in its gcd-two fiber, namely (2,2). The count implementation
+enumerates filtered square ranks.
