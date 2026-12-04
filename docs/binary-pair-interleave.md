@@ -206,3 +206,24 @@ preserves a selected equal or different verdict through its final
 native state, at the same restoration cost. Its two final addresses
 are distinct. This is a restoration phase for the separate-mark ABI.
 The earlier two-cell comparator overwrites its marked payload bits.
+
+## Fixed equality with separate mark cells
+
+[The comparison table](../computability/binary-separate-mark-equality-machine.elf)
+runs the same mark-and-sweep algorithm on triples. The inputs start with
+cleared flags. Each successful comparison marks a flag cell while the
+two payload cells retain their original values. The middle `000` is
+explicit, and the final delimiter can come from implicit zero exterior.
+
+[The tape invariant](../computability/binary-separate-mark-equality-tape.elf)
+keeps the entire original payload sequence at its original origin as
+the cursor moves. [The native run](../computability/binary-separate-mark-equality-run.elf)
+returns equality or a mismatch witness and stops on the decisive triple
+of the second frame. With first-frame length $a$ and common-prefix
+length $k$, its exact clock is $7(k(2a+3)+a+1)+5$ ticks.
+
+[Reflection](../computability/binary-separate-mark-equality-reflect.elf)
+connects every observed halt to the same verdict, tape, and clock and
+provides the concrete verdict-specific stopping rows. The separate cleanup
+pass begins at the original head. A linked rewind and cleanup from these
+comparison exits remains open.
