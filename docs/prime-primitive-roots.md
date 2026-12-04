@@ -696,3 +696,18 @@ inverse give the identity. The inverse certifies injectivity and
 surjectivity, and `nat-mpa-image-size` identifies the corresponding
 kernel size as one and the image size as the totient. The executable
 queries check cubing and squaring modulo four.
+
+### Counting the power automorphisms
+
+`math/modular-power-classes.elf` classifies power maps on bounded
+units modulo positive m by their exponents modulo λ(m). A unit of
+exact order λ(m) suffices to test equality of the maps. The theorem
+applies to all natural exponents and gives a unique bounded unit
+representative for each automorphism that arises from a power map.
+
+The representatives inherit the totient ranks modulo λ(m), giving
+exactly φ(λ(m)) distinct power automorphisms. Composition corresponds
+to multiplication of the representatives modulo λ(m), and the
+identity corresponds to the residue of one. The executable example
+checks the count of two modulo five and the arithmetic for composing
+the cubing class with itself. Three squared reduces to one modulo four.
