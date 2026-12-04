@@ -1,0 +1,140 @@
+%% Local transition witnesses for binary compiler blocks
+%% Twelf development contributors
+
+%abbrev ib-conf = [Q:fin M] [Tape:it-tape ib-two]
+  it-conf/at Q (it-tapes/cons Tape it-tapes/nil).
+
+
+%% A selected block action executes as the action at its global address.
+ib-local-tick :
+    ib-flatten Layout Bs Table -> ib-block-lookup Bs Q Block
+    -> ib-address Layout Q Offset Address -> it-table-lookup Block Offset Row
+    -> it-row-lookup Row (it-symbols/cons X it-symbols/nil) Act
+    -> it-act ib-bit0 Act (it-tapes/cons (it-tape/at L X R) it-tapes/nil) Out
+    -> it-tick (it-machine/make ib-bit0 Table) (ib-conf Address (it-tape/at L X R)) Out
+    -> type.
+%mode ib-local-tick +Flatten +Block +Address +Row +Lookup +Action -Tick.
+
+- : ib-local-tick Flat Block Address Row Lookup Act
+                   (it-tick/at Act Lookup (it-scan/cons it-scan/nil) Global)
+     <- ib-flatten-lookup Flat Block Row Address Global.
+
+%worlds () (ib-local-tick _ _ _ _ _ _ _).
+%total {} (ib-local-tick _ _ _ _ _ _ _).
+
+
+%% Build an actual binary move from a block-row lookup and its local tape edit.
+ib-local-step :
+    ib-flatten Layout Bs Table -> ib-block-lookup Bs Q Block
+    -> ib-address Layout Q Offset Address -> it-table-lookup Block Offset Row
+    -> it-row-lookup Row (it-symbols/cons X it-symbols/nil)
+                     (it-action/go Next (it-edits/cons Bit Move it-edits/nil))
+    -> it-write ib-bit0 Bit Move (it-tape/at L X R) End
+    -> it-step (it-machine/make ib-bit0 Table) (ib-conf Address (it-tape/at L X R))
+               (ib-conf Next End) -> type.
+%mode ib-local-step +Flatten +Block +Address +Row +Lookup +Write -Step.
+
+- : ib-local-step Flat Block Address Row Lookup Write (it-step/at Tick)
+     <- ib-local-tick Flat Block Address Row Lookup
+                       (it-act/go (it-edit/cons it-edit/nil Write)) Tick.
+
+%worlds () (ib-local-step _ _ _ _ _ _ _).
+%total {} (ib-local-step _ _ _ _ _ _ _).
+
+
+%% A block stop selects a native stopping tick at the global address.
+ib-local-stop :
+    ib-flatten Layout Bs Table -> ib-block-lookup Bs Q Block
+    -> ib-address Layout Q Offset Address -> it-table-lookup Block Offset Row
+    -> it-row-lookup Row (it-symbols/cons X it-symbols/nil) it-action/stop
+    -> {L:fin-list ib-two} {R:fin-list ib-two}
+       it-stop (it-machine/make ib-bit0 Table) (ib-conf Address (it-tape/at L X R)) -> type.
+%mode ib-local-stop +Flatten +Block +Address +Row +Lookup +Left +Right -Stop.
+
+- : ib-local-stop Flat Block Address Row Lookup _ _ (it-stop/at Tick)
+     <- ib-local-tick Flat Block Address Row Lookup it-act/stop Tick.
+
+%worlds () (ib-local-stop _ _ _ _ _ _ _ _).
+%total {} (ib-local-stop _ _ _ _ _ _ _ _).
+
+
+%abbrev ib-read0 = it-row-lookup/branch it-row-lookup/leaf it-branch-lookup/z.
+%abbrev ib-read1 = it-row-lookup/branch it-row-lookup/leaf
+                      (it-branch-lookup/s it-branch-lookup/z).
+
+
+%% Dispatch on a bit in a two-way row with the same action at both leaves.
+ib-constant-row-lookup :
+    {Act:it-action ib-one M ib-two} {Bit:fin ib-two}
+    it-row-lookup (it-row/branch
+     (it-branches/cons (it-row/leaf Act)
+      (it-branches/cons (it-row/leaf Act) it-branches/nil)))
+     (it-symbols/cons Bit it-symbols/nil) Act -> type.
+%mode ib-constant-row-lookup +Action +Bit -Lookup.
+
+- : ib-constant-row-lookup _ ib-bit0 ib-read0.
+- : ib-constant-row-lookup _ ib-bit1 ib-read1.
+
+%worlds () (ib-constant-row-lookup _ _ _).
+%total {} (ib-constant-row-lookup _ _ _).
+
+
+
+
+
+%% A constant write row executes its one-head edit regardless of the scanned bit.
+ib-local-constant-step :
+    ib-flatten Layout Bs Table -> ib-block-lookup Bs Q Block
+    -> ib-address Layout Q Offset Address
+    -> it-table-lookup Block Offset (ib-row (ib-go Next Bit Move)
+                                                (ib-go Next Bit Move))
+    -> it-write ib-bit0 Bit Move Tape End
+    -> it-step (it-machine/make ib-bit0 Table) (ib-conf Address Tape) (ib-conf Next End)
+    -> type.
+%mode ib-local-constant-step +Flatten +Block +Address +Row +Write -Step.
+
+- : ib-local-constant-step Flat Block Address
+      (Row : it-table-lookup _ _ (ib-row (ib-go Next Bit Move)
+                                            (ib-go Next Bit Move)))
+      (Write : it-write ib-bit0 Bit Move (it-tape/at L X R) End) Step
+     <- ib-constant-row-lookup (ib-go Next Bit Move) X Lookup
+     <- ib-local-step Flat Block Address Row Lookup Write Step.
+
+%worlds () (ib-local-constant-step _ _ _ _ _ _).
+%total {} (ib-local-constant-step _ _ _ _ _ _).
+
+
+%% A copy row dispatches on the scanned bit and writes it back.
+ib-copy-row-lookup :
+    {Next:fin M} {Move:it-motion} {Bit:fin ib-two}
+    it-row-lookup (ib-row (ib-go Next ib-bit0 Move) (ib-go Next ib-bit1 Move))
+                  (it-symbols/cons Bit it-symbols/nil) (ib-go Next Bit Move) -> type.
+%mode ib-copy-row-lookup +Next +Move +Bit -Lookup.
+
+- : ib-copy-row-lookup _ _ ib-bit0 ib-read0.
+- : ib-copy-row-lookup _ _ ib-bit1 ib-read1.
+
+%worlds () (ib-copy-row-lookup _ _ _ _).
+%total {} (ib-copy-row-lookup _ _ _ _).
+
+
+%% A copy row executes one head motion while keeping its scanned bit.
+ib-local-copy-step :
+    ib-flatten Layout Bs Table -> ib-block-lookup Bs Q Block
+    -> ib-address Layout Q Offset Address
+    -> it-table-lookup Block Offset (ib-row (ib-go Next ib-bit0 Move)
+                                                (ib-go Next ib-bit1 Move))
+    -> it-write ib-bit0 X Move (it-tape/at L X R) End
+    -> it-step (it-machine/make ib-bit0 Table)
+               (ib-conf Address (it-tape/at L X R)) (ib-conf Next End) -> type.
+%mode ib-local-copy-step +Flatten +Block +Address +Row +Write -Step.
+
+- : ib-local-copy-step Flat Block Address
+      (Row : it-table-lookup _ _ (ib-row (ib-go Next ib-bit0 Move)
+                                            (ib-go Next ib-bit1 Move)))
+      (Write : it-write ib-bit0 X Move (it-tape/at L X R) End) Step
+     <- ib-copy-row-lookup Next Move X Lookup
+     <- ib-local-step Flat Block Address Row Lookup Write Step.
+
+%worlds () (ib-local-copy-step _ _ _ _ _ _).
+%total {} (ib-local-copy-step _ _ _ _ _ _).

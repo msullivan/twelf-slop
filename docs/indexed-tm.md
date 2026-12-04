@@ -10,8 +10,9 @@ one level per tape and a vector of `A` branches at each level. A
 `fin S` selects the row and the vector of scanned symbols selects a
 leaf. The leaf explicitly stops or gives a bounded next state and
 a vector of `T` writes and motions. Each motion is left, right, or
-stay. Moving off the stored portion of a tape reads the designated
-blank.
+stay. A tape holds the scanned symbol between two `fin-list A`
+lists. Each list stores the cells on that side in nearest-first order.
+Moving off the stored portion of a tape reads the designated blank.
 
 `it-tick` computes a stop or next configuration for every closed
 machine and bounded configuration. `it-tick-build` returns its
