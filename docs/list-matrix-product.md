@@ -659,3 +659,18 @@ relates that reciprocal times the diagonal product to the
 original determinant. A checked two-element-field example
 swaps two rows, clears a lower entry, and recovers the original
 determinant from the final diagonal.
+
+## Field pivot selection and clearing
+
+`matrix-pivot-find` searches any in-bounds column of a
+rectangular matrix from top to bottom. It returns a row and
+entry lookup with an explicit reciprocal, or a lookup of
+zero for every row in the column. Its scalar classifier
+requires exact zero or a multiplication witness for the
+reciprocal.
+
+`matrix-pivot-clear-tail` uses a selected leading pivot to
+clear its column in all subsequent active rows. It preserves
+the earlier zero prefixes, extends each cleared row's prefix
+through the pivot column, and returns a row-addition transcript
+with accumulated factor one.
