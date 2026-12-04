@@ -1,0 +1,167 @@
+%% Counted mutual reachability and component labeling.
+
+gxt-plan : graph-edge-count G B -> nat -> type.
+gxt-plan/by :
+   nat-mul B B Sq -> nat-add B Sq Round -> gxt-budget B Round B Cap
+   -> gxt-plan (Count : graph-edge-count G B) Cap.
+
+%% Compute the shared cubic comparison cap once for a graph.
+gxt-plan-build : {Count : graph-edge-count G B} {Cap : nat} gxt-plan Count Cap -> type.
+%mode gxt-plan-build +Edges -Budget -Plan.
+
+-build : gxt-plan-build (Count : graph-edge-count G B) Cap (gxt-plan/by Square Round (gxt-budget/by Times Plus))
+          <- nat-mul-witness B B Sq Square
+          <- nat-add-witness B Sq C Round
+          <- nat-mul-witness B C Tot Times
+          <- nat-add-witness Tot (nat/s B) Cap Plus.
+
+%worlds () (gxt-plan-build _ _ _).
+%total {} (gxt-plan-build _ _ _).
+
+%% Equal computed results of two products followed by the same offset give equal caps.
+gxt-budget-eq-use : nat-eq X Y -> nat-add X A B -> nat-add Y A C -> nat-eq B C -> type.
+%mode gxt-budget-eq-use +ProductEq +Left +Right -CapEq.
+
+-equal : gxt-budget-eq-use nat-eq/refl A B C
+          <- nat-add-unique A B C.
+
+%worlds () (gxt-budget-eq-use _ _ _ _).
+%total {} (gxt-budget-eq-use _ _ _ _).
+
+%% The same graph and search depth give a unique numerical cap.
+gxt-budget-eq : gxt-budget B Step K A -> gxt-budget B Step K C -> nat-eq A C -> type.
+%mode gxt-budget-eq +First +Second -Equal.
+
+-eq : gxt-budget-eq (gxt-budget/by X A) (gxt-budget/by Y B) Equal
+       <- nat-mul-unique X Y Same
+       <- gxt-budget-eq-use Same A B Equal.
+
+%worlds () (gxt-budget-eq _ _ _).
+%total {} (gxt-budget-eq _ _ _).
+
+%% Transport a cost bound to an equal cap.
+gxt-le-align : nat-eq C D -> nat-le A C -> nat-le A D -> type.
+%mode gxt-le-align +Equal +Bound -Aligned.
+
+-align : gxt-le-align nat-eq/refl D D.
+
+%worlds () (gxt-le-align _ _ _).
+%total {} (gxt-le-align _ _ _).
+
+%% Run one reachability query under a previously computed graph plan.
+gxt-reach :
+   {Count : graph-edge-count G B} gxt-plan Count Cap -> {X : nat} {Y : nat}
+   {Cost : nat} nat-le Cost Cap -> graph-bounded-result G X B Y -> type.
+%mode gxt-reach +Count +Plan +Source +Target -Cost -Bound -Answer.
+
+-reach : gxt-reach (Count : graph-edge-count G B) (gxt-plan/by Square Round Budget) X Y Cost Bound Result
+          <- gxt-bfs X B Y Count Cost Answer Trace
+          <- graph-frontier-finish Answer Result
+          <- gxt-bfs-bound Trace Square Round _ Actual Small
+          <- gxt-budget-eq Actual Budget Equal
+          <- gxt-le-align Equal Small Bound.
+
+%worlds () (gxt-reach _ _ _ _ _ _ _).
+%total {} (gxt-reach _ _ _ _ _ _ _).
+
+%% Use the forward query and run the reverse query only when the forward direction reaches its target.
+gxt-mutual-use :
+   {Count : graph-edge-count G B} gxt-plan Count Cap -> {X : nat} {Y : nat} graph-bounded-result G X B Y
+   -> {Cost : nat} nat-le Cost Cap -> scc-decision G X Y -> type.
+%mode gxt-mutual-use +Count +Plan +Source +Target +Forward -ReverseCost -Bound -Answer.
+
+-miss : gxt-mutual-use Count Plan X Y (graph-bounded-result/miss History) nat/z nat-le/z
+         (scc-decision/apart (scc-separate/forward (scc-no-path/by Count History))).
+-found : gxt-mutual-use Count Plan X Y (graph-bounded-result/found _ (graph-shortest/intro Path _))
+          Cost Bound Result
+          <- gxt-reach Count Plan Y X Cost Bound Reverse
+          <- scc-decide-back (scc-reaches/by Path) Count Reverse Result.
+
+%worlds () (gxt-mutual-use _ _ _ _ _ _ _ _).
+%total {} (gxt-mutual-use _ _ _ _ _ _ _ _).
+
+%% Compare two vertices by at most two cubic frontier searches.
+gxt-mutual :
+   {Count : graph-edge-count G B} gxt-plan Count Cap -> nat-add Cap Cap Both -> {X : nat} {Y : nat}
+   {Cost : nat} nat-le Cost Both -> scc-decision G X Y -> type.
+%mode gxt-mutual +Count +Plan +PairCap +Source +Target -Cost -Bound -Result.
+
+-run : gxt-mutual Count Plan Pair X Y Cost Bound Result
+        <- gxt-reach Count Plan X Y A AL Reach
+        <- gxt-mutual-use Count Plan X Y Reach B BL Result
+        <- nat-add-witness A B Cost Sum
+        <- graph-add-monotone AL BL Sum Pair Bound.
+
+%worlds () (gxt-mutual _ _ _ _ _ _ _ _).
+%total {} (gxt-mutual _ _ _ _ _ _ _ _).
+
+gxt-length : ts-vertices -> nat -> type.
+gxt-length/nil : gxt-length ts-vertices/nil nat/z.
+gxt-length/cons : gxt-length V N -> gxt-length (ts-vertices/cons X V) (nat/s N).
+
+%% Count vertex occurrences, including repetitions in the exact enumeration.
+gxt-length-build : {V : ts-vertices} {N : nat} gxt-length V N -> type.
+%mode gxt-length-build +Vertices -Length -Count.
+
+-empty : gxt-length-build ts-vertices/nil nat/z gxt-length/nil.
+-cons : gxt-length-build (ts-vertices/cons X V) (nat/s N) (gxt-length/cons Count)
+         <- gxt-length-build V N Count.
+
+%worlds () (gxt-length-build _ _ _).
+%total V (gxt-length-build V _ _).
+
+%% Search for the first mutually reachable representative, using at most one pair comparison per candidate.
+gxt-label :
+   {Count : graph-edge-count G B} gxt-plan Count Cap -> nat-add Cap Cap Both
+   -> {X : nat} ts-member X V -> gxt-length V Len -> nat-mul Len Both Max
+   -> {Cost : nat} nat-le Cost Max -> {R : nat} scc-label G V X R -> type.
+%mode gxt-label +Edges +Plan +PairCap +Vertex +Member +Length +Budget -Cost -Bound -Representative -Label.
+
+%% A successful head comparison stops the scan, and an unsuccessful one continues with the shorter member proof.
+gxt-label-use :
+   {Count : graph-edge-count G B} gxt-plan Count Cap -> nat-add Cap Cap Both
+   -> {X : nat} {Y : nat} ts-member X V -> gxt-length V Len -> nat-mul Len Both TailCap
+   -> nat-add Both TailCap Max -> scc-decision G X Y -> {Head : nat} nat-le Head Both
+   -> {Cost : nat} nat-le Cost Max -> {R : nat} scc-label G (ts-vertices/cons Y V) X R -> type.
+%mode gxt-label-use +Edges +Plan +PairCap +Vertex +Candidate +TailMember +TailLength +TailBudget +Budget
+                    +Comparison +HeadCost +HeadCap -Cost -Bound -Representative -Label.
+
+-here : gxt-label Count Plan Pair X ts-member/here Length Budget nat/z nat-le/z X
+         (scc-label/first (scc-mutual/by (scc-reaches/by graph-path/zero) (scc-reaches/by graph-path/zero))).
+-skip : gxt-label Count Plan Pair X
+          (ts-member/skip M : ts-member X (ts-vertices/cons Y V)) (gxt-length/cons Length) (nat-mul/s Add Mul)
+          Cost Bound R Label
+         <- gxt-mutual Count Plan Pair X Y Head HeadLe Same
+         <- gxt-label-use Count Plan Pair X Y M Length Mul Add Same Head HeadLe Cost Bound R Label.
+
+-same : gxt-label-use Count Plan Pair X Y Member Length Mul Add (scc-decision/same Path)
+          Head HeadLe Head Bound Y (scc-label/first Path)
+         <- nat-add-right-zero Head Zero
+         <- graph-add-monotone HeadLe nat-le/z Zero Add Bound.
+-apart : gxt-label-use Count Plan Pair X Y Member Length Mul Add (scc-decision/apart Separated)
+           Head HeadLe Cost Bound R (scc-label/skip Separated Label)
+          <- gxt-label Count Plan Pair X Member Length Mul Tail TailLe R Label
+          <- nat-add-witness Head Tail Cost Sum
+          <- graph-add-monotone HeadLe TailLe Sum Add Bound.
+
+%worlds () (gxt-label _ _ _ _ _ _ _ _ _ _ _) (gxt-label-use _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total (M N) (gxt-label _ _ _ _ M _ _ _ _ _ _) (gxt-label-use _ _ _ _ _ N _ _ _ _ _ _ _ _ _ _).
+
+%% Label every listed occurrence with a comparison count bounded by the number of vertex pairs times the pair cap.
+gxt-labels :
+   {Count : graph-edge-count G B} gxt-plan Count Cap -> nat-add Cap Cap Both
+   -> scc-inclusion Todo V -> gxt-length V Len -> nat-mul Len Both RowCap
+   -> gxt-length Todo Rows -> nat-mul Rows RowCap Max
+   -> {Cost : nat} nat-le Cost Max -> scc-labels G V Todo -> type.
+%mode gxt-labels +Edges +Plan +PairCap +Included +Length +RowCap +Rows +Budget -Cost -Bound -Labels.
+
+-nil : gxt-labels Count Plan Pair scc-inclusion/nil Length RowCap gxt-length/nil nat-mul/z nat/z nat-le/z scc-labels/nil.
+-cons : gxt-labels Count Plan Pair (scc-inclusion/cons (Member : ts-member X V) Tail) Length RowCap
+          (gxt-length/cons Rows) (nat-mul/s Add Mul) Cost Bound (scc-labels/cons R Label Labels)
+         <- gxt-label Count Plan Pair X Member Length RowCap Here HereLe R Label
+         <- gxt-labels Count Plan Pair Tail Length RowCap Rows Mul Rest RestLe Labels
+         <- nat-add-witness Here Rest Cost Sum
+         <- graph-add-monotone HereLe RestLe Sum Add Bound.
+
+%worlds () (gxt-labels _ _ _ _ _ _ _ _ _ _ _).
+%total D (gxt-labels _ _ _ D _ _ _ _ _ _ _).
