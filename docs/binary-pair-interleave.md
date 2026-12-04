@@ -224,6 +224,12 @@ length $k$, its exact clock is $7(k(2a+3)+a+1)+5$ ticks.
 
 [Reflection](../computability/binary-separate-mark-equality-reflect.elf)
 connects every observed halt to the same verdict, tape, and clock and
-provides the concrete verdict-specific stopping rows. The separate cleanup
-pass begins at the original head. A linked rewind and cleanup from these
-comparison exits remains open.
+provides the concrete verdict-specific stopping rows. Checked runs take
+12 ticks for empty equality, 54 ticks for matching one-bit frames, and
+19 ticks for a one-bit mismatch.
+
+[The rewind input certificate](../computability/binary-separate-mark-equality-rewind-ready.elf)
+locates the decisive triple explicitly, proves that its right suffix has
+clear flags, and verifies the single middle delimiter to its left.
+The separate cleanup pass begins at the original head, so the linked
+rewind and cleanup from the comparison exits remains open.
