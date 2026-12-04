@@ -94,3 +94,26 @@ halt.
 
 Load the correctness file after the step theorem and
 `turing-determinism.elf`.
+
+## Bounded source tables
+
+`gti-compile-build` compiles any legacy finite-alphabet source table
+with `S` rows and `A` symbols to `it-sttm (S + 1) A`. Old state
+ordinals below `S` retain their addresses. Every larger ordinal maps
+to the appended all-stop state. The symbol indices and both tape
+stacks are shared, so the configuration conversion keeps every
+recorded cell, including explicit blanks.
+
+`gti-halts-forward` and `gti-halts-reflect` are total in closed worlds.
+The first turns a legacy halting run into an indexed one. The second
+turns any indexed halting run on a given encoded launch into a legacy
+one. Both return the final configuration correspondence and a common
+tick count including the final stop. Reflection uses the original
+legacy launch and branch targets to recover the actual legacy endpoint
+even though all out-of-range state addresses share one indexed state.
+
+Load `indexed-tm-generic.elf` after `generic-alphabet-tm.elf` and
+`indexed-tm-generic-correct.elf` after the embedding and
+`indexed-tm-determinism.elf`. The checked example uses a four-symbol
+alphabet and jumps to a missing address. It takes two ticks in
+both models, preserving an explicitly recorded blank.

@@ -1,0 +1,198 @@
+%% Bounded compilation of generic finite-alphabet Turing tables
+%% Twelf development contributors
+
+%abbrev gti-one = nat/s nat/z.
+%abbrev gti-conf =
+    [Q:fin S] [Tape:it-tape A] it-conf/at Q (it-tapes/cons Tape it-tapes/nil).
+%abbrev gti-go =
+    [Q:fin S] [W:fin A] [M:it-motion] it-action/go Q (it-edits/cons W M it-edits/nil).
+
+
+%% Preserve each present state ordinal and identify missing states
+%% with the final index in a table of length one more than before.
+gti-state : {N:nat} nat -> fin (nat/s N) -> type.
+
+gti-state/missing : gti-state nat/z _ fin/z.
+gti-state/first : gti-state (nat/s N) nat/z fin/z.
+gti-state/next : gti-state N Q X -> gti-state (nat/s N) (nat/s Q) (fin/s X).
+
+
+%% Produce a bounded state and its address correspondence.
+gti-state-build : {N:nat} {Q:nat} {X:fin (nat/s N)} gti-state N Q X -> type.
+%mode gti-state-build +Count +Old -Index -Proof.
+
+-missing : gti-state-build nat/z _ fin/z gti-state/missing.
+-first : gti-state-build (nat/s N) nat/z fin/z gti-state/first.
+-next : gti-state-build (nat/s N) (nat/s Q) (fin/s X) (gti-state/next Embed)
+         <- gti-state-build N Q X Embed.
+
+%worlds () (gti-state-build _ _ _ _).
+%total N (gti-state-build N _ _ _).
+
+
+%% Build the configuration with the same tape and a bounded state.
+gti-config : {N:nat} gat-config K -> it-conf gti-one (nat/s N) (nat/s K) -> type.
+
+gti-config/at : gti-state N Q X -> gti-config N (gat-config/at Q Tape) (gti-conf X Tape).
+
+
+%% Construct the bounded configuration and correspondence witness.
+gti-config-build : {N:nat} {C:gat-config K}
+                    {C':it-conf gti-one (nat/s N) (nat/s K)} gti-config N C C' -> type.
+%mode gti-config-build +Count +Config -Indexed -Proof.
+
+-at : gti-config-build N (gat-config/at Q Tape) (gti-conf X Tape) (gti-config/at State)
+       <- gti-state-build N Q X State.
+
+%worlds () (gti-config-build _ _ _ _).
+%total {} (gti-config-build _ _ _ _).
+
+
+gti-action : {N:nat} gat-action K -> it-action gti-one (nat/s N) (nat/s K) -> type.
+
+gti-action/stop : gti-action N gat-action/stop it-action/stop.
+
+gti-action/left : gti-state N Q X
+                   -> gti-action N (gat-action/move Q W tm-dir/left)
+                                   (gti-go X W it-motion/left).
+
+gti-action/right : gti-state N Q X
+                    -> gti-action N (gat-action/move Q W tm-dir/right)
+                                    (gti-go X W it-motion/right).
+
+
+%% Translate one action, preserving its write and direction.
+gti-action-build : {N:nat} {A:gat-action K}
+                    {B:it-action gti-one (nat/s N) (nat/s K)} gti-action N A B -> type.
+%mode gti-action-build +Count +Action -Indexed -Proof.
+
+-stop : gti-action-build N gat-action/stop it-action/stop gti-action/stop.
+
+-left : gti-action-build N (gat-action/move Q W tm-dir/left)
+          (gti-go X W it-motion/left) (gti-action/left State)
+         <- gti-state-build N Q X State.
+
+-right : gti-action-build N (gat-action/move Q W tm-dir/right)
+           (gti-go X W it-motion/right) (gti-action/right State)
+          <- gti-state-build N Q X State.
+
+%worlds () (gti-action-build _ _ _ _).
+%total {} (gti-action-build _ _ _ _).
+
+
+gti-branches : {L:nat} gat-row K N
+                -> it-branches gti-one (nat/s L) (nat/s K) nat/z N -> type.
+
+gti-branches/nil : gti-branches L gat-row/nil it-branches/nil.
+
+gti-branches/cons : gti-action L A B -> gti-branches L As Bs
+                    -> gti-branches L (gat-row/cons A As)
+                         (it-branches/cons (it-row/leaf B) Bs).
+
+
+%% Translate the symbol-indexed actions of a row to one indexed branch vector.
+gti-branches-build : {L:nat} {Old:gat-row K N}
+                      {New:it-branches gti-one (nat/s L) (nat/s K) nat/z N}
+                      gti-branches L Old New -> type.
+%mode gti-branches-build +Count +Row -Branches -Proof.
+
+-nil : gti-branches-build L gat-row/nil it-branches/nil gti-branches/nil.
+
+-cons : gti-branches-build L (gat-row/cons A As) (it-branches/cons (it-row/leaf B) Bs)
+          (gti-branches/cons Head Tail)
+         <- gti-action-build L A B Head
+         <- gti-branches-build L As Bs Tail.
+
+%worlds () (gti-branches-build _ _ _ _).
+%total D (gti-branches-build _ D _ _).
+
+
+%% The appended state's branches all lead to explicit stop actions.
+gti-stop-branches : it-branches gti-one S A nat/z N -> type.
+
+gti-stop-branches/nil : gti-stop-branches it-branches/nil.
+
+gti-stop-branches/cons : gti-stop-branches Bs
+                         -> gti-stop-branches (it-branches/cons (it-row/leaf it-action/stop) Bs).
+
+
+%% Build an all-stop branch vector of the requested length.
+gti-stop-build : {S:nat} {A:nat} {N:nat} {Bs:it-branches gti-one S A nat/z N}
+                  gti-stop-branches Bs -> type.
+%mode gti-stop-build +States +Alphabet +Count -Branches -Proof.
+
+-nil : gti-stop-build S A nat/z it-branches/nil gti-stop-branches/nil.
+
+-cons : gti-stop-build S A (nat/s N) (it-branches/cons (it-row/leaf it-action/stop) Bs)
+          (gti-stop-branches/cons Tail)
+         <- gti-stop-build S A N Bs Tail.
+
+%worlds () (gti-stop-build _ _ _ _ _).
+%total N (gti-stop-build _ _ N _ _).
+
+
+gti-table : {L:nat} gat-table K
+             -> it-table gti-one (nat/s L) (nat/s K) (nat/s N) -> type.
+
+gti-table/nil : gti-stop-branches Bs
+                 -> gti-table L gat-table/nil (it-table/cons (it-row/branch Bs) it-table/nil).
+
+gti-table/cons : gti-branches L Row Bs -> gti-table L Rows Table
+                  -> gti-table L (gat-table/row Row Rows) (it-table/cons (it-row/branch Bs) Table).
+
+
+gti-length : gat-table K -> nat -> type.
+
+gti-length/nil : gti-length gat-table/nil nat/z.
+gti-length/cons : gti-length Rest N -> gti-length (gat-table/row _ Rest) (nat/s N).
+
+
+%% Count the explicit source rows before assigning the common state bound.
+gti-length-build : {T:gat-table K} {N:nat} gti-length T N -> type.
+%mode gti-length-build +Table -Count -Length.
+
+-nil : gti-length-build gat-table/nil nat/z gti-length/nil.
+
+-cons : gti-length-build (gat-table/row _ Rest) (nat/s N) (gti-length/cons Len)
+         <- gti-length-build Rest N Len.
+
+%worlds () (gti-length-build _ _ _).
+%total T (gti-length-build T _ _).
+
+
+%% Build a table at its common state bound and include the final stop state.
+gti-table-build : {K:nat} {L:nat} {Old:gat-table K} {N:nat} gti-length Old N ->
+                   {New:it-table gti-one (nat/s L) (nat/s K) (nat/s N)}
+                   gti-table L Old New -> type.
+%mode gti-table-build +AlphabetPred +BoundPred +Table +Count +Length -Indexed -Proof.
+
+-nil : gti-table-build K L gat-table/nil nat/z gti-length/nil
+         (it-table/cons (it-row/branch Bs) it-table/nil) (gti-table/nil Stops)
+        <- gti-stop-build (nat/s L) (nat/s K) (nat/s K) Bs Stops.
+
+-cons : gti-table-build K L (gat-table/row Row Rest) (nat/s N) (gti-length/cons Len)
+          (it-table/cons (it-row/branch Bs) Table) (gti-table/cons Head Tail)
+         <- gti-branches-build L Row Bs Head
+         <- gti-table-build K L Rest N Len Table Tail.
+
+%worlds () (gti-table-build _ _ _ _ _ _ _).
+%total T (gti-table-build _ _ _ _ T _ _).
+
+
+gti-compile : {N:nat} gat-table K -> it-sttm (nat/s N) (nat/s K) -> type.
+
+gti-compile/at : gti-table N Old Table
+                 -> gti-compile N Old (it-machine/make fin/z Table).
+
+
+%% Compile every finite-alphabet table into one indexed single-tape machine.
+gti-compile-build : {K:nat} {Old:gat-table K} {N:nat}
+                     {New:it-sttm (nat/s N) (nat/s K)} gti-compile N Old New -> type.
+%mode gti-compile-build +AlphabetPred +Table -PresentRows -Machine -Proof.
+
+-at : gti-compile-build K Old N (it-machine/make fin/z Table) (gti-compile/at Embed)
+       <- gti-length-build Old N Len
+       <- gti-table-build K N Old N Len Table Embed.
+
+%worlds () (gti-compile-build _ _ _ _ _).
+%total {} (gti-compile-build _ _ _ _ _).
