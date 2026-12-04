@@ -74,3 +74,24 @@ matrix and then applying the result to the right matrix gives the same
 row as applying it to their composition.
 [Matrix operations](../math/stirling-finite-linear.elf)
 [Application fusion](../math/stirling-finite-linear-laws.elf)
+
+## Finite signed Stirling inversion
+
+For a row of length (N), both matrices use degree indices from zero
+through (N-1). Row (n) of the first-kind matrix contains the signed
+coefficients of the falling factorial of degree (n). Row (n) of the
+second-kind matrix contains the coefficients expressing (x^n) in the
+falling-factorial basis. The row-vector convention gives output component
+(k) by summing the input weights at (n) times the matrix entries
+((n,k)).
+
+`ta-transform-matrices` constructs the two square arrays, their actual
+matrix compositions in both orders, and identity certificates for both
+compositions. `ta-stirling-roundtrip` accepts any finite integer row,
+including the empty row, and constructs both transforms and the inverse
+applications with the original row as their exact output. The checked
+width-three example transforms `[2,-1,3]` to `[2,-4,3]` by the signed
+first-kind matrix and `[2,2,3]` by the second-kind matrix.
+[Materialization](../math/stirling-transform-matrices.elf)
+[Identity of both products](../math/stirling-transform-identity.elf)
+[Round trips and example](../math/stirling-sequence-transform.elf)
