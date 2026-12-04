@@ -218,3 +218,21 @@ The source census starts on the canonical paired launch and uses the source
 moving cutoff. The assignment census uses the exact formula encoded in the
 halt tape's packed word. Either branch bit can count as the final stop, even
 when the two bits select identical actions.
+
+## Shared physical input
+
+The paired source representation treats the second terminal zero as
+exterior tape. The binary compiler materializes that zero. The padding
+theorems in `binary-alphabet-nondeterministic-padding.elf` and
+`binary-alphabet-nondeterministic-count-padding.elf` carry exact branch
+words, moving counts and accepting-path censuses in both directions across
+such exterior-zero changes.
+
+`bna-shared-input-build` constructs a single concrete tape with the
+compiler's block encoding and the padded physical source launch. It
+certifies its exact length, two cells per logical input bit plus two terminal
+zeros. The timed linker and clock in the two `shared-link` and
+`shared-clock` signatures compose a padded native expansion with its
+consumer without changing the packed word. Their envelope is four times the
+sum of both phase envelopes and one handoff tick, all evaluated at the
+measured physical length.

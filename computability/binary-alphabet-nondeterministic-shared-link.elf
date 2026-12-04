@@ -1,0 +1,141 @@
+%% Timed native linking for the shared physical source frame
+%% Twelf development contributors
+
+%% Add exterior blanks to a counted native run without changing its
+%% tick count, and keep the exact padding relation at the final tape.
+bna-timed-pad :
+    cn-config-pad A B -> tm-halt-time (Original:tm-halts T A End) N
+ -> {Other:tm-config} cn-config-pad End Other
+ -> {Padded:tm-halts T B Other} tm-halt-time Padded N -> type.
+%mode bna-timed-pad +Padding +Original -Other -FinalPadding -PaddedRun -SameClock.
+
+-stop : bna-timed-pad Pad (tm-halt-time/stop:tm-halt-time (tm-halts/stop Tick) _)
+         _ Pad (tm-halts/stop Stop) tm-halt-time/stop
+         <- cn-stop-forward Pad Tick Stop.
+
+-next : bna-timed-pad Pad (tm-halt-time/next Count:tm-halt-time (tm-halts/next Rest Tick) _)
+         End Final (tm-halts/next Padded Step) (tm-halt-time/next Same)
+         <- cn-step-forward Pad Tick _ Step Successor
+         <- bna-timed-pad Successor Count End Final Padded Same.
+
+%worlds () (bna-timed-pad _ _ _ _ _ _).
+%total D (bna-timed-pad _ D _ _ _ _).
+
+
+
+%% Exterior blanks preserve an already blank stack.
+bna-blank-pad :
+    cn-stack-pad A B -> rl-tape-padding A -> rl-tape-padding B -> type.
+%mode bna-blank-pad +Padding +Blank -PaddedBlank.
+
+-nil : bna-blank-pad cn-stack-pad/nil rl-tape-padding/nil rl-tape-padding/nil.
+
+-extra : bna-blank-pad (cn-stack-pad/blank Pad) rl-tape-padding/nil (rl-tape-padding/cons Padded)
+          <- bna-blank-pad Pad rl-tape-padding/nil Padded.
+
+-cons : bna-blank-pad (cn-stack-pad/cons Pad) (rl-tape-padding/cons Tail) (rl-tape-padding/cons Padded)
+         <- bna-blank-pad Pad Tail Padded.
+
+%worlds () (bna-blank-pad _ _ _).
+%total D (bna-blank-pad D _ _).
+
+
+%% Extra blanks beyond the terminal blank preserve an ordinary word.
+bna-ro-pad :
+    ro-word W A -> cn-stack-pad A B -> ro-word W B -> type.
+%mode bna-ro-pad +Read +Padding -PaddedRead.
+
+-nil : bna-ro-pad (ro-word/end Blank) (cn-stack-pad/cons Pad) (ro-word/end Padded)
+        <- bna-blank-pad Pad Blank Padded.
+
+-cons : bna-ro-pad (ro-word/cons Bit Tail) (cn-stack-pad/cons Pad) (ro-word/cons Bit Padded)
+         <- bna-ro-pad Tail Pad Padded.
+
+%worlds () (bna-ro-pad _ _ _).
+%total D (bna-ro-pad D _ _).
+
+
+%% Padding an actual ordinary output keeps the exact packed SAT word.
+bna-ordinary-pad :
+    cl-single-ordinary-word W A -> cn-tape-pad A B -> cl-single-ordinary-word W B -> type.
+%mode bna-ordinary-pad +Word +Padding -PaddedWord.
+
+- : bna-ordinary-pad (cl-single-ordinary-word/at Left Read) (cn-tape-pad/at L R)
+     (cl-single-ordinary-word/at PaddedLeft PaddedRead)
+     <- bna-blank-pad L Left PaddedLeft
+     <- bna-ro-pad Read (cn-stack-pad/cons R) PaddedRead.
+
+%worlds () (bna-ordinary-pad _ _ _).
+%total {} (bna-ordinary-pad _ _ _).
+
+
+bna-shared-link : tm-table -> tm-table -> tm-table -> type.
+bna-shared-link/at : pt-sequence K First Second Combined -> nat-lt nat/z K -> bna-shared-link First Second Combined.
+
+
+%% Link fixed tables at entry zero, using the padded two-move handoff
+%% so even an implicit neighbor is passed through safely.
+bna-shared-link-build :
+    {First:tm-table} {Second:tm-table} {Combined:tm-table} bna-shared-link First Second Combined -> type.
+%mode bna-shared-link-build +Expander +Reducer -Table -Link.
+
+- : bna-shared-link-build First Second Combined (bna-shared-link/at Link Start)
+     <- pt-sequence-build First Second red-one _ Combined Fits Link
+     <- pt-lt-widen (nat-lt/z:nat-lt nat/z red-one) Fits Start.
+
+%worlds () (bna-shared-link-build _ _ _ _).
+%total {} (bna-shared-link-build _ _ _ _).
+
+
+bna-shared-halt : tm-table -> tm-tape -> tab-bits -> nat -> type.
+bna-shared-halt/at :
+    {Run:tm-halts T (tm-config/at nat/z Input) (tm-config/at Q End)}
+    tm-halt-time Run Ticks -> cl-single-ordinary-word Packed End -> bna-shared-halt T Input Packed Ticks.
+
+
+%% Use a padded reader's exact ending tape in the composed run,
+%% preserving the packed readout at the relocated halt address.
+bna-shared-join-end :
+    {Link:pt-sequence K First Second Combined} nat-lt nat/z K
+ -> tm-halt-time (Expand:tm-halts First (tm-config/at nat/z Input) (tm-config/at Q Mid)) X
+ -> pnp-handoff-tape Mid Ready
+ -> cn-config-pad (tm-config/at Local CanonicalEnd) Other
+ -> tm-halt-time (Read:tm-halts Second (tm-config/at nat/z Ready) Other) Y
+ -> cl-single-ordinary-word Packed CanonicalEnd
+ -> {Ticks:nat} nat-add X (nat/s Y) Ticks
+ -> {Whole:bna-shared-halt Combined Input Packed Ticks} type.
+%mode bna-shared-join-end +Link +Start +Expansion +Materialized +FinalPadding +Reader +Word
+   -Ticks -Sum -Combined.
+
+- : bna-shared-join-end Link Start Expand Materialized (cn-config-pad/at Final)
+     Timed Word Ticks Sum (bna-shared-halt/at Whole WholeTime PaddedWord)
+     <- pt-padded-sequence-run Link Start Expand Materialized Timed _ _ Whole Ticks WholeTime Sum
+     <- bna-ordinary-pad Word Final PaddedWord.
+
+%worlds () (bna-shared-join-end _ _ _ _ _ _ _ _ _ _).
+%total {} (bna-shared-join-end _ _ _ _ _ _ _ _ _ _).
+
+
+%% Compose exact native phases across the real padded intermediate
+%% tape, retaining the same packed output and charging the handoff.
+bna-shared-join :
+    bna-shared-link First Second Combined
+ -> tm-halt-time (Expand:tm-halts First (tm-config/at nat/z Input) (tm-config/at Q Mid)) X
+ -> cn-tape-pad Canonical Mid
+ -> bna-shared-halt Second Canonical Packed Y
+ -> {Ticks:nat} nat-add X (nat/s Y) Ticks -> bna-shared-halt Combined Input Packed Ticks -> type.
+%mode bna-shared-join +Link +Expansion +PaddedInput +Reduction -Ticks -ExactSum -Combined.
+
+- : bna-shared-join (bna-shared-link/at Link Start)
+     (Expand:tm-halt-time (Run:tm-halts First (tm-config/at nat/z Input) (tm-config/at Q Mid)) X)
+     OriginalPad (bna-shared-halt/at Reduce Count Word) Ticks Sum
+     Combined
+     <- pt-padded-reader-tape Mid _ Materialized
+     <- pt-padded-handoff-padding Materialized HandoffPad
+     <- pt-tape-padding-compose OriginalPad HandoffPad Pad
+     <- bna-timed-pad (cn-config-pad/at Pad) Count _ Final _ Timed
+     <- bna-shared-join-end Link Start Expand Materialized Final Timed Word Ticks Sum
+          Combined.
+
+%worlds () (bna-shared-join _ _ _ _ _ _ _).
+%total {} (bna-shared-join _ _ _ _ _ _ _).
