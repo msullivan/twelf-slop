@@ -631,3 +631,10 @@ unsolvable equation it returns zero and a certificate that
 refutes any proposed solution. A supplied-layout entry point
 reuses that layout. The examples count two square roots of four
 modulo five and reject three as a square modulo eight.
+
+`math/modular-unit-equation-normalize.elf` accepts any natural
+target coprime to the positive modulus. It reduces the target
+to a bounded unit, reuses the canonical solution ranks, and
+transports solution and rejection proofs back to the original
+target. The example solves the square equation with raw target
+nine modulo four and checks a rank round trip.
