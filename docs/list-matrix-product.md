@@ -622,3 +622,18 @@ preserving both the original permutation label and the exact
 weight. The weight agreement uses the inversion sign of the
 gathered right-hand determinant and the corresponding
 left-hand entry product.
+
+`list-matrix-leibniz-multiplicative` proves that the general
+Leibniz determinant of a product of two square matrices is
+the product of their determinants over the supplied
+commutative ring operations and laws. It accepts an actual
+matrix product witness and independently evaluated
+determinant witnesses for all three matrices. Its conclusion
+is the exact scalar multiplication witness.
+
+The flat expansion and scaled factorial list have unique
+labels after repetition terms are removed. The theorem
+matches the two lists by exact labelled contributions and
+uses finite sum reindexing to equate their totals. Checked
+two-element-field examples cover a two-by-two product and
+the zero-by-zero case.
