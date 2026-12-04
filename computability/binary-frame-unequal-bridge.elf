@@ -1,0 +1,100 @@
+%% Link the unequal-width padding phase to the comparator interleaver
+%% Twelf development contributors
+
+
+%% Construct the exact comparator wire from two equal-width padded lane certificates.
+bfu-lanes-zip :
+  bfi-lane A (First : bfi-list N) -> bfi-lane B (Second : bfi-list N) -> b2-pad Tail
+  -> {Size : nat} {Pairs : bfi-list Size} bfi-zip First Second Pairs
+  -> {Wire : b2-stack} bfc-wire A B Wire -> bfi-cells Pairs (bfi-delimiter Tail) Wire -> type.
+%mode bfu-lanes-zip +First +Second +Padding -Size -Pairs -Zip -Wire -Encoding -Cells.
+-nil : bfu-lanes-zip bfi-lane/nil bfi-lane/nil (Pad : b2-pad Tail) nat/z bfi-list/nil bfi-zip/nil
+         (bfi-delimiter Tail) (bfc-wire/end Pad) bfi-cells/nil.
+-cons : bfu-lanes-zip (bfi-lane/cons (AHead : bfc-head AW X Y A') ATail)
+          (bfi-lane/cons (BHead : bfc-head BW U V B') BTail) Pad
+          (nat/s (nat/s M)) (bfi-list/cons (bfi-pair/at X Y) (bfi-list/cons (bfi-pair/at U V) Rest))
+          (bfi-zip/cons Zip) (b2-stack/cons X (b2-stack/cons Y (b2-stack/cons U (b2-stack/cons V Wire))))
+          (bfc-wire/block AHead BHead Encoded) (bfi-cells/cons (bfi-cells/cons Cells))
+        <- bfu-lanes-zip ATail BTail Pad M Rest Zip Wire Encoded Cells.
+%worlds () (bfu-lanes-zip _ _ _ _ _ _ _ _ _).
+%total D (bfu-lanes-zip D _ _ _ _ _ _ _ _).
+
+
+%% The padded physical input has an explicit neighbor at the frame head.
+bfu-ready-neighbor :
+  bfu-ready N A B Stack -> {Left : b2-stack} b2-pop Stack X R
+  -> bfi-explicit-neighbor (b2-tape/at Left X R) -> type.
+%mode bfu-ready-neighbor +Ready +Left +Head -Neighbor.
+-nil : bfu-ready-neighbor (bfu-ready/at A B Append Pad bfi-cells/nil) L b2-pop/cons bfi-explicit-neighbor/at.
+-cons : bfu-ready-neighbor (bfu-ready/at A B Append Pad (bfi-cells/cons Cells)) L b2-pop/cons
+          bfi-explicit-neighbor/at.
+%worlds () (bfu-ready-neighbor _ _ _ _).
+%total {} (bfu-ready-neighbor _ _ _ _).
+
+
+%% Run the width-generated interleaver on the padded layout.
+bfu-ready-interleave :
+  bfi-width-pattern N P -> bfi-position-table P T Exit
+  -> {Start : b2-stack} bfu-ready N A B Start -> {Left : b2-stack} b2-pop Start X Right
+  -> {End : b2-stack} bfc-wire A B End -> {Y : b2-symbol} {After : b2-stack} b2-pop End Y After
+  -> {I : nat} {Initial : bfi-list I} {F : nat} {Final : bfi-list F} {K : nat} bfi-triangle N K
+  -> {Script : bfi-script Initial Final K} {Ticks : nat} bfi-script-clock Script Ticks
+  -> {Run : b2-halts T (b2-config/at nat/z (b2-tape/at Left X Right)) (b2-config/at Exit (b2-tape/at Left Y After))}
+  b2-halt-time Run Ticks -> type.
+%mode bfu-ready-interleave +Pattern +Compiled +Start +Ready +Left +Pop -End -Encoding -Read -Right -FinalHead
+  -InitialSize -InitialPairs -FinalSize -FinalPairs -Swaps -Triangle -Script -Ticks -Price -Run -Clock.
+- : bfu-ready-interleave Pattern Program Start (bfu-ready/at ALane BLane
+       (Append : bfi-append First Second (Initial : bfi-list I)) Pad Cells)
+       Left Pop End Encoding Y After FinalPop I Initial F Final K Triangle Script Ticks Price Run Clock
+    <- bfu-lanes-zip ALane BLane Pad F Final Zip End Encoding Target
+    <- bfi-width-run Pattern Program First Second Append Zip Left Cells Pop Actual ActualCells Y After ActualPop
+         K Triangle Script Ticks Price Run Clock
+    <- bfi-cells-unique ActualCells Target Equal
+    <- bfi-pop-align Equal ActualPop FinalPop.
+%worlds () (bfu-ready-interleave _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bfu-ready-interleave _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+bfu-pipeline : nat -> nat -> nat -> nat -> b2-table -> nat -> type.
+bfu-pipeline/at :
+  bfu-pattern NA NB G P -> bfi-position-table P A AExit
+  -> bfi-width-pattern N Q -> bfi-position-table Q B BExit
+  -> b2-sequence A B AExit nat/z Bounce Entry T -> nat-add (nat/s Bounce) BExit Exit
+  -> bfu-pipeline NA NB G N T Exit.
+
+
+%% Build the linked binary program from lengths and target width, before reading the data.
+bfu-pipeline-build :
+  {NA : nat} {NB : nat} {G : nat} {N : nat} {T : b2-table} {Exit : nat}
+  bfu-pipeline NA NB G N T Exit -> b2-stop-row T Exit -> type.
+%mode bfu-pipeline-build +First +Second +Gap +Width -Table -Exit -Program -Stop.
+- : bfu-pipeline-build NA NB G N Table Exit (bfu-pipeline/at Pad Prep Pattern Interleave Link Offset) Stop
+    <- bfu-build NA NB G P Pad A AExit Prep AStop
+    <- bfi-width-build N Q Pattern B BExit Interleave BStop
+    <- b2-sequence-build A B AExit nat/z AStop Bounce Entry Table Link
+    <- bfi-sequence-stop Link BStop Exit Offset Stop.
+%worlds () (bfu-pipeline-build _ _ _ _ _ _ _ _).
+%total {} (bfu-pipeline-build _ _ _ _ _ _ _ _).
+
+
+%% Execute the linked program on separately delimited frames with the explicit reserve,
+%% returning the exact comparator wire at the original head and the exact clock sum.
+bfu-pipeline-run :
+  bfu-pipeline NA NB G N T Exit
+  -> {Start : b2-stack} bfu-input NA NB G H N A B Start -> {L : b2-stack} b2-pop Start X R
+  -> {End : b2-stack} bfc-wire A B End -> {Y : b2-symbol} {Right : b2-stack} b2-pop End Y Right
+  -> {PadTicks : nat} {InterleaveTicks : nat} {Ticks : nat} nat-add PadTicks (nat/s InterleaveTicks) Ticks
+  -> {Run : b2-halts T (b2-config/at nat/z (b2-tape/at L X R)) (b2-config/at Exit (b2-tape/at L Y Right))}
+  b2-halt-time Run Ticks -> type.
+%mode bfu-pipeline-run +Program +Start +Input +Left +Head
+  -End -ComparatorWire -Read -Right -Output -PaddingTicks -InterleaveTicks -Ticks -Sum -Run -Clock.
+- : bfu-pipeline-run (bfu-pipeline/at Pad Prep Pattern Interleave Link Offset)
+      Start Input L Head End Wire Y Right FinalPop PTicks ITicks Ticks Sum Run Clock
+    <- bfu-run Pad Prep Start Input L Head Mid Ready MidRead MidRight MidPop
+         I Initial F Final K Count Script PTicks Price Cap CapProof Budget Product Bound First FirstClock
+    <- bfu-ready-neighbor Ready L MidPop Neighbor
+    <- bfu-ready-interleave Pattern Interleave Mid Ready L MidPop End Wire Y Right FinalPop
+         J StartPairs G EndPairs M Triangle Steps ITicks Exact Next NextClock
+    <- bfp-link-run Link Offset Neighbor First FirstClock Next NextClock Ticks Sum Run Clock.
+%worlds () (bfu-pipeline-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bfu-pipeline-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

@@ -66,4 +66,31 @@ combines this preparation with the width-only interleaver. It halts at
 the first cell of the exact comparator wire, and its clock is the sum of
 the two phase clocks plus one linking tick. The linked empty-frame example
 runs in three ticks. Padding separately delimited words of unequal width
-is a further phase.
+uses the reserve described below.
+
+## Separately delimited lanes of unequal width
+
+Choose a target width $n$ at least as large as either data width, with
+gaps $g=n-|A|$ and $h=n-|B|$. The input starts on the first pair and
+contains `A 00 B 00`, followed by $g+h$ explicit zero pairs and an
+all-zero exterior. Here `A` and `B` denote the data pairs. The
+[width-generated padding schedule](../computability/binary-frame-unequal-pattern.elf)
+moves the middle delimiter past the second word, then moves $g$ zero
+pairs back across the second word. Its native table depends only on
+the input widths and $g$.
+
+[The padding run](../computability/binary-frame-unequal-run.elf) returns
+to the original head with $g$ zero pairs after the first word, $h$
+zero pairs after the second, and two adjacent terminal pairs. It
+preserves both words and the exterior. The exact number of exchanges
+is $(g+1)|B|$. The exact clock accounts for each exchange at pair
+index $i$ with $4i+14$ ticks, plus one final stopping tick. With
+$I$ pair slots before the exterior and $K$ exchanges, the checked
+clock cap is $1+K(4I+14)$.
+
+[The linked unequal-width pipeline](../computability/binary-frame-unequal-bridge.elf)
+continues from that head to the exact comparator wire. Its native clock
+adds the padding and interleave clocks plus one linking tick. The
+explicit reserve records the tape cells available to the generated
+program. A phase that materializes an insufficient reserve from implicit
+blank cells remains open.
