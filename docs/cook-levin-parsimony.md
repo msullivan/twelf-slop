@@ -516,3 +516,8 @@ halt at the designated exit on blank. The typed `tab-code` witness
 supplies the variable-arity bounds. The scanner itself checks the
 placement of flags, signs and unary terminators. The one-literal example
 checks six moving ticks and one stopping tick.
+
+`nbs-header-body-run` joins the two fixed tables on one tape. The
+body's first flag and explicit following cell make the handoff
+tape-preserving. The linked halt takes exactly (N+B+4) ticks for arity
+(N) and body length (B), including the extra handoff tick.
