@@ -796,3 +796,18 @@ automorphisms of exact order two is one less than the root count.
 The arithmetic evaluator computes this predecessor from the
 factorized root count. The modulo-five examples check two classes
 squaring to identity and one class of exact order two.
+
+`math/modular-power-exact-order.elf` handles every positive order
+of a power automorphism. Iterating the d-th power map k times raises
+a unit to the exponent `d^k`. The iteration acts as the identity
+exactly when the multiplicative order of d modulo `λ(m)` divides k.
+When divisibility fails, the proof constructs an input of exact
+order `λ(m)` that the iterate moves.
+
+The exact-order unit census modulo `λ(m)` transfers to ranks for
+power automorphisms of the requested order. The factorized evaluator
+counts them using root counts and the prime powers in the requested
+order. Its verification connects the resulting number to the
+semantic ranks. Callers can reuse a Carmichael unit layout across
+queries for different orders. The executable modulo-five examples give one class
+of order two and zero classes of order three.
