@@ -403,3 +403,9 @@ attaches the exact-3-cover instance to that halt's packed output.
 The machine's polynomial runtime certifies the ordinary packed SAT
 emission. The later SAT normalizations and triple-list construction
 have structural compilation and size witnesses.
+
+`fps-native-x3-word` and `fps-b2-x3-word` expose the same structural
+pipeline for the native ternary and physical binary finite-menu
+interfaces. In either case the run still emits its ordinary packed SAT
+instance, and the triple-list result carries the exact number of
+bounded accepting menu-occurrence paths.
