@@ -458,3 +458,18 @@ preserves their sums, and cancellation identifies the
 differences. A checked example independently evaluates a
 three-by-three matrix and its transpose over the
 two-element field.
+
+## Determinants with duplicate rows
+
+`list-matrix-leibniz-duplicate-rows` proves that an independently
+evaluated Leibniz determinant of any square matrix is zero
+when two strictly ordered row indices pick the same row.
+`templates/list-matrix-leibniz-duplicate-rows.gelf` constructs
+the odd row symmetry from the indexed row lookups, including
+nonadjacent rows. Right-composition by that symmetry pairs
+factorial ranks. The paired permutations have the same
+scalar product and opposite inversion parity, so reindexing
+the odd sum gives exactly the even sum. The proof uses
+addition and cancellation and applies in characteristic two.
+A checked example uses a three-by-three matrix with equal
+first and third rows over the two-element field.
