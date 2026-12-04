@@ -61,3 +61,15 @@ times plus one tick, since the two handoff moves replace the first stopping
 tick. The halt slot at (10q+9) of any present compiled ternary state
 can serve as the selected row. See
 [sequential linking and the checked example](../computability/binary-single-tape-sequence.elf).
+
+Reflection for sequential linking assumes that the initial state is in
+the left table and that the original left moves target only allocated
+left rows. Under those hypotheses, a linked halt either stops in an
+unchanged left row, or it crosses the selected stop row and halts in the
+relocated right phase. An observed final state in the right segment
+forces the second case. The proof recovers both original halts, the
+handoff tape, and the exact clock equation. An unrestricted left
+program can jump to what was a missing row and accidentally reach
+appended code, so the left target bound is necessary. See
+[relocation reflection](../computability/binary-single-tape-link-reflect.elf)
+and [sequential reflection and examples](../computability/binary-single-tape-sequence-reflect.elf).

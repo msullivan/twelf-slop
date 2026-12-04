@@ -1,0 +1,453 @@
+%% Disjoint execution phases for binary sequential linking
+%% Twelf development contributors
+
+b2-other-state : nat -> nat -> type.
+b2-other-state/before : b2-other-state nat/z (nat/s Q).
+b2-other-state/after : b2-other-state (nat/s Q) nat/z.
+b2-other-state/next : b2-other-state Q Exit -> b2-other-state (nat/s Q) (nat/s Exit).
+
+
+b2-local-action : nat -> b2-action -> type.
+b2-local-action/stop : b2-local-action K b2-action/stop.
+b2-local-action/move : nat-lt Q K -> b2-local-action K (b2-action/move Q X Dir).
+
+b2-local-table : nat -> b2-table -> type.
+b2-local-table/nil : b2-local-table K b2-table/nil.
+b2-local-table/row :
+  b2-local-action K Z -> b2-local-action K O -> b2-local-table K Tail
+  -> b2-local-table K (b2-table/row Z O Tail).
+
+
+%% Every original lookup in a confined table either stops or jumps below the confinement bound.
+b2-local-lookup :
+  b2-local-table K T -> b2-lookup T Q X A -> b2-local-action K A -> type.
+%mode b2-local-lookup +ConfinedTable +Lookup -ActionBound.
+
+-nil : b2-local-lookup b2-local-table/nil b2-lookup/nil b2-local-action/stop.
+
+-zero : b2-local-lookup (b2-local-table/row Zero One Tail) b2-lookup/zero Zero.
+
+-one : b2-local-lookup (b2-local-table/row Zero One Tail) b2-lookup/one One.
+
+-next : b2-local-lookup (b2-local-table/row Zero One Tail) (b2-lookup/s Lookup) Bound
+        <- b2-local-lookup Tail Lookup Bound.
+
+%worlds () (b2-local-lookup _ _ _).
+%total D (b2-local-lookup D _ _).
+
+
+b2-patch-origin : b2-table -> nat -> nat -> nat -> b2-symbol -> b2-action -> type.
+b2-patch-origin/retain :
+  b2-other-state Q Exit -> b2-lookup L Q X A -> b2-patch-origin L Exit Bounce Q X A.
+b2-patch-origin/handoff :
+  b2-lookup L Exit X b2-action/stop
+  -> b2-patch-origin L Exit Bounce Exit X (b2-action/move Bounce X tm-dir/right).
+
+
+%% Shift the origin of a patched suffix lookup past an ordinary leading row.
+b2-patch-origin-next :
+  {Z : b2-action} {O : b2-action} b2-patch-origin L Exit Bounce Q X A
+  -> b2-patch-origin (b2-table/row Z O L) (nat/s Exit) Bounce (nat/s Q) X A -> type.
+%mode b2-patch-origin-next +ZeroAction +OneAction +Origin -Shifted.
+
+-retain : b2-patch-origin-next Z O (b2-patch-origin/retain Other Lookup)
+            (b2-patch-origin/retain (b2-other-state/next Other) (b2-lookup/s Lookup)).
+
+-handoff : b2-patch-origin-next Z O (b2-patch-origin/handoff Lookup)
+             (b2-patch-origin/handoff (b2-lookup/s Lookup)).
+
+%worlds () (b2-patch-origin-next _ _ _ _).
+%total {} (b2-patch-origin-next _ _ _ _).
+
+
+%% Invert a patched lookup. Only the selected stop row supplies a transfer instruction.
+b2-stop-replace-back :
+  b2-stop-replace Left Exit Bounce Patched -> b2-lookup Patched Q X A
+  -> b2-patch-origin Left Exit Bounce Q X A -> type.
+%mode b2-stop-replace-back +Patch +Lookup -Origin.
+
+-exit-zero : b2-stop-replace-back b2-stop-replace/first b2-lookup/zero
+               (b2-patch-origin/handoff b2-lookup/zero).
+
+-exit-one : b2-stop-replace-back b2-stop-replace/first b2-lookup/one
+              (b2-patch-origin/handoff b2-lookup/one).
+
+-leading-exit : b2-stop-replace-back b2-stop-replace/first (b2-lookup/s Lookup)
+                  (b2-patch-origin/retain b2-other-state/after (b2-lookup/s Lookup)).
+
+-zero : b2-stop-replace-back (b2-stop-replace/next Patch) b2-lookup/zero
+          (b2-patch-origin/retain b2-other-state/before b2-lookup/zero).
+
+-one : b2-stop-replace-back (b2-stop-replace/next Patch) b2-lookup/one
+         (b2-patch-origin/retain b2-other-state/before b2-lookup/one).
+
+-next : b2-stop-replace-back
+          (b2-stop-replace/next Patch : b2-stop-replace (b2-table/row Z O L) (nat/s Exit)
+            Bounce (b2-table/row Z O Patched)) (b2-lookup/s Lookup) Origin
+        <- b2-stop-replace-back Patch Lookup Tail
+        <- b2-patch-origin-next Z O Tail Origin.
+
+%worlds () (b2-stop-replace-back _ _ _).
+%total D (b2-stop-replace-back D _ _).
+
+
+b2-sequence-disposition : b2-table -> nat -> nat -> b2-config -> b2-outcome -> type.
+b2-sequence-disposition/retain-stop :
+  b2-other-state Q Exit -> b2-tick L (b2-config/at Q Tape) b2-outcome/stop
+  -> b2-sequence-disposition L Exit Bounce (b2-config/at Q Tape) b2-outcome/stop.
+b2-sequence-disposition/retain-move :
+  nat-lt Next Bounce -> b2-tick L C (b2-outcome/next (b2-config/at Next Tape))
+  -> b2-sequence-disposition L Exit Bounce C (b2-outcome/next (b2-config/at Next Tape)).
+b2-sequence-disposition/handoff :
+  b2-tick L (b2-config/at Exit (b2-tape/at Left X Right)) b2-outcome/stop -> b2-pop Right Y Tail
+  -> b2-sequence-disposition L Exit Bounce (b2-config/at Exit (b2-tape/at Left X Right))
+       (b2-outcome/next (b2-config/at Bounce (b2-tape/at (b2-stack/cons X Left) Y Tail))).
+
+
+%% Read the successor bound from a confined moving action.
+b2-local-move-bound : b2-local-action K (b2-action/move Q X Dir) -> nat-lt Q K -> type.
+%mode b2-local-move-bound +Action -TargetBound.
+
+- : b2-local-move-bound (b2-local-action/move Bound) Bound.
+
+%worlds () (b2-local-move-bound _ _).
+%total {} (b2-local-move-bound _ _).
+
+
+%% Classify an action executed in the left segment.
+%% An ordinary move stays left, while the transfer witnesses a genuine selected left stop.
+b2-sequence-disposition-at :
+  b2-local-table Bounce L -> b2-patch-origin L Exit Bounce Q X A
+  -> b2-act A (b2-tape/at Left X Right) O
+  -> b2-sequence-disposition L Exit Bounce (b2-config/at Q (b2-tape/at Left X Right)) O -> type.
+%mode b2-sequence-disposition-at +ClosedLeft +Origin +Action -Disposition.
+
+-stop : b2-sequence-disposition-at Closed (b2-patch-origin/retain Other Lookup) b2-act/stop
+          (b2-sequence-disposition/retain-stop Other (b2-tick/at b2-act/stop Lookup)).
+
+-move : b2-sequence-disposition-at Closed (b2-patch-origin/retain Other Lookup) (b2-act/move Shift)
+          (b2-sequence-disposition/retain-move Bound (b2-tick/at (b2-act/move Shift) Lookup))
+        <- b2-local-lookup Closed Lookup Local
+        <- b2-local-move-bound Local Bound.
+
+-handoff : b2-sequence-disposition-at Closed (b2-patch-origin/handoff Stop)
+             (b2-act/move (b2-shift/right Pop))
+             (b2-sequence-disposition/handoff (b2-tick/at b2-act/stop Stop) Pop).
+
+%worlds () (b2-sequence-disposition-at _ _ _ _).
+%total D (b2-sequence-disposition-at _ D _ _).
+
+
+%% A tick started in the left segment is fully classified by its original action or selected handoff.
+b2-sequence-inspect :
+  b2-sequence L R Exit Entry Bounce At T -> b2-local-table Bounce L -> nat-lt Q Bounce
+  -> b2-tick T (b2-config/at Q Tape) O -> b2-sequence-disposition L Exit Bounce (b2-config/at Q Tape) O
+  -> type.
+%mode b2-sequence-inspect +Plan +ClosedLeft +LeftBound +LinkedTick -Disposition.
+
+- : b2-sequence-inspect (b2-sequence/at Patch Append Add Link) Closed Bound (b2-tick/at Act Lookup) Result
+    <- b2-append-left-back Append Bound Lookup Patched
+    <- b2-stop-replace-back Patch Patched Origin
+    <- b2-sequence-disposition-at Closed Origin Act Result.
+
+%worlds () (b2-sequence-inspect _ _ _ _ _).
+%total {} (b2-sequence-inspect _ _ _ _ _).
+
+
+b2-sequence-right-result : b2-table -> b2-table -> nat -> nat -> nat -> b2-config -> b2-config -> nat -> type.
+b2-sequence-right-result/at :
+  {First : b2-halts L Start (b2-config/at Exit (b2-tape/at Left X Right))}
+  b2-halt-time First (nat/s N) -> b2-pop Right Y Tail
+  -> {Second : b2-halts R (b2-config/at Entry (b2-tape/at Left X (b2-stack/cons Y Tail)))
+       (b2-config/at Final Out)}
+  b2-halt-time Second K -> nat-add (nat/s Bounce) Final Physical
+  -> nat-add (nat/s N) (nat/s K) Time
+  -> b2-sequence-right-result L R Exit Entry Bounce Start (b2-config/at Physical Out) Time.
+
+b2-sequence-result : b2-table -> b2-table -> nat -> nat -> nat -> b2-config -> b2-config -> nat -> type.
+b2-sequence-result/left :
+  b2-other-state P Exit -> nat-lt P Bounce -> {Run : b2-halts L Start (b2-config/at P Tape)}
+  b2-halt-time Run Time
+  -> b2-sequence-result L R Exit Entry Bounce Start (b2-config/at P Tape) Time.
+b2-sequence-result/right :
+  b2-sequence-right-result L R Exit Entry Bounce Start End Time
+  -> b2-sequence-result L R Exit Entry Bounce Start End Time.
+
+
+%% Prepending an original left move extends the left run and increases the linked clock by one.
+b2-sequence-result-prepend :
+  b2-tick L Start (b2-outcome/next Next) -> b2-sequence-result L R Exit Entry Bounce Next End Time
+  -> b2-sequence-result L R Exit Entry Bounce Start End (nat/s Time) -> type.
+%mode b2-sequence-result-prepend +LeftMove +PartialResult -Result.
+
+-left : b2-sequence-result-prepend Tick (b2-sequence-result/left Other Bound Run Clock)
+          (b2-sequence-result/left Other Bound (b2-halts/next Run Tick) (b2-halt-time/next Clock)).
+
+-right : b2-sequence-result-prepend Tick
+           (b2-sequence-result/right (b2-sequence-right-result/at First Clock Pop Second SecondClock Offset Sum))
+           (b2-sequence-result/right (b2-sequence-right-result/at (b2-halts/next First Tick)
+             (b2-halt-time/next Clock) Pop Second SecondClock Offset (nat-add/s Sum))).
+
+%worlds () (b2-sequence-result-prepend _ _ _).
+%total {} (b2-sequence-result-prepend _ _ _).
+
+
+%% Transport a decomposition across equality of its final configuration and clock.
+b2-sequence-result-align :
+  b2-config-eq X Y -> nat-eq A B -> b2-sequence-result L R Exit Entry Bounce Start X A
+  -> b2-sequence-result L R Exit Entry Bounce Start Y B -> type.
+%mode b2-sequence-result-align +FinalEquality +ClockEquality +Result -Aligned.
+
+- : b2-sequence-result-align b2-config-eq/refl nat-eq/refl Result Result.
+
+%worlds () (b2-sequence-result-align _ _ _ _).
+%total {} (b2-sequence-result-align _ _ _ _).
+
+
+%% Every halting run exposes its first actual tick.
+b2-halt-first-tick :
+  b2-halts T C End -> {O : b2-outcome} b2-tick T C O -> type.
+%mode b2-halt-first-tick +Run -Outcome -Tick.
+
+-stop : b2-halt-first-tick (b2-halts/stop Tick) b2-outcome/stop Tick.
+
+-next : b2-halt-first-tick (b2-halts/next Rest (Tick : b2-tick T C (b2-outcome/next Next)))
+          (b2-outcome/next Next) Tick.
+
+%worlds () (b2-halt-first-tick _ _ _).
+%total {} (b2-halt-first-tick _ _ _).
+
+
+%% Count the ticks of a halting derivation and retain its clock witness.
+b2-halt-clock :
+  {Run : b2-halts T Start End} {N : nat} b2-halt-time Run N -> type.
+%mode b2-halt-clock +Run -Ticks -Clock.
+
+-stop : b2-halt-clock (b2-halts/stop Tick) b2-n1 b2-halt-time/stop.
+
+-next : b2-halt-clock (b2-halts/next Tail Tick) (nat/s N) (b2-halt-time/next Clock)
+        <- b2-halt-clock Tail N Clock.
+
+%worlds () (b2-halt-clock _ _ _).
+%total D (b2-halt-clock D _ _).
+
+
+b2-sequence-reflect-job : nat -> b2-table -> b2-table -> nat -> nat -> b2-config -> type.
+b2-sequence-reflect-job/start : b2-sequence-reflect-job b2-n1 L T Exit Bounce Start.
+b2-sequence-reflect-job/inspect :
+  b2-tick T Start O -> b2-sequence-disposition L Exit Bounce Start O
+  -> b2-sequence-reflect-job nat/z L T Exit Bounce Start.
+
+
+%% A linked halt started in a confined left table either stops at an unpatched
+%% left row or crosses the selected stop row and halts in the standalone right machine.
+b2-sequence-reflect-at :
+  {Phase : nat} b2-sequence L R Exit Entry Bounce At T -> b2-local-table Bounce L
+  -> {Q : nat} {Tape : b2-tape} nat-lt Q Bounce -> {End : b2-config}
+  {Run : b2-halts T (b2-config/at Q Tape) End} b2-halt-time Run Time
+  -> b2-sequence-reflect-job Phase L T Exit Bounce (b2-config/at Q Tape)
+  -> b2-sequence-result L R Exit Entry Bounce (b2-config/at Q Tape) End Time -> type.
+%mode b2-sequence-reflect-at +Phase +Plan +ClosedLeft +StartState +StartTape +LeftBound
+  +Final +ObservedRun +ObservedClock +Job -Result.
+
+-start : b2-sequence-reflect-at b2-n1 Plan Closed Q Tape Bound End Run Clock b2-sequence-reflect-job/start Result
+         <- b2-halt-first-tick Run O Tick
+         <- b2-sequence-inspect Plan Closed Bound Tick Disposition
+         <- b2-sequence-reflect-at nat/z Plan Closed Q Tape Bound End Run Clock
+              (b2-sequence-reflect-job/inspect Tick Disposition) Result.
+
+-stop : b2-sequence-reflect-at nat/z Plan Closed Q Tape Bound End Run Clock
+          (b2-sequence-reflect-job/inspect Tick (b2-sequence-disposition/retain-stop Other Stop)) Result
+        <- b2-halts-unique (b2-halts/stop Tick) Run FinalEq
+        <- b2-halt-time-unique (b2-halt-time/stop : b2-halt-time (b2-halts/stop Tick) b2-n1) Clock TimeEq
+        <- b2-sequence-result-align FinalEq TimeEq
+             (b2-sequence-result/left Other Bound (b2-halts/stop Stop) b2-halt-time/stop) Result.
+
+-move : b2-sequence-reflect-at nat/z (Plan : b2-sequence L R Exit Entry Bounce At T)
+          Closed Q Tape Bound End Run Clock
+          (b2-sequence-reflect-job/inspect
+            (Tick : b2-tick T (b2-config/at Q Tape) (b2-outcome/next (b2-config/at Next Updated)))
+            (b2-sequence-disposition/retain-move Smaller Original)) Result
+        <- b2-halts-after-tick Tick Run Rest
+        <- b2-halt-clock Rest Time RestClock
+        <- b2-sequence-reflect-at b2-n1 Plan Closed Next Updated Smaller End Rest RestClock
+             b2-sequence-reflect-job/start Partial
+        <- b2-sequence-result-prepend Original Partial Joined
+        <- b2-halt-time-unique
+             (b2-halt-time/next RestClock : b2-halt-time (b2-halts/next Rest Tick) (nat/s Time)) Clock Eq
+        <- b2-sequence-result-align b2-config-eq/refl Eq Joined Result.
+
+-handoff : b2-sequence-reflect-at nat/z
+             (b2-sequence/at Patch Append EntryAdd Link : b2-sequence L R Exit Entry Bounce At T)
+             Closed Exit (b2-tape/at Left X Right) Bound (b2-config/at ExitAt Out) Run Clock
+             (b2-sequence-reflect-job/inspect Tick (b2-sequence-disposition/handoff Stop Pop)) Result
+           <- b2-sequence-transfer (b2-sequence/at Patch Append EntryAdd Link) Left X Pop Bridge
+           <- b2-after-positive-path Bridge Run RightRun
+           <- b2-halt-clock RightRun Time RightClock
+           <- b2-link-right-halt-back Link EntryAdd RightRun RightClock LocalExit ExitAdd LocalRun LocalClock
+           <- b2-prefix-halt Bridge RightClock (nat-add/s (nat-add/s nat-add/z)) Rebuilt Expected
+           <- b2-halt-time-unique Expected Clock Exact
+           <- b2-sequence-result-align b2-config-eq/refl Exact
+                (b2-sequence-result/right (b2-sequence-right-result/at
+                  (b2-halts/stop Stop) b2-halt-time/stop Pop LocalRun LocalClock ExitAdd (nat-add/s nat-add/z))) Result.
+
+%worlds () (b2-sequence-reflect-at _ _ _ _ _ _ _ _ _ _ _).
+%total {Run Phase} (b2-sequence-reflect-at Phase _ _ _ _ _ _ Run _ _ _).
+
+
+%% Reflect a concrete linked halt and its exact clock from an in-range left entry.
+%% The returned decomposition distinguishes a retained left stop from the selected handoff.
+b2-sequence-reflect :
+  b2-sequence L R Exit Entry Bounce At T -> b2-local-table Bounce L
+  -> {Q : nat} {Tape : b2-tape} nat-lt Q Bounce -> {End : b2-config}
+  {Run : b2-halts T (b2-config/at Q Tape) End} b2-halt-time Run Time
+  -> b2-sequence-result L R Exit Entry Bounce (b2-config/at Q Tape) End Time -> type.
+%mode b2-sequence-reflect +Plan +ClosedLeft +StartState +StartTape +LeftBound
+  +Final +ObservedRun +ObservedClock -Result.
+
+- : b2-sequence-reflect Plan Closed Q Tape Bound End Run Clock Result
+    <- b2-sequence-reflect-at b2-n1 Plan Closed Q Tape Bound End Run Clock b2-sequence-reflect-job/start Result.
+
+%worlds () (b2-sequence-reflect _ _ _ _ _ _ _ _ _).
+%total {} (b2-sequence-reflect _ _ _ _ _ _ _ _ _).
+
+
+%% A state below the end of the left table cannot also lie in the right segment.
+b2-sequence-segments-disjoint :
+  nat-lt Q Bounce -> nat-le (nat/s Bounce) Q -> b2-tick-conflict -> type.
+%mode b2-sequence-segments-disjoint +LeftBound +RightBound -Impossible.
+
+-next : b2-sequence-segments-disjoint (nat-lt/s Left) (nat-le/s Right) Bad
+        <- b2-sequence-segments-disjoint Left Right Bad.
+
+%worlds () (b2-sequence-segments-disjoint _ _ _).
+%total D (b2-sequence-segments-disjoint D _ _).
+
+
+%% Contradictory address bounds eliminate into a right-phase decomposition.
+b2-sequence-right-absurd :
+  b2-tick-conflict -> b2-sequence-result L R Exit Entry Bounce Start End Time
+  -> b2-sequence-right-result L R Exit Entry Bounce Start End Time -> type.
+%mode b2-sequence-right-absurd +Impossible +Decomposition -RightResult.
+
+%worlds () (b2-sequence-right-absurd _ _ _).
+%total {} (b2-sequence-right-absurd _ _ _).
+
+
+%% A reflected execution ending at a right address has the selected left halt and right halt witnesses.
+b2-sequence-right-project :
+  nat-le (nat/s Bounce) P -> b2-sequence-result L R Exit Entry Bounce Start (b2-config/at P Tape) Time
+  -> b2-sequence-right-result L R Exit Entry Bounce Start (b2-config/at P Tape) Time -> type.
+%mode b2-sequence-right-project +RightAddress +Reflection -HandoffResult.
+
+-left : b2-sequence-right-project Address (b2-sequence-result/left Other Bound Run Clock) Result
+        <- b2-sequence-segments-disjoint Bound Address Bad
+        <- b2-sequence-right-absurd Bad (b2-sequence-result/left Other Bound Run Clock) Result.
+
+-right : b2-sequence-right-project Address (b2-sequence-result/right Result) Result.
+
+%worlds () (b2-sequence-right-project _ _ _).
+%total {} (b2-sequence-right-project _ _ _).
+
+
+%% Every terminating run observed in the right segment of a closed-left sequence
+%% reflects to a real halt at the selected left row, its handoff, and a right halt.
+b2-sequence-reflect-right :
+  b2-sequence L R Exit Entry Bounce At T -> b2-local-table Bounce L
+  -> {Q : nat} {Tape : b2-tape} nat-lt Q Bounce
+  -> {P : nat} {Out : b2-tape} nat-le (nat/s Bounce) P
+  -> {Run : b2-halts T (b2-config/at Q Tape) (b2-config/at P Out)} b2-halt-time Run Time
+  -> b2-sequence-right-result L R Exit Entry Bounce (b2-config/at Q Tape) (b2-config/at P Out) Time -> type.
+%mode b2-sequence-reflect-right +Plan +ClosedLeft +StartState +StartTape +LeftBound
+  +FinalState +FinalTape +RightBound +ObservedRun +ObservedClock -HandoffResult.
+
+- : b2-sequence-reflect-right Plan Closed Q Tape Bound P Out Right Run Clock Result
+    <- b2-sequence-reflect Plan Closed Q Tape Bound (b2-config/at P Out) Run Clock Reflected
+    <- b2-sequence-right-project Right Reflected Result.
+
+%worlds () (b2-sequence-reflect-right _ _ _ _ _ _ _ _ _ _ _).
+%total {} (b2-sequence-reflect-right _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A sum of a base address and a local state is at or above the base.
+b2-sequence-base-bound : nat-add Base Local At -> nat-le Base At -> type.
+%mode b2-sequence-base-bound +Displacement -Bound.
+
+-z : b2-sequence-base-bound nat-add/z nat-le/z.
+
+-s : b2-sequence-base-bound (nat-add/s Add) (nat-le/s Bound)
+     <- b2-sequence-base-bound Add Bound.
+
+%worlds () (b2-sequence-base-bound _ _).
+%total D (b2-sequence-base-bound D _).
+
+
+%% A right-phase decomposition necessarily ends at or above the relocated right base.
+b2-sequence-right-end-bound :
+  b2-sequence-right-result L R Exit Entry Bounce Start (b2-config/at P Tape) Time
+  -> nat-le (nat/s Bounce) P -> type.
+%mode b2-sequence-right-end-bound +HandoffResult -FinalBound.
+
+- : b2-sequence-right-end-bound (b2-sequence-right-result/at First Clock Pop Second SecondClock Add Total) Bound
+    <- b2-sequence-base-bound Add Bound.
+
+%worlds () (b2-sequence-right-end-bound _ _).
+%total {} (b2-sequence-right-end-bound _ _).
+
+
+%abbrev b2-reflect-example-linked =
+  (b2-table/row (b2-action/move b2-n1 b2-symbol/zero tm-dir/right)
+                (b2-action/move b2-n1 b2-symbol/one tm-dir/right)
+    (b2-restore-row b2-n2 b2-sequence-example-stop)).
+
+b2-reflect-example-plan :
+  b2-sequence b2-sequence-example-stop b2-sequence-example-stop nat/z nat/z
+    b2-n1 b2-n2 b2-reflect-example-linked =
+  (b2-sequence/at b2-stop-replace/first (b2-append/row b2-append/nil)
+    (nat-add/s (nat-add/s nat-add/z))
+    (b2-link/at (b2-append/row (b2-append/row b2-append/nil))
+      (b2-relocated-table/row b2-relocated-action/stop b2-relocated-action/stop b2-relocated-table/nil))).
+
+%abbrev b2-reflect-example-final =
+  (b2-config/at b2-n2
+    (b2-tape/at b2-stack/nil b2-symbol/one (b2-stack/cons b2-symbol/zero b2-stack/nil))).
+
+b2-reflect-example-run :
+  b2-halts b2-reflect-example-linked b2-sequence-example-first b2-reflect-example-final =
+  (b2-halts/next
+    (b2-halts/next (b2-halts/stop (b2-tick/at b2-act/stop (b2-lookup/s (b2-lookup/s b2-lookup/one))))
+      (b2-tick/at (b2-act/move (b2-shift/left b2-pop/cons)) (b2-lookup/s b2-lookup/zero)))
+    (b2-tick/at (b2-act/move (b2-shift/right b2-pop/nil)) b2-lookup/one)).
+
+%query 1 1 b2-sequence-reflect-right b2-reflect-example-plan
+  (b2-local-table/row b2-local-action/stop b2-local-action/stop b2-local-table/nil)
+  nat/z (b2-tape/at b2-stack/nil b2-symbol/one b2-stack/nil) nat-lt/z
+  b2-n2 (b2-tape/at b2-stack/nil b2-symbol/one (b2-stack/cons b2-symbol/zero b2-stack/nil))
+  (nat-le/s (nat-le/s nat-le/z)) b2-reflect-example-run
+  (b2-halt-time/next (b2-halt-time/next b2-halt-time/stop)) _.
+
+
+%abbrev b2-reflect-left-example-source =
+  (b2-table/row b2-action/stop b2-action/stop b2-sequence-example-stop).
+
+%abbrev b2-reflect-left-example-linked =
+  (b2-table/row b2-action/stop b2-action/stop
+    (b2-table/row (b2-action/move b2-n2 b2-symbol/zero tm-dir/right)
+                  (b2-action/move b2-n2 b2-symbol/one tm-dir/right)
+      (b2-restore-row b2-n3 b2-sequence-example-stop))).
+
+b2-reflect-left-example-plan :
+  b2-sequence b2-reflect-left-example-source b2-sequence-example-stop b2-n1 nat/z
+    b2-n2 b2-n3 b2-reflect-left-example-linked =
+  (b2-sequence/at (b2-stop-replace/next b2-stop-replace/first)
+    (b2-append/row (b2-append/row b2-append/nil)) (nat-add/s (nat-add/s (nat-add/s nat-add/z)))
+    (b2-link/at (b2-append/row (b2-append/row (b2-append/row b2-append/nil)))
+      (b2-relocated-table/row b2-relocated-action/stop b2-relocated-action/stop b2-relocated-table/nil))).
+
+%query 1 1 b2-sequence-reflect b2-reflect-left-example-plan
+  (b2-local-table/row b2-local-action/stop b2-local-action/stop
+    (b2-local-table/row b2-local-action/stop b2-local-action/stop b2-local-table/nil))
+  nat/z (b2-tape/at b2-stack/nil b2-symbol/one b2-stack/nil) nat-lt/z b2-sequence-example-first
+  (b2-halts/stop (b2-tick/at b2-act/stop b2-lookup/one)) b2-halt-time/stop
+  (b2-sequence-result/left b2-other-state/before nat-lt/z
+    (b2-halts/stop (b2-tick/at b2-act/stop b2-lookup/one)) b2-halt-time/stop).
