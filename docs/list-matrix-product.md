@@ -614,3 +614,11 @@ certifies a square choice vector as a permutation or finds
 two distinct positions selecting the same source. Pruning
 preserves all original permutation-labelled members with
 their exact weights and preserves their strict label order.
+
+`matrix-leibniz-flat-member-to-factorial` and
+`matrix-leibniz-factorial-member-to-flat` match contributions
+between the pruned expansion and the scaled factorial list,
+preserving both the original permutation label and the exact
+weight. The weight agreement uses the inversion sign of the
+gathered right-hand determinant and the corresponding
+left-hand entry product.
