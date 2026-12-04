@@ -60,6 +60,19 @@ determine a missing row. The checked cross-branch run jumps out of a
 one-row branch and continues at that label in a two-row branch.
 [Binary branch selection](../computability/binary-alphabet-nondeterministic.elf)
 
+## Compiling sources that allow stays
+
+`se-b2-build` composes stay elimination with the same ternary-to-binary
+compiler. The first stage uses four rows per ternary row and the
+binary stage multiplies that count by ten. `se-b2-input-build` constructs
+the composed entry encoding. `se-b2-preserve` and `se-b2-reflect` transfer
+halting in both directions and give the final tape via the two
+encodings. The intermediate ternary tape can include extra explicit
+trailing zeroes. Load the composition after stay elimination and
+binary halting reflection.
+[Stay elimination](indexed-tm-stay-elimination.md) ·
+[Composition](../computability/binary-single-tape-stays.elf)
+
 ## Linking binary phases
 
 The binary linker appends a right table and relocates its jump targets by
