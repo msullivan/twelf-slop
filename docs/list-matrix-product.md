@@ -416,3 +416,15 @@ rank. The two-element field examples check the empty
 determinant and compare the general computation with the
 six-term formula on singular and nonsingular three-by-three
 matrices.
+
+The generic `list-matrix-leibniz-two-eq` and
+`list-matrix-leibniz-three-eq` theorems in
+`templates/list-matrix-leibniz-specialize.gelf` compare any
+computed Leibniz determinant with any explicit formula
+witness for the same two-by-two or three-by-three matrix.
+Both theorems give exact scalar equality. The proofs use
+the complete factorial rank and parity census in
+`math/comparison-small-permutation-census.elf`, with two
+ranks at size two and six ranks at size three. The
+comparison works over the supplied scalar operations
+and laws and is instantiated over the two-element field.
