@@ -6,6 +6,11 @@ has a two-way infinite tape over ({0,1}). The symbol (0) doubles
 as the blank. The finite transition table has two actions per state,
 and its only directions are left and right.
 
+`b2-symbol`, `b2-stack`, and `b2-tape` are abbreviations for the
+two-symbol instances of the indexed machine data. The binary pop
+judgment also shares the indexed operation with zero as blank.
+[Indexed data and semantics](indexed-tm.md)
+
 The ternary compiler uses two-cell blocks. The source symbols blank, zero,
 and one use the codes (00,01,10), respectively. At each source entry
 the physical head is on the first bit of the current block. The physical
