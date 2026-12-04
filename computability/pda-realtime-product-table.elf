@@ -1,0 +1,137 @@
+%% Finite synchronous products of real-time pushdown control and DFA states
+%% Twelf development contributors
+
+
+rp-cell : nat-mul P D C -> rt-cell Kind N P -> dfa-row D -> dfa-index D -> rt-cell Kind N C -> type.
+rp-cell/at :
+   ap-index Product Q J0 K0 -> ap-index Product R J1 K1 -> ap-index Product End J KE
+   -> rp-cell Product (rt-cell/at Q X R Y End) (dfa-row/define Bit J0 J1) J (rt-cell/at K0 X K1 Y KE).
+
+
+%% Build a packed cell, preserving both stack rewrites and holding the DFA control fixed at end.
+rp-cell-build :
+   {Product : nat-mul P D C} {Cell : rt-cell Kind N P} {Row : dfa-row D} {J : dfa-index D}
+   {Combined : rt-cell Kind N C} rp-cell Product Cell Row J Combined -> type.
+%mode rp-cell-build +Product +Cell +DfaRow +DfaControl -Combined -Certificate.
+
+-cell : rp-cell-build Product (rt-cell/at Q X R Y End) (dfa-row/define Bit J0 J1) J
+         (rt-cell/at K0 X K1 Y KE) (rp-cell/at Zero One Finish)
+         <- ap-index-encode Product Q J0 K0 Zero
+         <- ap-index-encode Product R J1 K1 One
+         <- ap-index-encode Product End J KE Finish.
+
+%worlds () (rp-cell-build _ _ _ _ _ _).
+%total {} (rp-cell-build _ _ _ _ _ _).
+
+
+rp-entry :
+   nat-mul P D C -> rt-controls P Kind N P -> dfa-table D D -> dfa-index C -> rt-cell Kind N C -> type.
+rp-entry/at :
+   ap-index Product S J Code -> rt-control-at Source S Cell -> dfa-lookup DFA J Row
+   -> rp-cell Product Cell Row J Combined -> rp-entry Product Source DFA Code Combined.
+
+
+%% Decode a packed index and compile its component cell and DFA row.
+rp-entry-build :
+   ap-inverse (Product : nat-mul P D C) Code -> {Source : rt-controls P Kind N P} {DFA : dfa-table D D}
+   {Cell : rt-cell Kind N C} rp-entry Product Source DFA Code Cell -> type.
+%mode rp-entry-build +Decoded +Controls +DFA -Cell -Entry.
+
+-entry : rp-entry-build (ap-inverse/by (Code : ap-index Product S J I)) Source DFA Combined
+          (rp-entry/at Code At Lookup Cell)
+         <- rt-control-build Source S Original At
+         <- dfa-lookup-proof DFA J Row Lookup
+         <- rp-cell-build Product Original Row J Combined Cell.
+
+%worlds () (rp-entry-build _ _ _ _ _).
+%total {} (rp-entry-build _ _ _ _ _).
+
+
+rp-cells :
+   nat-mul P D C -> rt-controls P Kind N P -> dfa-table D D -> de-indices C
+   -> rt-controls L Kind N C -> type.
+rp-cells/nil : rp-cells Product Source DFA de-indices/nil rt-controls/nil.
+rp-cells/cons :
+   rp-entry Product Source DFA Code Cell -> rp-cells Product Source DFA Codes Rest
+   -> rp-cells Product Source DFA (de-indices/cons Code Codes) (rt-controls/cons Cell Rest).
+
+
+%% Enumerate all indexed product cells in their canonical table order.
+rp-cells-build :
+   {Product : nat-mul P D C} {Source : rt-controls P Kind N P} {DFA : dfa-table D D}
+   {Codes : de-indices C} mn-index-length Codes L
+   -> {Cells : rt-controls L Kind N C} rp-cells Product Source DFA Codes Cells -> type.
+%mode rp-cells-build +Product +Controls +DFA +Codes +Length -Cells -Certificate.
+
+-nil : rp-cells-build Product Source DFA de-indices/nil mn-index-length/nil rt-controls/nil rp-cells/nil.
+-cons : rp-cells-build Product Source DFA (de-indices/cons Code Codes) (mn-index-length/cons Len)
+          (rt-controls/cons Cell Rest) (rp-cells/cons D E)
+         <- ap-index-decode Product Code Decoded
+         <- rp-entry-build Decoded Source DFA Cell D
+         <- rp-cells-build Product Source DFA Codes Len Rest E.
+
+%worlds () (rp-cells-build _ _ _ _ _ _ _).
+%total D (rp-cells-build _ _ _ D _ _ _).
+
+
+rp-controls : nat-mul P D C -> rt-controls P Kind N P -> dfa-table D D -> rt-controls C Kind N C -> type.
+rp-controls/at : de-enumerate C Codes -> rp-cells Product Source DFA Codes (Target : rt-controls C Kind N C)
+   -> rp-controls Product Source DFA Target.
+
+
+%% Build the full product control row for a bottom row or ordinary stack-symbol row.
+rp-controls-build :
+   {Product : nat-mul P D C} {Source : rt-controls P Kind N P} {DFA : dfa-table D D}
+   {Target : rt-controls C Kind N C} rp-controls Product Source DFA Target -> type.
+%mode rp-controls-build +Product +Controls +DFA -Target -Certificate.
+
+-row : rp-controls-build (Product : nat-mul P D C) Source DFA Target (rp-controls/at Enum Rows)
+        <- de-enumerate-build C Codes Enum
+        <- mn-index-length-enumerate Enum Len
+        <- rp-cells-build Product Source DFA Codes Len Target Rows.
+
+%worlds () (rp-controls-build _ _ _ _ _).
+%total {} (rp-controls-build _ _ _ _ _).
+
+
+rp-symbols : nat-mul P D C -> rt-symbols L N P -> dfa-table D D -> rt-symbols L N C -> type.
+rp-symbols/nil : rp-symbols Product rt-symbols/nil DFA rt-symbols/nil.
+rp-symbols/cons :
+   rp-controls Product Source DFA Target -> rp-symbols Product Rows DFA Rest
+   -> rp-symbols Product (rt-symbols/cons Source Rows) DFA (rt-symbols/cons Target Rest).
+
+
+%% Build the product control row independently for each ordinary stack symbol.
+rp-symbols-build :
+   {Product : nat-mul P D C} {Source : rt-symbols L N P} {DFA : dfa-table D D}
+   {Target : rt-symbols L N C} rp-symbols Product Source DFA Target -> type.
+%mode rp-symbols-build +Product +Symbols +DFA -Target -Certificate.
+
+-nil : rp-symbols-build Product rt-symbols/nil DFA rt-symbols/nil rp-symbols/nil.
+-cons : rp-symbols-build Product (rt-symbols/cons Head Rows) DFA
+         (rt-symbols/cons First Rest) (rp-symbols/cons D E)
+        <- rp-controls-build Product Head DFA First D
+        <- rp-symbols-build Product Rows DFA Rest E.
+
+%worlds () (rp-symbols-build _ _ _ _ _).
+%total D (rp-symbols-build _ D _ _ _).
+
+
+rp-table : nat-mul P D C -> rt-table N P -> dfa-table D D -> rt-table N C -> type.
+rp-table/at :
+   rp-controls Product Bottom DFA First -> rp-symbols Product Symbols DFA Rest
+   -> rp-table Product (rt-table/at Bottom Symbols) DFA (rt-table/at First Rest).
+
+
+%% Build a finite product table with exactly the original stack alphabet and logical operations.
+rp-table-build :
+   {Product : nat-mul P D C} {Source : rt-table N P} {DFA : dfa-table D D}
+   {Target : rt-table N C} rp-table Product Source DFA Target -> type.
+%mode rp-table-build +Product +DPDA +DFA -Combined -Certificate.
+
+-table : rp-table-build Product (rt-table/at Bottom Symbols) DFA (rt-table/at First Rest) (rp-table/at B E)
+          <- rp-controls-build Product Bottom DFA First B
+          <- rp-symbols-build Product Symbols DFA Rest E.
+
+%worlds () (rp-table-build _ _ _ _ _).
+%total {} (rp-table-build _ _ _ _ _).

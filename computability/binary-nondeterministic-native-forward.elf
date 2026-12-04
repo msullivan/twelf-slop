@@ -1,0 +1,266 @@
+%% Exact accepting traces run on the compiled two-tape verifier
+%% Twelf development contributors
+
+bn-native-conf : nat -> tm-tape -> tm-tape -> mt-conf bn-two =
+    [state] [data] [choices] mt-conf/at (bn-shift state) (bn-pair data choices).
+
+
+%% The suffix of the branch word has an explicit scanned cell,
+%% either its next bit or its terminal blank.
+bn-word-pop :
+    red-word-stack W Stack -> {Read:tm-symbol} {Tail:tm-stack}
+    tm-pop Stack Read Tail -> red-word-stack W (tm-stack/cons Read Tail) -> type.
+%mode bn-word-pop +Word -NewHead -Suffix -Pop -SuffixWord.
+
+-nil : bn-word-pop red-word-stack/nil _ _ tm-pop/cons red-word-stack/nil.
+
+-cons : bn-word-pop (red-word-stack/cons Tail Read) _ _ tm-pop/cons
+        (red-word-stack/cons Tail Read).
+
+%worlds () (bn-word-pop _ _ _ _ _).
+%total {} (bn-word-pop _ _ _ _ _).
+
+
+%% Identical choice bits have identical native tape symbols. Reuse
+%% the lookup obtained with the canonical symbol on the actual tape.
+bn-symbol-lookup-align :
+    red-symbol Bit Found -> red-symbol Bit Read
+ -> bn-move-code Flag X Found Action A -> mt-lookup Rows Q (bn-heads X Found) A
+ -> bn-move-code Flag X Read Action A -> mt-lookup Rows Q (bn-heads X Read) A -> type.
+%mode bn-symbol-lookup-align +Computed +Actual +Action +Lookup -AlignedAction -Aligned.
+
+-zero : bn-symbol-lookup-align red-symbol/zero red-symbol/zero Code Lookup Code Lookup.
+
+-one : bn-symbol-lookup-align red-symbol/one red-symbol/one Code Lookup Code Lookup.
+
+%worlds () (bn-symbol-lookup-align _ _ _ _ _ _).
+%total {} (bn-symbol-lookup-align _ _ _ _ _ _).
+
+
+%% The fixed two-row header shifts the simulation row address by two.
+bn-simulation-lookup :
+    mt-lookup Rows Q Symbols A -> mt-lookup (bn-native-table Rows) (bn-shift Q) Symbols A -> type.
+%mode bn-simulation-lookup +Row -Shifted.
+
+-row : bn-simulation-lookup Lookup (mt-lookup/s (mt-lookup/s Lookup)).
+
+%worlds () (bn-simulation-lookup _ _).
+%total {} (bn-simulation-lookup _ _).
+
+
+%% A compiled moving source action preserves the input tape update
+%% and consumes exactly the current choice cell.
+bn-native-move-execute :
+    bn-move-code Flag X Bit (tm-action/move Q W Dir) Native
+ -> mt-lookup Table Addr (bn-heads X Bit) Native
+ -> tm-shift Dir (tm-tape/at L X R) W Next
+ -> tm-pop Choices Head Rest -> {ChoiceLeft:tm-stack}
+    mt-tick Table (mt-conf/at Addr (bn-pair (tm-tape/at L X R) (tm-tape/at ChoiceLeft Bit Choices)))
+      (mt-outcome/next (bn-native-conf Q Next (tm-tape/at (tm-stack/cons Bit ChoiceLeft) Head Rest))) -> type.
+%mode bn-native-move-execute +Compiled +Lookup +TapeMove +ChoicePop +ChoiceLeft -Tick.
+
+-tick : bn-native-move-execute bn-move-code/next Lookup Shift Pop _
+        (mt-tick/at
+          (mt-act/go (mt-edit/cons (mt-edit/cons mt-edit/nil (mt-move/shift (tm-shift/right Pop)))
+            (mt-move/shift Shift)))
+          Lookup (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+%worlds () (bn-native-move-execute _ _ _ _ _ _).
+%total {} (bn-native-move-execute _ _ _ _ _ _).
+
+
+%% Evaluate a moving branch on the two native tapes. The right tape
+%% advances to the next literal choice, and the left tape is updated
+%% exactly as in the source tick.
+bn-native-move-lookup :
+    bn-native (bn-machine/at Zero One) Accept Table
+ -> bn-source-lookup Zero One Q X Bit (tm-action/move Dest W Dir)
+ -> tm-shift Dir (tm-tape/at L X R) W Next
+ -> red-word-stack (re-word/cons Bit Tail) (tm-stack/cons Choice Rest) -> {ChoiceLeft:tm-stack}
+    {Head:tm-symbol} {More:tm-stack} red-word-stack Tail (tm-stack/cons Head More)
+ -> mt-tick Table (bn-native-conf Q (tm-tape/at L X R) (tm-tape/at ChoiceLeft Choice Rest))
+      (mt-outcome/next (bn-native-conf Dest Next (tm-tape/at (tm-stack/cons Choice ChoiceLeft) Head More))) -> type.
+%mode bn-native-move-lookup +Compiler +SourceLookup +TapeShift +Literal +ChoiceLeft -NextSymbol -NextRight
+                          -RemainingWord -NativeTick.
+
+-move : bn-native-move-lookup (bn-native/at Z O _ Rows)
+        (Source:bn-source-lookup Zero One Q X Bit (tm-action/move Dest W Dir))
+        Shift (red-word-stack/cons Tail Mark) ChoiceLeft Head More Suffix Tick
+        <- bn-word-pop Tail Head More Pop Suffix
+        <- bn-move-lookup-fits Z O Source Fits
+        <- nat-add-right-zero Q QZero
+        <- bn-rows-lookup Rows Fits QZero Source _ _ _ NativeSymbol _ Code Lookup
+        <- bn-symbol-lookup-align NativeSymbol Mark Code Lookup ExactCode Actual
+        <- bn-simulation-lookup Actual Shifted
+        <- bn-native-move-execute ExactCode Shifted Shift Pop ChoiceLeft Tick.
+
+%worlds () (bn-native-move-lookup _ _ _ _ _ _ _ _ _).
+%total {} (bn-native-move-lookup _ _ _ _ _ _ _ _ _).
+
+
+%% A selected moving tick of either original table yields exactly
+%% one moving tick of the compiled two-tape verifier.
+bn-native-moving :
+    bn-native M Accept Table
+ -> bn-select M (tm-config/at Q Tape) Bit (tm-outcome/next (tm-config/at Dest Next))
+ -> red-word-stack (re-word/cons Bit Tail) (tm-stack/cons Choice Rest) -> {ChoiceLeft:tm-stack}
+    {Head:tm-symbol} {More:tm-stack} red-word-stack Tail (tm-stack/cons Head More)
+ -> mt-tick Table (bn-native-conf Q Tape (tm-tape/at ChoiceLeft Choice Rest))
+      (mt-outcome/next (bn-native-conf Dest Next (tm-tape/at (tm-stack/cons Choice ChoiceLeft) Head More))) -> type.
+%mode bn-native-moving +Compiler +Move +Literal +ChoiceLeft -NextSymbol -NextRight -RemainingWord -NativeTick.
+
+-zero : bn-native-moving Compiler (bn-select/zero (tm-tick/at (tm-act/move Shift) Lookup))
+        Literal Left Head More Suffix Tick
+        <- bn-native-move-lookup Compiler (bn-source-lookup/zero Lookup) Shift Literal Left Head More Suffix Tick.
+
+-one : bn-native-moving Compiler (bn-select/one (tm-tick/at (tm-act/move Shift) Lookup))
+       Literal Left Head More Suffix Tick
+       <- bn-native-move-lookup Compiler (bn-source-lookup/one Lookup) Shift Literal Left Head More Suffix Tick.
+
+%worlds () (bn-native-moving _ _ _ _ _ _ _ _).
+%total {} (bn-native-moving _ _ _ _ _ _ _ _).
+
+
+bn-true-flag : sat-bit -> type.
+
+bn-true-flag/at : bn-true-flag sat-bit/true.
+
+
+%% Comparing a state address with itself always marks it accepting.
+bn-accept-test :
+    cl-exit-test Q Q Flag -> bn-true-flag Flag -> type.
+%mode bn-accept-test +Test -Accepting.
+
+-zero : bn-accept-test cl-exit-test/zero bn-true-flag/at.
+
+-next : bn-accept-test (cl-exit-test/next Earlier) True
+        <- bn-accept-test Earlier True.
+
+%worlds () (bn-accept-test _ _).
+%total D (bn-accept-test D _).
+
+
+%% At the designated source stop, advance the final choice onto
+%% the explicit blank delimiter and enter the native check state.
+bn-native-accept-move :
+    bn-true-flag Flag -> bn-move-code Flag X Bit tm-action/stop Native
+ -> mt-lookup Table Addr (bn-heads X Bit) Native -> {L:tm-stack} {R:tm-stack} {ChoiceLeft:tm-stack}
+    mt-tick Table
+      (mt-conf/at Addr (bn-pair (tm-tape/at L X R)
+        (tm-tape/at ChoiceLeft Bit (tm-stack/cons tm-symbol/blank tm-stack/nil))))
+      (mt-outcome/next (mt-conf/at bn-one (bn-pair (tm-tape/at L X R)
+        (tm-tape/at (tm-stack/cons Bit ChoiceLeft) tm-symbol/blank tm-stack/nil)))) -> type.
+%mode bn-native-accept-move +Accepting +Compiled +Lookup +Left +Right +ChoicesLeft -Tick.
+
+-move : bn-native-accept-move bn-true-flag/at bn-move-code/accept Lookup _ _ _
+        (mt-tick/at
+          (mt-act/go (mt-edit/cons (mt-edit/cons mt-edit/nil (mt-move/shift (tm-shift/right tm-pop/cons)))
+            mt-move/stay))
+          Lookup (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+%worlds () (bn-native-accept-move _ _ _ _ _ _ _).
+%total {} (bn-native-accept-move _ _ _ _ _ _ _).
+
+
+%% A blank on the choice tape at the check state is a native stop.
+bn-native-check-stop :
+    {Rows:mt-table bn-two} {Data:tm-tape} {ChoicesLeft:tm-stack}
+    mt-tick (bn-native-table Rows)
+      (mt-conf/at bn-one (bn-pair Data (tm-tape/at ChoicesLeft tm-symbol/blank tm-stack/nil))) mt-outcome/stop -> type.
+%mode bn-native-check-stop +Rows +Data +ChoicesLeft -Stop.
+
+-blank : bn-native-check-stop _ (tm-tape/at _ tm-symbol/blank _) _
+         (mt-tick/at mt-act/stop (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf))))
+            (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+-zero : bn-native-check-stop _ (tm-tape/at _ tm-symbol/zero _) _
+        (mt-tick/at mt-act/stop (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))))
+           (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+-one : bn-native-check-stop _ (tm-tape/at _ tm-symbol/one _) _
+       (mt-tick/at mt-act/stop (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))))
+          (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+%worlds () (bn-native-check-stop _ _ _ _).
+%total {} (bn-native-check-stop _ _ _ _).
+
+
+%% An accepting source stop with a final branch bit becomes one
+%% native move followed by the delimiter check's stopping tick.
+bn-native-final-lookup :
+    bn-native (bn-machine/at Zero One) Accept Table
+ -> bn-source-lookup Zero One Accept X Bit tm-action/stop
+ -> red-word-stack (re-word/cons Bit re-word/nil) (tm-stack/cons Choice Rest)
+ -> {L:tm-stack} {R:tm-stack} {ChoiceLeft:tm-stack}
+    {Run:mt-halts Table
+      (bn-native-conf Accept (tm-tape/at L X R) (tm-tape/at ChoiceLeft Choice Rest))
+      (mt-conf/at bn-one (bn-pair (tm-tape/at L X R)
+        (tm-tape/at (tm-stack/cons Choice ChoiceLeft) tm-symbol/blank tm-stack/nil)))}
+    mc-halt-moves Run bn-one -> type.
+%mode bn-native-final-lookup +Compiler +SourceStop +Literal +Left +Right +ChoicesLeft -Halt -MovingCount.
+
+-stop : bn-native-final-lookup (bn-native/at _ _ Fits (Rows:bn-rows N nat/z Accept Zero One RawRows))
+        (Lookup:bn-source-lookup Zero One Accept X Bit tm-action/stop) (red-word-stack/cons red-word-stack/nil (Read:red-symbol Bit Choice)) L R ChoiceLeft
+        (mt-halts/next (mt-halts/stop Stop) Move)
+        (mc-halt-moves/next mc-halt-moves/stop)
+        <- nat-add-right-zero Accept Address
+        <- bn-rows-lookup Rows Fits Address Lookup _ Flag _ NativeSymbol _ Code Row
+        <- bn-symbol-lookup-align NativeSymbol Read Code Row AlignedCode Actual
+        <- bn-simulation-lookup Actual NativeLookup
+        <- bn-accept-test Flag True
+        <- bn-native-accept-move True AlignedCode NativeLookup L R ChoiceLeft Move
+        <- bn-native-check-stop RawRows (tm-tape/at L X R) (tm-stack/cons Choice ChoiceLeft) Stop.
+
+%worlds () (bn-native-final-lookup _ _ _ _ _ _ _ _).
+%total {} (bn-native-final-lookup _ _ _ _ _ _ _ _).
+
+
+%% The designated source stop on either last choice reaches the
+%% native accepting state in one moving tick.
+bn-native-final :
+    bn-native M Accept Table -> bn-select M (tm-config/at Accept Data) Bit tm-outcome/stop
+ -> red-word-stack (re-word/cons Bit re-word/nil) (tm-stack/cons Choice Rest)
+ -> {ChoiceLeft:tm-stack}
+    {Run:mt-halts Table (bn-native-conf Accept Data (tm-tape/at ChoiceLeft Choice Rest))
+      (mt-conf/at bn-one (bn-pair Data
+        (tm-tape/at (tm-stack/cons Choice ChoiceLeft) tm-symbol/blank tm-stack/nil)))}
+    mc-halt-moves Run bn-one -> type.
+%mode bn-native-final +Compiler +SourceStop +Literal +ChoicesLeft -Halt -MovingCount.
+
+-zero : bn-native-final Compiler
+        (bn-select/zero ((tm-tick/at tm-act/stop Lookup):tm-tick Z (tm-config/at Accept (tm-tape/at L X R)) tm-outcome/stop))
+        Literal Left Run Count
+        <- bn-native-final-lookup Compiler (bn-source-lookup/zero Lookup) Literal L R Left Run Count.
+
+-one : bn-native-final Compiler
+       (bn-select/one ((tm-tick/at tm-act/stop Lookup):tm-tick O (tm-config/at Accept (tm-tape/at L X R)) tm-outcome/stop))
+       Literal Left Run Count
+       <- bn-native-final-lookup Compiler (bn-source-lookup/one Lookup) Literal L R Left Run Count.
+
+%worlds () (bn-native-final _ _ _ _ _ _).
+%total {} (bn-native-final _ _ _ _ _ _).
+
+
+%% Run the compiled verifier on the exact branch trace. It uses one
+%% moving tick per choice bit and halts at the native accepting state
+%% with the original source tape and an exhausted choice tape.
+bn-native-trace :
+    bn-native M Accept Table -> bn-trace (Source:bn-halts M (tm-config/at Q Data) (tm-config/at Accept End) Moves) W
+ -> red-word-stack W (tm-stack/cons Choice Rest)
+ -> {ChoiceLeft:tm-stack} {FinalLeft:tm-stack}
+    {Run:mt-halts Table (bn-native-conf Q Data (tm-tape/at ChoiceLeft Choice Rest))
+       (mt-conf/at bn-one (bn-pair End (tm-tape/at FinalLeft tm-symbol/blank tm-stack/nil)))}
+    mc-halt-moves Run (nat/s Moves) -> type.
+%mode bn-native-trace +Compiler +ExactTrace +Literal +ChoicesLeft -FinalLeft -Halt -MovingCount.
+
+-stop : bn-native-trace Compiler (bn-trace/stop Selected) Literal Left _ Run Count
+        <- bn-native-final Compiler Selected Literal Left Run Count.
+
+-next : bn-native-trace Compiler (bn-trace/next Selected Source Trace)
+        (Literal:red-word-stack (re-word/cons Bit Tail) (tm-stack/cons Choice Rest))
+        Left EndLeft (mt-halts/next Run Move) (mc-halt-moves/next Count)
+        <- bn-native-moving Compiler Selected Literal Left _ _ Suffix Move
+        <- bn-native-trace Compiler Trace Suffix (tm-stack/cons Choice Left) EndLeft Run Count.
+
+%worlds () (bn-native-trace _ _ _ _ _ _ _).
+%total D (bn-native-trace _ D _ _ _ _ _).

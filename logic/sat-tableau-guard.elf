@@ -1,0 +1,165 @@
+%% Guarded CNF blocks for local window instructions
+%% Twelf development contributors
+
+%{ A guard clause contains the reasons an instruction is disabled.
+   When all its literals are false, each clause of the instruction
+   body must hold. The encoding places the guard before every body
+   clause. No new propositional variables are needed. }%
+
+tab-guarded : sat-clause N -> sat-cnf N -> sat-assignment N -> type.
+
+tab-guarded/skip : sat-clause-true Guard A -> tab-guarded Guard Body A.
+
+tab-guarded/fire : sat-true Body A -> tab-guarded Guard Body A.
+
+
+%% Given two clauses, construct their concatenation and an append witness.
+tab-clause-join : {L : sat-clause N} {R : sat-clause N} {C : sat-clause N}
+                   sat-clause-append L R C -> type.
+%mode tab-clause-join +Left +Right -Clause -Append.
+
+-nil : tab-clause-join sat-clause/nil R R sat-clause-append/nil.
+
+-cons : tab-clause-join (sat-clause/cons L C) R (sat-clause/cons L Out)
+         (sat-clause-append/cons D)
+         <- tab-clause-join C R Out D.
+
+%worlds () (tab-clause-join _ _ _ _).
+%total C (tab-clause-join C _ _ _).
+
+
+tab-guard-compile : sat-clause N -> sat-cnf N -> sat-cnf N -> type.
+
+tab-guard-compile/nil : tab-guard-compile G sat-cnf/nil sat-cnf/nil.
+
+tab-guard-compile/cons : sat-clause-append G C Out -> tab-guard-compile G F More
+                         -> tab-guard-compile G (sat-cnf/cons C F) (sat-cnf/cons Out More).
+
+
+%% Given a guard and instruction body, construct the prefixed CNF with a certificate.
+tab-guard-build : {G : sat-clause N} {F : sat-cnf N} {Out : sat-cnf N}
+                    tab-guard-compile G F Out -> type.
+%mode tab-guard-build +Guard +Body -Formula -Compile.
+
+-nil : tab-guard-build G sat-cnf/nil sat-cnf/nil tab-guard-compile/nil.
+
+-cons : tab-guard-build G (sat-cnf/cons C F) (sat-cnf/cons Head Tail)
+         (tab-guard-compile/cons Join More)
+         <- tab-clause-join G C Head Join
+         <- tab-guard-build G F Tail More.
+
+%worlds () (tab-guard-build _ _ _ _).
+%total F (tab-guard-build _ F _ _).
+
+
+%% A true guard clause satisfies every prefixed body clause.
+tab-guard-skip : tab-guard-compile G F Out -> sat-clause-true G A
+                  -> sat-true Out A -> type.
+%mode tab-guard-skip +Compile +Guard -Truth.
+
+-nil : tab-guard-skip tab-guard-compile/nil G sat-true/nil.
+
+-cons : tab-guard-skip (tab-guard-compile/cons Join More) G (sat-true/cons Head Tail)
+         <- sat-clause-append-left Join G Head
+         <- tab-guard-skip More G Tail.
+
+%worlds () (tab-guard-skip _ _ _).
+%total D (tab-guard-skip D _ _).
+
+
+%% Satisfaction of the body implies truth of the prefixed CNF.
+tab-guard-fire : tab-guard-compile G F Out -> sat-true F A -> sat-true Out A -> type.
+%mode tab-guard-fire +Compile +Body -Truth.
+
+-nil : tab-guard-fire tab-guard-compile/nil sat-true/nil sat-true/nil.
+
+-cons : tab-guard-fire (tab-guard-compile/cons Join More) (sat-true/cons C F)
+         (sat-true/cons Head Tail)
+         <- sat-clause-append-right Join C Head
+         <- tab-guard-fire More F Tail.
+
+%worlds () (tab-guard-fire _ _ _).
+%total D (tab-guard-fire D _ _).
+
+
+%% A satisfied guarded block gives a model of its prefixed CNF.
+tab-guard-forward : tab-guard-compile G F Out -> tab-guarded G F A -> sat-true Out A -> type.
+%mode tab-guard-forward +Compile +Block -Truth.
+
+-skip : tab-guard-forward D (tab-guarded/skip G) Truth
+         <- tab-guard-skip D G Truth.
+
+-fire : tab-guard-forward D (tab-guarded/fire F) Truth
+         <- tab-guard-fire D F Truth.
+
+%worlds () (tab-guard-forward _ _ _).
+%total {} (tab-guard-forward _ _ _).
+
+
+%% When the guard is false, truth of a prefixed clause forces its body clause.
+tab-guard-strip : {C : sat-clause N} {A : sat-assignment N}
+                    sat-clause-append G C Out -> sat-clause-eval G A sat-bit/false
+                    -> sat-clause-true Out A -> sat-clause-true C A -> type.
+%mode tab-guard-strip +Clause +Assignment +Append +Guard +Model -Body.
+
+-nil : tab-guard-strip C A sat-clause-append/nil sat-clause-eval/nil Truth Truth.
+
+-conflict : tab-guard-strip C A (sat-clause-append/cons Join)
+             (sat-clause-eval/cons sat-or/false Guard Head) (sat-clause-true/head Here) Truth
+             <- sat-lit-unique Head Here Eq
+             <- sat-false-true Eq Impossible
+             <- sat-impossible-clause C A Impossible Truth.
+
+-tail : tab-guard-strip C A (sat-clause-append/cons Join)
+         (sat-clause-eval/cons sat-or/false Guard Head) (sat-clause-true/tail Tail) Truth
+         <- tab-guard-strip C A Join Guard Tail Truth.
+
+%worlds () (tab-guard-strip _ _ _ _ _ _).
+%total D (tab-guard-strip _ _ D _ _ _).
+
+
+%% With a false guard clause, a model of the compiled block satisfies its entire body.
+tab-guard-active : {F : sat-cnf N} {A : sat-assignment N}
+                     tab-guard-compile G F Out -> sat-clause-eval G A sat-bit/false
+                     -> sat-true Out A -> sat-true F A -> type.
+%mode tab-guard-active +Body +Assignment +Compile +Guard +Model -Truth.
+
+-nil : tab-guard-active sat-cnf/nil A tab-guard-compile/nil Guard sat-true/nil sat-true/nil.
+
+-cons : tab-guard-active (sat-cnf/cons C F) A (tab-guard-compile/cons Join D) Guard
+         (sat-true/cons Head Tail) (sat-true/cons Local Rest)
+         <- tab-guard-strip C A Join Guard Head Local
+         <- tab-guard-active F A D Guard Tail Rest.
+
+%worlds () (tab-guard-active _ _ _ _ _ _).
+%total D (tab-guard-active _ _ D _ _ _).
+
+
+%% Given guard evaluation and a model of the compiled block, recover guarded satisfaction.
+tab-guard-back-value : {F : sat-cnf N} {A : sat-assignment N} {B : sat-bit}
+                         tab-guard-compile G F Out -> sat-clause-eval G A B
+                         -> sat-true Out A -> tab-guarded G F A -> type.
+%mode tab-guard-back-value +Body +Assignment +Bit +Compile +Guard +Model -Block.
+
+-skip : tab-guard-back-value F A sat-bit/true D E Truth (tab-guarded/skip G)
+         <- sat-clause-sound E G.
+
+-fire : tab-guard-back-value F A sat-bit/false D E Truth (tab-guarded/fire W)
+         <- tab-guard-active F A D E Truth W.
+
+%worlds () (tab-guard-back-value _ _ _ _ _ _ _).
+%total {} (tab-guard-back-value _ _ _ _ _ _ _).
+
+
+%% Every model of the compiled block meets the guarded satisfaction condition.
+tab-guard-back : {G : sat-clause N} {F : sat-cnf N} {A : sat-assignment N}
+                   tab-guard-compile G F Out -> sat-true Out A
+                   -> tab-guarded G F A -> type.
+%mode tab-guard-back +Guard +Body +Assignment +Compile +Model -Block.
+
+- : tab-guard-back G F A D Truth Guarded
+     <- sat-clause-build G A B E
+     <- tab-guard-back-value F A B D E Truth Guarded.
+
+%worlds () (tab-guard-back _ _ _ _ _ _).
+%total {} (tab-guard-back _ _ _ _ _ _).

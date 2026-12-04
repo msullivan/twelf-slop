@@ -1,0 +1,196 @@
+%% Native two-tape verification of the unary arity header
+%% Twelf development contributors
+
+sv-native-header-table : mt-table sv-two =
+    mt-table/row
+      (mt-row/branch (sv-native-guess-row mt-action/stop mt-action/stop mt-action/stop)
+        (sv-native-guess-row
+          (sv-native-move sv-one tm-symbol/zero tm-symbol/blank sv-east sv-west)
+          mt-action/stop mt-action/stop)
+        (sv-native-guess-row mt-action/stop
+          (sv-native-move nat/z tm-symbol/one tm-symbol/zero sv-east sv-east)
+          (sv-native-move nat/z tm-symbol/one tm-symbol/one sv-east sv-east)))
+      (mt-table/row (sv-native-back-phase sv-one sv-n3) mt-table/nil).
+
+
+%% While reading the unary arity, advance both heads on an assignment bit.
+sv-header-advance-lookup :
+    sv-native-bit B Y
+ -> mt-lookup sv-native-header-table nat/z (sv-pair-symbols tm-symbol/one Y)
+      (sv-native-move nat/z tm-symbol/one Y sv-east sv-east) -> type.
+%mode sv-header-advance-lookup +CertificateBit -Lookup.
+
+-zero : sv-header-advance-lookup sv-native-bit/false (mt-lookup/z (mt-select/one (mt-select/zero mt-select/leaf))).
+
+-one : sv-header-advance-lookup sv-native-bit/true (mt-lookup/z (mt-select/one (mt-select/one mt-select/leaf))).
+
+%worlds () (sv-header-advance-lookup _ _).
+%total {} (sv-header-advance-lookup _ _).
+
+
+%% The header rewind preserves the body cursor and walks left across certificate bits.
+sv-header-back-lookup :
+    {X:tm-symbol} sv-native-bit B Y
+ -> mt-lookup sv-native-header-table sv-one (sv-pair-symbols X Y)
+      (sv-native-move sv-one X Y sv-stay sv-west) -> type.
+%mode sv-header-back-lookup +Formula +CertificateBit -Lookup.
+
+-back : sv-header-back-lookup X Bit (mt-lookup/s (mt-lookup/z Selection))
+         <- sv-index-back-select X sv-one sv-n3 Bit Selection.
+
+%worlds () (sv-header-back-lookup _ _ _).
+%total {} (sv-header-back-lookup _ _ _).
+
+
+sv-present-cell : tm-stack -> tm-symbol -> tm-stack -> type.
+
+sv-present-cell/at : sv-present-cell (tm-stack/cons X R) X R.
+
+
+%% A native assignment always has an explicit current or terminal cell.
+sv-assignment-present :
+    sv-native-assignment A Stack -> {X:tm-symbol} {R:tm-stack} tm-pop Stack X R
+ -> sv-present-cell Stack X R -> type.
+%mode sv-assignment-present +Encoding -Head -Rest -Pop -Present.
+
+-end : sv-assignment-present sv-native-assignment/nil tm-symbol/blank tm-stack/nil
+        tm-pop/cons sv-present-cell/at.
+
+-cons : sv-assignment-present
+         ((sv-native-assignment/cons (Bit:sv-native-bit B X) Tail):sv-native-assignment _ (tm-stack/cons X R))
+         X R tm-pop/cons sv-present-cell/at.
+
+%worlds () (sv-assignment-present _ _ _ _ _).
+%total {} (sv-assignment-present _ _ _ _ _).
+
+
+%% Use the explicit assignment cell to restore the exact right stack after backtracking.
+sv-native-restore-tail :
+    sv-present-cell Stack H R
+ -> sv-native-path Table Start (sv-pair-config Q Formula (tm-tape/at L Y
+      (tm-stack/cons X (tm-stack/cons H R)))) N
+ -> sv-native-path Table Start (sv-pair-config Q Formula (tm-tape/at L Y (tm-stack/cons X Stack))) N
+ -> type.
+%mode sv-native-restore-tail +Present +Path -Restored.
+
+-restore : sv-native-restore-tail sv-present-cell/at D D.
+
+%worlds () (sv-native-restore-tail _ _ _).
+%total {} (sv-native-restore-tail _ _ _).
+
+
+%% A valid header scan takes its exact abstract visit count in native
+%% moves up to the anchor. It leaves the formula head on the body and
+%% restores all of the certificate bits to the right of the cursor.
+sv-native-header-path :
+    {D:sv-header W G A Body Time}
+    sv-native-word W Formula -> tm-pop Formula X FR
+ -> sv-native-assignment A Guess -> tm-pop Guess Y GR
+ -> {FL:tm-stack} {GL:tm-stack} tm-pop GL Anchor ALeft
+ -> {BodyStack:tm-stack} sv-native-word Body BodyStack
+ -> {X':tm-symbol} {FR':tm-stack} tm-pop BodyStack X' FR' -> {FL':tm-stack}
+    sv-native-path sv-native-header-table
+      (sv-pair-config nat/z (tm-tape/at FL X FR) (tm-tape/at GL Y GR))
+      (sv-pair-config sv-one (tm-tape/at FL' X' FR')
+        (tm-tape/at ALeft Anchor (tm-stack/cons Y GR))) Time -> type.
+%mode sv-native-header-path +Header +Formula +FormulaHead +Assignment +AssignmentHead +FormulaLeft
+                             +GuessLeft +Previous -Body -BodyEncoding -Symbol -FormulaRight
+                             -BodyHead -FinalFormulaLeft -Path.
+
+-end : sv-native-header-path sv-header/end (sv-native-word/zero (Code:sv-native-word Body Stack))
+        tm-pop/cons sv-native-assignment/nil tm-pop/cons FL GL Previous Stack Code X' FR' Pop
+        (tm-stack/cons tm-symbol/zero FL) (sv-native-path/step Tick sv-native-path/empty)
+       <- tm-sweep-pop Stack X' FR' Pop
+       <- sv-native-moving-tick (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))
+            (mt-move/shift (tm-shift/right Pop)) (mt-move/shift (tm-shift/left Previous)) Tick.
+
+-zero : sv-native-header-path (sv-header/zero D) (sv-native-word/one (Raw:sv-native-word W Stack))
+         tm-pop/cons (sv-native-assignment/cons sv-native-bit/false Rest) tm-pop/cons FL GL Previous
+         Body Code X' FR' Pop FL' (sv-native-path/step First Path)
+        <- tm-sweep-pop Stack _ _ Next
+        <- sv-assignment-present Rest _ _ Right Present
+        <- sv-header-advance-lookup sv-native-bit/false Advance
+        <- sv-native-moving-tick Advance (mt-move/shift (tm-shift/right Next))
+             (mt-move/shift (tm-shift/right Right)) First
+        <- sv-native-header-path D Raw Next Rest Right (tm-stack/cons tm-symbol/one FL)
+             (tm-stack/cons tm-symbol/zero GL) tm-pop/cons Body Code X' FR' Pop FL' Earlier
+        <- sv-header-back-lookup X' sv-native-bit/false Back
+        <- sv-native-moving-tick Back mt-move/stay (mt-move/shift (tm-shift/left Previous)) Finish
+        <- sv-native-path-snoc Earlier Finish Completed
+        <- sv-native-restore-tail Present Completed Path.
+
+-one : sv-native-header-path (sv-header/one D) (sv-native-word/one (Raw:sv-native-word W Stack))
+        tm-pop/cons (sv-native-assignment/cons sv-native-bit/true Rest) tm-pop/cons FL GL Previous
+        Body Code X' FR' Pop FL' (sv-native-path/step First Path)
+       <- tm-sweep-pop Stack _ _ Next
+       <- sv-assignment-present Rest _ _ Right Present
+       <- sv-header-advance-lookup sv-native-bit/true Advance
+       <- sv-native-moving-tick Advance (mt-move/shift (tm-shift/right Next))
+            (mt-move/shift (tm-shift/right Right)) First
+       <- sv-native-header-path D Raw Next Rest Right (tm-stack/cons tm-symbol/one FL)
+            (tm-stack/cons tm-symbol/one GL) tm-pop/cons Body Code X' FR' Pop FL' Earlier
+       <- sv-header-back-lookup X' sv-native-bit/true Back
+       <- sv-native-moving-tick Back mt-move/stay (mt-move/shift (tm-shift/left Previous)) Finish
+       <- sv-native-path-snoc Earlier Finish Completed
+       <- sv-native-restore-tail Present Completed Path.
+
+%worlds () (sv-native-header-path _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (sv-native-header-path D _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Return from the certificate's blank anchor into the terminal native row.
+sv-native-header-return :
+    {Formula:tm-tape} {Guess:tm-tape}
+    mt-tick sv-native-header-table (sv-pair-config sv-n3 Formula Guess) mt-outcome/stop -> type.
+%mode sv-native-header-return +Formula +Guess -Stop.
+
+-stop : sv-native-header-return (tm-tape/at L X R) (tm-tape/at A Y B)
+         (mt-tick/at mt-act/stop (mt-lookup/s (mt-lookup/s mt-lookup/nil))
+           (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+%worlds () (sv-native-header-return _ _ _).
+%total {} (sv-native-header-return _ _ _).
+
+
+%% Execute a valid header on ordinary bit tapes. The native table consumes
+%% precisely the header, restores the certificate head, and takes two
+%% ticks beyond the charged traversal for the anchor return and stop.
+sv-native-header-run :
+    {D:sv-header W G A Body T}
+    sv-native-word W Formula -> tm-pop Formula X FR
+ -> sv-native-assignment A Guess -> {Y:tm-symbol} {GR:tm-stack} sv-present-cell Guess Y GR
+ -> {FL:tm-stack} {BodyStack:tm-stack} sv-native-word Body BodyStack
+ -> {X':tm-symbol} {FR':tm-stack} tm-pop BodyStack X' FR' -> {FL':tm-stack}
+    {Run:mt-halts sv-native-header-table
+      (sv-pair-config nat/z (tm-tape/at FL X FR) (tm-tape/at sv-index-anchor Y GR))
+      (sv-pair-config sv-n3 (tm-tape/at FL' X' FR') (tm-tape/at sv-index-anchor Y GR))}
+    mc-halt-moves Run (nat/s T) -> type.
+%mode sv-native-header-run +Header +Formula +FormulaHead +Assignment +CertSymbol +CertRight +CertHead
+                            +FormulaLeft -Body -BodyCode -ResultSymbol -FormulaRight -BodyHead -NewLeft
+                            -Halt -Moves.
+
+-run : sv-native-header-run D Word FP Guess Y GR sv-present-cell/at FL Body Code X' FR' Pop FL' Run Moves
+        <- sv-native-header-path D Word FP Guess tm-pop/cons FL sv-index-anchor tm-pop/cons
+             Body Code X' FR' Pop FL' Scan
+        <- sv-index-anchor-select X' sv-one sv-n3 Local
+        <- sv-native-moving-tick (mt-lookup/s (mt-lookup/z Local))
+             mt-move/stay (mt-move/shift (tm-shift/right tm-pop/cons)) Return
+        <- sv-native-path-snoc Scan Return Path
+        <- sv-native-header-return (tm-tape/at FL' X' FR') (tm-tape/at sv-index-anchor Y GR) Stop
+        <- sv-native-path-halt Path Stop Run Moves.
+
+%worlds () (sv-native-header-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sv-native-header-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The arity-zero header consumes only its delimiter, restores the
+%% empty certificate head, and reaches the empty-CNF body in two moves.
+sv-native-header-empty-example : type.
+
+-check : sv-native-header-empty-example
+          <- sv-native-header-run sv-header/end
+               (sv-native-word/zero (sv-native-word/zero sv-native-word/nil)) tm-pop/cons
+               sv-native-assignment/nil tm-symbol/blank tm-stack/nil sv-present-cell/at
+               tm-stack/nil _ _ tm-symbol/zero _ _ _ _ (Moves:mc-halt-moves _ sv-two).
+
+%query 1 1 sv-native-header-empty-example.

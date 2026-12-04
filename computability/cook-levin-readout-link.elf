@@ -1,0 +1,221 @@
+%% Link a compiled seven-tape generator to the native output decoder
+%% Twelf development contributors
+
+%{ Decoder states occupy 0 through 3. The generator moves are relocated
+   by four slots. Each explicit generator stop jumps to the decoder,
+   keeping the head positions and writing a blank to every scanned cell.
+   The decoder uses the unchanged left stack even after the source
+   marker has been overwritten. }%
+
+%abbrev ro-relocate = [Q] nat/s (nat/s (nat/s (nat/s Q))).
+
+ro-bridge-edits : mt-edits ro-seven =
+   ro-edits tm-symbol/blank mt-motion/stay tm-symbol/blank tm-symbol/blank tm-symbol/blank tm-symbol/blank
+      tm-symbol/blank tm-symbol/blank mt-motion/stay.
+
+%% Relocate generator moves and turn each explicit stop into the
+%% readout handoff.
+ro-link-row : mt-row ro-seven K -> mt-row ro-seven K -> type.
+%mode ro-link-row +Source -Linked.
+
+ro-link-row/stop : ro-link-row (mt-row/leaf mt-action/stop)
+                    (mt-row/leaf (mt-action/go nat/z ro-bridge-edits)).
+
+ro-link-row/go : ro-link-row (mt-row/leaf (mt-action/go Q E))
+                  (mt-row/leaf (mt-action/go (ro-relocate Q) E)).
+
+ro-link-row/branch :
+   ro-link-row (mt-row/branch B Z O) (mt-row/branch B' Z' O')
+   <- ro-link-row B B' <- ro-link-row Z Z' <- ro-link-row O O'.
+
+%worlds () (ro-link-row _ _).
+%total D (ro-link-row D _).
+
+
+%% Patch every generator row for the relocated reader and its handoff.
+ro-link-body : mt-table ro-seven -> mt-table ro-seven -> type.
+%mode ro-link-body +Source -Linked.
+
+ro-link-body/nil : ro-link-body mt-table/nil mt-table/nil.
+
+ro-link-body/cons : ro-link-body (mt-table/row R T) (mt-table/row S U)
+                     <- ro-link-row R S <- ro-link-body T U.
+
+%worlds () (ro-link-body _ _).
+%total D (ro-link-body D _).
+
+
+%% Patch one row and expose its relocation witness.
+ro-link-row-build : {R : mt-row ro-seven K} {S : mt-row ro-seven K} ro-link-row R S -> type.
+%mode ro-link-row-build +Row -Patched -Relocation.
+
+-stop : ro-link-row-build (mt-row/leaf mt-action/stop)
+         (mt-row/leaf (mt-action/go nat/z ro-bridge-edits)) ro-link-row/stop.
+
+-go : ro-link-row-build (mt-row/leaf (mt-action/go Q E))
+       (mt-row/leaf (mt-action/go (ro-relocate Q) E)) ro-link-row/go.
+
+-branch : ro-link-row-build (mt-row/branch B Z O) (mt-row/branch B' Z' O') (ro-link-row/branch DO DZ DB)
+           <- ro-link-row-build B B' DB
+           <- ro-link-row-build Z Z' DZ
+           <- ro-link-row-build O O' DO.
+
+%worlds () (ro-link-row-build _ _ _).
+%total D (ro-link-row-build D _ _).
+
+
+%% Patch every explicit generator row to use the decoder's table layout.
+ro-link-body-build : {T : mt-table ro-seven} {U : mt-table ro-seven} ro-link-body T U -> type.
+%mode ro-link-body-build +Source -Patched -Relocation.
+
+-nil : ro-link-body-build mt-table/nil mt-table/nil ro-link-body/nil.
+
+-cons : ro-link-body-build (mt-table/row R T) (mt-table/row S U) (ro-link-body/cons Tail Head)
+         <- ro-link-row-build R S Head
+         <- ro-link-body-build T U Tail.
+
+%worlds () (ro-link-body-build _ _ _).
+%total D (ro-link-body-build D _ _).
+
+
+%% Relocate selection of any moving action in a patched generator row.
+ro-link-select-go :
+   ro-link-row R S -> mt-select R Bits (mt-action/go Q E)
+   -> mt-select S Bits (mt-action/go (ro-relocate Q) E) -> type.
+%mode ro-link-select-go +Patched +Selection -Relocated.
+
+-leaf : ro-link-select-go ro-link-row/go mt-select/leaf mt-select/leaf.
+
+-blank : ro-link-select-go (ro-link-row/branch O Z B) (mt-select/blank D) (mt-select/blank E)
+          <- ro-link-select-go B D E.
+
+-zero : ro-link-select-go (ro-link-row/branch O Z B) (mt-select/zero D) (mt-select/zero E)
+         <- ro-link-select-go Z D E.
+
+-one : ro-link-select-go (ro-link-row/branch O Z B) (mt-select/one D) (mt-select/one E)
+        <- ro-link-select-go O D E.
+
+%worlds () (ro-link-select-go _ _ _).
+%total D (ro-link-select-go _ D _).
+
+
+%% Selecting a stop in a patched generator row instead selects the decoder jump.
+ro-link-select-stop :
+   ro-link-row R S -> mt-select R Bits mt-action/stop
+   -> mt-select S Bits (mt-action/go nat/z ro-bridge-edits) -> type.
+%mode ro-link-select-stop +Patched +Selection -Relocated.
+
+-leaf : ro-link-select-stop ro-link-row/stop mt-select/leaf mt-select/leaf.
+
+-blank : ro-link-select-stop (ro-link-row/branch O Z B) (mt-select/blank D) (mt-select/blank E)
+          <- ro-link-select-stop B D E.
+
+-zero : ro-link-select-stop (ro-link-row/branch O Z B) (mt-select/zero D) (mt-select/zero E)
+         <- ro-link-select-stop Z D E.
+
+-one : ro-link-select-stop (ro-link-row/branch O Z B) (mt-select/one D) (mt-select/one E)
+        <- ro-link-select-stop O D E.
+
+%worlds () (ro-link-select-stop _ _ _).
+%total D (ro-link-select-stop _ D _).
+
+
+%% Looking up a generator move in the patched body returns its shifted target.
+ro-link-body-go :
+   ro-link-body T U -> mt-lookup T Q Bits (mt-action/go Next E)
+   -> mt-lookup U Q Bits (mt-action/go (ro-relocate Next) E) -> type.
+%mode ro-link-body-go +Body +Lookup -Relocated.
+
+-zero : ro-link-body-go (ro-link-body/cons Tail Head) (mt-lookup/z D) (mt-lookup/z E)
+         <- ro-link-select-go Head D E.
+
+-succ : ro-link-body-go (ro-link-body/cons Tail Head) (mt-lookup/s D) (mt-lookup/s E)
+         <- ro-link-body-go Tail D E.
+
+%worlds () (ro-link-body-go _ _ _).
+%total D (ro-link-body-go _ D _).
+
+
+%% An explicit stop in the generator body maps to the decoder jump.
+ro-link-body-stop :
+   ro-link-body T U -> rg-prefix T Q (mt-table/row Row Tail)
+   -> mt-lookup T Q Bits mt-action/stop -> mt-lookup U Q Bits (mt-action/go nat/z ro-bridge-edits) -> type.
+%mode ro-link-body-stop +Body +Present +Lookup -Relocated.
+
+-zero : ro-link-body-stop (ro-link-body/cons Tail Head) rg-prefix/z (mt-lookup/z D) (mt-lookup/z E)
+         <- ro-link-select-stop Head D E.
+
+-succ : ro-link-body-stop (ro-link-body/cons Tail Head) (rg-prefix/s Present) (mt-lookup/s D) (mt-lookup/s E)
+         <- ro-link-body-stop Tail Present D E.
+
+%worlds () (ro-link-body-stop _ _ _ _).
+%total D (ro-link-body-stop _ D _ _).
+
+
+%% Prepending the decoder shifts any body lookup by exactly four state slots.
+ro-prefix-lookup :
+   mt-lookup T Q Bits Act -> mt-lookup (ro-prefix-table T) (ro-relocate Q) Bits Act -> type.
+%mode ro-prefix-lookup +Lookup -Shifted.
+
+- : ro-prefix-lookup D (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s D)))).
+
+%worlds () (ro-prefix-lookup _ _).
+%total {} (ro-prefix-lookup _ _).
+
+
+%% Every moving generator tick becomes the same tape update at shifted states.
+ro-link-tick :
+   ro-link-body T U -> mt-tick T (mt-conf/at Q Tapes) (mt-outcome/next (mt-conf/at Next Out))
+   -> mt-tick (ro-prefix-table U) (mt-conf/at (ro-relocate Q) Tapes)
+        (mt-outcome/next (mt-conf/at (ro-relocate Next) Out)) -> type.
+%mode ro-link-tick +Body +Move -Linked.
+
+- : ro-link-tick Body (mt-tick/at (mt-act/go E) Lookup Scan)
+     (mt-tick/at (mt-act/go E) D Scan)
+     <- ro-link-body-go Body Lookup Move
+     <- ro-prefix-lookup Move D.
+
+%worlds () (ro-link-tick _ _ _).
+%total {} (ro-link-tick _ _ _).
+
+
+%% Writing blank without moving each head leaves the two side stacks unchanged.
+ro-blanks : mt-tapes N -> mt-tapes N -> type.
+
+ro-blanks/nil : ro-blanks mt-tapes/nil mt-tapes/nil.
+
+ro-blanks/cons : ro-blanks T U -> ro-blanks (mt-tapes/cons (tm-tape/at L X R) T)
+                  (mt-tapes/cons (tm-tape/at L tm-symbol/blank R) U).
+
+
+%% For seven tapes, the decoder entry action writes those blanks in one tick.
+ro-blank-edit : ro-blanks T U -> mt-edit ro-bridge-edits T U -> type.
+%mode ro-blank-edit +Blanked -Edit.
+
+- : ro-blank-edit (ro-blanks/cons (ro-blanks/cons (ro-blanks/cons (ro-blanks/cons (ro-blanks/cons
+   (ro-blanks/cons (ro-blanks/cons ro-blanks/nil)))))))
+     (mt-edit/cons (mt-edit/cons (mt-edit/cons (mt-edit/cons (mt-edit/cons (mt-edit/cons (mt-edit/cons
+        mt-edit/nil mt-move/stay) mt-move/stay) mt-move/stay) mt-move/stay) mt-move/stay) mt-move/stay)
+        mt-move/stay).
+
+%worlds () (ro-blank-edit _ _).
+%total {} (ro-blank-edit _ _).
+
+
+%% At a real stopping row of the stack compiler, the linked final tick
+%% enters the decoder with the same head positions.
+ro-link-stop :
+   ro-link-body T U -> rg-row-at T Q rg-command/stop -> ro-blanks Tapes Ready
+   -> mt-tick T (mt-conf/at Q Tapes) mt-outcome/stop
+   -> mt-tick (ro-prefix-table U) (mt-conf/at (ro-relocate Q) Tapes)
+        (mt-outcome/next (mt-conf/at nat/z Ready)) -> type.
+%mode ro-link-stop +Body +StopRow +Blanked +Stop -Linked.
+
+- : ro-link-stop Body (rg-row-at/at Present Row) Blank (mt-tick/at mt-act/stop Lookup Scan)
+     (mt-tick/at (mt-act/go E) D Scan)
+     <- ro-link-body-stop Body Present Lookup Go
+     <- ro-prefix-lookup Go D
+     <- ro-blank-edit Blank E.
+
+%worlds () (ro-link-stop _ _ _ _ _).
+%total {} (ro-link-stop _ _ _ _ _).

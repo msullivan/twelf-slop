@@ -1,0 +1,438 @@
+%% Single-tape sign complement of the packed SAT body
+%% Twelf development contributors
+
+naf-table : tm-table =
+    (tm-table/row tm-action/stop (tm-action/move nbs-done tm-symbol/zero tm-dir/right) (tm-action/move nbs-clause tm-symbol/one tm-dir/right)
+      (tm-table/row tm-action/stop (tm-action/move nat/z tm-symbol/zero tm-dir/right) (tm-action/move nbs-sign tm-symbol/one tm-dir/right)
+      (tm-table/row tm-action/stop (tm-action/move nbs-index tm-symbol/one tm-dir/right) (tm-action/move nbs-index tm-symbol/zero tm-dir/right)
+      (tm-table/row tm-action/stop (tm-action/move nbs-clause tm-symbol/zero tm-dir/right) (tm-action/move nbs-index tm-symbol/one tm-dir/right)
+      (tm-table/row tm-action/stop tm-action/stop tm-action/stop
+      tm-table/nil))))).
+
+%% Each tick advances one explicit cell. Only the sign-state ticks change
+%% the bit left behind.
+naf-body-zero :
+    {L:tm-stack} {X:tm-symbol} {R:tm-stack}
+    tm-tick naf-table (tm-config/at nat/z (tm-tape/at L tm-symbol/zero (tm-stack/cons X R)))
+      (tm-outcome/next (tm-config/at nbs-done (tm-tape/at (tm-stack/cons tm-symbol/zero L) X R))) =
+    [L:tm-stack] [X:tm-symbol] [R:tm-stack]
+      tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) tm-lookup/zero.
+
+
+naf-body-one :
+    {L:tm-stack} {X:tm-symbol} {R:tm-stack}
+    tm-tick naf-table (tm-config/at nat/z (tm-tape/at L tm-symbol/one (tm-stack/cons X R)))
+      (tm-outcome/next (tm-config/at nbs-clause (tm-tape/at (tm-stack/cons tm-symbol/one L) X R))) =
+    [L:tm-stack] [X:tm-symbol] [R:tm-stack]
+      tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) tm-lookup/one.
+
+
+naf-clause-zero :
+    {L:tm-stack} {X:tm-symbol} {R:tm-stack}
+    tm-tick naf-table (tm-config/at nbs-clause (tm-tape/at L tm-symbol/zero (tm-stack/cons X R)))
+      (tm-outcome/next (tm-config/at nat/z (tm-tape/at (tm-stack/cons tm-symbol/zero L) X R))) =
+    [L:tm-stack] [X:tm-symbol] [R:tm-stack]
+      tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) (tm-lookup/s tm-lookup/zero).
+
+
+naf-clause-one :
+    {L:tm-stack} {X:tm-symbol} {R:tm-stack}
+    tm-tick naf-table (tm-config/at nbs-clause (tm-tape/at L tm-symbol/one (tm-stack/cons X R)))
+      (tm-outcome/next (tm-config/at nbs-sign (tm-tape/at (tm-stack/cons tm-symbol/one L) X R))) =
+    [L:tm-stack] [X:tm-symbol] [R:tm-stack]
+      tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) (tm-lookup/s tm-lookup/one).
+
+
+naf-sign-zero :
+    {L:tm-stack} {X:tm-symbol} {R:tm-stack}
+    tm-tick naf-table (tm-config/at nbs-sign (tm-tape/at L tm-symbol/zero (tm-stack/cons X R)))
+      (tm-outcome/next (tm-config/at nbs-index (tm-tape/at (tm-stack/cons tm-symbol/one L) X R))) =
+    [L:tm-stack] [X:tm-symbol] [R:tm-stack]
+      tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) (tm-lookup/s (tm-lookup/s tm-lookup/zero)).
+
+
+naf-sign-one :
+    {L:tm-stack} {X:tm-symbol} {R:tm-stack}
+    tm-tick naf-table (tm-config/at nbs-sign (tm-tape/at L tm-symbol/one (tm-stack/cons X R)))
+      (tm-outcome/next (tm-config/at nbs-index (tm-tape/at (tm-stack/cons tm-symbol/zero L) X R))) =
+    [L:tm-stack] [X:tm-symbol] [R:tm-stack]
+      tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) (tm-lookup/s (tm-lookup/s tm-lookup/one)).
+
+
+naf-index-zero :
+    {L:tm-stack} {X:tm-symbol} {R:tm-stack}
+    tm-tick naf-table (tm-config/at nbs-index (tm-tape/at L tm-symbol/zero (tm-stack/cons X R)))
+      (tm-outcome/next (tm-config/at nbs-clause (tm-tape/at (tm-stack/cons tm-symbol/zero L) X R))) =
+    [L:tm-stack] [X:tm-symbol] [R:tm-stack]
+      tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero))).
+
+
+naf-index-one :
+    {L:tm-stack} {X:tm-symbol} {R:tm-stack}
+    tm-tick naf-table (tm-config/at nbs-index (tm-tape/at L tm-symbol/one (tm-stack/cons X R)))
+      (tm-outcome/next (tm-config/at nbs-index (tm-tape/at (tm-stack/cons tm-symbol/one L) X R))) =
+    [L:tm-stack] [X:tm-symbol] [R:tm-stack]
+      tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/one))).
+
+
+naf-written : tab-bits -> tab-bits -> tm-stack -> tm-stack -> type.
+naf-written/end : naf-written Tail Tail L L.
+naf-written/zero : naf-written W Tail (tm-stack/cons tm-symbol/zero L) Out
+                    -> naf-written (tab-bits/zero W) Tail L Out.
+naf-written/one : naf-written W Tail (tm-stack/cons tm-symbol/one L) Out
+                   -> naf-written (tab-bits/one W) Tail L Out.
+
+%% Consecutive writes leave the concatenated logical output prefix above
+%% the original left stack.
+naf-written-join :
+    naf-written W Mid L M -> naf-written Mid Tail M Out
+ -> naf-written W Tail L Out -> type.
+%mode naf-written-join +First +Second -Combined.
+
+-end : naf-written-join naf-written/end Q Q.
+-zero : naf-written-join (naf-written/zero P) Q (naf-written/zero Both)
+         <- naf-written-join P Q Both.
+-one : naf-written-join (naf-written/one P) Q (naf-written/one Both)
+        <- naf-written-join P Q Both.
+
+%worlds () (naf-written-join _ _ _).
+%total D (naf-written-join D _ _).
+
+
+
+naf-clause-code : sat-clause N -> sat-clause N
+                  -> tab-bits -> tab-bits -> tab-bits -> tab-bits -> nat -> type.
+naf-clause-code/nil : naf-clause-code sat-clause/nil sat-clause/nil
+    Tail (tab-bits/zero Tail) NewTail (tab-bits/zero NewTail) (nat/s nat/z).
+naf-clause-code/cons :
+    nat-add J K S -> nfl-complement L NewL
+ -> tab-code-lit L Mid Lit J -> tab-code-lit NewL NewMid NewLit J
+ -> naf-clause-code C NewC Tail Mid NewTail NewMid K
+ -> naf-clause-code (sat-clause/cons L C) (sat-clause/cons NewL NewC)
+      Tail (tab-bits/one Lit) NewTail (tab-bits/one NewLit) (nat/s S).
+
+naf-formula-code : sat-cnf N -> sat-cnf N
+                   -> tab-bits -> tab-bits -> tab-bits -> tab-bits -> nat -> type.
+naf-formula-code/nil : naf-formula-code sat-cnf/nil sat-cnf/nil
+    Tail (tab-bits/zero Tail) NewTail (tab-bits/zero NewTail) (nat/s nat/z).
+naf-formula-code/cons :
+    nat-add J K S
+ -> naf-clause-code C NewC Mid Clause NewMid NewClause J
+ -> naf-formula-code F NewF Tail Mid NewTail NewMid K
+ -> naf-formula-code (sat-cnf/cons C F) (sat-cnf/cons NewC NewF)
+      Tail (tab-bits/one Clause) NewTail (tab-bits/one NewClause) (nat/s S).
+
+%% Re-encode the same variable index over a new suffix at exactly the
+%% same cost, keeping its unary length and index.
+naf-index-retail :
+    tab-code-var I Tail Word T -> {NewTail:tab-bits}
+    {NewWord:tab-bits} tab-code-var I NewTail NewWord T -> type.
+%mode naf-index-retail +Original +NewTail -Bits -Code.
+
+-first : naf-index-retail tab-code-var/first Tail (tab-bits/zero Tail) tab-code-var/first.
+-next : naf-index-retail (tab-code-var/next Code) Tail (tab-bits/one W) (tab-code-var/next New)
+        <- naf-index-retail Code Tail W New.
+
+%worlds () (naf-index-retail _ _ _ _).
+%total D (naf-index-retail D _ _ _).
+
+
+%% Given the exact original literal code and a new suffix, encode its
+%% complement at the same cost and with the same variable.
+naf-literal-code :
+    tab-code-lit L Tail W Cost -> {NewTail:tab-bits}
+    {NewLit:sat-literal N} {NewWord:tab-bits} nfl-complement (L:sat-literal N) NewLit
+ -> tab-code-lit NewLit NewTail NewWord Cost -> type.
+%mode naf-literal-code +Original +Suffix -Literal -Word -Complement -Code.
+
+-positive : naf-literal-code (tab-code-lit/positive Code) Tail (sat-literal/negative _)
+              (tab-bits/one W) nfl-complement/positive (tab-code-lit/negative New)
+            <- naf-index-retail Code Tail W New.
+-negative : naf-literal-code (tab-code-lit/negative Code) Tail (sat-literal/positive _)
+              (tab-bits/zero W) nfl-complement/negative (tab-code-lit/positive New)
+            <- naf-index-retail Code Tail W New.
+
+%worlds () (naf-literal-code _ _ _ _ _ _).
+%total {} (naf-literal-code _ _ _ _ _ _).
+
+
+%% Pair a clause with its elementwise complement and matching code,
+%% over any requested output suffix and with the original bit count.
+naf-clause-build :
+    tab-code-clause C Tail Word Cost -> {NewTail:tab-bits}
+    {NewC:sat-clause N} {NewWord:tab-bits}
+    naf-clause-code (C:sat-clause N) NewC Tail Word NewTail NewWord Cost
+ -> tab-code-clause NewC NewTail NewWord Cost -> type.
+%mode naf-clause-build +Original +Suffix -Clause -Word -Pair -Code.
+
+-nil : naf-clause-build tab-code-clause/nil Tail sat-clause/nil
+         (tab-bits/zero Tail) naf-clause-code/nil tab-code-clause/nil.
+-cons : naf-clause-build (tab-code-clause/cons Sum Lit Rest) Tail
+          (sat-clause/cons NewL NewC) (tab-bits/one W)
+          (naf-clause-code/cons Sum Complement Lit NewLit Pair)
+          (tab-code-clause/cons Sum NewLit NewRest)
+        <- naf-clause-build Rest Tail NewC Mid Pair NewRest
+        <- naf-literal-code Lit Mid NewL W Complement NewLit.
+
+%worlds () (naf-clause-build _ _ _ _ _ _).
+%total D (naf-clause-build D _ _ _ _ _).
+
+
+%% Pair a formula with its elementwise sign complement and matching
+%% code, preserving arity, ordering, and exact bit count.
+naf-formula-build :
+    tab-code F Tail Word Cost -> {NewTail:tab-bits}
+    {NewF:sat-cnf N} {NewWord:tab-bits}
+    naf-formula-code (F:sat-cnf N) NewF Tail Word NewTail NewWord Cost
+ -> tab-code NewF NewTail NewWord Cost -> type.
+%mode naf-formula-build +Original +Suffix -Formula -Word -Pair -Code.
+
+-nil : naf-formula-build tab-code/nil Tail sat-cnf/nil
+         (tab-bits/zero Tail) naf-formula-code/nil tab-code/nil.
+-cons : naf-formula-build (tab-code/cons Sum Clause Rest) Tail
+          (sat-cnf/cons NewC NewF) (tab-bits/one W)
+          (naf-formula-code/cons Sum NewClause Pair)
+          (tab-code/cons Sum Code NewRest)
+        <- naf-formula-build Rest Tail NewF Mid Pair NewRest
+        <- naf-clause-build Clause Mid NewC W NewClause Code.
+
+%worlds () (naf-formula-build _ _ _ _ _ _).
+%total D (naf-formula-build D _ _ _ _ _).
+
+
+naf-segment : nat -> nat -> tm-tape -> tab-bits -> tab-bits -> tab-bits -> nat -> type.
+naf-segment/at :
+    {Left:tm-stack} {X:tm-symbol} {R:tm-stack}
+    ro-word Tail (tm-stack/cons X R) -> naf-written NewWord NewTail L Left
+ -> cn-path naf-table (tm-config/at Entry (tm-tape/at L Scan Right))
+      (tm-config/at Exit (tm-tape/at Left X R)) T
+ -> naf-segment Entry Exit (tm-tape/at L Scan Right) Tail NewWord NewTail T.
+
+
+%% Read one unary index and keep it intact on the written left prefix,
+%% consuming exactly the index length.
+naf-variable :
+    tab-code-var I Tail Word T -> tab-code-var I NewTail NewWord T
+ -> {L:tm-stack} ro-word Word (tm-stack/cons X R)
+ -> naf-segment nbs-index nbs-clause (tm-tape/at L X R) Tail NewWord NewTail T -> type.
+%mode naf-variable +IndexCode +OutputCode +Left +Word -Traversal.
+
+-zero : naf-variable tab-code-var/first tab-code-var/first L
+         (ro-word/cons ro-word-bit/zero (Tail:ro-word W (tm-stack/cons X R)))
+         (naf-segment/at _ _ _ Tail (naf-written/zero naf-written/end)
+           (cn-path/step (naf-index-zero L X R) cn-path/done)).
+
+-one : naf-variable (tab-code-var/next Code) (tab-code-var/next New) L
+        (ro-word/cons ro-word-bit/one (Rest:ro-word W (tm-stack/cons X R)))
+        (naf-segment/at Out Y Right Tail (naf-written/one Written) (cn-path/step (naf-index-one L X R) Path))
+        <- naf-variable Code New (tm-stack/cons tm-symbol/one L) Rest
+             (naf-segment/at Out Y Right Tail Written Path).
+
+%worlds () (naf-variable _ _ _ _ _).
+%total D (naf-variable D _ _ _ _).
+
+
+%% Flip one literal sign and keep its unary index, leaving the head at
+%% the next literal flag after exactly the sign-and-index length.
+naf-literal :
+    nfl-complement Lit NewLit -> tab-code-lit Lit Tail Word T
+ -> tab-code-lit NewLit NewTail NewWord T -> {L:tm-stack} ro-word Word (tm-stack/cons X R)
+ -> naf-segment nbs-sign nbs-clause (tm-tape/at L X R) Tail NewWord NewTail T -> type.
+%mode naf-literal +Complement +LiteralCode +OutputCode +Left +Word -Traversal.
+
+-positive : naf-literal nfl-complement/positive (tab-code-lit/positive Code)
+             (tab-code-lit/negative New) L
+             (ro-word/cons ro-word-bit/zero (Rest:ro-word W (tm-stack/cons X R)))
+             (naf-segment/at Out Y Right Tail (naf-written/one Written) (cn-path/step (naf-sign-zero L X R) Path))
+             <- naf-variable Code New (tm-stack/cons tm-symbol/one L) Rest
+                  (naf-segment/at Out Y Right Tail Written Path).
+
+-negative : naf-literal nfl-complement/negative (tab-code-lit/negative Code)
+             (tab-code-lit/positive New) L
+             (ro-word/cons ro-word-bit/one (Rest:ro-word W (tm-stack/cons X R)))
+             (naf-segment/at Out Y Right Tail (naf-written/zero Written) (cn-path/step (naf-sign-one L X R) Path))
+             <- naf-variable Code New (tm-stack/cons tm-symbol/zero L) Rest
+                  (naf-segment/at Out Y Right Tail Written Path).
+
+%worlds () (naf-literal _ _ _ _ _ _).
+%total {} (naf-literal _ _ _ _ _ _).
+
+
+%% Complement all the signs in one clause in one moving tick per bit,
+%% leaving its exact output above the original left cells.
+naf-clause :
+    naf-clause-code C NewC Tail Word NewTail NewWord T
+ -> {L:tm-stack} ro-word Word (tm-stack/cons X R)
+ -> naf-segment nbs-clause nat/z (tm-tape/at L X R) Tail NewWord NewTail T -> type.
+%mode naf-clause +ClauseCode +Left +Word -Traversal.
+
+-nil : naf-clause naf-clause-code/nil L
+        (ro-word/cons ro-word-bit/zero (Tail:ro-word W (tm-stack/cons X R)))
+        (naf-segment/at _ _ _ Tail (naf-written/zero naf-written/end)
+          (cn-path/step (naf-clause-zero L X R) cn-path/done)).
+
+-cons : naf-clause (naf-clause-code/cons Sum Flip Lit NewLit Rest) L
+         (ro-word/cons ro-word-bit/one (Word:ro-word W (tm-stack/cons X R)))
+         (naf-segment/at End Z ER Output (naf-written/one Written)
+           (cn-path/step (naf-clause-one L X R) Whole))
+         <- naf-literal Flip Lit NewLit (tm-stack/cons tm-symbol/one L) Word
+              (naf-segment/at Mid Y MR Tail P First)
+         <- naf-clause Rest Mid Tail (naf-segment/at End Z ER Output Q Second)
+         <- nbs-chain-path Sum First Second Whole
+         <- naf-written-join P Q Written.
+
+%worlds () (naf-clause _ _ _ _).
+%total D (naf-clause D _ _ _).
+
+
+%% Complement all signs in the complete packed body, including when
+%% clauses or the formula are empty. Advance once per consumed bit.
+naf-body :
+    naf-formula-code F NewF Tail Word NewTail NewWord T
+ -> {L:tm-stack} ro-word Word (tm-stack/cons X R)
+ -> naf-segment nat/z nbs-done (tm-tape/at L X R) Tail NewWord NewTail T -> type.
+%mode naf-body +FormulaCode +Left +Word -Traversal.
+
+-nil : naf-body naf-formula-code/nil L
+        (ro-word/cons ro-word-bit/zero (Tail:ro-word W (tm-stack/cons X R)))
+        (naf-segment/at _ _ _ Tail (naf-written/zero naf-written/end)
+          (cn-path/step (naf-body-zero L X R) cn-path/done)).
+
+-cons : naf-body (naf-formula-code/cons Sum Clause Rest) L
+         (ro-word/cons ro-word-bit/one (Word:ro-word W (tm-stack/cons X R)))
+         (naf-segment/at End Z ER Output (naf-written/one Written)
+           (cn-path/step (naf-body-one L X R) Whole))
+         <- naf-clause Clause (tm-stack/cons tm-symbol/one L) Word
+              (naf-segment/at Mid Y MR Tail P First)
+         <- naf-body Rest Mid Tail (naf-segment/at End Z ER Output Q Second)
+         <- nbs-chain-path Sum First Second Whole
+         <- naf-written-join P Q Written.
+
+%worlds () (naf-body _ _ _ _).
+%total D (naf-body D _ _ _).
+
+%% Stop at the reserved body-exit state on any suffix head.
+naf-stop : {T:tm-tape} tm-tick naf-table (tm-config/at nbs-done T) tm-outcome/stop -> type.
+%mode naf-stop +Tape -Stop.
+
+-blank : naf-stop (tm-tape/at L tm-symbol/blank R)
+          (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank))))).
+
+-zero : naf-stop (tm-tape/at L tm-symbol/zero R)
+         (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero))))).
+
+-one : naf-stop (tm-tape/at L tm-symbol/one R)
+        (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/one))))).
+
+%worlds () (naf-stop _ _).
+%total {} (naf-stop _ _).
+
+
+naf-body-result : sat-cnf N -> tab-bits -> tm-tape -> nat -> type.
+naf-body-result/at :
+    naf-written NewWord tab-bits/nil (tm-stack/cons tm-symbol/blank Arity) L
+ -> tab-code NewF tab-bits/nil NewWord Cost
+ -> naf-formula-code (F:sat-cnf N) NewF tab-bits/nil Body tab-bits/nil NewWord Cost
+ -> rl-tape-padding R
+ -> {Halt:tm-halts naf-table
+       (tm-config/at nat/z (tm-tape/at (tm-stack/cons tm-symbol/blank Arity) X InputRight))
+       (tm-config/at nbs-done (tm-tape/at L tm-symbol/blank R))}
+    tm-halt-time Halt (nat/s Cost)
+ -> nsh-split N Body Exterior (tm-tape/at (tm-stack/cons tm-symbol/blank Arity) X InputRight)
+ -> naf-body-result F Body (tm-tape/at (tm-stack/cons tm-symbol/blank Arity) X InputRight) Cost.
+
+
+%% Extend a complete body path with its real stopping tick at the
+%% first exterior blank.
+naf-body-complete :
+    naf-segment nat/z nbs-done (tm-tape/at Start X R) tab-bits/nil NewWord tab-bits/nil Cost
+ -> {EndLeft:tm-stack} naf-written NewWord tab-bits/nil Start EndLeft -> {Pad:tm-stack} rl-tape-padding Pad
+ -> {Halt:tm-halts naf-table (tm-config/at nat/z (tm-tape/at Start X R))
+      (tm-config/at nbs-done (tm-tape/at EndLeft tm-symbol/blank Pad))}
+    tm-halt-time Halt (nat/s Cost) -> type.
+%mode naf-body-complete +Path -Left -Preserved -Pad -Padding -Halt -Clock.
+
+- : naf-body-complete (naf-segment/at L tm-symbol/blank R (ro-word/end Pad) Saved Path)
+     L Saved R Pad Halt Clock
+     <- naf-stop (tm-tape/at L tm-symbol/blank R) Stop
+     <- sx-path-before-halt Path (tm-halts/stop Stop) tm-halt-time/stop _ Sum Halt Time
+     <- sx-halt-clock-successor Sum Time Clock.
+
+%worlds () (naf-body-complete _ _ _ _ _ _ _).
+%total {} (naf-body-complete _ _ _ _ _ _ _).
+
+
+%% At the actual header-split launch, consume the exact packed body
+%% through its final outer zero. The run takes body length plus one
+%% ticks and writes the exact complemented body above the arity bank.
+naf-body-run :
+    tab-code (F:sat-cnf N) tab-bits/nil Body Cost
+ -> nsh-split N Body Exterior Start -> naf-body-result F Body Start Cost -> type.
+%mode naf-body-run +BodyCode +HeaderSplit -ActualRun.
+
+- : naf-body-run Code (nsh-split/at (Arity:nsh-ones N Exterior A) Body)
+     (naf-body-result/at Written NewCode Pair Padding Halt Clock (nsh-split/at Arity Body))
+     <- naf-formula-build Code tab-bits/nil _ _ Pair NewCode
+     <- naf-body Pair (tm-stack/cons tm-symbol/blank A) Body Walk
+     <- naf-body-complete Walk _ Written _ Padding Halt Clock.
+
+%worlds () (naf-body-run _ _ _).
+%total {} (naf-body-run _ _ _).
+
+
+
+naf-example : type.
+
+%% Flip both signs in a nonempty clause and preserve the following
+%% empty clause. Match all twelve written bits in the actual halt.
+- : naf-example
+     <- naf-body-run Code
+          (nsh-split/at
+            (nsh-ones/cons (nsh-ones/cons
+              (nsh-ones/nil:nsh-ones nat/z tm-stack/nil tm-stack/nil)))
+            (ro-word/cons ro-word-bit/one
+             (ro-word/cons ro-word-bit/one
+             (ro-word/cons ro-word-bit/zero
+             (ro-word/cons ro-word-bit/zero
+             (ro-word/cons ro-word-bit/one
+             (ro-word/cons ro-word-bit/one
+             (ro-word/cons ro-word-bit/one
+             (ro-word/cons ro-word-bit/zero
+             (ro-word/cons ro-word-bit/zero
+             (ro-word/cons ro-word-bit/one
+             (ro-word/cons ro-word-bit/zero
+             (ro-word/cons ro-word-bit/zero
+             (ro-word/end rl-tape-padding/nil))))))))))))))
+          (naf-body-result/at (naf-written/one
+             (naf-written/one
+             (naf-written/one
+             (naf-written/zero
+             (naf-written/one
+             (naf-written/zero
+             (naf-written/one
+             (naf-written/zero
+             (naf-written/zero
+             (naf-written/one
+             (naf-written/zero
+             (naf-written/zero
+             naf-written/end))))))))))))
+            _ _ rl-tape-padding/nil _ _ _)
+     <- tab-code-build
+          (sat-cnf/cons (sat-clause/cons (sat-literal/positive sat-var/first)
+             (sat-clause/cons (sat-literal/negative (sat-var/next sat-var/first)) sat-clause/nil))
+             (sat-cnf/cons sat-clause/nil sat-cnf/nil))
+          tab-bits/nil (tab-bits/one
+             (tab-bits/one
+             (tab-bits/zero
+             (tab-bits/zero
+             (tab-bits/one
+             (tab-bits/one
+             (tab-bits/one
+             (tab-bits/zero
+             (tab-bits/zero
+             (tab-bits/one
+             (tab-bits/zero
+             (tab-bits/zero
+             tab-bits/nil)))))))))))) _ Code.
+
+%query 1 1 naf-example.

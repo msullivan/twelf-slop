@@ -1,0 +1,126 @@
+%% Running the tagged partial-recursive continuation machine
+%% Authors: misc-slop contributors
+
+%{ The generic numeric runner searches for a halt tag. These theorems
+   convert its finite tick traces to and from typed machine runs.
+   Reflection follows a supplied numeric trace, recomputing a typed
+   action and using numeric determinism at each step. }%
+
+
+%% Every typed run can be executed from any encoding of its initial
+%% state and can return a tagged trace with the same scalar result.
+pr-u-run-code-forward :
+    pr-u-run S R -> pr-u-state-code S C -> tm-pr-pair-code tm-pr-one C P
+ -> db-pr-run pr-u-tick P R -> type.
+%mode pr-u-run-code-forward +Machine +State +Action -Trace.
+
+-done : pr-u-run-code-forward (pr-u-run/done Step) State Initial Trace
+         <- pr-u-tick-step State Step Q (pr-u-out-code/done Last) Tick
+         <- db-pr-run-halt-pair pr-u-tick Last Tail
+         <- db-pr-run-step-pair Initial Tick Tail Trace.
+
+-more : pr-u-run-code-forward (pr-u-run/more Step Run) State Initial Trace
+         <- pr-u-tick-step State Step Q (pr-u-out-code/more Next State') Tick
+         <- pr-u-run-code-forward Run State' Next Tail
+         <- db-pr-run-step-pair Initial Tick Tail Trace.
+
+%worlds () (pr-u-run-code-forward _ _ _ _).
+%total Machine (pr-u-run-code-forward Machine _ _ _).
+
+
+pr-u-recovered : pr-u-out -> nat -> type.
+
+pr-u-recovered/done : pr-u-recovered (pr-u-out/done R) R.
+pr-u-recovered/more : pr-u-run S R -> pr-u-recovered (pr-u-out/more S) R.
+
+
+%% A recovered outcome yields a run from any state whose next action
+%% is that outcome.
+pr-u-recover-prepend :
+    pr-u-step S Out -> pr-u-recovered Out R -> pr-u-run S R -> type.
+%mode pr-u-recover-prepend +Step +Tail -Run.
+
+-done : pr-u-recover-prepend Step pr-u-recovered/done (pr-u-run/done Step).
+
+-more : pr-u-recover-prepend Step (pr-u-recovered/more Run) (pr-u-run/more Step Run).
+
+%worlds () (pr-u-recover-prepend _ _ _).
+%total {} (pr-u-recover-prepend _ _ _).
+
+
+%% A halt code recovers its recorded result once numeric equality
+%% identifies the decoded value.
+pr-u-recover-done :
+    pr-same-nat X R -> pr-u-recovered (pr-u-out/done X) R -> type.
+%mode pr-u-recover-done +Equality -Halt.
+
+-refl : pr-u-recover-done pr-same-nat/refl pr-u-recovered/done.
+
+%worlds () (pr-u-recover-done _ _).
+%total {} (pr-u-recover-done _ _).
+
+
+%% A decoded halt tag cannot agree with the tag of a successor state.
+pr-u-halt-conflict :
+    pr-same-nat nat/z (nat/s N) -> {Out : pr-u-out} {R : nat}
+    pr-u-recovered Out R -> type.
+%mode pr-u-halt-conflict +Conflict +Outcome +Result -Recovery.
+%worlds () (pr-u-halt-conflict _ _ _ _).
+%total {} (pr-u-halt-conflict _ _ _ _).
+
+
+%% A numeric run from a known action encoding recovers exactly the
+%% corresponding typed run or halt. The equality is oriented from
+%% the numeric trace's starting code to the supplied encoding.
+pr-u-run-code-back :
+    db-pr-run pr-u-tick P R -> pr-same-nat P P' -> pr-u-out-code Out P'
+ -> pr-u-recovered Out R -> type.
+%mode pr-u-run-code-back +Trace +Equality +Action -Recovered.
+
+-end : pr-u-run-code-back (db-pr-run/halt _ Payload) pr-same-nat/refl
+        (pr-u-out-code/done Last) Recovered
+        <- db-pr-unpair Last _ Expected
+        <- pr-eval-unique Expected Payload Equal
+        <- pr-u-recover-done Equal Recovered.
+
+-next : pr-u-run-code-back (db-pr-run/step _ Read Tick Tail) pr-same-nat/refl
+         (pr-u-out-code/more Initial (State : pr-u-state-code S C)) (pr-u-recovered/more Run)
+         <- db-pr-unpair Initial _ Expected
+         <- pr-eval-unique Expected Read EqState
+         <- db-pr-eval-at-equal EqState Tick Actual
+         <- pr-u-choose-step S Next Step
+         <- pr-u-tick-step State Step Q Encoded Prepare
+         <- pr-eval-unique Actual Prepare EqNext
+         <- pr-u-run-code-back Tail EqNext Encoded Recovered
+         <- pr-u-recover-prepend Step Recovered Run.
+
+-halt-more : pr-u-run-code-back (db-pr-run/halt Tag (Value : pr-eval _ _ R)) pr-same-nat/refl
+              (pr-u-out-code/more Initial (State : pr-u-state-code S C)) Recovered
+              <- db-pr-unpair Initial Expected _
+              <- pr-eval-unique Tag Expected Impossible
+              <- pr-u-halt-conflict Impossible (pr-u-out/more S) R Recovered.
+
+-step-done : pr-u-run-code-back (db-pr-run/step Tag _ _ (Tail : db-pr-run _ _ R)) pr-same-nat/refl
+              (pr-u-out-code/done (Last : tm-pr-pair-code nat/z X P)) Recovered
+              <- db-pr-unpair Last Expected _
+              <- pr-eval-unique Expected Tag Impossible
+              <- pr-u-halt-conflict Impossible (pr-u-out/done X) R Recovered.
+
+%worlds () (pr-u-run-code-back _ _ _ _).
+%total Trace (pr-u-run-code-back Trace _ _ _).
+
+
+%% A returning numeric runner on an encoded initial state has a
+%% typed machine run with the same result.
+pr-u-runner-back :
+    pr-u-state-code S C -> tm-pr-pair-code tm-pr-one C P
+ -> pr-eval (db-pr-runner pr-u-tick) (tm-pr-a1 P) R -> pr-u-run S R -> type.
+%mode pr-u-runner-back +State +Code +Eval -Run.
+
+-at : pr-u-runner-back State Initial Eval Run
+       <- db-pr-run-reflect Eval Trace
+       <- pr-u-run-code-back Trace pr-same-nat/refl (pr-u-out-code/more Initial State)
+            (pr-u-recovered/more Run).
+
+%worlds () (pr-u-runner-back _ _ _ _).
+%total {} (pr-u-runner-back _ _ _ _).

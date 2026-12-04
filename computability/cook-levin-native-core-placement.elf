@@ -1,0 +1,127 @@
+%% Project the native Cook--Levin core from the initialized host
+%% Twelf development contributors
+
+%abbrev cl-native-work-count = nat/s (nat/s (nat/s (nat/s (nat/s (nat/s nat/z))))).
+
+cl-native-work-store : tm-stack -> rl-store cl-native-work-count =
+   [Count] rl-store/cons Count (rl-store/cons cp-nil (rl-store/cons cp-nil
+     (rl-store/cons cp-nil (rl-store/cons cp-nil (rl-store/cons cp-nil rl-store/nil))))).
+
+%% The initialized active writer store consists of the fifteen-bank
+%% core followed by the retained input length and five work banks.
+cl-native-core-store :
+   {High : tm-stack} {Packets : tm-stack} {J : tm-stack} {O : tm-stack} {T : tm-stack}
+   {C : tm-stack} {M : tm-stack} {N : tm-stack}
+   ce-store-suffix (ce-concrete-start ce-concrete-terminal High Packets J O T C M)
+      (cl-native-work-store N)
+      (ip-word-store ip-terminal-word High cp-blank Packets cp-nil J O T C M N) -> type.
+%mode cl-native-core-store +High +Packets +Stride +Offset +Time +Cells +Header +Length -Suffix.
+
+%abbrev cl-native-append-15 = (ce-add-stack/cons (ce-add-stack/cons (ce-add-stack/cons (ce-add-stack/cons (ce-add-stack/cons (ce-add-stack/cons (ce-add-stack/cons (ce-add-stack/cons (ce-add-stack/cons (ce-add-stack/cons (ce-add-stack/cons (ce-add-stack/cons (ce-add-stack/cons (ce-add-stack/cons (ce-add-stack/cons ce-add-stack/nil))))))))))))))).
+%abbrev cl-native-append-16 = ce-add-stack/cons cl-native-append-15.
+%abbrev cl-native-append-17 = ce-add-stack/cons cl-native-append-16.
+%abbrev cl-native-append-18 = ce-add-stack/cons cl-native-append-17.
+%abbrev cl-native-append-19 = ce-add-stack/cons cl-native-append-18.
+%abbrev cl-native-append-20 = ce-add-stack/cons cl-native-append-19.
+
+- : cl-native-core-store High Packets J O T C M N
+     (ce-store-suffix/cons cl-native-append-15
+      (ce-store-suffix/cons cl-native-append-16
+      (ce-store-suffix/cons cl-native-append-17
+      (ce-store-suffix/cons cl-native-append-18
+      (ce-store-suffix/cons cl-native-append-19
+      (ce-store-suffix/cons cl-native-append-20
+       ce-store-suffix/nil)))))).
+
+%worlds () (cl-native-core-store _ _ _ _ _ _ _ _ _).
+%total {} (cl-native-core-store _ _ _ _ _ _ _ _ _).
+
+
+%% An inert tape placement at one address also relates the same tape
+%% vectors at any other shared address.
+cl-native-placement-address :
+   {Q : nat} mi-placement Plan Extra (mt-conf/at Old Core) (mt-conf/at Old Host)
+   -> mi-placement Plan Extra (mt-conf/at Q Core) (mt-conf/at Q Host) -> type.
+%mode cl-native-placement-address +Address +Placement -Restated.
+
+-same : cl-native-placement-address Q mi-placement/same mi-placement/same.
+
+-insert : cl-native-placement-address Q (mi-placement/insert (mi-config/at Tapes) Tail)
+           (mi-placement/insert (mi-config/at Tapes) Restated)
+           <- cl-native-placement-address Q Tail Restated.
+
+%worlds () (cl-native-placement-address _ _ _).
+%total D (cl-native-placement-address _ D _).
+
+
+%% Given the fixed insertion plan and the actual initialized work
+%% tapes, recover the encoded writer core and retain the six physical
+%% work tapes as inert insertions at the writer entry.
+cl-native-core-project :
+   {Q : nat} {Plan : mi-plan ce-initial-fifteen ip-arity}
+   cl-ro-tail-plan cl-native-work-count Plan
+   -> {High : tm-stack} {Packets : tm-stack} {J : tm-stack} {O : tm-stack} {T : tm-stack}
+   {C : tm-stack} {M : tm-stack} {N : tm-stack}
+   rg-encoded (ip-word-store ip-terminal-word High cp-blank Packets cp-nil J O T C M N) Active
+   -> {Core : mt-tapes ce-initial-fifteen}
+   rg-encoded (ce-concrete-start ce-concrete-terminal High Packets J O T C M) Core
+   -> {Extra : mi-extra Plan} mi-placement Plan Extra (mt-conf/at Q Core) (mt-conf/at Q Active)
+   -> type.
+%mode cl-native-core-project +Entry +Plan +Tail +High +Packets +Stride +Offset +Time
+   +Cells +Header +Length +Encoded -Core -CoreEncoded -Extra -Placement.
+
+- : cl-native-core-project Q Plan Tail High Packets J O T C M N Encoded Core CoreEncoded Extra Placed
+     <- cl-native-core-store High Packets J O T C M N Joined
+     <- cl-ro-tail-place Tail Joined Stores
+     <- cl-ro-project Plan Stores Encoded Core CoreEncoded Extra AtZero
+     <- cl-native-placement-address Q AtZero Placed.
+
+%worlds () (cl-native-core-project _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-native-core-project _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A fixed-count insertion plan appends six tapes to the fifteen
+%% core tapes, leaving the twenty-one active host lanes in order.
+cl-native-core-plan :
+   {Plan : mi-plan ce-initial-fifteen ip-arity}
+   cl-ro-tail-plan cl-native-work-count Plan -> type.
+%mode cl-native-core-plan -Plan -TailPlan.
+
+- : cl-native-core-plan Plan Tail
+     <- cl-ro-tail-plan-build ce-initial-fifteen cl-native-work-count _ Computed Proof
+     <- cl-fixed-tail-size Proof Arity
+     <- nat-add-unique Arity
+         (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))))) :
+           nat-add cl-native-work-count ce-initial-fifteen ip-arity) Eq
+     <- cl-fixed-tail-align Eq Computed Proof Plan Tail.
+
+%worlds () (cl-native-core-plan _ _).
+%total {} (cl-native-core-plan _ _).
+
+
+%% Lift a completed literal-output run through an inert tape placement.
+%% The output lane may change, while the halt address, move count and
+%% existence of a concrete stop row are preserved.
+cl-native-output-lift :
+   mi-program (Plan : mi-plan N M) Native Host
+   -> mi-placement Plan Extras (mt-conf/at Q In) (mt-conf/at Q Start)
+   -> {Run : mt-halts Native (mt-conf/at Q In) (mt-conf/at Stop Out)}
+   mc-halt-moves Run Moves -> cl-runtime-word-tape Lane W Out
+   -> rg-prefix Native Stop (mt-table/row Row Tail)
+   -> {Final : mt-tapes M} {OutputLane : nat} cl-runtime-word-tape OutputLane W Final
+   -> {Lifted : mt-halts Host (mt-conf/at Q Start) (mt-conf/at Stop Final)}
+   mc-halt-moves Lifted Moves
+   -> {HostRow : mt-row M M} {HostTail : mt-table M}
+   rg-prefix Host Stop (mt-table/row HostRow HostTail) -> type.
+%mode cl-native-output-lift +Program +Placement +Run +Moves +Word +Stop
+   -Final -OutputLane -FinalWord -Lifted -LiftedMoves -HostRow -HostTail -HostStop.
+
+- : cl-native-output-lift Program Placement Run Moves Word Stop
+     Final Lane FinalWord Lifted LiftedMoves Row Tail Present
+     <- mi-program-halt Program Placement Run Moves _ Exit Raw Count
+     <- cl-runtime-word-place Exit Word Final Same Lane FinalWord
+     <- mi-halt-end-align Same Raw Count Lifted LiftedMoves
+     <- mi-program-row Program Stop Row Tail Present.
+
+%worlds () (cl-native-output-lift _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-native-output-lift _ _ _ _ _ _ _ _ _ _ _ _ _ _).

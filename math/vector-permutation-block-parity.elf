@@ -1,0 +1,134 @@
+%% Exact parity of contiguous cycle blocks
+%% Twelf development contributors
+
+
+pc-block-shift : nat -> nat -> vec-nat (nat/s N) -> vec-nat (nat/s N) -> type.
+pc-block-shift/zero : pc-block-shift nat/z X (vec-nat/cons X T) (vec-nat/cons X T).
+pc-block-shift/step :
+    nat-lt X Y -> pc-block-shift K X (vec-nat/cons X T) W
+    -> pc-block-shift (nat/s K) X (vec-nat/cons X (vec-nat/cons Y T)) (vec-nat/cons Y W).
+
+
+%% Prepending one unchanged entry to a swap sequence preserves its length.
+pc-sequence-prepend :
+    {X : nat} vi-swap-sequence V W K -> vi-swap-sequence (vec-nat/cons X V) (vec-nat/cons X W) K -> type.
+%mode pc-sequence-prepend +Entry +Sequence -LiftedSequence.
+
+-empty : pc-sequence-prepend X vi-swap-sequence/empty vi-swap-sequence/empty.
+
+-next : pc-sequence-prepend X (vi-swap-sequence/step Path Swap)
+          (vi-swap-sequence/step Lifted (vi-adjacent/there Swap))
+          <- pc-sequence-prepend X Path Lifted.
+
+%worlds () (pc-sequence-prepend _ _ _).
+%total D (pc-sequence-prepend _ D _).
+
+
+%% Equal length indices transport a swap sequence.
+pc-sequence-align :
+    nat-eq M N -> vi-swap-sequence V W M -> vi-swap-sequence V W N -> type.
+%mode pc-sequence-align +Equality +Path -Aligned.
+
+-align : pc-sequence-align nat-eq/refl Path Path.
+
+%worlds () (pc-sequence-align _ _ _).
+%total {} (pc-sequence-align _ _ _).
+
+
+%% Moving a block's first entry past K larger entries is a path of K
+%% adjacent swaps and preserves the suffix following the block.
+pc-block-shift-path : pc-block-shift K X V W -> vi-swap-sequence V W K -> type.
+%mode pc-block-shift-path +Rotation -Path.
+
+-empty : pc-block-shift-path pc-block-shift/zero vi-swap-sequence/empty.
+
+-next : pc-block-shift-path
+          (pc-block-shift/step (Lt : nat-lt X Y) (Move : pc-block-shift K X (vec-nat/cons X T) W)) Out
+          <- pc-block-shift-path Move Path
+          <- pc-sequence-prepend Y Path Lifted
+          <- vp-swap-sequence-append (vi-swap-sequence/step vi-swap-sequence/empty (vi-adjacent/up Lt))
+               Lifted _ Count Cat
+          <- nat-add-unique Count (nat-add/s nat-add/z) Equal
+          <- pc-sequence-align Equal Cat Out.
+
+%worlds () (pc-block-shift-path _ _).
+%total D (pc-block-shift-path D _).
+
+
+%% Appending an unchanged prefix to both sides of a path preserves its length.
+pc-sequence-lift-prefix :
+    vec-append-nat Prefix V (Before : vec-nat N) -> vec-append-nat Prefix W (After : vec-nat N)
+    -> vi-swap-sequence V W K -> vi-swap-sequence Before After K -> type.
+%mode pc-sequence-lift-prefix +BeforeAppend +AfterAppend +SuffixPath -WholePath.
+
+-empty : pc-sequence-lift-prefix vec-append-nat/nil vec-append-nat/nil Path Path.
+
+-next : pc-sequence-lift-prefix
+          (vec-append-nat/cons Before : vec-append-nat (vec-nat/cons X P) V (vec-nat/cons X R))
+          (vec-append-nat/cons After) Path Out
+          <- pc-sequence-lift-prefix Before After Path Lifted
+          <- pc-sequence-prepend X Lifted Out.
+
+%worlds () (pc-sequence-lift-prefix _ _ _ _).
+%total D (pc-sequence-lift-prefix D _ _ _).
+
+
+pc-cycle-blocks : wilson-list C -> vec-nat N -> vec-nat N -> nat -> type.
+pc-cycle-blocks/nil : pc-cycle-blocks wilson-list/nil vec-nat/nil vec-nat/nil nat/z.
+pc-cycle-blocks/cons :
+    vec-append-nat (Prefix : vec-nat (nat/s M)) Tail (Before : vec-nat (nat/s N))
+    -> vec-append-nat Prefix TailNext (Mid : vec-nat (nat/s N))
+    -> pc-cycle-blocks Lengths Tail TailNext E -> pc-block-shift M X Mid After -> nat-add M E Total
+    -> pc-cycle-blocks (wilson-list/cons (nat/s M) Lengths) Before After Total.
+
+
+%% Rotating contiguous blocks into successor cycles gives an adjacent
+%% path whose length is the sum of the block lengths minus one per block.
+pc-cycle-block-path : pc-cycle-blocks Lengths V W E -> vi-swap-sequence V W E -> type.
+%mode pc-cycle-block-path +Blocks -Path.
+
+-empty : pc-cycle-block-path pc-cycle-blocks/nil vi-swap-sequence/empty.
+
+-next : pc-cycle-block-path (pc-cycle-blocks/cons Before Mid Tail Shift Sum) Out
+          <- pc-cycle-block-path Tail TailPath
+          <- pc-sequence-lift-prefix Before Mid TailPath FixedPrefix
+          <- pc-block-shift-path Shift Cycle
+          <- vp-swap-sequence-append FixedPrefix Cycle _ Computed Path
+          <- nat-add-comm Computed Swapped
+          <- nat-add-unique Swapped Sum Equal
+          <- pc-sequence-align Equal Path Out.
+
+%worlds () (pc-cycle-block-path _ _).
+%total D (pc-cycle-block-path D _).
+
+
+%% When the original vector is the identity, the permutation obtained by
+%% rotating contiguous blocks has inversion parity equal to the parity
+%% of the sum of the block lengths minus one per block.
+pc-cycle-block-parity :
+    vec-index-identity V -> pc-cycle-blocks Lengths V W E
+    -> {P : vi-parity-bit} vi-parity E P -> vi-inversion-parity W P -> type.
+%mode pc-cycle-block-parity +Identity +Blocks -Bit -LengthParity -InversionParity.
+
+-parity : pc-cycle-block-parity Id Blocks P Count Parity
+            <- pc-cycle-block-path Blocks Path
+            <- vi-sequence-parity Id Path P Count Parity.
+
+%worlds () (pc-cycle-block-parity _ _ _ _ _).
+%total {} (pc-cycle-block-parity _ _ _ _ _).
+
+
+%% Rotating the two-point prefix of the three-point identity gives odd parity.
+pc-block-parity-example : type.
+
+-odd : pc-block-parity-example
+         <- vec-index-identity-build vi-example-three vec-permute-example-three-id Id
+         <- pc-cycle-block-parity Id
+              (pc-cycle-blocks/cons (vec-append-nat/cons (vec-append-nat/cons vec-append-nat/nil))
+                (vec-append-nat/cons (vec-append-nat/cons vec-append-nat/nil))
+                (pc-cycle-blocks/cons (vec-append-nat/cons vec-append-nat/nil)
+                  (vec-append-nat/cons vec-append-nat/nil) pc-cycle-blocks/nil pc-block-shift/zero nat-add/z)
+                (pc-block-shift/step nat-lt/z pc-block-shift/zero) (nat-add/s nat-add/z))
+              vi-parity-bit/odd Count Parity.
+
+%query 1 1 pc-block-parity-example.

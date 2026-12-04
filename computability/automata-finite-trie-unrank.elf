@@ -1,0 +1,102 @@
+%% Unrank distinct words in a counted binary trie
+%% Twelf development contributors
+
+
+afc-root-slot : afc-head B C N -> dfa-index N -> type.
+afc-root-slot/here : afc-root-slot afc-head/yes dfa-index/first.
+afc-root-slot/child : afc-lift Mark Offset Rank -> afc-root-slot Mark Rank.
+
+
+%% Decode whether a rank belongs to the accepting root or to the concatenated child blocks.
+afc-root-decode :
+   {Head : afc-head B C N} {Rank : dfa-index N} afc-root-slot Head Rank -> type.
+%mode afc-root-decode +RootCount +Rank -Selection.
+
+-no : afc-root-decode afc-head/no Rank (afc-root-slot/child afc-lift/no).
+-yes : afc-root-decode afc-head/yes dfa-index/first afc-root-slot/here.
+-child : afc-root-decode afc-head/yes (dfa-index/next Rank) (afc-root-slot/child afc-lift/yes).
+
+%worlds () (afc-root-decode _ _ _).
+%total {} (afc-root-decode _ _ _).
+
+
+afc-slot : nat-add L R C -> afc-head B C N -> dfa-index N -> type.
+afc-slot/here : afc-slot Add afc-head/yes dfa-index/first.
+afc-slot/zero : ap-left Add I Offset -> afc-lift Mark Offset Rank -> afc-slot Add Mark Rank.
+afc-slot/one : ap-right Add I Offset -> afc-lift Mark Offset Rank -> afc-slot Add Mark Rank.
+
+
+%% Split the finite descendant range into its zero and one blocks.
+afc-descendant-slot :
+   ap-block Add Offset -> afc-lift Head Offset Rank -> afc-slot Add Head Rank -> type.
+%mode afc-descendant-slot +Block +RootPlacement -Selection.
+
+-zero : afc-descendant-slot (ap-block/left D) Lift (afc-slot/zero D Lift).
+-one : afc-descendant-slot (ap-block/right D) Lift (afc-slot/one D Lift).
+
+%worlds () (afc-descendant-slot _ _ _).
+%total {} (afc-descendant-slot _ _ _).
+
+
+%% Once the root is separated, select the exact child block or the root.
+afc-slot-build :
+   {Add : nat-add L R C} afc-root-slot (Mark : afc-head B C N) Rank -> afc-slot Add Mark Rank -> type.
+%mode afc-slot-build +ChildSum +RootSelection -Selection.
+
+-here : afc-slot-build Add afc-root-slot/here afc-slot/here.
+-child : afc-slot-build Add (afc-root-slot/child (Lift : afc-lift Mark Offset Rank)) Out
+          <- ap-split Add Offset Block
+          <- afc-descendant-slot Block Lift Out.
+
+%worlds () (afc-slot-build _ _ _).
+%total {} (afc-slot-build _ _ _).
+
+
+afc-count-layout : afc-count T N -> nat-add L R C -> afc-head B C N -> type.
+afc-count-layout/at : afc-count-layout (afc-count/node Left Right Add Mark) Add Mark.
+
+afc-unrank-phase : nat -> type.
+afc-unrank-phase/at : afc-unrank-phase (nat/s nat/z).
+afc-slot-phase : nat -> type.
+afc-slot-phase/at : afc-slot-phase nat/z.
+
+
+%% Decode every finite rank to an accepted word of the original trie.
+afc-unrank-at :
+   {Phase : nat} afc-unrank-phase Phase -> {Count : afc-count T N} {Rank : dfa-index N}
+   {W : re-word} afc-at Count Rank W -> type.
+%mode afc-unrank-at +Phase +PhaseWitness +Count +Rank -Word -Position.
+
+%% Decode the selected position, recursing only into the selected child.
+afc-unrank-slot :
+   {Phase : nat} afc-slot-phase Phase -> {Count : afc-count T N} afc-count-layout Count Add Mark
+   -> afc-slot Add Mark Rank -> {W : re-word} afc-at Count Rank W -> type.
+%mode afc-unrank-slot +Phase +PhaseWitness +Count +Layout +Selection -Word -Position.
+
+-node : afc-unrank-at _ afc-unrank-phase/at (afc-count/node L R Add Mark) Rank W Out
+         <- afc-root-decode Mark Rank Root
+         <- afc-slot-build Add Root Slot
+         <- afc-unrank-slot _ afc-slot-phase/at (afc-count/node L R Add Mark) afc-count-layout/at Slot W Out.
+-here : afc-unrank-slot _ afc-slot-phase/at (afc-count/node L R Add afc-head/yes) afc-count-layout/at
+         afc-slot/here re-word/nil afc-at/here.
+-zero : afc-unrank-slot _ afc-slot-phase/at (afc-count/node L R Add Mark) afc-count-layout/at
+         (afc-slot/zero (Block : ap-left Add Local Off) Lift) (re-word/cons re-symbol/zero W) (afc-at/zero At Block Lift)
+        <- afc-unrank-at _ afc-unrank-phase/at L Local W At.
+-one : afc-unrank-slot _ afc-slot-phase/at (afc-count/node L R Add Mark) afc-count-layout/at
+        (afc-slot/one (Block : ap-right Add Local Off) Lift) (re-word/cons re-symbol/one W) (afc-at/one At Block Lift)
+       <- afc-unrank-at _ afc-unrank-phase/at R Local W At.
+
+%worlds () (afc-unrank-at _ _ _ _ _ _) (afc-unrank-slot _ _ _ _ _ _ _).
+%total {(A B) (P Q)} (afc-unrank-at P _ A _ _ _) (afc-unrank-slot Q _ B _ _ _ _).
+
+
+%% Read an accepted word and its exact trie membership from an in-range rank.
+afc-unrank : {Count : afc-count T N} {Rank : dfa-index N} {W : re-word} afc-at Count Rank W -> af-trie-member T W -> type.
+%mode afc-unrank +Count +Rank -Word -Position -Membership.
+
+-unrank : afc-unrank Count Rank W At Member
+           <- afc-unrank-at _ afc-unrank-phase/at Count Rank W At
+           <- afc-at-member At Member.
+
+%worlds () (afc-unrank _ _ _ _ _).
+%total {} (afc-unrank _ _ _ _ _).

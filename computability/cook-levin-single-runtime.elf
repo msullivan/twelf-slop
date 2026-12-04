@@ -1,0 +1,146 @@
+%% Literal-input single-tape execution of the native reduction
+%% Twelf development contributors
+
+cls-native-entry : mp-ternary-compile (T : mt-table N) Native -> nat -> nat -> type.
+
+cls-native-entry/at :
+   mp-address Map (mp-target/source SourceEntry) Address -> gat-state Rows Address Entry
+   -> cls-native-entry
+       (mp-ternary-compile/at
+         (gat-compiled/at (Size : gat-table-size Marked Rows) Disp Pages Stop)
+         (mp-compile/at (Asm : mp-assemble Map Units Marked) Plan)) SourceEntry Entry.
+
+
+%% A fixed source entry determines the compiled entry independently of the input.
+cls-native-entry-build :
+   {Code : mp-ternary-compile (T : mt-table N) Native} {SourceEntry : nat} {Q : nat}
+   cls-native-entry Code SourceEntry Q -> type.
+%mode cls-native-entry-build +Compiler +SourceStart -Start -Entry.
+
+- : cls-native-entry-build
+     (mp-ternary-compile/at
+       (gat-compiled/at (Size : gat-table-size Marked Rows) Disp Pages Stop)
+       (mp-compile/at (Asm : mp-assemble Map Units Marked) Plan))
+     SourceEntry Q (cls-native-entry/at (mp-address/at Base Resolve) State)
+     <- mp-resolve-proof Map (mp-target/source SourceEntry)
+         (Resolve : mp-resolve Map (mp-target/source SourceEntry) Unit)
+     <- mp-base-proof Unit (Base : mp-base Unit Address)
+     <- gat-state-build Rows Address Q State.
+
+%worlds () (cls-native-entry-build _ _ _ _).
+%total {} (cls-native-entry-build _ _ _ _).
+
+
+%% The literal initializer supplies the encoded tapes. The compiled
+%% entry for the chosen source state supplies their control label.
+cls-marking-encode :
+   cls-native-entry (Code : mp-ternary-compile T Native) Q Entry
+   -> pt-native-marking (mt-conf/at nat/z Tapes) Tape
+   -> mp-ternary-encoding Code (mt-conf/at Q Tapes) (tm-config/at Entry Tape) -> type.
+%mode cls-marking-encode +Entry +Marking -Encoding.
+
+- : cls-marking-encode (cls-native-entry/at Address Entry) (pt-native-marking/at Segments Word Tape)
+     (mp-ternary-encoding/at (gat-encode/at Entry Tape)
+       (mp-encoding/at (mp-encoded/at Word Segments Address))).
+
+%worlds () (cls-marking-encode _ _ _).
+%total {} (cls-marking-encode _ _ _).
+
+
+cls-program : mt-table (nat/s N) -> nat -> red-poly -> nat -> tm-table -> type.
+
+cls-program/at :
+   {Init : pt-initializer (nat/s N) InitTable} pt-init-budget-schema Init InitPoly
+   -> cls-native-entry (Code : mp-ternary-compile (Source : mt-table (nat/s N)) SimTable) Q Entry
+   -> pt-entry-wrapper SimTable Entry Wrapped
+   -> nat-mul ac-ten (mp-up3 mg-size) F -> nat-le red-one Prefix
+   -> pt-sequence Prefix InitTable Wrapped Native
+   -> cls-program Source Q InitPoly F Native.
+
+
+%% A compiled positive-arity controller and arbitrary entry determine
+%% one ternary single-tape table starting at zero on literal input.
+cls-build :
+   {N : nat} {Source : mt-table (nat/s N)} {Q : nat}
+   {Code : mp-ternary-compile Source SimTable}
+   {InitPoly : red-poly} {F : nat} {Native : tm-table}
+   cls-program Source Q InitPoly F Native -> type.
+%mode cls-build +WorkTapes +Source +SourceEntry +Compiler -InitPoly -Factor -Native -Program.
+
+- : cls-build N Source Q (Code : mp-ternary-compile Source SimTable) InitPoly F Native
+     (cls-program/at Init Schema Entry Wrapper Factor Fits Link)
+     <- cls-native-entry-build Code Q EntryState Entry
+     <- pt-initializer-build N InitTable Init
+     <- pt-init-budget-schema-build Init InitPoly Schema
+     <- pt-entry-wrapper-build SimTable EntryState Wrapped Wrapper
+     <- nat-mul-witness ac-ten (mp-up3 mg-size) F Factor
+     <- pt-sequence-build InitTable Wrapped red-one _ Native Fits Link.
+
+%worlds () (cls-build _ _ _ _ _ _ _ _).
+%total {} (cls-build _ _ _ _ _ _ _ _).
+
+
+cls-poly : nat -> red-poly -> red-poly -> nat -> red-poly =
+   [N] [Init] [Source] [F]
+   red-poly/add Init (pt-inc3 (pt-factor N (pt-source-size-poly N) Source (pt-const F))).
+
+
+cls-execution : tm-table -> red-poly -> re-word -> mt-conf N -> type.
+
+cls-execution/at :
+   red-tape-word W Input
+   -> {Exit : nat} {Output : tm-tape} mp-ternary-output H (tm-config/at Exit Output)
+   -> {Label : nat} {Run : tm-halts Native (tm-config/at nat/z Input) (tm-config/at Label Output)}
+   tm-halt-time Run T -> red-length W Len -> red-poly-eval P Len Cap -> nat-le T Cap
+   -> cls-execution Native P W H.
+
+
+%% Changing only the state of an initial multitape configuration leaves its footprint unchanged.
+cls-footprint :
+   {Q : nat} mc-config-size (mt-conf/at Any Tapes) S -> mc-config-size (mt-conf/at Q Tapes) S -> type.
+%mode cls-footprint +State +OldFootprint -NewFootprint.
+
+- : cls-footprint Q (mc-config-size/at Size) (mc-config-size/at Size).
+
+%worlds () (cls-footprint _ _ _).
+%total {} (cls-footprint _ _ _).
+
+
+%% For a native run starting on literal input with blank work tapes,
+%% obtain a single-tape run from the same binary word, its full encoded
+%% final configuration, and a polynomial bound from the native bound.
+cls-run :
+   {N : nat} {Source : mt-table (nat/s N)} {Q : nat} {H : mt-conf (nat/s N)}
+   cls-program Source Q InitPoly F Native
+   -> {Tapes : mt-tapes (nat/s N)} pt-source-input W (mt-conf/at nat/z Tapes)
+   -> {Halt : mt-halts Source (mt-conf/at Q Tapes) H} mc-halt-moves Halt Moves
+   -> red-length W Len -> red-poly-eval TimePoly Len TimeCap -> nat-le Moves TimeCap
+   -> cls-execution Native (cls-poly (nat/s N) InitPoly TimePoly F) W H -> type.
+%mode cls-run +Arity +Source +Start +Final +Code +Tapes +Input +Run +Moves +Length +NativeBudget +NativeBound -Execution.
+
+- : cls-run N Source Q H
+     (cls-program/at Init Schema (Entry : cls-native-entry Code Q Address) Wrapper Factor Fits Link)
+     _ (pt-source-input/at (Literal : red-tape-word W Tape) Blank)
+     Halt Moves (Len : red-length W L) TimeEval TimeFits
+     (cls-execution/at Literal _ _ OutputProof Exit Run Count Len
+       (red-poly-eval/add CapSum PolyWithHandoff InitEval) Bound)
+     <- pt-initializer-run Init W Tape Literal L Len _ SourceInput _ RawMarking _ _
+          _ InitTime _ _ InitBudget CostLink
+     <- pt-init-budget-use L Schema CostLink InitBudget InitCap InitEval InitFits
+     <- pt-source-input-unique SourceInput (pt-source-input/at Literal Blank) Same
+     <- pt-native-marking-align Same RawMarking Marking
+     <- cls-marking-encode Entry Marking Enc
+     <- mp-ternary-preserve Code Enc Halt OutputProof Sim
+     <- mc-tm-halt-count Sim (SimTime : tm-halt-time Sim ST)
+     <- pt-source-input-size (pt-source-input/at Literal Blank) Len Footprint SourceSize SizeEval
+     <- cls-footprint Q SourceSize Size
+     <- mc-le-refl Footprint SizeFits
+     <- pt-run-envelope (nat/s N) Source _ H Code Enc Halt Size SimTime Moves SizeFits TimeFits
+          SizeEval TimeEval Factor SimCap SimEval SimFits
+     <- pt-raw-join Link Fits InitTime Marking Wrapper SimTime Exit Run _ Ticks Count
+     <- pt-eval-inc3 SimEval PolyWithHandoff
+     <- nat-add-witness InitCap (mp-up3 SimCap) _ CapSum
+     <- graph-add-monotone InitFits (nat-le/s (nat-le/s (nat-le/s SimFits))) Ticks CapSum Bound.
+
+%worlds () (cls-run _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cls-run _ _ _ _ _ _ _ _ _ _ _ _ _).

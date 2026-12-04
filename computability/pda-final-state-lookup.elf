@@ -1,0 +1,140 @@
+%% Native lookup correspondence across boot, simulation, and drain
+%% Twelf development contributors
+
+
+pm-map :
+   pa-table N N P -> rt-bits P -> dfa-index P -> dfa-index N
+   -> pa-table (nat/s N) (nat/s N) (nat/s (nat/s P)) -> type.
+pm-map/at :
+   pm-common Bits Tail -> pm-symbols Source Tail Rest
+   -> pm-map Source Bits S A (pa-table/cons (pa-row/cons (pm-boot-rule A S) Tail) Rest).
+
+pm-step : pa-table (nat/s N) (nat/s N) (nat/s (nat/s P)) -> dfa-index P
+   -> dfa-index N -> pa-token -> dfa-index P -> pa-write N -> type.
+pm-step/at :
+   rb-write (rt-write/symbol W) Native -> pa-transition T (pm-control S) (rb-shift A) Tok (pm-control Q) Native
+   -> pm-step T S A Tok Q W.
+
+
+%% An exact shifted occurrence and its native lookup form the corresponding simulation step.
+pm-step-at :
+   pa-lookup (Native : pa-table (nat/s N) (nat/s N) (nat/s (nat/s P))) (rb-shift A) Row
+   -> pm-lifted-member (pa-rule/at S Tok Q W) Row -> pm-step Native S A Tok Q W -> type.
+%mode pm-step-at +Lookup +Rule -Step.
+
+-step : pm-step-at Lookup (pm-lifted-member/at (pm-lifted-rule/at Write) Member)
+         (pm-step/at Write (pa-transition/at Lookup Member)).
+
+%worlds () (pm-step-at _ _ _).
+%total {} (pm-step-at _ _ _).
+
+
+%% Every source step becomes an exact native step on the shifted source symbol and control.
+pm-step-forward :
+   pm-map Source Bits Initial Start Native -> pa-transition Source S A Tok Q W -> pm-step Native S A Tok Q W -> type.
+%mode pm-step-forward +Compilation +SourceStep -NativeStep.
+
+-step : pm-step-forward (pm-map/at Common Rows) (pa-transition/at Lookup Member) Out
+         <- pm-symbol-forward Rows Lookup _ NativeLookup Row
+         <- pm-row-source-forward Row Member Lifted
+         <- pm-step-at (pa-lookup/next NativeLookup) Lifted Out.
+
+%worlds () (pm-step-forward _ _ _).
+%total {} (pm-step-forward _ _ _).
+
+
+pm-common-row : pa-row (nat/s N) (nat/s (nat/s P)) -> pa-row (nat/s N) (nat/s (nat/s P)) -> type.
+pm-common-row/bottom : pm-common-row Tail (pa-row/cons Head Tail).
+pm-common-row/symbol : pm-row Original Tail Row -> pm-common-row Tail Row.
+
+
+%% The common slice of any compiled row contains every common source command.
+pm-common-row-member :
+   pm-common-row Tail Row -> pa-member Tail Rule -> pa-member Row Rule -> type.
+%mode pm-common-row-member +Row +Common -Native.
+
+-bottom : pm-common-row-member pm-common-row/bottom D (pa-member/tail D).
+-symbol : pm-common-row-member (pm-common-row/symbol D) Original Out
+           <- pm-row-common-forward D Original Out.
+
+%worlds () (pm-common-row-member _ _ _).
+%total {} (pm-common-row-member _ _ _).
+
+
+pm-common-lookup : {Native : pa-table (nat/s N) (nat/s N) (nat/s (nat/s P))}
+   dfa-index (nat/s N) -> rt-bits P -> type.
+pm-common-lookup/at :
+   pa-lookup Native A Row -> pm-common Bits Tail -> pm-common-row Tail Row -> pm-common-lookup Native A Bits.
+
+
+%% Look up any native top and recover its common drain command slice.
+pm-common-lookup-build :
+   pm-map (Source : pa-table N N P) Bits Initial Start Native
+   -> {A : dfa-index (nat/s N)} pm-common-lookup Native A Bits -> type.
+%mode pm-common-lookup-build +Compilation +Top -Lookup.
+
+-bottom : pm-common-lookup-build (pm-map/at Common Rows) dfa-index/first
+           (pm-common-lookup/at pa-lookup/first Common pm-common-row/bottom).
+-symbol : pm-common-lookup-build (pm-map/at Common (Rows : pm-symbols Source Tail Rest)) (dfa-index/next A)
+           (pm-common-lookup/at (pa-lookup/next Lookup) Common (pm-common-row/symbol Row))
+          <- pg-lookup-build Rest A _ Lookup
+          <- pm-symbol-back Rows Lookup _ _ Row.
+
+%worlds () (pm-common-lookup-build _ _ _).
+%total {} (pm-common-lookup-build _ _ _).
+
+
+%% Any native top can be popped immediately in the distinguished drain phase.
+pm-drain-step-ready :
+   pm-common-lookup (Native : pa-table (nat/s N) (nat/s N) (nat/s (nat/s P))) A Bits
+   -> pa-transition Native (pm-drain P) A pa-token/quiet (pm-drain P) pa-write/pop -> type.
+%mode pm-drain-step-ready +CommonLookup -Transition.
+
+-step : pm-drain-step-ready (pm-common-lookup/at Lookup (pm-common/at Enum Ends) Row)
+         (pa-transition/at Lookup Member)
+        <- pm-common-row-member Row pa-member/head Member.
+
+%worlds () (pm-drain-step-ready _ _).
+%total {} (pm-drain-step-ready _ _).
+
+
+%% Every actual stack symbol can be removed by one quiet native drain transition.
+pm-drain-step :
+   pm-map (Source : pa-table N N P) Bits Initial Start Native -> {A : dfa-index (nat/s N)}
+   pa-transition Native (pm-drain P) A pa-token/quiet (pm-drain P) pa-write/pop -> type.
+%mode pm-drain-step +Compilation +Top -Transition.
+
+-step : pm-drain-step Map A Out
+         <- pm-common-lookup-build Map A At
+         <- pm-drain-step-ready At Out.
+
+%worlds () (pm-drain-step _ _ _).
+%total {} (pm-drain-step _ _ _).
+
+
+%% A marked original state enters the drain phase on any native stack top.
+pm-end-step-ready :
+   pm-common-lookup (Native : pa-table (nat/s N) (nat/s N) (nat/s (nat/s P))) A Bits
+   -> rt-marked Bits S re-bool/yes -> pa-transition Native (pm-control S) A pa-token/quiet (pm-drain P) pa-write/pop -> type.
+%mode pm-end-step-ready +CommonLookup +Accepting -Transition.
+
+-step : pm-end-step-ready (pm-common-lookup/at Lookup Common Row) Marked (pa-transition/at Lookup Member)
+         <- pm-common-end Common Marked At
+         <- pm-common-row-member Row At Member.
+
+%worlds () (pm-end-step-ready _ _ _).
+%total {} (pm-end-step-ready _ _ _).
+
+
+%% The source final state may freely discard the encoded stack after the word has been consumed.
+pm-end-step :
+   pm-map (Source : pa-table N N P) Bits Initial Start Native -> {A : dfa-index (nat/s N)}
+   rt-marked Bits S re-bool/yes -> pa-transition Native (pm-control S) A pa-token/quiet (pm-drain P) pa-write/pop -> type.
+%mode pm-end-step +Compilation +Top +Accepting -Transition.
+
+-step : pm-end-step Map A Marked Out
+         <- pm-common-lookup-build Map A At
+         <- pm-end-step-ready At Marked Out.
+
+%worlds () (pm-end-step _ _ _ _).
+%total {} (pm-end-step _ _ _ _).

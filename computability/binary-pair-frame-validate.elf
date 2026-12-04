@@ -1,0 +1,252 @@
+%% Run the scanner and reset on closed wire-format input
+%% Twelf development contributors
+
+
+%% The replay of a closed frame reconstructs the same logical bits.
+bfr-replay-tail :
+  bfr-replay L X R Bits EndLeft Tail -> b2-pad Tail
+  -> cl-b2-word-tail Bits (b2-stack/cons X R) -> type.
+%mode bfr-replay-tail +Replay +Padding -Word.
+-end : bfr-replay-tail bfr-replay/end Pad (cl-b2-word-tail/nil (b2-pad/zero (b2-pad/zero Pad))).
+-zero : bfr-replay-tail (bfr-replay/zero Replay) Pad (cl-b2-word-tail/zero Word)
+        <- bfr-replay-tail Replay Pad Word.
+-one : bfr-replay-tail (bfr-replay/one Replay) Pad (cl-b2-word-tail/one Word)
+       <- bfr-replay-tail Replay Pad Word.
+%worlds () (bfr-replay-tail _ _ _).
+%total D (bfr-replay-tail D _ _).
+
+
+%% The restored tape presents the same closed frame at its head.
+bfr-replay-word :
+  bfr-replay L X R Bits EndLeft Tail -> b2-pad Tail -> b2-pad NewLeft
+  -> cl-b2-word Bits (b2-tape/at NewLeft X R) -> type.
+%mode bfr-replay-word +Replay +RightPadding +LeftPadding -Word.
+-end : bfr-replay-word bfr-replay/end Pad Left (cl-b2-word/nil Left (b2-pad/zero Pad)).
+-zero : bfr-replay-word (bfr-replay/zero Replay) Pad Left (cl-b2-word/zero Left b2-pop/cons Word)
+        <- bfr-replay-tail Replay Pad Word.
+-one : bfr-replay-word (bfr-replay/one Replay) Pad Left (cl-b2-word/one Left b2-pop/cons Word)
+       <- bfr-replay-tail Replay Pad Word.
+%worlds () (bfr-replay-word _ _ _ _).
+%total {} (bfr-replay-word _ _ _ _).
+
+
+%% An original wire frame has only blank cells to its left.
+bfr-wire-left : cl-b2-word Bits (b2-tape/at L X R) -> b2-pad L -> type.
+%mode bfr-wire-left +Word -Padding.
+-nil : bfr-wire-left (cl-b2-word/nil Pad _) Pad.
+-zero : bfr-wire-left (cl-b2-word/zero Pad _ _) Pad.
+-one : bfr-wire-left (cl-b2-word/one Pad _ _) Pad.
+%worlds () (bfr-wire-left _ _).
+%total {} (bfr-wire-left _ _).
+
+
+%% Popping two blank cells and putting them back preserves left padding.
+bfr-pad-restore :
+  {X : b2-symbol} {R : b2-stack} b2-pad L -> {NewLeft : b2-stack} b2-pad NewLeft
+  -> bfr-prefix L X R nat/z (b2-tape/at NewLeft X R) -> type.
+%mode bfr-pad-restore +Read +Right +Padding -NewLeft -Restored -Prefix.
+- : bfr-pad-restore X R Pad (b2-stack/cons b2-symbol/zero (b2-stack/cons b2-symbol/zero L2))
+      (b2-pad/zero (b2-pad/zero Pad2)) (bfr-prefix/end First Second)
+    <- b2-pad-pop Pad L1 First Pad1
+    <- b2-pad-pop Pad1 L2 Second Pad2.
+%worlds () (bfr-pad-restore _ _ _ _ _ _).
+%total {} (bfr-pad-restore _ _ _ _ _ _).
+
+
+%% Construct the fixed checker and rewind sequence with its relocated rewind entry.
+bfr-validator :
+  {Bounce : nat} {At : nat} {T : b2-table}
+  b2-sequence bfs-table bfr-table b2-n3 nat/z Bounce At T -> type.
+%mode bfr-validator -Bounce -Entry -Table -Plan.
+- : bfr-validator Bounce At T Plan
+    <- bfs-link-accept bfr-table nat/z Bounce At T Plan.
+%worlds () (bfr-validator _ _ _ _).
+%total {} (bfr-validator _ _ _ _).
+
+
+%% Two measurements of the same bitstring give the same length.
+bfr-length-unique : tab-length W N -> tab-length W M -> nat-eq N M -> type.
+%mode bfr-length-unique +First +Second -Equal.
+-nil : bfr-length-unique tab-length/nil tab-length/nil nat-eq/refl.
+-zero : bfr-length-unique (tab-length/zero A) (tab-length/zero B) Eq
+        <- bfr-length-unique A B Before
+        <- nat-eq-succ Before Eq.
+-one : bfr-length-unique (tab-length/one A) (tab-length/one B) Eq
+       <- bfr-length-unique A B Before
+       <- nat-eq-succ Before Eq.
+%worlds () (bfr-length-unique _ _ _).
+%total D (bfr-length-unique D _ _).
+
+
+%% Equal doubled counts transport a rewind clock.
+bfr-clock-align :
+  nat-eq A B -> b2-halt-time Run (nat/s (nat/s (b2-plus3 A)))
+  -> b2-halt-time Run (nat/s (nat/s (b2-plus3 B))) -> type.
+%mode bfr-clock-align +Equality +Clock -Aligned.
+- : bfr-clock-align nat-eq/refl Clock Clock.
+%worlds () (bfr-clock-align _ _ _).
+%total {} (bfr-clock-align _ _ _).
+
+
+%% Link the scanner's accepting halt to the rewind and retain the exact clocks.
+bfr-validate-link :
+  b2-sequence bfs-table bfr-table b2-n3 nat/z Bounce At T
+  -> bfs-end bfs-status/accept L Tail Middle
+  -> {First : b2-halts bfs-table (b2-config/at nat/z Start) Middle} b2-halt-time First (b2-plus3 D)
+  -> bfr-prefix L b2-symbol/zero (b2-stack/cons b2-symbol/zero Tail) N End
+  -> nat-mul N b2-n2 D
+  -> {K : nat} nat-add (b2-plus3 D) (nat/s (nat/s (nat/s (b2-plus3 D)))) K
+  -> {Exit : nat} nat-add (nat/s Bounce) b2-n5 Exit
+  -> {Run : b2-halts T (b2-config/at nat/z Start) (b2-config/at Exit End)}
+  b2-halt-time Run K -> type.
+%mode bfr-validate-link +Plan +Accepting +Scan +Clock +RewindPrefix +Product
+  -Ticks -Sum -Exit -ExitIndex -Run -Clock.
+
+- : bfr-validate-link Plan bfs-end/accept First (Clock : b2-halt-time First (b2-plus3 D)) Prefix Product
+      K Sum Exit Index Run Time
+    <- bfr-run Prefix Other OtherProduct Second SecondClock
+    <- nat-mul-unique OtherProduct Product Eq
+    <- bfr-clock-align Eq SecondClock Aligned
+    <- b2-sequence-run Plan First (nat/s (nat/s D)) Clock Second
+         (nat/s (nat/s (b2-plus3 D))) Aligned Exit Index K Sum Run Time.
+
+%worlds () (bfr-validate-link _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bfr-validate-link _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Equal lengths transport the multiplication certificate.
+bfr-product-align : nat-eq M N -> nat-mul M b2-n2 D -> nat-mul N b2-n2 D -> type.
+%mode bfr-product-align +Equality +Product -Aligned.
+- : bfr-product-align nat-eq/refl Product Product.
+%worlds () (bfr-product-align _ _ _).
+%total {} (bfr-product-align _ _ _).
+
+
+%% The reset accumulator starts at zero, so both scan lengths give the same product.
+bfr-reset-product :
+  nat-add nat/z B N -> tab-length W B -> tab-length W M
+  -> nat-mul M b2-n2 D -> nat-mul N b2-n2 D -> type.
+%mode bfr-reset-product +Sum +ReplayLength +ScanLength +ScanProduct -ReplayProduct.
+- : bfr-reset-product nat-add/z Replay Scan Product Out
+    <- bfr-length-unique Scan Replay Equal
+    <- bfr-product-align Equal Product Out.
+%worlds () (bfr-reset-product _ _ _ _ _).
+%total {} (bfr-reset-product _ _ _ _ _).
+
+
+%% The combined machine accepts a closed frame and restores the same word at its head.
+%% Its exact tick total is (2n+3)+(2n+6), including the linking bounce.
+bfr-validate :
+  b2-sequence bfs-table bfr-table b2-n3 nat/z Bounce Entry T
+  -> {Start : b2-tape} cl-b2-word W Start
+  -> {End : b2-tape} cl-b2-word W End
+  -> {N : nat} tab-length W N -> {D : nat} nat-mul N b2-n2 D
+  -> {K : nat} nat-add (b2-plus3 D) (nat/s (nat/s (nat/s (b2-plus3 D)))) K
+  -> {Exit : nat} nat-add (nat/s Bounce) b2-n5 Exit
+  -> {Run : b2-halts T (b2-config/at nat/z Start) (b2-config/at Exit End)}
+  b2-halt-time Run K -> type.
+%mode bfr-validate +Plan +Start +Input -Final -Output -Length -LogicalLength
+  -DataTicks -DataClock -Ticks -ExactSum -Exit -ExitIndex -Run -Clock.
+
+- : bfr-validate Plan (b2-tape/at L X R) Word (b2-tape/at NewLeft X Normalized) Output
+      N Length D Product K Sum Exit Index Run Clock
+    <- bfs-wire-run Word EndLeft Tail RightPad Parse N Length D Product Middle Ending First FirstClock
+    <- bfr-wire-left Word LeftPad
+    <- bfr-make-replay L X Parse Normalized Replay
+    <- bfr-pad-restore X Normalized LeftPad NewLeft NewPad Base
+    <- bfr-replay-word Replay RightPad NewPad Output
+    <- bfr-replay-rewind Replay Base Count Rewind CountLength CountSum
+    <- bfr-reset-product CountSum CountLength Length Product CountProduct
+    <- bfr-validate-link Plan Ending First FirstClock Rewind CountProduct K Sum Exit Index Run Clock.
+
+%worlds () (bfr-validate _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bfr-validate _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Relocating a binary table leaves each stopping row a stopping row.
+bfr-relocated-stop :
+  b2-relocated-table K T U -> b2-stop-row T Q -> b2-stop-row U Q -> type.
+%mode bfr-relocated-stop +Relocation +Stop -RelocatedStop.
+-first : bfr-relocated-stop
+           (b2-relocated-table/row b2-relocated-action/stop b2-relocated-action/stop Tail)
+           b2-stop-row/first b2-stop-row/first.
+-next : bfr-relocated-stop (b2-relocated-table/row Z O Tail) (b2-stop-row/next Stop)
+          (b2-stop-row/next Relocated)
+        <- bfr-relocated-stop Tail Stop Relocated.
+%worlds () (bfr-relocated-stop _ _ _).
+%total D (bfr-relocated-stop _ D _).
+
+
+%% A stop in the right operand of an append is shifted by the left length.
+bfr-append-right-stop :
+  b2-append L R K T -> nat-add K Q Exit -> b2-stop-row R Q -> b2-stop-row T Exit -> type.
+%mode bfr-append-right-stop +Append +Index +Stop -ShiftedStop.
+-nil : bfr-append-right-stop b2-append/nil nat-add/z Stop Stop.
+-row : bfr-append-right-stop (b2-append/row Append) (nat-add/s Index) Stop (b2-stop-row/next Shifted)
+       <- bfr-append-right-stop Append Index Stop Shifted.
+%worlds () (bfr-append-right-stop _ _ _ _).
+%total D (bfr-append-right-stop D _ _ _).
+
+
+%% The last rewind row halts on both bits.
+bfr-stop-row : b2-stop-row bfr-table b2-n5 =
+  b2-stop-row/next (b2-stop-row/next (b2-stop-row/next (b2-stop-row/next
+    (b2-stop-row/next b2-stop-row/first)))).
+
+%% The reset exit is a two-stop row suitable for linking a continuation.
+bfr-validator-exit :
+  b2-sequence bfs-table bfr-table b2-n3 nat/z Bounce Entry T
+  -> nat-add (nat/s Bounce) b2-n5 Exit -> b2-stop-row T Exit -> type.
+%mode bfr-validator-exit +Plan +Index -Stop.
+- : bfr-validator-exit (b2-sequence/at Patch Outer EntryIndex (b2-link/at Append Relocation)) Index Stop
+    <- bfr-relocated-stop Relocation bfr-stop-row Relocated
+    <- bfr-append-right-stop Append Index Relocated Stop.
+%worlds () (bfr-validator-exit _ _ _).
+%total {} (bfr-validator-exit _ _ _).
+
+
+%% Compute a sum and retain its arithmetic derivation.
+bfr-sum : {A : nat} {B : nat} {C : nat} nat-add A B C -> type.
+%mode bfr-sum +Left +Right -Sum -Proof.
+-zero : bfr-sum nat/z B B nat-add/z.
+-next : bfr-sum (nat/s A) B (nat/s C) (nat-add/s Sum)
+        <- bfr-sum A B C Sum.
+%worlds () (bfr-sum _ _ _ _).
+%total A (bfr-sum A _ _ _).
+
+
+%% Install a continuation at the reset exit, independently of the input frame.
+bfr-validator-continue :
+  b2-sequence bfs-table bfr-table b2-n3 nat/z Bounce Entry T
+  -> {Next : b2-table} {NextEntry : nat}
+  {Exit : nat} nat-add (nat/s Bounce) b2-n5 Exit
+  -> {Restore : nat} {Shifted : nat} {Full : b2-table}
+  b2-sequence T Next Exit NextEntry Restore Shifted Full -> type.
+%mode bfr-validator-continue +Validator +Next +NextEntry -ResetExit -ResetIndex -Restore -Entry -Full -Plan.
+- : bfr-validator-continue (Plan : b2-sequence bfs-table bfr-table b2-n3 nat/z Bounce Entry T)
+      Next NextEntry Exit Index Restore Shifted Full Link
+    <- bfr-sum (nat/s Bounce) b2-n5 Exit Index
+    <- bfr-validator-exit Plan Index Stop
+    <- b2-sequence-build T Next Exit NextEntry Stop Restore Shifted Full Link.
+%worlds () (bfr-validator-continue _ _ _ _ _ _ _ _ _).
+%total {} (bfr-validator-continue _ _ _ _ _ _ _ _ _).
+
+
+%% Project the final tape and exact runtime for a concrete closed word.
+bfr-example : cl-b2-word W Start -> b2-tape -> nat -> type.
+%mode bfr-example +Word -Final -Ticks.
+- : bfr-example (Word : cl-b2-word W Start) End K
+    <- bfr-validator Bounce Entry Table Plan
+    <- bfr-validate Plan Start Word End Restored N Length D Product K Sum Exit Index Run Clock.
+%worlds () (bfr-example _ _ _).
+%total {} (bfr-example _ _ _).
+
+%abbrev bfr-two-zeros = (b2-stack/cons b2-symbol/zero (b2-stack/cons b2-symbol/zero b2-stack/nil)).
+
+%query 1 1 bfr-example (cl-b2-word/nil b2-pad/nil b2-pad/nil)
+  (b2-tape/at bfr-two-zeros b2-symbol/zero (b2-stack/cons b2-symbol/zero b2-stack/nil))
+  b2-n9.
+
+%query 1 1 bfr-example (cl-b2-word/one b2-pad/nil b2-pop/nil (cl-b2-word-tail/nil b2-pad/nil))
+  (b2-tape/at bfr-two-zeros b2-symbol/one (b2-stack/cons b2-symbol/zero bfr-two-zeros))
+  (nat/s (nat/s (nat/s b2-n10))).

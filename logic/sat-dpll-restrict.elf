@@ -1,0 +1,229 @@
+%% Restricting a CNF by any variable, with a smaller residual arity.
+%% Twelf development contributors.
+
+
+%% Deleting one coordinate keeps the relative order of all others.
+
+dpll-kept : sat-var (nat/s N) -> sat-var (nat/s N) -> sat-var N -> type.
+
+dpll-kept/first : dpll-kept sat-var/first (sat-var/next J) J.
+
+dpll-kept/next-first : dpll-kept (sat-var/next I) sat-var/first sat-var/first.
+
+dpll-kept/next-next : dpll-kept I J K
+                     -> dpll-kept (sat-var/next I) (sat-var/next J) (sat-var/next K).
+
+
+dpll-var-view : sat-var (nat/s N) -> sat-var (nat/s N) -> type.
+
+dpll-var-view/chosen : dpll-var-view I I.
+dpll-var-view/kept   : dpll-kept I J K -> dpll-var-view I J.
+
+
+%% Shifting both the assigned and observed variables preserves
+%% whether the observed variable is assigned or retained.
+dpll-var-view-next : dpll-var-view I J -> dpll-var-view (sat-var/next I) (sat-var/next J)
+                      -> type.
+%mode dpll-var-view-next +View -Shifted.
+
+-chosen : dpll-var-view-next dpll-var-view/chosen dpll-var-view/chosen.
+
+-kept : dpll-var-view-next (dpll-var-view/kept K)
+         (dpll-var-view/kept (dpll-kept/next-next K)).
+
+%worlds () (dpll-var-view-next _ _).
+%total {} (dpll-var-view-next _ _).
+
+
+%% Classify an observed variable as the assigned one or return
+%% its reindexed position after removing the assigned variable.
+dpll-view-var : {I : sat-var (nat/s N)} {J : sat-var (nat/s N)} dpll-var-view I J -> type.
+%mode dpll-view-var +Chosen +Observed -View.
+
+-first-first : dpll-view-var sat-var/first sat-var/first dpll-var-view/chosen.
+
+-first-next : dpll-view-var sat-var/first (sat-var/next J) (dpll-var-view/kept dpll-kept/first).
+
+-next-first : dpll-view-var (sat-var/next I) sat-var/first
+               (dpll-var-view/kept dpll-kept/next-first).
+
+-next-next : dpll-view-var (sat-var/next I) (sat-var/next J) Out
+              <- dpll-view-var I J V
+              <- dpll-var-view-next V Out.
+
+%worlds () (dpll-view-var _ _ _).
+%total I (dpll-view-var I _ _).
+
+
+
+dpll-insert : sat-var (nat/s N) -> sat-bit -> sat-assignment N -> sat-assignment (nat/s N) -> type.
+
+dpll-insert/first : dpll-insert sat-var/first X S (sat-assignment/cons X S).
+
+dpll-insert/next : dpll-insert I X S A
+                   -> dpll-insert (sat-var/next I) X (sat-assignment/cons Y S)
+                        (sat-assignment/cons Y A).
+
+
+%% Extend a residual assignment by inserting a bit at the chosen
+%% position, returning the original-arity assignment and witness.
+dpll-build-insert : {I : sat-var (nat/s N)} {X : sat-bit} {S : sat-assignment N}
+                     {A : sat-assignment (nat/s N)} dpll-insert I X S A -> type.
+%mode dpll-build-insert +Chosen +Bit +Residual -Original -Insert.
+
+-first : dpll-build-insert sat-var/first X S (sat-assignment/cons X S) dpll-insert/first.
+
+-next : dpll-build-insert (sat-var/next I) X (sat-assignment/cons Y S)
+         (sat-assignment/cons Y A) (dpll-insert/next D)
+         <- dpll-build-insert I X S A D.
+
+%worlds () (dpll-build-insert _ _ _ _ _).
+%total I (dpll-build-insert I _ _ _ _).
+
+
+%% Extract the chosen bit and residual assignment, with a witness
+%% that inserting the bit reconstructs the given assignment.
+dpll-remove : {I : sat-var (nat/s N)} {A : sat-assignment (nat/s N)}
+                {X : sat-bit} {S : sat-assignment N} dpll-insert I X S A -> type.
+%mode dpll-remove +Chosen +Original -Bit -Residual -Insert.
+
+-first : dpll-remove sat-var/first (sat-assignment/cons X S) X S dpll-insert/first.
+
+-next : dpll-remove (sat-var/next I) (sat-assignment/cons Y A) X
+          (sat-assignment/cons Y S) (dpll-insert/next D)
+          <- dpll-remove I A X S D.
+
+%worlds () (dpll-remove _ _ _ _ _).
+%total I (dpll-remove I _ _ _ _).
+
+
+%% Lookup at the inserted position returns the inserted bit.
+dpll-lookup-chosen : dpll-insert I X S A -> sat-lookup I A X -> type.
+%mode dpll-lookup-chosen +Insert -Lookup.
+
+-first : dpll-lookup-chosen dpll-insert/first sat-lookup/first.
+
+-next : dpll-lookup-chosen (dpll-insert/next D) (sat-lookup/next E)
+         <- dpll-lookup-chosen D E.
+
+%worlds () (dpll-lookup-chosen _ _).
+%total D (dpll-lookup-chosen D _).
+
+
+%% A lookup of a retained variable in the original assignment
+%% gives the same value at its residual index.
+dpll-lookup-kept-forward : dpll-kept I J K -> dpll-insert I X S A -> sat-lookup J A Y
+                            -> sat-lookup K S Y -> type.
+%mode dpll-lookup-kept-forward +Kept +Insert +Original -Residual.
+
+-first : dpll-lookup-kept-forward dpll-kept/first dpll-insert/first (sat-lookup/next D) D.
+
+-next-first : dpll-lookup-kept-forward dpll-kept/next-first (dpll-insert/next _)
+               sat-lookup/first sat-lookup/first.
+
+-next-next : dpll-lookup-kept-forward (dpll-kept/next-next K) (dpll-insert/next D)
+              (sat-lookup/next L) (sat-lookup/next R)
+              <- dpll-lookup-kept-forward K D L R.
+
+%worlds () (dpll-lookup-kept-forward _ _ _ _).
+%total K (dpll-lookup-kept-forward K _ _ _).
+
+
+%% A lookup at a retained variable's residual index gives the
+%% same value at its original index.
+dpll-lookup-kept-back : dpll-kept I J K -> dpll-insert I X S A -> sat-lookup K S Y
+                         -> sat-lookup J A Y -> type.
+%mode dpll-lookup-kept-back +Kept +Insert +Residual -Original.
+
+-first : dpll-lookup-kept-back dpll-kept/first dpll-insert/first D (sat-lookup/next D).
+
+-next-first : dpll-lookup-kept-back dpll-kept/next-first (dpll-insert/next _)
+               sat-lookup/first sat-lookup/first.
+
+-next-next : dpll-lookup-kept-back (dpll-kept/next-next K) (dpll-insert/next D)
+              (sat-lookup/next R) (sat-lookup/next L)
+              <- dpll-lookup-kept-back K D R L.
+
+%worlds () (dpll-lookup-kept-back _ _ _ _).
+%total K (dpll-lookup-kept-back K _ _ _).
+
+
+
+%% A literal becomes a Boolean constant or a renumbered literal.
+
+dpll-lit-result : nat -> type.
+
+dpll-lit-result/bit  : sat-bit -> dpll-lit-result N.
+dpll-lit-result/keep : sat-literal N -> dpll-lit-result N.
+
+
+dpll-lit-restrict : sat-var (nat/s N) -> sat-bit -> sat-literal (nat/s N)
+                      -> dpll-lit-result N -> type.
+
+dpll-lit-restrict/pos-chosen : dpll-lit-restrict I X (sat-literal/positive I)
+                                (dpll-lit-result/bit X).
+
+dpll-lit-restrict/neg-chosen : sat-not X Y
+                               -> dpll-lit-restrict I X (sat-literal/negative I)
+                                    (dpll-lit-result/bit Y).
+
+dpll-lit-restrict/pos-kept : dpll-kept I J K
+                             -> dpll-lit-restrict I X (sat-literal/positive J)
+                                  (dpll-lit-result/keep (sat-literal/positive K)).
+
+dpll-lit-restrict/neg-kept : dpll-kept I J K
+                             -> dpll-lit-restrict I X (sat-literal/negative J)
+                                  (dpll-lit-result/keep (sat-literal/negative K)).
+
+
+%% After fixing a bit, a positive literal either takes that value
+%% or remains the positive literal at its residual index.
+dpll-restrict-pos : {I : sat-var (nat/s N)} {X : sat-bit} dpll-var-view I J
+                       -> {R : dpll-lit-result N}
+                          dpll-lit-restrict I X (sat-literal/positive J) R -> type.
+%mode dpll-restrict-pos +Chosen +Bit +View -Result -Evidence.
+
+-chosen : dpll-restrict-pos I X dpll-var-view/chosen (dpll-lit-result/bit X)
+           dpll-lit-restrict/pos-chosen.
+
+-kept : dpll-restrict-pos I X (dpll-var-view/kept K) _ (dpll-lit-restrict/pos-kept K).
+
+%worlds () (dpll-restrict-pos _ _ _ _ _).
+%total {} (dpll-restrict-pos _ _ _ _ _).
+
+
+%% After fixing a bit, a negative literal either takes the
+%% negated value or remains negative at its residual index.
+dpll-restrict-neg : {I : sat-var (nat/s N)} {X : sat-bit} dpll-var-view I J
+                       -> {R : dpll-lit-result N}
+                          dpll-lit-restrict I X (sat-literal/negative J) R -> type.
+%mode dpll-restrict-neg +Chosen +Bit +View -Result -Evidence.
+
+-false : dpll-restrict-neg I sat-bit/false dpll-var-view/chosen (dpll-lit-result/bit sat-bit/true)
+          (dpll-lit-restrict/neg-chosen sat-not/false).
+
+-true : dpll-restrict-neg I sat-bit/true dpll-var-view/chosen (dpll-lit-result/bit sat-bit/false)
+         (dpll-lit-restrict/neg-chosen sat-not/true).
+
+-kept : dpll-restrict-neg I X (dpll-var-view/kept K) _ (dpll-lit-restrict/neg-kept K).
+
+%worlds () (dpll-restrict-neg _ _ _ _ _).
+%total {} (dpll-restrict-neg _ _ _ _ _).
+
+
+%% Compute the restriction of a literal by one assignment,
+%% returning a Boolean value or a reindexed literal.
+dpll-restrict-lit : {I : sat-var (nat/s N)} {X : sat-bit} {L : sat-literal (nat/s N)}
+                       {R : dpll-lit-result N} dpll-lit-restrict I X L R -> type.
+%mode dpll-restrict-lit +Chosen +Bit +Literal -Result -Evidence.
+
+-pos : dpll-restrict-lit I X (sat-literal/positive J) R D
+        <- dpll-view-var I J V
+        <- dpll-restrict-pos I X V R D.
+
+-neg : dpll-restrict-lit I X (sat-literal/negative J) R D
+        <- dpll-view-var I J V
+        <- dpll-restrict-neg I X V R D.
+
+%worlds () (dpll-restrict-lit _ _ _ _ _).
+%total {} (dpll-restrict-lit _ _ _ _ _).

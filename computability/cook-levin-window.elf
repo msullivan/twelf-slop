@@ -1,0 +1,326 @@
+%% Finite tape windows for ternary machines
+%% Twelf development contributors
+
+%{ The width of each side counts explicit window cells, including blanks.
+   Padding records the corresponding finite native stack, whose missing
+   suffix is implicitly blank. }%
+
+cl-pad : nat -> tm-stack -> tm-stack -> type.
+
+cl-pad/zero : cl-pad nat/z tm-stack/nil tm-stack/nil.
+
+cl-pad/cell : cl-pad N Native Window
+               -> cl-pad (nat/s N) (tm-stack/cons X Native) (tm-stack/cons X Window).
+
+cl-pad/blank : cl-pad N tm-stack/nil Window
+                -> cl-pad (nat/s N) tm-stack/nil (tm-stack/cons tm-symbol/blank Window).
+
+
+cl-window : nat -> nat -> tm-config -> tm-config -> type.
+
+cl-window/at : cl-pad L NL WL -> cl-pad R NR WR
+                -> cl-window L R (tm-config/at Q (tm-tape/at NL X NR))
+                     (tm-config/at Q (tm-tape/at WL X WR)).
+
+
+cl-room : tm-dir -> nat -> nat -> nat -> nat -> type.
+
+cl-room/left  : cl-room tm-dir/left (nat/s L) R L (nat/s R).
+cl-room/right : cl-room tm-dir/right L (nat/s R) (nat/s L) R.
+
+
+cl-cell-pop : tm-stack -> tm-symbol -> tm-stack -> type.
+
+cl-cell-pop/head : cl-cell-pop (tm-stack/cons X R) X R.
+
+
+%% Given a nonempty side of a window and a native pop, recover the
+%% matching explicit head cell and the padding witness after the pop.
+cl-pop-forward : cl-pad (nat/s N) S W -> tm-pop S X T
+                   -> {Rest : tm-stack} cl-pad N T Rest
+                   -> cl-cell-pop W X Rest -> type.
+%mode cl-pop-forward +Padding +NativePop -Rest -PaddingRest -WindowPop.
+
+-cell : cl-pop-forward (cl-pad/cell D) tm-pop/cons _ D cl-cell-pop/head.
+
+-blank : cl-pop-forward (cl-pad/blank D) tm-pop/nil _ D cl-cell-pop/head.
+
+%worlds () (cl-pop-forward _ _ _ _ _).
+%total {} (cl-pop-forward _ _ _ _ _).
+
+
+%% Given a pop of a nonempty window side, construct a native pop with
+%% the same symbol and recover the correspondence of the remaining cells.
+cl-pop-back : cl-pad (nat/s N) S W -> tm-pop W X Rest
+                -> {T : tm-stack} cl-pad N T Rest -> tm-pop S X T -> type.
+%mode cl-pop-back +Padding +WindowPop -NativeRest -PaddingRest -NativePop.
+
+-cell : cl-pop-back (cl-pad/cell D) tm-pop/cons _ D tm-pop/cons.
+
+-blank : cl-pop-back (cl-pad/blank D) tm-pop/cons tm-stack/nil D tm-pop/nil.
+
+%worlds () (cl-pop-back _ _ _ _ _).
+%total {} (cl-pop-back _ _ _ _ _).
+
+
+
+
+%% A move inside a window pops one explicit cell and pushes the changed cell.
+
+cl-motion : tm-dir -> nat -> nat -> tm-tape -> tm-symbol
+             -> nat -> nat -> tm-tape -> type.
+
+cl-motion/left : cl-motion tm-dir/left (nat/s L) R
+                  (tm-tape/at (tm-stack/cons Y LS) X RS) W
+                  L (nat/s R) (tm-tape/at LS Y (tm-stack/cons W RS)).
+
+cl-motion/right : cl-motion tm-dir/right L (nat/s R)
+                   (tm-tape/at LS X (tm-stack/cons Y RS)) W
+                   (nat/s L) R (tm-tape/at (tm-stack/cons W LS) Y RS).
+
+
+cl-tick : tm-table -> nat -> nat -> tm-config -> nat -> nat -> tm-config -> type.
+
+cl-tick/move : tm-lookup Table Q X (tm-action/move Q' Write Dir)
+                -> cl-motion Dir L R (tm-tape/at LS X RS) Write L' R' Out
+                -> cl-tick Table L R (tm-config/at Q (tm-tape/at LS X RS))
+                     L' R' (tm-config/at Q' Out).
+
+cl-tick/stay : tm-lookup Table Q X tm-action/stop
+                -> cl-tick Table L R (tm-config/at Q (tm-tape/at LS X RS))
+                     L R (tm-config/at Q (tm-tape/at LS X RS)).
+
+
+%% Given the leftmost neighbor and its tail, construct the left motion.
+cl-motion-left : {K : nat} {R : nat} {X : tm-symbol} {RS : tm-stack} {W : tm-symbol}
+                   cl-cell-pop L Y LS
+                  -> cl-motion tm-dir/left (nat/s K) R (tm-tape/at L X RS)
+                       W K (nat/s R) (tm-tape/at LS Y (tm-stack/cons W RS)) -> type.
+%mode cl-motion-left +Left +Right +Scanned +OtherStack +Written +Pop -Motion.
+
+- : cl-motion-left _ _ _ _ _ cl-cell-pop/head cl-motion/left.
+
+%worlds () (cl-motion-left _ _ _ _ _ _ _).
+%total {} (cl-motion-left _ _ _ _ _ _ _).
+
+
+%% Given the rightmost neighbor and its tail, construct the right motion.
+cl-motion-right : {L : nat} {K : nat} {X : tm-symbol} {LS : tm-stack} {W : tm-symbol}
+                    cl-cell-pop R Y RS
+                   -> cl-motion tm-dir/right L (nat/s K) (tm-tape/at LS X R)
+                        W (nat/s L) K (tm-tape/at (tm-stack/cons W LS) Y RS) -> type.
+%mode cl-motion-right +Left +Right +Scanned +OtherStack +Written +Pop -Motion.
+
+- : cl-motion-right _ _ _ _ _ cl-cell-pop/head cl-motion/right.
+
+%worlds () (cl-motion-right _ _ _ _ _ _ _).
+%total {} (cl-motion-right _ _ _ _ _ _ _).
+
+
+%% Given native lookup and shift witnesses, a corresponding window,
+%% and room in the move direction, construct the finite move.
+cl-tick-forward :
+   {T : tm-table} {Q : nat} {X : tm-symbol} {Ls : tm-stack} {Rs : tm-stack}
+   {U : tm-config} cl-window L R (tm-config/at Q (tm-tape/at Ls X Rs)) U
+   -> tm-lookup T Q X (tm-action/move Q' W D)
+   -> tm-shift D (tm-tape/at Ls X Rs) W Tape -> cl-room D L R L' R'
+   -> {U' : tm-config}
+   cl-window L' R' (tm-config/at Q' Tape) U'
+   -> cl-tick T L R U L' R' U' -> type.
+%mode cl-tick-forward +Table +State +Symbol +NativeLeft +NativeRight +Window +Correspondence +Lookup +Shift +Room
+                       -Next -Aligned -Tick.
+
+-left : cl-tick-forward T Q X NativeL NativeR (tm-config/at Q (tm-tape/at WindowL X WindowR))
+         (cl-window/at (L : cl-pad (nat/s K) NativeL WindowL) (R : cl-pad J NativeR WindowR))
+         (Lookup : tm-lookup T Q X (tm-action/move Q' W tm-dir/left))
+         (tm-shift/left Pop) cl-room/left _ (cl-window/at Rest (cl-pad/cell R))
+         (cl-tick/move Lookup Motion)
+         <- cl-pop-forward L Pop Tail Rest Cell
+         <- cl-motion-left K J X WindowR W Cell Motion.
+
+-right : cl-tick-forward T Q X NativeL NativeR (tm-config/at Q (tm-tape/at WindowL X WindowR))
+          (cl-window/at (L : cl-pad K NativeL WindowL) (R : cl-pad (nat/s J) NativeR WindowR))
+          (Lookup : tm-lookup T Q X (tm-action/move Q' W tm-dir/right))
+          (tm-shift/right Pop) cl-room/right _ (cl-window/at (cl-pad/cell L) Rest)
+          (cl-tick/move Lookup Motion)
+          <- cl-pop-forward R Pop Tail Rest Cell
+          <- cl-motion-right K J X WindowL W Cell Motion.
+
+%worlds () (cl-tick-forward _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-tick-forward _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+
+
+%% Native traces freeze on the first halt so acceptance can use an exact bound.
+
+cl-native-step : tm-table -> tm-config -> tm-config -> type.
+
+cl-native-step/move : tm-tick T C (tm-outcome/next D) -> cl-native-step T C D.
+
+cl-native-step/stay : tm-tick T C tm-outcome/stop -> cl-native-step T C C.
+
+
+%% Given a represented native configuration and a window tick, construct
+%% its native step and exhibit the next configuration's window.
+cl-tick-back : {C : tm-config} cl-window L R C U -> cl-tick T L R U L' R' U'
+                -> {C' : tm-config} cl-window L' R' C' U'
+                -> cl-native-step T C C' -> type.
+%mode cl-tick-back +Native +Window +Tick -Next -Aligned -Step.
+
+-left : cl-tick-back (tm-config/at Q (tm-tape/at NativeL X NativeR))
+         (cl-window/at L R) (cl-tick/move Lookup cl-motion/left)
+         _ (cl-window/at Rest (cl-pad/cell R))
+         (cl-native-step/move (tm-tick/at (tm-act/move (tm-shift/left Pop)) Lookup))
+         <- cl-pop-back L tm-pop/cons Tail Rest Pop.
+
+-right : cl-tick-back (tm-config/at Q (tm-tape/at NativeL X NativeR))
+          (cl-window/at L R) (cl-tick/move Lookup cl-motion/right)
+          _ (cl-window/at (cl-pad/cell L) Rest)
+          (cl-native-step/move (tm-tick/at (tm-act/move (tm-shift/right Pop)) Lookup))
+          <- cl-pop-back R tm-pop/cons Tail Rest Pop.
+
+-stay : cl-tick-back (tm-config/at Q (tm-tape/at NativeL X NativeR))
+         (cl-window/at L R) (cl-tick/stay Lookup)
+         (tm-config/at Q (tm-tape/at NativeL X NativeR)) (cl-window/at L R)
+         (cl-native-step/stay (tm-tick/at tm-act/stop Lookup)).
+
+%worlds () (cl-tick-back _ _ _ _ _ _).
+%total {} (cl-tick-back _ _ _ _ _ _).
+
+
+%% If L + (R + 1) is S, recover an addition proving L + R is S - 1.
+cl-add-right-unsucc : nat-add L (nat/s R) S
+                       -> {P : nat} nat-add L R P -> nat-eq S (nat/s P) -> type.
+%mode cl-add-right-unsucc +Addition -Previous -Witness -Successor.
+
+-zero : cl-add-right-unsucc nat-add/z _ nat-add/z nat-eq/refl.
+
+-succ : cl-add-right-unsucc (nat-add/s A) (nat/s P) (nat-add/s B) E
+         <- cl-add-right-unsucc A P B Eq
+         <- nat-eq-succ Eq E.
+
+%worlds () (cl-add-right-unsucc _ _ _ _).
+%total D (cl-add-right-unsucc D _ _ _).
+
+
+%% Transport the sum of an addition along an equality.
+cl-sum-equal : nat-eq X Y -> nat-add A B Y -> nat-add A B X -> type.
+%mode cl-sum-equal +Equality +Original -Aligned.
+
+- : cl-sum-equal nat-eq/refl D D.
+
+%worlds () (cl-sum-equal _ _ _).
+%total {} (cl-sum-equal _ _ _).
+
+
+%% If the original side widths sum to S, the next side widths sum to S.
+cl-motion-width : cl-motion D L R Tape W L' R' Tape' -> nat-add L R S
+                   -> nat-add L' R' S -> type.
+%mode cl-motion-width +Motion +Before -After.
+
+-left : cl-motion-width cl-motion/left (nat-add/s A) Out
+         <- nat-add-right-succ A Out.
+
+-right : cl-motion-width cl-motion/right A Out
+          <- cl-add-right-unsucc A P Previous Eq
+          <- cl-sum-equal Eq (nat-add/s Previous) Out.
+
+%worlds () (cl-motion-width _ _ _).
+%total {} (cl-motion-width _ _ _).
+
+
+%% A window tick preserves the combined width of both sides.
+cl-tick-width : cl-tick T L R W L' R' W' -> nat-add L R S -> nat-add L' R' S -> type.
+%mode cl-tick-width +Tick +Before -After.
+
+-move : cl-tick-width (cl-tick/move Lookup Motion) Before After
+         <- cl-motion-width Motion Before After.
+
+-stay : cl-tick-width (cl-tick/stay Lookup) Add Add.
+
+%worlds () (cl-tick-width _ _ _).
+%total {} (cl-tick-width _ _ _).
+
+
+
+
+%% Given a requested width, fill an empty native stack with explicit blanks.
+cl-pad-blanks : {N : nat} {W : tm-stack} cl-pad N tm-stack/nil W -> type.
+%mode cl-pad-blanks +Width -Cells -Padding.
+
+-zero : cl-pad-blanks nat/z tm-stack/nil cl-pad/zero.
+
+-succ : cl-pad-blanks (nat/s N) (tm-stack/cons tm-symbol/blank W) (cl-pad/blank D)
+         <- cl-pad-blanks N W D.
+
+%worlds () (cl-pad-blanks _ _ _).
+%total N (cl-pad-blanks N _ _).
+
+
+%% A natural number is a weak upper bound on itself.
+cl-le-refl : {N : nat} nat-le N N -> type.
+%mode cl-le-refl +Number -Bound.
+
+-zero : cl-le-refl nat/z nat-le/z.
+
+-succ : cl-le-refl (nat/s N) (nat-le/s D)
+         <- cl-le-refl N D.
+
+%worlds () (cl-le-refl _ _).
+%total N (cl-le-refl N _).
+
+
+%% Increasing the upper endpoint by one preserves a natural-number bound.
+cl-le-upper : nat-le N M -> nat-le N (nat/s M) -> type.
+%mode cl-le-upper +Bound -Raised.
+
+-zero : cl-le-upper nat-le/z nat-le/z.
+
+-succ : cl-le-upper (nat-le/s D) (nat-le/s E)
+         <- cl-le-upper D E.
+
+%worlds () (cl-le-upper _ _).
+%total D (cl-le-upper D _).
+
+
+cl-stack-length : tm-stack -> nat -> type.
+
+cl-stack-length/nil  : cl-stack-length tm-stack/nil nat/z.
+cl-stack-length/cons : cl-stack-length S K -> cl-stack-length (tm-stack/cons X S) (nat/s K).
+
+
+%% Given a native stack and a margin, add that many explicit blank cells.
+%% Return the exact resulting width and show that it is at least the margin.
+cl-pad-with-margin : {S : tm-stack} {N : nat} {K : nat} {M : nat} {W : tm-stack}
+                       cl-stack-length S K -> nat-add K N M -> cl-pad M S W
+                       -> nat-le N M -> type.
+%mode cl-pad-with-margin +Stack +Margin -Length -Width -Cells -Size -Sum -Padding -Room.
+
+-nil : cl-pad-with-margin tm-stack/nil N nat/z N W
+        cl-stack-length/nil nat-add/z Pad Room
+        <- cl-pad-blanks N W Pad
+        <- cl-le-refl N Room.
+
+-cons : cl-pad-with-margin (tm-stack/cons X S) N (nat/s K) (nat/s M) (tm-stack/cons X W)
+         (cl-stack-length/cons Len) (nat-add/s Add) (cl-pad/cell Pad) Room
+         <- cl-pad-with-margin S N K M W Len Add Pad Bound
+         <- cl-le-upper Bound Room.
+
+%worlds () (cl-pad-with-margin _ _ _ _ _ _ _ _ _).
+%total S (cl-pad-with-margin S _ _ _ _ _ _ _ _).
+
+
+%% Given a native configuration and a margin, construct an initial window
+%% with that many blank cells added to each side, and both margin bounds.
+cl-build-initial : {C : tm-config} {N : nat} {L : nat} {R : nat} {W : tm-config}
+                    cl-window L R C W -> nat-le N L -> nat-le N R -> type.
+%mode cl-build-initial +Config +Margin -Left -Right -Window -Aligned -LeftRoom -RightRoom.
+
+- : cl-build-initial (tm-config/at Q (tm-tape/at L X R)) N ML MR
+     (tm-config/at Q (tm-tape/at WL X WR)) (cl-window/at LP RP) LB RB
+     <- cl-pad-with-margin L N KL ML WL _ _ LP LB
+     <- cl-pad-with-margin R N KR MR WR _ _ RP RB.
+
+%worlds () (cl-build-initial _ _ _ _ _ _ _ _).
+%total {} (cl-build-initial _ _ _ _ _ _ _ _).

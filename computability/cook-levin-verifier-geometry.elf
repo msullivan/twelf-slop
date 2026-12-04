@@ -1,0 +1,312 @@
+%% Exact tape geometry for a variable-length verifier input
+%% Twelf development contributors
+
+%% A certificate segment with blank margin has their summed length.
+cl-certificate-segment-size :
+   cl-bits-prefix K Time (S : cl-input-spec N K) -> nat-add K Time N -> type.
+%mode cl-certificate-segment-size +Prefix -Width.
+
+-zero : cl-certificate-segment-size cl-bits-prefix/zero nat-add/z.
+
+-succ : cl-certificate-segment-size (cl-bits-prefix/succ D) (nat-add/s Add)
+         <- cl-certificate-segment-size D Add.
+
+%worlds () (cl-certificate-segment-size _ _).
+%total D (cl-certificate-segment-size D _).
+
+
+%% Prepending the concrete input increases the tape width by its symbol count.
+cl-input-prefix-size :
+   cl-input-prefix Input (S : cl-input-spec N K) (U : cl-input-spec M K)
+   -> {L : nat} cl-stack-length Input L -> nat-add L N M -> type.
+%mode cl-input-prefix-size +Prefix -Length -Count -Width.
+
+-nil : cl-input-prefix-size cl-input-prefix/nil nat/z cl-stack-length/nil nat-add/z.
+
+-cons : cl-input-prefix-size (cl-input-prefix/cons D) (nat/s L) (cl-stack-length/cons Count) (nat-add/s Add)
+         <- cl-input-prefix-size D L Count Add.
+
+%worlds () (cl-input-prefix-size _ _ _ _).
+%total D (cl-input-prefix-size D _ _ _).
+
+
+%% The right window has one delimiter plus the input, certificate and right margin.
+cl-verifier-right-size :
+   cl-verifier-right-spec Input K Time (S : cl-input-spec R K)
+   -> {L : nat} {Tail : nat} cl-stack-length Input L -> nat-add K Time Tail
+   -> nat-add L (nat/s Tail) R -> type.
+%mode cl-verifier-right-size +Layout -InputLength -SuffixWidth -InputCount -WitnessPlusMargin -RightWidth.
+
+- : cl-verifier-right-size
+     (cl-verifier-right-spec/intro (D : cl-bits-prefix K Time (S : cl-input-spec Tail K)) Prefix)
+     L Tail Count Suffix Right
+     <- cl-certificate-segment-size D Suffix
+     <- cl-input-prefix-size Prefix L Count Right.
+
+%worlds () (cl-verifier-right-size _ _ _ _ _ _).
+%total {} (cl-verifier-right-size _ _ _ _ _ _).
+
+
+%% Blank padding contributes exactly three bits per cell.
+cl-padding-triples : cl-padding-bits N (T : tab-open M) -> nat-mul N cl-three M -> type.
+%mode cl-padding-triples +Compile -Triples.
+
+-nil : cl-padding-triples cl-padding-bits/nil nat-mul/z.
+
+-cons : cl-padding-triples (cl-padding-bits/cons D) (nat-mul/s cl-plus-three Width)
+         <- cl-padding-triples D Width.
+
+%worlds () (cl-padding-triples _ _).
+%total D (cl-padding-triples D _).
+
+
+%% The right tape template has exactly three bits for every symbolic cell.
+cl-input-triples : cl-input-bits (Spec : cl-input-spec N K) (T : tab-open M)
+                     -> nat-mul N cl-three M -> type.
+%mode cl-input-triples +Compile -Triples.
+
+-pad : cl-input-triples (cl-input-bits/pad D) Width
+        <- cl-padding-triples D Width.
+
+-fixed : cl-input-triples (cl-input-bits/fixed Code D) (nat-mul/s cl-plus-three Width)
+          <- cl-input-triples D Width.
+
+-slot : cl-input-triples (cl-input-bits/slot D) (nat-mul/s cl-plus-three Width)
+         <- cl-input-triples D Width.
+
+%worlds () (cl-input-triples _ _).
+%total D (cl-input-triples D _).
+
+
+%% Prefixing the blank margin L to an N-cell template produces a
+%% template with exactly 3*(L+N) bits.
+cl-open-left-size :
+   cl-open-left L (T : tab-open M) (U : tab-open Full)
+   -> nat-mul N cl-three M -> nat-add L N C -> nat-mul C cl-three Full -> type.
+%mode cl-open-left-size +Prefix +Original +Sum -Triples.
+
+-zero : cl-open-left-size cl-open-left/zero D nat-add/z D.
+
+-succ : cl-open-left-size (cl-open-left/succ D) Width (nat-add/s Add) Total
+         <- nat-add-right-succ Add Next
+         <- cl-open-left-size D (nat-mul/s cl-plus-three Width) Next Total.
+
+%worlds () (cl-open-left-size _ _ _ _).
+%total D (cl-open-left-size D _ _ _).
+
+
+%% Two products by three with the same result have equal cell counts.
+cl-triples-injective : nat-mul A cl-three M -> nat-mul B cl-three M -> nat-eq A B -> type.
+%mode cl-triples-injective +First +Second -Equal.
+
+-zero : cl-triples-injective nat-mul/z nat-mul/z nat-eq/refl.
+
+-succ : cl-triples-injective (nat-mul/s cl-plus-three D) (nat-mul/s cl-plus-three E) Eq
+         <- cl-triples-injective D E Prior
+         <- nat-eq-succ Prior Eq.
+
+%worlds () (cl-triples-injective _ _ _).
+%total D (cl-triples-injective D _ _).
+
+
+%% The fixed verifier layout has InputLength+CertLen+2*Time+2 tape
+%% cells. The witnesses record the right segment and then the left margin and head.
+cl-verifier-geometry :
+   {Time : nat} cl-verifier-layout T Q Input CertLen Time Shape
+     (D : nat-mul Cells cl-three M) Initial
+   -> {L : nat} {Tail : nat} {Right : nat} cl-stack-length Input L
+   -> nat-add CertLen Time Tail -> nat-add L (nat/s Tail) Right
+   -> nat-add Time (nat/s Right) Cells -> type.
+%mode cl-verifier-geometry +Time +Layout -InputLength -SuffixWidth -RightWidth
+                           -InputCount -WitnessPlusMargin -RightTape -FullTape.
+
+- : cl-verifier-geometry Time
+     (cl-verifier-layout/intro Ctrl (Spec : cl-input-spec Right CertLen) Tape Fits Control RSpec Open Left Prefix
+       : cl-verifier-layout T Q Input CertLen Time Shape D Initial)
+     L Tail Right Count Suffix RWidth Total
+     <- cl-verifier-right-size RSpec L Tail Count Suffix RWidth
+     <- cl-input-triples Open RightBits
+     <- nat-add-witness Time (nat/s Right) C Sum
+     <- cl-open-left-size Left (nat-mul/s cl-plus-three RightBits) Sum P
+     <- cl-triples-injective D P Equal
+     <- cl-sum-equal Equal Sum Total.
+
+%worlds () (cl-verifier-geometry _ _ _ _ _ _ _ _ _).
+%total {} (cl-verifier-geometry _ _ _ _ _ _ _ _ _).
+
+
+
+
+%% Assemble the policy evaluations and the polynomial bound for the actual word.
+
+cl-poly-verifier-word-budget : red-poly -> red-poly -> tm-stack -> tab-bits -> type.
+
+cl-poly-verifier-word-budget/intro :
+   cl-stack-length Input L -> red-poly-eval P L CertLen -> red-poly-eval B L Time
+   -> nat-add CertLen Time Tail -> nat-add L (nat/s Tail) Right -> nat-add Time (nat/s Right) Cells
+   -> nat-mul Cells cl-three TapeBits -> nat-add K TapeBits RowWidth
+   -> cl-native-size-budget Time K Cells RowWidth M Base -> nat-add Base RowWidth WeightCap
+   -> nat-mul WeightCap (nat/s (nat/s M)) Product -> nat-add M (nat/s Product) HeaderCap
+   -> tab-length Word Length -> nat-le Length (nat/s HeaderCap)
+   -> cl-poly-verifier-word-budget P B Input Word.
+
+
+%% Equal input lengths give the same right-window width.
+cl-verifier-input-size-align : nat-eq L L' -> nat-add L X Y -> nat-add L' X Y -> type.
+%mode cl-verifier-input-size-align +Equal +OldSum -NewSum.
+
+- : cl-verifier-input-size-align nat-eq/refl D D.
+
+%worlds () (cl-verifier-input-size-align _ _ _).
+%total {} (cl-verifier-input-size-align _ _ _).
+
+
+cl-rpw-packed :
+   cl-verifier-packed T Q Input Cert Time W -> nat -> type.
+
+cl-rpw-packed/at :
+   cl-rpw-packed
+     (cl-verifier-packed/intro Formula Bits
+       (cl-verifier-cnf/intro K Shape Pair Tape Open S Layout Pin Step Goal Compile) Code Header)
+     K.
+
+
+cl-rpw-geometry : cl-poly-verifier-word-budget P B Input W -> nat -> type.
+
+cl-rpw-geometry/at :
+   cl-rpw-geometry
+     (cl-poly-verifier-word-budget/intro Count Cert Clock Suffix Right Full Width Row
+       (Native : cl-native-size-budget T K Cells J M Base) Extra Product Header Exact Bound)
+     K.
+
+
+%% Read the control width directly from the chosen packed reduction layout.
+cl-rpw-packed-build :
+   {Compiled : cl-verifier-packed T Q Input Cert Time W} {K : nat} cl-rpw-packed Compiled K -> type.
+%mode cl-rpw-packed-build +Compile -Width -Witness.
+
+- : cl-rpw-packed-build
+     (cl-verifier-packed/intro Formula Bits
+       (cl-verifier-cnf/intro K Shape Pair Tape Open S Layout Pin Step Goal Compile) Code Header)
+     K cl-rpw-packed/at.
+
+%worlds () (cl-rpw-packed-build _ _ _).
+%total {} (cl-rpw-packed-build _ _ _).
+
+
+%% Read the width from the checked native budget inside a geometry witness.
+cl-rpw-geometry-build :
+   {Budget : cl-poly-verifier-word-budget P B Input W} {K : nat} cl-rpw-geometry Budget K -> type.
+%mode cl-rpw-geometry-build +Geometry -Width -Witness.
+
+- : cl-rpw-geometry-build
+     (cl-poly-verifier-word-budget/intro Count Cert Clock Suffix Right Full Width Row
+       (Native : cl-native-size-budget T K Cells J M Base) Extra Product Header Exact Bound)
+     K cl-rpw-geometry/at.
+
+%worlds () (cl-rpw-geometry-build _ _ _).
+%total {} (cl-rpw-geometry-build _ _ _).
+
+
+%% Reuse the packed-word size construction while retaining the fixed
+%% control width from the actual verifier layout.
+cl-rpw-policy-size :
+   {Time : nat} {Word : tab-bits} cl-stack-length Input L
+   -> red-poly-eval P L CertLen -> red-poly-eval B L Time
+   -> {Compiled : cl-verifier-packed T Q Input CertLen Time Word} cl-rpw-packed Compiled K
+   -> {Budget : cl-poly-verifier-word-budget P B Input Word} cl-rpw-geometry Budget K -> type.
+%mode cl-rpw-policy-size +Time +Word +InputCount +Certificate +Clock +Compile +Width -Budget -BudgetWidth.
+
+- : cl-rpw-policy-size Time Word Count Cert Clock
+     (cl-verifier-packed/intro (F : sat-cnf M) Body
+       (cl-verifier-cnf/intro K (Shape : tab-shape K W J) Pair (Width : nat-mul Cells cl-three W)
+         Pattern S Layout Open Transition Accept D) (Code : tab-code F tab-bits/nil Body BodySize) Header)
+     cl-rpw-packed/at
+     (cl-poly-verifier-word-budget/intro Count Cert Clock Suffix RightWidth Full Width Row
+       Native Extra NativeProduct HeaderCap Exact (nat-le/s Bound))
+     cl-rpw-geometry/at
+     <- cl-verifier-geometry Time Layout L Tail Right ActualCount Suffix RightObserved Full
+     <- cl-stack-length-unique ActualCount Count Same
+     <- cl-verifier-input-size-align Same RightObserved RightWidth
+     <- tab-shape-add Shape Row
+     <- cl-native-size-budget-build Time K Cells J ModelM Base PreBudget
+     <- cl-native-budget-product PreBudget ModelVars
+     <- cl-machine-shape-size D RealVars
+     <- nat-mul-unique ModelVars RealVars Eq
+     <- cl-native-budget-arity-align Eq PreBudget Native
+     <- nat-add-witness Base J Cap Extra
+     <- cl-verifier-weight-limit Time Shape Width Open Transition Accept D Native Extra Size Weight WeightBound
+     <- nat-mul-witness Size (nat/s (nat/s M)) Current CurrentProduct
+     <- nat-mul-witness Cap (nat/s (nat/s M)) Product NativeProduct
+     <- tab-code-bit-bound Code Weight CurrentProduct Initial
+     <- tab-work-mul-left WeightBound CurrentProduct NativeProduct ProductBound
+     <- graph-le-trans Initial (nat-le/s ProductBound) BodyBound
+     <- nat-add-right-zero BodySize BodyAdd
+     <- tab-exact-length Code tab-length/nil BodyAdd ActualBody
+     <- nat-add-witness M BodySize Length PackedAdd
+     <- tab-header-length Header ActualBody PackedAdd Exact
+     <- nat-add-witness M (nat/s Product) HeaderBudget HeaderCap
+     <- cl-le-refl M ArityBound
+     <- graph-add-monotone ArityBound BodyBound PackedAdd HeaderCap Bound.
+
+%worlds () (cl-rpw-policy-size _ _ _ _ _ _ _ _ _).
+%total {} (cl-rpw-policy-size _ _ _ _ _ _ _ _ _).
+
+
+%% Given the two policy evaluations and a compiled SAT word, expose
+%% the exact tape dimensions and the certified bound on emitted bits.
+cl-policy-word-size :
+   {Time : nat} {Word : tab-bits} cl-stack-length Input L -> red-poly-eval P L CertLen
+   -> red-poly-eval B L Time -> cl-verifier-packed T Q Input CertLen Time Word
+   -> cl-poly-verifier-word-budget P B Input Word -> type.
+%mode cl-policy-word-size +Time +Word +InputCount +CertificateValue +TimeValue +Compile -Budget.
+
+- : cl-policy-word-size Time Word Count Cert Clock Compiled Budget
+     <- cl-rpw-packed-build Compiled K Fixed
+     <- cl-rpw-policy-size Time Word Count Cert Clock Compiled Fixed Budget RetainedWidth.
+
+%worlds () (cl-policy-word-size _ _ _ _ _ _ _).
+%total {} (cl-policy-word-size _ _ _ _ _ _ _).
+
+
+%% The packed verifier reduction has an exact bit length and a bound
+%% expressed through the two input-length polynomial policies and fixed control width.
+cl-poly-verifier-word-size :
+   {Word : tab-bits} cl-poly-verifier-reduce T Q P B Input Word
+   -> cl-poly-verifier-word-budget P B Input Word -> type.
+%mode cl-poly-verifier-word-size +Word +Compile -Budget.
+
+- : cl-poly-verifier-word-size Word
+     (cl-poly-verifier-reduce/intro N Witness Time Count Cert Clock Packed) Budget
+     <- cl-policy-word-size Time Word Count Cert Clock Packed Budget.
+
+%worlds () (cl-poly-verifier-word-size _ _ _).
+%total {} (cl-poly-verifier-word-size _ _ _).
+
+
+%% Compose two successor equations to expose the two boundary cells.
+cl-two-boundary-eq : nat-eq A (nat/s B) -> nat-eq B (nat/s C) -> nat-eq A (nat/s (nat/s C)) -> type.
+%mode cl-two-boundary-eq +First +Second -Both.
+
+- : cl-two-boundary-eq nat-eq/refl nat-eq/refl nat-eq/refl.
+
+%worlds () (cl-two-boundary-eq _ _ _).
+%total {} (cl-two-boundary-eq _ _ _).
+
+
+%% The verifier window contains at least its two boundary cells even
+%% for empty input, empty certificate, and zero moving ticks.
+cl-window-interior :
+   nat-add L (nat/s Suffix) Right -> nat-add Time (nat/s Right) Cells
+   -> {Interior : nat} nat-eq Cells (nat/s (nat/s Interior)) -> type.
+%mode cl-window-interior +RightWindow +WholeWindow -Interior -Exact.
+
+- : cl-window-interior Right Whole Interior Both
+     <- mc-add-right-unstep Right _ _ RightPositive
+     <- mc-add-right-unstep Whole _ LeftPlusRight CellsPositive
+     <- mc-add-align-right RightPositive LeftPlusRight LeftPlusPositive
+     <- mc-add-right-unstep LeftPlusPositive Interior _ InteriorEq
+     <- cl-two-boundary-eq CellsPositive InteriorEq Both.
+
+%worlds () (cl-window-interior _ _ _ _).
+%total {} (cl-window-interior _ _ _ _).

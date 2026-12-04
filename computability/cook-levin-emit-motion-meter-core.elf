@@ -1,0 +1,111 @@
+%% Shared affine meters for motion setup and cleanup
+%% Twelf development contributors
+
+
+%% If V is at most M and the overhead K is at most A, a run whose
+%% exact ticks are V*A+K fits the meter with factor A at ceiling M.
+ce-motion-affine-meter :
+    nat-mul V A W -> nat-add K W Ticks -> nat-le K A
+ -> {M : nat} nat-le V M -> rg-structured-cost Run Steps Ticks
+ -> ce-open-meter M A Run -> type.
+%mode ce-motion-affine-meter +Product +Overhead +OverheadBound +Ceiling +IndexBound +Cost -Meter.
+
+-at : ce-motion-affine-meter (Product : nat-mul V A W) Overhead OverheadBound M IndexBound Cost
+       (ce-open-meter/at Cost Budget Bound)
+       <- nat-mul-witness M A MW LargeProduct
+       <- ce-open-mul-monotone IndexBound Product LargeProduct Scaled
+       <- nat-add-witness A MW _ Ceiling
+       <- nat-mul-comm (nat-mul/s Ceiling LargeProduct) Budget
+       <- graph-add-monotone OverheadBound Scaled Overhead Ceiling Bound.
+
+%worlds () (ce-motion-affine-meter _ _ _ _ _ _ _).
+%total {} (ce-motion-affine-meter _ _ _ _ _ _ _).
+
+
+%abbrev ce-motion-le-five-ten =
+    nat-le/s (nat-le/s (nat-le/s (nat-le/s (nat-le/s nat-le/z)))).
+
+
+%% Each costed nondestructive unary copy fits 10(M+1) ticks
+%% whenever its source index does not exceed M.
+ce-motion-copy-meter :
+    uc-cost V Steps Ticks -> rg-structured-cost Run Steps Ticks
+ -> {M : nat} nat-le V M -> ce-open-meter M uc-ten Run -> type.
+%mode ce-motion-copy-meter +Formula +Cost +Ceiling +Bound -Meter.
+
+-at : ce-motion-copy-meter (uc-cost/affine Steps Weight) Cost M Bound Meter
+       <- ce-motion-affine-meter Weight uc-add-five ce-motion-le-five-ten M Bound Cost Meter.
+
+%worlds () (ce-motion-copy-meter _ _ _ _ _).
+%total {} (ce-motion-copy-meter _ _ _ _ _).
+
+
+%abbrev ce-motion-triple-factor = nat/s (nat/s (ce-window-plus-nine
+    (ce-window-plus-nine (nat/s (nat/s uc-ten))))).
+
+%abbrev ce-motion-add-ten = nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s uc-add-five)))).
+
+
+%% Three nondestructive copies of V build the width 3V and
+%% fit 32(M+1) ticks under the same ceiling M.
+ce-motion-triple-metered :
+    {Layout : uc-layout uc-one uc-one uc-one Store (E : rl-edit -> rl-edit -> rl-edit -> rl-edits N)}
+    uc-head-source Layout Source -> uc-head-scratch Layout Scratch
+ -> {Dst : tm-stack} rl-reg V Base Src -> {M : nat} nat-le V M
+ -> {Width : nat} {New : tm-stack} nat-mul V cl-three Width -> rl-ones Width Dst New
+ -> {Run : rl-run (ce-width-times3 (uc-copy-code E Source Scratch)) (Store Src Dst tm-stack/nil)
+      (Store Src New tm-stack/nil)}
+    ce-open-meter M ce-motion-triple-factor Run -> type.
+%mode ce-motion-triple-metered +Layout +Source +Scratch +Dest +Counter +Ceiling +Bound
+      -Width -New -Mul -Prefix -Run -Meter.
+
+-at : ce-motion-triple-metered Layout Source Scratch Dst (Reg : rl-reg V Base Src) M Bound
+       Width New Mul Prefix (rl-run/seq (rl-run/seq Run3 Run2) Run1) Meter
+       <- uc-copy-costed Layout Source Scratch Dst Reg First P1 Run1 _ _ Count1 Cost1
+       <- uc-copy-costed Layout Source Scratch First Reg Second P2 Run2 _ _ Count2 Cost2
+       <- uc-copy-costed Layout Source Scratch Second Reg New P3 Run3 _ _ Count3 Cost3
+       <- ce-motion-copy-meter Cost1 Count1 M Bound M1
+       <- ce-motion-copy-meter Cost2 Count2 M Bound M2
+       <- ce-motion-copy-meter Cost3 Count3 M Bound M3
+       <- ce-open-meter-seq M2 M3 ce-motion-add-ten Tail
+       <- ce-open-meter-seq M1 Tail ce-motion-add-ten Meter
+       <- nat-add-witness V V Double Sum
+       <- nat-add-witness V Double Width Total
+       <- nat-add-right-zero V Unit
+       <- nat-mul-comm (nat-mul/s Total (nat-mul/s Sum (nat-mul/s Unit nat-mul/z))) Mul
+       <- ce-ones-add P2 P1 Sum Both
+       <- ce-ones-add P3 Both Total Prefix.
+
+%worlds () (ce-motion-triple-metered _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-motion-triple-metered _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Lower endpoint counts are cleared in their original banks, in
+%% at most 5(M+1) ticks each.
+ce-motion-prefix-clear-meter :
+    rl-reg V Base Index -> {M : nat} nat-le V M
+ -> {Run : rl-run ce-motion-clear-prefix
+      (ce-controller-store O Index S tm-stack/nil W G P N H J D R C Z) End}
+    ce-open-meter M ce-open-five Run -> type.
+%mode ce-motion-prefix-clear-meter +Counter +Ceiling +Bound +Run -Meter.
+
+-at : ce-motion-prefix-clear-meter Reg M Bound Run Meter
+       <- ce-accept-register-scan-meter ce-accept-pop1 ce-accept-bank1 Reg M Bound Run Meter.
+
+%worlds () (ce-motion-prefix-clear-meter _ _ _ _ _).
+%total {} (ce-motion-prefix-clear-meter _ _ _ _ _).
+
+
+%% The same unary clear bound applies to the source endpoint bank.
+ce-motion-suffix-clear-meter :
+    rl-reg V Base Index -> {M : nat} nat-le V M
+ -> {Run : rl-run ce-motion-clear-suffix
+      (ce-controller-store O I Index tm-stack/nil W G P N H J D R C Z) End}
+    ce-open-meter M ce-open-five Run -> type.
+%mode ce-motion-suffix-clear-meter +Counter +Ceiling +Bound +Run -Meter.
+
+-at : ce-motion-suffix-clear-meter Reg M Bound Run Meter
+       <- ce-accept-register-scan-meter ce-accept-pop2 ce-accept-bank2 Reg M Bound Run Meter.
+
+%worlds () (ce-motion-suffix-clear-meter _ _ _ _ _).
+%total {} (ce-motion-suffix-clear-meter _ _ _ _ _).

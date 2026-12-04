@@ -1,0 +1,141 @@
+%% Native command origins distinguish the three normalization phases
+%% Twelf development contributors
+
+
+pm-origin :
+   pa-table N N P -> rt-bits P -> dfa-index P -> dfa-index N -> dfa-index (nat/s N)
+   -> pa-rule (nat/s N) (nat/s (nat/s P)) -> type.
+pm-origin/boot :
+   pm-origin (Source : pa-table N N P) Bits S A (rb-bottom N) (pm-boot-rule A S).
+pm-origin/common : pm-common-origin Bits Rule -> pm-origin Source Bits Initial Start Top Rule.
+pm-origin/source :
+   pa-transition Source S A Tok Q W -> rb-write (rt-write/symbol W) NativeW
+   -> pm-origin Source Bits Initial Start (rb-shift A) (pa-rule/at (pm-control S) Tok (pm-control Q) NativeW).
+
+
+%% A translated row occurrence recovers either its lifted source transition or its common drain command.
+pm-symbol-origin :
+   pm-common Bits Common -> pa-lookup Source A Original -> pm-row-origin Original Common Rule
+   -> {Initial : dfa-index P} {Start : dfa-index N}
+   pm-origin (Source : pa-table N N P) Bits Initial Start (rb-shift A) Rule -> type.
+%mode pm-symbol-origin +Common +SourceLookup +RowOrigin +Initial +Start -Origin.
+
+-source : pm-symbol-origin Common Lookup (pm-row-origin/source Member (pm-lifted-rule/at Write))
+           Initial Start (pm-origin/source (pa-transition/at Lookup Member) Write).
+-common : pm-symbol-origin Common Lookup (pm-row-origin/common D) Initial Start (pm-origin/common Origin)
+           <- pm-common-back Common D Origin.
+
+%worlds () (pm-symbol-origin _ _ _ _ _ _).
+%total {} (pm-symbol-origin _ _ _ _ _ _).
+
+
+%% Every native command has an exact boot, source, or common origin.
+pm-native-origin :
+   pm-map Source Bits Initial Start Native -> pa-lookup Native Top Row -> pa-member Row Rule
+   -> pm-origin Source Bits Initial Start Top Rule -> type.
+%mode pm-native-origin +Compiler +Lookup +Member -Origin.
+
+-boot : pm-native-origin (pm-map/at Common Rest) pa-lookup/first pa-member/head pm-origin/boot.
+-bottom : pm-native-origin (pm-map/at Common Rest) pa-lookup/first (pa-member/tail Member) (pm-origin/common Origin)
+           <- pm-common-back Common Member Origin.
+-symbol : pm-native-origin
+           ((pm-map/at Common Rows) : pm-map Source Bits Initial Start (pa-table/cons (pa-row/cons (pm-boot-rule Start Initial) Tail) Rest))
+           (pa-lookup/next Native) Member Out
+          <- pm-symbol-back Rows Native _ Lookup Row
+          <- pm-row-back Row Member R
+          <- pm-symbol-origin Common Lookup R Initial Start Out.
+
+%worlds () (pm-native-origin _ _ _ _).
+%total {} (pm-native-origin _ _ _ _).
+
+
+%% The boot control can only perform the designated initial stack setup.
+pm-boot-origin :
+   pm-origin (Source : pa-table N N P) Bits S A Top (pa-rule/at (pm-boot P) Tok Q W)
+   -> pd-rule-eq (pa-rule/at (pm-boot P) Tok Q W) (pm-boot-rule A S) -> type.
+%mode pm-boot-origin +Origin -Boot.
+
+-boot : pm-boot-origin pm-origin/boot pd-rule-eq/refl.
+
+%worlds () (pm-boot-origin _ _).
+%total {} (pm-boot-origin _ _).
+
+
+%% A native transition from boot is exactly the silent bootstrap.
+pm-boot-back :
+   pm-map (Source : pa-table N N P) Bits S A Native -> pa-transition Native (pm-boot P) Top Tok Q W
+   -> pd-rule-eq (pa-rule/at (pm-boot P) Tok Q W) (pm-boot-rule A S) -> type.
+%mode pm-boot-back +Compiler +Transition -Boot.
+
+-boot : pm-boot-back Map (pa-transition/at Lookup Member) Equal
+         <- pm-native-origin Map Lookup Member Origin
+         <- pm-boot-origin Origin Equal.
+
+%worlds () (pm-boot-back _ _ _).
+%total {} (pm-boot-back _ _ _).
+
+
+%% A command coming from the drain control must have the drain-pop effect.
+pm-drain-origin :
+   pm-origin (Source : pa-table N N P) Bits Initial Start Top (pa-rule/at (pm-drain P) Tok Q W)
+   -> pd-rule-eq (pa-rule/at (pm-drain P) Tok Q W) (pm-drain-rule N P) -> type.
+%mode pm-drain-origin +Origin -Drain.
+
+-pop : pm-drain-origin (pm-origin/common pm-common-origin/drain) pd-rule-eq/refl.
+
+%worlds () (pm-drain-origin _ _).
+%total {} (pm-drain-origin _ _).
+
+
+%% Every actual step from drain is a quiet pop staying in drain.
+pm-drain-back :
+   pm-map (Source : pa-table N N P) Bits Initial Start Native -> pa-transition Native (pm-drain P) Top Tok Q W
+   -> pd-rule-eq (pa-rule/at (pm-drain P) Tok Q W) (pm-drain-rule N P) -> type.
+%mode pm-drain-back +Compiler +Transition -Drain.
+
+-drain : pm-drain-back Map (pa-transition/at Lookup Member) Equal
+          <- pm-native-origin Map Lookup Member Origin
+          <- pm-drain-origin Origin Equal.
+
+%worlds () (pm-drain-back _ _ _).
+%total {} (pm-drain-back _ _ _).
+
+
+pm-simulation :
+   pa-table N N P -> rt-bits P -> dfa-index P -> pa-stack N -> pa-stack (nat/s N) -> pa-token
+   -> dfa-index (nat/s (nat/s P)) -> pa-write (nat/s N) -> type.
+pm-simulation/source :
+   pa-transition Source S A Tok Q W -> rb-write (rt-write/symbol W) NW -> rb-stack Tail Enc
+   -> pm-simulation Source Bits S (pa-stack/cons A Tail) Enc Tok (pm-control Q) NW.
+pm-simulation/end :
+   rt-marked Bits S re-bool/yes -> pm-simulation (Source : pa-table N N P) Bits S Stack Enc pa-token/quiet
+      (pm-drain P) pa-write/pop.
+
+
+%% At a shifted source control the command either simulates a source step or enters drain at an accepting state.
+pm-simulation-origin :
+   pm-origin Source Bits Initial Start Top (pa-rule/at (pm-control S) Tok Q W)
+   -> rb-stack Stack (pa-stack/cons Top Enc) -> pm-simulation Source Bits S Stack Enc Tok Q W -> type.
+%mode pm-simulation-origin +Origin +EncodedStack -Simulation.
+
+-source : pm-simulation-origin (pm-origin/source Step Write) (rb-stack/symbol Tail)
+           (pm-simulation/source Step Write Tail).
+-end : pm-simulation-origin (pm-origin/common (pm-common-origin/end (pm-end-origin/at Marked))) Stack
+        (pm-simulation/end Marked).
+
+%worlds () (pm-simulation-origin _ _ _).
+%total {} (pm-simulation-origin _ _ _).
+
+
+%% A native transition from an encoded source configuration recovers its exact simulation or accepting end action.
+pm-simulation-back :
+   pm-map Source Bits Initial Start Native -> rb-stack Stack (pa-stack/cons Top Enc)
+   -> pa-transition Native (pm-control S) Top Tok Q W -> pm-simulation Source Bits S Stack Enc Tok Q W -> type.
+%mode pm-simulation-back +Compiler +Stack +Transition -Simulation.
+
+-step : pm-simulation-back Map Stack (pa-transition/at Lookup Member) Out
+         <- pm-native-origin Map Lookup Member Origin
+         <- pm-simulation-origin Origin Stack Out.
+
+%worlds () (pm-simulation-back _ _ _ _).
+%total {} (pm-simulation-back _ _ _ _).

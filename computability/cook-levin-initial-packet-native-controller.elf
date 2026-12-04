@@ -1,0 +1,224 @@
+%% Fixed native initializer for Cook--Levin's initial row and header
+%% Twelf development contributors
+
+ip-phases :
+    mt-table ip-host-arity -> nat -> mt-table ip-host-arity -> mt-table ip-host-arity -> nat
+ -> mt-table ip-host-arity -> mt-table ip-host-arity -> nat -> ml-phases ip-host-arity =
+    [geometry] [entry] [header] [prefix] [pre-entry] [literal] [suffix] [post-entry]
+    ml-phases/next geometry entry
+      (ml-phases/next header nat/z
+      (ml-phases/next prefix pre-entry
+      (ml-phases/next literal nat/z
+      (ml-phases/last suffix post-entry)))).
+
+ip-init-budget : red-poly -> red-poly -> red-poly -> red-poly =
+    [geometry] [prefix] [suffix] red-poly/add cp-one-poly
+      (red-poly/add (red-poly/add cp-one-poly (ch-controller-budget geometry))
+      (red-poly/add (red-poly/add cp-one-poly (red-poly/const cl-anchor-four))
+      (red-poly/add (red-poly/add cp-one-poly (cg-native-phase-poly prefix))
+      (red-poly/add (red-poly/add cp-one-poly cl-packet-poly)
+                   (cg-native-phase-poly suffix))))).
+
+ip-init :
+    {K:nat} tm-table -> nat -> red-poly -> red-poly -> red-poly -> mt-table ip-host-arity -> nat -> type.
+
+ip-init/at :
+    cl-table-fits K Source -> cl-control Q Ctrl
+ -> ch-controller K P B GeometryBudget Base BaseEntry
+ -> mi-program ip-header-native-plan Base Geometry
+ -> mi-program ip-header-boot-plan cl-boot-blank-table Boot
+ -> ip-pre-code K P B Ctrl PreCode -> ip-pre-budget K P B PreBudget
+ -> cl-stack-phase ip-arity PreCode PreNative PreEntry -> mi-program ip-raw-native-plan PreNative Prefix
+ -> ms-table cp-packet-input-table Swapped -> mi-program ip-literal-plan Swapped Literal
+ -> ip-post-code K P B PostCode -> ip-post-budget K P B PostBudget
+ -> cl-stack-phase ip-arity PostCode PostNative PostEntry -> mi-program ip-raw-native-plan PostNative Suffix
+ -> ml-chain (ip-phases Geometry BaseEntry Boot Prefix PreEntry Literal Suffix PostEntry) Table Entry
+ -> ip-init K Source Q P B (ip-init-budget GeometryBudget PreBudget PostBudget) Table Entry.
+
+
+%% Compile the entire fixed initializer from the verifier's known
+%% control width, control state and two polynomial policies, before
+%% examining any raw input word.
+ip-init-build :
+    {K:nat} {Source:tm-table} {Q:nat} {P:red-poly} {B:red-poly}
+    cl-table-fits K Source -> {Ctrl:sat-assignment K} cl-control Q Ctrl
+ -> {Budget:red-poly} {Table:mt-table ip-host-arity} {Entry:nat}
+    ip-init K Source Q P B Budget Table Entry -> type.
+%mode ip-init-build +K +Source +State +Certificate +Time +Fits +ControlBits +Control -Budget -Native -Entry -Compilation.
+
+-build : ip-init-build K Source Q P B Fits Ctrl Control
+         (ip-init-budget GeometryBudget PreBudget PostBudget) Table Entry
+         (ip-init/at Fits Control Geometry LiftGeometry LiftBoot Pre PrePrice PreMachine LiftPre Swap LiftLiteral
+            Post PostPrice PostMachine LiftPost Chain)
+       <- cp-cell-geometry-build K P B Arithmetic Arith
+       <- cl-stack-phase-build cg-ten Arithmetic ArithNative ArithEntry Compiler
+       <- cg-native-init-build Arith Compiler GeometryBudget InitTable InitEntry FromLength
+       <- cg-front-build FromLength FrontTable FrontEntry Front
+       <- ch-controller-build Front GeometryTable GeometryEntry Geometry
+       <- mi-program-build ip-header-native-plan GeometryTable LiftedGeometry LiftGeometry
+       <- mi-program-build ip-header-boot-plan cl-boot-blank-table Boot LiftBoot
+       <- ip-pre-build K P B Ctrl PreCode Pre
+       <- ip-pre-budget-build K P B PreBudget PrePrice
+       <- cl-stack-phase-build ip-arity PreCode PreNative PreEntry PreMachine
+       <- mi-program-build ip-raw-native-plan PreNative Prefix LiftPre
+       <- ip-packet-native-build ip-literal-plan _ Literal Swap LiftLiteral
+       <- ip-post-build K P B PostCode Post
+       <- ip-post-budget-build K P B PostBudget PostPrice
+       <- cl-stack-phase-build ip-arity PostCode PostNative PostEntry PostMachine
+       <- mi-program-build ip-raw-native-plan PostNative Suffix LiftPost
+       <- ml-chain-build (ip-phases LiftedGeometry GeometryEntry Boot Prefix PreEntry Literal Suffix PostEntry)
+            Table Entry Chain.
+
+%worlds () (ip-init-build _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ip-init-build _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+ip-phase-cap : red-poly -> red-poly -> red-poly -> red-poly =
+    [geometry] [prefix] [suffix]
+    red-poly/add (red-poly/add cp-one-poly geometry)
+      (red-poly/add (red-poly/add cp-one-poly (red-poly/const cl-anchor-four))
+      (red-poly/add (red-poly/add cp-one-poly prefix)
+      (red-poly/add (red-poly/add cp-one-poly cl-packet-poly) suffix))).
+
+
+%% Sum the exact moving counts and separately sum the polynomial
+%% caps, including the four identity handoff ticks.
+ip-init-chain-cost :
+    {Geom:mt-halts GT (mt-conf/at GE Start) (mt-conf/at GS Before)}
+    mc-halt-moves Geom GM -> rg-prefix GT GS (mt-table/row GR GX)
+ -> red-poly-eval GP N GC -> nat-le (nat/s GM) GC
+ -> {Boot:mt-halts BT (mt-conf/at nat/z Before) (mt-conf/at BS Ready)}
+    mc-halt-moves Boot cl-anchor-four -> rg-prefix BT BS (mt-table/row BR BX)
+ -> {Pre:mt-halts PT (mt-conf/at PE Ready) (mt-conf/at PS Prepared)}
+    mc-halt-moves Pre PM -> rg-prefix PT PS (mt-table/row PR PX)
+ -> red-poly-eval PP N PC -> nat-le PM PC
+ -> {Literal:mt-halts LT (mt-conf/at nat/z Prepared) (mt-conf/at LS Copied)}
+    mc-halt-moves Literal LM -> rg-prefix LT LS (mt-table/row LR LX)
+ -> red-poly-eval cl-packet-poly N LM
+ -> {Post:mt-halts ST (mt-conf/at SE Copied) (mt-conf/at SS Final)}
+    mc-halt-moves Post SM -> rg-prefix ST SS (mt-table/row SR SX)
+ -> red-poly-eval SP N SC -> nat-le SM SC
+ -> {Moves:nat}
+    ml-chain-runs (ip-phases GT GE BT PT PE LT ST SE) Start SS Final Moves
+ -> {Cap:nat}
+    red-poly-eval
+      (ip-phase-cap GP PP SP) N Cap
+ -> nat-le Moves Cap -> type.
+%mode ip-init-chain-cost +Geometry +GeometryCount +GeometryStop +GeometryEval +GeometryBound
+      +Boot +BootCount +BootStop +Pre +PreCount +PreStop +PreEval +PreBound
+      +Literal +LiteralCount +LiteralStop +LiteralEval +Post +PostCount +PostStop +PostEval +PostBound
+      -Moves -Phases -Cap -Polynomial -Bound.
+
+-compose : ip-init-chain-cost Geom (GeomCount:mc-halt-moves Geom GM) GeomStop
+            (GeomEval:red-poly-eval GP N GC) GeomBound Boot BootCount BootStop
+            Pre (PreCount:mc-halt-moves Pre PM) PreStop (PreEval:red-poly-eval PP N PC) PreBound
+            Literal (LiteralCount:mc-halt-moves Literal LM) LiteralStop LiteralEval
+            Post (PostCount:mc-halt-moves Post SM) PostStop (PostEval:red-poly-eval SP N SC) PostBound
+            Moves
+            (ml-chain-runs/next Geom GeomCount GeomStop
+             (ml-chain-runs/next Boot BootCount BootStop
+             (ml-chain-runs/next Pre PreCount PreStop
+             (ml-chain-runs/next Literal LiteralCount LiteralStop
+             (ml-chain-runs/last Post PostCount PostStop) SumLit) SumPre) SumBoot) SumGeom)
+            Cap Eval Bound
+          <- nat-add-witness (nat/s LM) SM LSum SumLit
+          <- nat-add-witness (nat/s PM) LSum PSum SumPre
+          <- nat-add-witness (nat/s cl-anchor-four) PSum BSum SumBoot
+          <- nat-add-witness (nat/s GM) BSum Moves SumGeom
+          <- nat-add-witness (nat/s LM) SC LCap CapLit
+          <- nat-add-witness (nat/s PC) LCap PCap CapPre
+          <- nat-add-witness (nat/s cl-anchor-four) PCap BCap CapBoot
+          <- nat-add-witness (nat/s GC) BCap Cap CapGeom
+          <- cl-le-refl LM FitsLiteral
+          <- cl-le-refl cl-anchor-four FitsBoot
+          <- mc-le-step GM GeomStep
+          <- graph-le-trans GeomStep GeomBound FitsGeom
+          <- ml-chain-cap-check
+               (ml-chain-cap/next GeomEval FitsGeom
+                (ml-chain-cap/next red-poly-eval/const FitsBoot
+                (ml-chain-cap/next PreEval PreBound
+                (ml-chain-cap/next LiteralEval FitsLiteral
+                (ml-chain-cap/last PostEval PostBound) CapLit) CapPre) CapBoot) CapGeom
+                : ml-chain-cap
+                    (ml-chain-runs/next Geom GeomCount GeomStop
+                    (ml-chain-runs/next Boot BootCount BootStop
+                    (ml-chain-runs/next Pre PreCount PreStop
+                    (ml-chain-runs/next Literal LiteralCount LiteralStop
+                    (ml-chain-runs/last Post PostCount PostStop) SumLit) SumPre) SumBoot) SumGeom)
+                    (ip-phase-cap GP PP SP) N Cap)
+               Eval Bound.
+
+%worlds () (ip-init-chain-cost _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ip-init-chain-cost _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Given the five exact runs on their shared handoff tapes, link them
+%% with one move per handoff. Add the last stop tick to the sum of
+%% the five polynomial phase caps.
+ip-init-run :
+    ip-init K Source Q P B Budget Table Entry -> {Raw:tm-tape} red-tape-word W Raw
+ -> {N:nat} {Stop:nat} {Final:mt-tapes ip-host-arity} ip-ready K Source Q P B W Raw N Final
+ -> {Moves:nat} {Run:mt-halts Table (mt-conf/at Entry (ip-initial-tapes Raw)) (mt-conf/at Stop Final)}
+    mc-halt-moves Run Moves
+ -> {Cap:nat} red-poly-eval Budget N Cap -> nat-le (nat/s Moves) Cap
+ -> {Row:mt-row ip-host-arity ip-host-arity} {Tail:mt-table ip-host-arity}
+    rg-prefix Table Stop (mt-table/row Row Tail) -> type.
+%mode ip-init-run +Initializer +Raw +Literal -Length -Stop -Final -Ready -Moves -Run -Count
+      -Cap -Polynomial -Bound -Row -Tail -Explicit.
+
+-run : ip-init-run
+       (ip-init/at Fits Control Geometry LiftGeometry LiftBoot
+          (Pre:ip-pre-code K P B Ctrl PreCode) PrePrice PreMachine LiftPre Swap LiftLiteral
+          Post PostPrice PostMachine LiftPost Chain)
+       Raw Literal N Stop Final
+       (ip-ready/at Launch RawEncoding Word Binary RawLength SourceLength Cert Clock Shape Width Pattern Layout Template ExactJ
+          Offset AlignedOffset OU TU ExactC Arity ArityProduct HU MU Length Finished FinalFrame)
+       Moves Run Count (nat/s Cap) (red-poly-eval/add (nat-add/s nat-add/z) Eval red-poly-eval/const)
+       (nat-le/s Bounded) Row Tail Explicit
+       <- ip-initial-source Literal Launch
+       <- ip-native-front-run Geometry LiftGeometry Raw Literal N _ _ _ Active HeaderBefore HeaderAfter
+            _ J O T C Input Frame Initial _ View Indices GeomMoves GeomRun GeomCount
+            GeomCap GeomEval GeomBound _ _ GeomStop
+       <- ip-geometry-start-fields Indices SourceInput Bits Read Right Binary Word RawEncoding SourceLength Length
+            JValue MeasuredJ JU Time Clock TU Offset MeasuredO OU CValue MeasuredC CU AnchoredEq RawLength
+       <- red-poly-value P N CertLength Cert
+       <- ip-fixed-layout Fits Control SourceInput CertLength Time _ RowWidth Cells Shape Width Pattern Layout Selected
+       <- ip-layout-geometry Time Shape Width Layout SourceLength Cert Clock LayoutJ LayoutC
+       <- cl-poly-eval-unique MeasuredJ LayoutJ WidthEq
+       <- ip-unary-align WidthEq JU ExactJ
+       <- ip-offset-align WidthEq MeasuredO AlignedOffset
+       <- cl-poly-eval-unique MeasuredC LayoutC CellsEq
+       <- ip-unary-align CellsEq CU ExactC
+       <- nat-mul-witness (nat/s Time) RowWidth Arity ArityProduct
+       <- ip-total-arity-eval Clock LayoutJ ArityProduct ArityEval
+       <- ip-header-boot-run LiftBoot View Boot BootCount _ _ BootStop
+       <- ip-pre-run Pre PrePrice Cert Clock ArityEval Length J O T C
+            Witness WU Margin PU Header MU Fixed FixedProof Padded LeftProof StructuredPre PricePre
+       <- ip-placed-stack-run _ _ PreMachine LiftPre
+            (ip-word-store cp-blank cp-blank cp-blank cp-blank cp-nil J O T C cp-blank Input)
+            ip-terminal-word cp-blank Witness (cp-head-cell Padded) Margin J O T C Header Input
+            StructuredPre PricePre Initial Frame _ PrefixActive PrefixEncoding _ PrefixHost PrefixFrame PrefixPacket
+            PreMoves PreRun PreCount PreCap PreEval PreBound _ _ PreStop
+       <- ip-anchor-frame-align AnchoredEq PrefixFrame CopyFrame
+       <- ip-literal-placed-run Swap LiftLiteral Word PrefixEncoding CopyFrame PrefixPacket
+            MeasuredInput MeasuredLength RawPackets Written _ _ _ LiteralEncoding LiteralFrame
+            LitMoves LitRun LitCount LitEval _ _ LitStop
+       <- cp-input-policy-length Binary MeasuredLength LiteralSourceLength
+       <- cl-stack-length-unique LiteralSourceLength SourceLength InputEq
+       <- ip-native-poly-length InputEq LitEval LitEvalExact
+       <- ip-post-run Post PostPrice Cert Clock ArityEval Length WU PU RawPackets J O T C Header
+            _ CertPackets Packets RightProof High HU StructuredPost PricePost
+       <- ip-placed-stack-run _ _ PostMachine LiftPost
+            (ip-word-store ip-terminal-word cp-blank Witness RawPackets Margin J O T C Header Input)
+            ip-terminal-word High cp-blank Packets cp-nil J O T C Header Input
+            StructuredPost PricePost LiteralEncoding LiteralFrame Stop _ Finished _ Final FinalFrame _
+            PostMoves PostRun PostCount PostCap PostEval PostBound _ _ PostStop
+       <- cp-open-layout-packets Layout Selected Binary FixedProof LeftProof Written CertPackets RightProof Template
+       <- ip-init-chain-cost GeomRun GeomCount GeomStop GeomEval GeomBound
+            Boot BootCount BootStop PreRun PreCount PreStop PreEval PreBound
+            LitRun LitCount LitStop LitEvalExact PostRun PostCount PostStop PostEval PostBound
+            Moves Phases Cap Eval Bounded
+       <- ml-chain-run Chain Phases Run Count Row Tail Explicit.
+
+%worlds () (ip-init-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ip-init-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

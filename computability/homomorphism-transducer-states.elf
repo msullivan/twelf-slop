@@ -1,0 +1,181 @@
+%% The finite inventory of pending suffixes for a fixed binary homomorphism
+%% Twelf development contributors
+
+ih-suffix : re-word -> re-word -> type.
+ih-suffix/here : ih-suffix W W.
+ih-suffix/tail : ih-suffix W V -> ih-suffix (re-word/cons C W) V.
+
+ih-state : re-word -> re-word -> re-word -> type.
+ih-state/idle : ih-state Zero One re-word/nil.
+ih-state/zero : ih-suffix Zero (re-word/cons C Tail) -> ih-state Zero One (re-word/cons C Tail).
+ih-state/one : ih-suffix One (re-word/cons C Tail) -> ih-state Zero One (re-word/cons C Tail).
+
+
+%% Convert a suffix witness to an admissible state, using the idle state for epsilon.
+ih-state-from-zero : {State : re-word} ih-suffix Zero State -> {One : re-word} ih-state Zero One State -> type.
+%mode ih-state-from-zero +State +Suffix +OtherImage -Admissible.
+
+-empty : ih-state-from-zero re-word/nil _ One ih-state/idle.
+-shifting : ih-state-from-zero (re-word/cons C T) S One (ih-state/zero S).
+
+%worlds () (ih-state-from-zero _ _ _ _).
+%total {} (ih-state-from-zero _ _ _ _).
+
+
+%% Convert a suffix of the image of one to an admissible state.
+ih-state-from-one : {State : re-word} ih-suffix One State -> {Zero : re-word} ih-state Zero One State -> type.
+%mode ih-state-from-one +State +Suffix +OtherImage -Admissible.
+
+-empty : ih-state-from-one re-word/nil _ Zero ih-state/idle.
+-shifting : ih-state-from-one (re-word/cons C T) S Zero (ih-state/one S).
+
+%worlds () (ih-state-from-one _ _ _ _).
+%total {} (ih-state-from-one _ _ _ _).
+
+
+%% Loading either letter image from idle takes the transducer to an admissible state.
+ih-letter-state : rh-letter Zero One C Image -> ih-state Zero One Image -> type.
+%mode ih-letter-state +Letter -Admissible.
+
+-zero : ih-letter-state (rh-letter/zero : rh-letter Z O re-symbol/zero Z) State
+         <- ih-state-from-zero Z ih-suffix/here O State.
+-one : ih-letter-state (rh-letter/one : rh-letter Z O re-symbol/one O) State
+        <- ih-state-from-one O ih-suffix/here Z State.
+
+%worlds () (ih-letter-state _ _).
+%total {} (ih-letter-state _ _).
+
+
+%% Dropping one pending output symbol leaves a suffix of the same image.
+ih-suffix-drop : ih-suffix W (re-word/cons H P) -> ih-suffix W P -> type.
+%mode ih-suffix-drop +Suffix -NextSuffix.
+
+-here : ih-suffix-drop ih-suffix/here (ih-suffix/tail ih-suffix/here).
+-tail : ih-suffix-drop (ih-suffix/tail D) (ih-suffix/tail E)
+         <- ih-suffix-drop D E.
+
+%worlds () (ih-suffix-drop _ _).
+%total D (ih-suffix-drop D _).
+
+
+%% Emitting one letter preserves finite admissibility of the state.
+ih-state-emit : ih-state Zero One (re-word/cons H P) -> ih-state Zero One P -> type.
+%mode ih-state-emit +Before -After.
+
+-zero : ih-state-emit (ih-state/zero S : ih-state Z O (re-word/cons H P)) State
+         <- ih-suffix-drop S Tail
+         <- ih-state-from-zero P Tail O State.
+-one : ih-state-emit (ih-state/one S : ih-state Z O (re-word/cons H P)) State
+        <- ih-suffix-drop S Tail
+        <- ih-state-from-one P Tail Z State.
+
+%worlds () (ih-state-emit _ _).
+%total {} (ih-state-emit _ _).
+
+
+%% Any run from an admissible pending state ends at an admissible pending state.
+ih-run-state : ih-run Zero One Start End W V -> ih-state Zero One Start -> ih-state Zero One End -> type.
+%mode ih-run-state +Run +Before -After.
+
+-stop : ih-run-state ih-run/stop State State.
+-read : ih-run-state (ih-run/read Letter D) State End
+         <- ih-letter-state Letter Next
+         <- ih-run-state D Next End.
+-emit : ih-run-state (ih-run/emit D) State End
+         <- ih-state-emit State Next
+         <- ih-run-state D Next End.
+
+%worlds () (ih-run-state _ _ _).
+%total D (ih-run-state D _ _).
+
+
+ih-state-list : nat -> type.
+ih-state-list/nil : ih-state-list nat/z.
+ih-state-list/cons : re-word -> ih-state-list K -> ih-state-list (nat/s K).
+
+ih-state-at : ih-state-list K -> dfa-index K -> re-word -> type.
+ih-state-at/head : ih-state-at (ih-state-list/cons P Rest) dfa-index/first P.
+ih-state-at/tail : ih-state-at Rest I P -> ih-state-at (ih-state-list/cons H Rest) (dfa-index/next I) P.
+
+
+ih-suffix-list : re-word -> ih-state-list A -> ih-state-list B -> type.
+ih-suffix-list/nil : ih-suffix-list re-word/nil L L.
+ih-suffix-list/cons : ih-suffix-list W Tail Out ->
+    ih-suffix-list (re-word/cons C W) Tail (ih-state-list/cons (re-word/cons C W) Out).
+
+
+%% Prepend all nonempty suffixes of a fixed word to a finite state list.
+ih-suffix-list-build : {W : re-word} {Tail : ih-state-list A}
+    {B : nat} {Out : ih-state-list B} ih-suffix-list W Tail Out -> type.
+%mode ih-suffix-list-build +Word +Tail -Size -List -Evidence.
+
+-empty : ih-suffix-list-build re-word/nil (Tail : ih-state-list A) A Tail ih-suffix-list/nil.
+-cons : ih-suffix-list-build (re-word/cons C W) Tail (nat/s B) (ih-state-list/cons (re-word/cons C W) Out)
+          (ih-suffix-list/cons D)
+         <- ih-suffix-list-build W Tail B Out D.
+
+%worlds () (ih-suffix-list-build _ _ _ _ _).
+%total W (ih-suffix-list-build W _ _ _ _).
+
+
+%% Every nonempty suffix occurs in its enumerated suffix block.
+ih-suffix-list-find : ih-suffix W (re-word/cons C T) -> ih-suffix-list W Tail (Out : ih-state-list K) ->
+    {J : dfa-index K} ih-state-at Out J (re-word/cons C T) -> type.
+%mode ih-suffix-list-find +Suffix +Enumeration -Index -At.
+
+-head : ih-suffix-list-find ih-suffix/here (ih-suffix-list/cons D) dfa-index/first ih-state-at/head.
+-tail : ih-suffix-list-find (ih-suffix/tail S) (ih-suffix-list/cons D) (dfa-index/next J) (ih-state-at/tail At)
+         <- ih-suffix-list-find S D J At.
+
+%worlds () (ih-suffix-list-find _ _ _ _).
+%total D (ih-suffix-list-find D _ _ _).
+
+
+%% Entries already in the list stay indexed after a suffix block is prepended.
+ih-suffix-list-tail : ih-suffix-list W Tail (Out : ih-state-list K) -> ih-state-at Tail I P ->
+    {J : dfa-index K} ih-state-at Out J P -> type.
+%mode ih-suffix-list-tail +SuffixBlock +Previous -Index -At.
+
+-empty : ih-suffix-list-tail ih-suffix-list/nil (D : ih-state-at Tail I P) I D.
+-cons : ih-suffix-list-tail (ih-suffix-list/cons D) Old (dfa-index/next J) (ih-state-at/tail At)
+         <- ih-suffix-list-tail D Old J At.
+
+%worlds () (ih-suffix-list-tail _ _ _ _).
+%total D (ih-suffix-list-tail D _ _ _).
+
+
+ih-state-inventory : re-word -> re-word -> ih-state-list K -> type.
+ih-state-inventory/at : ih-suffix-list One ih-state-list/nil Ones -> ih-suffix-list Zero Ones Both ->
+    ih-state-inventory Zero One (ih-state-list/cons re-word/nil Both).
+
+
+%% Enumerate idle and the nonempty suffixes of both fixed images.
+ih-state-inventory-build : {Zero : re-word} {One : re-word} {Count : nat} {Out : ih-state-list Count}
+    ih-state-inventory Zero One Out -> type.
+%mode ih-state-inventory-build +ZeroImage +OneImage -Count -List -Inventory.
+
+-build : ih-state-inventory-build Zero One (nat/s K) (ih-state-list/cons re-word/nil Both)
+           (ih-state-inventory/at OneList ZeroList)
+          <- ih-suffix-list-build One ih-state-list/nil _ Ones OneList
+          <- ih-suffix-list-build Zero Ones K Both ZeroList.
+
+%worlds () (ih-state-inventory-build _ _ _ _ _).
+%total {} (ih-state-inventory-build _ _ _ _ _).
+
+
+%% Every admissible pending suffix has a position in the finite inventory.
+ih-state-inventory-find : ih-state-inventory Zero One (List : ih-state-list K) ->
+    ih-state Zero One P -> {I : dfa-index K} ih-state-at List I P -> type.
+%mode ih-state-inventory-find +Inventory +State -Index -At.
+
+-idle : ih-state-inventory-find (ih-state-inventory/at Ones Zeros) ih-state/idle dfa-index/first ih-state-at/head.
+-zero : ih-state-inventory-find (ih-state-inventory/at Ones Zeros) (ih-state/zero S)
+          (dfa-index/next I) (ih-state-at/tail At)
+         <- ih-suffix-list-find S Zeros I At.
+-one : ih-state-inventory-find (ih-state-inventory/at Ones Zeros) (ih-state/one S)
+         (dfa-index/next I) (ih-state-at/tail At)
+        <- ih-suffix-list-find S Ones _ Local
+        <- ih-suffix-list-tail Zeros Local I At.
+
+%worlds () (ih-state-inventory-find _ _ _ _).
+%total {} (ih-state-inventory-find _ _ _ _).

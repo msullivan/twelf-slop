@@ -1,0 +1,89 @@
+%% Compile the reserved sentinel row and the concrete native machine.
+
+np-ends : nat-mul P D C -> dfa-table D D -> dfa-index P -> de-indices D
+          -> pa-row (nat/s N) (nat/s (nat/s C)) -> type.
+np-ends/nil : np-ends M T F de-indices/nil pa-row/nil.
+np-ends/no :
+   dfa-lookup T J (dfa-row/define re-bool/no Z O) -> np-ends M T F Js Row
+   -> np-ends M T F (de-indices/cons J Js) Row.
+np-ends/yes :
+   dfa-lookup T J (dfa-row/define re-bool/yes Z O) -> ap-index M F J K -> np-ends M T F Js Row
+   -> np-ends M T F (de-indices/cons J Js) (pa-row/cons (pm-end-rule N K) Row).
+
+%% Include a quiet marker pop to the reserved finish precisely for accepting DFA rows at the PDA final control.
+np-ends-step :
+   {N : nat} {M : nat-mul P D C} {F : dfa-index P} dfa-lookup T J R -> {Tail : pa-row (nat/s N) (nat/s (nat/s C))} np-ends M T F Js Tail
+   -> {Row : pa-row (nat/s N) (nat/s (nat/s C))} np-ends M T F (de-indices/cons J Js) Row -> type.
+%mode np-ends-step +StackSize +Size +SourceFinal +DfaLookup +TailRow +Tail -Row -Ends.
+
+-no : np-ends-step N M F (At : dfa-lookup T J (dfa-row/define re-bool/no Z O))
+        Row (Tail : np-ends M T F Js Row) Row (np-ends/no At Tail).
+-yes : np-ends-step N M F (At : dfa-lookup T J (dfa-row/define re-bool/yes Z O))
+         Row (Tail : np-ends M T F Js Row) (pa-row/cons (pm-end-rule N K) Row) (np-ends/yes At Pair Tail)
+        <- ap-index-encode M F J K Pair.
+
+%worlds () (np-ends-step _ _ _ _ _ _ _ _).
+%total {} (np-ends-step _ _ _ _ _ _ _ _).
+
+%% Enumerate the finite exits at which the two original machines simultaneously accept.
+np-ends-build :
+   {N : nat} {M : nat-mul P D C} {T : dfa-table D D} {F : dfa-index P} {Js : de-indices D}
+   {Row : pa-row (nat/s N) (nat/s (nat/s C))} np-ends M T F Js Row -> type.
+%mode np-ends-build +StackSize +Size +Dfa +Final +Indices -Row -Ends.
+
+-nil : np-ends-build N M T F de-indices/nil pa-row/nil np-ends/nil.
+-cons : np-ends-build N M T F (de-indices/cons J Js) Row Ends
+         <- dfa-lookup-proof T J _ At
+         <- np-ends-build N M T F Js Prior Tail
+         <- np-ends-step N M F At Prior Tail Row Ends.
+
+%worlds () (np-ends-build _ _ _ _ _ _ _).
+%total Js (np-ends-build _ _ _ _ Js _ _).
+
+%abbrev np-boot-empty = [N : nat] [K : dfa-index C]
+   pa-rule/at (pm-boot C) pa-token/quiet (pm-control K) (pa-write/one (rb-bottom N)).
+
+np-boot : dfa-index N -> dfa-index C -> re-bool
+          -> pa-row (nat/s N) (nat/s (nat/s C)) -> pa-row (nat/s N) (nat/s (nat/s C)) -> type.
+np-boot/no : np-boot A K re-bool/no Tail (pa-row/cons (pm-boot-rule A K) Tail).
+np-boot/yes : np-boot A K re-bool/yes Tail (pa-row/cons (pm-boot-rule A K) (pa-row/cons (np-boot-empty N K) Tail)).
+
+%% Prepend the original initial-stack choices, keeping a marker below either choice.
+np-boot-build :
+   {A : dfa-index N} {K : dfa-index C} {Flag : re-bool}
+   {Tail : pa-row (nat/s N) (nat/s (nat/s C))} {Row : pa-row (nat/s N) (nat/s (nat/s C))}
+   np-boot A K Flag Tail Row -> type.
+%mode np-boot-build +Top +Initial +Flag +Ends -Row -Boot.
+
+-no : np-boot-build A K re-bool/no Tail (pa-row/cons (pm-boot-rule A K) Tail) np-boot/no.
+-yes : np-boot-build (A : dfa-index N) K re-bool/yes Tail
+         (pa-row/cons (pm-boot-rule A K) (pa-row/cons (np-boot-empty N K) Tail)) np-boot/yes.
+
+%worlds () (np-boot-build _ _ _ _ _ _).
+%total {} (np-boot-build _ _ _ _ _ _).
+
+np-compiler : pa-machine -> dfa-machine -> pa-machine -> type.
+np-compiler/by :
+   de-enumerate D Js -> ap-index (M : nat-mul P D C) I J K
+   -> np-table M T Js (Source : pa-table N N P) Lifted -> np-ends M T F Js Ends
+   -> np-boot A K Flag Ends Marker
+   -> np-compiler (pa-machine/define Source I A F Flag) (dfa-machine/define T J)
+        (pa-machine/define (pa-table/cons Marker Lifted) (pm-boot C) (rb-bottom N) (pm-drain C) re-bool/no).
+
+%% Produce the native PDA product with packed controls and one additional stack marker.
+np-compile : {P : pa-machine} {D : dfa-machine} {Q : pa-machine} np-compiler P D Q -> type.
+%mode np-compile +Pda +Dfa -Product -Compiler.
+
+-build : np-compile (pa-machine/define (Source : pa-table N N P) I A F Flag)
+           (dfa-machine/define (T : dfa-table D D) J)
+           (pa-machine/define (pa-table/cons Marker Lifted) (pm-boot C) (rb-bottom N) (pm-drain C) re-bool/no)
+           (np-compiler/by Enumerated Start Table Ends Boot)
+          <- nat-mul-witness P D C M
+          <- de-enumerate-build D Js Enumerated
+          <- ap-index-encode M I J K Start
+          <- np-table-build M T Js Source Lifted Table
+          <- np-ends-build N M T F Js EndsRow Ends
+          <- np-boot-build A K Flag EndsRow Marker Boot.
+
+%worlds () (np-compile _ _ _ _).
+%total {} (np-compile _ _ _ _).

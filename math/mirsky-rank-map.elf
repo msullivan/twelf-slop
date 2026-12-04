@@ -1,0 +1,175 @@
+%% Global longest chains and the partition by vertex heights
+%% Twelf development contributors
+
+
+dm-summary : bm-graph N N -> ph-map L N -> nat -> type.
+
+dm-summary/nil : dm-summary G ph-map/nil nat/z.
+
+dm-summary/cons : dm-summary G (ph-map/cons V Rest) Best
+                     <- dm-summary G Rest Before
+                     <- dm-height G V Height
+                     <- dm-max Height Before Best.
+
+
+%% Compute all heights in a list of potential chain heads and their
+%% maximum.
+dm-summary-build : dw-strict-order G -> {Vertices : ph-map L N}
+                     {Best : nat} dm-summary (G : bm-graph N N) Vertices Best -> type.
+%mode dm-summary-build +Order +Vertices -Maximum -Summary.
+
+-nil : dm-summary-build _ ph-map/nil nat/z dm-summary/nil.
+
+-cons : dm-summary-build Order (ph-map/cons V Rest) Best (dm-summary/cons Maximum Height Tail)
+         <- dm-summary-build Order Rest Old Tail
+         <- dm-height-of Order V H Height
+         <- dm-max-build H Old Best Maximum.
+
+%worlds () (dm-summary-build _ _ _ _).
+%total D (dm-summary-build _ D _ _).
+
+
+%% Read a vertex's height from the summary and bound it by the global
+%% maximum.
+dm-summary-lookup : dm-summary G Vertices Best -> ph-lookup Vertices I V
+                      -> {H : nat} dm-height G V H -> nat-le H Best -> type.
+%mode dm-summary-lookup +Summary +Lookup -Height -Witness -Bound.
+
+-first : dm-summary-lookup (dm-summary/cons Max (Height : dm-height G V H) _) ph-lookup/first
+          H Height Bound
+          <- dm-max-bounds Max Bound _.
+
+-next : dm-summary-lookup (dm-summary/cons Max _ Tail) (ph-lookup/next Lookup) H Height Bound
+         <- dm-summary-lookup Tail Lookup H Height TailBound
+         <- dm-max-bounds Max _ TailLe
+         <- graph-le-trans TailBound TailLe Bound.
+
+%worlds () (dm-summary-lookup _ _ _ _ _).
+%total D (dm-summary-lookup D _ _ _ _).
+
+
+%% The maximum height of the summary is attained by a concrete chain.
+%% The empty list yields the empty chain.
+dm-summary-longest : dm-summary (G : bm-graph N N) Vertices Best
+                       -> {Chain : ph-map Best N} dm-chain G Chain -> type.
+%mode dm-summary-longest +Summary -Vertices -Chain.
+
+-nil : dm-summary-longest dm-summary/nil ph-map/nil dm-chain/nil.
+
+-left : dm-summary-longest
+         (dm-summary/cons (dm-max/left _) ((dm-height/at Table Identity) : dm-height G V (nat/s K)) _)
+         (ph-map/cons V Tail) Chain
+         <- dm-height-witness (dm-height/at Table Identity) Tail Chain.
+
+-right : dm-summary-longest (dm-summary/cons (dm-max/right _) _ Rest) Vertices Chain
+          <- dm-summary-longest Rest Vertices Chain.
+
+%worlds () (dm-summary-longest _ _ _).
+%total D (dm-summary-longest D _ _).
+
+
+%% The full-carrier summary bounds every chain's length by its maximum.
+dm-summary-bounds-chain :
+   ph-identity Vertices -> dm-summary G Vertices Best -> dm-chain G (Chain : ph-map L N)
+   -> nat-le L Best -> type.
+%mode dm-summary-bounds-chain +Identity +Summary +Chain -Bound.
+
+-nil : dm-summary-bounds-chain _ _ dm-chain/nil nat-le/z.
+
+-one : dm-summary-bounds-chain Identity Summary (dm-chain/one :
+         dm-chain G (ph-map/cons V ph-map/nil)) Bound
+        <- ph-identity-lookup Identity V Lookup
+        <- dm-summary-lookup Summary Lookup _ Height ToMax
+        <- dm-height-upper dm-chain/one Height ToHeight
+        <- graph-le-trans ToHeight ToMax Bound.
+
+-cons : dm-summary-bounds-chain Identity Summary
+         ((dm-chain/cons Edge Rest) : dm-chain G (ph-map/cons V (ph-map/cons U Tail))) Bound
+         <- ph-identity-lookup Identity V Lookup
+         <- dm-summary-lookup Summary Lookup _ Height ToMax
+         <- dm-height-upper (dm-chain/cons Edge Rest) Height ToHeight
+         <- graph-le-trans ToHeight ToMax Bound.
+
+%worlds () (dm-summary-bounds-chain _ _ _ _).
+%total {} (dm-summary-bounds-chain _ _ _ _).
+
+
+%% Raising the base of a vertex-number encoding by one raises the
+%% resulting numerical label by one.
+dm-number-raise-base : mf-number Base J Value -> mf-number (nat/s Base) J (nat/s Value) -> type.
+%mode dm-number-raise-base +Before -After.
+
+-first : dm-number-raise-base mf-number/first mf-number/first.
+
+-next : dm-number-raise-base (mf-number/next Before) (mf-number/next Raised)
+         <- dm-number-raise-base Before Raised.
+
+%worlds () (dm-number-raise-base _ _).
+%total D (dm-number-raise-base D _).
+
+
+%% A positive height bounded by the global maximum gives a finite
+%% zero-based color index for its predecessor.
+dm-rank-index : nat-le (nat/s Rank) Width -> {I : pr-index Width}
+                  mf-number nat/z I Rank -> type.
+%mode dm-rank-index +Bound -Color -Encoding.
+
+-zero : dm-rank-index (nat-le/s nat-le/z) pr-index/first mf-number/first.
+
+-next : dm-rank-index (nat-le/s (nat-le/s A)) (pr-index/next I) (mf-number/next Raised)
+         <- dm-rank-index (nat-le/s A) I Earlier
+         <- dm-number-raise-base Earlier Raised.
+
+%worlds () (dm-rank-index _ _ _).
+%total D (dm-rank-index D _ _).
+
+
+dm-colors : bm-graph N N -> ph-map L N -> ph-map L H -> type.
+
+dm-colors/nil : dm-colors G ph-map/nil ph-map/nil.
+
+dm-colors/cons : dm-colors G (ph-map/cons V Vertices) (ph-map/cons I Colors)
+                    <- dm-colors G Vertices Colors
+                    <- dm-height G V (nat/s Rank)
+                    <- mf-number nat/z I Rank.
+
+
+%% Assign a color to each vertex from its height, using any upper bound
+%% on the maximum as the number of available colors.
+dm-colors-build :
+   dm-summary G Vertices Best -> nat-le Best Width
+   -> {Colors : ph-map L Width} dm-colors G (Vertices : ph-map L N) Colors -> type.
+%mode dm-colors-build +Summary +WidthBound -Colors -RankWitnesses.
+
+-nil : dm-colors-build dm-summary/nil _ ph-map/nil dm-colors/nil.
+
+-cons : dm-colors-build (dm-summary/cons Maximum
+          ((dm-height/at Table Identity) : dm-height G V (nat/s K)) Rest) Bound
+         (ph-map/cons I Colors)
+         (dm-colors/cons Code (dm-height/at Table Identity) Tail)
+         <- dm-max-bounds Maximum HeadBound TailBound
+         <- graph-le-trans HeadBound Bound HeadWidth
+         <- graph-le-trans TailBound Bound TailWidth
+         <- dm-rank-index HeadWidth I Code
+         <- dm-colors-build Rest TailWidth Colors Tail.
+
+%worlds () (dm-colors-build _ _ _ _).
+%total D (dm-colors-build D _ _ _).
+
+
+%% A position in a height coloring supplies the vertex, the computed
+%% height, and the zero-based encoding of its color.
+dm-colors-lookup :
+   dm-colors G (Vertices : ph-map L N) Colors -> ph-lookup Colors I C
+   -> {V : pr-index N} {Rank : nat} ph-lookup Vertices I V
+   -> dm-height G V (nat/s Rank) -> mf-number nat/z C Rank -> type.
+%mode dm-colors-lookup +Coloring +Lookup -Vertex -Rank -VertexLookup -Height -Encoding.
+
+-first : dm-colors-lookup (dm-colors/cons Code (Height : dm-height G V (nat/s Rank)) _)
+          ph-lookup/first V Rank ph-lookup/first Height Code.
+
+-next : dm-colors-lookup (dm-colors/cons _ _ Tail) (ph-lookup/next At) V Rank (ph-lookup/next Vertex) Height Code
+         <- dm-colors-lookup Tail At V Rank Vertex Height Code.
+
+%worlds () (dm-colors-lookup _ _ _ _ _ _ _).
+%total D (dm-colors-lookup D _ _ _ _ _ _).

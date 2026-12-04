@@ -1,0 +1,156 @@
+%% Streaming packed arity header with exact structured ticks
+%% Twelf development contributors
+
+%{ Bank zero already contains the packed CNF body. Bank five holds
+   its unary arity. Write the zero delimiter, then drain exactly
+   that many ones onto bank zero. Banks one through four are inert. }%
+
+
+%abbrev ce-header-store = [Out : tm-stack] [A : tm-stack] [B : tm-stack] [C : tm-stack]
+    [D : tm-stack] [Index : tm-stack]
+    rl-store/cons Out (rl-store/cons A (rl-store/cons B (rl-store/cons C
+      (rl-store/cons D (rl-store/cons Index rl-store/nil))))).
+
+%abbrev ce-header-head = rl-head/next (rl-head/next (rl-head/next (rl-head/next
+    (rl-head/next rl-head/here)))).
+
+%abbrev ce-header-edits = [Output : rl-edit] [Count : rl-edit]
+    rl-edits/cons Output (rl-edits/cons rl-edit/keep (rl-edits/cons rl-edit/keep
+      (rl-edits/cons rl-edit/keep (rl-edits/cons rl-edit/keep (rl-edits/cons Count rl-edits/nil))))).
+
+%abbrev ce-header-output-zero = rl-code/atom (ce-header-edits (rl-edit/push tm-symbol/zero) rl-edit/keep).
+
+%abbrev ce-header-body = rl-code/atom
+    (ce-header-edits (rl-edit/push tm-symbol/one) (rl-edit/pop tm-symbol/one)).
+
+%abbrev ce-header-loop = rl-code/while ce-header-head ce-header-body.
+%abbrev ce-header-six-program = rl-code/seq ce-header-output-zero ce-header-loop.
+
+%abbrev ce-header-write-zero = rl-run/atom (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons rl-edits-run/nil rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/push).
+%abbrev ce-header-write-one = rl-run/atom (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons rl-edits-run/nil rl-edit-run/pop) rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/push).
+
+%abbrev ce-header-test-zero = rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/here rl-one/blank))))).
+%abbrev ce-header-test-one = rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/here rl-one/one))))).
+
+%abbrev ce-header-five = nat/s (nat/s rg-three-moves).
+%abbrev ce-header-six = nat/s ce-header-five.
+%abbrev ce-header-add-five = nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z)))).
+
+
+%% An arity register containing M unary ones can transfer those ones
+%% onto a stack. This auxiliary relation expresses the resulting bits.
+ce-header-ones : nat -> tab-bits -> tab-bits -> type.
+ce-header-ones/zero : ce-header-ones nat/z B B.
+ce-header-ones/succ : ce-header-ones M (tab-bits/one B) W
+                   -> ce-header-ones (nat/s M) B W.
+
+
+%% Transfer M ones to the output. The actual loop takes 5M+2
+%% multitape ticks, drains the arity bank, and preserves the middle banks.
+ce-header-loop-run :
+    {A : tm-stack} {B : tm-stack} {C : tm-stack} {D : tm-stack}
+    {Raw : tm-stack} sv-native-word Bits Raw -> rl-reg M tm-stack/nil Counter
+ -> {Packed : tab-bits} ce-header-ones M Bits Packed
+ -> {Out : tm-stack} sv-native-word Packed Out
+ -> {Run : rl-run ce-header-loop (ce-header-store Raw A B C D Counter)
+                              (ce-header-store Out A B C D ce-blank-bank)}
+    {Budget : nat} nat-mul M ce-header-five Budget
+ -> {Steps : nat} rg-structured-cost Run Steps (nat/s (nat/s Budget)) -> type.
+%mode ce-header-loop-run +A +B +C +D +Body +Native +Counter -Packed -Ones
+      -Output -Word -Run -Budget -Product -Steps -Cost.
+
+-zero : ce-header-loop-run A B C D Raw (Native : sv-native-word Bits Raw)
+         rl-reg/z Bits ce-header-ones/zero Raw Native (rl-run/exit ce-header-test-zero)
+         nat/z nat-mul/z (nat/s nat/z) rg-structured-cost/exit.
+
+-succ : ce-header-loop-run A B C D Raw Native (rl-reg/s Counter)
+         Packed (ce-header-ones/succ Ones) Out Word
+         (rl-run/again Rest ce-header-write-one ce-header-test-one)
+         _ (nat-mul/s ce-header-add-five Product) (nat/s (nat/s Steps))
+         (rg-structured-cost/again rg-structured-cost/atom RestCost rg-add-one rg-add-three)
+         <- ce-header-loop-run A B C D _ (sv-native-word/one Native) Counter
+              Packed Ones Out Word Rest Budget Product Steps RestCost.
+
+%worlds () (ce-header-loop-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total Counter (ce-header-loop-run _ _ _ _ _ _ Counter _ _ _ _ _ _ _ _ _).
+
+
+%% Equal arities give identical header witnesses.
+ce-header-header-cast :
+    nat-eq M N -> tab-header N B W -> tab-header M B W -> type.
+%mode ce-header-header-cast +Equality +Header -Aligned.
+
+-at : ce-header-header-cast nat-eq/refl Header Header.
+
+%worlds () (ce-header-header-cast _ _ _).
+%total {} (ce-header-header-cast _ _ _).
+
+
+%% Transferring M more ones onto a header of arity N produces
+%% the header of arity N+M on the same packed body.
+ce-header-ones-append :
+    ce-header-ones M Prefix W -> tab-header N Body Prefix -> nat-add N M K
+ -> tab-header K Body W -> type.
+%mode ce-header-ones-append +Ones +Header +Sum -Header.
+
+-zero : ce-header-ones-append ce-header-ones/zero
+         (Header : tab-header N Body Prefix) Sum Result
+         <- nat-add-right-zero N Expected
+         <- nat-add-unique Sum Expected Equal
+         <- ce-header-header-cast Equal Header Result.
+
+-succ : ce-header-ones-append (ce-header-ones/succ More) Header Sum Result
+         <- tm-pr-add-transfer Sum Moved
+         <- ce-header-ones-append More (tab-header/succ Header) Moved Result.
+
+%worlds () (ce-header-ones-append _ _ _ _).
+%total Ones (ce-header-ones-append Ones _ _ _).
+
+
+%% The packed header program prepends the canonical unary header,
+%% empties its arity register to the blank delimiter, and takes
+%% exactly 5M+6 multitape ticks.
+ce-header-six-run :
+    {A : tm-stack} {B : tm-stack} {C : tm-stack} {D : tm-stack}
+    {Raw : tm-stack} sv-native-word Bits Raw -> rl-reg M tm-stack/nil Counter
+ -> {Packed : tab-bits} tab-header M Bits Packed
+ -> {Out : tm-stack} sv-native-word Packed Out
+ -> {Run : rl-run ce-header-six-program (ce-header-store Raw A B C D Counter)
+                                 (ce-header-store Out A B C D ce-blank-bank)}
+    {Budget : nat} nat-mul M ce-header-five Budget
+ -> {Steps : nat} rg-structured-cost Run Steps
+      (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s Budget)))))) -> type.
+%mode ce-header-six-run +A +B +C +D +Body +Native +Counter -Packed -Header
+      -Output -Word -Run -Budget -Product -Steps -Cost.
+
+-at : ce-header-six-run A B C D Raw Native Counter Packed Header Out Word
+       (rl-run/seq Transfer ce-header-write-zero) Budget Product (nat/s (nat/s Steps))
+       (rg-structured-cost/seq rg-structured-cost/atom LoopCost rg-add-one rg-add-three)
+       <- ce-header-loop-run A B C D _ (sv-native-word/zero Native) Counter
+            Packed Ones Out Word Transfer Budget Product Steps LoopCost
+       <- ce-header-ones-append Ones tab-header/zero nat-add/z Header.
+
+%worlds () (ce-header-six-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-header-six-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%abbrev ce-header-add-six = nat-add/s ce-header-add-five.
+
+
+%% The exact header count 5M+6 fits the meter budget 6(M+1).
+ce-header-meter : nat-mul M ce-header-five Budget
+ -> rg-structured-cost Run Steps (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s Budget))))))
+ -> ce-open-meter M ce-header-six Run -> type.
+%mode ce-header-meter +Product +Cost -Meter.
+
+-at : ce-header-meter (Product : nat-mul M ce-header-five Budget) Cost
+       (ce-open-meter/at Cost Times (nat-le/s (nat-le/s (nat-le/s (nat-le/s (nat-le/s (nat-le/s Bound)))))))
+       <- nat-mul-comm Product Reverse
+       <- nat-add-witness M Budget Sum Add
+       <- nat-add-comm Add Commute
+       <- graph-le-add Commute Bound
+       <- nat-mul-comm (nat-mul/s Add Reverse : nat-mul ce-header-six M Sum) ProductSix
+       <- nat-mul-comm (nat-mul/s ce-header-add-six ProductSix) Times.
+
+%worlds () (ce-header-meter _ _ _).
+%total {} (ce-header-meter _ _ _).

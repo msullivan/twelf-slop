@@ -1,0 +1,421 @@
+%% Exact finite ranks for native SAT certificate words
+%% Twelf development contributors
+
+sv-model-census : sat-frame K N -> sat-cnf N -> nat -> type.
+
+sv-model-census/no :
+    sat-fill P sat-assignment/nil A -> sat-eval F A sat-bit/false
+ -> sv-model-census P F nat/z.
+
+sv-model-census/yes :
+    sat-fill P sat-assignment/nil A -> sat-eval F A sat-bit/true
+ -> sv-model-census P F (nat/s nat/z).
+
+sv-model-census/fork :
+    sv-model-census (sat-frame/push sat-bit/false P) F L
+ -> sv-model-census (sat-frame/push sat-bit/true P) F R
+ -> nat-add L R Count -> sv-model-census P F Count.
+
+
+%% A fully assigned frame contributes one exactly when its formula is true.
+sv-census-leaf :
+    sat-fill P sat-assignment/nil A -> sat-eval F A X
+ -> {Count:nat} sv-model-census P F Count -> type.
+%mode sv-census-leaf +Fill +Value -Count -Census.
+
+-no : sv-census-leaf Fill (Eval:sat-eval F A sat-bit/false)
+       nat/z (sv-model-census/no Fill Eval).
+
+-yes : sv-census-leaf Fill (Eval:sat-eval F A sat-bit/true)
+        (nat/s nat/z) (sv-model-census/yes Fill Eval).
+
+%worlds () (sv-census-leaf _ _ _ _).
+%total {} (sv-census-leaf _ _ _ _).
+
+
+%% Count the satisfying completions of a Boolean frame by splitting
+%% on every free position exactly once.
+sv-model-census-build :
+    {K:nat} {P:sat-frame K N} {F:sat-cnf N} {Count:nat}
+    sv-model-census P F Count -> type.
+%mode sv-model-census-build +Free +Frame +Formula -Count -Census.
+
+-leaf : sv-model-census-build nat/z P F Count Census
+       <- sat-fill-build P sat-assignment/nil A Fill
+       <- sat-eval-build F A _ Eval
+       <- sv-census-leaf Fill Eval Count Census.
+
+-fork : sv-model-census-build (nat/s K) P F Count (sv-model-census/fork L R Sum)
+       <- sv-model-census-build K (sat-frame/push sat-bit/false P) F Left L
+       <- sv-model-census-build K (sat-frame/push sat-bit/true P) F Right R
+       <- nat-add-witness Left Right Count Sum.
+
+%worlds () (sv-model-census-build _ _ _ _ _).
+%total K (sv-model-census-build K _ _ _ _).
+
+
+sv-model-position : sv-model-census (P:sat-frame K N) F Count
+                  -> pr-index Count -> sat-assignment K -> type.
+
+sv-model-position/leaf :
+    sv-model-position (sv-model-census/yes Fill Eval) pr-index/first sat-assignment/nil.
+
+sv-model-position/zero :
+    es-left Sum I J -> sv-model-position Left I Bits
+ -> sv-model-position (sv-model-census/fork Left Right Sum) J
+      (sat-assignment/cons sat-bit/false Bits).
+
+sv-model-position/one :
+    es-right Sum I J -> sv-model-position Right I Bits
+ -> sv-model-position (sv-model-census/fork Left Right Sum) J
+      (sat-assignment/cons sat-bit/true Bits).
+
+
+sv-census-seek : sv-model-census P F Count -> pr-index Count -> nat -> type.
+
+sv-census-seek/at : sv-census-seek Census I (nat/s nat/z).
+
+sv-census-seek/split :
+    fac-index-split Sum I -> sv-census-seek (sv-model-census/fork L R Sum) I nat/z.
+
+
+%% Move the last fixed bit of a frame back to the completed suffix.
+sv-census-fill-pop :
+    sat-fill (sat-frame/push X P) Bits A -> sat-fill P (sat-assignment/cons X Bits) A -> type.
+%mode sv-census-fill-pop +Inner -Outer.
+
+-at : sv-census-fill-pop (sat-fill/push D) D.
+
+%worlds () (sv-census-fill-pop _ _).
+%total {} (sv-census-fill-pop _ _).
+
+
+%% Each rank decodes to a satisfying completion and its checked
+%% position. The split step chooses the appropriate summand.
+sv-census-unrank :
+    {Census:sv-model-census (P:sat-frame K N) F Count} {I:pr-index Count}
+    {Stage:nat} sv-census-seek Census I Stage
+ -> {Bits:sat-assignment K} {A:sat-assignment N} sat-fill P Bits A -> sat-true F A
+ -> sv-model-position Census I Bits -> type.
+%mode sv-census-unrank +Census +Index +Stage +Seek -Suffix -Assignment -Fill -Model -Position.
+
+-leaf : sv-census-unrank (sv-model-census/yes Fill Eval) pr-index/first
+         (nat/s nat/z) sv-census-seek/at sat-assignment/nil _ Fill Model sv-model-position/leaf
+       <- sat-eval-sound Eval Model.
+
+-fork : sv-census-unrank (sv-model-census/fork L R Sum) I (nat/s nat/z) sv-census-seek/at
+         Bits A Fill Model Pos
+       <- fac-index-split-build Sum I Split
+       <- sv-census-unrank (sv-model-census/fork L R Sum) I nat/z (sv-census-seek/split Split)
+            Bits A Fill Model Pos.
+
+-zero : sv-census-unrank (sv-model-census/fork L R Sum) I nat/z
+         (sv-census-seek/split (fac-index-split/left (Embed:es-left Sum J I)))
+         (sat-assignment/cons sat-bit/false Bits) A Fill Model (sv-model-position/zero Embed Pos)
+       <- sv-census-unrank L J (nat/s nat/z) sv-census-seek/at Bits A Inner Model Pos
+       <- sv-census-fill-pop Inner Fill.
+
+-one : sv-census-unrank (sv-model-census/fork L R Sum) I nat/z
+        (sv-census-seek/split (fac-index-split/right (Embed:es-right Sum J I)))
+        (sat-assignment/cons sat-bit/true Bits) A Fill Model (sv-model-position/one Embed Pos)
+      <- sv-census-unrank R J (nat/s nat/z) sv-census-seek/at Bits A Inner Model Pos
+      <- sv-census-fill-pop Inner Fill.
+
+%worlds () (sv-census-unrank _ _ _ _ _ _ _ _ _).
+%total {D P} (sv-census-unrank D _ P _ _ _ _ _ _).
+
+
+%% A false leaf cannot receive a rank for a satisfying completion.
+sv-census-position-impossible :
+    sat-contradiction -> {Census:sv-model-census (P:sat-frame K N) F Count}
+    {Bits:sat-assignment K} {I:pr-index Count} sv-model-position Census I Bits -> type.
+%mode sv-census-position-impossible +False +Census +Suffix -Index -Position.
+
+%worlds () (sv-census-position-impossible _ _ _ _ _).
+%total {} (sv-census-position-impossible _ _ _ _ _).
+
+
+%% Every satisfying completion receives a rank in its frame census.
+sv-census-rank :
+    {Census:sv-model-census (P:sat-frame K N) F Count} {Bits:sat-assignment K}
+    sat-fill P Bits A -> sat-true F A
+ -> {I:pr-index Count} sv-model-position Census I Bits -> type.
+%mode sv-census-rank +Census +Suffix +Fill +Truth -Index -Position.
+
+-yes : sv-census-rank (sv-model-census/yes _ _) sat-assignment/nil _ _
+        pr-index/first sv-model-position/leaf.
+
+-no : sv-census-rank (sv-model-census/no Original False) sat-assignment/nil (Fill:sat-fill Frame sat-assignment/nil A) (Model:sat-true F A) I Pos
+      <- sat-fill-unique Original Fill Equal
+      <- sat-eval-complete F A Model True
+      <- sat-conflict-transport Equal False True Impossible
+      <- sv-census-position-impossible Impossible (sv-model-census/no Original False)
+           sat-assignment/nil I Pos.
+
+-zero : sv-census-rank (sv-model-census/fork L R Sum) (sat-assignment/cons sat-bit/false Bits)
+         Fill Model I (sv-model-position/zero Embed Pos)
+       <- sv-census-rank L Bits (sat-fill/push Fill) Model J Pos
+       <- es-left-build Sum J I Embed.
+
+-one : sv-census-rank (sv-model-census/fork L R Sum) (sat-assignment/cons sat-bit/true Bits)
+        Fill Model I (sv-model-position/one Embed Pos)
+      <- sv-census-rank R Bits (sat-fill/push Fill) Model J Pos
+      <- es-right-build Sum J I Embed.
+
+%worlds () (sv-census-rank _ _ _ _ _ _).
+%total D (sv-census-rank D _ _ _ _ _).
+
+
+%% Two ranks for the same satisfying suffix agree.
+sv-model-position-index-unique :
+    sv-model-position Census I Bits -> sv-model-position Census J Bits -> ph-index-eq I J -> type.
+%mode sv-model-position-index-unique +First +Second -Equal.
+
+-leaf : sv-model-position-index-unique sv-model-position/leaf sv-model-position/leaf ph-index-eq/refl.
+
+-zero : sv-model-position-index-unique (sv-model-position/zero X A) (sv-model-position/zero Y B) Equal
+       <- sv-model-position-index-unique A B Inner
+       <- fac-rank-left-functional Inner X Y Equal.
+
+-one : sv-model-position-index-unique (sv-model-position/one X A) (sv-model-position/one Y B) Equal
+      <- sv-model-position-index-unique A B Inner
+      <- fac-rank-right-functional Inner X Y Equal.
+
+%worlds () (sv-model-position-index-unique _ _ _).
+%total D (sv-model-position-index-unique D _ _).
+
+
+%% Move a model position across equality of its bounded index.
+sv-model-position-align :
+    ph-index-eq I J -> sv-model-position Census J Bits -> sv-model-position Census I Bits -> type.
+%mode sv-model-position-align +IndexEqual +Position -Aligned.
+
+-at : sv-model-position-align ph-index-eq/refl Pos Pos.
+
+%worlds () (sv-model-position-align _ _ _).
+%total {} (sv-model-position-align _ _ _).
+
+
+%% An index cannot occur in both summands of one census fork.
+sv-census-assignment-impossible :
+    ph-false -> {A:sat-assignment K} {B:sat-assignment K} sat-assignment-eq A B -> type.
+%mode sv-census-assignment-impossible +False +First +Second -Equal.
+
+%worlds () (sv-census-assignment-impossible _ _ _ _).
+%total {} (sv-census-assignment-impossible _ _ _ _).
+
+
+%% One index denotes at most one satisfying suffix in a census.
+sv-model-position-assignment-unique :
+    sv-model-position Census I A -> sv-model-position Census I B -> sat-assignment-eq A B -> type.
+%mode sv-model-position-assignment-unique +First +Second -Equal.
+
+-leaf : sv-model-position-assignment-unique sv-model-position/leaf sv-model-position/leaf
+         sat-assignment-eq/refl.
+
+-zero : sv-model-position-assignment-unique (sv-model-position/zero X A) (sv-model-position/zero Y B)
+         Equal
+       <- es-left-injective X Y Indices
+       <- sv-model-position-align Indices B Same
+       <- sv-model-position-assignment-unique A Same Inner
+       <- sv-assignment-eq-prepend sat-bit/false Inner Equal.
+
+-one : sv-model-position-assignment-unique (sv-model-position/one X A) (sv-model-position/one Y B)
+        Equal
+      <- es-right-injective X Y Indices
+      <- sv-model-position-align Indices B Same
+      <- sv-model-position-assignment-unique A Same Inner
+      <- sv-assignment-eq-prepend sat-bit/true Inner Equal.
+
+-zero-one : sv-model-position-assignment-unique
+             (sv-model-position/zero X (A:sv-model-position L I As))
+             (sv-model-position/one Y (B:sv-model-position R J Bs)) Equal
+           <- es-blocks-disjoint X Y Impossible
+           <- sv-census-assignment-impossible Impossible
+                (sat-assignment/cons sat-bit/false As) (sat-assignment/cons sat-bit/true Bs) Equal.
+
+-one-zero : sv-model-position-assignment-unique
+             (sv-model-position/one X (A:sv-model-position R I As))
+             (sv-model-position/zero Y (B:sv-model-position L J Bs)) Equal
+           <- es-blocks-disjoint Y X Impossible
+           <- sv-census-assignment-impossible Impossible
+                (sat-assignment/cons sat-bit/true As) (sat-assignment/cons sat-bit/false Bs) Equal.
+
+%worlds () (sv-model-position-assignment-unique _ _ _).
+%total D (sv-model-position-assignment-unique D _ _).
+
+
+sv-certificate-position : sv-model-census (sat-frame/root:sat-frame N N) F Count
+                        -> pr-index Count -> tab-bits -> type.
+
+sv-certificate-position/at :
+    sv-model-position Census I A -> sv-guess A G -> sv-certificate-position Census I G.
+
+
+%% A completed root frame gives the assignment for its own
+%% suffix, so verify that assignment's encoded word natively.
+sv-certificate-unrank-result :
+    tab-header N Body W -> tab-code (F:sat-cnf N) tab-bits/nil Body K
+ -> sat-fill (sat-frame/root:sat-frame N N) A B -> sat-true F B
+ -> {G:tab-bits} sv-guess A G -> sv-native-clock-accept W G -> type.
+%mode sv-certificate-unrank-result +Header +Code +Fill +Truth -Word -Encoding -Accepted.
+
+-at : sv-certificate-unrank-result Header Code
+       (sat-fill/root:sat-fill (sat-frame/root:sat-frame N N) A A) Model G Encoding Accepted
+     <- sv-certificate-from-assignment Header Code A Model G Encoding Accepted.
+
+%worlds () (sv-certificate-unrank-result _ _ _ _ _ _ _).
+%total {} (sv-certificate-unrank-result _ _ _ _ _ _ _).
+
+
+%% A census index produces exactly encoded bits accepted by the
+%% native verifier for the supplied serialization.
+sv-certificate-unrank :
+    tab-header N Body W -> tab-code (F:sat-cnf N) tab-bits/nil Body K
+ -> {Census:sv-model-census (sat-frame/root:sat-frame N N) F Count}
+    {I:pr-index Count} {G:tab-bits} sv-certificate-position Census I G
+ -> sv-native-clock-accept W G -> type.
+%mode sv-certificate-unrank +Header +Code +Census +Index -Word -Position -Accepted.
+
+-at : sv-certificate-unrank Header Code Census I G (sv-certificate-position/at Pos Encoding) Accepted
+     <- sv-census-unrank Census I (nat/s nat/z) sv-census-seek/at A _ Fill Model Pos
+     <- sv-certificate-unrank-result Header Code Fill Model G Encoding Accepted.
+
+%worlds () (sv-certificate-unrank _ _ _ _ _ _ _).
+%total {} (sv-certificate-unrank _ _ _ _ _ _ _).
+
+
+%% An accepted word has a census rank obtained from its decoded
+%% satisfying assignment.
+sv-certificate-rank :
+    tab-header N Body W -> tab-code (F:sat-cnf N) tab-bits/nil Body K
+ -> {Census:sv-model-census (sat-frame/root:sat-frame N N) F Count}
+    sv-native-clock-accept W G -> {I:pr-index Count} sv-certificate-position Census I G -> type.
+%mode sv-certificate-rank +Header +Code +Census +Accepted -Index -Position.
+
+-at : sv-certificate-rank Header Code Census Accepted I (sv-certificate-position/at Pos Encoding)
+     <- sv-certificate-fixed-formula Header Code Accepted A Encoding Model
+     <- sv-census-rank Census A sat-fill/root Model I Pos.
+
+%worlds () (sv-certificate-rank _ _ _ _ _ _).
+%total {} (sv-certificate-rank _ _ _ _ _ _).
+
+
+%% Equal assignments have equal encoding words.
+sv-certificate-align-word :
+    sat-assignment-eq A B -> sv-guess A G -> sv-guess B H -> sv-guess-eq G H -> type.
+%mode sv-certificate-align-word +Equal +First +Second -Words.
+
+-at : sv-certificate-align-word sat-assignment-eq/refl First Second Equal
+     <- sv-certificate-word-unique First Second Equal.
+
+%worlds () (sv-certificate-align-word _ _ _ _).
+%total {} (sv-certificate-align-word _ _ _ _).
+
+
+%% Two accepted certificate words at the same rank agree as bits.
+sv-certificate-position-word-unique :
+    sv-certificate-position Census I G -> sv-certificate-position Census I H
+ -> sv-guess-eq G H -> type.
+%mode sv-certificate-position-word-unique +First +Second -Equal.
+
+-at : sv-certificate-position-word-unique
+       (sv-certificate-position/at X First) (sv-certificate-position/at Y Second) Equal
+     <- sv-model-position-assignment-unique X Y Assignments
+     <- sv-certificate-align-word Assignments First Second Equal.
+
+%worlds () (sv-certificate-position-word-unique _ _ _).
+%total {} (sv-certificate-position-word-unique _ _ _).
+
+
+%% Equal assignments yield equal ranks in a fixed census.
+sv-certificate-align-position :
+    sat-assignment-eq A B -> sv-model-position Census I A -> sv-model-position Census J B
+ -> ph-index-eq I J -> type.
+%mode sv-certificate-align-position +Equal +First +Second -Indices.
+
+-at : sv-certificate-align-position sat-assignment-eq/refl First Second Equal
+     <- sv-model-position-index-unique First Second Equal.
+
+%worlds () (sv-certificate-align-position _ _ _ _).
+%total {} (sv-certificate-align-position _ _ _ _).
+
+
+%% One certificate word cannot have two distinct census ranks.
+sv-certificate-position-index-unique :
+    sv-certificate-position Census I G -> sv-certificate-position Census J G
+ -> ph-index-eq I J -> type.
+%mode sv-certificate-position-index-unique +First +Second -Equal.
+
+-at : sv-certificate-position-index-unique
+       (sv-certificate-position/at X First) (sv-certificate-position/at Y Second) Equal
+     <- sv-certificate-assignment-unique First Second Assignments
+     <- sv-certificate-align-position Assignments X Y Equal.
+
+%worlds () (sv-certificate-position-index-unique _ _ _).
+%total {} (sv-certificate-position-index-unique _ _ _).
+
+
+%% Equal summands yield equal totals for two certified additions.
+sv-census-sum-unique :
+    nat-eq L L' -> nat-eq R R' -> nat-add L R N -> nat-add L' R' N' -> nat-eq N N' -> type.
+%mode sv-census-sum-unique +Left +Right +First +Second -Equal.
+
+-at : sv-census-sum-unique nat-eq/refl nat-eq/refl First Second Equal
+     <- nat-add-unique First Second Equal.
+
+%worlds () (sv-census-sum-unique _ _ _ _ _).
+%total {} (sv-census-sum-unique _ _ _ _ _).
+
+
+%% Contradictory evaluations of a complete frame discharge the
+%% corresponding impossible comparison of counts.
+sv-census-count-impossible :
+    sat-contradiction -> {A:nat} {B:nat} nat-eq A B -> type.
+%mode sv-census-count-impossible +False +First +Second -Equal.
+
+%worlds () (sv-census-count-impossible _ _ _ _).
+%total {} (sv-census-count-impossible _ _ _ _).
+
+
+%% Any two censuses of a fixed formula and frame compute the same count.
+sv-model-census-unique :
+    sv-model-census P F N -> sv-model-census P F M -> nat-eq N M -> type.
+%mode sv-model-census-unique +First +Second -Equal.
+
+-no : sv-model-census-unique (sv-model-census/no _ _) (sv-model-census/no _ _) nat-eq/refl.
+
+-yes : sv-model-census-unique (sv-model-census/yes _ _) (sv-model-census/yes _ _) nat-eq/refl.
+
+-no-yes : sv-model-census-unique (sv-model-census/no D False) (sv-model-census/yes E True) Equal
+         <- sat-fill-unique D E Assignments
+         <- sat-conflict-transport Assignments False True Impossible
+         <- sv-census-count-impossible Impossible nat/z (nat/s nat/z) Equal.
+
+-yes-no : sv-model-census-unique (sv-model-census/yes D True) (sv-model-census/no E False) Equal
+         <- sat-fill-unique E D Assignments
+         <- sat-conflict-transport Assignments False True Impossible
+         <- sv-census-count-impossible Impossible (nat/s nat/z) nat/z Equal.
+
+-fork : sv-model-census-unique (sv-model-census/fork L R Sum) (sv-model-census/fork L' R' Sum') Equal
+       <- sv-model-census-unique L L' Left
+       <- sv-model-census-unique R R' Right
+       <- sv-census-sum-unique Left Right Sum Sum' Equal.
+
+%worlds () (sv-model-census-unique _ _ _).
+%total D (sv-model-census-unique D _ _).
+
+
+%% With two declared variables and no clauses, all four
+%% assignments contribute to the certificate census.
+%query 1 1
+    sv-model-census-build (nat/s (nat/s nat/z)) sat-frame/root sat-cnf/nil
+      (nat/s (nat/s (nat/s (nat/s nat/z)))) Census.
+
+
+%% The unary positive clause permits one assignment of its
+%% single declared variable.
+%query 1 1
+    sv-model-census-build (nat/s nat/z) sat-frame/root
+      (sat-cnf/cons (sat-clause/cons (sat-literal/positive sat-var/first) sat-clause/nil) sat-cnf/nil)
+      (nat/s nat/z) Census.

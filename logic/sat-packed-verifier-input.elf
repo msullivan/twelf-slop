@@ -1,0 +1,218 @@
+%% Total header and literal decoding for the packed SAT verifier
+%% Twelf development contributors
+
+sv-header-result : tab-bits -> tab-bits -> type.
+
+sv-header-result/bad : sv-header-result W G.
+
+sv-header-result/ok : sv-header W G A B T -> sv-header-result W G.
+
+
+%% Extend the header result with a zero certificate bit when possible.
+sv-header-prepend-zero :
+    sv-header-result W G -> sv-header-result (tab-bits/one W) (tab-bits/zero G) -> type.
+%mode sv-header-prepend-zero +Rest -Result.
+
+sv-header-prepend-zero/bad : sv-header-prepend-zero sv-header-result/bad sv-header-result/bad.
+
+sv-header-prepend-zero/ok : sv-header-prepend-zero (sv-header-result/ok D)
+                             (sv-header-result/ok (sv-header/zero D)).
+
+%worlds () (sv-header-prepend-zero _ _).
+%total {} (sv-header-prepend-zero _ _).
+
+
+%% Extend the header result with a one certificate bit when possible.
+sv-header-prepend-one :
+    sv-header-result W G -> sv-header-result (tab-bits/one W) (tab-bits/one G) -> type.
+%mode sv-header-prepend-one +Rest -Result.
+
+sv-header-prepend-one/bad : sv-header-prepend-one sv-header-result/bad sv-header-result/bad.
+
+sv-header-prepend-one/ok : sv-header-prepend-one (sv-header-result/ok D)
+                            (sv-header-result/ok (sv-header/one D)).
+
+%worlds () (sv-header-prepend-one _ _).
+%total {} (sv-header-prepend-one _ _).
+
+
+%% Decode an arbitrary packed arity header and require the exact number
+%% of certificate bits. Missing delimiters and wrong lengths yield bad.
+sv-header-run :
+    {W:tab-bits} {G:tab-bits} sv-header-result W G -> type.
+%mode sv-header-run +Input +Guess -Result.
+
+sv-header-run/no-word : sv-header-run tab-bits/nil G sv-header-result/bad.
+
+sv-header-run/end :
+    sv-header-run (tab-bits/zero B) tab-bits/nil (sv-header-result/ok sv-header/end).
+
+sv-header-run/extra-zero : sv-header-run (tab-bits/zero B) (tab-bits/zero G) sv-header-result/bad.
+
+sv-header-run/extra-one : sv-header-run (tab-bits/zero B) (tab-bits/one G) sv-header-result/bad.
+
+sv-header-run/missing : sv-header-run (tab-bits/one W) tab-bits/nil sv-header-result/bad.
+
+sv-header-run/zero : sv-header-run (tab-bits/one W) (tab-bits/zero G) Result
+                     <- sv-header-run W G Rest
+                     <- sv-header-prepend-zero Rest Result.
+
+sv-header-run/one : sv-header-run (tab-bits/one W) (tab-bits/one G) Result
+                    <- sv-header-run W G Rest
+                    <- sv-header-prepend-one Rest Result.
+
+%worlds () (sv-header-run _ _ _).
+%total W (sv-header-run W _ _).
+
+
+%% Any correct header scan is returned as success by raw header decoding.
+sv-header-run-complete :
+    {D:sv-header W G A B T} sv-header-run W G (sv-header-result/ok D) -> type.
+%mode sv-header-run-complete +Header -Execution.
+
+-end : sv-header-run-complete sv-header/end sv-header-run/end.
+
+-zero : sv-header-run-complete (sv-header/zero D) (sv-header-run/zero sv-header-prepend-zero/ok Run)
+         <- sv-header-run-complete D Run.
+
+-one : sv-header-run-complete (sv-header/one D) (sv-header-run/one sv-header-prepend-one/ok Run)
+        <- sv-header-run-complete D Run.
+
+%worlds () (sv-header-run-complete _ _).
+%total D (sv-header-run-complete D _).
+
+
+sv-variable-result : sat-assignment M -> tab-bits -> type.
+
+sv-variable-result/bad : sv-variable-result A W.
+
+sv-variable-result/ok : sv-var A W I Rest V T -> sv-variable-result A W.
+
+
+%% Advance a known variable result through an extra unary bit.
+sv-variable-succ :
+    {B:sat-bit} sv-variable-result A W
+ -> sv-variable-result (sat-assignment/cons B A) (tab-bits/one W) -> type.
+%mode sv-variable-succ +Bit +Inner -Outer.
+
+sv-variable-succ/bad : sv-variable-succ B sv-variable-result/bad sv-variable-result/bad.
+
+sv-variable-succ/ok : sv-variable-succ B (sv-variable-result/ok D) (sv-variable-result/ok (sv-var/next D)).
+
+%worlds () (sv-variable-succ _ _ _).
+%total {} (sv-variable-succ _ _ _).
+
+
+%% Read a unary variable up to the assignment length, rejecting a
+%% missing delimiter or an out-of-range variable.
+sv-variable-run :
+    {A:sat-assignment M} {W:tab-bits} sv-variable-result A W -> type.
+%mode sv-variable-run +Assignment +Bits -Result.
+
+sv-variable-run/no-bits : sv-variable-run A tab-bits/nil sv-variable-result/bad.
+
+sv-variable-run/no-zero : sv-variable-run sat-assignment/nil (tab-bits/zero W) sv-variable-result/bad.
+
+sv-variable-run/no-one : sv-variable-run sat-assignment/nil (tab-bits/one W) sv-variable-result/bad.
+
+sv-variable-run/first :
+    sv-variable-run (sat-assignment/cons V A) (tab-bits/zero W) (sv-variable-result/ok sv-var/first).
+
+sv-variable-run/next : sv-variable-run (sat-assignment/cons B A) (tab-bits/one W) Out
+                        <- sv-variable-run A W Inner
+                        <- sv-variable-succ B Inner Out.
+
+%worlds () (sv-variable-run _ _ _).
+%total W (sv-variable-run _ W _).
+
+
+%% Every valid unary scan is returned as success by raw variable decoding.
+sv-variable-run-complete :
+    {D:sv-var A W I Rest V T} sv-variable-run A W (sv-variable-result/ok D) -> type.
+%mode sv-variable-run-complete +Scan -Execution.
+
+-first : sv-variable-run-complete sv-var/first sv-variable-run/first.
+
+-next : sv-variable-run-complete (sv-var/next D) (sv-variable-run/next sv-variable-succ/ok Run)
+         <- sv-variable-run-complete D Run.
+
+%worlds () (sv-variable-run-complete _ _).
+%total D (sv-variable-run-complete D _).
+
+
+sv-literal-result : sat-assignment M -> tab-bits -> type.
+
+sv-literal-result/bad : sv-literal-result A W.
+
+sv-literal-result/ok : sv-literal A W I Rest V T -> sv-literal-result A W.
+
+
+%% Attach a positive sign to a successful variable result.
+sv-literal-positive :
+    sv-variable-result A W -> sv-literal-result A (tab-bits/zero W) -> type.
+%mode sv-literal-positive +Variable -Literal.
+
+sv-literal-positive/bad : sv-literal-positive sv-variable-result/bad sv-literal-result/bad.
+
+sv-literal-positive/ok :
+    sv-literal-positive (sv-variable-result/ok D) (sv-literal-result/ok (sv-literal/pos D)).
+
+%worlds () (sv-literal-positive _ _).
+%total {} (sv-literal-positive _ _).
+
+
+%% Attach a negative sign and flip the assigned bit on a successful result.
+sv-literal-negative :
+    sv-variable-result A W -> sv-literal-result A (tab-bits/one W) -> type.
+%mode sv-literal-negative +Variable -Literal.
+
+sv-literal-negative/bad : sv-literal-negative sv-variable-result/bad sv-literal-result/bad.
+
+sv-literal-negative/false :
+    sv-literal-negative (sv-variable-result/ok (D:sv-var A W I Rest sat-bit/false T))
+      (sv-literal-result/ok (sv-literal/neg sat-not/false D)).
+
+sv-literal-negative/true :
+    sv-literal-negative (sv-variable-result/ok (D:sv-var A W I Rest sat-bit/true T))
+      (sv-literal-result/ok (sv-literal/neg sat-not/true D)).
+
+%worlds () (sv-literal-negative _ _).
+%total {} (sv-literal-negative _ _).
+
+
+%% Decode a signed literal directly from its raw bits.
+sv-literal-run : {A:sat-assignment M} {W:tab-bits} sv-literal-result A W -> type.
+%mode sv-literal-run +Assignment +Bits -Result.
+
+sv-literal-run/empty : sv-literal-run A tab-bits/nil sv-literal-result/bad.
+
+sv-literal-run/positive : sv-literal-run A (tab-bits/zero W) Out
+                           <- sv-variable-run A W Var
+                           <- sv-literal-positive Var Out.
+
+sv-literal-run/negative : sv-literal-run A (tab-bits/one W) Out
+                           <- sv-variable-run A W Var
+                           <- sv-literal-negative Var Out.
+
+%worlds () (sv-literal-run _ _ _).
+%total {} (sv-literal-run _ _ _).
+
+
+%% Valid literal scans are returned as success by raw literal decoding.
+sv-literal-run-complete :
+    {D:sv-literal A W I Rest V T} sv-literal-run A W (sv-literal-result/ok D) -> type.
+%mode sv-literal-run-complete +Scan -Execution.
+
+-pos : sv-literal-run-complete (sv-literal/pos D) (sv-literal-run/positive sv-literal-positive/ok Run)
+        <- sv-variable-run-complete D Run.
+
+-false : sv-literal-run-complete (sv-literal/neg sat-not/false D)
+          (sv-literal-run/negative sv-literal-negative/false Run)
+         <- sv-variable-run-complete D Run.
+
+-true : sv-literal-run-complete (sv-literal/neg sat-not/true D)
+         (sv-literal-run/negative sv-literal-negative/true Run)
+        <- sv-variable-run-complete D Run.
+
+%worlds () (sv-literal-run-complete _ _).
+%total {} (sv-literal-run-complete _ _).

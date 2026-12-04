@@ -1,0 +1,244 @@
+%% A total raw-input evaluator for the packed SAT verifier
+%% Twelf development contributors
+
+%% Retain the proof of a disjunction computed by finite control.
+sv-exact-or : {A:sat-bit} {B:sat-bit} {V:sat-bit} sat-or A B V -> type.
+%mode sv-exact-or +Left +Right -Result -Disjunction.
+
+sv-exact-or/false : sv-exact-or sat-bit/false B B sat-or/false.
+sv-exact-or/true : sv-exact-or sat-bit/true B sat-bit/true sat-or/true.
+
+%worlds () (sv-exact-or _ _ _ _).
+%total {} (sv-exact-or _ _ _ _).
+
+
+%% Retain the proof of a conjunction computed by finite control.
+sv-exact-and : {A:sat-bit} {B:sat-bit} {V:sat-bit} sat-and A B V -> type.
+%mode sv-exact-and +Left +Right -Result -Conjunction.
+
+sv-exact-and/false : sv-exact-and sat-bit/false B sat-bit/false sat-and/false.
+sv-exact-and/true : sv-exact-and sat-bit/true B B sat-and/true.
+
+%worlds () (sv-exact-and _ _ _ _).
+%total {} (sv-exact-and _ _ _ _).
+
+
+%% Retain the proof of a sum used to account for two traversals.
+sv-exact-add : {A:nat} {B:nat} {T:nat} nat-add A B T -> type.
+%mode sv-exact-add +First +Second -Total -Sum.
+
+sv-exact-add/zero : sv-exact-add nat/z B B nat-add/z.
+
+sv-exact-add/next : sv-exact-add (nat/s A) B (nat/s T) (nat-add/s D)
+                    <- sv-exact-add A B T D.
+
+%worlds () (sv-exact-add _ _ _ _).
+%total A (sv-exact-add A _ _ _).
+
+
+sv-clause-result : sat-assignment M -> tab-bits -> type.
+
+sv-clause-result/bad : sv-clause-result A W.
+
+sv-clause-result/ok : sv-clause A W C Rest V T -> sv-clause-result A W.
+
+
+%% Combine a valid literal with the scan of the remaining clause.
+sv-clause-combine :
+    sv-literal A W I Mid B X -> sv-clause-result A Mid -> sv-clause-result A (tab-bits/one W) -> type.
+%mode sv-clause-combine +Literal +Tail -Result.
+
+sv-clause-combine/bad : sv-clause-combine D sv-clause-result/bad sv-clause-result/bad.
+
+sv-clause-combine/ok :
+    sv-clause-combine (D:sv-literal A W I Mid B X)
+      (sv-clause-result/ok (Rest:sv-clause A Mid C End CBit Y))
+      (sv-clause-result/ok (sv-clause/cons Add Or Rest D))
+    <- sv-exact-or B CBit _ Or
+    <- sv-exact-add X Y _ Add.
+
+%worlds () (sv-clause-combine _ _ _).
+%total {} (sv-clause-combine _ _ _).
+
+
+%% Parse an arbitrary clause prefix using the supplied depth budget.
+%% The budget decreases at every list tag.
+sv-clause-run :
+    {Fuel:nat} {A:sat-assignment M} {W:tab-bits} sv-clause-result A W -> type.
+
+%% Continue parsing a clause after decoding its next literal, or propagate failure.
+sv-clause-continue :
+    {Fuel:nat} sv-literal-result A W -> sv-clause-result A (tab-bits/one W) -> type.
+%mode sv-clause-run +Fuel +Assignment +Bits -Result.
+%mode sv-clause-continue +Fuel +Literal -Result.
+
+sv-clause-run/fuel : sv-clause-run nat/z A W sv-clause-result/bad.
+
+sv-clause-run/empty : sv-clause-run (nat/s N) A tab-bits/nil sv-clause-result/bad.
+
+sv-clause-run/nil :
+    sv-clause-run (nat/s N) A (tab-bits/zero Rest) (sv-clause-result/ok sv-clause/nil).
+
+sv-clause-run/cons : sv-clause-run (nat/s N) A (tab-bits/one Word) Result
+                     <- sv-literal-run A Word Literal
+                     <- sv-clause-continue N Literal Result.
+
+sv-clause-continue/bad : sv-clause-continue N sv-literal-result/bad sv-clause-result/bad.
+
+sv-clause-continue/ok :
+    sv-clause-continue N (sv-literal-result/ok (D:sv-literal A W L Mid B T)) Result
+    <- sv-clause-run N A Mid Tail
+    <- sv-clause-combine D Tail Result.
+
+%worlds () (sv-clause-run _ _ _ _) (sv-clause-continue _ _ _).
+%total (N M) (sv-clause-run N _ _ _) (sv-clause-continue M _ _).
+
+
+sv-formula-result : sat-assignment M -> tab-bits -> type.
+
+sv-formula-result/bad : sv-formula-result A W.
+
+sv-formula-result/ok : sv-formula A W F Rest V T -> sv-formula-result A W.
+
+
+%% Combine a valid clause with the scan of the remaining formula.
+sv-formula-combine :
+    sv-clause A W C Mid B X -> sv-formula-result A Mid -> sv-formula-result A (tab-bits/one W) -> type.
+%mode sv-formula-combine +Clause +Tail -Result.
+
+sv-formula-combine/bad : sv-formula-combine D sv-formula-result/bad sv-formula-result/bad.
+
+sv-formula-combine/ok :
+    sv-formula-combine (D:sv-clause A W C Mid B X)
+      (sv-formula-result/ok (Rest:sv-formula A Mid F End FBit Y))
+      (sv-formula-result/ok (sv-formula/cons Add And Rest D))
+    <- sv-exact-and B FBit _ And
+    <- sv-exact-add X Y _ Add.
+
+%worlds () (sv-formula-combine _ _ _).
+%total {} (sv-formula-combine _ _ _).
+
+
+%% Parse an arbitrary formula prefix using the supplied depth budget.
+%% Every prefix consumed by the grammar has deterministic dispatch.
+sv-formula-run :
+    {Fuel:nat} {A:sat-assignment M} {W:tab-bits} sv-formula-result A W -> type.
+
+%% Continue parsing a formula after decoding its next clause, or propagate failure.
+sv-formula-continue :
+    {Fuel:nat} sv-clause-result A W -> sv-formula-result A (tab-bits/one W) -> type.
+%mode sv-formula-run +Fuel +Assignment +Bits -Result.
+%mode sv-formula-continue +Fuel +Clause -Result.
+
+sv-formula-run/fuel : sv-formula-run nat/z A W sv-formula-result/bad.
+
+sv-formula-run/empty : sv-formula-run (nat/s N) A tab-bits/nil sv-formula-result/bad.
+
+sv-formula-run/nil :
+    sv-formula-run (nat/s N) A (tab-bits/zero Rest) (sv-formula-result/ok sv-formula/nil).
+
+sv-formula-run/cons : sv-formula-run (nat/s N) A (tab-bits/one Word) Result
+                      <- sv-clause-run N A Word Clause
+                      <- sv-formula-continue N Clause Result.
+
+sv-formula-continue/bad : sv-formula-continue N sv-clause-result/bad sv-formula-result/bad.
+
+sv-formula-continue/ok :
+    sv-formula-continue N (sv-clause-result/ok (D:sv-clause A W C Mid B T)) Result
+    <- sv-formula-run N A Mid Tail
+    <- sv-formula-combine D Tail Result.
+
+%worlds () (sv-formula-run _ _ _ _) (sv-formula-continue _ _ _).
+%total (N M) (sv-formula-run N _ _ _) (sv-formula-continue M _ _).
+
+
+%% Measure a raw bitstring and retain a witness for the chosen depth budget.
+sv-length-build : {W:tab-bits} {N:nat} tab-length W N -> type.
+%mode sv-length-build +Word -Length -Measure.
+
+-nil : sv-length-build tab-bits/nil nat/z tab-length/nil.
+
+-zero : sv-length-build (tab-bits/zero Tail) (nat/s N) (tab-length/zero D)
+         <- sv-length-build Tail N D.
+
+-one : sv-length-build (tab-bits/one Tail) (nat/s N) (tab-length/one D)
+        <- sv-length-build Tail N D.
+
+%worlds () (sv-length-build _ _ _).
+%total W (sv-length-build W _ _).
+
+
+sv-decision : tab-bits -> tab-bits -> sat-bit -> type.
+
+sv-decision/reject : sv-decision W G sat-bit/false.
+
+sv-decision/accept : sv-verification W G sat-bit/true T -> sv-decision W G sat-bit/true.
+
+
+%% Report acceptance only for a complete true formula scan, with no leftover bits.
+sv-judge-finish :
+    sv-header W G A Body H -> sv-formula-result A Body -> {B:sat-bit} sv-decision W G B -> type.
+%mode sv-judge-finish +Header +Result -Bit -Decision.
+
+sv-judge-finish/bad : sv-judge-finish H sv-formula-result/bad sat-bit/false sv-decision/reject.
+
+sv-judge-finish/extra-zero :
+    sv-judge-finish H (sv-formula-result/ok (D:sv-formula A Body F (tab-bits/zero Rest) V T))
+      sat-bit/false sv-decision/reject.
+
+sv-judge-finish/extra-one :
+    sv-judge-finish H (sv-formula-result/ok (D:sv-formula A Body F (tab-bits/one Rest) V T))
+      sat-bit/false sv-decision/reject.
+
+sv-judge-finish/false :
+    sv-judge-finish H (sv-formula-result/ok (D:sv-formula A Body F tab-bits/nil sat-bit/false T))
+      sat-bit/false sv-decision/reject.
+
+sv-judge-finish/true :
+    sv-judge-finish (Head:sv-header W G A Body H)
+      (sv-formula-result/ok (D:sv-formula A Body F tab-bits/nil sat-bit/true T))
+      sat-bit/true (sv-decision/accept (sv-verification/at Sum D Head))
+    <- sv-exact-add H T _ Sum.
+
+%worlds () (sv-judge-finish _ _ _ _).
+%total {} (sv-judge-finish _ _ _ _).
+
+
+%% A valid header starts scanning its body with the body length as fuel.
+sv-judge-header : sv-header-result W G -> {B:sat-bit} sv-decision W G B -> type.
+%mode sv-judge-header +Header -Bit -Decision.
+
+sv-judge-header/bad : sv-judge-header sv-header-result/bad sat-bit/false sv-decision/reject.
+
+sv-judge-header/ok : sv-judge-header (sv-header-result/ok (H:sv-header W G A Body T)) B Decision
+                     <- tab-length Body N
+                     <- sv-formula-run N A Body Result
+                     <- sv-judge-finish H Result B Decision.
+
+%worlds () (sv-judge-header _ _ _).
+%total {} (sv-judge-header _ _ _).
+
+
+%% Decide on arbitrary raw input and certificate words, rejecting malformed
+%% encodings as well as complete false evaluations.
+sv-judge : {W:tab-bits} {G:tab-bits} {B:sat-bit} sv-decision W G B -> type.
+%mode sv-judge +Input +Certificate -Bit -Decision.
+
+sv-judge/run : sv-judge W G B Decision
+                <- sv-header-run W G Head
+                <- sv-judge-header Head B Decision.
+
+%worlds () (sv-judge _ _ _ _).
+%total {} (sv-judge _ _ _ _).
+
+
+%% A true output of the total evaluator proves membership of the standalone word.
+sv-judge-sound :
+    sv-judge W G sat-bit/true (sv-decision/accept D) -> tab-packed-sat W -> type.
+%mode sv-judge-sound +Run -SAT.
+
+-accept : sv-judge-sound (R:sv-judge W G sat-bit/true (sv-decision/accept D)) Model
+           <- sv-verification-sound D Model.
+
+%worlds () (sv-judge-sound _ _).
+%total {} (sv-judge-sound _ _).

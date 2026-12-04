@@ -1,0 +1,104 @@
+%% A polynomial budget for reading the simulator's answer
+%% Twelf development contributors
+
+pt-readout-cap : nat -> red-poly -> red-poly -> red-poly =
+    [N] [Size] [Time]
+    red-poly/mul
+      (red-poly/add (red-poly/add (pt-ceiling N Size Time) (pt-const N)) (pt-const red-two))
+      (pt-const pt-block-size).
+
+
+%% Given polynomial bounds on the initial source footprint and its moving ticks,
+%% construct the native readout and witness its polynomial tick bound.
+pt-readout-envelope :
+    {N:nat} {Table:mt-table (nat/s N)} {C:mt-conf (nat/s N)} {H:mt-conf (nat/s N)}
+    {Halt:mt-halts Table C H} mc-halt-moves Halt Moves
+ -> mc-config-size C S -> mp-ternary-output H (tm-config/at Q Tape) -> pt-source-answer H B
+ -> nat-le S S' -> nat-le Moves Moves'
+ -> red-poly-eval Size L S' -> red-poly-eval Time L Moves'
+ -> {Result:tm-tape} {Read:tm-halts pt-read-table (tm-config/at nat/z Tape)
+                                                  (tm-config/at Exit Result)}
+    pt-tape-answer Result B -> tm-halt-time Read T
+ -> {Budget:nat} red-poly-eval (pt-readout-cap (nat/s N) Size Time) L Budget
+ -> nat-le T Budget -> type.
+%mode pt-readout-envelope +Arity +Table +Start +Final +Halt +Moves +Size +Encoded +Answer
+                           +SizeFits +TimeFits +SizeEval +TimeEval -Result -Run -Read -Time
+                           -Budget -Value -Bound.
+
+-budget : pt-readout-envelope N Table C H Halt Moves (Size:mc-config-size C S) Enc Answer
+           SizeFits TimeFits SizeEval TimeEval Result Run Read Time Budget
+           (red-poly-eval/mul CapProduct red-poly-eval/const
+             (red-poly-eval/add WidthSum red-poly-eval/const
+               (red-poly-eval/add SegSum red-poly-eval/const CeilingEval))) Bound
+          <- mc-halts-size (nat/s N) Table C H Halt Moves Size Final _ Growth _ Ceiling Fits
+          <- pt-ceiling-widen (nat/s N) SizeFits TimeFits Growth Ceiling SizeEval TimeEval
+               Limit CeilingEval Larger
+          <- graph-le-trans Fits Larger FinalFits
+          <- pt-readout N H Enc Answer Final Result Run Read Time
+               _ Segments _ Width _ Product ReadFits
+          <- mc-le-refl (nat/s N) SameN
+          <- nat-add-witness Limit (nat/s N) Seg SegSum
+          <- graph-add-monotone FinalFits SameN Segments SegSum SegFits
+          <- nat-add-witness Seg red-two W WidthSum
+          <- mc-le-refl red-two SameTwo
+          <- graph-add-monotone SegFits SameTwo Width WidthSum WidthFits
+          <- nat-mul-witness W pt-block-size Budget CapProduct
+          <- mc-le-refl pt-block-size SameBlock
+          <- red-mul-monotone WidthFits SameBlock Product CapProduct LargerRead
+          <- graph-le-trans ReadFits LargerRead Bound.
+
+%worlds () (pt-readout-envelope _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-readout-envelope _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+pt-simulation-readout-cap : nat -> red-poly -> nat -> red-poly =
+    [N] [P] [F]
+    red-poly/add
+      (pt-factor N (pt-source-size-poly N) P (pt-const F))
+      (pt-readout-cap N (pt-source-size-poly N) P).
+
+
+%% The two native runs share the simulator's final tape.
+pt-readout-episode :
+    mp-ternary-compile (Source:mt-table (nat/s N)) Native -> red-poly -> re-word -> pt-bit -> type.
+
+pt-readout-episode/at :
+    pt-source-input W C -> mp-ternary-encoding Code C Start
+ -> {Sim:tm-halts Native Start (tm-config/at Q Tape)} tm-halt-time Sim T
+ -> mp-ternary-output H (tm-config/at Q Tape)
+ -> {Read:tm-halts pt-read-table (tm-config/at nat/z Tape) (tm-config/at Q' Output)}
+    tm-halt-time Read U -> pt-tape-answer Output B
+ -> nat-add T U V -> red-length W L -> red-poly-eval P L Cap -> nat-le V Cap
+ -> pt-readout-episode (Code:mp-ternary-compile (Source:mt-table (nat/s N)) Native) P W B.
+
+
+%% Simulate a bounded multitape decision from its encoded binary input, then
+%% read the raw bit from the shared final tape within a single polynomial budget.
+pt-encode-readout-episode :
+    {N:nat} {Source:mt-table (nat/s N)} {Code:mp-ternary-compile Source Native}
+    nat-mul ac-ten (mp-up3 mg-size) F -> pt-multi-episode Source P W B
+ -> pt-readout-episode Code (pt-simulation-readout-cap (nat/s N) P F) W B -> type.
+%mode pt-encode-readout-episode +N +Source +Code +Factor +Episode -CompiledEpisode.
+
+-run : pt-encode-readout-episode N Source Code Factor
+        (pt-multi-episode/at (Input:pt-source-input W C) (Halt:mt-halts Source C H)
+          Answer (Moves:mc-halt-moves Halt M) Length TimeEval SourceBound)
+        (pt-readout-episode/at Input Enc Sim SimTime Out Read ReadTime Output Times Length
+          (red-poly-eval/add Caps ReadEval SimEval) Bound)
+       <- pt-source-input-size Input Length Footprint Size SizeEval
+       <- mp-ternary-encode Code C Enc
+       <- mp-ternary-preserve Code Enc Halt Out Sim
+       <- mc-tm-halt-count Sim (SimTime:tm-halt-time Sim T)
+       <- mc-le-refl Footprint SizeFits
+       <- mc-le-step M Step
+       <- graph-le-trans Step SourceBound TimeFits
+       <- pt-run-envelope (nat/s N) Source C H Code Enc Halt Size SimTime Moves SizeFits
+            TimeFits SizeEval TimeEval Factor SimCap SimEval SimFits
+       <- pt-readout-envelope N Source C H Halt Moves Size Out Answer SizeFits TimeFits
+            SizeEval TimeEval _ Read Output (ReadTime:tm-halt-time Read U) ReadCap ReadEval ReadFits
+       <- nat-add-witness T U _ Times
+       <- nat-add-witness SimCap ReadCap _ Caps
+       <- graph-add-monotone SimFits ReadFits Times Caps Bound.
+
+%worlds () (pt-encode-readout-episode _ _ _ _ _ _).
+%total {} (pt-encode-readout-episode _ _ _ _ _ _).

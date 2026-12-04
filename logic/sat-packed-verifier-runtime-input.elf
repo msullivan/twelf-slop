@@ -1,0 +1,158 @@
+%% Count input-decoder work on successful and malformed words
+%% Twelf development contributors
+
+sv-header-work : sv-header-run W G R -> nat -> type.
+
+sv-header-work/no-word : sv-header-work sv-header-run/no-word sv-one.
+sv-header-work/end : sv-header-work sv-header-run/end sv-one.
+sv-header-work/extra-zero : sv-header-work sv-header-run/extra-zero sv-one.
+sv-header-work/extra-one : sv-header-work sv-header-run/extra-one sv-one.
+sv-header-work/missing : sv-header-work sv-header-run/missing sv-one.
+
+sv-header-work/zero :
+    sv-header-work D T -> sv-header-work (sv-header-run/zero P D) (nat/s (nat/s T)).
+
+sv-header-work/one :
+    sv-header-work D T -> sv-header-work (sv-header-run/one P D) (nat/s (nat/s T)).
+
+
+sv-variable-work : sv-variable-run A W R -> nat -> type.
+
+sv-variable-work/no-bits : sv-variable-work sv-variable-run/no-bits sv-one.
+sv-variable-work/no-zero : sv-variable-work sv-variable-run/no-zero sv-one.
+sv-variable-work/no-one : sv-variable-work sv-variable-run/no-one sv-one.
+sv-variable-work/first : sv-variable-work sv-variable-run/first sv-one.
+
+sv-variable-work/next :
+    sv-variable-work D T -> sv-variable-work (sv-variable-run/next P D) (nat/s (nat/s T)).
+
+
+sv-literal-work : sv-literal-run A W R -> nat -> type.
+
+sv-literal-work/empty : sv-literal-work sv-literal-run/empty sv-one.
+
+sv-literal-work/positive :
+    sv-variable-work D T -> sv-literal-work (sv-literal-run/positive P D) (nat/s T).
+
+sv-literal-work/negative :
+    sv-variable-work D T -> sv-literal-work (sv-literal-run/negative P D) (nat/s T).
+
+
+%% Any product of two positive numbers is at least one.
+sv-positive-product :
+    nat-mul (nat/s A) (nat/s B) Cap -> nat-le sv-one Cap -> type.
+%mode sv-positive-product +Product -Positive.
+
+-positive : sv-positive-product (nat-mul/s (nat-add/s _) _) (nat-le/s nat-le/z).
+
+%worlds () (sv-positive-product _ _).
+%total {} (sv-positive-product _ _).
+
+
+%% Produce a positive product budget for two supplied positive factors.
+sv-positive-cap :
+    {A:nat} {B:nat} {Cap:nat} nat-mul (nat/s A) (nat/s B) Cap -> nat-le sv-one Cap -> type.
+%mode sv-positive-cap +First +Second -Cap -Product -Positive.
+
+-cap : sv-positive-cap A B C Product Fits
+        <- nat-mul-witness (nat/s A) (nat/s B) C Product
+        <- sv-positive-product Product Fits.
+
+%worlds () (sv-positive-cap _ _ _ _ _).
+%total {} (sv-positive-cap _ _ _ _ _).
+
+
+%% The raw header decoder, even when malformed, charges at most twice
+%% the input size plus two. It need not read a long rejected certificate.
+sv-header-runtime :
+    {D:sv-header-run W G R} tab-length W N -> {T:nat} sv-header-work D T
+ -> {Cap:nat} nat-mul (nat/s N) sv-two Cap -> nat-le T Cap -> type.
+%mode sv-header-runtime +Execution +Length -Time -Work -Cap -Product -Fits.
+
+-no-word : sv-header-runtime sv-header-run/no-word tab-length/nil sv-one
+            sv-header-work/no-word sv-two (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) nat-mul/z)
+            (nat-le/s nat-le/z).
+
+-end : sv-header-runtime sv-header-run/end (tab-length/zero (L:tab-length W N))
+        sv-one sv-header-work/end C P Fits
+       <- sv-positive-cap (nat/s N) sv-one C P Fits.
+
+-extra-zero : sv-header-runtime sv-header-run/extra-zero (tab-length/zero (L:tab-length W N))
+               sv-one sv-header-work/extra-zero C P Fits
+              <- sv-positive-cap (nat/s N) sv-one C P Fits.
+
+-extra-one : sv-header-runtime sv-header-run/extra-one (tab-length/zero (L:tab-length W N))
+              sv-one sv-header-work/extra-one C P Fits
+             <- sv-positive-cap (nat/s N) sv-one C P Fits.
+
+-missing : sv-header-runtime sv-header-run/missing (tab-length/one (L:tab-length W N))
+            sv-one sv-header-work/missing C P Fits
+           <- sv-positive-cap (nat/s N) sv-one C P Fits.
+
+-zero : sv-header-runtime (sv-header-run/zero _ D) (tab-length/one L)
+         (nat/s (nat/s T)) (sv-header-work/zero Work) (nat/s (nat/s Cap))
+         (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) (nat-le/s (nat-le/s Fits))
+        <- sv-header-runtime D L T Work Cap Product Fits.
+
+-one : sv-header-runtime (sv-header-run/one _ D) (tab-length/one L)
+        (nat/s (nat/s T)) (sv-header-work/one Work) (nat/s (nat/s Cap))
+        (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) (nat-le/s (nat-le/s Fits))
+       <- sv-header-runtime D L T Work Cap Product Fits.
+
+%worlds () (sv-header-runtime _ _ _ _ _ _ _).
+%total D (sv-header-runtime D _ _ _ _ _ _).
+
+
+%% Attempting a variable lookup charges at most two moves per assignment
+%% bit plus two, including a missing terminator or out-of-range access.
+sv-variable-runtime :
+    {D:sv-variable-run (A:sat-assignment M) W R} {T:nat} sv-variable-work D T
+ -> {Cap:nat} nat-mul (nat/s M) sv-two Cap -> nat-le T Cap -> type.
+%mode sv-variable-runtime +Execution -Time -Work -Cap -Product -Fits.
+
+-no-bits : sv-variable-runtime (sv-variable-run/no-bits:sv-variable-run (A:sat-assignment M) _ _)
+            sv-one sv-variable-work/no-bits C P Fits
+           <- sv-positive-cap M sv-one C P Fits.
+
+-no-zero : sv-variable-runtime sv-variable-run/no-zero sv-one sv-variable-work/no-zero
+            sv-two (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) nat-mul/z) (nat-le/s nat-le/z).
+
+-no-one : sv-variable-runtime sv-variable-run/no-one sv-one sv-variable-work/no-one
+           sv-two (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) nat-mul/z) (nat-le/s nat-le/z).
+
+-first : sv-variable-runtime
+          (sv-variable-run/first:sv-variable-run (sat-assignment/cons B (A:sat-assignment M)) _ _)
+          sv-one sv-variable-work/first C P Fits
+         <- sv-positive-cap (nat/s M) sv-one C P Fits.
+
+-next : sv-variable-runtime (sv-variable-run/next _ D) (nat/s (nat/s T)) (sv-variable-work/next Work)
+         (nat/s (nat/s Cap)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) (nat-le/s (nat-le/s Fits))
+        <- sv-variable-runtime D T Work Cap Product Fits.
+
+%worlds () (sv-variable-runtime _ _ _ _ _ _).
+%total D (sv-variable-runtime D _ _ _ _ _).
+
+
+%% A sign dispatch and variable attempt fit a cap of twice the arity plus four.
+sv-literal-runtime :
+    {D:sv-literal-run (A:sat-assignment M) W R} {T:nat} sv-literal-work D T
+ -> {Cap:nat} nat-mul (nat/s (nat/s M)) sv-two Cap -> nat-le T Cap -> type.
+%mode sv-literal-runtime +Execution -Time -Work -Cap -Product -Fits.
+
+-empty : sv-literal-runtime (sv-literal-run/empty:sv-literal-run (A:sat-assignment M) _ _)
+          sv-one sv-literal-work/empty C P Fits
+         <- sv-positive-cap (nat/s M) sv-one C P Fits.
+
+-positive : sv-literal-runtime (sv-literal-run/positive _ D) (nat/s T) (sv-literal-work/positive Work)
+             Cap Product Fits
+            <- sv-variable-runtime D T Work _ Before Smaller
+            <- sv-visit-tag Before Smaller Cap Product Fits.
+
+-negative : sv-literal-runtime (sv-literal-run/negative _ D) (nat/s T) (sv-literal-work/negative Work)
+             Cap Product Fits
+            <- sv-variable-runtime D T Work _ Before Smaller
+            <- sv-visit-tag Before Smaller Cap Product Fits.
+
+
+%worlds () (sv-literal-runtime _ _ _ _ _ _).
+%total {} (sv-literal-runtime _ _ _ _ _ _).

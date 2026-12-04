@@ -1,0 +1,480 @@
+%% Numeric tape and transition compilation
+%% misc-slop contributors
+
+
+%% A finite stack is zero or a pair of a symbol and a shorter stack.
+
+tm-pr-symbol : tm-symbol -> nat -> type.
+%mode tm-pr-symbol +X -N.
+
+tm-pr-symbol/blank : tm-pr-symbol tm-symbol/blank nat/z.
+
+tm-pr-symbol/zero  : tm-pr-symbol tm-symbol/zero tm-pr-one.
+
+tm-pr-symbol/one   : tm-pr-symbol tm-symbol/one tm-pr-two.
+
+%worlds () (tm-pr-symbol _ _).
+%total X (tm-pr-symbol X _).
+
+
+%% Encode a finite stack by zero for empty or a pair of the
+%% head symbol code and tail code.
+tm-pr-stack : tm-stack -> nat -> type.
+%mode tm-pr-stack +S -N.
+
+tm-pr-stack/nil  : tm-pr-stack tm-stack/nil nat/z.
+
+tm-pr-stack/cons : tm-pr-stack (tm-stack/cons X S) P
+                   <- tm-pr-symbol X N
+                   <- tm-pr-stack S M
+                   <- tm-pr-pair-code N M P.
+
+%worlds () (tm-pr-stack _ _).
+%total S (tm-pr-stack S _).
+
+
+%% Encode a tape by pairing its left stack with the pair of
+%% its scanned symbol and right stack.
+tm-pr-tape : tm-tape -> nat -> type.
+%mode tm-pr-tape +T -N.
+
+tm-pr-tape/at : tm-pr-tape (tm-tape/at L X R) P
+                <- tm-pr-stack L A
+                <- tm-pr-symbol X I
+                <- tm-pr-stack R B
+                <- tm-pr-pair-code I B Q
+                <- tm-pr-pair-code A Q P.
+
+%worlds () (tm-pr-tape _ _).
+%total {} (tm-pr-tape _ _).
+
+
+%% Encode a configuration by pairing its state and tape code.
+tm-pr-config : tm-config -> nat -> type.
+%mode tm-pr-config +C -N.
+
+tm-pr-config/at : tm-pr-config (tm-config/at Q T) P
+                  <- tm-pr-tape T X
+                  <- tm-pr-pair-code Q X P.
+
+%worlds () (tm-pr-config _ _).
+%total {} (tm-pr-config _ _).
+
+
+%% Treat an empty stack as a virtual pair of blank and empty stack.
+
+tm-pr-safe-stack : pr-fn tm-pr-one =
+    tm-pr-c3 tm-pr-if tm-pr-x tm-pr-const1 tm-pr-x.
+
+tm-pr-top : pr-fn tm-pr-one = tm-pr-c1 tm-pr-first tm-pr-safe-stack.
+tm-pr-rest : pr-fn tm-pr-one = tm-pr-c1 tm-pr-second tm-pr-safe-stack.
+
+tm-pr-positive : nat -> type.
+
+tm-pr-positive/s : tm-pr-positive (nat/s N).
+
+
+%% Doubling a positive natural gives a positive natural.
+tm-pr-double-positive : tm-pr-positive N -> tm-pr-double N M -> tm-pr-positive M -> type.
+%mode tm-pr-double-positive +P +D -Q.
+
+-s : tm-pr-double-positive tm-pr-positive/s (tm-pr-double/s D) tm-pr-positive/s.
+
+%worlds () (tm-pr-double-positive _ _ _).
+%total {} (tm-pr-double-positive _ _ _).
+
+
+%% Every numeric pair code is positive.
+tm-pr-pair-positive : tm-pr-pair-code X Y N -> tm-pr-positive N -> type.
+%mode tm-pr-pair-positive +D -P.
+
+-z : tm-pr-pair-positive (tm-pr-pair-code/z M) tm-pr-positive/s.
+
+-s : tm-pr-pair-positive (tm-pr-pair-code/s M P) Q
+     <- tm-pr-pair-positive P H
+     <- tm-pr-double-positive H M Q.
+
+%worlds () (tm-pr-pair-positive _ _).
+%total D (tm-pr-pair-positive D _).
+
+
+%% The safe-stack function preserves every positive input.
+tm-pr-safe-positive : tm-pr-positive N -> pr-eval tm-pr-safe-stack (tm-pr-a1 N) N -> type.
+%mode tm-pr-safe-positive +P -D.
+
+-s : tm-pr-safe-positive (tm-pr-positive/s : tm-pr-positive (nat/s N))
+       (tm-pr-d3 (tm-pr-dif-s D) tm-pr-dx tm-pr-dconst1 tm-pr-dx)
+     <- tm-pr-if-total N tm-pr-one (nat/s N) _ D.
+
+%worlds () (tm-pr-safe-positive _ _).
+%total {} (tm-pr-safe-positive _ _).
+
+
+%% Popping a native stack corresponds to computing its top
+%% and rest codes, including virtual blank on an empty stack.
+tm-pr-pop-sound : tm-pr-stack S P
+                -> tm-pop S X R
+                -> tm-pr-symbol X I
+                -> tm-pr-stack R M
+                -> pr-eval tm-pr-top (tm-pr-a1 P) I
+                -> pr-eval tm-pr-rest (tm-pr-a1 P) M
+                -> type.
+%mode tm-pr-pop-sound +E +S -X -R -H -T.
+
+-nil : tm-pr-pop-sound tm-pr-stack/nil tm-pop/nil
+         tm-pr-symbol/blank tm-pr-stack/nil
+         (tm-pr-d1 H (tm-pr-d3 tm-pr-dif-z tm-pr-dx tm-pr-dconst1 tm-pr-dx))
+         (tm-pr-d1 T (tm-pr-d3 tm-pr-dif-z tm-pr-dx tm-pr-dconst1 tm-pr-dx))
+     <- tm-pr-unpair-sound (tm-pr-pair-code/z tm-pr-double/z) H T.
+
+-cons : tm-pr-pop-sound (tm-pr-stack/cons P R X) tm-pop/cons X R
+          (tm-pr-d1 H D) (tm-pr-d1 T D)
+        <- tm-pr-pair-positive P Q
+        <- tm-pr-safe-positive Q D
+        <- tm-pr-unpair-sound P H T.
+
+%worlds () (tm-pr-pop-sound _ _ _ _ _ _).
+%total {} (tm-pr-pop-sound _ _ _ _ _ _).
+
+
+%% Extract the three fields and implement the two possible shifts.
+%% A shift takes the replacement symbol code and the original tape code.
+
+tm-pr-tape-left : pr-fn tm-pr-one = tm-pr-first.
+tm-pr-tape-symbol : pr-fn tm-pr-one = tm-pr-c1 tm-pr-first tm-pr-second.
+tm-pr-tape-right : pr-fn tm-pr-one = tm-pr-c1 tm-pr-second tm-pr-second.
+
+%abbrev tm-pr-tape-pack = [l : pr-fn N] [x : pr-fn N] [r : pr-fn N]
+  tm-pr-c2 tm-pr-pair l (tm-pr-c2 tm-pr-pair x r).
+
+%abbrev tm-pr-read-left = tm-pr-c1 tm-pr-tape-left tm-pr-y.
+%abbrev tm-pr-read-right = tm-pr-c1 tm-pr-tape-right tm-pr-y.
+
+tm-pr-go-left : pr-fn tm-pr-two =
+    tm-pr-tape-pack (tm-pr-c1 tm-pr-rest tm-pr-read-left)
+                    (tm-pr-c1 tm-pr-top tm-pr-read-left)
+                    (tm-pr-c2 tm-pr-pair tm-pr-x tm-pr-read-right).
+
+tm-pr-go-right : pr-fn tm-pr-two =
+    tm-pr-tape-pack (tm-pr-c2 tm-pr-pair tm-pr-x tm-pr-read-left)
+                    (tm-pr-c1 tm-pr-top tm-pr-read-right)
+                    (tm-pr-c1 tm-pr-rest tm-pr-read-right).
+
+
+%% The three numeric field readers recover the left stack,
+%% scanned symbol, and right stack codes of an encoded tape.
+tm-pr-tape-read : tm-pr-tape T P
+                -> pr-eval tm-pr-tape-left (tm-pr-a1 P) L
+                -> pr-eval tm-pr-tape-symbol (tm-pr-a1 P) X
+                -> pr-eval tm-pr-tape-right (tm-pr-a1 P) R
+                -> type.
+%mode tm-pr-tape-read +T -L -X -R.
+
+-at : tm-pr-tape-read (tm-pr-tape/at P Q _ _ _) DL (tm-pr-d1 DX DR) (tm-pr-d1 DY DR)
+      <- tm-pr-unpair-sound P DL DR
+      <- tm-pr-unpair-sound Q DX DY.
+
+%worlds () (tm-pr-tape-read _ _ _ _).
+%total {} (tm-pr-tape-read _ _ _ _).
+
+
+%% Compute the double of a natural with its doubling derivation.
+tm-pr-build-double : {x : nat} {n : nat} tm-pr-double x n -> type.
+%mode tm-pr-build-double +X -N -D.
+
+-z : tm-pr-build-double nat/z nat/z tm-pr-double/z.
+
+-s : tm-pr-build-double (nat/s X) (nat/s (nat/s N)) (tm-pr-double/s D)
+     <- tm-pr-build-double X N D.
+
+%worlds () (tm-pr-build-double _ _ _).
+%total X (tm-pr-build-double X _ _).
+
+
+%% Compute the pair code for two naturals and certify the object
+%% program that computes it.
+tm-pr-build-pair : {x : nat} {y : nat} {n : nat} tm-pr-pair-code x y n
+                 -> pr-eval tm-pr-pair (tm-pr-a2 x y) n -> type.
+%mode tm-pr-build-pair +X +Y -N -P -D.
+
+-z : tm-pr-build-pair nat/z Y (nat/s N) (tm-pr-pair-code/z P) E
+     <- tm-pr-build-double Y N P
+     <- tm-pr-pair-sound (tm-pr-pair-code/z P) E.
+
+-s : tm-pr-build-pair (nat/s X) Y N (tm-pr-pair-code/s Q P) E
+     <- tm-pr-build-pair X Y M P _
+     <- tm-pr-build-double M N Q
+     <- tm-pr-pair-sound (tm-pr-pair-code/s Q P) E.
+
+%worlds () (tm-pr-build-pair _ _ _ _ _).
+%total X (tm-pr-build-pair X _ _ _ _).
+
+
+%% Given the post-shift symbol and stack codes, construct the
+%% new tape code for a left shift and the three pairing evaluations.
+tm-pr-go-left-pack : tm-pr-symbol W X -> tm-pr-stack R B
+                   -> tm-pr-symbol S Y -> tm-pr-stack L A
+                   -> tm-pr-pair-code X B C -> tm-pr-pair-code Y C D
+                   -> tm-pr-pair-code A D P
+                   -> pr-eval tm-pr-pair (tm-pr-a2 X B) C
+                   -> pr-eval tm-pr-pair (tm-pr-a2 Y C) D
+                   -> pr-eval tm-pr-pair (tm-pr-a2 A D) P
+                   -> type.
+%mode tm-pr-go-left-pack +X +R +Y +L -C -D -P -EC -ED -EP.
+
+- : tm-pr-go-left-pack (X : tm-pr-symbol W I) (R : tm-pr-stack S B)
+       (Y : tm-pr-symbol V J) (L : tm-pr-stack T A) C D P EC ED EP
+     <- tm-pr-build-pair I B C' C EC
+     <- tm-pr-build-pair J C' D' D ED
+     <- tm-pr-build-pair A D' _ P EP.
+
+%worlds () (tm-pr-go-left-pack _ _ _ _ _ _ _ _ _ _).
+%total {} (tm-pr-go-left-pack _ _ _ _ _ _ _ _ _ _).
+
+
+%% A native left shift with the given write symbol is simulated
+%% by numeric evaluation yielding the shifted tape code.
+tm-pr-go-left-sound : tm-pr-tape T P
+                   -> tm-pr-symbol X I
+                   -> tm-shift tm-dir/left T X T'
+                   -> tm-pr-tape T' Q
+                   -> pr-eval tm-pr-go-left (tm-pr-a2 I P) Q
+                   -> type.
+%mode tm-pr-go-left-sound +T +X +S -U -D.
+
+-left : tm-pr-go-left-sound (tm-pr-tape/at P Q R J L) X (tm-shift/left S)
+          (tm-pr-tape/at OO II (tm-pr-stack/cons W R X) Y L')
+          (tm-pr-d2 DO (tm-pr-d1 DR (tm-pr-d1 DL tm-pr-dy))
+            (tm-pr-d2 DI (tm-pr-d1 DT (tm-pr-d1 DL tm-pr-dy))
+              (tm-pr-d2 DW tm-pr-dx (tm-pr-d1 (tm-pr-d1 DRight DRead) tm-pr-dy))))
+        <- tm-pr-unpair-sound P DL DRead
+        <- tm-pr-unpair-sound Q _ DRight
+        <- tm-pr-pop-sound L S Y L' DT DR
+        <- tm-pr-go-left-pack X R Y L' W II OO DW DI DO.
+
+%worlds () (tm-pr-go-left-sound _ _ _ _ _).
+%total {} (tm-pr-go-left-sound _ _ _ _ _).
+
+
+%% Given the post-shift symbol and stack codes, construct the
+%% new tape code for a right shift and the three pairing evaluations.
+tm-pr-go-right-pack : tm-pr-symbol W X -> tm-pr-stack L A
+                    -> tm-pr-symbol S Y -> tm-pr-stack R B
+                    -> tm-pr-pair-code X A C -> tm-pr-pair-code Y B D
+                    -> tm-pr-pair-code C D P
+                    -> pr-eval tm-pr-pair (tm-pr-a2 X A) C
+                    -> pr-eval tm-pr-pair (tm-pr-a2 Y B) D
+                    -> pr-eval tm-pr-pair (tm-pr-a2 C D) P
+                    -> type.
+%mode tm-pr-go-right-pack +X +L +Y +R -C -D -P -EC -ED -EP.
+
+- : tm-pr-go-right-pack (X : tm-pr-symbol W I) (L : tm-pr-stack S A)
+       (Y : tm-pr-symbol V J) (R : tm-pr-stack T B) C D P EC ED EP
+     <- tm-pr-build-pair I A C' C EC
+     <- tm-pr-build-pair J B D' D ED
+     <- tm-pr-build-pair C' D' _ P EP.
+
+%worlds () (tm-pr-go-right-pack _ _ _ _ _ _ _ _ _ _).
+%total {} (tm-pr-go-right-pack _ _ _ _ _ _ _ _ _ _).
+
+
+%% A native right shift with the given write symbol is simulated
+%% by numeric evaluation yielding the shifted tape code.
+tm-pr-go-right-sound : tm-pr-tape T P
+                    -> tm-pr-symbol X I
+                    -> tm-shift tm-dir/right T X T'
+                    -> tm-pr-tape T' Q
+                    -> pr-eval tm-pr-go-right (tm-pr-a2 I P) Q
+                    -> type.
+%mode tm-pr-go-right-sound +T +X +S -U -D.
+
+-right : tm-pr-go-right-sound (tm-pr-tape/at P Q R J L) X (tm-shift/right S)
+           (tm-pr-tape/at OO II R' Y (tm-pr-stack/cons W L X))
+           (tm-pr-d2 DO (tm-pr-d2 DW tm-pr-dx (tm-pr-d1 DL tm-pr-dy))
+             (tm-pr-d2 DI (tm-pr-d1 DT (tm-pr-d1 (tm-pr-d1 DRight DRead) tm-pr-dy))
+                          (tm-pr-d1 DR (tm-pr-d1 (tm-pr-d1 DRight DRead) tm-pr-dy))))
+         <- tm-pr-unpair-sound P DL DRead
+         <- tm-pr-unpair-sound Q _ DRight
+         <- tm-pr-pop-sound R S Y R' DT DR
+         <- tm-pr-go-right-pack X L Y R' W II OO DW DI DO.
+
+%worlds () (tm-pr-go-right-sound _ _ _ _ _).
+%total {} (tm-pr-go-right-sound _ _ _ _ _).
+
+
+%% Compile a Peano numeral into a constant unary function.
+
+tm-pr-literal : nat -> pr-fn tm-pr-one -> type.
+%mode tm-pr-literal +X -F.
+
+tm-pr-literal/z : tm-pr-literal nat/z pr-fn/zero.
+
+tm-pr-literal/s : tm-pr-literal (nat/s X) (tm-pr-succ F)
+                  <- tm-pr-literal X F.
+
+%worlds () (tm-pr-literal _ _).
+%total X (tm-pr-literal X _).
+
+
+%% The compiled literal evaluates to its given number at every
+%% unary input.
+tm-pr-literal-sound : tm-pr-literal X F -> {a : pr-args tm-pr-one} pr-eval F a X -> type.
+%mode tm-pr-literal-sound +F +A -D.
+
+-z : tm-pr-literal-sound tm-pr-literal/z A pr-eval/zero.
+
+-s : tm-pr-literal-sound (tm-pr-literal/s F) A (tm-pr-ds D)
+     <- tm-pr-literal-sound F A D.
+
+%worlds () (tm-pr-literal-sound _ _ _).
+%total F (tm-pr-literal-sound F _ _).
+
+
+%% A transition result pairs the halt flag with a configuration code.
+
+tm-pr-result-code : tm-config -> tm-outcome -> nat -> type.
+
+tm-pr-result-code/stop : tm-pr-result-code C tm-outcome/stop P
+                         <- tm-pr-config C N
+                         <- tm-pr-pair-code nat/z N P.
+
+tm-pr-result-code/next : tm-pr-result-code C (tm-outcome/next C') P
+                         <- tm-pr-config C' N
+                         <- tm-pr-pair-code tm-pr-one N P.
+
+
+%abbrev tm-pr-stop = tm-pr-c2 tm-pr-pair pr-fn/zero tm-pr-x.
+
+%abbrev tm-pr-move = [q : pr-fn tm-pr-one] [x : pr-fn tm-pr-one] [shift : pr-fn tm-pr-two]
+  tm-pr-c2 tm-pr-pair tm-pr-const1
+    (tm-pr-c2 tm-pr-pair q
+      (tm-pr-c2 shift x (tm-pr-c1 tm-pr-second tm-pr-x))).
+
+
+%% Compile each native action into a unary numeric program.
+tm-pr-action-fn : tm-action -> pr-fn tm-pr-one -> type.
+%mode tm-pr-action-fn +A -F.
+
+tm-pr-action-fn/stop : tm-pr-action-fn tm-action/stop tm-pr-stop.
+
+tm-pr-action-fn/left : tm-pr-action-fn (tm-action/move Q X tm-dir/left)
+                        (tm-pr-move F G tm-pr-go-left)
+                       <- tm-pr-symbol X N
+                       <- tm-pr-literal Q F
+                       <- tm-pr-literal N G.
+
+tm-pr-action-fn/right : tm-pr-action-fn (tm-action/move Q X tm-dir/right)
+                         (tm-pr-move F G tm-pr-go-right)
+                        <- tm-pr-symbol X N
+                        <- tm-pr-literal Q F
+                        <- tm-pr-literal N G.
+
+%worlds () (tm-pr-action-fn _ _).
+%total {} (tm-pr-action-fn _ _).
+
+
+%% Pair the new state and tape codes and tag the configuration
+%% as a move, with both object pairing evaluations.
+tm-pr-move-pack : tm-pr-literal Q (F : pr-fn tm-pr-one) -> tm-pr-tape T N
+                -> tm-pr-pair-code Q N C -> tm-pr-pair-code tm-pr-one C P
+                -> pr-eval tm-pr-pair (tm-pr-a2 Q N) C
+                -> pr-eval tm-pr-pair (tm-pr-a2 tm-pr-one C) P
+                -> type.
+%mode tm-pr-move-pack +L +T -C -P -D -E.
+
+- : tm-pr-move-pack (L : tm-pr-literal Q (F : pr-fn tm-pr-one))
+      (T : tm-pr-tape Tape R) C P D E
+     <- tm-pr-build-pair Q R N C D
+     <- tm-pr-build-pair tm-pr-one N _ P E.
+
+%worlds () (tm-pr-move-pack _ _ _ _ _ _).
+%total {} (tm-pr-move-pack _ _ _ _ _ _).
+
+
+%% The numeric program for a native action computes the tagged
+%% encoding of that action's native outcome.
+tm-pr-action-sound : tm-pr-action-fn A F -> tm-pr-config (tm-config/at Q T) C
+                   -> tm-act A T O -> tm-pr-result-code (tm-config/at Q T) O P
+                   -> pr-eval F (tm-pr-a1 C) P -> type.
+%mode tm-pr-action-sound +F +C +A -O -E.
+
+-stop : tm-pr-action-sound tm-pr-action-fn/stop
+          (C : tm-pr-config (tm-config/at Q T) N) tm-act/stop
+          (tm-pr-result-code/stop P C) (tm-pr-d2 D pr-eval/zero tm-pr-dx)
+        <- tm-pr-build-pair nat/z N _ P D.
+
+-left : tm-pr-action-sound (tm-pr-action-fn/left W Q' (X : tm-pr-symbol S I))
+          (tm-pr-config/at (P : tm-pr-pair-code Q R N) (T : tm-pr-tape Tape R)) (tm-act/move Shift)
+          (tm-pr-result-code/next U (tm-pr-config/at C New))
+          (tm-pr-d2 DU tm-pr-dconst1
+            (tm-pr-d2 DC DQ (tm-pr-d2 DG DW (tm-pr-d1 DT tm-pr-dx))))
+        <- tm-pr-unpair-sound P _ DT
+        <- tm-pr-go-left-sound T X Shift (New : tm-pr-tape Tape' R') DG
+        <- tm-pr-literal-sound Q' (tm-pr-a1 N) DQ
+        <- tm-pr-literal-sound W (tm-pr-a1 N) DW
+        <- tm-pr-move-pack Q' New C U DC DU.
+
+-right : tm-pr-action-sound (tm-pr-action-fn/right W Q' (X : tm-pr-symbol S I))
+           (tm-pr-config/at (P : tm-pr-pair-code Q R N) (T : tm-pr-tape Tape R)) (tm-act/move Shift)
+           (tm-pr-result-code/next U (tm-pr-config/at C New))
+           (tm-pr-d2 DU tm-pr-dconst1
+             (tm-pr-d2 DC DQ (tm-pr-d2 DG DW (tm-pr-d1 DT tm-pr-dx))))
+         <- tm-pr-unpair-sound P _ DT
+         <- tm-pr-go-right-sound T X Shift (New : tm-pr-tape Tape' R') DG
+         <- tm-pr-literal-sound Q' (tm-pr-a1 N) DQ
+         <- tm-pr-literal-sound W (tm-pr-a1 N) DW
+         <- tm-pr-move-pack Q' New C U DC DU.
+
+%worlds () (tm-pr-action-sound _ _ _ _ _).
+%total {} (tm-pr-action-sound _ _ _ _ _).
+
+
+%% Reify action evaluations so that the compiler can use strict selection.
+
+tm-pr-pop-witness : {s : tm-stack} {x : tm-symbol} {t : tm-stack}
+                    tm-pop s x t -> type.
+%mode tm-pr-pop-witness +S -X -T -P.
+
+-nil : tm-pr-pop-witness tm-stack/nil tm-symbol/blank tm-stack/nil tm-pop/nil.
+
+-cons : tm-pr-pop-witness (tm-stack/cons X S) X S tm-pop/cons.
+
+%worlds () (tm-pr-pop-witness _ _ _ _).
+%total {} (tm-pr-pop-witness _ _ _ _).
+
+
+%% Every native action and tape give a native outcome with an
+%% action derivation.
+tm-pr-act-witness : {a : tm-action} {t : tm-tape} {o : tm-outcome} tm-act a t o -> type.
+%mode tm-pr-act-witness +A +T -O -D.
+
+-stop : tm-pr-act-witness tm-action/stop T tm-outcome/stop tm-act/stop.
+
+-left : tm-pr-act-witness (tm-action/move Q W tm-dir/left)
+          (tm-tape/at L X R) (tm-outcome/next (tm-config/at Q (tm-tape/at L' Y
+            (tm-stack/cons W R)))) (tm-act/move (tm-shift/left P))
+        <- tm-pr-pop-witness L Y L' P.
+
+-right : tm-pr-act-witness (tm-action/move Q W tm-dir/right)
+           (tm-tape/at L X R) (tm-outcome/next (tm-config/at Q (tm-tape/at
+             (tm-stack/cons W L) Y R'))) (tm-act/move (tm-shift/right P))
+         <- tm-pr-pop-witness R Y R' P.
+
+%worlds () (tm-pr-act-witness _ _ _ _).
+%total {} (tm-pr-act-witness _ _ _ _).
+
+
+%% For a compiled action and encoded configuration, construct
+%% its native action and numeric evaluation to the same outcome.
+tm-pr-action-eval : tm-pr-action-fn A F -> tm-pr-config (tm-config/at Q T) C
+                  -> tm-act A T O -> tm-pr-result-code (tm-config/at Q T) O P
+                  -> pr-eval F (tm-pr-a1 C) P -> type.
+%mode tm-pr-action-eval +F +C -A -O -E.
+
+- : tm-pr-action-eval (F : tm-pr-action-fn A Code)
+      (C : tm-pr-config (tm-config/at Q T) N) D O E
+     <- tm-pr-act-witness A T _ D
+     <- tm-pr-action-sound F C D O E.
+
+%worlds () (tm-pr-action-eval _ _ _ _ _).
+%total {} (tm-pr-action-eval _ _ _ _ _).

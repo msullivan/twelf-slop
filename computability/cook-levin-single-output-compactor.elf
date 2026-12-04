@@ -1,0 +1,124 @@
+%% Exact execution of the complete native packed-bit compactor
+%% Twelf development contributors
+
+%% The terminal symbol chooses the correct starting continuation for
+%% the empty word or the reversed bytes of a nonempty word.
+cl-single-copy-entry-build :
+   cl-single-output-blocks W Base Full Terminal
+   -> {Entry : nat} cl-single-copy-entry Terminal Entry -> type.
+%mode cl-single-copy-entry-build +Blocks -Address -Entry.
+
+-empty : cl-single-copy-entry-build cl-single-output-blocks/empty cl-single-state-head-gap
+          cl-single-copy-entry/empty.
+
+-zero : cl-single-copy-entry-build (cl-single-output-blocks/zero _) cl-single-state-decode
+         cl-single-copy-entry/data.
+
+-one : cl-single-copy-entry-build (cl-single-output-blocks/one _) cl-single-state-decode
+        cl-single-copy-entry/data.
+
+%worlds () (cl-single-copy-entry-build _ _ _).
+%total {} (cl-single-copy-entry-build _ _ _).
+
+
+%% The binary unread edge ensures the occupied prefix has at least
+%% one physical cell before the exterior blanks.
+cl-single-positive-strip :
+   cl-single-binary-strip N Whole Exterior -> gat-pad Exterior
+   -> tm-pop Whole X Tail -> ro-bit X
+   -> {K : nat} cl-single-binary-strip (nat/s K) Whole Exterior -> nat-eq N (nat/s K) -> type.
+%mode cl-single-positive-strip +Strip +Padding +Head +Bit -RestLength -Nonempty -Length.
+
+-positive : cl-single-positive-strip
+             (cl-single-binary-strip/cons Bit (Tail : cl-single-binary-strip K R Ext))
+             _ tm-pop/cons Bit K (cl-single-binary-strip/cons Bit Tail) nat-eq/refl.
+
+%worlds () (cl-single-positive-strip _ _ _ _ _ _ _).
+%total {} (cl-single-positive-strip _ _ _ _ _ _ _).
+
+
+%% Two counts of the same packed bits agree exactly.
+cl-single-literal-length :
+   tab-length W A -> tab-length W B -> nat-eq A B -> type.
+%mode cl-single-literal-length +First +Second -Equal.
+
+-empty : cl-single-literal-length tab-length/nil tab-length/nil nat-eq/refl.
+
+-zero : cl-single-literal-length (tab-length/zero D) (tab-length/zero E) Eq
+         <- cl-single-literal-length D E Inner
+         <- nat-eq-succ Inner Eq.
+
+-one : cl-single-literal-length (tab-length/one D) (tab-length/one E) Eq
+        <- cl-single-literal-length D E Inner
+        <- nat-eq-succ Inner Eq.
+
+%worlds () (cl-single-literal-length _ _ _).
+%total D (cl-single-literal-length D _ _).
+
+
+%% Reuse the transfer price at the same length counted by cleanup.
+cl-single-transfer-cost-align :
+   nat-eq A B -> cl-single-transfer-cost A G H T -> cl-single-transfer-cost B G H T -> type.
+%mode cl-single-transfer-cost-align +Equal +Price -Aligned.
+
+- : cl-single-transfer-cost-align nat-eq/refl D D.
+
+%worlds () (cl-single-transfer-cost-align _ _ _).
+%total {} (cl-single-transfer-cost-align _ _ _).
+
+
+cl-single-compact-inputs : gat-stack mg-size -> gat-symbol mg-size -> gat-stack mg-size
+                           -> nat -> nat -> type.
+
+cl-single-compact-inputs/at :
+   gat-left Base Left -> gat-pad LP -> cl-single-binary-strip A Left LP
+   -> gat-right (gat-stack/cons Terminal Right) R -> gat-pad RP
+   -> cl-single-binary-strip G R RP -> cl-single-compact-inputs Base Terminal Right G A.
+
+
+cl-single-compact-cost : nat -> nat -> nat -> nat -> type.
+
+cl-single-compact-cost/at :
+   nat-add G (nat/s G) Prep
+   -> cl-single-transfer-cost B G F Copy
+   -> cl-single-cleanup-cost A F B Clean
+   -> nat-add Copy Clean Rest -> nat-add Prep Rest Total
+   -> cl-single-compact-cost G A B Total.
+
+
+%% The fixed native table consumes the selected coded terminal tape
+%% and halts with the same packed word on an ordinary tape. The
+%% result retains exact time, blank padding, and both input spans.
+cl-single-compact-run :
+   cl-single-output-blocks W (gat-stack/cons mg-g2 Prefix) Left Terminal
+   -> gat-tape-code (gat-tape/at Left Terminal Right) Native
+   -> {Final : tm-tape} cl-single-ordinary-word W Final
+   -> {Run : tm-halts cl-single-compact-table (tm-config/at cl-single-state-guard Native)
+         (tm-config/at cl-single-state-halt Final)}
+   {Time : nat} tm-halt-time Run Time
+   -> {Bits : nat} tab-length W Bits -> {Gap : nat} {Unread : nat}
+   cl-single-compact-inputs (gat-stack/cons mg-g2 Prefix) Terminal Right Gap Unread
+   -> cl-single-compact-cost Gap Unread Bits Time -> type.
+%mode cl-single-compact-run +Blocks +TerminalEncoding -Final -Literal -Run -Time -Count
+   -Bits -Length -Gap -Unread -Inputs -Price.
+
+- : cl-single-compact-run Blocks Encoded Final Literal Run Time Count Bits CleanupLength
+     Gap (nat/s A) (cl-single-compact-inputs/at Remaining Exterior Positive Original Outer OriginalStrip)
+     (cl-single-compact-cost/at PrepPrice Cost CleanupPrice FinishPrice Total)
+     <- cl-single-copy-entry-build Blocks _ Entry
+     <- cl-single-prepare-run Entry Encoded _ Left _ _ Pop Pad Padding Gap _ ReadyGap
+          _ _ Outer Original OriginalStrip _ _ PrepPrice Prepared
+     <- cl-single-transfer-word Blocks Entry Left Pop tm-symbol/one Pad ro-bit/one ReadyGap
+          _ Remaining _ _ AtBase _ _ _ Copied _ _ OutputGap _ _ _ CopyLength CopiedTime Recorded
+     <- cl-single-left-strip Remaining _ _ Exterior Strip
+     <- cl-single-coded-edge Remaining AtBase Edge
+     <- cl-single-positive-strip Strip Exterior AtBase Edge A Positive _
+     <- cl-single-cleanup Positive Exterior AtBase OutputGap Copied Padding Final Literal
+          _ Bits CleanupLength _ CleanupTime CleanupPrice
+     <- cl-single-literal-length CopyLength CleanupLength Eq
+     <- cl-single-transfer-cost-align Eq Recorded Cost
+     <- mc-tm-path-halts CopiedTime CleanupTime _ FinishPrice FinishTime
+     <- mc-tm-path-halts Prepared FinishTime Time Total Count.
+
+%worlds () (cl-single-compact-run _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-single-compact-run _ _ _ _ _ _ _ _ _ _ _ _ _).

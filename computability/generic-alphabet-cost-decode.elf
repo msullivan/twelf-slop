@@ -1,0 +1,186 @@
+%% The time to decode and restore a guarded one-hot block
+%% Twelf development contributors
+
+ac-read-cap : nat -> nat -> nat -> type.
+
+ac-read-cap/z : ac-read-cap nat/z Seen Seen.
+ac-read-cap/s : ac-read-cap Width Seen B -> ac-read-cap (nat/s Width) Seen (nat/s (nat/s B)).
+
+
+%% Compute the read budget from block width and the count already seen.
+ac-read-cap-build : {Width : nat} {Seen : nat} {B : nat} ac-read-cap Width Seen B -> type.
+%mode ac-read-cap-build +Width +Seen -Cap -D.
+
+-z : ac-read-cap-build nat/z Seen Seen ac-read-cap/z.
+
+-s : ac-read-cap-build (nat/s N) Seen (nat/s (nat/s B)) (ac-read-cap/s D)
+      <- ac-read-cap-build N Seen B D.
+
+%worlds () (ac-read-cap-build _ _ _ _).
+%total N (ac-read-cap-build N _ _ _).
+
+
+ac-read-cap-seen : ac-read-cap Width Seen B -> ac-read-cap Width (nat/s Seen) (nat/s B) -> type.
+%mode ac-read-cap-seen +D -E.
+
+-z : ac-read-cap-seen ac-read-cap/z ac-read-cap/z.
+
+-s : ac-read-cap-seen (ac-read-cap/s D) (ac-read-cap/s E)
+      <- ac-read-cap-seen D E.
+
+%worlds () (ac-read-cap-seen _ _).
+%total D (ac-read-cap-seen D _).
+
+
+ac-read-cap-le : ac-read-cap Width Seen B -> nat-le Seen B -> type.
+%mode ac-read-cap-le +D -L.
+
+-z : ac-read-cap-le (ac-read-cap/z : ac-read-cap nat/z Seen Seen) L
+      <- graph-le-refl Seen L.
+
+-s : ac-read-cap-le (ac-read-cap/s (D : ac-read-cap Width Seen B)) L
+      <- ac-read-cap-le D LE
+      <- mc-le-step B Step
+      <- graph-le-trans LE Step More
+      <- graph-le-trans More (nat-le/s Step) L.
+
+%worlds () (ac-read-cap-le _ _).
+%total D (ac-read-cap-le D _).
+
+
+ac-read-cap-sum : ac-read-cap Width nat/z B -> nat-add Width Width B -> type.
+%mode ac-read-cap-sum +D -S.
+
+-z : ac-read-cap-sum ac-read-cap/z nat-add/z.
+
+-s : ac-read-cap-sum (ac-read-cap/s D) (nat-add/s E)
+      <- ac-read-cap-sum D S
+      <- nat-add-right-succ S E.
+
+%worlds () (ac-read-cap-sum _ _).
+%total D (ac-read-cap-sum D _).
+
+
+ac-double-within : mc-tm-path-time Path Time -> nat-le Time Cap -> nat-add V V Cap
+                    -> nat-le V W -> ac-within W ac-two Path -> type.
+%mode ac-double-within +Count +Bound +Sum +Width -Certified.
+
+- : ac-double-within D LE Add (Width : nat-le V W)
+     (ac-within/at D (nat-mul/s Sum (nat-mul/s Zero nat-mul/z)) Bound)
+     <- nat-add-witness W W _ Sum
+     <- nat-add-right-zero W Zero
+     <- graph-add-monotone Width Width Add Sum More
+     <- graph-le-trans LE More Bound.
+
+%worlds () (ac-double-within _ _ _ _ _).
+%total {} (ac-double-within _ _ _ _ _).
+
+
+%% Leftward rewinding moves exactly once per known scanned zero.
+ac-sweep-left :
+    tm-lookup T Q X (tm-action/move Q Y tm-dir/left)
+ -> tm-sweep-block X N LT SL -> tm-sweep-block Y N R ER
+ -> tm-pop SL X0 L -> tm-pop LT X1 L'
+ -> {Path : tm-sweep-path T (tm-sweep-at Q L X0 R) (tm-sweep-at Q L' X1 ER)}
+    mc-tm-path-time Path N -> type.
+%mode ac-sweep-left +Entry +Source +Dest +Before +After -Path -Count.
+
+-z-nil : ac-sweep-left _ tm-sweep-block/z tm-sweep-block/z
+          tm-pop/nil tm-pop/nil tm-sweep-path/refl mc-tm-path-time/refl.
+
+-z-cons : ac-sweep-left _ tm-sweep-block/z tm-sweep-block/z
+           tm-pop/cons tm-pop/cons tm-sweep-path/refl mc-tm-path-time/refl.
+
+-s : ac-sweep-left E (tm-sweep-block/s (S : tm-sweep-block X N T L)) D
+      tm-pop/cons P (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/left Pop)) E) Path)
+      (mc-tm-path-time/step Count)
+     <- tm-sweep-pop L _ _ Pop
+     <- tm-sweep-slide D D'
+     <- ac-sweep-left E S D' Pop P Path Count.
+
+%worlds () (ac-sweep-left _ _ _ _ _ _ _).
+%total S (ac-sweep-left _ S _ _ _ _ _).
+
+
+ac-count-align : nat-eq A B -> mc-tm-path-time Path A -> mc-tm-path-time Path B -> type.
+%mode ac-count-align +Eq +Time -Count.
+
+- : ac-count-align nat-eq/refl D D.
+
+%worlds () (ac-count-align _ _ _).
+%total {} (ac-count-align _ _ _).
+
+
+ac-count-add-one : nat-add N ac-one L -> mc-tm-path-time Path L
+                    -> mc-tm-path-time Path (nat/s N) -> type.
+%mode ac-count-add-one +Sum +Time -Count.
+
+- : ac-count-add-one (A : nat-add N ac-one L) D E
+     <- nat-add-right-zero N Zero
+     <- nat-add-right-succ Zero One
+     <- nat-add-unique A One Eq
+     <- ac-count-align Eq D E.
+
+%worlds () (ac-count-add-one _ _ _).
+%total {} (ac-count-add-one _ _ _).
+
+
+ac-restore :
+    gat-restore-code T Q Entry
+ -> tm-sweep-block tm-symbol/zero N (tm-stack/cons tm-symbol/blank L) Scanned
+ -> tm-sweep-block tm-symbol/zero N R Full
+ -> tm-pop Scanned X S -> tm-pop Full Y Tail
+ -> {Path : tm-sweep-path T (tm-sweep-at Q S X R)
+      (tm-sweep-at Entry (tm-stack/cons tm-symbol/zero L) Y Tail)}
+    mc-tm-path-time Path (nat/s N) -> type.
+%mode ac-restore +Code +Scanned +Full +Here +Begin -Path -Count.
+
+-rewind : ac-restore (gat-restore-code/at Loop Restore) A B In Begin Path Count
+           <- ac-sweep-left Loop A B In tm-pop/cons Swept Before
+           <- ac-path-join Before (mc-tm-path-time/step mc-tm-path-time/refl :
+                 mc-tm-path-time (tm-sweep-path/step
+                   (tm-tick/at (tm-act/move (tm-shift/right Begin)) Restore) tm-sweep-path/refl) ac-one)
+                Path _ Sum D
+           <- ac-count-add-one Sum D Count.
+
+%worlds () (ac-restore _ _ _ _ _ _ _).
+%total {} (ac-restore _ _ _ _ _ _ _).
+
+
+ac-read-run :
+    gat-decode-code A T Q -> gat-handlers-code Limit R A T -> gat-row-get R I Act
+ -> gat-symbol-code I (B : gat-bits Width) -> gat-word B Right Word -> tm-pop Word X Tail
+ -> tm-sweep-block tm-symbol/zero N (tm-stack/cons tm-symbol/blank L) Scanned
+ -> tm-sweep-block tm-symbol/zero N Word Original
+ -> {Entry : nat} {Begin : tm-symbol} {Rest : tm-stack} tm-pop Original Begin Rest
+ -> gat-effect-code Limit Act T Entry
+ -> ac-read-cap Width N Cap
+ -> {Path : tm-sweep-path T (tm-sweep-at Q Scanned X Tail)
+      (tm-sweep-at Entry (tm-stack/cons tm-symbol/zero L) Begin Rest)}
+    mc-tm-path-time Path Time -> nat-le Time Cap -> type.
+%mode ac-read-run +Decode +Handlers +Lookup +Symbol +Block +Here +Scanned +Original
+                     -Entry -Head -Right -Pop -Effect +Cap -Path -Count -Bound.
+
+-first : ac-read-run (gat-decode-code/cons _ One _) (gat-handlers-code/cons (gat-handler-code/at Restore Code) _)
+           gat-row-get/first (gat-symbol-code/first _) (gat-word/cons _) tm-pop/cons
+           (Scanned : tm-sweep-block tm-symbol/zero _ _ Left)
+           (Block : tm-sweep-block tm-symbol/zero _ _ Original)
+           _ Begin Rest Full Code (ac-read-cap/s Cap)
+           (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/left Prev)) One) Run) (mc-tm-path-time/step Count) (nat-le/s (nat-le/s Fit))
+          <- tm-sweep-pop Left _ _ Prev
+          <- tm-sweep-pop Original Begin Rest Full
+          <- ac-restore Restore Scanned Block Prev Full Run Count
+          <- ac-read-cap-le Cap Fit.
+
+-next : ac-read-run (gat-decode-code/cons Zero _ D) (gat-handlers-code/cons _ H)
+          (gat-row-get/next Get) (gat-symbol-code/next Symbol) (gat-word/cons Word) tm-pop/cons
+          Scanned Block Entry Begin Rest Full Code (ac-read-cap/s Cap)
+          (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/right Pop)) Zero) Run) (mc-tm-path-time/step Count) (nat-le/s Fit)
+         <- tm-sweep-pop _ _ _ Pop
+         <- tm-sweep-unslide Block Extended
+         <- ac-read-cap-seen Cap More
+         <- ac-read-run D H Get Symbol Word Pop (tm-sweep-block/s Scanned) Extended
+              Entry Begin Rest Full Code More Run Count Fit.
+
+%worlds () (ac-read-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (ac-read-run D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

@@ -1,0 +1,286 @@
+%% Native complement of one packed SAT literal
+%% Twelf development contributors
+
+%abbrev nfl-entry = nat/s nat/z.
+%abbrev nfl-sign = nat/s nfl-entry.
+%abbrev nfl-index = nat/s nfl-sign.
+%abbrev nfl-stop = nat/s nfl-index.
+
+nfl-table : tm-table =
+    (tm-table/row tm-action/stop tm-action/stop (tm-action/move nfl-entry tm-symbol/one tm-dir/right)
+      (tm-table/row tm-action/stop tm-action/stop (tm-action/move nfl-sign tm-symbol/one tm-dir/right)
+      (tm-table/row tm-action/stop (tm-action/move nfl-index tm-symbol/one tm-dir/right) (tm-action/move nfl-index tm-symbol/zero tm-dir/right)
+      (tm-table/row tm-action/stop (tm-action/move nfl-stop tm-symbol/zero tm-dir/right) (tm-action/move nfl-index tm-symbol/one tm-dir/right)
+      (tm-table/row tm-action/stop tm-action/stop tm-action/stop
+      tm-table/nil))))).
+
+nfl-outer-one :
+    {L:tm-stack} {X:tm-symbol} {R:tm-stack}
+    tm-tick nfl-table (tm-config/at nat/z (tm-tape/at L tm-symbol/one (tm-stack/cons X R)))
+      (tm-outcome/next (tm-config/at nfl-entry (tm-tape/at (tm-stack/cons tm-symbol/one L) X R))) =
+    [L:tm-stack] [X:tm-symbol] [R:tm-stack]
+      tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) tm-lookup/one.
+
+
+nfl-flag-one :
+    {L:tm-stack} {X:tm-symbol} {R:tm-stack}
+    tm-tick nfl-table (tm-config/at nfl-entry (tm-tape/at L tm-symbol/one (tm-stack/cons X R)))
+      (tm-outcome/next (tm-config/at nfl-sign (tm-tape/at (tm-stack/cons tm-symbol/one L) X R))) =
+    [L:tm-stack] [X:tm-symbol] [R:tm-stack]
+      tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) (tm-lookup/s tm-lookup/one).
+
+
+nfl-flip-zero :
+    {L:tm-stack} {X:tm-symbol} {R:tm-stack}
+    tm-tick nfl-table (tm-config/at nfl-sign (tm-tape/at L tm-symbol/zero (tm-stack/cons X R)))
+      (tm-outcome/next (tm-config/at nfl-index (tm-tape/at (tm-stack/cons tm-symbol/one L) X R))) =
+    [L:tm-stack] [X:tm-symbol] [R:tm-stack]
+      tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) (tm-lookup/s (tm-lookup/s tm-lookup/zero)).
+
+
+nfl-flip-one :
+    {L:tm-stack} {X:tm-symbol} {R:tm-stack}
+    tm-tick nfl-table (tm-config/at nfl-sign (tm-tape/at L tm-symbol/one (tm-stack/cons X R)))
+      (tm-outcome/next (tm-config/at nfl-index (tm-tape/at (tm-stack/cons tm-symbol/zero L) X R))) =
+    [L:tm-stack] [X:tm-symbol] [R:tm-stack]
+      tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) (tm-lookup/s (tm-lookup/s tm-lookup/one)).
+
+
+nfl-index-zero :
+    {L:tm-stack} {X:tm-symbol} {R:tm-stack}
+    tm-tick nfl-table (tm-config/at nfl-index (tm-tape/at L tm-symbol/zero (tm-stack/cons X R)))
+      (tm-outcome/next (tm-config/at nfl-stop (tm-tape/at (tm-stack/cons tm-symbol/zero L) X R))) =
+    [L:tm-stack] [X:tm-symbol] [R:tm-stack]
+      tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero))).
+
+
+nfl-index-one :
+    {L:tm-stack} {X:tm-symbol} {R:tm-stack}
+    tm-tick nfl-table (tm-config/at nfl-index (tm-tape/at L tm-symbol/one (tm-stack/cons X R)))
+      (tm-outcome/next (tm-config/at nfl-index (tm-tape/at (tm-stack/cons tm-symbol/one L) X R))) =
+    [L:tm-stack] [X:tm-symbol] [R:tm-stack]
+      tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/one))).
+
+
+nfl-index-stack : sat-var N -> tm-stack -> tm-stack -> type.
+nfl-index-stack/zero : nfl-index-stack sat-var/first L (tm-stack/cons tm-symbol/zero L).
+nfl-index-stack/one :
+    nfl-index-stack I (tm-stack/cons tm-symbol/one L) End -> nfl-index-stack (sat-var/next I) L End.
+
+nfl-index-result : sat-var N -> tm-tape -> tab-bits -> nat -> type.
+nfl-index-result/at :
+    {EndLeft:tm-stack} {Head:tm-symbol} {Right:tm-stack}
+    nfl-index-stack I L EndLeft -> ro-word Tail (tm-stack/cons Head Right)
+ -> cn-path nfl-table (tm-config/at nfl-index (tm-tape/at L X R))
+      (tm-config/at nfl-stop (tm-tape/at EndLeft Head Right)) Ticks
+ -> nfl-index-result I (tm-tape/at L X R) Tail Ticks.
+
+%% Copy the unary index unchanged, preserving each index bit on the
+%% left stack and stopping the moving path at the next literal flag.
+nfl-copy-index :
+    tab-code-var I Tail Word Ticks -> {Left:tm-stack} ro-word Word (tm-stack/cons X R)
+ -> nfl-index-result I (tm-tape/at Left X R) Tail Ticks -> type.
+%mode nfl-copy-index +VariableCode +Left +Ordinary -Path.
+
+-zero : nfl-copy-index tab-code-var/first L
+         (ro-word/cons ro-word-bit/zero (Tail:ro-word W (tm-stack/cons H R)))
+         (nfl-index-result/at _ _ _ nfl-index-stack/zero Tail
+           (cn-path/step (nfl-index-zero L H R) cn-path/done)).
+
+-one : nfl-copy-index (tab-code-var/next Code) L
+        (ro-word/cons ro-word-bit/one (Tail:ro-word W (tm-stack/cons H R)))
+        (nfl-index-result/at E X Right (nfl-index-stack/one Index) Rest
+          (cn-path/step (nfl-index-one L H R) Path))
+        <- nfl-copy-index Code (tm-stack/cons tm-symbol/one L) Tail
+             (nfl-index-result/at E X Right Index Rest Path).
+
+%worlds () (nfl-copy-index _ _ _ _).
+%total D (nfl-copy-index D _ _ _).
+
+
+nfl-complement : sat-literal N -> sat-literal N -> type.
+nfl-complement/positive : nfl-complement (sat-literal/positive I) (sat-literal/negative I).
+nfl-complement/negative : nfl-complement (sat-literal/negative I) (sat-literal/positive I).
+
+nfl-literal-stack : sat-literal N -> tm-stack -> tm-stack -> type.
+nfl-literal-stack/positive :
+    nfl-index-stack I (tm-stack/cons tm-symbol/zero L) End
+ -> nfl-literal-stack (sat-literal/positive I) L End.
+nfl-literal-stack/negative :
+    nfl-index-stack I (tm-stack/cons tm-symbol/one L) End
+ -> nfl-literal-stack (sat-literal/negative I) L End.
+
+nfl-signed-path : sat-literal N -> tm-tape -> tab-bits -> nat -> type.
+nfl-signed-path/at :
+    {Complement:sat-literal N} nfl-complement Lit Complement
+ -> {Wire:tab-bits} tab-code-lit Complement Tail Wire Ticks
+ -> {EndLeft:tm-stack} {Head:tm-symbol} {Right:tm-stack}
+    nfl-literal-stack Complement L EndLeft -> ro-word Tail (tm-stack/cons Head Right)
+ -> cn-path nfl-table (tm-config/at nfl-sign (tm-tape/at L X R))
+      (tm-config/at nfl-stop (tm-tape/at EndLeft Head Right)) Ticks
+ -> nfl-signed-path Lit (tm-tape/at L X R) Tail Ticks.
+
+%% Change only the sign cell and retain both the exact complemented
+%% wire encoding and the resulting reversed prefix on the tape.
+nfl-flip-sign :
+    tab-code-lit Lit Tail Word Ticks -> {Left:tm-stack} ro-word Word (tm-stack/cons X R)
+ -> nfl-signed-path Lit (tm-tape/at Left X R) Tail Ticks -> type.
+%mode nfl-flip-sign +LiteralCode +Left +Ordinary -Path.
+
+-positive : nfl-flip-sign (tab-code-lit/positive Code) L
+             (ro-word/cons ro-word-bit/zero (Tail:ro-word W (tm-stack/cons H R)))
+             (nfl-signed-path/at _ nfl-complement/positive _ (tab-code-lit/negative Code)
+               E X Right (nfl-literal-stack/negative Index) Rest
+               (cn-path/step (nfl-flip-zero L H R) Path))
+             <- nfl-copy-index Code (tm-stack/cons tm-symbol/one L) Tail
+                  (nfl-index-result/at E X Right Index Rest Path).
+
+-negative : nfl-flip-sign (tab-code-lit/negative Code) L
+             (ro-word/cons ro-word-bit/one (Tail:ro-word W (tm-stack/cons H R)))
+             (nfl-signed-path/at _ nfl-complement/negative _ (tab-code-lit/positive Code)
+               E X Right (nfl-literal-stack/positive Index) Rest
+               (cn-path/step (nfl-flip-one L H R) Path))
+             <- nfl-copy-index Code (tm-stack/cons tm-symbol/zero L) Tail
+                  (nfl-index-result/at E X Right Index Rest Path).
+
+%worlds () (nfl-flip-sign _ _ _ _).
+%total {} (nfl-flip-sign _ _ _ _).
+
+
+%% The final cursor state stops on the next flag or blank.
+nfl-final-stop : {T:tm-tape} tm-tick nfl-table (tm-config/at nfl-stop T) tm-outcome/stop -> type.
+%mode nfl-final-stop +Tape -Stop.
+
+-blank : nfl-final-stop (tm-tape/at L tm-symbol/blank R)
+          (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank))))).
+
+-zero : nfl-final-stop (tm-tape/at L tm-symbol/zero R)
+         (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero))))).
+
+-one : nfl-final-stop (tm-tape/at L tm-symbol/one R)
+        (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/one))))).
+
+%worlds () (nfl-final-stop _ _).
+%total {} (nfl-final-stop _ _).
+
+
+nfl-result : sat-literal N -> nat -> tm-tape -> tm-stack -> tab-bits -> nat -> type.
+nfl-result/at :
+    {Complement:sat-literal N} nfl-complement Lit Complement
+ -> {Wire:tab-bits} tab-code-lit Complement Tail Wire Cost
+ -> {EndLeft:tm-stack} {Head:tm-symbol} {Right:tm-stack}
+    nfl-literal-stack Complement Prefix EndLeft -> ro-word Tail (tm-stack/cons Head Right)
+ -> {Run:tm-halts nfl-table (tm-config/at Entry Start) (tm-config/at nfl-stop (tm-tape/at EndLeft Head Right))}
+    tm-halt-time Run Ticks -> nfl-result Lit Entry Start Prefix Tail Ticks.
+
+
+%% Add the entry moves and the real stopping tick to the exact
+%% sign/index traversal, keeping the same rewritten output tape.
+nfl-finish :
+    cn-path nfl-table (tm-config/at Entry Start) (tm-config/at nfl-sign (tm-tape/at L X R)) P
+ -> nfl-signed-path Lit (tm-tape/at L X R) Tail Cost
+ -> nat-add P (nat/s Cost) Ticks -> nfl-result Lit Entry Start L Tail Ticks -> type.
+%mode nfl-finish +Prefix +SignPath +Sum -Actual.
+
+- : nfl-finish Prefix (nfl-signed-path/at C Opp W Code E H R Index Tail Literal)
+     Sum (nfl-result/at C Opp W Code E H R Index Tail Run Clock)
+     <- nfl-final-stop (tm-tape/at E H R) Stop
+     <- sx-path-before-halt Literal (tm-halts/stop Stop) tm-halt-time/stop _ Add Local Time
+     <- sx-halt-clock-successor Add Time Count
+     <- sx-path-before-halt Prefix Local Count _ Measured Run Actual
+     <- nat-add-unique Measured Sum Equal
+     <- sx-halt-clock-align Equal Actual Clock.
+
+%worlds () (nfl-finish _ _ _ _).
+%total {} (nfl-finish _ _ _ _).
+
+
+%% Complement at a literal-list cursor. The leading one remains on
+%% the tape, and the exact elapsed clock is the literal cost plus two.
+nfl-at-literal :
+    tab-code-lit Lit Tail Word Cost -> {L:tm-stack}
+    ro-word (tab-bits/one Word) (tm-stack/cons tm-symbol/one R)
+ -> nfl-result Lit nfl-entry (tm-tape/at L tm-symbol/one R)
+      (tm-stack/cons tm-symbol/one L) Tail (nat/s (nat/s Cost)) -> type.
+%mode nfl-at-literal +Code +Left +LiteralFlag -Actual.
+
+- : nfl-at-literal Code L (ro-word/cons ro-word-bit/one (Word:ro-word W (tm-stack/cons X R))) Actual
+     <- nfl-flip-sign Code (tm-stack/cons tm-symbol/one L) Word Path
+     <- nfl-finish (cn-path/step (nfl-flag-one L X R) cn-path/done) Path
+          (nat-add/s nat-add/z) Actual.
+
+%worlds () (nfl-at-literal _ _ _ _).
+%total {} (nfl-at-literal _ _ _ _).
+
+
+nfl-first-result : sat-literal N -> tm-tape -> tab-bits -> nat -> type.
+nfl-first-result/at :
+    nsh-ones N Exterior A
+ -> nfl-result (Lit:sat-literal N) nat/z (tm-tape/at (tm-stack/cons tm-symbol/blank A) tm-symbol/one (tm-stack/cons tm-symbol/one R))
+      (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/blank A)))
+      Tail (nat/s (nat/s (nat/s Cost)))
+ -> nfl-first-result Lit (tm-tape/at (tm-stack/cons tm-symbol/blank A) tm-symbol/one (tm-stack/cons tm-symbol/one R)) Tail Cost.
+
+
+%% Complement the first literal of a nonempty first clause directly
+%% after the header split. Preserve both list flags and the arity bank.
+%% The current cell afterward is the next literal flag.
+nfl-first-literal :
+    tab-code-lit (Lit:sat-literal N) Tail Word Cost
+ -> nsh-split N (tab-bits/one (tab-bits/one Word)) Exterior Start
+ -> nfl-first-result Lit Start Tail Cost -> type.
+%mode nfl-first-literal +Code +HeaderSplit -Actual.
+
+- : nfl-first-literal Code
+     (nsh-split/at (Arity:nsh-ones N Exterior A)
+       (ro-word/cons ro-word-bit/one
+         (ro-word/cons ro-word-bit/one (Word:ro-word W (tm-stack/cons X R)))))
+     (nfl-first-result/at Arity Actual)
+     <- nfl-flip-sign Code
+          (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/blank A))) Word Path
+     <- nfl-finish
+          (cn-path/step (nfl-outer-one (tm-stack/cons tm-symbol/blank A) tm-symbol/one (tm-stack/cons X R))
+            (cn-path/step (nfl-flag-one (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/blank A)) X R) cn-path/done))
+          Path (nat-add/s (nat-add/s nat-add/z)) Actual.
+
+%worlds () (nfl-first-literal _ _ _).
+%total {} (nfl-first-literal _ _ _).
+
+
+%% Extract the exact input literal prefix from the typed serialization
+%% and execute the complement on the physical header-split tape.
+nfl-first-from-formula :
+    tab-code (sat-cnf/cons (sat-clause/cons (Lit:sat-literal N) Clause) Rest)
+      tab-bits/nil Body Length
+ -> nsh-split N Body Exterior Start
+ -> {Tail:tab-bits} {Cost:nat} nfl-first-result Lit Start Tail Cost -> type.
+%mode nfl-first-from-formula +FormulaCode +HeaderSplit -Residual -LiteralCost -Result.
+
+- : nfl-first-from-formula (tab-code/cons _ (tab-code-clause/cons _ Literal _) _) Split _ _ Result
+     <- nfl-first-literal Literal Split Result.
+
+%worlds () (nfl-first-from-formula _ _ _ _ _).
+%total {} (nfl-first-from-formula _ _ _ _ _).
+
+
+nfl-example : type.
+
+%% Complement the positive variable-zero literal of an arity-one
+%% body in five ticks. The next clause-end flag remains under the head.
+- : nfl-example
+     <- nfl-first-literal (tab-code-lit/positive tab-code-var/first)
+          (nsh-split/at
+            (nsh-ones/cons (nsh-ones/nil:nsh-ones nat/z tm-stack/nil tm-stack/nil))
+            (ro-word/cons ro-word-bit/one (ro-word/cons ro-word-bit/one
+              (ro-word/cons ro-word-bit/zero (ro-word/cons ro-word-bit/zero
+                (ro-word/cons ro-word-bit/zero (ro-word/cons ro-word-bit/zero
+                  (ro-word/end rl-tape-padding/nil))))))))
+          (nfl-first-result/at _
+            (nfl-result/at _ nfl-complement/positive _ _
+              (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/one
+                (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one
+                  (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/one tm-stack/nil))))))
+              tm-symbol/zero (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/blank tm-stack/nil))
+              _ _ _ _)).
+
+%query 1 1 nfl-example.

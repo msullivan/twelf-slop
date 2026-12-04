@@ -1,0 +1,183 @@
+%% Feed literal-input initialization into the checked tape simulator
+%% Twelf development contributors
+
+pt-native-entry : mp-ternary-compile (T:mt-table N) Native -> nat -> type.
+
+pt-native-entry/at :
+    mp-address Map (mp-target/source nat/z) Address -> gat-state Rows Address Entry
+ -> pt-native-entry
+      (mp-ternary-compile/at
+        (gat-compiled/at (Size:gat-table-size Marked Rows) Disp Pages Stop)
+        (mp-compile/at (Asm:mp-assemble Map Units Marked) Plan)) Entry.
+
+
+%% Compute the compiled entry for source state zero independently of its tape contents.
+pt-native-entry-build :
+    {Code:mp-ternary-compile (T:mt-table N) Native} {Q:nat} pt-native-entry Code Q -> type.
+%mode pt-native-entry-build +Compiler -Start -Entry.
+
+-entry : pt-native-entry-build
+          (mp-ternary-compile/at
+            (gat-compiled/at (Size:gat-table-size Marked Rows) Disp Pages Stop)
+            (mp-compile/at (Asm:mp-assemble Map Units Marked) Plan))
+          Q (pt-native-entry/at (mp-address/at Base Resolve) State)
+         <- mp-resolve-proof Map (mp-target/source nat/z) (Resolve:mp-resolve Map (mp-target/source nat/z) Unit)
+         <- mp-base-proof Unit (Base:mp-base Unit Address)
+         <- gat-state-build Rows Address Q State.
+
+%worlds () (pt-native-entry-build _ _ _).
+%total {} (pt-native-entry-build _ _ _).
+
+
+%% Combine the compiler's fixed entry and the initialized tape code.
+pt-marking-encode :
+    pt-native-entry (Code:mp-ternary-compile T Native) Q
+ -> pt-native-marking (mt-conf/at nat/z Tapes) Tape
+ -> mp-ternary-encoding Code (mt-conf/at nat/z Tapes) (tm-config/at Q Tape) -> type.
+%mode pt-marking-encode +Entry +TapeCode -Encoding.
+
+-encode : pt-marking-encode (pt-native-entry/at Address Entry)
+           (pt-native-marking/at Segments Word Tape)
+           (mp-ternary-encoding/at (gat-encode/at Entry Tape)
+             (mp-encoding/at (mp-encoded/at Word Segments Address))).
+
+%worlds () (pt-marking-encode _ _ _).
+%total {} (pt-marking-encode _ _ _).
+
+
+%% The left root cell of every initialized compiler tape has a right neighbor.
+pt-init-right-cell :
+    pt-native-marking C Tape -> pt-right-cell Tape -> type.
+%mode pt-init-right-cell +Encoding -Neighbor.
+
+-cell : pt-init-right-cell
+         (pt-native-marking/at _ _ (gat-tape-code/at _ (gat-symbol-code/next _) _ (gat-word/cons _)))
+         pt-right-cell/at.
+
+%worlds () (pt-init-right-cell _ _).
+%total {} (pt-init-right-cell _ _).
+
+
+pt-work-eq : mt-tapes N -> mt-tapes N -> type.
+
+pt-work-eq/refl : pt-work-eq T T.
+
+
+%% Equal blank work vectors remain equal after adding a blank tape.
+pt-blank-cons-eq :
+    pt-work-eq A B -> pt-work-eq (mt-tapes/cons pt-blank-tape A) (mt-tapes/cons pt-blank-tape B) -> type.
+%mode pt-blank-cons-eq +Equal -Extended.
+
+-refl : pt-blank-cons-eq pt-work-eq/refl pt-work-eq/refl.
+
+%worlds () (pt-blank-cons-eq _ _).
+%total {} (pt-blank-cons-eq _ _).
+
+
+%% The blank work tapes for a fixed arity form one canonical vector.
+pt-blank-unique : pt-blank-tapes N A -> pt-blank-tapes N B -> pt-work-eq A B -> type.
+%mode pt-blank-unique +First +Second -Equal.
+
+-nil : pt-blank-unique pt-blank-tapes/nil pt-blank-tapes/nil pt-work-eq/refl.
+
+-cons : pt-blank-unique (pt-blank-tapes/cons A) (pt-blank-tapes/cons B) Equal
+         <- pt-blank-unique A B Tail
+         <- pt-blank-cons-eq Tail Equal.
+
+%worlds () (pt-blank-unique _ _ _).
+%total D (pt-blank-unique D _ _).
+
+
+pt-source-config-eq : mt-conf N -> mt-conf N -> type.
+
+pt-source-config-eq/refl : pt-source-config-eq C C.
+
+
+%% Merge the equalities for the input tape and the blank work vector.
+pt-source-input-eq :
+    tm-tape-eq A B -> pt-work-eq Work Work'
+ -> pt-source-config-eq (mt-conf/at nat/z (mt-tapes/cons A Work))
+                         (mt-conf/at nat/z (mt-tapes/cons B Work')) -> type.
+%mode pt-source-input-eq +Tape +Work -Equal.
+
+-refl : pt-source-input-eq tm-tape-eq/refl pt-work-eq/refl pt-source-config-eq/refl.
+
+%worlds () (pt-source-input-eq _ _ _).
+%total {} (pt-source-input-eq _ _ _).
+
+
+%% A fixed word and arity determine a single source configuration.
+pt-source-input-unique :
+    pt-source-input W (A:mt-conf (nat/s N)) -> pt-source-input W (B:mt-conf (nat/s N))
+ -> pt-source-config-eq A B -> type.
+%mode pt-source-input-unique +First +Second -Equal.
+
+-input : pt-source-input-unique (pt-source-input/at Tape Work) (pt-source-input/at Tape' Work') Equal
+          <- red-tape-word-unique Tape Tape' SameTape
+          <- pt-blank-unique Work Work' SameWork
+          <- pt-source-input-eq SameTape SameWork Equal.
+
+%worlds () (pt-source-input-unique _ _ _).
+%total {} (pt-source-input-unique _ _ _).
+
+
+%% Transport a marked native tape along equality of its source configuration.
+pt-native-marking-align :
+    pt-source-config-eq A B -> pt-native-marking A Tape -> pt-native-marking B Tape -> type.
+%mode pt-native-marking-align +Equal +Marking -Aligned.
+
+-refl : pt-native-marking-align pt-source-config-eq/refl D D.
+
+%worlds () (pt-native-marking-align _ _ _).
+%total {} (pt-native-marking-align _ _ _).
+
+
+pt-raw-sim-trace : tm-table -> tm-config -> red-poly -> re-word -> pt-bit -> type.
+
+pt-raw-sim-trace/at :
+    {Run:tm-halts Table Start (tm-config/at Exit Result)} tm-halt-time Run T
+ -> pt-tape-answer Result B -> red-length W L -> red-poly-eval P L Cap -> nat-le T Cap
+ -> pt-raw-sim-trace Table Start P W B.
+
+
+%% Run the linked simulation and readout using the actual initialized
+%% padded tape. The polynomial includes the simulator, reader, and handoff.
+pt-run-initialized :
+    {N:nat} {Source:mt-table (nat/s N)} {C:mt-conf (nat/s N)} {H:mt-conf (nat/s N)}
+    {Code:mp-ternary-compile Source Native}
+    pt-entry-ceiling Code Max -> nat-le (nat/s Max) K -> pt-sequence K Native pt-read-table Linked
+ -> pt-source-input W C -> mp-ternary-encoding Code C (tm-config/at Entry Tape)
+ -> {Halt:mt-halts Source C H} pt-source-answer H B -> mc-halt-moves Halt M
+ -> red-length W L -> red-poly-eval P L Cap -> nat-le (nat/s M) Cap
+ -> nat-mul ac-ten (mp-up3 mg-size) F
+ -> pt-raw-sim-trace Linked (tm-config/at Entry Tape) (pt-succ (pt-simulation-readout-cap (nat/s N) P F)) W B
+ -> type.
+%mode pt-run-initialized +Arity +Table +InputConfig +OutputConfig +Compiler +Ceiling +Fits +Link
+                         +SourceInput +ActualInput +Halt +Answer +Moves +Length +Value +SourceFits
+                         +Factor -Run.
+
+-run : pt-run-initialized N Source C H Code Ceiling Fits Sequence Input Enc Halt Answer (Moves:mc-halt-moves Halt M)
+        Length TimeEval SourceBound Factor (pt-raw-sim-trace/at Combined Count Output Length Eval Bound)
+       <- pt-source-input-size Input Length Footprint Size SizeEval
+       <- mp-ternary-preserve Code Enc Halt Out Sim
+       <- mc-tm-halt-count Sim (SimTime:tm-halt-time Sim T)
+       <- mc-le-refl Footprint SizeFits
+       <- mc-le-step M Step
+       <- graph-le-trans Step SourceBound TimeFits
+       <- pt-run-envelope (nat/s N) Source C H Code Enc Halt Size SimTime Moves SizeFits
+            TimeFits SizeEval TimeEval Factor SimCap SimEval SimFits
+       <- pt-readout-envelope N Source C H Halt Moves Size Out Answer SizeFits TimeFits
+            SizeEval TimeEval _ Read Output (ReadTime:tm-halt-time Read U) ReadCap ReadEval ReadFits
+       <- nat-add-witness T U _ Times
+       <- nat-add-witness SimCap ReadCap _ Caps
+       <- graph-add-monotone SimFits ReadFits Times Caps FitsBoth
+       <- pt-encoded-entry-fits Ceiling Fits Enc StartFits
+       <- pt-encoded-right-cell Out Present
+       <- pt-sequence-run Sequence StartFits SimTime Present ReadTime _ Combined Count Actual
+       <- nat-add-right-succ Times Expected
+       <- nat-add-unique Expected Actual Same
+       <- mc-le-align-left Same (nat-le/s FitsBoth) Bound
+       <- pt-eval-succ (red-poly-eval/add Caps ReadEval SimEval) Eval.
+
+%worlds () (pt-run-initialized _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-run-initialized _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

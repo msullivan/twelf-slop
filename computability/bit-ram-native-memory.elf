@@ -1,0 +1,104 @@
+%% Tagged binary layouts for sparse bit-cost RAM memory
+%% Twelf development contributors
+
+% Positive RAM words expose their bits in the same order as the tape scanner.
+rnf-positive : ram-pos -> re-word -> type.
+rnf-positive/one : rnf-positive ram-pos/one (re-word/cons re-symbol/one re-word/nil).
+rnf-positive/even : rnf-positive P W -> rnf-positive (ram-pos/even P) (re-word/cons re-symbol/zero W).
+rnf-positive/odd : rnf-positive P W -> rnf-positive (ram-pos/odd P) (re-word/cons re-symbol/one W).
+
+% Obtain the canonical bit sequence of each positive word.
+rnf-positive-build : {p : ram-pos} {w : re-word} rnf-positive p w -> type.
+%mode rnf-positive-build +Positive -Bits -Encoding.
+-one : rnf-positive-build ram-pos/one _ rnf-positive/one.
+-even : rnf-positive-build (ram-pos/even P) _ (rnf-positive/even Enc) <- rnf-positive-build P W Enc.
+-odd : rnf-positive-build (ram-pos/odd P) _ (rnf-positive/odd Enc) <- rnf-positive-build P W Enc.
+%worlds () (rnf-positive-build _ _ _).
+%total P (rnf-positive-build P _ _).
+
+% Zero uses the empty bit sequence and thus just the frame's terminating tag.
+rnf-word : ram-word -> tm-stack -> tm-stack -> type.
+rnf-word/zero : rnf-word ram-word/zero Tail (tm-stack/cons tm-symbol/zero Tail).
+rnf-word/pos : rnf-positive P W -> rnf-frame W Tail Stack -> rnf-word (ram-word/pos P) Tail Stack.
+
+% Frame any RAM word over an arbitrary tape suffix.
+rnf-word-build : {w : ram-word} {tail : tm-stack} {s : tm-stack} rnf-word w tail s -> type.
+%mode rnf-word-build +Word +Suffix -Stack -Encoding.
+-zero : rnf-word-build ram-word/zero Tail _ rnf-word/zero.
+-pos : rnf-word-build (ram-word/pos P) Tail S (rnf-word/pos Word Frame)
+       <- rnf-positive-build P W Word
+       <- rnf-frame-build W Tail S Frame.
+%worlds () (rnf-word-build _ _ _ _).
+%total W (rnf-word-build W _ _ _).
+
+% Each sparse record has a one tag, address frame, and value frame.
+rnf-memory : ram-memory -> tm-stack -> tm-stack -> type.
+rnf-memory/nil : rnf-memory ram-memory/nil Tail (tm-stack/cons tm-symbol/zero Tail).
+rnf-memory/cons : rnf-word Key Values Addrs -> rnf-word Value Rest Values
+    -> rnf-memory M Tail Rest -> rnf-memory (ram-memory/cons Key Value M) Tail (tm-stack/cons tm-symbol/one Addrs).
+
+% Encode the sparse records in their first-match order.
+rnf-memory-build : {m : ram-memory} {tail : tm-stack} {s : tm-stack} rnf-memory m tail s -> type.
+%mode rnf-memory-build +Memory +Suffix -Stack -Encoding.
+-nil : rnf-memory-build ram-memory/nil Tail _ rnf-memory/nil.
+-cons : rnf-memory-build (ram-memory/cons Key Value Memory) Tail _ (rnf-memory/cons Address Payload Rest)
+        <- rnf-memory-build Memory Tail R Rest
+        <- rnf-word-build Value R V Payload
+        <- rnf-word-build Key V A Address.
+%worlds () (rnf-memory-build _ _ _ _).
+%total M (rnf-memory-build M _ _ _).
+
+% A lookup decomposition retains the queried first-match record or terminal zero.
+% The count is the number of skipped records, and the focus is their remaining stack suffix.
+rnf-probe : ram-word -> ram-word -> tm-stack -> tm-stack -> nat -> type.
+rnf-probe/missing : rnf-probe K ram-word/zero (tm-stack/cons tm-symbol/zero Tail)
+    (tm-stack/cons tm-symbol/zero Tail) nat/z.
+rnf-probe/found : rnf-word K Values Addrs -> rnf-word V Rest Values
+    -> rnf-probe K V (tm-stack/cons tm-symbol/one Addrs) (tm-stack/cons tm-symbol/one Addrs) nat/z.
+rnf-probe/skip : ram-word-apart K Other -> rnf-word Other Values Addrs -> rnf-word Head Rest Values
+    -> rnf-probe K V Rest Focus N
+    -> rnf-probe K V (tm-stack/cons tm-symbol/one Addrs) Focus (nat/s N).
+
+% Any RAM load proof decomposes the encoded tape at precisely its first match.
+rnf-probe-build : ram-mem-get Memory Key Value -> rnf-memory Memory Tail Stack
+    -> {focus : tm-stack} {n : nat} rnf-probe Key Value Stack focus n -> type.
+%mode rnf-probe-build +Load +Encoding -Focus -Skipped -Probe.
+-missing : rnf-probe-build ram-mem-get/nil rnf-memory/nil _ nat/z rnf-probe/missing.
+-found : rnf-probe-build ram-mem-get/hit (rnf-memory/cons Addr Val Rest) _ nat/z (rnf-probe/found Addr Val).
+-skip : rnf-probe-build (ram-mem-get/skip Apart Lookup) (rnf-memory/cons Addr Val Rest)
+        Focus (nat/s N) (rnf-probe/skip Apart Addr Val Rec)
+        <- rnf-probe-build Lookup Rest Focus N Rec.
+%worlds () (rnf-probe-build _ _ _ _ _).
+%total D (rnf-probe-build D _ _ _ _).
+
+% A sparse RAM lookup has a first-match result for every finite memory.
+rnf-load-build : {m : ram-memory} {key : ram-word} {v : ram-word} ram-mem-get m key v -> type.
+%mode rnf-load-build +Memory +Key -Value -Load.
+
+% Continue on the tail exactly when key comparison supplies an apartness proof.
+rnf-load-next : ram-word-key Key Other -> {head : ram-word} {m : ram-memory} {v : ram-word}
+    ram-mem-get (ram-memory/cons Other head m) Key v -> type.
+%mode rnf-load-next +Comparison +Head +Tail -Value -Load.
+
+-nil : rnf-load-build ram-memory/nil Key ram-word/zero ram-mem-get/nil.
+-cons : rnf-load-build (ram-memory/cons Other Head M) Key V D
+        <- ram-word-key-build Key Other Compare
+        <- rnf-load-next Compare Head M V (D : ram-mem-get (ram-memory/cons Other Head M) Key V).
+
+-hit : rnf-load-next ram-word-key/same Head M Head ram-mem-get/hit.
+-skip : rnf-load-next (ram-word-key/apart Apart) Head M V (ram-mem-get/skip Apart D)
+        <- rnf-load-build M Key V D.
+
+%worlds () (rnf-load-build _ _ _ _) (rnf-load-next _ _ _ _ _).
+%total (M N) (rnf-load-build M _ _ _) (rnf-load-next _ _ N _ _).
+
+% Search the first-match encoding and retain the exact source lookup certificate.
+rnf-search : {key : ram-word} rnf-memory Memory Tail Stack
+    -> {value : ram-word} ram-mem-get Memory key value
+    -> {focus : tm-stack} {n : nat} rnf-probe key value Stack focus n -> type.
+%mode rnf-search +Key +Encoding -Value -Load -Focus -Skipped -Probe.
+- : rnf-search Key (Encoding : rnf-memory M Tail Stack) V Load Focus N Probe
+    <- rnf-load-build M Key V Load
+    <- rnf-probe-build Load Encoding Focus N Probe.
+%worlds () (rnf-search _ _ _ _ _ _ _).
+%total {} (rnf-search _ _ _ _ _ _ _).

@@ -1,0 +1,88 @@
+%% Fill selected stopping branches of binary state tables
+%% Twelf development contributors
+
+b2-fill-action : b2-action -> b2-action -> type.
+b2-fill-action/keep : b2-fill-action Opcode Opcode.
+b2-fill-action/stop : b2-fill-action b2-action/stop Opcode.
+
+b2-fill-table : b2-table -> b2-table -> type.
+b2-fill-table/nil : b2-fill-table b2-table/nil b2-table/nil.
+b2-fill-table/row :
+  b2-fill-action X NX -> b2-fill-action Y NY -> b2-fill-table T C
+  -> b2-fill-table (b2-table/row X Y T) (b2-table/row NX NY C).
+
+%% Filling stopping branches preserves every executable moving lookup.
+b2-fill-move :
+  b2-fill-table T C -> b2-lookup T Q X (b2-action/move G W D)
+  -> b2-lookup C Q X (b2-action/move G W D) -> type.
+%mode b2-fill-move +Fill +Original -Lookup.
+-zero : b2-fill-move (b2-fill-table/row b2-fill-action/keep _ _) b2-lookup/zero b2-lookup/zero.
+-one : b2-fill-move (b2-fill-table/row _ b2-fill-action/keep _) b2-lookup/one b2-lookup/one.
+-next : b2-fill-move (b2-fill-table/row _ _ Fill) (b2-lookup/s Lookup) (b2-lookup/s Result)
+        <- b2-fill-move Fill Lookup Result.
+%worlds () (b2-fill-move _ _ _).
+%total D (b2-fill-move _ D _).
+
+
+%% Replay a native moving path after filling any stopping branches.
+%% The two endpoint configurations and exact clock stay the same.
+b2-fill-path :
+  b2-fill-table T C -> b2-path T Start End N -> b2-path C Start End N -> type.
+%mode b2-fill-path +Fill +Before -After.
+-nil : b2-fill-path Fill b2-path/nil b2-path/nil.
+-cons : b2-fill-path Fill (b2-path/cons (b2-tick/at (b2-act/move Shift) Lookup) Tail)
+          (b2-path/cons (b2-tick/at (b2-act/move Shift) New) Rest)
+        <- b2-fill-move Fill Lookup New
+        <- b2-fill-path Fill Tail Rest.
+%worlds () (b2-fill-path _ _ _).
+%total D (b2-fill-path _ D _).
+
+
+%% Expose the moving prefix of a halting run. The excluded terminal tick
+%% makes its exact clock one less than the halt clock.
+b2-halt-prefix :
+  {Run : b2-halts T Start End} {Ticks : nat} b2-halt-time Run Ticks
+  -> {Moves : nat} nat-add b2-n1 Moves Ticks -> b2-path T Start End Moves -> type.
+%mode b2-halt-prefix +Run +Ticks +Clock -Moves -Difference -Path.
+-stop : b2-halt-prefix (b2-halts/stop (b2-tick/at b2-act/stop Lookup))
+          b2-n1 b2-halt-time/stop nat/z (nat-add/s nat-add/z) b2-path/nil.
+-next : b2-halt-prefix (b2-halts/next Run Step) (nat/s Ticks) (b2-halt-time/next Clock)
+          (nat/s Moves) Succ (b2-path/cons Step Path)
+        <- b2-halt-prefix Run Ticks Clock Moves Difference Path
+        <- nat-add-right-succ Difference Succ.
+%worlds () (b2-halt-prefix _ _ _ _ _ _).
+%total D (b2-halt-prefix D _ _ _ _ _).
+
+
+%% A moving lookup always lies in the finite table. Hence a moving path
+%% remains confined to that table's original rows.
+b2-fill-confine :
+  b2-size T K -> {Path : b2-path T Start End N} b2-confined K Path -> type.
+%mode b2-fill-confine +Size +Path -Bounds.
+-nil : b2-fill-confine Size b2-path/nil b2-confined/nil.
+-cons : b2-fill-confine Size (b2-path/cons (b2-tick/at (b2-act/move Shift) Lookup) Tail)
+          (b2-confined/cons Bound Bounds)
+        <- b2-move-lookup-in-range Size Lookup Bound
+        <- b2-fill-confine Size Tail Bounds.
+%worlds () (b2-fill-confine _ _ _).
+%total D (b2-fill-confine _ D _).
+
+
+%% Place a moving path at its assigned table offset, retain any rows
+%% following the placed block, and apply the controller's exit branches.
+%% Relocation changes only state addresses. The tapes and clock are exact.
+b2-fill-place :
+  b2-link Prefix Block Base BeforeSuffix -> nat-add Base Entry In
+  -> b2-size BeforeSuffix Extent -> b2-append BeforeSuffix Suffix Extent Template
+  -> b2-fill-table Template Controller
+  -> b2-path Block (b2-config/at Entry Start) (b2-config/at Exit End) N
+  -> {At : nat} nat-add Base Exit At
+  -> b2-path Controller (b2-config/at In Start) (b2-config/at At End) N -> type.
+%mode b2-fill-place +Link +EntryOffset +Size +Append +Fill +Local -Exit -ExitOffset -Native.
+- : b2-fill-place Link Offset Size Append Fill Local At Exit Native
+    <- b2-link-right-path Link Offset Local At Exit Shifted
+    <- b2-fill-confine Size Shifted Bounds
+    <- b2-append-path-left Append Shifted Bounds Appended
+    <- b2-fill-path Fill Appended Native.
+%worlds () (b2-fill-place _ _ _ _ _ _ _ _ _).
+%total {} (b2-fill-place _ _ _ _ _ _ _ _ _).

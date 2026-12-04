@@ -1,0 +1,163 @@
+%% Structural size bounds for fresh-variable chains
+%% Twelf development contributors
+
+%abbrev sat3-three-n = nat/s (nat/s (nat/s nat/z)).
+%abbrev sat3-four-n = nat/s sat3-three-n.
+
+sat3-excess : nat -> nat -> type.
+
+sat3-excess/short : nat-le W sat3-three-n -> sat3-excess W nat/z.
+
+sat3-excess/long :
+   sat3-excess (nat/s (nat/s (nat/s W))) K
+   -> sat3-excess (nat/s (nat/s (nat/s (nat/s W)))) (nat/s K).
+
+sat3-fresh-plan : sat-cnf N -> nat -> type.
+
+sat3-fresh-plan/empty : sat3-fresh-plan sat-cnf/nil nat/z.
+
+sat3-fresh-plan/next :
+   sat3-length C W -> sat3-excess W K -> sat3-fresh-plan F J -> nat-add J K L
+   -> sat3-fresh-plan (sat-cnf/cons C F) L.
+
+
+%% A length measurement of a width-three clause is at most three.
+sat3-short-length : sat-width-three C -> sat3-length C W -> nat-le W sat3-three-n -> type.
+%mode sat3-short-length +Width +Length -Bound.
+
+-empty : sat3-short-length sat-width-three/nil sat3-length/nil nat-le/z.
+
+-one : sat3-short-length sat-width-three/one (sat3-length/cons sat3-length/nil)
+         (nat-le/s nat-le/z).
+
+-two : sat3-short-length sat-width-three/two (sat3-length/cons (sat3-length/cons sat3-length/nil))
+         (nat-le/s (nat-le/s nat-le/z)).
+
+-three : sat3-short-length sat-width-three/three
+           (sat3-length/cons (sat3-length/cons (sat3-length/cons sat3-length/nil)))
+           (nat-le/s (nat-le/s (nat-le/s nat-le/z))).
+
+%worlds () (sat3-short-length _ _ _).
+%total {} (sat3-short-length _ _ _).
+
+
+%% A clause allocates exactly its number of literals beyond three.
+sat3-clause-excess :
+   sat3-clause C (G : sat3-grow K N M) F -> sat3-length C W -> sat3-excess W K -> type.
+%mode sat3-clause-excess +Compilation +Length -Fresh.
+
+-short : sat3-clause-excess (sat3-clause/short W) Length (sat3-excess/short Bound)
+          <- sat3-short-length W Length Bound.
+
+-long : sat3-clause-excess (sat3-clause/split _ _ Shift Right _)
+         (sat3-length/cons (sat3-length/cons (sat3-length/cons (sat3-length/cons Tail))))
+         (sat3-excess/long Excess)
+         <- sat3-length-lift Shift (sat3-length/cons (sat3-length/cons Tail)) Shifted
+         <- sat3-clause-excess Right (sat3-length/cons Shifted) Excess.
+
+%worlds () (sat3-clause-excess _ _ _).
+%total D (sat3-clause-excess D _ _).
+
+
+%% The excess beyond three is at most the original literal count.
+sat3-excess-bound : sat3-excess W K -> nat-le K W -> type.
+%mode sat3-excess-bound +Excess -Bound.
+
+-short : sat3-excess-bound (sat3-excess/short _) nat-le/z.
+
+-long : sat3-excess-bound (sat3-excess/long D) (nat-le/s B)
+         <- sat3-excess-bound D B.
+
+%worlds () (sat3-excess-bound _ _).
+%total D (sat3-excess-bound D _).
+
+
+%% Shifting a clause over the complete prefix preserves its literal count.
+sat3-shift-length : sat3-shift-clause G C D -> sat3-length C W -> sat3-length D W -> type.
+%mode sat3-shift-length +Shift +Length -Preserved.
+
+-zero : sat3-shift-length sat3-shift-clause/zero D D.
+
+-next : sat3-shift-length (sat3-shift-clause/next Lift More) D R
+         <- sat3-length-lift Lift D E
+         <- sat3-shift-length More E R.
+
+%worlds () (sat3-shift-length _ _ _).
+%total D (sat3-shift-length D _ _).
+
+
+%% The formula allocates exactly the sum of each clause's excess width.
+sat3-cnf-fresh : sat3-cnf F (Grow : sat3-grow K N M) G -> sat3-fresh-plan F K -> type.
+%mode sat3-cnf-fresh +Compilation -FreshPlan.
+
+-empty : sat3-cnf-fresh sat3-cnf/empty sat3-fresh-plan/empty.
+
+-next : sat3-cnf-fresh (sat3-cnf/next Tail (Shift : sat3-shift-clause Earlier C C') Head _ _ Join)
+         (sat3-fresh-plan/next Length Excess Rest Sum)
+         <- sat3-length-build C _ Length
+         <- sat3-shift-length Shift Length Lifted
+         <- sat3-clause-excess Head Lifted Excess
+         <- sat3-cnf-fresh Tail Rest
+         <- sat3-join-count Join Sum.
+
+%worlds () (sat3-cnf-fresh _ _).
+%total D (sat3-cnf-fresh D _).
+
+
+%% A tableau's structural literal count gives the normalizer's length witness.
+sat3-clause-weight-length : tab-clause-weight C I -> sat3-length C I -> type.
+%mode sat3-clause-weight-length +Weight -Length.
+
+-empty : sat3-clause-weight-length tab-clause-weight/nil sat3-length/nil.
+
+-next : sat3-clause-weight-length (tab-clause-weight/cons D) (sat3-length/cons E)
+         <- sat3-clause-weight-length D E.
+
+%worlds () (sat3-clause-weight-length _ _).
+%total D (sat3-clause-weight-length D _).
+
+
+%% The number of output clauses is at most the input's number of
+%% clauses and literal occurrences combined.
+sat3-count-weight-bound :
+   sat3-cnf F Grow G -> tab-weight F W -> {O : nat} sat3-count G O -> nat-le O W -> type.
+%mode sat3-count-weight-bound +Compilation +Weight -Clauses -Count -Bound.
+
+-empty : sat3-count-weight-bound sat3-cnf/empty tab-weight/nil nat/z sat3-count/nil nat-le/z.
+
+-next : sat3-count-weight-bound (sat3-cnf/next Tail ShiftHead Head ShiftTail Append _)
+         (tab-weight/cons Weight TailWeight HeadWeight) O Count Bound
+         <- sat3-clause-weight-length HeadWeight Length
+         <- sat3-shift-length ShiftHead Length Shifted
+         <- sat3-clause-excess Head Shifted Excess
+         <- sat3-excess-bound Excess HeadFits
+         <- sat3-clause-count Head HeadCount
+         <- sat3-count-weight-bound Tail TailWeight _ TailCount TailFits
+         <- sat3-shift-count ShiftTail TailCount ShiftedCount
+         <- sat3-append-count Append HeadCount ShiftedCount O Add Count
+         <- graph-add-monotone (nat-le/s HeadFits) TailFits Add (nat-add/s Weight) Bound.
+
+%worlds () (sat3-count-weight-bound _ _ _ _ _).
+%total D (sat3-count-weight-bound D _ _ _ _).
+
+
+%% The structural weight of a 3-CNF is at most four times its clause count.
+sat3-width-weight-bound :
+   sat-width-cnf F -> sat3-count F N -> tab-weight F W
+   -> {Cap : nat} nat-mul N sat3-four-n Cap -> nat-le W Cap -> type.
+%mode sat3-width-weight-bound +Widths +ClauseCount +Weight -Cap -Product -Bound.
+
+-empty : sat3-width-weight-bound sat-width-cnf/nil sat3-count/nil tab-weight/nil
+          nat/z nat-mul/z nat-le/z.
+
+-next : sat3-width-weight-bound (sat-width-cnf/cons Head Widths) (sat3-count/cons Count)
+         (tab-weight/cons Add TailWeight HeadWeight) (nat/s Cap) (nat-mul/s (nat-add/s Extra) Prod)
+         (nat-le/s Bound)
+         <- sat3-clause-weight-length HeadWeight Length
+         <- sat3-short-length Head Length HeadFits
+         <- sat3-width-weight-bound Widths Count TailWeight TailCap Prod TailFits
+         <- nat-add-witness sat3-three-n TailCap _ Extra
+         <- graph-add-monotone HeadFits TailFits Add Extra Bound.
+
+%worlds () (sat3-width-weight-bound _ _ _ _ _ _).
+%total D (sat3-width-weight-bound D _ _ _ _ _).

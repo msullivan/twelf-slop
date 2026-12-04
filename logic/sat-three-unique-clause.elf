@@ -1,0 +1,167 @@
+%% Normalize a clause with a uniquely determined chain assignment
+%% Twelf development contributors
+
+sat3u-clause : sat-clause N -> sat3-grow K N M -> sat-cnf M -> type.
+
+sat3u-clause/short :
+   sat-width-three C -> sat3u-clause C sat3-grow/zero (sat-cnf/cons C sat-cnf/nil).
+
+sat3u-clause/split :
+   sat-lift-lit A A' -> sat-lift-lit B B'
+   -> sat-lift-clause (sat-clause/cons C (sat-clause/cons D Tail)) C'
+   -> sat3u-neg A' NA -> sat3u-neg B' NB
+   -> sat3u-clause (sat-clause/cons sat3-negative C') G Rest
+   -> sat3-shift-clause G (sat3-three A' B' sat3-positive) Head
+   -> sat3-shift-clause G (sat3-two sat3-negative NA) GuardA
+   -> sat3-shift-clause G (sat3-two sat3-negative NB) GuardB
+   -> sat3u-clause (sat-clause/cons A (sat-clause/cons B (sat-clause/cons C (sat-clause/cons D Tail))))
+        (sat3-grow/next G)
+        (sat-cnf/cons Head (sat-cnf/cons GuardA (sat-cnf/cons GuardB Rest))).
+
+
+%% Keep clauses of width at most three, including the empty clause.
+%% For a longer clause, allocate one variable then recurse on the
+%% right chain clause, which has one fewer literal.
+sat3u-clause-build :
+   {C : sat-clause N} {Size : nat} sat3-length C Size
+   -> {K : nat} {M : nat} {Grow : sat3-grow K N M} {F : sat-cnf M}
+   sat3u-clause C Grow F -> type.
+%mode sat3u-clause-build +Clause +Size +Measured -Fresh -Arity -Boundary -Formula -Compilation.
+
+-empty : sat3u-clause-build sat-clause/nil nat/z sat3-length/nil nat/z _
+          sat3-grow/zero _ (sat3u-clause/short sat-width-three/nil).
+
+-one : sat3u-clause-build (sat-clause/cons _ sat-clause/nil) (nat/s nat/z) (sat3-length/cons sat3-length/nil)
+        nat/z _ sat3-grow/zero _ (sat3u-clause/short sat-width-three/one).
+
+-two : sat3u-clause-build (sat3-two _ _) (nat/s (nat/s nat/z))
+        (sat3-length/cons (sat3-length/cons sat3-length/nil))
+        nat/z _ sat3-grow/zero _ (sat3u-clause/short sat-width-three/two).
+
+-three : sat3u-clause-build (sat3-three _ _ _) (nat/s (nat/s (nat/s nat/z)))
+          (sat3-length/cons (sat3-length/cons (sat3-length/cons sat3-length/nil)))
+          nat/z _ sat3-grow/zero _ (sat3u-clause/short sat-width-three/three).
+
+-split : sat3u-clause-build (sat-clause/cons A (sat-clause/cons B (sat-clause/cons C (sat-clause/cons D Rest))))
+          (nat/s (nat/s (nat/s (nat/s N))))
+          (sat3-length/cons (sat3-length/cons (sat3-length/cons (sat3-length/cons Width))))
+          (nat/s K) M (sat3-grow/next Grow) _
+          (sat3u-clause/split ALift BLift CLift ANeg BNeg Compile Shift ShiftA ShiftB)
+          <- sat-lift-lit-build A A' ALift
+          <- sat-lift-lit-build B B' BLift
+          <- sat-lift-clause-build (sat-clause/cons C (sat-clause/cons D Rest)) Shifted CLift
+          <- sat3-length-lift CLift (sat3-length/cons (sat3-length/cons Width)) ShiftedWidth
+          <- sat3u-clause-build (sat-clause/cons sat3-negative Shifted) (nat/s (nat/s (nat/s N)))
+               (sat3-length/cons ShiftedWidth) K M Grow _ Compile
+          <- sat3-shift-clause-build Grow (sat3-three A' B' sat3-positive) _ Shift
+          <- sat3u-neg-build A' NA ANeg
+          <- sat3u-neg-build B' NB BNeg
+          <- sat3-shift-clause-build Grow (sat3-two sat3-negative NA) _ ShiftA
+          <- sat3-shift-clause-build Grow (sat3-two sat3-negative NB) _ ShiftB.
+
+%worlds () (sat3u-clause-build _ _ _ _ _ _ _ _).
+%total D (sat3u-clause-build _ D _ _ _ _ _ _).
+
+
+%% A satisfying assignment extends by precisely the fresh chain
+%% variables to a satisfying assignment of the normalized clause.
+sat3u-clause-forward :
+   sat3u-clause C Grow F -> sat-clause-true C A -> {B : sat-assignment M}
+   sat3-prefix Grow A B -> sat-true F B -> type.
+%mode sat3u-clause-forward +Compilation +Original -Assignment -Prefix -Normalized.
+
+-short : sat3u-clause-forward (sat3u-clause/short _) (D : sat-clause-true C A)
+          A sat3-prefix/zero (sat-true/cons D sat-true/nil).
+
+-split : sat3u-clause-forward
+          (sat3u-clause/split (ALift:sat-lift-lit A A') (BLift:sat-lift-lit B B') CLift ANeg BNeg Right Shift ShiftA ShiftB)
+          (D:sat-clause-true (sat-clause/cons A (sat-clause/cons B (sat-clause/cons C (sat-clause/cons E Tail)))) Model)
+          Result (sat3-prefix/next Prefix)
+          (sat-true/cons LeftModel (sat-true/cons GuardA (sat-true/cons GuardB RightModel)))
+          <- sat-lit-build A Model _ First
+          <- sat-lit-build B Model _ Second
+          <- sat3u-gate-build ALift BLift ANeg BNeg First Second _ (sat3u-gate/at LocalLeft LocalA LocalB)
+          <- sat3u-right-build ALift BLift CLift ANeg BNeg D (sat3u-gate/at LocalLeft LocalA LocalB) LocalRight
+          <- sat3u-clause-forward Right LocalRight Result Prefix RightModel
+          <- sat3-shift-clause-forward Shift Prefix LocalLeft LeftModel
+          <- sat3-shift-clause-forward ShiftA Prefix LocalA GuardA
+          <- sat3-shift-clause-forward ShiftB Prefix LocalB GuardB.
+
+%worlds () (sat3u-clause-forward _ _ _ _ _).
+%total D (sat3u-clause-forward D _ _ _ _).
+
+
+%% Discard the fresh chain variables from a supplied normalized
+%% model and recover a satisfying assignment of the original clause.
+sat3u-clause-back :
+   sat3u-clause C Grow F -> sat3-prefix Grow A B -> sat-true F B
+   -> sat-clause-true C A -> type.
+%mode sat3u-clause-back +Compilation +Prefix +Normalized -Original.
+
+-short : sat3u-clause-back (sat3u-clause/short _) sat3-prefix/zero (sat-true/cons P _) P.
+
+-split : sat3u-clause-back (sat3u-clause/split ALift BLift CLift ANeg BNeg Right Shift ShiftA ShiftB)
+          (sat3-prefix/next Prefix) (sat-true/cons LeftModel (sat-true/cons GuardA (sat-true/cons GuardB RightModel))) P
+          <- sat3-shift-clause-back Shift Prefix LeftModel LocalLeft
+          <- sat3u-clause-back Right Prefix RightModel LocalRight
+          <- sat3-split-back ALift BLift CLift LocalLeft LocalRight P.
+
+%worlds () (sat3u-clause-back _ _ _ _).
+%total D (sat3u-clause-back D _ _ _).
+
+
+%% Equal leading bits preserve a suffix proof's original boundary.
+sat3u-prefix-bit-align :
+    sat-bit-eq X Y -> sat3-prefix Grow (sat-assignment/cons X A) B
+ -> sat3-prefix Grow (sat-assignment/cons Y A) B -> type.
+%mode sat3u-prefix-bit-align +Equal +Prefix -Aligned.
+
+-at : sat3u-prefix-bit-align sat-bit-eq/refl Prefix Prefix.
+
+%worlds () (sat3u-prefix-bit-align _ _ _).
+%total {} (sat3u-prefix-bit-align _ _ _).
+
+
+%% Peel all three shifted gate clauses to recover the fixed fresh
+%% bit's gate proof at the immediate extension of the input model.
+sat3u-gate-peel :
+    sat3-shift-clause Grow (sat3-three A B sat3-positive) Head
+ -> sat3-shift-clause Grow (sat3-two sat3-negative NA) GuardA
+ -> sat3-shift-clause Grow (sat3-two sat3-negative NB) GuardB
+ -> sat3-prefix Grow (sat-assignment/cons Z Original) Model
+ -> sat-true (sat-cnf/cons Head (sat-cnf/cons GuardA (sat-cnf/cons GuardB Rest))) Model
+ -> sat3u-gate A B NA NB Original Z -> sat-true Rest Model -> type.
+%mode sat3u-gate-peel +Head +FirstGuard +SecondGuard +Prefix +Model -Gate -Rest.
+
+-at : sat3u-gate-peel Head ShiftA ShiftB Prefix
+       (sat-true/cons Left (sat-true/cons GuardA (sat-true/cons GuardB Rest)))
+       (sat3u-gate/at Local LocalA LocalB) Rest
+     <- sat3-shift-clause-back Head Prefix Left Local
+     <- sat3-shift-clause-back ShiftA Prefix GuardA LocalA
+     <- sat3-shift-clause-back ShiftB Prefix GuardB LocalB.
+
+%worlds () (sat3u-gate-peel _ _ _ _ _ _ _).
+%total {} (sat3u-gate-peel _ _ _ _ _ _ _).
+
+
+%% A fixed model of the original variables has at most one
+%% satisfying extension through a compiled clause chain.
+sat3u-clause-unique :
+    sat3u-clause C Grow F -> sat3-prefix Grow A B -> sat3-prefix Grow A B'
+ -> sat-true F B -> sat-true F B' -> sat-assignment-eq B B' -> type.
+%mode sat3u-clause-unique +Code +Prefix +OtherPrefix +FirstModel +SecondModel -Equality.
+
+-short : sat3u-clause-unique (sat3u-clause/short _) sat3-prefix/zero sat3-prefix/zero
+          First Second sat-assignment-eq/refl.
+
+-split : sat3u-clause-unique
+          (sat3u-clause/split ALift BLift CLift ANeg BNeg Right Shift ShiftA ShiftB)
+          (sat3-prefix/next Prefix) (sat3-prefix/next OtherPrefix) First Second Equal
+        <- sat3u-gate-peel Shift ShiftA ShiftB Prefix First FirstGate FirstRest
+        <- sat3u-gate-peel Shift ShiftA ShiftB OtherPrefix Second SecondGate SecondRest
+        <- sat3u-gate-unique ALift BLift ANeg BNeg FirstGate SecondGate BitEqual
+        <- sat3u-prefix-bit-align BitEqual Prefix Aligned
+        <- sat3u-clause-unique Right Aligned OtherPrefix FirstRest SecondRest Equal.
+
+%worlds () (sat3u-clause-unique _ _ _ _ _ _).
+%total D (sat3u-clause-unique D _ _ _ _ _).

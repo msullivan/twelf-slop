@@ -1,0 +1,104 @@
+%% Exact structured controller cost for decreasing head scans
+%% Twelf development contributors
+
+%{ Each head packet gets a local tick upper bound. The controller
+   pops the counted cursor's three marker ones and one iteration
+   token before each packet. These fixed edits and sequencing add
+   twelve ticks per enabled packet, in addition to the loop test. }%
+
+
+%abbrev ce-head-plus-12 =
+    [N : nat] nat/s (nat/s (nat/s (nat/s (nat/s (nat/s
+      (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s N))))))))))).
+
+%abbrev ce-head-add-7 = nat-add/s (nat-add/s (nat-add/s (nat-add/s rg-add-three))).
+%abbrev ce-head-add-11 =
+    nat-add/s (nat-add/s (nat-add/s (nat-add/s ce-head-add-7))).
+
+%abbrev ce-head-dec-run =
+    rl-run/seq
+      (rl-run/seq (ce-scan-atom-run rl-edit-run/pop rl-edit-run/keep)
+                  (ce-scan-atom-run rl-edit-run/pop rl-edit-run/keep))
+      (ce-scan-atom-run rl-edit-run/pop rl-edit-run/pop).
+
+%abbrev ce-head-dec-cost =
+    rg-structured-cost/seq rg-structured-cost/atom
+      (rg-structured-cost/seq rg-structured-cost/atom rg-structured-cost/atom
+        rg-add-one rg-add-three)
+      rg-add-one rg-add-three.
+
+
+%% Adding the twelve controller ticks to each side preserves the bound.
+ce-head-shift-bound :
+    nat-le A B -> nat-le (ce-head-plus-12 A) (ce-head-plus-12 B) -> type.
+%mode ce-head-shift-bound +Bound -Raised.
+
+-at : ce-head-shift-bound Bound
+       (nat-le/s (nat-le/s (nat-le/s (nat-le/s (nat-le/s (nat-le/s (nat-le/s (nat-le/s (nat-le/s (nat-le/s (nat-le/s (nat-le/s Bound)))))))))))).
+
+%worlds () (ce-head-shift-bound _ _).
+%total {} (ce-head-shift-bound _ _).
+
+
+ce-head-scan-priced :
+    ce-scan-packets Packet Count S T Suffix F -> nat -> type.
+
+ce-head-scan-priced/nil : ce-head-scan-priced ce-scan-packets/nil Limit.
+
+ce-head-scan-priced/cons :
+    rg-structured-cost Packet Steps Ticks -> nat-le Ticks Limit
+ -> ce-head-scan-priced Tail Limit
+ -> ce-head-scan-priced (ce-scan-packets/cons Block Native Packet Tail Append) Limit.
+
+
+%% Start with the exact packet schedule and its actual unary countdown.
+%% The controller executes exactly Count iterations, each bounded by
+%% Limit+12 ticks excluding the loop test.
+ce-head-scan-iterations :
+    {Limit : nat}
+    rl-reg Count NB N
+ -> ce-head-scan-priced
+      (Schedule : ce-scan-packets Packet Count (ce-scan-store Raw I S T W G P N H) End Suffix F)
+      Limit
+ -> {Run : rl-run (ce-scan Packet) (ce-scan-store Raw I S T W G P N H) End}
+    ce-controller-iterations Run Count (ce-head-plus-12 Limit) -> type.
+%mode ce-head-scan-iterations +Limit +Countdown +Schedule -Run -Iterations.
+
+-nil : ce-head-scan-iterations Limit rl-reg/z ce-head-scan-priced/nil
+        (rl-run/exit (ce-scan-test rl-one/blank))
+        (ce-controller-iterations/exit (ce-scan-test rl-one/blank)).
+
+-cons : ce-head-scan-iterations Limit (rl-reg/s Count)
+         (ce-head-scan-priced/cons (Cost : rg-structured-cost Packet Steps Ticks) Bound Tail)
+         (rl-run/again More (rl-run/seq Packet ce-head-dec-run) (ce-scan-test rl-one/one))
+         (ce-controller-iterations/again
+           (rg-structured-cost/seq ce-head-dec-cost Cost StepSum ce-head-add-11) Raised
+           Iterations (ce-scan-test rl-one/one))
+         <- ce-head-scan-iterations Limit Count Tail More Iterations
+         <- nat-add-witness (nat/s (nat/s (nat/s (nat/s (nat/s nat/z))))) Steps Total StepSum
+         <- ce-head-shift-bound Bound Raised.
+
+%worlds () (ce-head-scan-iterations _ _ _ _ _).
+%total Count (ce-head-scan-iterations _ Count _ _ _).
+
+
+%% Up to Count heads scanned at a local packet limit of Limit cost at
+%% most Count*(Limit+14)+2 multitape ticks, including the exit test.
+ce-head-scan-cost :
+    {Limit : nat} rl-reg Count NB N
+ -> ce-head-scan-priced
+      (Schedule : ce-scan-packets Packet Count (ce-scan-store Raw I S T W G P N H) End Suffix F)
+      Limit
+ -> {Run : rl-run (ce-scan Packet) (ce-scan-store Raw I S T W G P N H) End}
+    {Budget : nat} nat-mul Count (nat/s (nat/s (ce-head-plus-12 Limit))) Budget
+ -> {Steps : nat} {Ticks : nat} rg-structured-cost Run Steps Ticks
+ -> nat-le Ticks (nat/s (nat/s Budget)) -> type.
+%mode ce-head-scan-cost +Limit +Countdown +Schedule -Run -Budget -Product -Steps -Ticks -Cost -Bound.
+
+-at : ce-head-scan-cost Limit Count Schedule Run Budget Product Steps Ticks Cost Bound
+       <- ce-head-scan-iterations Limit Count Schedule Run Iterations
+       <- ce-controller-iterations-cost (ce-head-plus-12 Limit) Iterations
+            Budget Product Steps Ticks Cost Bound.
+
+%worlds () (ce-head-scan-cost _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-head-scan-cost _ _ _ _ _ _ _ _ _ _).

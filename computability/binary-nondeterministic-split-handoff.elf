@@ -1,0 +1,285 @@
+%% The split launch runs the verifier on the physically emitted tapes
+%% Twelf development contributors
+
+%% Prepending the same bit preserves word equality.
+bsp-word-cons-eq : {Bit:re-symbol} red-word-eq A B -> red-word-eq (re-word/cons Bit A) (re-word/cons Bit B) -> type.
+%mode bsp-word-cons-eq +Bit +SameTail -SameWord.
+
+-same : bsp-word-cons-eq _ red-word-eq/refl red-word-eq/refl.
+
+%worlds () (bsp-word-cons-eq _ _ _).
+%total {} (bsp-word-cons-eq _ _ _).
+
+
+%% The binary stack uniquely identifies its literal bit word.
+bsp-word-unique :
+    bsp-word A Stack -> bsp-word B Stack -> red-word-eq A B -> type.
+%mode bsp-word-unique +First +Second -SameWord.
+
+-nil : bsp-word-unique bsp-word/nil bsp-word/nil red-word-eq/refl.
+
+-zero : bsp-word-unique (bsp-word/zero A) (bsp-word/zero B) Eq
+        <- bsp-word-unique A B Tail
+        <- bsp-word-cons-eq re-symbol/zero Tail Eq.
+
+-one : bsp-word-unique (bsp-word/one A) (bsp-word/one B) Eq
+       <- bsp-word-unique A B Tail
+       <- bsp-word-cons-eq re-symbol/one Tail Eq.
+
+%worlds () (bsp-word-unique _ _ _).
+%total D (bsp-word-unique D _ _).
+
+
+%% Equal literal words describe the same canonical tape.
+bsp-literal-align : red-word-eq A B -> red-tape-word A Tape -> red-tape-word B Tape -> type.
+%mode bsp-literal-align +Equality +Literal -Reindexed.
+
+-align : bsp-literal-align red-word-eq/refl Literal Literal.
+
+%worlds () (bsp-literal-align _ _ _).
+%total {} (bsp-literal-align _ _ _).
+
+
+%% Equal canonical tapes have the same padding relation to the
+%% actual splitter tape.
+bsp-pad-align : tm-tape-eq A B -> cn-tape-pad A Padded -> cn-tape-pad B Padded -> type.
+%mode bsp-pad-align +Equality +Padding -Aligned.
+
+-align : bsp-pad-align tm-tape-eq/refl Pad Pad.
+
+%worlds () (bsp-pad-align _ _ _).
+%total {} (bsp-pad-align _ _ _).
+
+
+%% Relate the splitter's actual output tapes to the requested
+%% canonical input and certificate words.
+bsp-split-relate :
+    bsp-result Raw Cert N K (bn-pair Data Choice)
+ -> bsp-word W Raw -> red-tape-word W Original
+ -> bsp-word V Cert
+ -> {Guess:tm-tape} red-tape-word V Guess
+ -> cn-tape-pad Original Data -> cn-tape-pad Guess Choice -> type.
+%mode bsp-split-relate +SplitOutput +InputWord +SourceTape +CertificateWord -CanonicalGuess -LiteralGuess
+                         -DataPadding -GuessPadding.
+
+-relate : bsp-split-relate (bsp-result/at DataCode DataLit _ DataPad CertCode CertLit _ CertPad)
+          WantData Original WantCert Guess ExactGuess ExactData CertPad
+          <- bsp-word-unique DataCode WantData SameData
+          <- bsp-literal-align SameData DataLit Actual
+          <- red-tape-word-unique Actual Original SameTape
+          <- bsp-pad-align SameTape DataPad ExactData
+          <- bsp-word-unique CertCode WantCert SameCert
+          <- bsp-literal-align SameCert CertLit ExactGuess.
+
+%worlds () (bsp-split-relate _ _ _ _ _ _ _ _).
+%total {} (bsp-split-relate _ _ _ _ _ _ _ _).
+
+
+%% Matching padding at the halt retains the original final control
+%% state and exact number of moving ticks.
+bsp-halt-state-forward :
+    mbp-config (mt-conf/at Q Data) Actual
+ -> {Halt:mt-halts Table Start Actual} mc-halt-moves Halt Moves
+ -> {Tapes:mt-tapes N} {Aligned:mt-halts Table Start (mt-conf/at Q Tapes)} mc-halt-moves Aligned Moves -> type.
+%mode bsp-halt-state-forward +FinalPadding +Halt +Moves -Tapes -Aligned -Count.
+
+-end : bsp-halt-state-forward (mbp-config/at _) Halt Count _ Halt Count.
+
+%worlds () (bsp-halt-state-forward _ _ _ _ _ _).
+%total {} (bsp-halt-state-forward _ _ _ _ _ _).
+
+
+%% A padded accepting halt corresponds to an ordinary accepting halt
+%% with the same address and count.
+bsp-halt-state-back :
+    mbp-config Original (mt-conf/at Q Padded)
+ -> {Halt:mt-halts Table Start Original} mc-halt-moves Halt Moves
+ -> {Tapes:mt-tapes N} {Aligned:mt-halts Table Start (mt-conf/at Q Tapes)} mc-halt-moves Aligned Moves -> type.
+%mode bsp-halt-state-back +FinalPadding +Halt +Moves -Tapes -Aligned -Count.
+
+-end : bsp-halt-state-back (mbp-config/at _) Halt Count _ Halt Count.
+
+%worlds () (bsp-halt-state-back _ _ _ _ _ _).
+%total {} (bsp-halt-state-back _ _ _ _ _ _).
+
+
+%% Run an exact branch trace on the ordinary canonical choice tape.
+bsp-literal-trace :
+    bn-native M Accept Table -> bn-trace (Trace:bn-halts M (tm-config/at Q Original) (tm-config/at Accept End) Moves) V
+ -> {Choice:tm-tape} red-tape-word V Choice -> {ChoiceLeft:tm-stack}
+    {Run:mt-halts Table (bn-native-conf Q Original Choice)
+      (mt-conf/at bn-one (bn-pair End (tm-tape/at ChoiceLeft tm-symbol/blank tm-stack/nil)))}
+    mc-halt-moves Run (nat/s Moves) -> type.
+%mode bsp-literal-trace +Compiler +Trace +ChoiceTape +Literal -FinalChoiceLeft -Run -Count.
+
+-run : bsp-literal-trace Compiler Trace (tm-tape/at tm-stack/nil X R) (red-tape-word/at Literal)
+       Left Run Count
+       <- bn-native-trace Compiler Trace Literal tm-stack/nil Left Run Count.
+
+%worlds () (bsp-literal-trace _ _ _ _ _ _ _).
+%total {} (bsp-literal-trace _ _ _ _ _ _ _).
+
+
+%% Execute a known accepting branch trace on the tapes that the
+%% splitter physically emitted. The verifier uses exactly one move
+%% per choice, including the accepting stop choice.
+bsp-handoff-forward :
+    bn-native M Accept Table -> bsp-result Raw Cert N K (bn-pair Data Choice)
+ -> bsp-word W Raw -> red-tape-word W Original -> bsp-word V Cert
+ -> {Q:nat} bn-replay M (tm-config/at Q Original) V (bn-result/halt (tm-config/at Accept End))
+ -> {Moves:nat} {Final:mt-tapes bn-two}
+    {Run:mt-halts Table (bn-native-conf Q Data Choice) (mt-conf/at bn-one Final)}
+    mc-halt-moves Run (nat/s Moves) -> red-length V (nat/s Moves) -> type.
+%mode bsp-handoff-forward +Compiler +SplitOutput +InputWord +InputTape +ChoiceWord +State +AcceptingReplay
+                          -SourceMoves -FinalTapes -VerifierRun -VerifierMoves -ChoiceLength.
+
+-forward : bsp-handoff-forward Compiler Split Input Literal Certificate Q Replay
+           Moves Final Run Count ChoiceLength
+           <- bsp-split-relate Split Input Literal Certificate CanonicalChoice Guess DataPad ChoicePad
+           <- bn-replay-halt Replay Moves _ Trace
+           <- bn-trace-length Trace ChoiceLength
+           <- bsp-literal-trace Compiler Trace CanonicalChoice Guess _ Canonical CanonicalCount
+           <- mbp-halts-forward (mbp-config/at (mbp-tapes/cons DataPad (mbp-tapes/cons ChoicePad mbp-tapes/nil)))
+                Canonical CanonicalCount _ Pad Actual Exact
+           <- bsp-halt-state-forward Pad Actual Exact Final Run Count.
+
+%worlds () (bsp-handoff-forward _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bsp-handoff-forward _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% On canonical literal tapes, reflect an actual native accepting
+%% halt to the original source replay and identify its exact count.
+bsp-literal-reflect :
+    bn-native M Accept Table -> {Q:nat} {Word:re-word} {Tape:tm-tape} red-tape-word Word Tape
+ -> {Halt:mt-halts Table (bn-native-conf Q Original Tape) (mt-conf/at bn-one Final)}
+    mc-halt-moves Halt NativeMoves
+ -> {End:tm-tape} {Moves:nat}
+    bn-replay M (tm-config/at Q Original) Word (bn-result/halt (tm-config/at Accept End))
+ -> nat-eq NativeMoves (nat/s Moves) -> type.
+%mode bsp-literal-reflect +Compiler +State +Word +ChoiceTape +Literal +Halt +NativeCount
+                         -End -SourceMoves -Replay -Exact.
+
+-reflect : bsp-literal-reflect Compiler Q Word (tm-tape/at tm-stack/nil X R) (red-tape-word/at Literal)
+           (Halt:mt-halts Table (bn-native-conf Q Original (tm-tape/at tm-stack/nil X R))
+             (mt-conf/at bn-one (bn-pair End ChoiceEnd))) NativeCount End Moves Replay Exact
+           <- bn-native-reflect-count Compiler Word Literal tm-stack/nil Halt NativeCount Moves _ Trace Exact
+           <- bn-trace-replay Trace Replay.
+
+%worlds () (bsp-literal-reflect _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bsp-literal-reflect _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Any accepting verifier halt on the actual split tapes reflects
+%% to exact replay on the original input and certificate. Extra
+%% explicit blanks neither change the accepted word nor the clock.
+bsp-handoff-back :
+    bn-native M Accept Table -> bsp-result Raw Cert N K (bn-pair Data Choice)
+ -> bsp-word W Raw -> red-tape-word W Original -> bsp-word V Cert
+ -> {Q:nat}
+    {Run:mt-halts Table (bn-native-conf Q Data Choice) (mt-conf/at bn-one Final)}
+    mc-halt-moves Run NativeMoves
+ -> {End:tm-tape} {Moves:nat}
+    bn-replay M (tm-config/at Q Original) V (bn-result/halt (tm-config/at Accept End))
+ -> nat-eq NativeMoves (nat/s Moves) -> type.
+%mode bsp-handoff-back +Compiler +SplitOutput +InputWord +InputTape +ChoiceWord +State +VerifierRun +VerifierMoves
+                       -End -SourceMoves -AcceptingReplay -Exact.
+
+-back : bsp-handoff-back Compiler Split Input Literal (Certificate:bsp-word V Cert) Q Run Count End Moves Replay Exact
+        <- bsp-split-relate Split Input Literal Certificate CanonicalChoice Guess DataPad ChoicePad
+        <- mbp-halts-back (mbp-config/at (mbp-tapes/cons DataPad (mbp-tapes/cons ChoicePad mbp-tapes/nil)))
+             Run Count _ Pad Unaligned UnalignedCount
+        <- bsp-halt-state-back Pad Unaligned UnalignedCount _ Canonical CanonicalCount
+        <- bsp-literal-reflect Compiler Q V CanonicalChoice Guess Canonical CanonicalCount End Moves Replay Exact.
+
+%worlds () (bsp-handoff-back _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bsp-handoff-back _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The literal certificate word measures the same length as its
+%% source binary stack.
+bsp-word-length :
+    bsp-word W Stack -> cl-certificate N Stack -> red-length W N -> type.
+%mode bsp-word-length +Word +Binary -Length.
+
+-nil : bsp-word-length bsp-word/nil cl-certificate/nil red-length/nil.
+
+-zero : bsp-word-length (bsp-word/zero W) (cl-certificate/zero D) (red-length/cons Len)
+        <- bsp-word-length W D Len.
+
+-one : bsp-word-length (bsp-word/one W) (cl-certificate/one D) (red-length/cons Len)
+       <- bsp-word-length W D Len.
+
+%worlds () (bsp-word-length _ _ _).
+%total D (bsp-word-length D _ _).
+
+
+%% Equal moving counts describe the same native halting derivation.
+bsp-count-align :
+    nat-eq A B -> mc-halt-moves Run A -> mc-halt-moves Run B -> type.
+%mode bsp-count-align +SameCount +MovingCount -Reindexed.
+
+-align : bsp-count-align nat-eq/refl Count Count.
+
+%worlds () (bsp-count-align _ _ _).
+%total {} (bsp-count-align _ _ _).
+
+
+bsp-combined-run :
+    bn-machine -> nat -> nat -> re-word -> re-word -> tm-stack -> tm-stack -> type.
+
+bsp-combined-run/at :
+    {Compiler:bn-native M Accept Table}
+    bsp-word W Input -> {Original:tm-tape} red-tape-word W Original -> bsp-word V Cert
+ -> cl-verifier-input nat/z Input Cert (tm-config/at nat/z Raw)
+ -> bsp-result Input Cert N K (bn-pair Data Choice)
+ -> {Split:mt-halts bsp-table (sv-pair-config nat/z Raw bsp-blank-tape)
+      (sv-pair-config bsp-q7 Data Choice)}
+    mc-halt-moves Split Moving -> bsp-clock N K Moving
+ -> {Final:mt-tapes bn-two} {Verify:mt-halts Table (bn-native-conf Q Data Choice) (mt-conf/at bn-one Final)}
+    mc-halt-moves Verify K
+ -> {Total:nat} nat-add Moving K Total
+ -> bsp-combined-run M Q Accept W V Input Cert.
+
+
+%% Split the combined launch and run the verifier on its actual
+%% output tapes. The two phases use exactly 2n+3k+7 and k moves
+%% respectively, each followed by its own stop.
+bsp-combined-forward :
+    {Q:nat} bn-native M Accept T -> cl-certificate N Raw -> cl-certificate K Cert
+ -> cl-verifier-input nat/z Raw Cert (tm-config/at nat/z Tape)
+ -> bsp-word W Raw -> red-tape-word W Original -> bsp-word V Cert
+ -> bn-replay M (tm-config/at Q Original) V (bn-result/halt (tm-config/at Accept End))
+ -> bsp-combined-run M Q Accept W V Raw Cert -> type.
+%mode bsp-combined-forward +State +Compiler +BinaryInput +BinaryCertificate +CombinedInput +InputWord +LiteralInput
+                            +CertificateWord +AcceptingTrace -Execution.
+
+-forward : bsp-combined-forward Q Compiler Input (Cert:cl-certificate K Data) Launch
+           W Word V Replay
+           (bsp-combined-run/at Compiler W _ Word V Launch Split Init InitCount Clock _
+             Verify Count Combined Total)
+           <- bsp-initialize Input Cert Launch _ Split Moves Init InitCount Clock
+           <- bsp-handoff-forward Compiler Split W Word V Q Replay _ _ Verify Exact TraceLen
+           <- bsp-word-length V Cert LiteralLen
+           <- red-length-unique TraceLen LiteralLen Same
+           <- bsp-count-align Same Exact Count
+           <- nat-add-witness Moves K Combined Total.
+
+%worlds () (bsp-combined-forward _ _ _ _ _ _ _ _ _ _).
+%total {} (bsp-combined-forward _ _ _ _ _ _ _ _ _ _).
+
+
+%% An observed accepting verifier halt after the combined-input
+%% splitter recovers exact branch replay for the original words.
+bsp-combined-back :
+    {Q:nat} bsp-combined-run M Q Accept W V Raw Cert
+ -> {Original:tm-tape} red-tape-word W Original -> {End:tm-tape}
+    bn-replay M (tm-config/at Q Original) V (bn-result/halt (tm-config/at Accept End)) -> type.
+%mode bsp-combined-back +State +Execution -OriginalInput -Literal -End -Replay.
+
+-back : bsp-combined-back Q
+        (bsp-combined-run/at Compiler W Original Word V Launch Split Init InitCount Clock Final Verify Count Time Sum)
+        Original Word End Replay
+        <- bsp-handoff-back Compiler Split W Word V Q Verify Count End _ Replay _.
+
+%worlds () (bsp-combined-back _ _ _ _ _ _).
+%total {} (bsp-combined-back _ _ _ _ _ _).

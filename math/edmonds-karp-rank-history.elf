@@ -1,0 +1,174 @@
+%% Remaining rank budgets for past critical events at one position
+%% Twelf development contributors
+
+
+ek-past : mf-flow G -> graph-edges -> type.
+
+ek-past/zero : ek-past Flow Graph.
+
+ek-past/snoc : ek-past Last After
+                 <- ek-past Mid Before
+                 <- ek-augmentation Mid Before Last After.
+
+
+ek-position-rank : ek-past (Flow : mf-flow (G : mf-network N)) Base -> ek-position G
+                     -> ek-orientation -> nat -> type.
+
+ek-position-rank/initial : ek-position-rank (ek-past/zero : ek-past
+                             (Flow : mf-flow (G : mf-network N)) Base) P Dir N.
+
+ek-position-rank/carry : ek-position-rank (ek-past/snoc Step Prior) P Dir Budget
+                           <- ek-position-rank Prior P Dir Budget.
+
+ek-position-rank/mark : ek-position-rank (ek-past/snoc Step Prior :
+                          ek-past (Flow : mf-flow (G : mf-network N)) Base) P Dir Budget
+                          <- ek-position-event Step P Dir Rank
+                          <- nat-add (nat/s Rank) Budget N.
+
+
+ek-position-last : ek-past (Flow : mf-flow (G : mf-network N)) Base
+                     -> ek-position G -> ek-orientation -> nat -> type.
+
+ek-position-last/none :
+   ek-position-last (Past : ek-past (Flow : mf-flow (G : mf-network N)) Base) P Dir N.
+
+ek-position-last/at :
+   ek-position-last (Past : ek-past (Flow : mf-flow (G : mf-network N)) Base) P Dir Budget
+   <- ek-position-event (Step : ek-augmentation Earlier EarlierGraph Mid Between) P Dir Rank
+   <- ek-augmentations Mid Between Flow Base L
+   <- nat-add (nat/s Rank) Budget N.
+
+
+%% An augmentation can be appended to a forward trace, preserving the
+%% recorded start state and adding one to its length.
+ek-augmentations-snoc : ek-augmentations Old Before Mid Between N
+                         -> ek-augmentation Mid Between New After
+                         -> ek-augmentations Old Before New After (nat/s N) -> type.
+%mode ek-augmentations-snoc +Prefix +Last -Extended.
+
+-zero : ek-augmentations-snoc ek-augmentations/zero End
+         (ek-augmentations/next ek-augmentations/zero End).
+
+-next : ek-augmentations-snoc (ek-augmentations/next Rest First) End (ek-augmentations/next Full First)
+         <- ek-augmentations-snoc Rest End Full.
+
+%worlds () (ek-augmentations-snoc _ _ _).
+%total D (ek-augmentations-snoc D _ _).
+
+
+%% Carrying a rank record through an augmentation extends the gap since
+%% its last charge, or preserves the initial unused budget.
+ek-position-last-carry : ek-position-last Prior P Dir Budget
+                           -> {Step : ek-augmentation Mid Before Last After}
+                           ek-position-last (ek-past/snoc Step Prior) P Dir Budget -> type.
+%mode ek-position-last-carry +Before +Step -After.
+
+-none : ek-position-last-carry ek-position-last/none Step ek-position-last/none.
+
+-at : ek-position-last-carry (ek-position-last/at Add Gap Event) Step
+       (ek-position-last/at Add Extended Event)
+       <- ek-augmentations-snoc Gap Step Extended.
+
+%worlds () (ek-position-last-carry _ _ _).
+%total {} (ek-position-last-carry _ _ _).
+
+
+%% A positional rank record either has the full unused budget or identifies
+%% a previous critical event and all steps since then.
+ek-position-last-read : ek-position-rank Past P Dir Budget -> ek-position-last Past P Dir Budget -> type.
+%mode ek-position-last-read +Record -Latest.
+
+-initial : ek-position-last-read ek-position-rank/initial ek-position-last/none.
+
+-carry : ek-position-last-read ((ek-position-rank/carry Prior) :
+            ek-position-rank (ek-past/snoc Step _) _ _ _) Latest
+          <- ek-position-last-read Prior Before
+          <- ek-position-last-carry Before Step Latest.
+
+-mark : ek-position-last-read (ek-position-rank/mark Add Event)
+         (ek-position-last/at Add ek-augmentations/zero Event).
+
+%worlds () (ek-position-last-read _ _).
+%total D (ek-position-last-read D _).
+
+
+%% A strict lower bound transports along equality of its upper operand.
+ek-strict-align-upper : nat-eq X Y -> nat-lt A X -> nat-lt A Y -> type.
+%mode ek-strict-align-upper +Equality +Before -After.
+
+-refl : ek-strict-align-upper nat-eq/refl Bound Bound.
+
+%worlds () (ek-strict-align-upper _ _ _).
+%total {} (ek-strict-align-upper _ _ _).
+
+
+%% Reassociating a completed sum with one extra unit in its left
+%% summand yields a strict bound for the earlier budget.
+ek-budget-decrease-align :
+   nat-add (nat/s A) Mid Total -> nat-add A X Total -> nat-add Gap Y Mid -> nat-lt Y X -> type.
+%mode ek-budget-decrease-align +Combined +Old +Remainder -Strict.
+
+-at : ek-budget-decrease-align (nat-add/s Combined) Old GapAdd Strict
+       <- nat-add-right-succ Combined Shifted
+       <- mf-add-cancel Shifted Old Eq
+       <- nat-add-comm GapAdd Swapped
+       <- graph-le-add Swapped Lower
+       <- graph-le-lt Lower Strict'
+       <- ek-strict-align-upper Eq Strict' Strict.
+
+%worlds () (ek-budget-decrease-align _ _ _ _).
+%total {} (ek-budget-decrease-align _ _ _ _).
+
+
+%% If A + X and B + Y are equal and A + 1 is at most B, the remaining amount
+%% Y is strictly smaller than X.
+ek-budget-decrease : nat-le (nat/s A) B -> nat-add A X Total -> nat-add B Y Total
+                       -> nat-lt Y X -> type.
+%mode ek-budget-decrease +RankGrowth +OldBudget +NewBudget -Strict.
+
+-at : ek-budget-decrease Growth Old New Strict
+       <- ek-difference Growth _ Difference
+       <- nat-add-assoc Difference New GapAdd Combined
+       <- ek-budget-decrease-align Combined Old GapAdd Strict.
+
+%worlds () (ek-budget-decrease _ _ _ _).
+%total {} (ek-budget-decrease _ _ _ _).
+
+
+%% If the earlier charge was absent, the positive new rank spends some
+%% initial budget. If it was present, repeated-critical rank growth
+%% forces a strict decrease in the budget.
+ek-charge-decrease :
+   ek-position-last (Past : ek-past (Mid : mf-flow (G : mf-network N)) Before) P Dir Old
+   -> ek-position-event (Step : ek-augmentation Mid Before New After) P Dir Rank
+   -> nat-add (nat/s Rank) Budget N -> nat-lt Budget Old -> type.
+%mode ek-charge-decrease +Last +Event +NewBudget -Decrease.
+
+-none : ek-charge-decrease ek-position-last/none Event Add Strict
+         <- ek-budget-decrease (nat-le/s nat-le/z) nat-add/z Add Strict.
+
+-at : ek-charge-decrease (ek-position-last/at PriorBudget Gap Earlier) Event Add Strict
+       <- ek-critical-repeat Earlier Gap Event Growth
+       <- graph-le-raise Growth Growth'
+       <- ek-budget-decrease Growth' PriorBudget Add Strict.
+
+%worlds () (ek-charge-decrease _ _ _ _).
+%total {} (ek-charge-decrease _ _ _ _).
+
+
+%% A new critical event at a known position and orientation produces a
+%% strictly smaller budget, computed from its rank and network arity.
+ek-charge-position :
+   ek-position-rank (Past : ek-past (Mid : mf-flow (G : mf-network (nat/s (nat/s N)))) Before) P Dir Old
+   -> ek-position-event (Step : ek-augmentation Mid Before New After) P Dir Rank
+   -> {Budget : nat} ek-position-rank (ek-past/snoc Step Past) P Dir Budget -> nat-lt Budget Old -> type.
+%mode ek-charge-position +Record +Event -Budget -NewRecord -Decrease.
+
+-at : ek-charge-position Record Event Budget (ek-position-rank/mark Add Event) Strict
+       <- ek-position-last-read Record Last
+       <- ek-event-rank-bound Event Bound
+       <- ek-difference Bound Budget Add
+       <- ek-charge-decrease Last Event Add Strict.
+
+%worlds () (ek-charge-position _ _ _ _ _).
+%total {} (ek-charge-position _ _ _ _ _).

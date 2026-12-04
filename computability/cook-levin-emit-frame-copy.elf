@@ -1,0 +1,201 @@
+%% A fixed stack loop for copying a runtime-width frame slice
+%% Twelf development contributors
+
+ce-vars-indexed : tab-vars K N -> nat -> type.
+
+ce-vars-indexed/nil : ce-vars-indexed tab-vars/nil Base.
+
+ce-vars-indexed/cons : ce-var-number I Base -> ce-vars-indexed Tail (nat/s Base)
+                       -> ce-vars-indexed (tab-vars/cons I Tail) Base.
+
+
+ce-vars-snoc : tab-vars (nat/s K) N -> tab-vars K N -> sat-var N -> type.
+
+ce-vars-snoc/one : ce-vars-snoc (tab-vars/cons I tab-vars/nil) tab-vars/nil I.
+
+ce-vars-snoc/cons : ce-vars-snoc Tail Prefix I
+                    -> ce-vars-snoc (tab-vars/cons H Tail) (tab-vars/cons H Prefix) I.
+
+
+%% Removing the last variable of consecutive columns gives its runtime
+%% index and preserves consecutive indexing of the shorter list.
+ce-vars-last : {Vars : tab-vars (nat/s W) N} ce-vars-indexed Vars Base
+                -> nat-add (nat/s W) Base (nat/s High)
+                -> {P : tab-vars W N} {I : sat-var N} ce-vars-snoc Vars P I
+                -> ce-vars-indexed P Base -> ce-var-number I High -> type.
+%mode ce-vars-last +Vars +Consecutive +Sum -Prefix -Last -Split -PrefixIndex -Index.
+
+-one : ce-vars-last (tab-vars/cons I tab-vars/nil) (ce-vars-indexed/cons Index ce-vars-indexed/nil)
+        (nat-add/s nat-add/z) tab-vars/nil I ce-vars-snoc/one ce-vars-indexed/nil Index.
+
+-cons : ce-vars-last (tab-vars/cons H (tab-vars/cons J Tail))
+         (ce-vars-indexed/cons Head Rest) (nat-add/s Add)
+         (tab-vars/cons H P) I (ce-vars-snoc/cons D) (ce-vars-indexed/cons Head Prefix) Last
+         <- nat-add-right-succ Add AddTail
+         <- ce-vars-last (tab-vars/cons J Tail) Rest AddTail P I D Prefix Last.
+
+%worlds () (ce-vars-last _ _ _ _ _ _ _ _).
+%total V (ce-vars-last V _ _ _ _ _ _ _).
+
+
+ce-copy-columns : tab-vars K N -> tab-vars K N -> sat-cnf N -> type.
+
+ce-copy-columns/nil : ce-copy-columns tab-vars/nil tab-vars/nil sat-cnf/nil.
+
+ce-copy-columns/snoc : ce-vars-snoc S SS I -> ce-vars-snoc D DD J
+                        -> ce-copy-columns SS DD Prefix -> tab-copy-cnf I J Last
+                        -> sat-append Prefix Last Out -> ce-copy-columns S D Out.
+
+
+ce-copy-dec = ce-atom6 rl-edit/keep (rl-edit/pop tm-symbol/one) (rl-edit/pop tm-symbol/one)
+  rl-edit/keep (rl-edit/pop tm-symbol/one) rl-edit/keep.
+
+ce-copy-frame : rl-code ce-six -> rl-code ce-six =
+  [Packet] rl-code/while ce-width-head (rl-code/seq ce-copy-dec Packet).
+
+
+ce-copy-frame-plan : rl-code ce-six -> type.
+
+ce-copy-frame-plan/by : ce-pad-code ce-copy-packet Middle -> ce-pad-code Middle Packet
+                         -> ce-copy-frame-plan Packet.
+
+
+%% Build the fixed copy-packet code in the six-bank machine.
+ce-copy-frame-plan-build : {Packet : rl-code ce-six} ce-copy-frame-plan Packet -> type.
+%mode ce-copy-frame-plan-build -Packet -D.
+
+- : ce-copy-frame-plan-build Packet (ce-copy-frame-plan/by Pad1 Pad2)
+     <- ce-pad-code-build ce-copy-packet Middle Pad1
+     <- ce-pad-code-build Middle Packet Pad2.
+
+%worlds () (ce-copy-frame-plan-build _ _).
+%total {} (ce-copy-frame-plan-build _ _).
+
+
+%% Starting with the two upper endpoints and a runtime-width counter,
+%% emit a pair of copy clauses per column from right to left. The packed
+%% output lists the columns in increasing order and the counters end at the bases.
+ce-copy-frame-run :
+    ce-copy-frame-plan Packet -> {Source : tab-vars K M} {Dest : tab-vars K M}
+    ce-vars-indexed Source SB -> ce-vars-indexed Dest DB
+ -> nat-add K SB SE -> nat-add K DB DE
+ -> rl-reg SE SI SBank -> rl-reg DE DI DBank -> rl-reg K WB Width
+ -> {Other : tm-stack} {Raw : tm-stack} sv-native-word Tail Raw
+ -> {F : sat-cnf M} ce-copy-columns Source Dest F
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code F Tail Bits Cost
+ -> {Stack : tm-stack} sv-native-word Bits Stack
+ -> {SRest : tm-stack} {DRest : tm-stack} rl-reg SB SI SRest -> rl-reg DB DI DRest
+ -> rl-run (ce-copy-frame Packet) (ce-store6 Raw DBank SBank tm-stack/nil Width Other)
+      (ce-store6 Stack DRest SRest tm-stack/nil (tm-stack/cons tm-symbol/blank WB) Other) -> type.
+%mode ce-copy-frame-run +Plan +Source +Dest +SourceIndex +DestIndex +SourceAdd +DestAdd
+                         +SourceReg +DestReg +Width +Other +Raw +Tail
+                         -F -Copy -Bits -Cost -Block -Stack -Native -SRest -DRest -SourceEnd -DestEnd -D.
+
+-zero : ce-copy-frame-run Plan tab-vars/nil tab-vars/nil ce-vars-indexed/nil ce-vars-indexed/nil
+         nat-add/z nat-add/z (SR : rl-reg SB SI SBank) (DR : rl-reg DB DI DBank) rl-reg/z Other Raw
+         (Tail : sv-native-word W Raw) sat-cnf/nil ce-copy-columns/nil W nat/z ce-block-code/nil
+         Raw Tail SBank DBank SR DR (rl-run/exit (ce-width-test rl-one/blank)).
+
+-next : ce-copy-frame-run (ce-copy-frame-plan/by Pad1 Pad2) Source Dest SX DX
+         (nat-add/s (SA : nat-add K SB SE)) (nat-add/s (DA : nat-add K DB DE))
+         (rl-reg/s SR) (rl-reg/s DR) (rl-reg/s (Width : rl-reg K WB WBank))
+         Other Raw Tail F (ce-copy-columns/snoc SS DS Columns Last Join)
+         Bits Cost Block Stack Native SRest DRest SEnd DEnd
+         (rl-run/again More
+           (rl-run/seq Emit
+             (ce-atom-run6 rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep
+               rl-edit-run/pop rl-edit-run/pop rl-edit-run/keep))
+           (ce-width-test rl-one/one))
+         <- ce-vars-last Source SX (nat-add/s SA) SP I SS SIndex Inum
+         <- ce-vars-last Dest DX (nat-add/s DA) DP J DS DIndex Jnum
+         <- tab-copy-build I J LastFormula Last
+         <- ce-copy-packet-run Last Inum Jnum DR SR Tail _ LastCost PacketCode Mid MidNative SourceRun
+         <- ce-pad-body-run Pad1 Pad2 SourceRun WBank Other Emit
+         <- ce-copy-frame-run (ce-copy-frame-plan/by Pad1 Pad2) SP DP SIndex DIndex SA DA SR DR Width
+              Other Mid MidNative Prefix Columns Bits PreCost PreCode Stack Native
+              SRest DRest SEnd DEnd More
+         <- sat-append-build Prefix LastFormula F Join
+         <- nat-add-witness PreCost LastCost Cost Sum
+         <- ce-block-append Join PreCode PacketCode Sum Block.
+
+%worlds () (ce-copy-frame-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total W (ce-copy-frame-run _ _ _ _ _ _ _ _ _ W _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Prepending a column to the full row shifts every index of an existing view by one.
+ce-indexed-lift : tab-vars-lift V U -> ce-vars-indexed V Base
+                   -> ce-vars-indexed U (nat/s Base) -> type.
+%mode ce-indexed-lift +Lift +View -Shifted.
+
+-nil : ce-indexed-lift tab-vars-lift/nil ce-vars-indexed/nil ce-vars-indexed/nil.
+
+-cons : ce-indexed-lift (tab-vars-lift/cons P) (ce-vars-indexed/cons I Rest)
+         (ce-vars-indexed/cons (ce-var-number/next I) Shifted)
+         <- ce-indexed-lift P Rest Shifted.
+
+%worlds () (ce-indexed-lift _ _ _).
+%total D (ce-indexed-lift D _ _).
+
+
+%% The ordered view of all the variables starts at zero and is consecutive.
+ce-indexed-identity : tab-vars-identity V -> ce-vars-indexed V nat/z -> type.
+%mode ce-indexed-identity +Identity -View.
+
+-nil : ce-indexed-identity tab-vars-identity/nil ce-vars-indexed/nil.
+
+-cons : ce-indexed-identity (tab-vars-identity/cons Id Lift)
+         (ce-vars-indexed/cons ce-var-number/first Tail)
+         <- ce-indexed-identity Id Old
+         <- ce-indexed-lift Lift Old Tail.
+
+%worlds () (ce-indexed-identity _ _).
+%total D (ce-indexed-identity D _).
+
+
+%% Joining rows of width K and N puts their two views at consecutive bases zero and K.
+ce-indexed-views : tab-vars-views (S : tab-shape K N M) L R
+                    -> ce-vars-indexed L nat/z -> ce-vars-indexed R K -> type.
+%mode ce-indexed-views +Views -Left -Right.
+
+-zero : ce-indexed-views (tab-vars-views/zero Id) ce-vars-indexed/nil Full
+         <- ce-indexed-identity Id Full.
+
+-next : ce-indexed-views (tab-vars-views/succ D LP RP) (ce-vars-indexed/cons ce-var-number/first L) R
+         <- ce-indexed-views D OldL OldR
+         <- ce-indexed-lift LP OldL L
+         <- ce-indexed-lift RP OldR R.
+
+%worlds () (ce-indexed-views _ _ _).
+%total D (ce-indexed-views D _ _).
+
+
+%% Move a successor from the right summand to the left summand.
+ce-add-switch-succ : nat-add A (nat/s B) M -> nat-add (nat/s A) B M -> type.
+%mode ce-add-switch-succ +D -R.
+
+-zero : ce-add-switch-succ nat-add/z (nat-add/s nat-add/z).
+
+-next : ce-add-switch-succ (nat-add/s D) (nat-add/s E)
+         <- ce-add-switch-succ D E.
+
+%worlds () (ce-add-switch-succ _ _).
+%total D (ce-add-switch-succ D _).
+
+
+%% Each slice of a consecutive view remains consecutive. The right
+%% slice starts at the original base plus the left slice's width.
+ce-indexed-slice : tab-vars-slice (S : tab-shape K N M) V L R -> ce-vars-indexed V Base
+                    -> {FirstRight : nat} nat-add K Base FirstRight
+                    -> ce-vars-indexed L Base -> ce-vars-indexed R FirstRight -> type.
+%mode ce-indexed-slice +Slice +View -RightBase -Sum -Left -Right.
+
+-zero : ce-indexed-slice tab-vars-slice/zero (D : ce-vars-indexed V Base) Base nat-add/z
+         ce-vars-indexed/nil D.
+
+-next : ce-indexed-slice (tab-vars-slice/succ D) (ce-vars-indexed/cons I Tail) FirstRight Sum
+         (ce-vars-indexed/cons I L) R
+         <- ce-indexed-slice D Tail FirstRight Old L R
+         <- ce-add-switch-succ Old Sum.
+
+%worlds () (ce-indexed-slice _ _ _ _ _ _).
+%total D (ce-indexed-slice D _ _ _ _ _).

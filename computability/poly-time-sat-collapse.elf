@@ -1,0 +1,209 @@
+%% A literal polynomial SAT decider would decide every binary NP language
+%% Twelf development contributors
+
+%abbrev psc-reduction-poly =
+    [clock:red-poly] red-poly/add clock (pt-succ red-poly/input).
+
+
+%% The canonical input tape has exactly one represented scanned
+%% cell plus the literal word's length.
+psc-input-size :
+    red-tape-word W Raw -> red-length W N -> mc-tape-size Raw (nat/s N) -> type.
+%mode psc-input-size +Literal +Length -Footprint.
+
+-size : psc-input-size (red-tape-word/at (Word:red-word-stack W (tm-stack/cons X R))) Length Size
+         <- pt-word-tape-size W X R Word Length Size.
+
+%worlds () (psc-input-size _ _ _).
+%total {} (psc-input-size _ _ _).
+
+
+%% The actual Cook--Levin reduction is a padded literal transducer.
+%% Its fixed polynomial plus the initial tape footprint bounds both
+%% the actual native time and the exact number of output bits.
+psc-sat-reduction :
+    bnfc-sat-result (Program:bnfc-sat-program M Q A P Native Clock) W Raw Packed
+ -> {Mid:re-word} psc-bits Packed Mid
+ -> {Ticks:nat} pt-padded-native-reduction Native W Mid Ticks
+ -> red-bound (psc-reduction-poly Clock) W Mid Ticks -> type.
+%mode psc-sat-reduction +Reduction -Intermediate -Bits -Ticks -NativeRun -Envelope.
+
+-run : psc-sat-reduction Result Mid Bits Ticks
+        (pt-padded-native-reduction/at Literal Middle Padding Time)
+        (red-bound/by OutputFits RunFits (red-poly-eval/add Total InputEval Eval) LengthOut LengthIn)
+       <- bnfc-sat-halt Result _ Literal _ Ordinary _ _ Ticks Time N LengthIn RunCap Eval Bound
+       <- psc-ordinary-literal Ordinary Mid Bits _ Middle Padding _ LengthOut
+       <- psc-input-size Literal LengthIn SourceSize
+       <- psc-native-size Time SourceSize _ Final _ Summed FinalFits
+       <- psc-ordinary-size Ordinary Bits LengthOut Final WordFits
+       <- nat-add-witness RunCap (nat/s N) _ Total
+       <- mc-le-refl (nat/s N) SameFootprint
+       <- graph-add-monotone Bound SameFootprint Summed Total Wider
+       <- graph-le-trans WordFits FinalFits WordBound
+       <- graph-le-trans WordBound Wider OutputFits
+       <- graph-le-add Total CapFits
+       <- graph-le-trans Bound CapFits RunFits
+       <- pt-eval-succ (red-poly-eval/input:red-poly-eval red-poly/input N N) InputEval.
+
+%worlds () (psc-sat-reduction _ _ _ _ _ _).
+%total {} (psc-sat-reduction _ _ _ _ _ _).
+
+
+psc-sat-acceptance : tm-table -> red-poly -> re-word -> type.
+
+psc-sat-acceptance/at :
+    pt-single-episode Sat P W pt-bit/accept -> psc-sat-acceptance Sat P W.
+
+
+psc-sat-model : tab-bits -> type.
+
+psc-sat-model/at : tab-packed-sat Packed -> psc-sat-model Packed.
+
+
+psc-sat-correct : tm-table -> red-poly -> type.
+
+psc-sat-correct/at :
+    ({Packed:tab-bits} {W:re-word} psc-bits Packed W -> tab-packed-sat Packed
+      -> psc-sat-acceptance Sat P W)
+ -> ({Packed:tab-bits} {W:re-word} psc-bits Packed W -> pt-single-episode Sat P W pt-bit/accept
+      -> psc-sat-model Packed)
+ -> psc-sat-correct Sat P.
+
+
+%% Expose the literal accepting decision supplied by SAT completeness.
+psc-sat-acceptance-expose :
+    psc-sat-acceptance Sat P W -> pt-single-episode Sat P W pt-bit/accept -> type.
+%mode psc-sat-acceptance-expose +Wrapped -Accept.
+
+-expose : psc-sat-acceptance-expose (psc-sat-acceptance/at Decision) Decision.
+
+%worlds () (psc-sat-acceptance-expose _ _).
+%total {} (psc-sat-acceptance-expose _ _).
+
+
+%% Expose the packed SAT model supplied by SAT soundness.
+psc-sat-model-expose : psc-sat-model Packed -> tab-packed-sat Packed -> type.
+%mode psc-sat-model-expose +Wrapped -Model.
+
+-expose : psc-sat-model-expose (psc-sat-model/at Model) Model.
+
+%worlds () (psc-sat-model-expose _ _).
+%total {} (psc-sat-model-expose _ _).
+
+
+psc-collapse : bn-machine -> nat -> nat -> red-poly -> tm-table -> red-poly -> tm-table -> red-poly -> type.
+
+psc-collapse/at :
+    bnfc-sat-program M Q A (pt-succ B) Reducer RunClock
+ -> pt-preimage-program Reducer (psc-reduction-poly RunClock) Sat SatClock Native Clock
+ -> psc-collapse M Q A B Sat SatClock Native Clock.
+
+
+%% Fix a single literal reduction followed by the hypothesized SAT
+%% decider. Its polynomial is fixed by the original binary time
+%% policy and the SAT decider's own polynomial.
+psc-collapse-build :
+    {M:bn-machine} {Q:nat} {A:nat} {B:red-poly} {Sat:tm-table} {SatClock:red-poly}
+    {T:tm-table} {Clock:red-poly} psc-collapse M Q A B Sat SatClock T Clock -> type.
+%mode psc-collapse-build +Machine +Entry +Accept +BinaryTime +SatDecider +SatTime -Native -Clock -Program.
+
+-build : psc-collapse-build M Q A B Sat SatClock T Clock (psc-collapse/at Reduce Combine)
+          <- bnfc-sat-moving-build M Q A B Reducer RunClock Reduce
+          <- pt-preimage-build Reducer (psc-reduction-poly RunClock) Sat SatClock T Clock Combine.
+
+%worlds () (psc-collapse-build _ _ _ _ _ _ _ _ _).
+%total {} (psc-collapse-build _ _ _ _ _ _ _ _ _).
+
+
+%% If the binary machine accepts the word under its given bound,
+%% the compiled deterministic decision accepts that same literal input.
+psc-collapse-forward :
+    psc-collapse M Q A B Sat SatClock Native Clock -> psc-sat-correct Sat SatClock
+ -> {W:re-word} bn-accepts M Q A B W
+ -> pt-single-episode Native Clock W pt-bit/accept -> type.
+%mode psc-collapse-forward +Program +SatCorrect +Input +Acceptance -Decision.
+
+-forward : psc-collapse-forward
+            ((psc-collapse/at Reduce Combine):psc-collapse M Q A B Sat SatClock Native Clock)
+            (psc-sat-correct/at Complete Sound) W Accept Decision
+           <- bnfc-sat-word Reduce W _ Packed Output
+           <- psc-sat-reduction Output Mid Bits _ Reduction Bound
+           <- bnfc-sat-moving-forward Output Accept Satisfiable
+           <- psc-sat-acceptance-expose (Complete Packed Mid Bits Satisfiable) SatDecision
+           <- pt-preimage-run-padded Combine Reduction Bound SatDecision Decision.
+
+%worlds () (psc-collapse-forward _ _ _ _ _).
+%total {} (psc-collapse-forward _ _ _ _ _).
+
+
+%% Use the SAT decider's pointwise result on the actual emitted
+%% literal word. The result is a decision of the composed machine.
+psc-collapse-witness-run :
+    pt-preimage-program Reducer P Sat SatClock Native Clock
+ -> pt-padded-native-reduction Reducer W Mid Ticks -> red-bound P W Mid Ticks
+ -> pt-single-witness Sat SatClock Mid -> pt-single-witness Native Clock W -> type.
+%mode psc-collapse-witness-run +Program +Reduction +Bound +SatDecision -Combined.
+
+-witness : psc-collapse-witness-run Combine Reduction Bound (pt-single-witness/at Sat)
+            (pt-single-witness/at Decision)
+           <- pt-preimage-run-padded Combine Reduction Bound Sat Decision.
+
+%worlds () (psc-collapse-witness-run _ _ _ _ _).
+%total {} (psc-collapse-witness-run _ _ _ _ _).
+
+
+%% A total literal P decider for SAT gives a pointwise deterministic
+%% polynomial decision of every binary nondeterministic input word.
+psc-collapse-witness :
+    psc-collapse M Q A B Sat SatClock Native Clock -> pt-single-p Sat SatClock -> {W:re-word}
+    pt-single-witness Native Clock W -> type.
+%mode psc-collapse-witness +Program +TotalSat +Input -Decision.
+
+-witness : psc-collapse-witness
+            ((psc-collapse/at Reduce Combine):psc-collapse M Q A B Sat SatClock Native Clock)
+            (pt-single-p/at Decide) W Decision
+           <- bnfc-sat-word Reduce W _ _ Output
+           <- psc-sat-reduction Output Mid _ _ Reduction Bound
+           <- psc-collapse-witness-run Combine Reduction Bound (Decide Mid) Decision.
+
+%worlds () (psc-collapse-witness _ _ _ _).
+%total {} (psc-collapse-witness _ _ _ _).
+
+
+%% A checked actual accepting decision identifies the SAT decision
+%% on the reduction's exact intermediate literal word as accepting.
+psc-collapse-accept-run :
+    pt-preimage-program Reducer P Sat SatClock Native Clock
+ -> pt-padded-native-reduction Reducer W Mid Ticks -> red-bound P W Mid Ticks
+ -> pt-single-witness Sat SatClock Mid -> pt-single-episode Native Clock' W pt-bit/accept
+ -> pt-single-episode Sat SatClock Mid pt-bit/accept -> type.
+%mode psc-collapse-accept-run +Program +Reduction +Bound +SatDecision +Actual -SatAccept.
+
+-accept : psc-collapse-accept-run Combine Reduction Bound (pt-single-witness/at Sat) Actual Accept
+           <- pt-preimage-run-padded Combine Reduction Bound Sat Combined
+           <- pnc-decisions-equal Combined Actual Equal
+           <- pt-preimage-answer-align Equal Sat Accept.
+
+%worlds () (psc-collapse-accept-run _ _ _ _ _ _).
+%total {} (psc-collapse-accept-run _ _ _ _ _ _).
+
+
+%% If the composed deterministic program accepts, the original
+%% binary machine has an accepting computation within its own bound.
+psc-collapse-back :
+    psc-collapse M Q A B Sat SatClock Native Clock -> pt-single-p Sat SatClock
+ -> psc-sat-correct Sat SatClock -> {W:re-word}
+    pt-single-episode Native Clock' W pt-bit/accept -> bn-accepts M Q A B W -> type.
+%mode psc-collapse-back +Program +TotalSat +SatCorrect +Input +Decision -Acceptance.
+
+-back : psc-collapse-back
+         ((psc-collapse/at Reduce Combine):psc-collapse M Q A B Sat SatClock Native Clock)
+         (pt-single-p/at Decide) (psc-sat-correct/at Complete Sound) W Actual Accept
+        <- bnfc-sat-word Reduce W _ Packed Output
+        <- psc-sat-reduction Output Mid Bits _ Reduction Bound
+        <- psc-collapse-accept-run Combine Reduction Bound (Decide Mid) Actual SatAccept
+        <- psc-sat-model-expose (Sound Packed Mid Bits SatAccept) Model
+        <- bnfc-sat-moving-back Output Model Accept.
+
+%worlds () (psc-collapse-back _ _ _ _ _ _).
+%total {} (psc-collapse-back _ _ _ _ _ _).

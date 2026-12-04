@@ -1,0 +1,452 @@
+%% Emit an arity-shifted monotone anchor occurrence on two tapes
+%% Twelf development contributors
+
+%abbrev npa-cross = nat/s nat/z.
+%abbrev npa-left = nat/s npa-cross.
+%abbrev npa-second = nat/s npa-left.
+%abbrev npa-right = nat/s npa-second.
+%abbrev npa-extra = nat/s npa-right.
+
+%abbrev npa-left-motion = mt-motion/shift tm-dir/left.
+
+%abbrev npa-entry = [x:tm-symbol]
+    npl-blank-lane (sv-native-move npa-cross x tm-symbol/zero npa-left-motion sv-east).
+
+%abbrev npa-prefix = [tail:mt-table sv-two]
+    mt-table/row (mt-row/branch (npa-entry tm-symbol/blank) (npa-entry tm-symbol/zero) (npa-entry tm-symbol/one))
+      (mt-table/row
+        (mt-row/branch (npl-blank-lane mt-action/stop)
+          (npl-blank-lane (sv-native-move npa-left tm-symbol/zero tm-symbol/blank npa-left-motion sv-stay))
+          (npl-blank-lane mt-action/stop))
+        (mt-table/row
+          (mt-row/branch
+            (npl-blank-lane (sv-native-move npa-right tm-symbol/blank tm-symbol/blank sv-east sv-stay))
+            (npl-blank-lane mt-action/stop)
+            (npl-blank-lane (sv-native-move npa-second tm-symbol/one tm-symbol/one sv-stay sv-east)))
+          (mt-table/row
+            (mt-row/branch (npl-blank-lane mt-action/stop) (npl-blank-lane mt-action/stop)
+              (npl-blank-lane (sv-native-move npa-left tm-symbol/one tm-symbol/one npa-left-motion sv-east)))
+            (mt-table/row
+              (mt-row/branch (npl-blank-lane mt-action/stop)
+                (npl-blank-lane (sv-native-move npa-extra tm-symbol/zero tm-symbol/blank sv-stay sv-stay))
+                (npl-blank-lane (sv-native-move npa-right tm-symbol/one tm-symbol/blank sv-east sv-stay)))
+              tail)))).
+
+%abbrev npa-extra-row = [q:nat]
+    mt-row/branch (npl-blank-lane mt-action/stop)
+      (npl-blank-lane (sv-native-move q tm-symbol/zero tm-symbol/one sv-stay sv-east))
+      (npl-blank-lane mt-action/stop).
+
+%abbrev npa-delimit-row = [q:nat]
+    mt-row/branch (npl-blank-lane mt-action/stop)
+      (npl-blank-lane (sv-native-move q tm-symbol/zero tm-symbol/zero sv-east sv-east))
+      (npl-blank-lane mt-action/stop).
+
+npa-tail : nat -> nat -> nat -> mt-table sv-two -> type.
+npa-tail/zero : npa-tail nat/z Q (nat/s Q) (mt-table/row (npa-delimit-row (nat/s Q)) npl-stop-tail).
+npa-tail/next :
+    npa-tail K (nat/s Q) End Rest
+ -> npa-tail (nat/s K) Q End (mt-table/row (npa-extra-row (nat/s Q)) Rest).
+
+
+%% Compile the fixed number of extra anchor ones and the delimiter.
+npa-tail-build :
+    {K:nat} {Q:nat} {End:nat} {Table:mt-table sv-two} npa-tail K Q End Table -> type.
+%mode npa-tail-build +Offset +Start -Exit -Table -Plan.
+
+-zero : npa-tail-build nat/z Q (nat/s Q) _ npa-tail/zero.
+-next : npa-tail-build (nat/s K) Q End _ (npa-tail/next Rest)
+        <- npa-tail-build K (nat/s Q) End _ Rest.
+
+%worlds () (npa-tail-build _ _ _ _ _).
+%total K (npa-tail-build K _ _ _ _).
+
+
+npa-controller : nat -> mt-table sv-two -> nat -> type.
+npa-controller/at : npa-tail K npa-extra End Tail -> npa-controller K (npa-prefix Tail) End.
+
+
+%% Compile a fixed two-tape shifted occurrence emitter.
+npa-controller-build :
+    {K:nat} {Table:mt-table sv-two} {End:nat} npa-controller K Table End -> type.
+%mode npa-controller-build +Offset -Table -Exit -Compiler.
+
+- : npa-controller-build K (npa-prefix Tail) End (npa-controller/at Plan)
+    <- npa-tail-build K npa-extra End Tail Plan.
+
+%worlds () (npa-controller-build _ _ _ _).
+%total {} (npa-controller-build _ _ _ _).
+
+
+%% Turn a selected row and the exact two tape edits into a native tick.
+npa-tick :
+    mt-lookup Table Q (sv-pair-symbols X tm-symbol/blank) (sv-native-move Next X W A B)
+ -> mt-move A X (tm-tape/at L X R) T
+ -> mt-move B W (npl-blank-cursor O) U
+ -> mt-tick Table (sv-pair-config Q (tm-tape/at L X R) (npl-blank-cursor O))
+      (mt-outcome/next (sv-pair-config Next T U)) -> type.
+%mode npa-tick +Lookup +LeftEdit +RightEdit -Tick.
+
+- : npa-tick Lookup A B
+      (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons mt-edit/nil B) A))
+        Lookup (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+%worlds () (npa-tick _ _ _ _).
+%total {} (npa-tick _ _ _ _).
+
+
+%% The entry preserves whichever symbol was under the source head.
+npa-entry-row :
+    {Tail:mt-table sv-two} {X:tm-symbol}
+    mt-lookup (npa-prefix Tail) nat/z (sv-pair-symbols X tm-symbol/blank)
+      (sv-native-move npa-cross X tm-symbol/zero npa-left-motion sv-east) -> type.
+%mode npa-entry-row +Tail +Head -Lookup.
+
+-blank : npa-entry-row _ tm-symbol/blank (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf))).
+-zero : npa-entry-row _ tm-symbol/zero (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))).
+-one : npa-entry-row _ tm-symbol/one (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))).
+
+%worlds () (npa-entry-row _ _ _).
+%total {} (npa-entry-row _ _ _).
+
+
+npa-unary : nat -> tab-bits -> tab-bits -> type.
+npa-unary/zero : npa-unary nat/z W W.
+npa-unary/next : npa-unary N Tail W -> npa-unary (nat/s N) Tail (tab-bits/one (tab-bits/one W)).
+
+npa-sweep-clock : nat -> nat -> type.
+npa-sweep-clock/zero : npa-sweep-clock nat/z (nat/s nat/z).
+npa-sweep-clock/next :
+    npa-sweep-clock N T -> npa-sweep-clock (nat/s N) (nat/s (nat/s (nat/s T))).
+
+
+npa-exterior : tm-stack -> tm-stack -> type.
+npa-exterior/same : npa-exterior E E.
+npa-exterior/implicit : npa-exterior tm-stack/nil (tm-stack/cons tm-symbol/blank tm-stack/nil).
+
+
+npa-sweep-result : mt-table sv-two -> nat -> tm-stack -> tm-tape -> tm-symbol -> tm-stack -> tm-stack -> tab-bits -> tab-bits -> type.
+npa-sweep-result/at :
+    {Restored:tm-stack} nsh-ones N Exterior Restored -> rl-tape-padding Exterior
+ -> npa-exterior OriginalExterior Exterior
+ -> {Written:tm-stack} naf-written Wire Tail O Written
+ -> npa-sweep-clock N T
+ -> sv-native-path (npa-prefix Suffix) (sv-pair-config npa-left Start (npl-blank-cursor O))
+      (sv-pair-config npa-right (tm-tape/at Restored Next Right) (npl-blank-cursor Written)) T
+ -> npa-sweep-result Suffix N OriginalExterior Start Next Right O Wire Tail.
+
+
+%% From the current unary cell, sweep left and back. Preserve the
+%% source ones and restore its cursor one cell to the right of the
+%% scanned arity. Append two target ones per source one.
+npa-sweep :
+    {Suffix:mt-table sv-two} nsh-ones N Exterior Arity -> rl-tape-padding Exterior
+ -> tm-pop Arity X L -> {Next:tm-symbol} {R:tm-stack} {O:tm-stack}
+    npa-unary N Tail Wire
+ -> npa-sweep-result Suffix N Exterior (tm-tape/at L X (tm-stack/cons Next R)) Next R O Wire Tail
+ -> type.
+%mode npa-sweep +TableTail +Arity +Exterior +Pop +Next +Right +Output +Wire -Sweep.
+
+-zero-nil : npa-sweep Suffix nsh-ones/nil rl-tape-padding/nil tm-pop/nil Y R O npa-unary/zero
+              (npa-sweep-result/at _ nsh-ones/nil (rl-tape-padding/cons rl-tape-padding/nil)
+                npa-exterior/implicit O naf-written/end npa-sweep-clock/zero (sv-native-path/step Tick sv-native-path/empty))
+            <- npa-tick (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf)))))
+                 (mt-move/shift (tm-shift/right tm-pop/cons)) mt-move/stay Tick.
+
+-zero-cons : npa-sweep Suffix nsh-ones/nil (rl-tape-padding/cons Pad) tm-pop/cons Y R O npa-unary/zero
+               (npa-sweep-result/at _ nsh-ones/nil (rl-tape-padding/cons Pad)
+                 npa-exterior/same O naf-written/end npa-sweep-clock/zero (sv-native-path/step Tick sv-native-path/empty))
+             <- npa-tick (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf)))))
+                  (mt-move/shift (tm-shift/right tm-pop/cons)) mt-move/stay Tick.
+
+-one : npa-sweep Suffix (nsh-ones/cons (Arity:nsh-ones N Exterior L)) Pad tm-pop/cons Y R O (npa-unary/next Wire)
+         (npa-sweep-result/at _ (nsh-ones/cons Restored) NewPad KeptExterior Written
+           (naf-written/one (naf-written/one W)) (npa-sweep-clock/next Clock)
+           (sv-native-path/step First (sv-native-path/step Second Whole)))
+       <- npl-hold
+            (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf)))))
+            L (tm-stack/cons Y R) O First
+       <- nar-header-pop Arity Pad _ _ Pop
+       <- npa-tick (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))))))
+            (mt-move/shift (tm-shift/left Pop)) (mt-move/shift (tm-shift/right tm-pop/nil)) Second
+       <- npa-sweep Suffix Arity Pad Pop tm-symbol/one (tm-stack/cons Y R)
+            (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one O)) Wire
+            (npa-sweep-result/at Back Restored NewPad KeptExterior Written W (Clock:npa-sweep-clock N Moves) Earlier)
+       <- npa-tick (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s
+            (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf)))))))
+            (mt-move/shift (tm-shift/right tm-pop/cons)) mt-move/stay Return
+       <- nat-add-right-zero Moves Zero
+       <- nat-add-right-succ Zero Sum
+       <- npl-path-append Sum Earlier (sv-native-path/step Return sv-native-path/empty) Whole.
+
+%worlds () (npa-sweep _ _ _ _ _ _ _ _ _).
+%total D (npa-sweep _ D _ _ _ _ _ _ _).
+
+
+npa-pad : nat -> tab-bits -> tab-bits -> type.
+npa-pad/zero : npa-pad nat/z Tail (tab-bits/zero Tail).
+npa-pad/next : npa-pad K Tail W -> npa-pad (nat/s K) Tail (tab-bits/one W).
+
+
+%% Address a row by its exact suffix of the full machine table.
+npa-suffix-lookup :
+    rg-prefix Table Q (mt-table/row Row Tail) -> mt-select Row Symbols Action
+ -> mt-lookup Table Q Symbols Action -> type.
+%mode npa-suffix-lookup +Address +Selection -Lookup.
+
+-here : npa-suffix-lookup rg-prefix/z Select (mt-lookup/z Select).
+-next : npa-suffix-lookup (rg-prefix/s Address) Select (mt-lookup/s Lookup)
+        <- npa-suffix-lookup Address Select Lookup.
+
+%worlds () (npa-suffix-lookup _ _ _).
+%total D (npa-suffix-lookup D _ _).
+
+
+%% Moving past a known row advances the suffix address by one.
+npa-suffix-next :
+    rg-prefix Table Q (mt-table/row Row Tail) -> rg-prefix Table (nat/s Q) Tail -> type.
+%mode npa-suffix-next +Address -Next.
+
+-here : npa-suffix-next rg-prefix/z (rg-prefix/s rg-prefix/z).
+-next : npa-suffix-next (rg-prefix/s Address) (rg-prefix/s Next)
+        <- npa-suffix-next Address Next.
+
+%worlds () (npa-suffix-next _ _).
+%total D (npa-suffix-next D _).
+
+
+npa-tail-result : mt-table sv-two -> nat -> nat -> tm-tape -> tm-stack -> tab-bits -> tab-bits -> nat -> type.
+npa-tail-result/at :
+    {NewOut:tm-stack} naf-written Wire Tail O NewOut -> npl-stop-at Table End
+ -> sv-native-path Table
+      (sv-pair-config Q (tm-tape/at L tm-symbol/zero (tm-stack/cons X R)) (npl-blank-cursor O))
+      (sv-pair-config End (tm-tape/at (tm-stack/cons tm-symbol/zero L) X R) (npl-blank-cursor NewOut)) T
+ -> npa-tail-result Table Q End (tm-tape/at L tm-symbol/zero (tm-stack/cons X R)) O Wire Tail T.
+
+
+%% An addressed explicit stopping row provides its native stop witness.
+npa-suffix-stop :
+    rg-prefix Table Q npl-stop-tail -> npl-stop-at Table Q -> type.
+%mode npa-suffix-stop +Address -Stop.
+
+-zero : npa-suffix-stop rg-prefix/z npl-stop-at/here.
+-next : npa-suffix-stop (rg-prefix/s P) (npl-stop-at/next Stop)
+        <- npa-suffix-stop P Stop.
+
+%worlds () (npa-suffix-stop _ _).
+%total D (npa-suffix-stop D _).
+
+
+%% Emit the fixed additional ones and final zero, moving the source
+%% back onto its original body symbol on the last target write.
+npa-tail-path :
+    npa-tail K Q End Tail -> rg-prefix Table Q Tail
+ -> npa-pad K OutTail Wire -> {L:tm-stack} {X:tm-symbol} {R:tm-stack} {O:tm-stack}
+    npa-tail-result Table Q End (tm-tape/at L tm-symbol/zero (tm-stack/cons X R)) O Wire OutTail (nat/s K)
+ -> type.
+%mode npa-tail-path +Tail +Address +Wire +Left +Next +Right +Output -Result.
+
+-zero : npa-tail-path npa-tail/zero Address npa-pad/zero L X R O
+          (npa-tail-result/at _ (naf-written/zero naf-written/end) Stop
+            (sv-native-path/step Tick sv-native-path/empty))
+        <- npa-suffix-lookup Address (mt-select/zero (mt-select/blank mt-select/leaf)) Row
+        <- npl-advance Row L X R O Tick
+        <- npa-suffix-next Address After
+        <- npa-suffix-stop After Stop.
+
+-next : npa-tail-path (npa-tail/next Tail) Address (npa-pad/next Pad) L X R O
+          (npa-tail-result/at NewOut (naf-written/one Written) Stop
+            (sv-native-path/step Tick Path))
+        <- npa-suffix-lookup Address (mt-select/zero (mt-select/blank mt-select/leaf)) Row
+        <- npl-hold Row L (tm-stack/cons X R) O Tick
+        <- npa-suffix-next Address After
+        <- npa-tail-path Tail After Pad L X R (tm-stack/cons tm-symbol/one O)
+             (npa-tail-result/at NewOut Written Stop Path).
+
+%worlds () (npa-tail-path _ _ _ _ _ _ _ _).
+%total D (npa-tail-path D _ _ _ _ _ _ _).
+
+
+npa-anchor : em-layout N M -> nat -> sat-var M -> type.
+npa-anchor/false : npa-anchor em-layout/zero nat/z em-first.
+npa-anchor/second : npa-anchor em-layout/zero (nat/s nat/z) em-second.
+npa-anchor/third : npa-anchor em-layout/zero em-two em-third.
+npa-anchor/true : npa-anchor em-layout/zero em-three em-fourth.
+npa-anchor/next : npa-anchor G K P
+                  -> npa-anchor (em-layout/next G) K (sat-var/next (sat-var/next P)).
+
+
+%% The false anchor designated by the monotone guard compiler is the
+%% zero-offset anchor of the physical occurrence emitter.
+npa-false-anchor : em-guards G P Guards -> npa-anchor G nat/z P -> type.
+%mode npa-false-anchor +Guards -Position.
+
+-zero : npa-false-anchor em-guards/zero npa-anchor/false.
+-next : npa-false-anchor (em-guards/next Prior _) (npa-anchor/next Anchor)
+        <- npa-false-anchor Prior Anchor.
+
+%worlds () (npa-false-anchor _ _).
+%total D (npa-false-anchor D _).
+
+
+%% Build the exact unary wire for a shifted anchor. Its variable index
+%% has two ones per source variable followed by its fixed zero to
+%% three additional ones. The surrounding index code adds the zero.
+npa-anchor-code :
+    npa-anchor (Layout:em-layout N M) K P -> {Tail:tab-bits}
+    {AfterSweep:tab-bits} {Wire:tab-bits} {C:nat}
+    npa-pad K Tail AfterSweep -> npa-unary N AfterSweep Wire -> tab-code-var P Tail Wire C -> type.
+%mode npa-anchor-code +Anchor +Suffix -ExtraSegment -Wire -Size -Extra -Sweep -Code.
+
+-false : npa-anchor-code npa-anchor/false Tail (tab-bits/zero Tail) (tab-bits/zero Tail) (nat/s nat/z)
+           npa-pad/zero npa-unary/zero tab-code-var/first.
+-second : npa-anchor-code npa-anchor/second Tail (tab-bits/one (tab-bits/zero Tail))
+            (tab-bits/one (tab-bits/zero Tail)) em-two (npa-pad/next npa-pad/zero) npa-unary/zero
+            (tab-code-var/next tab-code-var/first).
+-third : npa-anchor-code npa-anchor/third Tail (tab-bits/one (tab-bits/one (tab-bits/zero Tail)))
+           (tab-bits/one (tab-bits/one (tab-bits/zero Tail))) em-three
+           (npa-pad/next (npa-pad/next npa-pad/zero)) npa-unary/zero
+           (tab-code-var/next (tab-code-var/next tab-code-var/first)).
+-true : npa-anchor-code npa-anchor/true Tail (tab-bits/one (tab-bits/one (tab-bits/one (tab-bits/zero Tail))))
+          (tab-bits/one (tab-bits/one (tab-bits/one (tab-bits/zero Tail)))) em-four
+          (npa-pad/next (npa-pad/next (npa-pad/next npa-pad/zero))) npa-unary/zero
+          (tab-code-var/next (tab-code-var/next (tab-code-var/next tab-code-var/first))).
+-next : npa-anchor-code (npa-anchor/next Anchor) Tail End (tab-bits/one (tab-bits/one Wire))
+          (nat/s (nat/s C)) Pad (npa-unary/next Sweep) (tab-code-var/next (tab-code-var/next Code))
+        <- npa-anchor-code Anchor Tail End Wire C Pad Sweep Code.
+
+%worlds () (npa-anchor-code _ _ _ _ _ _ _ _).
+%total D (npa-anchor-code D _ _ _ _ _ _ _).
+
+
+npa-cursor : nat -> tab-bits -> tm-stack -> tm-tape -> type.
+npa-cursor/at :
+    nsh-ones N Exterior Arity -> rl-tape-padding Exterior -> ro-word Body (tm-stack/cons X R)
+ -> npa-cursor N Body Exterior (tm-tape/at (tm-stack/cons tm-symbol/zero Arity) X R).
+
+
+npa-result : npa-controller K Table End -> npa-anchor Layout K P -> tm-tape -> tm-stack -> tm-stack
+             -> tab-bits -> tab-bits -> type.
+npa-result/at :
+    npa-cursor N Body Before Start -> npa-cursor N Body After EndTape -> npa-exterior Before After
+ -> tab-code-lit (sat-literal/positive P) Tail Wire B
+ -> naf-written Wire Tail O EndOut
+ -> npa-sweep-clock N ScanMoves -> nat-add ScanMoves (nat/s (nat/s K)) RestMoves
+ -> {Run:mt-halts Table (sv-pair-config nat/z Start (npl-blank-cursor O))
+       (sv-pair-config End EndTape (npl-blank-cursor EndOut))}
+    mc-halt-moves Run (nat/s (nat/s RestMoves)) -> npl-stop-at Table End
+ -> npa-result (Controller:npa-controller K Table End)
+      (Anchor:npa-anchor (Layout:em-layout N M) K P) Start Before O Body Tail.
+
+
+%% From the source body cursor, emit exactly one positive occurrence
+%% of the selected anchor. Preserve the source header and body, and
+%% return its head to the first body bit. The moving clock is 3N+K+5,
+%% followed by one stopping tick.
+npa-run :
+    {Controller:npa-controller K Table End} {Anchor:npa-anchor (G:em-layout N M) K P}
+    npa-cursor N Body Exterior Start -> {O:tm-stack} {Tail:tab-bits}
+    npa-result Controller Anchor Start Exterior O Body Tail -> type.
+%mode npa-run +Controller +Anchor +SourceCursor +OutputLeft +OutputSuffix -Result.
+
+- : npa-run (npa-controller/at (Plan:npa-tail K npa-extra End Table)) Anchor
+      (npa-cursor/at (Arity:nsh-ones N Exterior L) Pad (Input:ro-word Body (tm-stack/cons X R))) O Tail
+      (npa-result/at (npa-cursor/at Arity Pad Input) (npa-cursor/at Restored NewPad Input) KeptExterior
+        (tab-code-lit/positive Code) (naf-written/zero Written) SweepCost RestSum Halt Clock Stop)
+    <- npa-anchor-code Anchor Tail _ _ _ PadCode UnaryCode Code
+    <- npa-entry-row Table X Entry
+    <- npa-tick Entry (mt-move/shift (tm-shift/left tm-pop/cons))
+         (mt-move/shift (tm-shift/right tm-pop/nil)) First
+    <- nar-header-pop Arity Pad _ _ Pop
+    <- npa-tick (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))))
+         (mt-move/shift (tm-shift/left Pop)) mt-move/stay Second
+    <- npa-sweep Table Arity Pad Pop tm-symbol/zero (tm-stack/cons X R) (tm-stack/cons tm-symbol/zero O)
+         UnaryCode (npa-sweep-result/at L2 Restored NewPad KeptExterior O2 Prefix (SweepCost:npa-sweep-clock N Moves) Sweep)
+    <- npa-tick (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s
+         (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))))))
+         mt-move/stay mt-move/stay ToTail
+    <- npa-tail-path Plan (rg-prefix/s (rg-prefix/s (rg-prefix/s (rg-prefix/s (rg-prefix/s rg-prefix/z)))))
+         PadCode L2 X R O2 (npa-tail-result/at O3 Post Stop Last)
+    <- naf-written-join Prefix Post Written
+    <- nat-add-witness Moves (nat/s (nat/s K)) _ RestSum
+    <- npl-path-append RestSum Sweep (sv-native-path/step ToTail Last) Rest
+    <- npl-list-stop-lookup Stop X Lookup
+    <- sv-native-path-halt (sv-native-path/step First (sv-native-path/step Second Rest))
+         (mt-tick/at mt-act/stop Lookup (mt-scan/cons (mt-scan/cons mt-scan/nil))) Halt Clock.
+
+%worlds () (npa-run _ _ _ _ _ _).
+%total {} (npa-run _ _ _ _ _ _).
+
+
+npa-header-handoff :
+    nph-result Layout Start InitialOut Packed Body OutTail -> tm-tape -> tm-stack -> type.
+npa-header-handoff/at :
+    npa-cursor N Body L (tm-tape/at EL X R) -> npa-header-handoff
+      (nph-result/at Header Code
+        (npl-list-span/at EL X R O BodyRead Kept Written Path) Source Halt) (tm-tape/at EL X R) O.
+
+
+%% Obtain the exact source body cursor and output append bank from
+%% the actual enlarged-header run with ordinary left padding.
+npa-after-header :
+    {Header:nph-result (Layout:em-layout N M) (tm-tape/at L X R) InitialOut Packed Body OutTail}
+    rl-tape-padding L -> {End:tm-tape} {O:tm-stack} npa-header-handoff Header End O -> type.
+%mode npa-after-header +HeaderRun +Exterior -SourceCursor -OutputLeft -Handoff.
+
+- : npa-after-header
+      (nph-result/at Header Code (npl-list-span/at _ X R O Body Kept Written Path)
+        (nph-source/at Arity) Halt)
+      Pad (tm-tape/at _ X R) O (npa-header-handoff/at (npa-cursor/at Arity Pad Body)).
+
+%worlds () (npa-after-header _ _ _ _ _).
+%total {} (npa-after-header _ _ _ _ _).
+
+
+%% Expose the suffix address of a known explicit stopping row.
+npa-stop-address :
+    npl-stop-at Table Q -> {Tail:mt-table sv-two} rg-prefix Table Q (mt-table/row npl-stop-row Tail) -> type.
+%mode npa-stop-address +Stop -Suffix -Address.
+
+-here : npa-stop-address npl-stop-at/here _ rg-prefix/z.
+-next : npa-stop-address (npl-stop-at/next Stop) Tail (rg-prefix/s Address)
+        <- npa-stop-address Stop Tail Address.
+
+%worlds () (npa-stop-address _ _ _).
+%total D (npa-stop-address D _ _).
+
+
+%% Export the exact two-tape anchor run as an explicitly terminating
+%% phase with the same input and output banks.
+npa-link-phase :
+    npa-result (Controller:npa-controller K Table End) Anchor Start Exterior O Body Tail
+ -> {Tapes:mt-tapes sv-two} {B:nat}
+    ml-chain-runs (ml-phases/last Table nat/z) (sv-pair-tapes Start (npl-blank-cursor O)) End Tapes B
+ -> type.
+%mode npa-link-phase +AnchorRun -Tapes -Moves -Phase.
+
+- : npa-link-phase (npa-result/at _ _ _ _ _ _ _ Run Clock Stop) _ _
+      (ml-chain-runs/last Run Clock Address)
+    <- npa-stop-address Stop _ Address.
+
+%worlds () (npa-link-phase _ _ _ _).
+%total {} (npa-link-phase _ _ _ _).
+
+
+npa-example : type.
+
+%% At source arity one, the last anchor is variable five. Its wire
+%% is 0111110 and the source returns to the same first body bit
+%% after eleven moving ticks.
+- : npa-example
+    <- npa-run Controller (npa-anchor/next npa-anchor/true)
+         (npa-cursor/at (nsh-ones/cons (nsh-ones/nil:nsh-ones nat/z tm-stack/nil tm-stack/nil))
+           rl-tape-padding/nil (ro-word/cons ro-word-bit/one (ro-word/end rl-tape-padding/nil)))
+         tm-stack/nil tab-bits/nil
+         (npa-result/at _ _ npa-exterior/implicit _
+           (naf-written/zero (naf-written/one (naf-written/one (naf-written/one
+             (naf-written/one (naf-written/one (naf-written/zero naf-written/end)))))))
+           (npa-sweep-clock/next npa-sweep-clock/zero)
+           (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z)))) _ _ _)
+    <- npa-controller-build em-three _ _ Controller.
+
+%query 1 1 npa-example.

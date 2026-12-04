@@ -1,0 +1,209 @@
+%% A polynomial clock for all packed verifier executions
+%% Twelf development contributors
+
+sv-judge-header-work : sv-judge-header Head B Result -> nat -> type.
+
+sv-judge-header-work/bad : sv-judge-header-work sv-judge-header/bad sv-one.
+
+sv-judge-header-work/ok :
+    sv-formula-work Formula T -> nat-add Len T Work
+ -> sv-judge-header-work (sv-judge-header/ok Finish Formula (Length:tab-length Body Len)) (nat/s (nat/s Work)).
+
+
+sv-judge-work : sv-judge W G B Result -> nat -> type.
+
+sv-judge-work/run :
+    sv-header-work Head X -> sv-judge-header-work Rest Y -> nat-add X Y Time
+ -> sv-judge-work (sv-judge/run Rest Head) Time.
+
+
+%% A valid header bounds both the declared arity and the remaining body
+%% length by the length of the original packed word.
+sv-header-size-bound :
+    sv-header W G (A:sat-assignment M) Body T -> tab-length W N -> tab-length Body K
+ -> nat-le M N -> nat-le K N -> type.
+%mode sv-header-size-bound +Header +InputLength +BodyLength -ArityFits -BodyFits.
+
+-bound : sv-header-size-bound D Input (Length:tab-length Body K) ArityFits BodyFits
+         <- sv-header-sound D (Header:tab-header M Body W) _
+         <- nat-add-witness M K _ BodySum
+         <- tab-header-length Header Length BodySum TotalLength
+         <- sv-length-unique TotalLength Input Eq
+         <- graph-le-add BodySum Arity
+         <- nat-add-comm BodySum Swapped
+         <- graph-le-add Swapped Tail
+         <- sv-bound-step Arity BeforeArity
+         <- sv-bound-step Tail BeforeTail
+         <- sv-ceiling-align Eq BeforeArity ArityFits
+         <- sv-ceiling-align Eq BeforeTail BodyFits.
+
+%worlds () (sv-header-size-bound _ _ _ _ _).
+%total {} (sv-header-size-bound _ _ _ _ _).
+
+
+%% The body-length pass, formula work, and two dispatches compose within
+%% the corresponding summed budget.
+sv-after-time-bound :
+    nat-le K N -> nat-le T Formula -> nat-add K T Actual
+ -> nat-add N Formula Base -> nat-add Base sv-two Cap -> nat-le (nat/s (nat/s Actual)) Cap -> type.
+%mode sv-after-time-bound +LengthFits +WorkFits +Actual +Budget +WithDispatch -Bound.
+
+-bound : sv-after-time-bound Length Time Actual (Base:nat-add N Formula Sum) WithDispatch Bound
+         <- graph-add-monotone Length Time Actual Base Fits
+         <- nat-add-right-zero Sum Identity
+         <- nat-add-right-succ Identity One
+         <- nat-add-right-succ One Two
+         <- nat-add-unique Two WithDispatch Equal
+         <- sv-ceiling-align Equal (nat-le/s (nat-le/s Fits)) Bound.
+
+%worlds () (sv-after-time-bound _ _ _ _ _ _).
+%total {} (sv-after-time-bound _ _ _ _ _ _).
+
+
+%% Once the header is decoded, all remaining work is bounded by one body-length
+%% pass, one bounded formula attempt, and the finite decision dispatch.
+sv-judge-header-runtime :
+    {D:sv-header-run W G Head} {Next:sv-judge-header Head B Decision} tab-length W N
+ -> {LitCap:nat} nat-mul (nat/s (nat/s N)) sv-two LitCap
+ -> {ClauseCap:nat} nat-mul (nat/s N) (nat/s (nat/s LitCap)) ClauseCap
+ -> {FormulaCap:nat} nat-mul (nat/s N) (nat/s (nat/s ClauseCap)) FormulaCap
+ -> {Base:nat} nat-add N FormulaCap Base -> {Cap:nat} nat-add Base sv-two Cap
+ -> {T:nat} sv-judge-header-work Next T -> nat-le T Cap -> type.
+%mode sv-judge-header-runtime +Header +Remaining +InputLength
+                               +LiteralCap +LiteralProduct +ClauseCap +ClauseProduct +FormulaCap +FormulaProduct
+                               +Base +BaseSum +PostCap +PostSum -Time -Work -Fits.
+
+-bad : sv-judge-header-runtime D sv-judge-header/bad Input LitCap Lit ClauseCap Clause FormulaCap Formula Base BaseSum
+        Cap Post sv-one sv-judge-header-work/bad Fits
+       <- nat-add-comm Post Swap
+       <- graph-le-add Swap TwoFits
+       <- graph-le-trans (nat-le/s nat-le/z : nat-le sv-one sv-two) TwoFits Fits.
+
+-ok : sv-judge-header-runtime
+       (D:sv-header-run W G (sv-header-result/ok (Scan:sv-header W G A Body H)))
+       (sv-judge-header/ok Finish (Formula:sv-formula-run K A Body Result) Length)
+       (Input:tab-length W N) LitCap Lit ClauseCap Clause FormulaCap FormulaBound Base BaseSum Cap Post
+       (nat/s (nat/s T)) (sv-judge-header-work/ok Work Added) Fits
+      <- sv-header-size-bound Scan Input Length ArityFits DepthFits
+      <- sv-formula-runtime K Formula DepthFits ArityFits LitCap Lit ClauseCap Clause M Work _ Actual Below
+      <- tab-reflexive-le (nat/s (nat/s ClauseCap)) Same
+      <- red-mul-monotone (nat-le/s DepthFits) Same Actual FormulaBound Compared
+      <- graph-le-trans Below Compared EvalFits
+      <- nat-add-witness K M T Added
+      <- sv-after-time-bound DepthFits EvalFits Added BaseSum Post Fits.
+
+%worlds () (sv-judge-header-runtime _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sv-judge-header-runtime _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+sv-judge-poly : red-poly = red-poly/add
+    (red-poly/mul (red-poly/add (red-poly/const sv-one) red-poly/input) (red-poly/const sv-two))
+    (red-poly/add
+      (red-poly/add red-poly/input
+        (red-poly/mul (red-poly/add (red-poly/const sv-one) red-poly/input)
+          (red-poly/add (red-poly/const sv-two)
+            (red-poly/mul (red-poly/add (red-poly/const sv-one) red-poly/input)
+              (red-poly/add (red-poly/const sv-two)
+                (red-poly/mul
+                  (red-poly/add (red-poly/const sv-two) red-poly/input)
+                  (red-poly/const sv-two)))))))
+      (red-poly/const sv-two)).
+
+
+%% Evaluate the linear prefix n+1.
+sv-one-plus-value :
+    {N:nat} red-poly-eval (red-poly/add (red-poly/const sv-one) red-poly/input) N (nat/s N) -> type.
+%mode sv-one-plus-value +N -Value.
+
+-value : sv-one-plus-value N (red-poly-eval/add (nat-add/s nat-add/z) red-poly-eval/input red-poly-eval/const).
+
+%worlds () (sv-one-plus-value _ _).
+%total {} (sv-one-plus-value _ _).
+
+
+sv-formula-cap-poly : red-poly =
+    red-poly/mul (red-poly/add (red-poly/const sv-one) red-poly/input)
+      (red-poly/add (red-poly/const sv-two)
+        (red-poly/mul (red-poly/add (red-poly/const sv-one) red-poly/input)
+          (red-poly/add (red-poly/const sv-two)
+            (red-poly/mul (red-poly/add (red-poly/const sv-two) red-poly/input)
+              (red-poly/const sv-two))))).
+
+
+%% Compute the common literal, clause and formula cost factors and their
+%% polynomial evaluations at the packed input length.
+sv-runtime-factors :
+    {N:nat} {LitCap:nat} nat-mul (nat/s (nat/s N)) sv-two LitCap
+ -> {ClauseCap:nat} nat-mul (nat/s N) (nat/s (nat/s LitCap)) ClauseCap
+ -> {FormulaCap:nat} nat-mul (nat/s N) (nat/s (nat/s ClauseCap)) FormulaCap
+ -> red-poly-eval sv-formula-cap-poly N FormulaCap
+ -> red-poly-eval (red-poly/add (red-poly/const sv-one) red-poly/input) N (nat/s N) -> type.
+%mode sv-runtime-factors +Length -LiteralCap -LiteralProduct -ClauseCap -ClauseProduct
+                           -FormulaCap -FormulaProduct -FormulaValue -OnePlus.
+
+-build : sv-runtime-factors N LitCap Lit ClauseCap Clause FormulaCap Formula
+          (red-poly-eval/mul Formula
+            (red-poly-eval/add (nat-add/s (nat-add/s nat-add/z))
+              (red-poly-eval/mul Clause
+                (red-poly-eval/add (nat-add/s (nat-add/s nat-add/z))
+                  (red-poly-eval/mul Lit red-poly-eval/const
+                    (red-poly-eval/add (nat-add/s (nat-add/s nat-add/z)) red-poly-eval/input red-poly-eval/const))
+                  red-poly-eval/const)
+                One)
+              red-poly-eval/const)
+            One)
+          One
+         <- sv-one-plus-value N One
+         <- nat-mul-witness (nat/s (nat/s N)) sv-two LitCap Lit
+         <- nat-mul-witness (nat/s N) (nat/s (nat/s LitCap)) ClauseCap Clause
+         <- nat-mul-witness (nat/s N) (nat/s (nat/s ClauseCap)) FormulaCap Formula.
+
+%worlds () (sv-runtime-factors _ _ _ _ _ _ _ _ _).
+%total {} (sv-runtime-factors _ _ _ _ _ _ _ _ _).
+
+
+%% Give an explicit polynomial in the packed input length that bounds all
+%% verifier executions, including malformed input and false certificates.
+sv-judge-runtime :
+    {D:sv-judge W G B Decision} tab-length W N
+ -> {T:nat} sv-judge-work D T
+ -> {Cap:nat} red-poly-eval sv-judge-poly N Cap -> nat-le T Cap -> type.
+%mode sv-judge-runtime +Execution +InputLength -Time -Count -Cap -Value -Fits.
+
+-run : sv-judge-runtime (sv-judge/run Finish Header) (Input:tab-length W N)
+        T (sv-judge-work/run Head PostWork Time) Cap
+        (red-poly-eval/add Caps (red-poly-eval/add PostEval red-poly-eval/const
+          (red-poly-eval/add BaseEval FormulaEval red-poly-eval/input))
+          (red-poly-eval/mul HeaderProd red-poly-eval/const OnePlus)) Fits
+       <- sv-header-runtime Header Input H Head HeaderCap HeaderProd HeaderFits
+       <- sv-runtime-factors N LitCap Lit ClauseCap Clause FormulaCap FormulaBound FormulaEval OnePlus
+       <- nat-add-witness N FormulaCap Base BaseEval
+       <- nat-add-witness Base sv-two Post PostEval
+       <- sv-judge-header-runtime Header Finish Input LitCap Lit ClauseCap Clause FormulaCap FormulaBound
+            Base BaseEval Post PostEval X PostWork PostFits
+       <- nat-add-witness H X T Time
+       <- nat-add-witness HeaderCap Post Cap Caps
+       <- graph-add-monotone HeaderFits PostFits Time Caps Fits.
+
+%worlds () (sv-judge-runtime _ _ _ _ _ _ _).
+%total {} (sv-judge-runtime _ _ _ _ _ _ _).
+
+
+%% A packed SAT model yields a short accepting certificate for the
+%% total, polynomial-clocked raw verifier.
+sv-packed-clocked-witness :
+    tab-packed-sat W -> {Guess:tab-bits} {Decision:sv-decision W Guess sat-bit/true}
+    {Run:sv-judge W Guess sat-bit/true Decision} {N:nat} tab-length W N
+ -> {M:nat} tab-length Guess M -> nat-le M N
+ -> {T:nat} sv-judge-work Run T -> {Cap:nat} red-poly-eval sv-judge-poly N Cap
+ -> nat-le T Cap -> type.
+%mode sv-packed-clocked-witness +SAT -Guess -Decision -Execution -Length -InputSize
+                                 -GuessLength -CertificateSize -CertificateBound
+                                 -Work -Count -Cap -Value -TimeBound.
+
+-witness : sv-packed-clocked-witness Model Guess Decision Run N Length M GuessLength Fits T Count Cap Eval Bound
+            <- sv-packed-judge-complete Model Guess Decision Run N Length M GuessLength Fits
+            <- sv-judge-runtime Run Length T Count Cap Eval Bound.
+
+%worlds () (sv-packed-clocked-witness _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sv-packed-clocked-witness _ _ _ _ _ _ _ _ _ _ _ _ _ _).

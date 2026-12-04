@@ -1,0 +1,262 @@
+%% Halting correspondence for the direct lambda compiler
+%% misc-slop contributors
+
+
+%% The recursive value delays self-application until it receives an input.
+
+%abbrev tl-unroll = [f] tl-lam ([x]
+  tl-app (tl-lam ([r] tl-lam (tl-loop-body f r)))
+         (tl-lam ([a] tl-app (tl-app x x) a))).
+
+%abbrev tl-fixed = [f] tl-app (tl-unroll f) (tl-unroll f).
+
+%abbrev tl-self = [f] tl-lam ([a] tl-app (tl-fixed f) a).
+
+
+tl-fixed-eval : {f : ul-term -> ul-term -> ul-term}
+                 ul-eval (tl-fixed f) (tl-lam (tl-loop-body f (tl-self f))) =
+  [f]
+  tl-use ([x] tl-app (tl-lam ([r] tl-lam (tl-loop-body f r)))
+                        (tl-lam ([a] tl-app (tl-app x x) a)))
+    (tl-use ([r] tl-lam (tl-loop-body f r))
+      ul-eval/lam ul-eval/lam ul-eval/lam)
+    ul-eval/lam ul-eval/lam.
+
+
+%% Compile a native ternary table into the direct lambda evaluator.
+tl-compile : tm-table -> ul-term -> type.
+%mode tl-compile +Source -Program.
+
+tl-compile/at : tl-compile T (tl-fixed F)
+                 <- tl-table T F.
+
+%worlds () (tl-compile _ _).
+%total {} (tl-compile _ _).
+
+
+%% An administrative prefix for a moving tick ends at the loop
+%% applied to the encoded successor configuration.
+tl-open-next : tl-next Self C (tm-outcome/next C') End
+                -> tl-admin E End -> tl-input C' V
+                -> tl-admin E (tl-app Self V) -> type.
+%mode tl-open-next +Outcome +Prefix -Input -Prefix'.
+
+-go : tl-open-next (tl-next/go Input) Prefix Input Prefix.
+
+%worlds () (tl-open-next _ _ _ _).
+%total {} (tl-open-next _ _ _ _).
+
+
+%% A source halt supplies a finite target evaluation of the exact result.
+
+tl-run-forward : tl-table T F -> tl-input C X -> tm-halts T C H
+                  -> tl-input H Y -> ul-eval (tl-app (tl-fixed F) X) Y -> type.
+
+%mode tl-run-forward +Table +Input +Halt -Output -Eval.
+
+-stop : tl-run-forward (Table : tl-table T F) Input (tm-halts/stop Tick) Out
+         (tl-use (tl-loop-body F (tl-self F)) Body Value (tl-fixed-eval F))
+         <- tl-tick-prefix Table Input Tick (tl-self F) (tl-next/stop Out) Prefix
+         <- tl-input-value Out End
+         <- tl-admin-sound Prefix End Body
+         <- tl-input-value Input Value.
+
+-next : tl-run-forward (Table : tl-table T F) Input (tm-halts/next Run Tick) Out
+         (tl-use (tl-loop-body F (tl-self F)) Body Value (tl-fixed-eval F))
+         <- tl-tick-prefix Table Input Tick (tl-self F) Outcome RawPrefix
+         <- tl-open-next Outcome RawPrefix Next Prefix
+         <- tl-run-forward Table Next Run Out Eval
+         <- tl-input-value Next Arg
+         <- tl-admin-sound Prefix
+              (tl-use ([a] tl-app (tl-fixed F) a) Eval Arg ul-eval/lam)
+              Body
+         <- tl-input-value Input Value.
+
+%worlds () (tl-run-forward _ _ _ _ _).
+%total D (tl-run-forward _ _ D _ _).
+
+
+%% Every target run has a strictly smaller derivation at the selected branch.
+
+tl-run-open : tl-table T F -> tl-input C X -> tm-tick T C O
+               -> ul-eval (tl-app (tl-fixed F) X) Y
+               -> tl-next (tl-self F) C O End -> ul-eval End Y -> type.
+%mode tl-run-open +Table +Input +Tick +Eval -Outcome -Branch.
+
+-at : tl-run-open (Table : tl-table T F) Input Tick Eval Outcome Branch
+       <- tl-input-value Input Value
+       <- tl-beta-reflect (tl-fixed-eval F) Value Eval Body
+       <- tl-tick-prefix Table Input Tick (tl-self F) Outcome Prefix
+       <- tl-admin-reflect Prefix Body Branch.
+
+%worlds () (tl-run-open _ _ _ _ _ _).
+%total {} (tl-run-open _ _ _ _ _ _).
+%reduces Branch < Eval (tl-run-open _ _ _ Eval _ Branch).
+
+
+%% Replace a configuration encoding by an equal lambda term.
+tl-input-transport : tl-input C X -> ul-eq X Y -> tl-input C Y -> type.
+%mode tl-input-transport +Encoding +Equal -Result.
+
+-refl : tl-input-transport D ul-eq/refl D.
+
+%worlds () (tl-input-transport _ _ _).
+%total {} (tl-input-transport _ _ _).
+
+
+%% Build the source tick proof used to select the reflection branch.
+
+tl-source-lookup : {t : tm-table} {q : nat} {x : tm-symbol} tm-lookup t q x A -> type.
+%mode tl-source-lookup +Table +State +Symbol -D.
+
+-nil : tl-source-lookup tm-table/nil Q X tm-lookup/nil.
+
+-blank : tl-source-lookup (tm-table/row _ _ _ _) nat/z tm-symbol/blank tm-lookup/blank.
+
+-zero : tl-source-lookup (tm-table/row _ _ _ _) nat/z tm-symbol/zero tm-lookup/zero.
+
+-one : tl-source-lookup (tm-table/row _ _ _ _) nat/z tm-symbol/one tm-lookup/one.
+
+-s : tl-source-lookup (tm-table/row _ _ _ T) (nat/s Q) X (tm-lookup/s D)
+      <- tl-source-lookup T Q X D.
+
+%worlds () (tl-source-lookup _ _ _ _).
+%total T (tl-source-lookup T _ _ _).
+
+
+%% Compute the native pop result, using blank for an empty stack.
+tl-source-pop : {s : tm-stack} tm-pop s X R -> type.
+%mode tl-source-pop +Stack -D.
+
+-nil : tl-source-pop tm-stack/nil tm-pop/nil.
+
+-cons : tl-source-pop (tm-stack/cons _ _) tm-pop/cons.
+
+%worlds () (tl-source-pop _ _).
+%total {} (tl-source-pop _ _).
+
+
+%% Execute a native action on the supplied tape.
+tl-source-act : {a : tm-action} {t : tm-tape} tm-act a t O -> type.
+%mode tl-source-act +Action +Tape -D.
+
+-stop : tl-source-act tm-action/stop _ tm-act/stop.
+
+-left : tl-source-act (tm-action/move Q W tm-dir/left) (tm-tape/at L X R)
+         (tm-act/move (tm-shift/left D))
+         <- tl-source-pop L D.
+
+-right : tl-source-act (tm-action/move Q W tm-dir/right) (tm-tape/at L X R)
+          (tm-act/move (tm-shift/right D))
+          <- tl-source-pop R D.
+
+%worlds () (tl-source-act _ _ _).
+%total {} (tl-source-act _ _ _).
+
+
+%% Compute the native tick for the given table and configuration.
+tl-source-tick : {t : tm-table} {c : tm-config} tm-tick t c O -> type.
+%mode tl-source-tick +Table +Config -D.
+
+-at : tl-source-tick T (tm-config/at Q (tm-tape/at L X R)) (tm-tick/at B A)
+       <- tl-source-lookup T Q X (A : tm-lookup T Q X Move)
+       <- tl-source-act Move (tm-tape/at L X R) B.
+
+%worlds () (tl-source-tick _ _ _).
+%total {} (tl-source-tick _ _ _).
+
+
+%% Reflect evaluation of the direct lambda loop to a native halt
+%% and recover the encoded final configuration.
+tl-run-reflect : tl-table T F -> tl-input C X -> ul-eval (tl-app (tl-fixed F) X) Y
+                  -> tm-halts T C H -> tl-input H Y -> type.
+
+%% Reflect evaluation of a selected lambda branch into a native
+%% halting execution and its encoded final configuration.
+tl-branch-reflect : tl-table T F -> tm-tick T C O -> tl-next (tl-self F) C O E
+                     -> ul-eval E Y -> tm-halts T C H -> tl-input H Y -> type.
+%mode tl-run-reflect +Table +Input +Eval -Halt -Output.
+%mode tl-branch-reflect +Table +Tick +Outcome +Eval -Halt -Output.
+
+-at : tl-run-reflect (Table : tl-table T F) (Input : tl-input C X) Eval Halt Out
+       <- tl-source-tick T C Tick
+       <- tl-run-open Table Input Tick Eval Outcome Branch
+       <- tl-branch-reflect Table Tick Outcome Branch Halt Out.
+
+-stop : tl-branch-reflect _ Tick (tl-next/stop V) Eval (tm-halts/stop Tick) Out
+         <- tl-input-value V Value
+         <- ul-eval-unique Value Eval Equal
+         <- tl-input-transport V Equal Out.
+
+-next : tl-branch-reflect (Table : tl-table T F) Tick (tl-next/go Next) Eval
+         (tm-halts/next Run Tick) Out
+         <- tl-input-value Next Value
+         <- tl-beta-reflect ul-eval/lam Value Eval Body
+         <- tl-run-reflect Table Next Body Run Out.
+
+%worlds () (tl-run-reflect _ _ _ _ _) (tl-branch-reflect _ _ _ _ _ _).
+%total (D E) (tl-run-reflect _ _ D _ _) (tl-branch-reflect _ _ _ E _ _).
+
+
+%% Each native halt gives evaluation of the compiled lambda program
+%% with the corresponding encoded final configuration.
+tl-preserve : tl-compile T Program -> tl-input C X -> tm-halts T C H
+               -> tl-input H Y -> ul-eval (tl-app Program X) Y -> type.
+%mode tl-preserve +Compiler +Input +Source -Output -Eval.
+
+-at : tl-preserve (tl-compile/at Table) Input Source Output Eval
+       <- tl-run-forward Table Input Source Output Eval.
+
+%worlds () (tl-preserve _ _ _ _ _).
+%total {} (tl-preserve _ _ _ _ _).
+
+
+%% Each compiled lambda evaluation reflects to a native halt with
+%% the same encoded final configuration.
+tl-reflect : tl-compile T Program -> tl-input C X -> ul-eval (tl-app Program X) Y
+              -> tm-halts T C H -> tl-input H Y -> type.
+%mode tl-reflect +Compiler +Input +Eval -Source -Output.
+
+-at : tl-reflect (tl-compile/at Table) Input Eval Source Output
+       <- tl-run-reflect Table Input Eval Source Output.
+
+%worlds () (tl-reflect _ _ _ _ _).
+%total {} (tl-reflect _ _ _ _ _).
+
+
+%% A row moves left off the finite tape and a second row moves right.
+
+%abbrev tl-example-table =
+  tm-table/row (tm-action/move (nat/s nat/z) tm-symbol/one tm-dir/left)
+    tm-action/stop tm-action/stop
+    (tm-table/row (tm-action/move (nat/s (nat/s nat/z)) tm-symbol/zero tm-dir/right)
+       tm-action/stop tm-action/stop tm-table/nil).
+
+%abbrev tl-example-start = tm-config/at nat/z
+  (tm-tape/at tm-stack/nil tm-symbol/blank tm-stack/nil).
+
+%abbrev tl-example-finish = tm-config/at (nat/s (nat/s nat/z))
+  (tm-tape/at (tm-stack/cons tm-symbol/zero tm-stack/nil) tm-symbol/one tm-stack/nil).
+
+tl-example : type.
+
+%abbrev tl-example-compile = tl-compile/at
+  (tl-table/row (tl-table/row tl-table/nil tl-action/stop tl-action/stop
+        (tl-action/right tl-symbol/zero (tl-nat/s (tl-nat/s tl-nat/z))))
+      tl-action/stop tl-action/stop
+      (tl-action/left tl-symbol/one (tl-nat/s tl-nat/z))).
+
+%abbrev tl-example-input = tl-input/at tl-stack/nil tl-symbol/blank tl-stack/nil tl-nat/z.
+
+%abbrev tl-example-source = tm-halts/next (tm-halts/next
+  (tm-halts/stop (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s tm-lookup/nil))))
+  (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) (tm-lookup/s tm-lookup/blank)))
+  (tm-tick/at (tm-act/move (tm-shift/left tm-pop/nil)) tm-lookup/blank).
+
+-moves : tl-example
+          <- tl-preserve tl-example-compile tl-example-input tl-example-source
+               (E : tl-input tl-example-finish O) D
+          <- tl-reflect tl-example-compile tl-example-input D
+               (H : tm-halts tl-example-table tl-example-start tl-example-finish) E'.
+
+%query 1 1 tl-example.

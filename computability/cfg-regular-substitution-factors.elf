@@ -1,0 +1,210 @@
+%% Exact factor witnesses for substitution by regular languages
+%% Twelf development contributors
+
+rs-letter : dfa-machine -> dfa-machine -> re-symbol -> re-word -> type.
+rs-letter/zero : dfa-accept Zero W re-bool/yes -> rs-letter Zero One re-symbol/zero W.
+rs-letter/one : dfa-accept One W re-bool/yes -> rs-letter Zero One re-symbol/one W.
+
+rs-word : dfa-machine -> dfa-machine -> re-word -> re-word -> type.
+rs-word/nil : rs-word Zero One re-word/nil re-word/nil.
+rs-word/cons : rs-letter Zero One C U -> rs-word Zero One A V -> re-append U V W ->
+    rs-word Zero One (re-word/cons C A) W.
+
+
+%% Reassociate a prefix and a factored remainder to obtain their left-associated concatenation.
+rs-append-reassociate : re-append A BC ABC -> re-append B C BC ->
+    {AB : re-word} re-append A B AB -> re-append AB C ABC -> type.
+%mode rs-append-reassociate +Whole +Remainder -Left -JoinedLeft -JoinedWhole.
+
+-nil : rs-append-reassociate re-append/nil (D : re-append B C BC) B re-append/nil D.
+-cons : rs-append-reassociate
+          (re-append/cons D : re-append (re-word/cons H A) BC (re-word/cons H ABC)) E
+          (re-word/cons H AB) (re-append/cons L) (re-append/cons R)
+         <- rs-append-reassociate D E AB L R.
+
+%worlds () (rs-append-reassociate _ _ _ _ _).
+%total D (rs-append-reassociate D _ _ _ _).
+
+
+%% Split substitution factors at a fixed boundary of the original word.
+rs-word-split : re-append A B W -> rs-word Zero One W V ->
+    {U : re-word} {T : re-word} rs-word Zero One A U -> rs-word Zero One B T -> re-append U T V -> type.
+%mode rs-word-split +OriginalSplit +Factors -LeftImage -RightImage -LeftFactors -RightFactors -ImageSplit.
+
+-nil : rs-word-split re-append/nil (D : rs-word Zero One B V) re-word/nil V rs-word/nil D re-append/nil.
+-cons : rs-word-split (re-append/cons Source) (rs-word/cons Head Tail Join) L R
+          (rs-word/cons Head Left LeftJoin) Right New
+         <- rs-word-split Source Tail _ R Left Right Split
+         <- rs-append-reassociate Join Split L LeftJoin New.
+
+%worlds () (rs-word-split _ _ _ _ _ _ _).
+%total D (rs-word-split D _ _ _ _ _ _).
+
+
+%% Concatenating two factor sequences witnesses substitution for the concatenated original word.
+rs-word-join : re-append A B W -> rs-word Zero One A U -> rs-word Zero One B V ->
+    re-append U V X -> rs-word Zero One W X -> type.
+%mode rs-word-join +OriginalJoin +LeftFactors +RightFactors +ImageJoin -Factors.
+
+-nil : rs-word-join re-append/nil rs-word/nil D re-append/nil D.
+-cons : rs-word-join (re-append/cons Source) (rs-word/cons Head Tail Join) Right Append (rs-word/cons Head Rest Whole)
+         <- rh-append-assoc Join Append _ Inner Whole
+         <- rs-word-join Source Tail Right Inner Rest.
+
+%worlds () (rs-word-join _ _ _ _ _).
+%total D (rs-word-join D _ _ _ _).
+
+
+rs-image : dfa-machine -> dfa-machine -> cfg-eps-yield -> cfg-eps-yield -> type.
+rs-image/at : gc-yield-spelling A W -> gc-yield-spelling B V -> rs-word Zero One W V -> rs-image Zero One A B.
+
+%abbrev rs-empty-image = rs-image/at gc-yield-spelling/empty gc-yield-spelling/empty rs-word/nil.
+
+
+%% Reconstruct the internal yield of an external word.
+rs-word-spelling : {W : re-word} {Y : cfg-eps-yield} gc-yield-spelling Y W -> type.
+%mode rs-word-spelling +Word -Yield -Spelling.
+
+-empty : rs-word-spelling re-word/nil cfg-eps-yield/empty gc-yield-spelling/empty.
+-word : rs-word-spelling (re-word/cons C T) (cfg-eps-yield/nonempty V) (gc-yield-spelling/word Spell)
+         <- cfg-nonempty-build C T V Spell.
+
+%worlds () (rs-word-spelling _ _ _).
+%total {} (rs-word-spelling _ _ _).
+
+
+%% Equal source words have interchangeable substitution factor sequences.
+rs-source-align : dc-word-eq A B -> rs-word Zero One A W -> rs-word Zero One B W -> type.
+%mode rs-source-align +Equal +Factors -Aligned.
+
+-align : rs-source-align dc-word-eq/refl D D.
+
+%worlds () (rs-source-align _ _ _).
+%total {} (rs-source-align _ _ _).
+
+
+%% Equal output words have interchangeable substitution factor sequences.
+rs-target-align : dc-word-eq A B -> rs-word Zero One W A -> rs-word Zero One W B -> type.
+%mode rs-target-align +Equal +Factors -Aligned.
+
+-align : rs-target-align dc-word-eq/refl D D.
+
+%worlds () (rs-target-align _ _ _).
+%total {} (rs-target-align _ _ _).
+
+
+rs-yield-eq : cfg-eps-yield -> cfg-eps-yield -> type.
+rs-yield-eq/refl : rs-yield-eq Y Y.
+
+
+%% Equal nonempty grammar words give equal nonempty yields.
+rs-yield-word-equal : cfg-word-eq A B -> rs-yield-eq (cfg-eps-yield/nonempty A) (cfg-eps-yield/nonempty B) -> type.
+%mode rs-yield-word-equal +WordEqual -YieldEqual.
+
+-align : rs-yield-word-equal cfg-word-eq/refl rs-yield-eq/refl.
+
+%worlds () (rs-yield-word-equal _ _).
+%total {} (rs-yield-word-equal _ _).
+
+
+%% An external spelling determines the internal empty or nonempty yield.
+rs-spelled-yield-unique : gc-yield-spelling A W -> gc-yield-spelling B W -> rs-yield-eq A B -> type.
+%mode rs-spelled-yield-unique +First +Second -YieldEqual.
+
+-empty : rs-spelled-yield-unique gc-yield-spelling/empty gc-yield-spelling/empty rs-yield-eq/refl.
+-word : rs-spelled-yield-unique (gc-yield-spelling/word A) (gc-yield-spelling/word B) Equal
+         <- cfg-nonempty-unique A B Word
+         <- rs-yield-word-equal Word Equal.
+
+%worlds () (rs-spelled-yield-unique _ _ _).
+%total {} (rs-spelled-yield-unique _ _ _).
+
+
+%% Transport a join to an equal resulting yield.
+rs-join-align : rs-yield-eq A B -> cfg-eps-join U V A -> cfg-eps-join U V B -> type.
+%mode rs-join-align +Equal +Join -Aligned.
+
+-align : rs-join-align rs-yield-eq/refl D D.
+
+%worlds () (rs-join-align _ _ _).
+%total {} (rs-join-align _ _ _).
+
+
+%% A source RHS join splits its supplied image into the corresponding two factor sequences.
+rs-image-split : cfg-eps-join A B Y -> rs-image Zero One Y X ->
+    {U : cfg-eps-yield} {V : cfg-eps-yield} rs-image Zero One A U -> rs-image Zero One B V ->
+    cfg-eps-join U V X -> type.
+%mode rs-image-split +SourceJoin +Image -LeftYield -RightYield -LeftImage -RightImage -ImageJoin.
+
+-split : rs-image-split (Join : cfg-eps-join A B Y) (rs-image/at Source Target Factors) U V
+           (rs-image/at Left LS FL) (rs-image/at Right RS FR) TargetJoin
+          <- gc-yield-spelling-build A _ Left
+          <- gc-yield-spelling-build B _ Right
+          <- cs-join-spell Join Left Right _ Joined Append
+          <- cs-spelling-unique Source Joined Equal
+          <- rs-source-align Equal Factors Aligned
+          <- rs-word-split Append Aligned L R FL FR Split
+          <- rs-word-spelling L U LS
+          <- rs-word-spelling R V RS
+          <- cs-append-join Split LS RS _ Combined Spelling
+          <- rs-spelled-yield-unique Spelling Target Yield
+          <- rs-join-align Yield Combined TargetJoin.
+
+%worlds () (rs-image-split _ _ _ _ _ _ _).
+%total {} (rs-image-split _ _ _ _ _ _ _).
+
+
+%% Combine two original factor sequences at a join of their compiled yields.
+rs-image-join : cfg-eps-join U V X -> rs-image Zero One A U -> rs-image Zero One B V ->
+    {Y : cfg-eps-yield} cfg-eps-join A B Y -> rs-image Zero One Y X -> type.
+%mode rs-image-join +ImageJoin +LeftImage +RightImage -OriginalYield -OriginalJoin -Image.
+
+-join : rs-image-join Mapped (rs-image/at (Left : gc-yield-spelling A W) U FL)
+          (rs-image/at (Right : gc-yield-spelling B V) R FR) Y Join (rs-image/at Source Target Factors)
+         <- cs-join-build A B Y Join
+         <- cs-join-spell Join Left Right _ Source OldAppend
+         <- cs-join-spell Mapped U R _ Target NewAppend
+         <- rs-word-join OldAppend FL FR NewAppend Factors.
+
+%worlds () (rs-image-join _ _ _ _ _ _).
+%total {} (rs-image-join _ _ _ _ _ _).
+
+
+%% Equal spellings transport an accepted regular factor.
+rs-letter-align : dc-word-eq A B -> rs-letter Zero One C A -> rs-letter Zero One C B -> type.
+%mode rs-letter-align +Equal +Factor -Aligned.
+
+-align : rs-letter-align dc-word-eq/refl D D.
+
+%worlds () (rs-letter-align _ _ _).
+%total {} (rs-letter-align _ _ _).
+
+
+%% The image of a lone source terminal is its one accepted regular factor.
+rs-terminal-image-read : rs-image Zero One (cfg-eps-yield/nonempty (cfg-word/one C)) Y ->
+    {W : re-word} gc-yield-spelling Y W -> rs-letter Zero One C W -> type.
+%mode rs-terminal-image-read +Image -Word -Spelling -Factor.
+
+-read : rs-terminal-image-read
+          (rs-image/at (gc-yield-spelling/word cfg-nonempty/one) (Spelling : gc-yield-spelling Y W)
+             (rs-word/cons (Factor : rs-letter Zero One C A) rs-word/nil Append))
+          W Spelling Out
+         <- th-append-right-nil A WithEmpty
+         <- cb-append-unique WithEmpty Append Equal
+         <- rs-letter-align Equal Factor Out.
+
+%worlds () (rs-terminal-image-read _ _ _ _).
+%total {} (rs-terminal-image-read _ _ _ _).
+
+
+%% An accepted regular factor gives a substitution witness for one source terminal.
+rs-terminal-image-build : rs-letter Zero One C W -> gc-yield-spelling Y W ->
+    rs-image Zero One (cfg-eps-yield/nonempty (cfg-word/one C)) Y -> type.
+%mode rs-terminal-image-build +Factor +Spelling -Image.
+
+-build : rs-terminal-image-build (Factor : rs-letter Zero One C W) Spell
+           (rs-image/at (gc-yield-spelling/word cfg-nonempty/one) Spell (rs-word/cons Factor rs-word/nil Append))
+          <- th-append-right-nil W Append.
+
+%worlds () (rs-terminal-image-build _ _ _).
+%total {} (rs-terminal-image-build _ _ _).

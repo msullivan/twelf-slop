@@ -1,0 +1,159 @@
+%% Execute cached queries with abstract primitive counts
+%% Twelf development contributors
+%% param key : type
+%% param value : type
+%% param less : key -> key -> type
+%% param ordering : key -> key -> type
+%% param less-case : less X Y -> ordering X Y
+%% param equal-case : ordering X X
+%% param greater-case : less Y X -> ordering X Y
+%% param compare-order : {x : key} {y : key} ordering x y -> type
+%% requires key : cached AVL views and rank/select costs instantiated for key and value
+%% requires ordering : less-case, equal-case and greater-case exhaust closed derivations
+%% requires compare-order : %mode +First +Second -Comparison; %worlds (); %total
+
+
+%% Rank traces the chosen path and reads the stored size only at equal and greater comparisons.
+bst-cache-rank-run-${key}-${value} :
+    {k : ${key}} {view : bst-cache-view-${key}-${value} C T N S}
+    {i : nat} {o : assoc-option-${key}-${value}} {d : bst-rank-${key}-${value} k T i o}
+    {c : nat} bst-cache-rank-work-${key}-${value} view d c -> type.
+%mode bst-cache-rank-run-${key}-${value} +Query +Cache -Index -Option -Rank -Cost -Exact.
+
+%% A cached rank step uses the key comparison to choose one of its local primitive traces.
+bst-cache-rank-run-node-${key}-${value} :
+    {k : ${key}} bst-root-shape-${key}-${value} T H -> ${ordering} k H
+ -> {view : bst-cache-view-${key}-${value} C T N S}
+    {i : nat} {o : assoc-option-${key}-${value}} {d : bst-rank-${key}-${value} k T i o}
+    {c : nat} bst-cache-rank-work-${key}-${value} view d c -> type.
+%mode bst-cache-rank-run-node-${key}-${value} +Query +Root +Comparison +Cache -Index -Option -Rank -Cost -Exact.
+
+-empty : bst-cache-rank-run-${key}-${value} K bst-cache-view-${key}-${value}/empty nat/z assoc-option-${key}-${value}/none
+           bst-rank-${key}-${value}/empty nat/z bst-cache-rank-work-${key}-${value}/empty.
+-node : bst-cache-rank-run-${key}-${value} K
+          ((bst-cache-view-${key}-${value}/node Left Right Sum) : bst-cache-view-${key}-${value} _ (bst-node-${key}-${value} L H V R) _ _) I O Rank Cost Exact
+        <- ${compare-order} K H Comparison
+        <- bst-cache-rank-run-node-${key}-${value} K bst-root-shape-${key}-${value}/at Comparison (bst-cache-view-${key}-${value}/node Left Right Sum) I O Rank Cost Exact.
+-root : bst-cache-rank-run-node-${key}-${value} K bst-root-shape-${key}-${value}/at ${equal-case}
+          (bst-cache-view-${key}-${value}/node (Left : bst-cache-view-${key}-${value} CL L A LS) Right Sum)
+          A (assoc-option-${key}-${value}/some V) (bst-rank-${key}-${value}/root LS) bst-cache-two-${key}-${value} (bst-cache-rank-work-${key}-${value}/root Read nat-eq/refl)
+        <- bst-cache-count-exact-${key}-${value} Left Read.
+-left : bst-cache-rank-run-node-${key}-${value} K bst-root-shape-${key}-${value}/at (${less-case} Less)
+          (bst-cache-view-${key}-${value}/node Left Right Sum)
+          I O (bst-rank-${key}-${value}/left Less D) (nat/s Cost) (bst-cache-rank-work-${key}-${value}/left Work)
+        <- bst-cache-rank-run-${key}-${value} K Left I O D Cost Work.
+-right : bst-cache-rank-run-node-${key}-${value} K bst-root-shape-${key}-${value}/at (${greater-case} Less)
+           (bst-cache-view-${key}-${value}/node (Left : bst-cache-view-${key}-${value} CL L A LS) Right Sum)
+           I O (bst-rank-${key}-${value}/right Less LS D Add) (nat/s (nat/s (nat/s Cost)))
+           (bst-cache-rank-work-${key}-${value}/right Read nat-eq/refl Work)
+         <- bst-cache-count-exact-${key}-${value} Left Read
+         <- bst-cache-rank-run-${key}-${value} K Right J O D Cost Work
+         <- nat-add-witness (nat/s A) J I Add.
+
+%worlds () (bst-cache-rank-run-${key}-${value} _ _ _ _ _ _ _) (bst-cache-rank-run-node-${key}-${value} _ _ _ _ _ _ _ _ _).
+%total (U T) (bst-cache-rank-run-node-${key}-${value} _ _ _ U _ _ _ _ _) (bst-cache-rank-run-${key}-${value} _ T _ _ _ _ _).
+
+
+%% Select inspects the index relative to the cached left size and follows only the corresponding child.
+bst-cache-select-run-${key}-${value} :
+    {i : nat} {view : bst-cache-view-${key}-${value} C T N S}
+    nat-lt i N -> {k : ${key}} {v : ${value}} {d : bst-select-${key}-${value} i T k v}
+    {c : nat} bst-cache-select-work-${key}-${value} view d c -> type.
+%mode bst-cache-select-run-${key}-${value} +Index +Cache +InRange -Key -Value -Selection -Cost -Exact.
+
+bst-cache-root-sizes-${key}-${value} : bst-cache-view-${key}-${value} C T N S -> nat -> nat -> type.
+bst-cache-root-sizes-${key}-${value}/node :
+    bst-cache-root-sizes-${key}-${value}
+      (bst-cache-view-${key}-${value}/node (L : bst-cache-view-${key}-${value} CL LT A LS) (R : bst-cache-view-${key}-${value} CR RT B RS) Sum) A B.
+
+
+%% An index position selects the root or one recursive descent. Only a right descent shifts the index.
+bst-cache-select-run-node-${key}-${value} :
+    {i : nat} {view : bst-cache-view-${key}-${value} C T N S}
+    bst-cache-root-sizes-${key}-${value} view A B -> bst-select-position-${key}-${value} A B i ->
+    {k : ${key}} {v : ${value}} {d : bst-select-${key}-${value} i T k v}
+    {c : nat} bst-cache-select-work-${key}-${value} view d c -> type.
+%mode bst-cache-select-run-node-${key}-${value} +Index +Cache +Shape +Position -Key -Value -Selection -Cost -Exact.
+
+-node : bst-cache-select-run-${key}-${value} I
+          ((bst-cache-view-${key}-${value}/node Left Right Sum) : bst-cache-view-${key}-${value} _ (bst-node-${key}-${value} L H V R) _ _)
+          InRange K W D Cost Exact
+        <- nat-add-right-succ Sum Shifted
+        <- bst-select-position-build-${key}-${value} I Shifted InRange Position
+        <- bst-cache-select-run-node-${key}-${value} I (bst-cache-view-${key}-${value}/node Left Right Sum) bst-cache-root-sizes-${key}-${value}/node
+             Position K W D Cost Exact.
+-left : bst-cache-select-run-node-${key}-${value} I (bst-cache-view-${key}-${value}/node Left Right Sum) bst-cache-root-sizes-${key}-${value}/node
+          (bst-select-position-${key}-${value}/left Fit)
+          K W (bst-select-${key}-${value}/left D) (nat/s (nat/s Cost)) (bst-cache-select-work-${key}-${value}/left Read Work)
+        <- bst-cache-count-exact-${key}-${value} Left Read
+        <- bst-cache-select-run-${key}-${value} I Left Fit K W D Cost Work.
+-root : bst-cache-select-run-node-${key}-${value} I (bst-cache-view-${key}-${value}/node (Left : bst-cache-view-${key}-${value} CL L I LS) Right Sum)
+          bst-cache-root-sizes-${key}-${value}/node bst-select-position-${key}-${value}/root
+          K V (bst-select-${key}-${value}/root LS) bst-cache-two-${key}-${value} (bst-cache-select-work-${key}-${value}/root Read nat-eq/refl)
+        <- bst-cache-count-exact-${key}-${value} Left Read.
+-right : bst-cache-select-run-node-${key}-${value} I (bst-cache-view-${key}-${value}/node (Left : bst-cache-view-${key}-${value} CL L A LS) Right Sum)
+           bst-cache-root-sizes-${key}-${value}/node (bst-select-position-${key}-${value}/right (Add : nat-add (nat/s A) J I) Fit)
+           K W (bst-select-${key}-${value}/right LS Add D) (nat/s (nat/s (nat/s Cost)))
+           (bst-cache-select-work-${key}-${value}/right Read nat-eq/refl Work)
+         <- bst-cache-count-exact-${key}-${value} Left Read
+         <- bst-cache-select-run-${key}-${value} J Right Fit K W D Cost Work.
+
+%worlds () (bst-cache-select-run-${key}-${value} _ _ _ _ _ _ _ _) (bst-cache-select-run-node-${key}-${value} _ _ _ _ _ _ _ _ _).
+%total (U T) (bst-cache-select-run-node-${key}-${value} _ U _ _ _ _ _ _ _) (bst-cache-select-run-${key}-${value} _ T _ _ _ _ _ _).
+
+
+%% Compute the budget of three abstract primitives per measured height level.
+bst-cache-budget-build-${key}-${value} : {h : nat} {p : nat} nat-mul h bst-cache-three-${key}-${value} p -> type.
+%mode bst-cache-budget-build-${key}-${value} +Height -Budget -Proof.
+
+-z : bst-cache-budget-build-${key}-${value} nat/z nat/z nat-mul/z.
+-s : bst-cache-budget-build-${key}-${value} (nat/s H) (nat/s (nat/s (nat/s P)))
+       (nat-mul/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))) Proof)
+     <- bst-cache-budget-build-${key}-${value} H P Proof.
+
+%worlds () (bst-cache-budget-build-${key}-${value} _ _ _).
+%total H (bst-cache-budget-build-${key}-${value} H _ _).
+
+
+%% On an AVL tree, cached rank returns its exact abstract cost bounded by three times the tree height.
+bst-cache-rank-time-${key}-${value} :
+    {k : ${key}} {view : bst-cache-view-${key}-${value} C T N S} bst-avl-${key}-${value} T H
+ -> {i : nat} {o : assoc-option-${key}-${value}} {d : bst-rank-${key}-${value} k T i o}
+    {c : nat} bst-cache-rank-work-${key}-${value} view d c
+ -> {budget : nat} nat-mul H bst-cache-three-${key}-${value} budget -> nat-le c budget -> type.
+%mode bst-cache-rank-time-${key}-${value} +Key +Cache +AVL -Index -Option -Rank -Cost -Work -HeightBudget -Product -Bound.
+
+-time : bst-cache-rank-time-${key}-${value} K View (AVL : bst-avl-${key}-${value} T H) I O D C Work Budget Product Bound
+        <- bst-cache-rank-run-${key}-${value} K View I O D C Work
+        <- bst-rank-visits-build-${key}-${value} D N Visits
+        <- bst-avl-rank-height-bound-${key}-${value} D Visits AVL Fit
+        <- bst-cache-budget-build-${key}-${value} N _ VisitBudget
+        <- bst-cache-budget-build-${key}-${value} H Budget Product
+        <- bst-cache-rank-work-budget-${key}-${value} Work Visits VisitBudget WorkBound
+        <- bst-cache-budget-monotone-${key}-${value} Fit VisitBudget Product BudgetBound
+        <- nat-half-le-trans WorkBound BudgetBound Bound.
+
+%worlds () (bst-cache-rank-time-${key}-${value} _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bst-cache-rank-time-${key}-${value} _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% On an AVL tree, cached selection at an in-range index has an exact abstract cost at most triple the height.
+bst-cache-select-time-${key}-${value} :
+    {i : nat} {view : bst-cache-view-${key}-${value} C T N S} nat-lt i N -> bst-avl-${key}-${value} T H
+ -> {k : ${key}} {v : ${value}} {d : bst-select-${key}-${value} i T k v}
+    {c : nat} bst-cache-select-work-${key}-${value} view d c
+ -> {budget : nat} nat-mul H bst-cache-three-${key}-${value} budget -> nat-le c budget -> type.
+%mode bst-cache-select-time-${key}-${value} +Index +Cache +InRange +AVL -Key -Value -Select -Cost -Work -HeightBudget -Product -Bound.
+
+-time : bst-cache-select-time-${key}-${value} I View InRange (AVL : bst-avl-${key}-${value} T H) K V D C Work Budget Product Bound
+        <- bst-cache-select-run-${key}-${value} I View InRange K V D C Work
+        <- bst-select-visits-build-${key}-${value} D N Visits
+        <- bst-avl-select-height-bound-${key}-${value} D Visits AVL Fit
+        <- bst-cache-budget-build-${key}-${value} N _ VisitBudget
+        <- bst-cache-budget-build-${key}-${value} H Budget Product
+        <- bst-cache-select-work-budget-${key}-${value} Work Visits VisitBudget WorkBound
+        <- bst-cache-budget-monotone-${key}-${value} Fit VisitBudget Product BudgetBound
+        <- nat-half-le-trans WorkBound BudgetBound Bound.
+
+%worlds () (bst-cache-select-time-${key}-${value} _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bst-cache-select-time-${key}-${value} _ _ _ _ _ _ _ _ _ _ _ _).

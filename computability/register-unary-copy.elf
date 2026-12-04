@@ -1,0 +1,421 @@
+%% Copy a unary counter between arbitrary distinct stack banks
+%% Twelf development contributors
+
+%abbrev uc-one = nat/s nat/z.
+%abbrev uc-two = nat/s uc-one.
+%abbrev uc-five = nat/s (nat/s rg-three-moves).
+
+%{ The three Boolean indices record whether source, destination, and
+   scratch occur. A layout also fixes arbitrary untouched bank contents.
+   Store and edit arguments always use source, destination, scratch order. }%
+
+uc-layout : nat -> nat -> nat
+   -> (tm-stack -> tm-stack -> tm-stack -> rl-store N)
+   -> (rl-edit -> rl-edit -> rl-edit -> rl-edits N) -> type.
+
+uc-layout/nil :
+   uc-layout nat/z nat/z nat/z ([s] [d] [t] rl-store/nil) ([s] [d] [t] rl-edits/nil).
+
+uc-layout/keep : {Bank : tm-stack} uc-layout A B C Store Edits
+   -> uc-layout A B C ([s] [d] [t] rl-store/cons Bank (Store s d t))
+        ([s] [d] [t] rl-edits/cons rl-edit/keep (Edits s d t)).
+
+uc-layout/source :
+   uc-layout nat/z B C Store Edits
+   -> uc-layout uc-one B C ([s] [d] [t] rl-store/cons s (Store s d t))
+        ([s] [d] [t] rl-edits/cons s (Edits s d t)).
+
+uc-layout/dest :
+   uc-layout A nat/z C Store Edits
+   -> uc-layout A uc-one C ([s] [d] [t] rl-store/cons d (Store s d t))
+        ([s] [d] [t] rl-edits/cons d (Edits s d t)).
+
+uc-layout/scratch :
+   uc-layout A B nat/z Store Edits
+   -> uc-layout A B uc-one ([s] [d] [t] rl-store/cons t (Store s d t))
+        ([s] [d] [t] rl-edits/cons t (Edits s d t)).
+
+%% Lanes outside the three designated banks get a keep edit. Applying
+%% the three bank edits therefore changes precisely their chosen values.
+uc-edit-proof :
+   uc-layout A B C Store Edits
+   -> rl-edit-run ES S S' -> rl-edit-run ED D D' -> rl-edit-run ET T T'
+   -> rl-edits-run (Edits ES ED ET) (Store S D T) (Store S' D' T') -> type.
+%mode uc-edit-proof +Layout +Source +Dest +Scratch -Edits.
+
+-nil : uc-edit-proof uc-layout/nil S D T rl-edits-run/nil.
+
+-keep : uc-edit-proof (uc-layout/keep _ Layout) S D T (rl-edits-run/cons Rest rl-edit-run/keep)
+         <- uc-edit-proof Layout S D T Rest.
+
+-source : uc-edit-proof (uc-layout/source Layout) S D T (rl-edits-run/cons Rest S)
+         <- uc-edit-proof Layout S D T Rest.
+
+-dest : uc-edit-proof (uc-layout/dest Layout) S D T (rl-edits-run/cons Rest D)
+         <- uc-edit-proof Layout S D T Rest.
+
+-scratch : uc-edit-proof (uc-layout/scratch Layout) S D T (rl-edits-run/cons Rest T)
+         <- uc-edit-proof Layout S D T Rest.
+
+%worlds () (uc-edit-proof _ _ _ _ _).
+%total Layout (uc-edit-proof Layout _ _ _ _).
+
+%% A present source lane has a controller head test, determined by the layout.
+uc-head-source : uc-layout uc-one B C Store (Edits : rl-edit -> rl-edit -> rl-edit -> rl-edits N)
+                  -> rl-head N -> type.
+%mode uc-head-source +Layout -Head.
+
+uc-head-source/here : uc-head-source (uc-layout/source Layout) rl-head/here.
+
+uc-head-source/keep : uc-head-source (uc-layout/keep _ Layout) (rl-head/next H)
+         <- uc-head-source Layout H.
+
+uc-head-source/dest : uc-head-source (uc-layout/dest Layout) (rl-head/next H)
+         <- uc-head-source Layout H.
+
+uc-head-source/scratch : uc-head-source (uc-layout/scratch Layout) (rl-head/next H)
+         <- uc-head-source Layout H.
+
+%worlds () (uc-head-source _ _).
+%total D (uc-head-source D _).
+
+
+%% Calculate the position of the source lane and retain its test witness.
+uc-head-source-build :
+   {Layout : uc-layout uc-one B C Store (Edits : rl-edit -> rl-edit -> rl-edit -> rl-edits N)}
+   {Head : rl-head N} uc-head-source Layout Head -> type.
+%mode uc-head-source-build +Layout -Head -At.
+
+-here : uc-head-source-build (uc-layout/source Layout) rl-head/here uc-head-source/here.
+
+-keep : uc-head-source-build (uc-layout/keep Bank Layout) (rl-head/next H) (uc-head-source/keep D)
+         <- uc-head-source-build Layout H D.
+
+-dest : uc-head-source-build (uc-layout/dest Layout) (rl-head/next H) (uc-head-source/dest D)
+         <- uc-head-source-build Layout H D.
+
+-scratch : uc-head-source-build (uc-layout/scratch Layout) (rl-head/next H) (uc-head-source/scratch D)
+         <- uc-head-source-build Layout H D.
+
+%worlds () (uc-head-source-build _ _ _).
+%total Layout (uc-head-source-build Layout _ _).
+
+
+%% The head test reads exactly the current source bank.
+uc-test-source :
+   {S : tm-stack} {D : tm-stack} {T : tm-stack}
+   uc-head-source (Layout : uc-layout uc-one B C Store Edits) Head -> rl-one S Bit
+   -> rl-head-one Head (Store S D T) Bit -> type.
+%mode uc-test-source +Source +Dest +Scratch +Head +Bit -Test.
+
+-here : uc-test-source S D T uc-head-source/here One (rl-head-one/here One).
+
+-keep : uc-test-source S D T (uc-head-source/keep Head) One (rl-head-one/next Rest)
+         <- uc-test-source S D T Head One Rest.
+
+-dest : uc-test-source S D T (uc-head-source/dest Head) One (rl-head-one/next Rest)
+         <- uc-test-source S D T Head One Rest.
+
+-scratch : uc-test-source S D T (uc-head-source/scratch Head) One (rl-head-one/next Rest)
+         <- uc-test-source S D T Head One Rest.
+
+%worlds () (uc-test-source _ _ _ _ _ _).
+%total D (uc-test-source _ _ _ D _ _).
+
+%% A present scratch lane has a controller head test, determined by the layout.
+uc-head-scratch : uc-layout A B uc-one Store (Edits : rl-edit -> rl-edit -> rl-edit -> rl-edits N)
+                  -> rl-head N -> type.
+%mode uc-head-scratch +Layout -Head.
+
+uc-head-scratch/here : uc-head-scratch (uc-layout/scratch Layout) rl-head/here.
+
+uc-head-scratch/keep : uc-head-scratch (uc-layout/keep _ Layout) (rl-head/next H)
+         <- uc-head-scratch Layout H.
+
+uc-head-scratch/source : uc-head-scratch (uc-layout/source Layout) (rl-head/next H)
+         <- uc-head-scratch Layout H.
+
+uc-head-scratch/dest : uc-head-scratch (uc-layout/dest Layout) (rl-head/next H)
+         <- uc-head-scratch Layout H.
+
+%worlds () (uc-head-scratch _ _).
+%total D (uc-head-scratch D _).
+
+
+%% Calculate the position of the scratch lane and retain its test witness.
+uc-head-scratch-build :
+   {Layout : uc-layout A B uc-one Store (Edits : rl-edit -> rl-edit -> rl-edit -> rl-edits N)}
+   {Head : rl-head N} uc-head-scratch Layout Head -> type.
+%mode uc-head-scratch-build +Layout -Head -At.
+
+-here : uc-head-scratch-build (uc-layout/scratch Layout) rl-head/here uc-head-scratch/here.
+
+-keep : uc-head-scratch-build (uc-layout/keep Bank Layout) (rl-head/next H) (uc-head-scratch/keep D)
+         <- uc-head-scratch-build Layout H D.
+
+-source : uc-head-scratch-build (uc-layout/source Layout) (rl-head/next H) (uc-head-scratch/source D)
+         <- uc-head-scratch-build Layout H D.
+
+-dest : uc-head-scratch-build (uc-layout/dest Layout) (rl-head/next H) (uc-head-scratch/dest D)
+         <- uc-head-scratch-build Layout H D.
+
+%worlds () (uc-head-scratch-build _ _ _).
+%total Layout (uc-head-scratch-build Layout _ _).
+
+
+%% The head test reads exactly the current scratch bank.
+uc-test-scratch :
+   {S : tm-stack} {D : tm-stack} {T : tm-stack}
+   uc-head-scratch (Layout : uc-layout A B uc-one Store Edits) Head -> rl-one T Bit
+   -> rl-head-one Head (Store S D T) Bit -> type.
+%mode uc-test-scratch +Source +Dest +Scratch +Head +Bit -Test.
+
+-here : uc-test-scratch S D T uc-head-scratch/here One (rl-head-one/here One).
+
+-keep : uc-test-scratch S D T (uc-head-scratch/keep Head) One (rl-head-one/next Rest)
+         <- uc-test-scratch S D T Head One Rest.
+
+-source : uc-test-scratch S D T (uc-head-scratch/source Head) One (rl-head-one/next Rest)
+         <- uc-test-scratch S D T Head One Rest.
+
+-dest : uc-test-scratch S D T (uc-head-scratch/dest Head) One (rl-head-one/next Rest)
+         <- uc-test-scratch S D T Head One Rest.
+
+%worlds () (uc-test-scratch _ _ _ _ _ _).
+%total D (uc-test-scratch _ _ _ D _ _).
+
+
+%abbrev uc-drain-code :
+   (rl-edit -> rl-edit -> rl-edit -> rl-edits N) -> rl-head N -> rl-code N =
+   [E] [Head] rl-code/while Head (rl-code/atom
+      (E (rl-edit/pop tm-symbol/one) (rl-edit/push tm-symbol/one) (rl-edit/push tm-symbol/one))).
+
+%abbrev uc-restore-code :
+   (rl-edit -> rl-edit -> rl-edit -> rl-edits N) -> rl-head N -> rl-code N =
+   [E] [Head] rl-code/while Head (rl-code/atom
+      (E (rl-edit/push tm-symbol/one) rl-edit/keep (rl-edit/pop tm-symbol/one))).
+
+%abbrev uc-copy-code :
+   (rl-edit -> rl-edit -> rl-edit -> rl-edits N) -> rl-head N -> rl-head N -> rl-code N =
+   [E] [Source] [Scratch] rl-code/seq (uc-drain-code E Source) (uc-restore-code E Scratch).
+
+
+%abbrev uc-add-five = nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z)))).
+
+
+%% Move the source prefix to scratch while adding it to the destination.
+%% For v units, the loop executes 2*v+1 instructions at native weight 5*v+2.
+uc-drain-run :
+   {Layout : uc-layout uc-one uc-one uc-one Store E} uc-head-source Layout Head
+   -> rl-reg V Base Src -> rl-ones V Dst NewDst -> rl-ones V Tmp NewTmp
+   -> {Run : rl-run (uc-drain-code E Head) (Store Src Dst Tmp)
+          (Store (tm-stack/cons tm-symbol/blank Base) NewDst NewTmp)}
+   {S : nat} {W : nat} nat-mul V uc-two S -> nat-mul V uc-five W
+   -> rg-structured-cost Run (nat/s S) (nat/s (nat/s W)) -> type.
+%mode uc-drain-run +Layout +Head +Source +Dest +Scratch -Run -StepProduct -MoveProduct
+                    -StepArithmetic -CostArithmetic -ExactWeight.
+
+-zero : uc-drain-run Layout Head (rl-reg/z : rl-reg nat/z Base (tm-stack/cons tm-symbol/blank Base))
+         (rl-ones/z : rl-ones nat/z Dst Dst) (rl-ones/z : rl-ones nat/z Tmp Tmp)
+         (rl-run/exit Stop) nat/z nat/z nat-mul/z nat-mul/z rg-structured-cost/exit
+         <- uc-test-source (tm-stack/cons tm-symbol/blank Base) Dst Tmp Head rl-one/blank Stop.
+
+-succ : uc-drain-run Layout Head (rl-reg/s (Rest : rl-reg V Base Src))
+         (AddDst : rl-ones (nat/s V) Dst NewDst) (AddTmp : rl-ones (nat/s V) Tmp NewTmp) (rl-run/again Loop (rl-run/atom Edits) Test)
+         (nat/s (nat/s S)) (nat/s (nat/s (nat/s (nat/s (nat/s W)))))
+         (nat-mul/s rg-add-two Step) (nat-mul/s uc-add-five Work)
+         (rg-structured-cost/again rg-structured-cost/atom Exact rg-add-one rg-add-three)
+         <- uc-test-source (tm-stack/cons tm-symbol/one Src) Dst Tmp Head rl-one/one Test
+         <- uc-edit-proof Layout
+              (rl-edit-run/pop : rl-edit-run (rl-edit/pop tm-symbol/one) (tm-stack/cons tm-symbol/one Src) Src)
+              (rl-edit-run/push : rl-edit-run (rl-edit/push tm-symbol/one) Dst (tm-stack/cons tm-symbol/one Dst))
+              (rl-edit-run/push : rl-edit-run (rl-edit/push tm-symbol/one) Tmp (tm-stack/cons tm-symbol/one Tmp)) Edits
+         <- rl-ones-shift AddDst NextDst
+         <- rl-ones-shift AddTmp NextTmp
+         <- uc-drain-run Layout Head Rest NextDst NextTmp Loop S W Step Work Exact.
+
+%worlds () (uc-drain-run _ _ _ _ _ _ _ _ _ _ _).
+%total D (uc-drain-run _ _ D _ _ _ _ _ _ _ _).
+
+
+%% Transfer a scratch prefix back to its original source bank,
+%% preserving the destination and ending with empty scratch.
+uc-restore-run :
+   {Layout : uc-layout uc-one uc-one uc-one Store E} uc-head-scratch Layout Head
+   -> {Dst : tm-stack} rl-ones V tm-stack/nil Tmp -> rl-ones V Src NewSrc
+   -> {Run : rl-run (uc-restore-code E Head) (Store Src Dst Tmp) (Store NewSrc Dst tm-stack/nil)}
+   {S : nat} {W : nat} nat-mul V uc-two S -> nat-mul V uc-five W
+   -> rg-structured-cost Run (nat/s S) (nat/s (nat/s W)) -> type.
+%mode uc-restore-run +Layout +Head +Dest +Scratch +Source -Run -StepProduct -MoveProduct
+                      -StepArithmetic -CostArithmetic -ExactWeight.
+
+-zero : uc-restore-run Layout Head Dst rl-ones/z (rl-ones/z : rl-ones nat/z Src Src)
+         (rl-run/exit Stop) nat/z nat/z nat-mul/z nat-mul/z rg-structured-cost/exit
+         <- uc-test-scratch Src Dst tm-stack/nil Head rl-one/nil Stop.
+
+-succ : uc-restore-run Layout Head Dst (rl-ones/s (Rest : rl-ones V tm-stack/nil Tmp))
+         (AddSrc : rl-ones (nat/s V) Src NewSrc) (rl-run/again Loop (rl-run/atom Edits) Test)
+         (nat/s (nat/s S)) (nat/s (nat/s (nat/s (nat/s (nat/s W)))))
+         (nat-mul/s rg-add-two Step) (nat-mul/s uc-add-five Work)
+         (rg-structured-cost/again rg-structured-cost/atom Exact rg-add-one rg-add-three)
+         <- uc-test-scratch Src Dst (tm-stack/cons tm-symbol/one Tmp) Head rl-one/one Test
+         <- uc-edit-proof Layout
+              (rl-edit-run/push : rl-edit-run (rl-edit/push tm-symbol/one) Src (tm-stack/cons tm-symbol/one Src))
+              (rl-edit-run/keep : rl-edit-run rl-edit/keep Dst Dst)
+              (rl-edit-run/pop : rl-edit-run (rl-edit/pop tm-symbol/one) (tm-stack/cons tm-symbol/one Tmp) Tmp) Edits
+         <- rl-ones-shift AddSrc NextSrc
+         <- uc-restore-run Layout Head Dst Rest NextSrc Loop S W Step Work Exact.
+
+%worlds () (uc-restore-run _ _ _ _ _ _ _ _ _ _ _).
+%total D (uc-restore-run _ _ _ D _ _ _ _ _ _ _).
+
+
+%% Build an all-one prefix of the requested length over any base.
+uc-ones-build : {V : nat} {Base : tm-stack} {Out : tm-stack} rl-ones V Base Out -> type.
+%mode uc-ones-build +Length +Base -Output -Prefix.
+
+-zero : uc-ones-build nat/z Base Base rl-ones/z.
+
+-succ : uc-ones-build (nat/s V) Base (tm-stack/cons tm-symbol/one Rest) (rl-ones/s Prefix)
+         <- uc-ones-build V Base Rest Prefix.
+
+%worlds () (uc-ones-build _ _ _ _).
+%total V (uc-ones-build V _ _ _).
+
+
+%abbrev uc-four = nat/s (nat/s uc-two).
+%abbrev uc-ten = nat/s (nat/s (nat/s (nat/s (nat/s uc-five)))).
+
+uc-cost : nat -> nat -> nat -> type.
+
+uc-cost/affine :
+   nat-mul V uc-four S -> nat-mul V uc-ten W
+   -> uc-cost V (nat/s (nat/s (nat/s S))) (nat/s (nat/s (nat/s (nat/s (nat/s W))))).
+
+
+%% The sum of two products of the same value equals its product with
+%% the sum of the two multipliers.
+uc-merge-products :
+   nat-mul V A X -> nat-mul V B Y -> nat-add X Y Z -> nat-add A B C
+   -> nat-mul V C Z -> type.
+%mode uc-merge-products +First +Second +Sum +Multipliers -Product.
+
+- : uc-merge-products First Second Sum Multipliers Product
+     <- nat-mul-comm First Left
+     <- nat-mul-comm Second Right
+     <- nat-mul-add-left Multipliers Left Right Sum Combined
+     <- nat-mul-comm Combined Product.
+
+%worlds () (uc-merge-products _ _ _ _ _).
+%total {} (uc-merge-products _ _ _ _ _).
+
+
+%% Given the layout's tests and a source counter of value v, add v
+%% to the destination's unary prefix. The source and every other
+%% bank are preserved, and scratch returns to nil. The exact native
+%% weight is (5*v+2) + (5*v+2) + 1, before any root jump.
+uc-copy-costed :
+   {Layout : uc-layout uc-one uc-one uc-one Store (E : rl-edit -> rl-edit -> rl-edit -> rl-edits N)}
+   uc-head-source Layout Source -> uc-head-scratch Layout Scratch
+   -> {Dst : tm-stack} rl-reg V Base Src
+   -> {NewDst : tm-stack} rl-ones V Dst NewDst
+   -> {Run : rl-run (uc-copy-code E Source Scratch) (Store Src Dst tm-stack/nil)
+                   (Store Src NewDst tm-stack/nil)}
+   {Steps : nat} {Weight : nat} rg-structured-cost Run Steps Weight -> uc-cost V Steps Weight -> type.
+%mode uc-copy-costed +Layout +Source +Scratch +Dest +Counter -NewDest -Addition -Run -Steps -Weight -Cost -Formula.
+
+- : uc-copy-costed Layout Source Scratch Dst (Reg : rl-reg V Base Src) NewDst Added (rl-run/seq Restore Drain)
+     (nat/s (nat/s (nat/s Steps))) (nat/s (nat/s (nat/s (nat/s (nat/s Weight)))))
+     (rg-structured-cost/seq DrainCost RestoreCost (nat-add/s StepSum)
+       (nat-add/s (nat-add/s WeightSum))) (uc-cost/affine StepsProduct WeightProduct)
+     <- uc-ones-build V Dst NewDst Added
+     <- uc-ones-build V tm-stack/nil Tmp Buffered
+     <- rl-reg-ones Reg SourceBits
+     <- uc-drain-run Layout Source Reg Added Buffered Drain DS DW DSteps DWeight DrainCost
+     <- uc-restore-run Layout Scratch NewDst Buffered SourceBits Restore RS RW RSteps RWeight RestoreCost
+     <- nat-add-witness DS RS Steps BaseStepSum
+     <- nat-add-right-succ BaseStepSum StepSum
+     <- nat-add-witness DW RW Weight BaseWeightSum
+     <- nat-add-right-succ BaseWeightSum ShiftedWeightSum
+     <- nat-add-right-succ ShiftedWeightSum WeightSum
+     <- uc-merge-products DSteps RSteps BaseStepSum rg-add-two StepsProduct
+     <- uc-merge-products DWeight RWeight BaseWeightSum uc-add-five WeightProduct.
+
+%worlds () (uc-copy-costed _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (uc-copy-costed _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Given the layout's tests and a source counter of value v, add v
+%% to the destination's unary prefix. The source and every other
+%% bank are preserved, and scratch returns to nil. The exact native
+%% weight is (5*v+2) + (5*v+2) + 1, before any root jump.
+uc-copy-run :
+   {Layout : uc-layout uc-one uc-one uc-one Store (E : rl-edit -> rl-edit -> rl-edit -> rl-edits N)}
+   uc-head-source Layout Source -> uc-head-scratch Layout Scratch
+   -> {Dst : tm-stack} rl-reg V Base Src
+   -> {NewDst : tm-stack} rl-ones V Dst NewDst
+   -> {Run : rl-run (uc-copy-code E Source Scratch) (Store Src Dst tm-stack/nil)
+                   (Store Src NewDst tm-stack/nil)}
+   {Steps : nat} {Weight : nat} rg-structured-cost Run Steps Weight -> type.
+%mode uc-copy-run +Layout +Source +Scratch +Dest +Counter -NewDest -Addition -Run -Steps -Weight -Cost.
+
+- : uc-copy-run Layout Source Scratch Dst Reg NewDst Added Run Steps Weight Cost
+     <- uc-copy-costed Layout Source Scratch Dst Reg NewDst Added Run Steps Weight Cost Affine.
+
+%worlds () (uc-copy-run _ _ _ _ _ _ _ _ _ _ _).
+%total {} (uc-copy-run _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Prepending v ones to a blank-terminated counter of value d yields
+%% the counter for v+d over the same tail.
+uc-ones-counter :
+   rl-ones V Dst NewDst -> rl-reg D Base Dst
+   -> {Sum : nat} nat-add V D Sum -> rl-reg Sum Base NewDst -> type.
+%mode uc-ones-counter +Prefix +Counter -Sum -Addition -Result.
+
+-zero : uc-ones-counter rl-ones/z (D : rl-reg Val Base Dst) Val nat-add/z D.
+
+-succ : uc-ones-counter (rl-ones/s Prefix) D (nat/s Sum) (nat-add/s Add) (rl-reg/s Result)
+         <- uc-ones-counter Prefix D Sum Add Result.
+
+%worlds () (uc-ones-counter _ _ _ _ _).
+%total D (uc-ones-counter D _ _ _ _).
+
+
+%% For two blank-terminated counters and empty scratch, the chosen
+%% program adds the source value to the destination, preserves the
+%% source and untouched banks, and returns its exact weighted cost.
+uc-add-run :
+   {Layout : uc-layout uc-one uc-one uc-one Store (E : rl-edit -> rl-edit -> rl-edit -> rl-edits N)}
+   rl-reg V SB Src -> rl-reg D DB Dst
+   -> {SH : rl-head N} {TH : rl-head N}
+   uc-head-source Layout SH -> uc-head-scratch Layout TH
+   -> {Sum : nat} {New : tm-stack} nat-add V D Sum -> rl-reg Sum DB New
+   -> {Run : rl-run (uc-copy-code E SH TH) (Store Src Dst tm-stack/nil) (Store Src New tm-stack/nil)}
+   {Steps : nat} {Weight : nat} rg-structured-cost Run Steps Weight -> type.
+%mode uc-add-run +Layout +Source +Destination -SourceHead -ScratchHead -SourceTest -ScratchTest
+                 -Sum -DestinationStack -Addition -DestinationCounter -Run -Steps -Weight -Cost.
+
+- : uc-add-run Layout Src (Dst : rl-reg D DB DstStack) SH TH Source Scratch Sum New Add Reg Run Steps Weight Cost
+     <- uc-head-source-build Layout SH Source
+     <- uc-head-scratch-build Layout TH Scratch
+     <- uc-copy-run Layout Source Scratch DstStack Src New Prefix Run Steps Weight Cost
+     <- uc-ones-counter Prefix Dst Sum Add Reg.
+
+%worlds () (uc-add-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (uc-add-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%abbrev uc-example-layout =
+   uc-layout/scratch (uc-layout/keep (tm-stack/cons tm-symbol/zero tm-stack/nil)
+     (uc-layout/dest (uc-layout/source uc-layout/nil))).
+
+%% Adding two to one works with scratch first, a protected middle bank,
+%% and source last.
+uc-example : type.
+
+- : uc-example
+     <- uc-add-run uc-example-layout (rl-reg/s (rl-reg/s rl-reg/z)) (rl-reg/s rl-reg/z)
+         _ _ _ _ (nat/s (nat/s (nat/s nat/z))) _ _ (rl-reg/s (rl-reg/s (rl-reg/s rl-reg/z))) _ _ _ _.
+
+%query 1 1 uc-example.

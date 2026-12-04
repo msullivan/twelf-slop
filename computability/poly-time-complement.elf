@@ -1,0 +1,220 @@
+%% Complement literal single-tape polynomial-time decisions
+%% Twelf development contributors
+
+pnc-flip : pt-bit -> pt-bit -> type.
+
+pnc-flip/zero : pnc-flip pt-bit/reject pt-bit/accept.
+
+pnc-flip/one : pnc-flip pt-bit/accept pt-bit/reject.
+
+pnc-reader : tm-table =
+    tm-table/row tm-action/stop (tm-action/move red-one tm-symbol/one tm-dir/right)
+      (tm-action/move red-one tm-symbol/zero tm-dir/right)
+      (pt-keep-bits-row red-two tm-dir/left (pt-keep-action red-two tm-dir/left tm-symbol/blank)
+        (bmr-stop-row tm-table/nil)).
+
+
+%% The middle row returns to the just-written answer cell without
+%% changing its neighboring symbol.
+pnc-return-lookup :
+    {X:tm-symbol} tm-lookup pnc-reader red-one X (pt-keep-action red-two tm-dir/left X) -> type.
+%mode pnc-return-lookup +Neighbor -Lookup.
+
+-blank : pnc-return-lookup tm-symbol/blank (tm-lookup/s tm-lookup/blank).
+
+-zero : pnc-return-lookup tm-symbol/zero (tm-lookup/s tm-lookup/zero).
+
+-one : pnc-return-lookup tm-symbol/one (tm-lookup/s tm-lookup/one).
+
+%worlds () (pnc-return-lookup _ _).
+%total {} (pnc-return-lookup _ _).
+
+
+%% Write the opposite of the scanned answer, return to that cell,
+%% and halt. The fixed reader takes two moves and its stopping tick.
+pnc-reader-run :
+    pt-tape-answer Tape Bit -> {Opposite:pt-bit} pnc-flip Bit Opposite
+ -> {Output:tm-tape} pt-tape-answer Output Opposite
+ -> {Run:tm-halts pnc-reader (tm-config/at nat/z Tape) (tm-config/at red-two Output)}
+    tm-halt-time Run mg-n3 -> type.
+%mode pnc-reader-run +Answer -Opposite -Flip -Output -AnswerOut -Run -Time.
+
+-zero : pnc-reader-run
+         (pt-tape-answer/reject:pt-tape-answer (tm-tape/at L tm-symbol/zero R) pt-bit/reject)
+         pt-bit/accept pnc-flip/zero (tm-tape/at L tm-symbol/one (tm-stack/cons Y Rest))
+         pt-tape-answer/accept
+         (tm-halts/next
+           (tm-halts/next (tm-halts/stop (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s tm-lookup/one))))
+             (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) Return))
+           (tm-tick/at (tm-act/move (tm-shift/right Pop)) tm-lookup/zero))
+         (tm-halt-time/next (tm-halt-time/next tm-halt-time/stop))
+        <- tm-sweep-pop R Y Rest Pop
+        <- pnc-return-lookup Y Return.
+
+-one : pnc-reader-run
+        (pt-tape-answer/accept:pt-tape-answer (tm-tape/at L tm-symbol/one R) pt-bit/accept)
+        pt-bit/reject pnc-flip/one (tm-tape/at L tm-symbol/zero (tm-stack/cons Y Rest))
+        pt-tape-answer/reject
+        (tm-halts/next
+          (tm-halts/next (tm-halts/stop (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s tm-lookup/zero))))
+            (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) Return))
+          (tm-tick/at (tm-act/move (tm-shift/right Pop)) tm-lookup/one))
+        (tm-halt-time/next (tm-halt-time/next tm-halt-time/stop))
+       <- tm-sweep-pop R Y Rest Pop
+       <- pnc-return-lookup Y Return.
+
+%worlds () (pnc-reader-run _ _ _ _ _ _ _).
+%total {} (pnc-reader-run _ _ _ _ _ _ _).
+
+
+%abbrev pnc-overhead = nat/s mg-n3.
+%abbrev pnc-clock = [P:red-poly] red-poly/add P (pt-const pnc-overhead).
+
+pnc-complement : tm-table -> tm-table -> type.
+
+pnc-complement/at :
+    pt-sequence K Source pnc-reader Target -> nat-le red-one K
+ -> pnc-complement Source Target.
+
+
+%% Compile one native complement table independently of the input.
+pnc-complement-build : {Source:tm-table} {Target:tm-table} pnc-complement Source Target -> type.
+%mode pnc-complement-build +Source -Target -Program.
+
+-build : pnc-complement-build Source Target (pnc-complement/at Link Fits)
+         <- pt-sequence-build Source pnc-reader red-one _ Target Fits Link.
+
+%worlds () (pnc-complement-build _ _ _).
+%total {} (pnc-complement-build _ _ _).
+
+
+%% The translated machine always performs exactly four additional
+%% stop-inclusive ticks and leaves the opposite answer under its head.
+pnc-complement-run :
+    pnc-complement Source Target -> pt-single-episode Source P W Bit
+ -> {Opposite:pt-bit} pnc-flip Bit Opposite
+ -> pt-single-episode Target (pnc-clock P) W Opposite -> type.
+%mode pnc-complement-run +Program +Source -Opposite -Flip -Decision.
+
+-run : pnc-complement-run (pnc-complement/at Link Fits) (pt-single-episode/at Literal Run
+         (Answer:pt-tape-answer Original Bit) Time Length Eval Within) Opposite Flip
+         (pt-single-episode/at Literal Joined NewAnswer Count Length
+            (red-poly-eval/add Sum red-poly-eval/const Eval) Bounded)
+       <- pt-lt-widen (nat-lt/z:nat-lt nat/z red-one) Fits Start
+       <- pt-padded-reader-tape Original _ Materialized
+       <- pnp-handoff-answer Materialized Answer Input
+       <- pnc-reader-run Input Opposite Flip _ NewAnswer _ Read
+       <- pt-padded-sequence-run Link Start Time Materialized Read _ _ Joined _ Count Exact
+       <- mc-le-refl pnc-overhead SameCost
+       <- nat-add-witness _ pnc-overhead _ Sum
+       <- graph-add-monotone Within SameCost Exact Sum Bounded.
+
+%worlds () (pnc-complement-run _ _ _ _ _).
+%total {} (pnc-complement-run _ _ _ _ _).
+
+
+%% Package the opposite decision from a pointwise source witness.
+pnc-witness-run :
+    pnc-complement Source Target -> pt-single-witness Source P W
+ -> pt-single-witness Target (pnc-clock P) W -> type.
+%mode pnc-witness-run +Program +Source -Complement.
+
+-witness : pnc-witness-run Program (pt-single-witness/at Source) (pt-single-witness/at Decision)
+             <- pnc-complement-run Program Source _ _ Decision.
+
+%worlds () (pnc-witness-run _ _ _).
+%total {} (pnc-witness-run _ _ _).
+
+
+%% A total source decider gives a polynomial complement decision for
+%% each literal input, with the fixed clock and opposite scanned bit.
+pnc-complement-witness :
+    pnc-complement Source Target -> pt-single-p Source P -> {W:re-word}
+    pt-single-witness Target (pnc-clock P) W -> type.
+%mode pnc-complement-witness +Program +TotalSource +Word -Complement.
+
+-witness : pnc-complement-witness Program (pt-single-p/at Decide) W Witness
+             <- pnc-witness-run Program (Decide W) Witness.
+
+%worlds () (pnc-complement-witness _ _ _ _).
+%total {} (pnc-complement-witness _ _ _ _).
+
+
+pnc-bit-eq : pt-bit -> pt-bit -> type.
+
+pnc-bit-eq/refl : pnc-bit-eq X X.
+
+
+%% Equal final configurations expose the same scanned binary answer.
+pnc-final-bit-equal :
+    tm-config-eq (tm-config/at A Tape) (tm-config/at B Other)
+ -> pt-tape-answer Tape X -> pt-tape-answer Other Y -> pnc-bit-eq X Y -> type.
+%mode pnc-final-bit-equal +Configurations +First +Second -Equal.
+
+-zero : pnc-final-bit-equal tm-config-eq/refl pt-tape-answer/reject pt-tape-answer/reject pnc-bit-eq/refl.
+
+-one : pnc-final-bit-equal tm-config-eq/refl pt-tape-answer/accept pt-tape-answer/accept pnc-bit-eq/refl.
+
+%worlds () (pnc-final-bit-equal _ _ _ _).
+%total {} (pnc-final-bit-equal _ _ _ _).
+
+
+%% Two decision episodes of a fixed table on the same literal word
+%% observe the same bit, even when given different polynomial clocks.
+pnc-decisions-equal :
+    pt-single-episode T P W X -> pt-single-episode T P' W Y -> pnc-bit-eq X Y -> type.
+%mode pnc-decisions-equal +First +Second -SameAnswer.
+
+-equal : pnc-decisions-equal
+          (pt-single-episode/at Literal Run Answer _ _ _ _)
+          (pt-single-episode/at OtherRunInput OtherRun OtherAnswer _ _ _ _) Same
+        <- red-tape-word-unique Literal OtherRunInput Eq
+        <- pnp-input-align Eq Run Aligned
+        <- tm-halts-unique Aligned OtherRun FinalEq
+        <- pnc-final-bit-equal FinalEq Answer OtherAnswer Same.
+
+%worlds () (pnc-decisions-equal _ _ _).
+%total {} (pnc-decisions-equal _ _ _).
+
+
+%% Reindex the opposite-bit witness along equality of the observed bits.
+pnc-align-flip : pnc-bit-eq A B -> pnc-flip Source A -> pnc-flip Source B -> type.
+%mode pnc-align-flip +Equal +Flip -Aligned.
+
+-align : pnc-align-flip pnc-bit-eq/refl Flip Flip.
+
+%worlds () (pnc-align-flip _ _ _).
+%total {} (pnc-align-flip _ _ _).
+
+
+%% Every actual answer from the complement table is opposite the
+%% original pointwise decision on the same word.
+pnc-reflect-witness :
+    pnc-complement Source Target -> pt-single-witness Source P W
+ -> pt-single-episode Target P' W Opposite
+ -> {Bit:pt-bit} pnc-flip Bit Opposite -> pt-single-episode Source P W Bit -> type.
+%mode pnc-reflect-witness +Program +Source +Actual -OriginalBit -Flip -Original.
+
+-reflect : pnc-reflect-witness Program (pt-single-witness/at Source) Actual Bit Flip Source
+           <- pnc-complement-run Program Source _ Expected ExpectedRun
+           <- pnc-decisions-equal ExpectedRun Actual Equal
+           <- pnc-align-flip Equal Expected Flip.
+
+%worlds () (pnc-reflect-witness _ _ _ _ _ _).
+%total {} (pnc-reflect-witness _ _ _ _ _ _).
+
+
+%% Reflect a complement decision using a total source decider, so
+%% the transformed machine's accepted language is exactly the
+%% complement of the source's accepted language.
+pnc-complement-reflect :
+    pnc-complement Source Target -> pt-single-p Source P -> {W:re-word}
+    pt-single-episode Target P' W Opposite
+ -> {Bit:pt-bit} pnc-flip Bit Opposite -> pt-single-episode Source P W Bit -> type.
+%mode pnc-complement-reflect +Program +TotalSource +Word +Actual -OriginalBit -Flip -Original.
+
+-reflect : pnc-complement-reflect Program (pt-single-p/at Decide) W Actual Bit Flip Original
+            <- pnc-reflect-witness Program (Decide W) Actual Bit Flip Original.
+
+%worlds () (pnc-complement-reflect _ _ _ _ _ _ _).
+%total {} (pnc-complement-reflect _ _ _ _ _ _ _).

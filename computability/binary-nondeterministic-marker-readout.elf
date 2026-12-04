@@ -1,0 +1,87 @@
+%% Physical acceptance observation of the compiled binary verifier
+%% Twelf development contributors
+
+bms-stack-read : nat -> tm-stack -> tm-symbol -> type.
+bms-stack-read/first : bms-stack-read nat/z (tm-stack/cons X Tail) X.
+bms-stack-read/next : bms-stack-read N Tail X -> bms-stack-read (nat/s N) (tm-stack/cons Y Tail) X.
+
+%abbrev bms-physical-index = (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s mg-size))))))))).
+
+bms-output-bit : tm-config -> tm-symbol -> type.
+bms-output-bit/at :
+    bms-stack-read bms-physical-index R B
+ -> bms-output-bit (tm-config/at Q (tm-tape/at L tm-symbol/zero R)) B.
+
+
+bms-marker-bit : tm-symbol -> tm-symbol -> type.
+bms-marker-bit/blank : bms-marker-bit tm-symbol/blank tm-symbol/zero.
+bms-marker-bit/zero : bms-marker-bit tm-symbol/zero tm-symbol/zero.
+bms-marker-bit/one : bms-marker-bit tm-symbol/one tm-symbol/one.
+
+
+%% Within a marked head block, cell seven (zero based) is one exactly for a marked one.
+bms-head-word-read :
+    mg-char (mw-cell/head X) I -> gat-symbol-code I B -> gat-word B Tail Stack
+ -> {y : tm-symbol} bms-marker-bit X y -> bms-stack-read mg-n7 Stack y -> type.
+%mode bms-head-word-read +Head +Code +Word -Bit -Value -Read.
+
+-blank : bms-head-word-read mg-char/head-blank
+    (gat-symbol-code/next (gat-symbol-code/next (gat-symbol-code/next (gat-symbol-code/next (gat-symbol-code/next (gat-symbol-code/first (gat-zero-bits/cons (gat-zero-bits/cons Zeros))))))))
+    (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons Suffix))))))))
+    tm-symbol/zero bms-marker-bit/blank
+    (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next bms-stack-read/first))))))).
+
+-zero : bms-head-word-read mg-char/head-zero
+    (gat-symbol-code/next (gat-symbol-code/next (gat-symbol-code/next (gat-symbol-code/next (gat-symbol-code/next (gat-symbol-code/next (gat-symbol-code/first (gat-zero-bits/cons Zeros))))))))
+    (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons Suffix))))))))
+    tm-symbol/zero bms-marker-bit/zero
+    (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next bms-stack-read/first))))))).
+
+-one : bms-head-word-read mg-char/head-one
+    (gat-symbol-code/next (gat-symbol-code/next (gat-symbol-code/next (gat-symbol-code/next (gat-symbol-code/next (gat-symbol-code/next (gat-symbol-code/next (gat-symbol-code/first Zeros))))))))
+    (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons Suffix))))))))
+    tm-symbol/one bms-marker-bit/one
+    (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next bms-stack-read/first))))))).
+
+%worlds () (bms-head-word-read _ _ _ _ _ _).
+%total {} (bms-head-word-read _ _ _ _ _ _).
+
+
+%% A full root bit vector and marker guard move the observed index by fourteen cells.
+bms-root-read :
+    gat-word (Bits : gat-bits (nat/s mg-size)) (tm-stack/cons tm-symbol/zero W) Full
+ -> bms-stack-read mg-n7 W X -> bms-stack-read bms-physical-index Full X -> type.
+%mode bms-root-read +RootWord +MarkerRead -Read.
+
+-read : bms-root-read
+          (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons (gat-word/cons gat-word/nil))))))))))))) Marker
+          (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next (bms-stack-read/next Marker)))))))))))))).
+
+%worlds () (bms-root-read _ _ _).
+%total {} (bms-root-read _ _ _).
+
+
+%% An isolated first-lane marker in the encoded halt determines the physical output bit.
+bms-output-read :
+    mp-ternary-output (bn-marker-conf Q (tm-tape/at tm-stack/nil X tm-stack/nil) Tapes) End
+ -> {y : tm-symbol} bms-marker-bit X y -> bms-output-bit End y -> type.
+%mode bms-output-read +EncodedEnd -Bit -Value -Read.
+
+-read : bms-output-read
+          (mp-ternary-output/at
+             (gat-final/at
+               (gat-tape-code/at
+                 (Left : gat-left mg-guard-left EncLeft)
+                 (Root : gat-symbol-code mg-root RootBits)
+                 (gat-right/cons (HeadCode : gat-symbol-code (I : gat-symbol mg-size) HeadBits)
+                   (Tail : gat-right EncRest EncSuffix)
+                   (HeadWord : gat-word HeadBits EncSuffix EncMarker))
+                 (RootWord : gat-word RootBits (tm-stack/cons tm-symbol/zero EncMarker) EncRight)))
+             (mp-output/at (mg-word/cons (More : mg-word (mw-word/cons mw-cell/sep Word) EncRest) (Head : mg-char (mw-cell/head X) I))
+               (mw-segments/cons (mw-segment/at mw-left/nil mw-right/nil) Other)))
+          Y Bit (bms-output-bit/at Read)
+        <- bms-head-word-read Head HeadCode HeadWord Y Bit Marker
+        <- bms-root-read RootWord Marker Read.
+
+%worlds () (bms-output-read _ _ _ _).
+%total {} (bms-output-read _ _ _ _).

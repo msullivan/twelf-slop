@@ -1,0 +1,214 @@
+%% Simulate one stack instruction with a nonempty sequence of multitape ticks
+%% Authors: Twelf development contributors
+
+
+rg-config : rg-map -> rl-conf N -> mt-conf N -> type.
+
+rg-config/at : rg-config M (rl-conf/at L S) (mt-conf/at Q T)
+                 <- rg-name M L Q
+                 <- rg-encoded S T.
+
+
+rg-path : mt-table N -> mt-conf N -> mt-conf N -> type.
+
+rg-path/nil : rg-path T C C.
+
+rg-path/next : rg-path T C End
+                 <- mt-tick T C (mt-outcome/next D)
+                 <- rg-path T D End.
+
+
+%% Prepend the compiled path to a halting continuation.
+rg-continue : rg-path T A B -> mt-halts T B End -> mt-halts T A End -> type.
+%mode rg-continue +Prefix +Suffix -Run.
+
+-nil  : rg-continue rg-path/nil D D.
+
+-next : rg-continue (rg-path/next Tail Tick) Final (mt-halts/next Run Tick)
+         <- rg-continue Tail Final Run.
+
+%worlds () (rg-continue _ _ _).
+%total D (rg-continue D _ _).
+
+
+rg-stop-row : rg-compiled-at M T rl-instruction/stop Q -> rg-row-at T Q rg-command/stop -> type.
+%mode rg-stop-row +Block -Row.
+
+-missing : rg-stop-row (rg-compiled-at/missing Stop) Stop.
+
+-present : rg-stop-row (rg-compiled-at/present _ _ Stop rg-block/stop) Stop.
+
+%worlds () (rg-stop-row _ _).
+%total {} (rg-stop-row _ _).
+
+
+rg-jump-tick : rg-row-at T Q (rg-command/edit Hold Target) -> rg-holds N Hold -> {W : mt-tapes N}
+                mt-tick T (mt-conf/at Q W) (mt-outcome/next (mt-conf/at Target W)) -> type.
+%mode rg-jump-tick +Row +Hold +Tapes -Tick.
+
+-at : rg-jump-tick Row Holds W Tick
+       <- rg-hold-tapes Holds W Allowed
+       <- rg-edit-forward Row Allowed Tick.
+
+%worlds () (rg-jump-tick _ _ _ _).
+%total {} (rg-jump-tick _ _ _ _).
+
+
+rg-test-prefix : rg-slide N H P -> rl-head-one H S Bit -> rg-encoded S W
+                  -> rg-row-at T Q (rg-command/edit P (nat/s Q))
+                  -> rg-row-at T (nat/s Q) (rg-command/test H No Yes)
+                  -> rg-choose Bit No Yes Target
+                  -> mt-tick T (mt-conf/at Q W) (mt-outcome/next (mt-conf/at (nat/s Q) Mid))
+                  -> mt-tick T (mt-conf/at (nat/s Q) Mid) (mt-outcome/next (mt-conf/at Target W)) -> type.
+%mode rg-test-prefix +Slide +Source +Encoding +First +Second -Choose -Inspect -Return.
+
+-at : rg-test-prefix Select Test Enc A B Choice Slide Return
+       <- rg-peek-tapes Select Test Enc Moves Back
+       <- rg-edit-forward A Moves Slide
+       <- rg-test-tick B Back Choice Return.
+
+%worlds () (rg-test-prefix _ _ _ _ _ _ _ _).
+%total {} (rg-test-prefix _ _ _ _ _ _ _ _).
+
+
+rg-no-state : rg-choose rl-bit/no N Y Q -> rg-name M Label N -> rg-name M Label Q -> type.
+%mode rg-no-state +Choice +Expected -Actual.
+
+-no : rg-no-state rg-choose/no D D.
+
+%worlds () (rg-no-state _ _ _).
+%total {} (rg-no-state _ _ _).
+
+
+rg-yes-state : rg-choose rl-bit/yes N Y Q -> rg-name M Label Y -> rg-name M Label Q -> type.
+%mode rg-yes-state +Choice +Expected -Actual.
+
+-yes : rg-yes-state rg-choose/yes D D.
+
+%worlds () (rg-yes-state _ _ _).
+%total {} (rg-yes-state _ _ _).
+
+
+%% Count the moving ticks in a multitape path.
+rg-path-moves : rg-path T C H -> nat -> type.
+%mode rg-path-moves +Path -Moves.
+
+rg-path-moves/nil : rg-path-moves rg-path/nil nat/z.
+
+rg-path-moves/next : rg-path-moves (rg-path/next Tail Tick) (nat/s N)
+                     <- rg-path-moves Tail N.
+
+%worlds () (rg-path-moves _ _).
+%total D (rg-path-moves D _).
+
+
+%% A jump costs one multitape move, a test costs two and an edit costs three.
+rg-action-cost : rl-action I S H -> nat -> type.
+%mode rg-action-cost +Action -Cost.
+
+rg-action-cost/jump : rg-action-cost rl-action/jump (nat/s nat/z).
+rg-action-cost/edit : rg-action-cost (rl-action/edit Edit) (nat/s (nat/s (nat/s nat/z))).
+rg-action-cost/no   : rg-action-cost (rl-action/no Test) (nat/s (nat/s nat/z)).
+rg-action-cost/yes  : rg-action-cost (rl-action/yes Test) (nat/s (nat/s nat/z)).
+
+%worlds () (rg-action-cost _ _).
+%total {} (rg-action-cost _ _).
+
+
+%% Given a compiled source instruction and an encoding of its input,
+%% construct the native path with exactly the instruction's assigned cost.
+rg-block-forward-counted :
+   rg-compiled-at M T I Q -> {Act : rl-action I S Result} rg-encoded S W
+   -> rg-config M Result U -> {Path : rg-path T (mt-conf/at Q W) U} {N : nat}
+   rg-action-cost Act N -> rg-path-moves Path N -> type.
+%mode rg-block-forward-counted +Block +Action +Encoding -Output -Path -Moves -SourceCost -TickCount.
+
+-jump : rg-block-forward-counted (rg-compiled-at/present _ _ A (rg-block/jump Holds Name)) rl-action/jump
+         (Enc : rg-encoded _ W) (rg-config/at Enc Name) (rg-path/next rg-path/nil Tick) (nat/s nat/z) rg-action-cost/jump
+         (rg-path-moves/next rg-path-moves/nil)
+         <- rg-jump-tick A Holds W Tick.
+
+-edit : rg-block-forward-counted (rg-compiled-at/present C B A (rg-block/edit Name Code))
+         (rl-action/edit Source) Enc (rg-config/at Out Name)
+         (rg-path/next (rg-path/next (rg-path/next rg-path/nil Tick3) Tick2) Tick1)
+         (nat/s (nat/s (nat/s nat/z))) rg-action-cost/edit
+         (rg-path-moves/next (rg-path-moves/next (rg-path-moves/next rg-path-moves/nil)))
+         <- rg-cells-forward Code Source Enc Moves1 Moves2 Moves3 Out
+         <- rg-edit-forward A Moves1 Tick1
+         <- rg-edit-forward B Moves2 Tick2
+         <- rg-edit-forward C Moves3 Tick3.
+
+-no : rg-block-forward-counted (rg-compiled-at/present _ B A (rg-block/test Y N Select))
+       (rl-action/no Test) Enc (rg-config/at Enc Name)
+       (rg-path/next (rg-path/next rg-path/nil Return) Slide)
+       (nat/s (nat/s nat/z)) rg-action-cost/no
+       (rg-path-moves/next (rg-path-moves/next rg-path-moves/nil))
+       <- rg-test-prefix Select Test Enc A B Choice Slide Return
+       <- rg-no-state Choice N Name.
+
+-yes : rg-block-forward-counted (rg-compiled-at/present _ B A (rg-block/test Y N Select))
+        (rl-action/yes Test) Enc (rg-config/at Enc Name)
+        (rg-path/next (rg-path/next rg-path/nil Return) Slide)
+        (nat/s (nat/s nat/z)) rg-action-cost/yes
+        (rg-path-moves/next (rg-path-moves/next rg-path-moves/nil))
+        <- rg-test-prefix Select Test Enc A B Choice Slide Return
+        <- rg-yes-state Choice Y Name.
+
+%worlds () (rg-block-forward-counted _ _ _ _ _ _ _ _).
+%total {} (rg-block-forward-counted _ _ _ _ _ _ _ _).
+
+
+%% Forgetting the cost witness gives the original instruction simulation.
+rg-block-forward : rg-compiled-at M T I Q -> rl-action I S Result -> rg-encoded S W
+                    -> rg-config M Result U -> rg-path T (mt-conf/at Q W) U -> type.
+%mode rg-block-forward +Block +Action +Encoding -Output -Path.
+
+- : rg-block-forward Block Act Enc Out Path
+     <- rg-block-forward-counted Block Act Enc Out Path N Source Count.
+
+%worlds () (rg-block-forward _ _ _ _ _).
+%total {} (rg-block-forward _ _ _ _ _).
+
+
+rg-test-source : rg-choose Bit N Y Q -> rg-name M No N -> rg-name M Yes Y -> rl-head-one H S Bit
+                  -> rl-action (rl-instruction/test H No Yes) S (rl-conf/at Label S)
+                  -> rg-name M Label Q -> type.
+%mode rg-test-source +Choice +No +Yes +Test -Action -Name.
+
+-no  : rg-test-source rg-choose/no Name _ D (rl-action/no D) Name.
+-yes : rg-test-source rg-choose/yes _ Name D (rl-action/yes D) Name.
+
+%worlds () (rg-test-source _ _ _ _ _ _).
+%total {} (rg-test-source _ _ _ _ _ _).
+
+
+rg-block-reflect : rg-compiled-at M T I Q -> rl-live I -> rg-row-at T rg-sink rg-command/sink
+                    -> rg-encoded S W -> mt-halts T (mt-conf/at Q W) End
+                    -> rl-action I S Result -> rg-config M Result U -> mt-halts T U End -> type.
+%mode rg-block-reflect +Block +Live +Sink +Encoding +Run -Action -Output -Tail.
+
+-jump : rg-block-reflect (rg-compiled-at/present _ _ A (rg-block/jump Holds Name)) rl-live/jump _
+         (Enc : rg-encoded _ W) Run rl-action/jump (rg-config/at Enc Name) Tail
+         <- rg-jump-tick A Holds W Tick
+         <- rg-open Tick Run Tail.
+
+-edit : rg-block-reflect (rg-compiled-at/present C B A (rg-block/edit Name Code))
+         rl-live/edit Sink Enc Run (rl-action/edit Source) (rg-config/at Out Name) Tail
+         <- rg-edit-reflect A Sink Run Moves1 Rest1
+         <- rg-edit-reflect B Sink Rest1 Moves2 Rest2
+         <- rg-edit-reflect C Sink Rest2 Moves3 Tail
+         <- rg-cells-reflect Code Enc Moves1 Moves2 Moves3 Source Out.
+
+-test : rg-block-reflect
+         (rg-compiled-at/present _ B A (rg-block/test Y N Select) :
+            rg-compiled-at _ _ (rl-instruction/test H _ _) _)
+         rl-live/test _ (Enc : rg-encoded S _) Run Act (rg-config/at Enc Name) Tail
+         <- rl-head-one-proof H S Test
+         <- rg-test-prefix Select Test Enc A B Choice Slide Return
+         <- rg-open Slide Run Rest
+         <- rg-open Return Rest Tail
+         <- rg-test-source Choice N Y Test Act Name.
+
+%worlds () (rg-block-reflect _ _ _ _ _ _ _ _).
+%total {} (rg-block-reflect _ _ _ _ _ _ _ _).
+%reduces Tail < D (rg-block-reflect _ _ _ _ D _ _ Tail).

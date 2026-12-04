@@ -1,0 +1,264 @@
+%% Assemble and execute finite straight-line native tape routines
+%% misc-slop contributors
+
+
+gat-op : type.
+
+gat-op/keep  : gat-op.
+gat-op/write : tm-symbol -> gat-op.
+
+
+gat-script : nat -> type.
+
+gat-script/nil  : gat-script nat/z.
+gat-script/cons : gat-op -> gat-script N -> gat-script (nat/s N).
+
+
+gat-keeps : gat-script N -> type.
+
+gat-keeps/nil : gat-keeps gat-script/nil.
+
+gat-keeps/cons : gat-keeps Ops -> gat-keeps (gat-script/cons gat-op/keep Ops).
+
+
+%% Construct a script of the given length that keeps every scanned symbol.
+gat-keeps-build : {N : nat} {Ops : gat-script N} gat-keeps Ops -> type.
+%mode gat-keeps-build +Count -Script -Keeps.
+
+-z : gat-keeps-build nat/z gat-script/nil gat-keeps/nil.
+
+-s : gat-keeps-build (nat/s N) (gat-script/cons gat-op/keep Ops) (gat-keeps/cons D)
+      <- gat-keeps-build N Ops D.
+
+%worlds () (gat-keeps-build _ _ _).
+%total N (gat-keeps-build N _ _).
+
+
+gat-writes : gat-bits N -> gat-script N -> type.
+
+gat-writes/nil : gat-writes gat-bits/nil gat-script/nil.
+
+gat-writes/cons : gat-writes Bits Ops
+                   -> gat-writes (gat-bits/cons X D Bits) (gat-script/cons (gat-op/write X) Ops).
+
+
+%% Build a script that writes the supplied bit vector.
+gat-writes-build : {Bits : gat-bits N} {Ops : gat-script N} gat-writes Bits Ops -> type.
+%mode gat-writes-build +Bits -Script -Writes.
+
+-nil : gat-writes-build gat-bits/nil gat-script/nil gat-writes/nil.
+
+-cons : gat-writes-build (gat-bits/cons X D Bits) (gat-script/cons (gat-op/write X) Ops)
+         (gat-writes/cons R)
+        <- gat-writes-build Bits Ops R.
+
+%worlds () (gat-writes-build _ _ _).
+%total B (gat-writes-build B _ _).
+
+
+%% Row assignment uses the absolute addresses of the surrounding table.
+
+gat-span : nat -> nat -> nat -> type.
+
+gat-span/z : gat-span nat/z Q Q.
+
+gat-span/s : gat-span N (nat/s Q) E -> gat-span (nat/s N) Q E.
+
+
+%% Allocate an address span of the given length from the given start.
+gat-span-build : {N : nat} {Q : nat} {E : nat} gat-span N Q E -> type.
+%mode gat-span-build +Count +Start -End -Span.
+
+-z : gat-span-build nat/z Q Q gat-span/z.
+
+-s : gat-span-build (nat/s N) Q E (gat-span/s Span)
+      <- gat-span-build N (nat/s Q) E Span.
+
+%worlds () (gat-span-build _ _ _ _).
+%total N (gat-span-build N _ _ _).
+
+
+%abbrev gat-keep-row = [D : tm-dir] [Q : nat] [T : tm-table]
+  tm-table/row (tm-action/move Q tm-symbol/blank D) (tm-action/move Q tm-symbol/zero D)
+    (tm-action/move Q tm-symbol/one D) T.
+
+%abbrev gat-write-row = [D : tm-dir] [Q : nat] [X : tm-symbol] [T : tm-table]
+  tm-table/row (tm-action/move Q X D) (tm-action/move Q X D) (tm-action/move Q X D) T.
+
+
+gat-op-row : gat-op -> tm-dir -> nat -> tm-table -> tm-table -> type.
+
+gat-op-row/keep  : gat-op-row gat-op/keep D Q T (gat-keep-row D Q T).
+gat-op-row/write : gat-op-row (gat-op/write X) D Q T (gat-write-row D Q X T).
+
+
+gat-chain-layout :
+    tm-dir -> gat-script N -> nat -> nat -> nat -> tm-table -> nat -> tm-table -> type.
+
+gat-chain-layout/nil : gat-chain-layout D gat-script/nil Q Q Target Tail Target Tail.
+
+gat-chain-layout/cons :
+    gat-op-row Op D Next Rest Rows
+ -> gat-chain-layout D Ops (nat/s Q) End Target Tail Next Rest
+ -> gat-chain-layout D (gat-script/cons Op Ops) Q End Target Tail Q Rows.
+
+
+%% Lay out a directional operation script leading to the target state.
+gat-chain-build :
+    {D : tm-dir} {Ops : gat-script N} gat-span N Q E
+ -> {Target : nat} {Tail : tm-table} {Entry : nat} {Rows : tm-table}
+    gat-chain-layout D Ops Q E Target Tail Entry Rows -> type.
+%mode gat-chain-build +Dir +Script +Span +Target +Tail -Entry -Rows -Layout.
+
+-nil : gat-chain-build D gat-script/nil gat-span/z Target Tail Target Tail gat-chain-layout/nil.
+
+-keep : gat-chain-build D (gat-script/cons gat-op/keep Ops) (gat-span/s Span) Target Tail
+          Q (gat-keep-row D Next Rest) (gat-chain-layout/cons gat-op-row/keep Code)
+         <- gat-chain-build D Ops Span Target Tail Next Rest Code.
+
+-write : gat-chain-build D (gat-script/cons (gat-op/write X) Ops) (gat-span/s Span) Target Tail
+           Q (gat-write-row D Next X Rest) (gat-chain-layout/cons gat-op-row/write Code)
+          <- gat-chain-build D Ops Span Target Tail Next Rest Code.
+
+%worlds () (gat-chain-build _ _ _ _ _ _ _ _).
+%total Ops (gat-chain-build _ Ops _ _ _ _ _ _).
+
+
+gat-cursor-peel :
+    tm-link-append P (tm-table/row A B C R) Q T
+ -> {P' : tm-table} tm-link-append P' R (nat/s Q) T -> type.
+%mode gat-cursor-peel +Cursor -Prefix -Next.
+
+-nil : gat-cursor-peel tm-link-append/nil _ (tm-link-append/row tm-link-append/nil).
+
+-row : gat-cursor-peel (tm-link-append/row D) _ (tm-link-append/row E)
+        <- gat-cursor-peel D _ E.
+
+%worlds () (gat-cursor-peel _ _ _).
+%total D (gat-cursor-peel D _ _).
+
+
+gat-op-lookup : gat-op -> tm-dir -> tm-table -> nat -> nat -> type.
+
+gat-op-lookup/keep :
+    tm-lookup T Q tm-symbol/blank (tm-action/move Next tm-symbol/blank D)
+ -> tm-lookup T Q tm-symbol/zero (tm-action/move Next tm-symbol/zero D)
+ -> tm-lookup T Q tm-symbol/one (tm-action/move Next tm-symbol/one D)
+ -> gat-op-lookup gat-op/keep D T Q Next.
+
+gat-op-lookup/write :
+    tm-lookup T Q tm-symbol/blank (tm-action/move Next X D)
+ -> tm-lookup T Q tm-symbol/zero (tm-action/move Next X D)
+ -> tm-lookup T Q tm-symbol/one (tm-action/move Next X D)
+ -> gat-op-lookup (gat-op/write X) D T Q Next.
+
+
+%% Verify the operation's native row and advance the cursor by one.
+gat-row-verify :
+    gat-op-row Op D Next R Rows -> tm-link-append P Rows Q T
+ -> gat-op-lookup Op D T Q Next
+ -> {P' : tm-table} tm-link-append P' R (nat/s Q) T -> type.
+%mode gat-row-verify +Row +Cursor -Lookups -Prefix -Next.
+
+-keep : gat-row-verify gat-op-row/keep (A : tm-link-append P _ Q T)
+          (gat-op-lookup/keep Blank Zero One) _ Rest
+         <- nat-add-right-zero Q At
+         <- tm-link-append-right A At tm-lookup/blank Blank
+         <- tm-link-append-right A At tm-lookup/zero Zero
+         <- tm-link-append-right A At tm-lookup/one One
+         <- gat-cursor-peel A _ Rest.
+
+-write : gat-row-verify gat-op-row/write (A : tm-link-append P _ Q T)
+           (gat-op-lookup/write Blank Zero One) _ Rest
+          <- nat-add-right-zero Q At
+          <- tm-link-append-right A At tm-lookup/blank Blank
+          <- tm-link-append-right A At tm-lookup/zero Zero
+          <- tm-link-append-right A At tm-lookup/one One
+          <- gat-cursor-peel A _ Rest.
+
+%worlds () (gat-row-verify _ _ _ _ _).
+%total {} (gat-row-verify _ _ _ _ _).
+
+
+gat-chain-code : tm-dir -> gat-script N -> tm-table -> nat -> nat -> type.
+
+gat-chain-code/nil : gat-chain-code D gat-script/nil T Q Q.
+
+gat-chain-code/cons :
+    gat-op-lookup Op D T Q Next -> gat-chain-code D Ops T Next E
+ -> gat-chain-code D (gat-script/cons Op Ops) T Q E.
+
+
+%% Verify the linked operation chain and advance over its rows.
+gat-chain-verify :
+    gat-chain-layout D Ops Q E Target Tail Entry Rows -> tm-link-append Prefix Rows Q T
+ -> gat-chain-code D Ops T Entry Target
+ -> {P : tm-table} tm-link-append P Tail E T -> type.
+%mode gat-chain-verify +Layout +Cursor -Code -Prefix -Suffix.
+
+-nil : gat-chain-verify gat-chain-layout/nil A gat-chain-code/nil _ A.
+
+-cons : gat-chain-verify (gat-chain-layout/cons Row Layout) A (gat-chain-code/cons Lookups Code) _ End
+         <- gat-row-verify Row A Lookups _ Next
+         <- gat-chain-verify Layout Next Code _ End.
+
+%worlds () (gat-chain-verify _ _ _ _ _).
+%total D (gat-chain-verify D _ _ _ _).
+
+
+%% A pure script describes which cells are moved and overwritten.
+
+gat-op-write : gat-op -> tm-symbol -> tm-symbol -> type.
+
+gat-op-write/keep  : gat-op-write gat-op/keep S S.
+gat-op-write/write : gat-op-write (gat-op/write W) S W.
+
+
+gat-script-run : tm-dir -> gat-script N -> tm-tape -> tm-tape -> type.
+
+gat-script-run/nil : gat-script-run D gat-script/nil Tape Tape.
+
+gat-script-run/cons :
+    gat-op-write Op X Y -> tm-shift D (tm-tape/at L X R) Y Tape
+ -> gat-script-run D Ops Tape End
+ -> gat-script-run D (gat-script/cons Op Ops) (tm-tape/at L X R) End.
+
+
+%% The operation lookup moves in the declared direction and writes
+%% the symbol specified for the scanned cell.
+gat-op-look :
+    gat-op-lookup Op D T Q Next -> {X : tm-symbol} gat-op-write Op X Y ->
+    tm-lookup T Q X (tm-action/move Next Y D) -> type.
+%mode gat-op-look +Lookups +Symbol +Write -Lookup.
+
+-keep-blank : gat-op-look (gat-op-lookup/keep Blank _ _) tm-symbol/blank gat-op-write/keep Blank.
+
+-keep-zero : gat-op-look (gat-op-lookup/keep _ Zero _) tm-symbol/zero gat-op-write/keep Zero.
+
+-keep-one : gat-op-look (gat-op-lookup/keep _ _ One) tm-symbol/one gat-op-write/keep One.
+
+-write-blank : gat-op-look (gat-op-lookup/write Blank _ _) tm-symbol/blank gat-op-write/write Blank.
+
+-write-zero : gat-op-look (gat-op-lookup/write _ Zero _) tm-symbol/zero gat-op-write/write Zero.
+
+-write-one : gat-op-look (gat-op-lookup/write _ _ One) tm-symbol/one gat-op-write/write One.
+
+%worlds () (gat-op-look _ _ _ _).
+%total {} (gat-op-look _ _ _ _).
+
+
+gat-chain-run :
+    gat-chain-code D Ops T Q End -> gat-script-run D Ops Tape Final
+ -> tm-sweep-path T (tm-config/at Q Tape) (tm-config/at End Final) -> type.
+%mode gat-chain-run +Code +Moves -Path.
+
+-nil : gat-chain-run gat-chain-code/nil gat-script-run/nil tm-sweep-path/refl.
+
+-cons : gat-chain-run (gat-chain-code/cons Lookups Code)
+         ((gat-script-run/cons Write Shift D) : gat-script-run Dir _ (tm-tape/at L X R) End)
+         (tm-sweep-path/step (tm-tick/at (tm-act/move Shift) Lookup) Path)
+        <- gat-op-look Lookups X Write Lookup
+        <- gat-chain-run Code D Path.
+
+%worlds () (gat-chain-run _ _ _).
+%total D (gat-chain-run _ D _).

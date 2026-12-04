@@ -1,0 +1,303 @@
+%% Boolean fixed-width traces and bounded ternary halting
+%% Twelf development contributors
+
+cl-window-frame : tab-shape K M J -> nat -> nat -> tm-config -> sat-assignment J -> type.
+
+cl-window-frame/at :
+   {Q : nat} {A : sat-assignment M} cl-linear L R Tape (Row : cl-row N)
+   -> cl-row-bits Row A -> cl-frame Shape Q A B
+   -> cl-window-frame Shape L R (tm-config/at Q Tape) B.
+
+
+%% A linearized window has one scanned cell plus its two side widths.
+cl-linear-width : cl-linear L R Tape (Row : cl-row N) -> nat-add L (nat/s R) N -> type.
+%mode cl-linear-width +Linear -Width.
+
+- : cl-linear-width (cl-linear/intro S P) W
+     <- cl-prefix-width P W.
+
+%worlds () (cl-linear-width _ _).
+%total {} (cl-linear-width _ _).
+
+
+%% Given a padded window and a control bound, construct its complete
+%% Boolean configuration. Return the layout and the exact tape bit width.
+cl-window-frame-build :
+   {K : nat} {Q : nat} {WL : tm-stack} {X : tm-symbol} {WR : tm-stack}
+   cl-window L R C (tm-config/at Q (tm-tape/at WL X WR)) -> nat-lt Q K
+   -> {N : nat} {M : nat} {J : nat} {Shape : tab-shape K M J} {A : sat-assignment J}
+   nat-mul N cl-three M -> nat-add L (nat/s R) N
+   -> cl-window-frame Shape L R (tm-config/at Q (tm-tape/at WL X WR)) A -> type.
+%mode cl-window-frame-build +ControlWidth +State +Left +Scanned +Right +Window +StateBound
+                             -Cells -TapeWidth -RowWidth -Layout -Bits -Triple -WindowWidth -Frame.
+
+- : cl-window-frame-build K Q WL X WR Window Bound N M J Shape B
+     Triple Width (cl-window-frame/at Q A Linear Code Frame)
+     <- cl-linear-build Q X WL WR Window N Row Linear
+     <- cl-linear-width Linear Width
+     <- cl-row-bits-build Row M A Code Triple
+     <- tab-shape-build K M J Shape
+     <- cl-frame-build K Shape Q Bound A B Frame.
+
+%worlds () (cl-window-frame-build _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-window-frame-build _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A finite-window tick extends an aligned Boolean configuration by one full Boolean tick.
+cl-window-frame-forward :
+   {K : nat} {Shape : tab-shape K M J} cl-table-fits K T
+   -> cl-window-frame Shape L R C A -> cl-tick T L R C L' R' D
+   -> {B : sat-assignment J} cl-window-frame Shape L' R' D B -> cl-frame-tick T Shape A B -> type.
+%mode cl-window-frame-forward +ControlWidth +Layout +Table +OldFrame +WindowTick
+                               -NextBits -NextFrame -BooleanTick.
+
+- : cl-window-frame-forward K Shape Fits (cl-window-frame/at Q A Linear Code Frame)
+     (Tick : cl-tick T L R (tm-config/at Q Tape) L' R' (tm-config/at Q' Tape')) B
+     (cl-window-frame/at Q' A' NextLinear NextCode NextFrame) FrameTick
+     <- cl-linear-tick-forward Tick Linear Row NextLinear LineTick
+     <- cl-boolean-tick-forward LineTick Code A' NextCode TapeTick
+     <- cl-frame-tick-forward K Shape Q A Q' A' Fits Frame TapeTick B NextFrame FrameTick.
+
+%worlds () (cl-window-frame-forward _ _ _ _ _ _ _ _).
+%total {} (cl-window-frame-forward _ _ _ _ _ _ _ _).
+
+
+%% A full Boolean tick from a represented finite window reconstructs
+%% its native window tick and the alignment of the new configuration.
+cl-window-frame-back :
+   {L : nat} {R : nat} {C : tm-config}
+   cl-window-frame Shape L R C A -> cl-frame-tick T Shape A B
+   -> {L' : nat} {R' : nat} {D : tm-config}
+   cl-window-frame Shape L' R' D B -> cl-tick T L R C L' R' D -> type.
+%mode cl-window-frame-back +Left +Right +Config +OldFrame +BooleanTick
+                            -NextLeft -NextRight -NextConfig -NextFrame -WindowTick.
+
+- : cl-window-frame-back L R (tm-config/at Q Tape)
+     (cl-window-frame/at Q A Linear Code Frame) Tick L' R' (tm-config/at Q' Tape')
+     (cl-window-frame/at Q' B Final Code' After) Native
+     <- cl-frame-tick-back Frame Tick Q' B Boolean After
+     <- cl-boolean-tick-back Boolean Code Row Code' Local
+     <- cl-linear-tick-back L R Tape Row Linear Local L' R' Tape' Native Final.
+
+%worlds () (cl-window-frame-back _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-window-frame-back _ _ _ _ _ _ _ _ _ _).
+
+
+
+
+%% Relational paths over complete Boolean rows.
+
+cl-frame-path : tm-table -> tab-shape K M J -> nat -> sat-assignment J -> sat-assignment J -> type.
+
+cl-frame-path/zero : cl-frame-path T Shape nat/z A A.
+
+cl-frame-path/succ :
+   cl-frame-tick T Shape A B -> cl-frame-path T Shape N B C -> cl-frame-path T Shape (nat/s N) A C.
+
+
+%% An N-step finite-window path from a represented start produces an
+%% N-step Boolean path and represents the same final configuration.
+cl-frame-path-forward :
+   {K : nat} {Shape : tab-shape K M J} cl-table-fits K T
+   -> cl-window-frame Shape L R C A -> cl-path T N L R C L' R' H
+   -> {B : sat-assignment J} cl-window-frame Shape L' R' H B
+   -> cl-frame-path T Shape N A B -> type.
+%mode cl-frame-path-forward +ControlWidth +Layout +Table +OldFrame +WindowPath
+                             -LastBits -LastFrame -BooleanPath.
+
+-zero : cl-frame-path-forward K S Fits
+         (Before : cl-window-frame S L R C A) cl-path/zero A Before cl-frame-path/zero.
+
+-succ : cl-frame-path-forward K S Fits Before (cl-path/succ Tick Rest) B Last
+         (cl-frame-path/succ Framed Tail)
+         <- cl-window-frame-forward K S Fits Before Tick Mid Middle Framed
+         <- cl-frame-path-forward K S Fits Middle Rest B Last Tail.
+
+%worlds () (cl-frame-path-forward _ _ _ _ _ _ _ _).
+%total D (cl-frame-path-forward _ _ _ _ D _ _ _).
+
+
+%% An N-step Boolean path from a represented start reconstructs an
+%% N-step finite-window path and aligns its final configuration.
+cl-frame-path-back :
+   {L : nat} {R : nat} {C : tm-config} cl-window-frame Shape L R C A
+   -> cl-frame-path T Shape N A B -> {L' : nat} {R' : nat} {D : tm-config}
+   cl-window-frame Shape L' R' D B -> cl-path T N L R C L' R' D -> type.
+%mode cl-frame-path-back +Left +Right +Config +OldFrame +BooleanPath
+                          -FinalLeft -FinalRight -FinalConfig -FinalFrame -WindowPath.
+
+-zero : cl-frame-path-back L R C Before cl-frame-path/zero L R C Before cl-path/zero.
+
+-succ : cl-frame-path-back L R C Before (cl-frame-path/succ Tick Rest) L' R' D After
+         (cl-path/succ Native Tail)
+         <- cl-window-frame-back L R C Before Tick LL RR CC Middle Native
+         <- cl-frame-path-back LL RR CC Middle Rest L' R' D After Tail.
+
+%worlds () (cl-frame-path-back _ _ _ _ _ _ _ _ _ _).
+%total D (cl-frame-path-back _ _ _ _ D _ _ _ _ _).
+
+
+
+
+%% Acceptance of complete Boolean configurations.
+
+cl-boolean-stop : tm-table -> nat -> sat-assignment M -> type.
+
+cl-boolean-stop/intro : cl-bit-scan A P R -> cl-symbol-code X P R
+                         -> tm-lookup T Q X tm-action/stop -> cl-boolean-stop T Q A.
+
+
+cl-frame-accept : tm-table -> tab-shape K M J -> sat-assignment J -> type.
+
+cl-frame-accept/intro : cl-frame Shape Q A Full -> cl-boolean-stop T Q A
+                        -> cl-frame-accept T Shape Full.
+
+
+%% A represented window halt gives acceptance of the full Boolean configuration.
+cl-frame-accept-forward : cl-window-frame Shape L R C A -> cl-window-halt T C
+                            -> cl-frame-accept T Shape A -> type.
+%mode cl-frame-accept-forward +WindowFrame +WindowHalt -Accept.
+
+- : cl-frame-accept-forward
+     (cl-window-frame/at Q A (cl-linear/intro S P) Code Frame) (cl-window-halt/at Lookup)
+     (cl-frame-accept/intro Frame (cl-boolean-stop/intro Bits Symbol Lookup))
+     <- cl-prefix-scan P cl-row-scan/head Scan
+     <- cl-bit-scan-forward Scan Code X Y Symbol Bits.
+
+%worlds () (cl-frame-accept-forward _ _ _).
+%total {} (cl-frame-accept-forward _ _ _).
+
+
+%% Equality of frame contents transports Boolean acceptance to the same configuration.
+cl-boolean-stop-align : cl-frame-eq Q A R B -> cl-boolean-stop T R B -> cl-boolean-stop T Q A -> type.
+%mode cl-boolean-stop-align +Equal +Stop -Aligned.
+
+- : cl-boolean-stop-align cl-frame-eq/refl D D.
+
+%worlds () (cl-boolean-stop-align _ _ _).
+%total {} (cl-boolean-stop-align _ _ _).
+
+
+%% A Boolean stop on a tape encoding selects a native stop at its scanned symbol.
+cl-boolean-stop-local : cl-linear L R (tm-tape/at LS X RS) Row -> cl-row-bits Row A
+                         -> cl-boolean-stop T Q A -> tm-lookup T Q X tm-action/stop -> type.
+%mode cl-boolean-stop-local +Linear +Code +BooleanStop -NativeStop.
+
+- : cl-boolean-stop-local Linear Code (cl-boolean-stop/intro Scan Symbol Lookup) Action
+     <- cl-bit-scan-back Scan Code X Scanned Local
+     <- cl-symbol-read-unique Scanned Symbol Equal
+     <- cl-lookup-align Equal Lookup Aligned
+     <- cl-row-lookup Linear Local Aligned Action.
+
+%worlds () (cl-boolean-stop-local _ _ _ _).
+%total {} (cl-boolean-stop-local _ _ _ _).
+
+
+%% An accepting Boolean configuration that represents a window gives
+%% a native stop in that window.
+cl-frame-accept-back : cl-window-frame Shape L R C A -> cl-frame-accept T Shape A
+                         -> cl-window-halt T C -> type.
+%mode cl-frame-accept-back +WindowFrame +Accept -WindowHalt.
+
+- : cl-frame-accept-back
+     (cl-window-frame/at Q A (cl-linear/intro S P) Code Frame)
+     (cl-frame-accept/intro Frame' Proof) (cl-window-halt/at Action)
+     <- cl-frame-unique Frame Frame' Equal
+     <- cl-boolean-stop-align Equal Proof Stop
+     <- cl-boolean-stop-local (cl-linear/intro S P) Code Stop Action.
+
+%worlds () (cl-frame-accept-back _ _ _).
+%total {} (cl-frame-accept-back _ _ _).
+
+
+
+
+%% The initial Boolean configuration depends on the input and time bound only.
+
+cl-boolean-start : tm-table -> nat -> tm-config -> tab-shape K M J -> nat -> nat
+                    -> tm-config -> sat-assignment J -> type.
+
+cl-boolean-start/intro :
+   cl-table-fits K T -> cl-window L R C W -> nat-le N L -> nat-le N R
+   -> cl-window-frame (Shape : tab-shape K M J) L R W A
+   -> cl-boolean-start T N C Shape L R W A.
+
+
+%% Given a padded configuration and a bound on its state, construct its full Boolean row.
+cl-frame-from-window :
+   {K : nat} {W : tm-config} cl-window L R (tm-config/at Q Tape) W -> nat-lt Q K
+   -> {M : nat} {J : nat} {Shape : tab-shape K M J} {A : sat-assignment J}
+   cl-window-frame Shape L R W A -> type.
+%mode cl-frame-from-window +ControlWidth +Config +Window +StateBound
+                            -TapeWidth -TotalWidth -Layout -Bits -Frame.
+
+- : cl-frame-from-window K (tm-config/at Q (tm-tape/at WL X WR)) (cl-window/at PL PR) Bound
+     M J Shape A Frame
+     <- cl-window-frame-build K Q WL X WR (cl-window/at PL PR) Bound Cells M J Shape A
+         Width TapeWidth Frame.
+
+%worlds () (cl-frame-from-window _ _ _ _ _ _ _ _ _).
+%total {} (cl-frame-from-window _ _ _ _ _ _ _ _ _).
+
+
+%% Given a native table, input configuration and time bound, construct
+%% the initial full Boolean configuration and choose its fixed layout.
+cl-boolean-start-build :
+   {T : tm-table} {N : nat} {C : tm-config}
+   {K : nat} {M : nat} {J : nat} {Shape : tab-shape K M J}
+   {L : nat} {R : nat} {W : tm-config} {A : sat-assignment J}
+   cl-boolean-start T N C Shape L R W A -> type.
+%mode cl-boolean-start-build +Table +Time +Input -ControlWidth -TapeWidth -TotalWidth
+                             -Layout -Left -Right -Window -Bits -Start.
+
+- : cl-boolean-start-build T N (tm-config/at Q Tape) K M J Shape L R W A
+     (cl-boolean-start/intro Fits P LowerL LowerR Frame)
+     <- cl-control-width T Q K Fits Bound
+     <- cl-build-initial (tm-config/at Q Tape) N L R W P LowerL LowerR
+     <- cl-frame-from-window K W P Bound M J Shape A Frame.
+
+%worlds () (cl-boolean-start-build _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-boolean-start-build _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% For the selected initial frame, a native halt within N moving ticks
+%% has an accepting full Boolean path of exactly N steps.
+cl-halt-to-boolean :
+   {T : tm-table} {N : nat} {C : tm-config} {K : nat} {Shape : tab-shape K M J}
+   {L : nat} {R : nat} {W : tm-config} cl-boolean-start T N C Shape L R W A
+   -> {Run : tm-halts T C H} cl-moving-count Run Moves -> nat-le Moves N
+   -> {B : sat-assignment J} cl-frame-path T Shape N A B -> cl-frame-accept T Shape B -> type.
+%mode cl-halt-to-boolean +Table +Time +Config +ControlWidth +Layout +Left +Right +Window
+                         +Start +Run +Moves +Bound -Final -Path -Accept.
+
+- : cl-halt-to-boolean T N C K Shape L R W
+     (cl-boolean-start/intro Fits P LowerL LowerR Frame) Run Count Bound
+     B Path Accept
+     <- cl-accept-forward T N C W L R Run Count Bound P LowerL LowerR
+         L' R' V Final WindowPath WindowAccept
+     <- cl-frame-path-forward K Shape Fits Frame WindowPath B Last Path
+     <- cl-frame-accept-forward Last WindowAccept Accept.
+
+%worlds () (cl-halt-to-boolean _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-halt-to-boolean _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% An accepting full Boolean path from the chosen initial frame
+%% reconstructs a native halt within the same moving-tick bound.
+cl-halt-from-boolean :
+   {N : nat} {C : tm-config} {L : nat} {R : nat} {W : tm-config}
+   cl-boolean-start T N C Shape L R W A
+   -> cl-frame-path T Shape N A B -> cl-frame-accept T Shape B
+   -> {H : tm-config} {Run : tm-halts T C H} {Moves : nat}
+   cl-moving-count Run Moves -> nat-le Moves N -> type.
+%mode cl-halt-from-boolean +Time +Config +Left +Right +Window +Start +Path +Accept
+                           -HaltConfig -Halts -Moves -Count -Bound.
+
+- : cl-halt-from-boolean N C L R W
+     (cl-boolean-start/intro Fits P LowerL LowerR Frame) Path Accept H Run Moves Count Bound
+     <- cl-frame-path-back L R W Frame Path L' R' V Last WindowPath
+     <- cl-frame-accept-back Last Accept WindowAccept
+     <- cl-accept-back N C P WindowPath WindowAccept H Run Moves Count Bound.
+
+%worlds () (cl-halt-from-boolean _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-halt-from-boolean _ _ _ _ _ _ _ _ _ _ _ _ _).

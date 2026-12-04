@@ -1,0 +1,151 @@
+%% A finite trie presenting every word in a bounded DFA language
+%% Twelf development contributors
+
+af-trie : type.
+af-trie/empty : af-trie.
+af-trie/node : re-bool -> af-trie -> af-trie -> af-trie.
+
+af-trie-member : af-trie -> re-word -> type.
+af-trie-member/here : af-trie-member (af-trie/node re-bool/yes Zero One) re-word/nil.
+af-trie-member/zero :
+   af-trie-member Zero W -> af-trie-member (af-trie/node B Zero One) (re-word/cons re-symbol/zero W).
+af-trie-member/one :
+   af-trie-member One W -> af-trie-member (af-trie/node B Zero One) (re-word/cons re-symbol/one W).
+
+af-trie-cover : nat -> dfa-table N N -> dfa-index N -> af-trie -> type.
+af-trie-cover/z : af-trie-cover nat/z T I af-trie/empty.
+af-trie-cover/s :
+   dfa-lookup T I (dfa-row/define B X Y)
+   -> af-trie-cover D T X Zero -> af-trie-cover D T Y One
+   -> af-trie-cover (nat/s D) T I (af-trie/node B Zero One).
+
+
+%% Build a trie whose branches follow both transitions until the strict length limit is reached.
+af-trie-build :
+   {D : nat} {T : dfa-table N N} {I : dfa-index N} {Trie : af-trie}
+   af-trie-cover D T I Trie -> type.
+%mode af-trie-build +Limit +Table +Start -Trie -Evidence.
+
+-z : af-trie-build nat/z T I af-trie/empty af-trie-cover/z.
+-s : af-trie-build (nat/s D) T I (af-trie/node B Zero One) (af-trie-cover/s L Z O)
+      <- dfa-lookup-proof T I (dfa-row/define B X Y) L
+      <- af-trie-build D T X Zero Z
+      <- af-trie-build D T Y One O.
+
+%worlds () (af-trie-build _ _ _ _ _).
+%total D (af-trie-build D _ _ _ _).
+
+
+%% Prepending a DFA transition to an accepting run preserves acceptance.
+af-accept-prepend :
+   dfa-step T I C K -> dfa-accept (dfa-machine/define T K) W B
+   -> dfa-accept (dfa-machine/define T I) (re-word/cons C W) B -> type.
+%mode af-accept-prepend +Step +Tail -Full.
+
+- : af-accept-prepend Step (dfa-accept/eval L P) (dfa-accept/eval L (dfa-path/cons P Step)).
+
+%worlds () (af-accept-prepend _ _ _).
+%total {} (af-accept-prepend _ _ _).
+
+
+%% Each word in the constructed trie is accepted by its source DFA state.
+af-trie-sound :
+   af-trie-cover D T I Trie -> af-trie-member Trie W
+   -> dfa-accept (dfa-machine/define T I) W re-bool/yes -> type.
+%mode af-trie-sound +Cover +Member -Accepted.
+
+-nil : af-trie-sound (af-trie-cover/s L Z O) af-trie-member/here (dfa-accept/eval L dfa-path/nil).
+-zero : af-trie-sound (af-trie-cover/s L Z O) (af-trie-member/zero Member) Accepted
+         <- af-trie-sound Z Member Tail
+         <- af-accept-prepend (dfa-step/zero L) Tail Accepted.
+-one : af-trie-sound (af-trie-cover/s L Z O) (af-trie-member/one Member) Accepted
+        <- af-trie-sound O Member Tail
+        <- af-accept-prepend (dfa-step/one L) Tail Accepted.
+
+%worlds () (af-trie-sound _ _ _).
+%total D (af-trie-sound D _ _).
+
+
+%% A trie node labeled with a bit equal to yes contains the empty word.
+af-trie-at-node : dfa-bool-eq B re-bool/yes -> {Z : af-trie} {O : af-trie}
+                  af-trie-member (af-trie/node B Z O) re-word/nil -> type.
+%mode af-trie-at-node +Equal +Zero +One -Member.
+
+- : af-trie-at-node dfa-bool-eq/refl Z O af-trie-member/here.
+
+%worlds () (af-trie-at-node _ _ _ _).
+%total {} (af-trie-at-node _ _ _ _).
+
+
+%% Every word accepted by the source state and shorter than the strict length limit is in the trie.
+af-trie-complete :
+   af-trie-cover D T I Trie -> de-length W L -> nat-lt L D
+   -> dfa-accept (dfa-machine/define T I) W re-bool/yes -> af-trie-member Trie W -> type.
+%mode af-trie-complete +Cover +Length +Bound +Accepted -Member.
+
+-nil : af-trie-complete (af-trie-cover/s Lookup
+         (Z : af-trie-cover D T X Zero) (O : af-trie-cover D T Y One))
+        de-length/nil nat-lt/z (dfa-accept/eval AtEnd dfa-path/nil) Member
+        <- dfa-lookup-unique Lookup AtEnd Same
+        <- dfa-final-unique Same Yes
+        <- af-trie-at-node Yes Zero One Member.
+-zero : af-trie-complete (af-trie-cover/s Lookup Z O) (de-length/cons Length) (nat-lt/s Bound)
+         (dfa-accept/eval AtEnd (dfa-path/cons Path (Actual : dfa-step T I re-symbol/zero K)))
+         (af-trie-member/zero Member)
+         <- dfa-step-unique (dfa-step/zero Lookup) Actual Same
+         <- dfa-path-start Same Path Tail
+         <- af-trie-complete Z Length Bound (dfa-accept/eval AtEnd Tail) Member.
+-one : af-trie-complete (af-trie-cover/s Lookup Z O) (de-length/cons Length) (nat-lt/s Bound)
+        (dfa-accept/eval AtEnd (dfa-path/cons Path (Actual : dfa-step T I re-symbol/one K)))
+        (af-trie-member/one Member)
+        <- dfa-step-unique (dfa-step/one Lookup) Actual Same
+        <- dfa-path-start Same Path Tail
+        <- af-trie-complete O Length Bound (dfa-accept/eval AtEnd Tail) Member.
+
+%worlds () (af-trie-complete _ _ _ _ _).
+%total D (af-trie-complete D _ _ _ _).
+
+
+af-finite-trie : dfa-machine -> af-trie -> type.
+af-finite-trie/by :
+   af-finiteness (dfa-machine/define T I) re-bool/yes -> af-trie-cover N (T : dfa-table N N) I Trie
+   -> af-finite-trie (dfa-machine/define T I) Trie.
+
+
+%% Every DFA certified finite has a trie built using its state count as cutoff.
+af-finite-trie-build : af-finiteness M re-bool/yes -> {Trie : af-trie} af-finite-trie M Trie -> type.
+%mode af-finite-trie-build +Finite -Trie -Evidence.
+
+- : af-finite-trie-build (Finite : af-finiteness (dfa-machine/define (T : dfa-table N N) I) re-bool/yes)
+     Trie (af-finite-trie/by Finite Cover)
+     <- af-trie-build N T I Trie Cover.
+
+%worlds () (af-finite-trie-build _ _ _).
+%total {} (af-finite-trie-build _ _ _).
+
+
+%% Every word in the finite-language trie is accepted by the DFA.
+af-finite-trie-sound :
+   af-finite-trie M Trie -> af-trie-member Trie W -> dfa-accept M W re-bool/yes -> type.
+%mode af-finite-trie-sound +Trie +Member -Accepted.
+
+- : af-finite-trie-sound (af-finite-trie/by Finite Cover) Member Accepted
+     <- af-trie-sound Cover Member Accepted.
+
+%worlds () (af-finite-trie-sound _ _ _).
+%total {} (af-finite-trie-sound _ _ _).
+
+
+%% Every word accepted by the finite-language DFA appears in its trie.
+af-finite-trie-complete :
+   af-finite-trie M Trie -> dfa-accept M W re-bool/yes -> af-trie-member Trie W -> type.
+%mode af-finite-trie-complete +Trie +Accepted -Member.
+
+- : af-finite-trie-complete (af-finite-trie/by Finite Cover)
+     (Accepted : dfa-accept (dfa-machine/define T I) W re-bool/yes) Member
+     <- de-length-build W L Length
+     <- af-finite-bound Finite dp-size/at Accepted Length Bound
+     <- af-trie-complete Cover Length Bound Accepted Member.
+
+%worlds () (af-finite-trie-complete _ _ _).
+%total {} (af-finite-trie-complete _ _ _).

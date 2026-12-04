@@ -1,0 +1,137 @@
+%% Polynomially bounded deterministic verification on two native tapes
+%% Twelf development contributors
+
+%% A suffix retains its moving count when moved to an equal start.
+bn-moving-count-align :
+    mt-outcome-eq (mt-outcome/next A) (mt-outcome/next B)
+ -> {Run:mt-halts T B End} mc-halt-moves Run N
+ -> {Aligned:mt-halts T A End} mc-halt-moves Aligned N -> type.
+%mode bn-moving-count-align +SameStart +Run +Count -Aligned -Exact.
+
+-align : bn-moving-count-align mt-outcome-eq/refl Run Count Run Count.
+
+%worlds () (bn-moving-count-align _ _ _ _ _).
+%total {} (bn-moving-count-align _ _ _ _ _).
+
+
+%% Contradictory stop and move outcomes cannot give two real counts.
+bn-impossible-count :
+    mt-tick-impossible -> {A:nat} {B:nat} nat-eq A B -> type.
+%mode bn-impossible-count +Impossible +First +Second -SameCount.
+
+%worlds () (bn-impossible-count _ _ _ _).
+%total {} (bn-impossible-count _ _ _ _).
+
+
+%% Deterministic halts from the same initial configuration also have
+%% equal moving counts, even when given as distinct run derivations.
+bn-moving-count-unique :
+    {Run:mt-halts T Start A} mc-halt-moves Run N
+ -> {Other:mt-halts T Start B} mc-halt-moves Other M -> nat-eq N M -> type.
+%mode bn-moving-count-unique +First +FirstCount +Second +SecondCount -SameCount.
+
+-stop : bn-moving-count-unique (mt-halts/stop First) mc-halt-moves/stop
+        (mt-halts/stop Second) mc-halt-moves/stop nat-eq/refl.
+
+-stop-move : bn-moving-count-unique (mt-halts/stop Stop) mc-halt-moves/stop
+             (mt-halts/next Other Move) (mc-halt-moves/next (Count:mc-halt-moves Other M)) Equal
+             <- mt-tick-unique Stop Move Eq
+             <- mt-stop-next-absurd Eq Impossible
+             <- bn-impossible-count Impossible nat/z (nat/s M) Equal.
+
+-move-stop : bn-moving-count-unique (mt-halts/next Run Move) (mc-halt-moves/next (Count:mc-halt-moves Run N))
+             (mt-halts/stop Stop) mc-halt-moves/stop Equal
+             <- mt-tick-unique Stop Move Eq
+             <- mt-stop-next-absurd Eq Impossible
+             <- bn-impossible-count Impossible (nat/s N) nat/z Equal.
+
+-move : bn-moving-count-unique (mt-halts/next Run First) (mc-halt-moves/next Count)
+        (mt-halts/next Other Second) (mc-halt-moves/next OtherCount) Equal
+        <- mt-tick-unique First Second Eq
+        <- bn-moving-count-align Eq Other OtherCount Aligned AlignedCount
+        <- bn-moving-count-unique Run Count Aligned AlignedCount Tail
+        <- nat-eq-succ Tail Equal.
+
+%worlds () (bn-moving-count-unique _ _ _ _ _).
+%total R (bn-moving-count-unique R _ _ _ _).
+
+
+%% An accepting native run reflects to the exact source trace, and
+%% its moving count equals the number of consumed choices.
+bn-native-reflect-count :
+    bn-native M Accept Table -> {W:re-word} red-word-stack W (tm-stack/cons Choice Rest)
+ -> {Left:tm-stack}
+    {Run:mt-halts Table (bn-native-conf Q Data (tm-tape/at Left Choice Rest))
+      (mt-conf/at bn-one (bn-pair End Choices))}
+    mc-halt-moves Run NativeMoves
+ -> {Moves:nat} {Source:bn-halts M (tm-config/at Q Data) (tm-config/at Accept End) Moves}
+    bn-trace Source W -> nat-eq NativeMoves (nat/s Moves) -> type.
+%mode bn-native-reflect-count +Compiled +Choices +Literal +ChoiceLeft +Halt +NativeCount -Moves -SourceHalt -Trace -Exact.
+
+-reflect : bn-native-reflect-count Compiler W Word Left Run Count Moves Source Trace Exact
+           <- bn-native-reflect Compiler W Word Left Run Replay
+           <- bn-replay-halt Replay Moves Source Trace
+           <- bn-native-trace Compiler Trace Word Left _ Canonical CanonicalCount
+           <- bn-moving-count-unique Run Count Canonical CanonicalCount Exact.
+
+%worlds () (bn-native-reflect-count _ _ _ _ _ _ _ _ _ _).
+%total {} (bn-native-reflect-count _ _ _ _ _ _ _ _ _ _).
+
+
+bn-native-verifies : mt-table bn-two -> nat -> red-poly -> re-word -> type.
+
+bn-native-verifies/at :
+    {Data:tm-tape} red-tape-word Input Data -> red-length Input N -> red-poly-eval B N Cap
+ -> {Word:re-word} {Choices:tm-tape} red-tape-word Word Choices
+ -> red-length Word Length -> nat-le Length (nat/s Cap)
+ -> {End:mt-tapes bn-two} {Run:mt-halts Table (bn-native-conf Q Data Choices) (mt-conf/at bn-one End)}
+    mc-halt-moves Run Moves -> nat-le Moves (nat/s Cap)
+ -> bn-native-verifies Table Q B Input.
+
+
+%% Transport a moving bound along a checked equality, and cancel
+%% the extra move used to consume the stopping choice.
+bn-native-bound-back :
+    nat-eq NativeMoves (nat/s SourceMoves) -> nat-le NativeMoves (nat/s Cap) -> nat-le SourceMoves Cap -> type.
+%mode bn-native-bound-back +SameCount +NativeBound -SourceBound.
+
+-bound : bn-native-bound-back nat-eq/refl (nat-le/s Bound) Bound.
+
+%worlds () (bn-native-bound-back _ _ _).
+%total {} (bn-native-bound-back _ _ _).
+
+
+%% A bounded nondeterministic accepting computation gives a native
+%% deterministic accepting run with at most B(n)+1 certificate bits
+%% and at most B(n)+1 moving ticks.
+bn-native-verifies-forward :
+    bn-native M Accept Table -> bn-accepts M Q Accept B Input -> bn-native-verifies Table Q B Input -> type.
+%mode bn-native-verifies-forward +Compiled +SourceAcceptance -NativeAcceptance.
+
+-forward : bn-native-verifies-forward Compiler (bn-accepts/at Input Length Eval Run Bound)
+           (bn-native-verifies/at _ Input Length Eval Word (tm-tape/at tm-stack/nil Choice Rest) (red-tape-word/at Bits)
+             ChoiceLength (nat-le/s Bound) _ Native Moves (nat-le/s Bound))
+           <- bn-trace-build Run Word Trace
+           <- red-word-stack-build Word Choice Rest Bits
+           <- bn-trace-length Trace ChoiceLength
+           <- bn-native-trace Compiler Trace Bits tm-stack/nil _ Native Moves.
+
+%worlds () (bn-native-verifies-forward _ _ _).
+%total {} (bn-native-verifies-forward _ _ _).
+
+
+%% Any bounded native accepting run on the two literal tapes gives
+%% acceptance of the original nondeterministic machine in B(n) moves.
+bn-native-verifies-back :
+    bn-native M Accept Table -> bn-native-verifies Table Q B Input -> bn-accepts M Q Accept B Input -> type.
+%mode bn-native-verifies-back +Compiled +NativeAcceptance -SourceAcceptance.
+
+-back : bn-native-verifies-back Compiler
+        (bn-native-verifies/at Data Input Length Eval Word (tm-tape/at tm-stack/nil Choice Rest) (red-tape-word/at Bits)
+          ChoiceLength ChoiceBound (bn-pair LastData LastChoices) Run Moves Fits)
+        (bn-accepts/at Input Length Eval Source Bound)
+        <- bn-native-reflect-count Compiler Word Bits tm-stack/nil Run Moves _ Source _ Equal
+        <- bn-native-bound-back Equal Fits Bound.
+
+%worlds () (bn-native-verifies-back _ _ _).
+%total {} (bn-native-verifies-back _ _ _).

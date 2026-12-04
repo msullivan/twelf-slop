@@ -1,0 +1,226 @@
+%% Exact bit framing, decoding and round trip for numeric certificates
+%% Twelf development contributors
+
+%abbrev sat-wire-two = nat/s sat-wire-one.
+%abbrev sat-wire-pair = [K : nat] [I : nat] sat-wire-fields/cons K (sat-wire-single I).
+
+sat-wire-frame : sat-num-script F -> nat -> tab-bits -> type.
+sat-wire-frame/by :
+   sat-wire-fields-code (sat-wire-pair K I) Body W -> sat-wire-script-code S K tab-bits/nil Body
+   -> sat-wire-frame S I W.
+
+
+%% Encode the exact node count and output reference, followed by the script.
+sat-wire-frame-build :
+   {S : sat-num-script F} {I : nat} {W : tab-bits} sat-wire-frame S I W -> type.
+%mode sat-wire-frame-build +Script +Output -Bits -Code.
+
+- : sat-wire-frame-build S I W (sat-wire-frame/by Header Body)
+     <- sat-wire-script-build S tab-bits/nil K Bits Body
+     <- sat-wire-fields-build (sat-wire-pair K I) Bits W Header.
+
+%worlds () (sat-wire-frame-build _ _ _ _).
+%total {} (sat-wire-frame-build _ _ _ _).
+
+
+sat-wire-trailing : tab-bits -> type.
+sat-wire-trailing/zero : sat-wire-trailing (tab-bits/zero Tail).
+sat-wire-trailing/one : sat-wire-trailing (tab-bits/one Tail).
+
+sat-wire-bad-frame : sat-cnf N -> tab-bits -> type.
+sat-wire-bad-frame/header : sat-wire-bad-fields sat-wire-two W -> sat-wire-bad-frame F W.
+sat-wire-bad-frame/script :
+   sat-wire-fields-code (sat-wire-pair K I) Body W -> sat-wire-bad-script F K Body -> sat-wire-bad-frame F W.
+sat-wire-bad-frame/trailing :
+   sat-wire-fields-code (sat-wire-pair K I) Body W -> sat-wire-script-code (S : sat-num-script F) K Tail Body
+   -> sat-wire-trailing Tail -> sat-wire-bad-frame F W.
+
+sat-wire-frame-result : sat-cnf N -> tab-bits -> type.
+sat-wire-frame-result/yes : sat-wire-frame (S : sat-num-script F) I W -> sat-wire-frame-result F W.
+sat-wire-frame-result/no : sat-wire-bad-frame F W -> sat-wire-frame-result F W.
+
+
+%% Reject trailing bits after decoding the declared number of nodes.
+sat-wire-frame-finish :
+   sat-wire-fields-code (sat-wire-pair K I) Body W -> sat-wire-script-result F K Body -> sat-wire-frame-result F W
+   -> type.
+%mode sat-wire-frame-finish +Header +Body -Result.
+
+-exact : sat-wire-frame-finish H
+           (sat-wire-script-result/yes (D : sat-wire-script-code S K tab-bits/nil Body))
+           (sat-wire-frame-result/yes (sat-wire-frame/by H D)).
+-zero : sat-wire-frame-finish H
+          (sat-wire-script-result/yes (D : sat-wire-script-code S K (tab-bits/zero Tail) Body))
+          (sat-wire-frame-result/no (sat-wire-bad-frame/trailing H D sat-wire-trailing/zero)).
+-one : sat-wire-frame-finish H
+         (sat-wire-script-result/yes (D : sat-wire-script-code S K (tab-bits/one Tail) Body))
+         (sat-wire-frame-result/no (sat-wire-bad-frame/trailing H D sat-wire-trailing/one)).
+-script : sat-wire-frame-finish H (sat-wire-script-result/no E)
+            (sat-wire-frame-result/no (sat-wire-bad-frame/script H E)).
+
+%worlds () (sat-wire-frame-finish _ _ _).
+%total {} (sat-wire-frame-finish _ _ _).
+
+
+%% Decode the script only after reading both complete header fields.
+sat-wire-frame-body :
+   {N : nat} {F : sat-cnf N} sat-wire-fields-result sat-wire-two W -> sat-wire-frame-result F W -> type.
+%mode sat-wire-frame-body +Arity +Formula +Header -Result.
+
+-no : sat-wire-frame-body N F (sat-wire-fields-result/no Bad) (sat-wire-frame-result/no (sat-wire-bad-frame/header Bad)).
+-yes : sat-wire-frame-body N F (sat-wire-fields-result/yes (H : sat-wire-fields-code (sat-wire-pair K I) Body W)) Result
+         <- sat-wire-script-read N F K Body Script
+         <- sat-wire-frame-finish H Script Result.
+
+%worlds () (sat-wire-frame-body _ _ _ _).
+%total {} (sat-wire-frame-body _ _ _ _).
+
+
+%% Decide whether the entire word is an exact encoding of a numeric script.
+sat-wire-frame-read :
+   {N : nat} {F : sat-cnf N} {W : tab-bits} sat-wire-frame-result F W -> type.
+%mode sat-wire-frame-read +Arity +Formula +Bits -Result.
+
+- : sat-wire-frame-read N F W Result
+     <- sat-wire-fields-read sat-wire-two W Header
+     <- sat-wire-frame-body N F Header Result.
+
+%worlds () (sat-wire-frame-read _ _ _ _).
+%total {} (sat-wire-frame-read _ _ _ _).
+
+
+%% Transport a counted script code over equal header suffixes.
+sat-wire-frame-code-align :
+   sat-wire-fields-eq (sat-wire-pair K I) (sat-wire-pair L J) X Y
+   -> sat-wire-script-code S L T Y -> sat-wire-script-code S K T X -> type.
+%mode sat-wire-frame-code-align +Headers +Code -Aligned.
+
+- : sat-wire-frame-code-align sat-wire-fields-eq/refl D D.
+
+%worlds () (sat-wire-frame-code-align _ _ _).
+%total {} (sat-wire-frame-code-align _ _ _).
+
+
+%% Transport a malformed counted script over equal header suffixes.
+sat-wire-frame-failure-align :
+   sat-wire-fields-eq (sat-wire-pair K I) (sat-wire-pair L J) X Y
+   -> sat-wire-bad-script F L Y -> sat-wire-bad-script F K X -> type.
+%mode sat-wire-frame-failure-align +Headers +Failure -Aligned.
+
+- : sat-wire-frame-failure-align sat-wire-fields-eq/refl D D.
+
+%worlds () (sat-wire-frame-failure-align _ _ _).
+%total {} (sat-wire-frame-failure-align _ _ _).
+
+
+%% An exact frame cannot agree on the suffix with a trailing-bit frame.
+sat-wire-trailing-conflict :
+   sat-wire-script-eq S T tab-bits/nil Tail -> sat-wire-trailing Tail -> sat-contradiction -> type.
+%mode sat-wire-trailing-conflict +Equal +Trailing -Impossible.
+
+%worlds () (sat-wire-trailing-conflict _ _ _).
+%total {} (sat-wire-trailing-conflict _ _ _).
+
+
+%% A genuine encoding excludes every malformed-frame report.
+sat-wire-frame-conflict :
+   sat-wire-frame (S : sat-num-script F) I W -> sat-wire-bad-frame F W -> sat-contradiction -> type.
+%mode sat-wire-frame-conflict +Code +Malformed -Impossible.
+
+-header : sat-wire-frame-conflict (sat-wire-frame/by H Body) (sat-wire-bad-frame/header Failure) Bad
+            <- sat-wire-fields-conflict H Failure Bad.
+-script : sat-wire-frame-conflict (sat-wire-frame/by H Body) (sat-wire-bad-frame/script G Failure) Bad
+            <- sat-wire-fields-unique H G Eq
+            <- sat-wire-frame-failure-align Eq Failure Align
+            <- sat-wire-script-conflict Body Align Bad.
+-trailing : sat-wire-frame-conflict (sat-wire-frame/by H Body) (sat-wire-bad-frame/trailing G Other Tail) Bad
+              <- sat-wire-fields-unique H G Eq
+              <- sat-wire-frame-code-align Eq Other Align
+              <- sat-wire-script-unique Body Align CodeEq
+              <- sat-wire-trailing-conflict CodeEq Tail Bad.
+
+%worlds () (sat-wire-frame-conflict _ _ _).
+%total {} (sat-wire-frame-conflict _ _ _).
+
+
+sat-wire-frame-eq : sat-num-script F -> sat-num-script F -> nat -> nat -> type.
+sat-wire-frame-eq/refl : sat-wire-frame-eq S S I I.
+
+
+%% Agreement on the header and script determines identical decoded packets.
+sat-wire-frame-eq-combine :
+   sat-wire-fields-eq (sat-wire-pair K I) (sat-wire-pair L J) X Y
+   -> sat-wire-script-eq S T Z V -> sat-wire-frame-eq S T I J -> type.
+%mode sat-wire-frame-eq-combine +Headers +Body -Equal.
+
+- : sat-wire-frame-eq-combine sat-wire-fields-eq/refl sat-wire-script-eq/refl sat-wire-frame-eq/refl.
+
+%worlds () (sat-wire-frame-eq-combine _ _ _).
+%total {} (sat-wire-frame-eq-combine _ _ _).
+
+
+%% A well-formed bit string has a unique script and output reference.
+sat-wire-frame-unique :
+   sat-wire-frame (S : sat-num-script F) I W -> sat-wire-frame (T : sat-num-script F) J W
+   -> sat-wire-frame-eq S T I J -> type.
+%mode sat-wire-frame-unique +First +Second -Equal.
+
+- : sat-wire-frame-unique (sat-wire-frame/by H A) (sat-wire-frame/by G B) Eq
+     <- sat-wire-fields-unique H G Heads
+     <- sat-wire-frame-code-align Heads B Align
+     <- sat-wire-script-unique A Align Body
+     <- sat-wire-frame-eq-combine Heads Body Eq.
+
+%worlds () (sat-wire-frame-unique _ _ _).
+%total {} (sat-wire-frame-unique _ _ _).
+
+
+%% Eliminate the impossible malformed branch of parsing an encoded packet.
+sat-wire-frame-absurd :
+   sat-contradiction -> {S : sat-num-script F} {I : nat} {W : tab-bits} sat-wire-frame S I W -> type.
+%mode sat-wire-frame-absurd +Impossible +Script +Output +Bits -Decoded.
+
+%worlds () (sat-wire-frame-absurd _ _ _ _ _).
+%total {} (sat-wire-frame-absurd _ _ _ _ _).
+
+
+%% Transfer an actually decoded code to the equal expected data.
+sat-wire-frame-decoded-align :
+   sat-wire-frame-eq S T I J -> sat-wire-frame T J W -> sat-wire-frame S I W -> type.
+%mode sat-wire-frame-decoded-align +Equality +Decoded -Aligned.
+
+- : sat-wire-frame-decoded-align sat-wire-frame-eq/refl D D.
+
+%worlds () (sat-wire-frame-decoded-align _ _ _).
+%total {} (sat-wire-frame-decoded-align _ _ _).
+
+
+%% Any decoder result on a valid encoding recovers exactly its input data.
+sat-wire-frame-confirm :
+   {S : sat-num-script F} {I : nat} {W : tab-bits} sat-wire-frame S I W
+   -> sat-wire-frame-result F W -> sat-wire-frame S I W -> type.
+%mode sat-wire-frame-confirm +Script +Output +Bits +Expected +Result -Recovered.
+
+-yes : sat-wire-frame-confirm S I W Expected (sat-wire-frame-result/yes Actual) Decoded
+         <- sat-wire-frame-unique Expected Actual Eq
+         <- sat-wire-frame-decoded-align Eq Actual Decoded.
+-no : sat-wire-frame-confirm S I W Expected (sat-wire-frame-result/no Failure) Decoded
+        <- sat-wire-frame-conflict Expected Failure Bad
+        <- sat-wire-frame-absurd Bad S I W Decoded.
+
+%worlds () (sat-wire-frame-confirm _ _ _ _ _ _).
+%total {} (sat-wire-frame-confirm _ _ _ _ _ _).
+
+
+%% Execute the encoder and decoder and recover the original script and output.
+sat-wire-frame-roundtrip :
+   {N : nat} {F : sat-cnf N} {S : sat-num-script F} {I : nat} {W : tab-bits} sat-wire-frame S I W -> type.
+%mode sat-wire-frame-roundtrip +Arity +Formula +Script +Output -Bits -Decoded.
+
+- : sat-wire-frame-roundtrip N F S I W Decoded
+     <- sat-wire-frame-build S I W Expected
+     <- sat-wire-frame-read N F W Result
+     <- sat-wire-frame-confirm S I W Expected Result Decoded.
+
+%worlds () (sat-wire-frame-roundtrip _ _ _ _ _ _).
+%total {} (sat-wire-frame-roundtrip _ _ _ _ _ _).

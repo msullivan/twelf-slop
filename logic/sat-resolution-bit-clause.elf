@@ -1,0 +1,136 @@
+%% Total reading of the existing CNF clause wire format
+%% Twelf development contributors
+
+%% Construct a dummy assignment of the formula's arity for the
+%% existing streaming clause reader. Its truth result is discarded.
+sat-wire-dummy-assignment : {N : nat} {A : sat-assignment N} type.
+%mode sat-wire-dummy-assignment +Arity -Assignment.
+
+-zero : sat-wire-dummy-assignment nat/z sat-assignment/nil.
+-next : sat-wire-dummy-assignment (nat/s N) (sat-assignment/cons sat-bit/false A)
+          <- sat-wire-dummy-assignment N A.
+
+%worlds () (sat-wire-dummy-assignment _ _).
+%total N (sat-wire-dummy-assignment N _).
+
+
+%% Failure of the existing variable reader excludes a valid variable scan.
+sat-wire-variable-conflict :
+   sv-var A W I Rest V T -> sv-variable-run A W sv-variable-result/bad -> sat-contradiction -> type.
+%mode sat-wire-variable-conflict +Valid +Failed -Impossible.
+
+-next : sat-wire-variable-conflict (sv-var/next A) (sv-variable-run/next sv-variable-succ/bad B) Bad
+          <- sat-wire-variable-conflict A B Bad.
+
+%worlds () (sat-wire-variable-conflict _ _ _).
+%total D (sat-wire-variable-conflict D _ _).
+
+
+%% Failure of the existing literal reader excludes a valid literal scan.
+sat-wire-literal-conflict :
+   sv-literal A W L Rest V T -> sv-literal-run A W sv-literal-result/bad -> sat-contradiction -> type.
+%mode sat-wire-literal-conflict +Valid +Failed -Impossible.
+
+-pos : sat-wire-literal-conflict (sv-literal/pos A) (sv-literal-run/positive sv-literal-positive/bad B) Bad
+         <- sat-wire-variable-conflict A B Bad.
+-neg : sat-wire-literal-conflict (sv-literal/neg _ A) (sv-literal-run/negative sv-literal-negative/bad B) Bad
+         <- sat-wire-variable-conflict A B Bad.
+
+%worlds () (sat-wire-literal-conflict _ _ _).
+%total {} (sat-wire-literal-conflict _ _ _).
+
+
+%% Equal literal suffixes transport a failed clause evaluation.
+sat-wire-clause-failure-align :
+   tab-lit-decoded L K X Y -> sv-clause-run N A Y sv-clause-result/bad
+   -> sv-clause-run N A X sv-clause-result/bad -> type.
+%mode sat-wire-clause-failure-align +Equal +Failure -Aligned.
+
+- : sat-wire-clause-failure-align tab-lit-decoded/refl D D.
+
+%worlds () (sat-wire-clause-failure-align _ _ _).
+%total {} (sat-wire-clause-failure-align _ _ _).
+
+
+%% The existing clause reader cannot both succeed and fail with
+%% identical input, arity, assignment and fuel.
+sat-wire-clause-run-conflict :
+   sv-clause-run N A W (sv-clause-result/ok Scan) -> sv-clause-run N A W sv-clause-result/bad
+   -> sat-contradiction -> type.
+%mode sat-wire-clause-run-conflict +Success +Failure -Impossible.
+
+-literal : sat-wire-clause-run-conflict
+             (sv-clause-run/cons (sv-clause-continue/ok _ Tail)
+               (_ : sv-literal-run A W (sv-literal-result/ok Head)))
+             (sv-clause-run/cons sv-clause-continue/bad Failure) Bad
+             <- sat-wire-literal-conflict Head Failure Bad.
+
+-tail : sat-wire-clause-run-conflict
+          (sv-clause-run/cons (sv-clause-continue/ok _ Tail)
+            (_ : sv-literal-run A W (sv-literal-result/ok Head)))
+          (sv-clause-run/cons (sv-clause-continue/ok sv-clause-combine/bad Failure)
+            (_ : sv-literal-run A W (sv-literal-result/ok Other))) Bad
+          <- sv-literal-sound Head _ ACode _
+          <- sv-literal-sound Other _ BCode _
+          <- tab-lit-read-unique ACode BCode Eq
+          <- sat-wire-clause-failure-align Eq Failure Align
+          <- sat-wire-clause-run-conflict Tail Align Bad.
+
+%worlds () (sat-wire-clause-run-conflict _ _ _).
+%total D (sat-wire-clause-run-conflict D _ _).
+
+
+sat-wire-bad-clause : nat -> tab-bits -> type.
+sat-wire-bad-clause/by :
+   {A : sat-assignment N} tab-length W Len -> sv-clause-run Len A W sv-clause-result/bad -> sat-wire-bad-clause N W.
+
+sat-wire-clause-result : nat -> tab-bits -> type.
+sat-wire-clause-result/yes :
+   tab-code-clause (C : sat-clause N) Rest W Count -> sat-wire-clause-result N W.
+sat-wire-clause-result/no : sat-wire-bad-clause N W -> sat-wire-clause-result N W.
+
+
+%% Turn the streaming result into a syntax proof or certified failure.
+sat-wire-clause-inspect :
+   tab-length W Len -> sv-clause-run Len (A : sat-assignment N) W Result -> sat-wire-clause-result N W -> type.
+%mode sat-wire-clause-inspect +Length +Computation -Result.
+
+-yes : sat-wire-clause-inspect Length (D : sv-clause-run Len A W (sv-clause-result/ok Scan))
+         (sat-wire-clause-result/yes Code)
+         <- sv-clause-sound Scan _ Code _.
+-no : sat-wire-clause-inspect Length (D : sv-clause-run Len (A : sat-assignment N) W sv-clause-result/bad)
+        (sat-wire-clause-result/no (sat-wire-bad-clause/by A Length D)).
+
+%worlds () (sat-wire-clause-inspect _ _ _).
+%total {} (sat-wire-clause-inspect _ _ _).
+
+
+%% Read one existing-format clause using the bit length as adequate fuel.
+sat-wire-clause-read : {N : nat} {W : tab-bits} sat-wire-clause-result N W -> type.
+%mode sat-wire-clause-read +Arity +Bits -Result.
+
+- : sat-wire-clause-read N W Result
+     <- sat-wire-dummy-assignment N A
+     <- sv-length-build W Len Length
+     <- sv-clause-run-evidence Len A W _ Run
+     <- sat-wire-clause-inspect Length Run Result.
+
+%worlds () (sat-wire-clause-read _ _ _).
+%total {} (sat-wire-clause-read _ _ _).
+
+
+%% A failure with full bit-length fuel refutes every possible clause decoding.
+sat-wire-clause-conflict :
+   tab-code-clause (C : sat-clause N) Rest W Count -> sat-wire-bad-clause N W -> sat-contradiction -> type.
+%mode sat-wire-clause-conflict +Code +Failure -Impossible.
+
+- : sat-wire-clause-conflict (Code : tab-code-clause C Rest W Count)
+     (sat-wire-bad-clause/by A (Length : tab-length W N) Failure) Bad
+     <- sat-clause-build C A _ Value
+     <- sv-clause-complete Code Value _ Scan
+     <- graph-le-refl N Fits
+     <- sv-clause-run-complete Scan N Length Fits Success
+     <- sat-wire-clause-run-conflict Success Failure Bad.
+
+%worlds () (sat-wire-clause-conflict _ _ _).
+%total {} (sat-wire-clause-conflict _ _ _).

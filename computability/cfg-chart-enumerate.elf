@@ -1,0 +1,158 @@
+%% Enumerating every nonempty substring of a CFG input
+%% Twelf development contributors
+
+
+cfg-span-list : cfg-word -> type.
+
+cfg-span-list/nil  : cfg-span-list Root.
+cfg-span-list/cons : {W : cfg-word} cfg-span W Root -> cfg-span-list Root -> cfg-span-list Root.
+
+
+cfg-span-member : cfg-word -> cfg-span-list Root -> type.
+
+cfg-span-member/head : cfg-span-member W (cfg-span-list/cons W S Rest).
+
+cfg-span-member/tail : cfg-span-member W Rest -> cfg-span-member W (cfg-span-list/cons V S Rest).
+
+
+%% Add all proper prefixes of a given suffix before the remaining spans.
+
+cfg-copy-cuts : cfg-suffix W Root -> cfg-cut-list W
+                  -> cfg-span-list Root -> cfg-span-list Root -> type.
+
+cfg-copy-cuts/nil : cfg-copy-cuts S cfg-cut-list/nil Rest Rest.
+
+cfg-copy-cuts/cons : {P : cfg-prefix L W} cfg-copy-cuts S Tail Rest Out
+                      -> cfg-copy-cuts S (cfg-cut-list/cons L R E Tail) Rest
+                           (cfg-span-list/cons L (cfg-span/at S P) Out).
+
+
+%% Add each cut at the given suffix to the span list for the root word.
+cfg-copy-cuts-build :
+    {S : cfg-suffix W Root} {Cuts : cfg-cut-list W}
+    {Rest : cfg-span-list Root} {Out : cfg-span-list Root}
+    cfg-copy-cuts S Cuts Rest Out -> type.
+%mode cfg-copy-cuts-build +Suffix +Cuts +Rest -Out -Copy.
+
+-nil : cfg-copy-cuts-build S cfg-cut-list/nil Rest Rest cfg-copy-cuts/nil.
+
+-cons : cfg-copy-cuts-build S (cfg-cut-list/cons L R E Tail) Rest
+         (cfg-span-list/cons L (cfg-span/at S P) Out) (cfg-copy-cuts/cons P Copy)
+         <- cfg-split-prefix E P
+         <- cfg-copy-cuts-build S Tail Rest Out Copy.
+
+%worlds () (cfg-copy-cuts-build _ _ _ _ _).
+%total C (cfg-copy-cuts-build _ C _ _ _).
+
+
+cfg-copy-cuts-member : cfg-copy-cuts S Cuts Rest Out -> cfg-cut-member L R Cuts
+                        -> cfg-span-member L Out -> type.
+%mode cfg-copy-cuts-member +Copy +Cut -Span.
+
+-head : cfg-copy-cuts-member (cfg-copy-cuts/cons _ _) cfg-cut-member/head cfg-span-member/head.
+
+-tail : cfg-copy-cuts-member (cfg-copy-cuts/cons _ C) (cfg-cut-member/tail M) (cfg-span-member/tail P)
+         <- cfg-copy-cuts-member C M P.
+
+%worlds () (cfg-copy-cuts-member _ _ _).
+%total M (cfg-copy-cuts-member _ M _).
+
+
+cfg-copy-cuts-rest : cfg-copy-cuts S Cuts Rest Out -> cfg-span-member W Rest
+                       -> cfg-span-member W Out -> type.
+%mode cfg-copy-cuts-rest +Copy +Original -Lifted.
+
+-nil : cfg-copy-cuts-rest cfg-copy-cuts/nil M M.
+
+-cons : cfg-copy-cuts-rest (cfg-copy-cuts/cons _ C) M (cfg-span-member/tail P)
+         <- cfg-copy-cuts-rest C M P.
+
+%worlds () (cfg-copy-cuts-rest _ _ _).
+%total C (cfg-copy-cuts-rest C _ _).
+
+
+
+%% Each suffix contributes its full length and all of its proper
+%% prefixes. The suffix loop then advances the start position.
+
+cfg-spans-from : cfg-suffix Suffix Root -> cfg-span-list Root -> type.
+
+cfg-spans-from/one : cfg-spans-from (S : cfg-suffix (cfg-word/one H) Root)
+                       (cfg-span-list/cons (cfg-word/one H) (cfg-span/at S cfg-prefix/one)
+                          cfg-span-list/nil).
+
+cfg-spans-from/cons : cfg-cuts (cfg-word/cons H Tail) Cuts
+                     -> cfg-spans-from (T : cfg-suffix Tail Root) TailSpans
+                     -> cfg-copy-cuts (S : cfg-suffix (cfg-word/cons H Tail) Root) Cuts TailSpans Out
+                     -> {P : cfg-prefix (cfg-word/cons H Tail) (cfg-word/cons H Tail)}
+                          cfg-spans-from S
+                          (cfg-span-list/cons (cfg-word/cons H Tail) (cfg-span/at S P) Out).
+
+
+%% Enumerate spans starting at the given suffix and at all later suffixes.
+cfg-spans-build :
+    {Suffix : cfg-word} {S : cfg-suffix Suffix Root} {Spans : cfg-span-list Root}
+    cfg-spans-from S Spans -> type.
+%mode cfg-spans-build +SuffixWord +SuffixWitness -Spans -Enumeration.
+
+-one : cfg-spans-build (cfg-word/one H) S
+        (cfg-span-list/cons (cfg-word/one H) (cfg-span/at S cfg-prefix/one) cfg-span-list/nil)
+        cfg-spans-from/one.
+
+-cons : cfg-spans-build (cfg-word/cons H Tail) S
+         (cfg-span-list/cons (cfg-word/cons H Tail) (cfg-span/at S Full) Out)
+         (cfg-spans-from/cons E Short Copy Full)
+         <- cfg-suffix-trans (cfg-suffix/tail cfg-suffix/here) S T
+         <- cfg-spans-build Tail T TailSpans Short
+         <- cfg-cuts-build (cfg-word/cons H Tail) Cuts E
+         <- cfg-copy-cuts-build S Cuts TailSpans Out Copy
+         <- cfg-prefix-refl (cfg-word/cons H Tail) Full.
+
+%worlds () (cfg-spans-build _ _ _ _).
+%total W (cfg-spans-build W _ _ _).
+
+
+cfg-spans-find-prefix :
+    cfg-cuts W Cuts -> cfg-copy-cuts S Cuts Rest Out -> cfg-prefix-view P W
+ -> {Full : cfg-prefix W W} cfg-span-member P (cfg-span-list/cons W (cfg-span/at S Full) Out) -> type.
+%mode cfg-spans-find-prefix +Cuts +Copy +PrefixView +Full -Member.
+
+-whole : cfg-spans-find-prefix _ _ cfg-prefix-view/whole Full cfg-span-member/head.
+
+-proper : cfg-spans-find-prefix E Copy (cfg-prefix-view/proper D) Full (cfg-span-member/tail M)
+           <- cfg-cut-find E D Cut
+           <- cfg-copy-cuts-member Copy Cut M.
+
+%worlds () (cfg-spans-find-prefix _ _ _ _ _).
+%total {} (cfg-spans-find-prefix _ _ _ _ _).
+
+
+cfg-spans-find :
+    cfg-spans-from (S : cfg-suffix Suffix Root) Spans
+ -> cfg-suffix V Suffix -> cfg-prefix W V -> cfg-span-member W Spans -> type.
+%mode cfg-spans-find +Enumeration +Suffix +Prefix -Member.
+
+-one : cfg-spans-find cfg-spans-from/one cfg-suffix/here cfg-prefix/one cfg-span-member/head.
+
+-here : cfg-spans-find (cfg-spans-from/cons E _ Copy Full) cfg-suffix/here P M
+         <- cfg-prefix-view-build P View
+         <- cfg-spans-find-prefix E Copy View Full M.
+
+-tail : cfg-spans-find (cfg-spans-from/cons _ E Copy _) (cfg-suffix/tail S) P (cfg-span-member/tail M)
+         <- cfg-spans-find E S P T
+         <- cfg-copy-cuts-rest Copy T M.
+
+%worlds () (cfg-spans-find _ _ _ _).
+%total S (cfg-spans-find _ S _ _).
+
+
+cfg-span-find :
+    cfg-spans-from (cfg-suffix/here : cfg-suffix Root Root) Spans
+ -> cfg-span W Root -> cfg-span-member W Spans -> type.
+%mode cfg-span-find +Enumeration +Span -Member.
+
+-find : cfg-span-find E (cfg-span/at S P) M
+         <- cfg-spans-find E S P M.
+
+%worlds () (cfg-span-find _ _ _).
+%total {} (cfg-span-find _ _ _).

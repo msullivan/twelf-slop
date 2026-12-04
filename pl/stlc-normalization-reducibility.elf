@@ -1,0 +1,216 @@
+%% Continuation formulation of CBV reducibility
+%% Authors: Twelf development contributors
+
+%{ The answer proposition is only provable by exhibiting an evaluation
+   of the fixed root term. Computation reducibility supplies a value and
+   its reducibility to any continuation establishing that answer. }%
+
+sn-comp-shape : sn-shape -> sn-shape =
+  [s] sn-shape/imp
+    (sn-shape/all (sn-shape/imp (sn-shape/and sn-shape/atom s) sn-shape/atom))
+    sn-shape/atom.
+
+sn-cont : {P:stlc-exp -> sn-form S} stlc-exp ->
+          sn-form (sn-shape/all
+            (sn-shape/imp (sn-shape/and sn-shape/atom S) sn-shape/atom)) =
+  [p] [e] sn-form/all ([v] sn-form/imp
+    (sn-form/and (sn-form/eval e v) (p v)) sn-form/answer).
+
+sn-comp : {P:stlc-exp -> sn-form S} stlc-exp -> sn-form (sn-comp-shape S) =
+  [p] [e] sn-form/imp (sn-cont p e) sn-form/answer.
+
+%abbrev sn-valued : {Core:stlc-exp -> sn-form S} stlc-exp ->
+            sn-form (sn-shape/and sn-shape/atom S) =
+  [c] [e] sn-form/and (sn-form/val e) (c e).
+
+sn-bool-shape : sn-shape =
+  sn-shape/and sn-shape/atom
+    (sn-shape/imp (sn-shape/imp sn-shape/atom sn-shape/atom)
+      (sn-shape/imp (sn-shape/imp sn-shape/atom sn-shape/atom) sn-shape/atom)).
+
+sn-bool : stlc-exp -> sn-form sn-bool-shape =
+  [e] sn-form/and (sn-form/val e)
+    (sn-form/imp (sn-form/imp (sn-form/eq e stlc-exp/true) sn-form/answer)
+      (sn-form/imp (sn-form/imp (sn-form/eq e stlc-exp/false) sn-form/answer)
+        sn-form/answer)).
+
+sn-arr-shape : sn-shape -> sn-shape -> sn-shape =
+  [a] [b] sn-shape/and sn-shape/atom (sn-shape/all (sn-shape/imp a (sn-comp-shape b))).
+
+sn-arr : {P:stlc-exp -> sn-form A} {Q:stlc-exp -> sn-form B}
+         stlc-exp -> sn-form (sn-arr-shape A B) =
+  [p] [q] [f] sn-form/and (sn-form/val f)
+    (sn-form/all ([x] sn-form/imp (p x) (sn-comp q (stlc-exp/app f x)))).
+
+
+sn-sem : stlc-tp -> {S:sn-shape} (stlc-exp -> sn-form S) -> type.
+
+sn-sem/bool : sn-sem stlc-tp/bool sn-bool-shape sn-bool.
+
+sn-sem/arr : sn-sem A SA P -> sn-sem B SB Q ->
+             sn-sem (stlc-tp/arr A B) (sn-arr-shape SA SB) (sn-arr P Q).
+
+
+%% Every STLC type determines a reducible-value formula and its shape.
+sn-sem-find : {A:stlc-tp} {S:sn-shape} {P:stlc-exp -> sn-form S}
+              sn-sem A S P -> type.
+%mode sn-sem-find +Type -Shape -Formula -Witness.
+
+-bool : sn-sem-find stlc-tp/bool sn-bool-shape sn-bool sn-sem/bool.
+
+-arr : sn-sem-find (stlc-tp/arr A B) (sn-arr-shape SA SB) (sn-arr P Q) (sn-sem/arr DA DB)
+       <- sn-sem-find A SA P (DA:sn-sem A SA P)
+       <- sn-sem-find B SB Q (DB:sn-sem B SB Q).
+
+%worlds (sn-term-block | sn-ne-block) (sn-sem-find _ _ _ _).
+%total A (sn-sem-find A _ _ _).
+
+
+%% A continuation can consume a concrete evaluation and reducible value.
+sn-deliver : {P:stlc-exp -> sn-form S} {E:stlc-exp} {V:stlc-exp}
+             sn-hyp (sn-cont P E) ->
+             sn-nf Root (sn-form/eval E V) -> sn-nf Root (P V) ->
+             sn-nf Root sn-form/answer =
+  [p] [e] [v] [k] [ev] [d]
+  sn-nf/up (sn-ne/app
+    (sn-ne/inst (sn-ne/hyp : sn-ne Root k (sn-cont p e)) v)
+    (sn-nf/pair ev d)).
+
+sn-return : {P:stlc-exp -> sn-form S} {E:stlc-exp}
+            sn-nf Root (sn-form/val E) -> sn-nf Root (P E) ->
+            sn-nf Root (sn-comp P E) =
+  [p] [e] [v] [d] sn-nf/lam ([k] sn-deliver p e e k (sn-nf/now v) d).
+
+%% A reducible value is a pair whose first conjunct states that it is a value.
+sn-sem-value : sn-sem A S P -> {X:stlc-exp} sn-nf Root (P X) ->
+               sn-nf Root (sn-form/val X) -> type.
+%mode sn-sem-value +Semantic +Expression +Related -Value.
+
+-bool : sn-sem-value sn-sem/bool _ D V <- sn-cut-fst D V.
+-arr : sn-sem-value (sn-sem/arr _ _) _ D V <- sn-cut-fst D V.
+
+%worlds (sn-term-block | sn-ne-block) (sn-sem-value _ _ _ _).
+%total {} (sn-sem-value _ _ _ _).
+
+sn-sem-eq : sn-sem A S P -> sn-sem A T Q -> type.
+sn-sem-eq/refl : sn-sem-eq D D.
+
+%% Equal domain and codomain certificates give equal arrow certificates.
+sn-sem-eq-arr : sn-sem-eq A A' -> sn-sem-eq B B' ->
+                sn-sem-eq (sn-sem/arr A B) (sn-sem/arr A' B') -> type.
+%mode sn-sem-eq-arr +Domain +Codomain -Arrow.
+
+-refl : sn-sem-eq-arr sn-sem-eq/refl sn-sem-eq/refl sn-sem-eq/refl.
+
+%worlds (sn-term-block | sn-ne-block) (sn-sem-eq-arr _ _ _).
+%total {} (sn-sem-eq-arr _ _ _).
+
+
+%% The reducibility shape, formula, and its certificate are unique for a type.
+sn-sem-unique : {D:sn-sem A S P} {D':sn-sem A T Q} sn-sem-eq D D' -> type.
+%mode sn-sem-unique +First +Second -Equality.
+
+-bool : sn-sem-unique sn-sem/bool sn-sem/bool sn-sem-eq/refl.
+
+-arr : sn-sem-unique (sn-sem/arr A B) (sn-sem/arr A' B') Eq
+       <- sn-sem-unique A A' EA
+       <- sn-sem-unique B B' EB
+       <- sn-sem-eq-arr EA EB Eq.
+
+%worlds (sn-term-block | sn-ne-block) (sn-sem-unique _ _ _).
+%total D (sn-sem-unique D _ _).
+
+
+%% Compose a computation witness with its continuation.
+sn-run : {P:stlc-exp -> sn-form S} {E:stlc-exp} sn-nf Root (sn-comp P E) ->
+         sn-nf Root (sn-cont P E) -> sn-nf Root sn-form/answer -> type.
+%mode sn-run +Formula +Term +Computation +Continuation -Answer.
+
+-compose : sn-run P E D K H <- sn-cut-app _ _ D K H.
+
+%worlds (sn-term-block | sn-ne-block) (sn-run _ _ _ _ _).
+%total {} (sn-run _ _ _ _ _).
+
+
+sn-left : {H:sn-hyp (sn-form/and P Q)} sn-nf Root P =
+  [h] sn-nf/up (sn-ne/fst (sn-ne/hyp : sn-ne Root h (sn-form/and P Q))).
+
+sn-right : {H:sn-hyp (sn-form/and P Q)} sn-nf Root Q =
+  [h] sn-nf/up (sn-ne/snd (sn-ne/hyp : sn-ne Root h (sn-form/and P Q))).
+
+
+%% A body reducible on reducible values yields a reducible lambda.
+sn-sem-lambda : {E:stlc-exp -> stlc-exp} sn-sem A SA P -> sn-sem B SB Q ->
+                ({x:stlc-exp} sn-hyp (P x) -> sn-nf Root (sn-comp Q (E x))) ->
+                sn-nf Root (sn-comp (sn-arr P Q) (stlc-exp/lam E)) -> type.
+%mode sn-sem-lambda +Body +Domain +Codomain +Computation -Related.
+
+-lambda : sn-sem-lambda E DA DB B
+          (sn-return (sn-arr P Q) (stlc-exp/lam E) sn-nf/value
+             (sn-nf/pair sn-nf/value (sn-nf/all ([x] sn-nf/lam ([h] sn-nf/lam (N x h))))))
+          <- ({x}{h} sn-sem-value DA x (sn-assume h) (V x h))
+          <- ({x}{h}{k} sn-run Q (E x) (B x h)
+               (sn-nf/all ([w] sn-nf/lam ([r]
+                 sn-deliver Q (stlc-exp/app (stlc-exp/lam E) x) w k
+                   (sn-nf/beta (V x h) (sn-left r)) (sn-right r))))
+               (N x h k)).
+
+%worlds (sn-term-block | sn-ne-block) (sn-sem-lambda _ _ _ _ _).
+%total {} (sn-sem-lambda _ _ _ _ _).
+
+
+%% Applying related functions to related arguments produces a related computation.
+sn-sem-application : {E:stlc-exp} {F:stlc-exp} sn-sem A SA P -> sn-sem B SB Q ->
+                     sn-nf Root (sn-comp (sn-arr P Q) E) ->
+                     sn-nf Root (sn-comp P F) ->
+                     sn-nf Root (sn-comp Q (stlc-exp/app E F)) -> type.
+%mode sn-sem-application +Function +Argument +Domain +Codomain
+                          +FunctionRelated +ArgumentRelated -ApplicationRelated.
+
+-app : sn-sem-application E F DA DB DE DF (sn-nf/lam Out)
+       <- ({k}{f}{rf}{x}{rx} sn-run Q (stlc-exp/app f x)
+            (sn-nf/up (sn-ne/app
+              (sn-ne/inst (sn-ne/snd (sn-ne/snd
+                (sn-ne/hyp : sn-ne Root rf
+                  (sn-form/and (sn-form/eval E f) (sn-arr P Q f))))) x)
+              (sn-right rx)))
+            (sn-nf/all ([v] sn-nf/lam ([rv]
+              sn-deliver Q (stlc-exp/app E F) v k
+                (sn-nf/seq (sn-left rf) (sn-left rx) (sn-left rv)) (sn-right rv))))
+            (Body k f rf x rx))
+       <- ({k}{f}{rf} sn-run P F DF
+            (sn-nf/all ([x] sn-nf/lam (Body k f rf x))) (Arg k f rf))
+       <- ({k} sn-run (sn-arr P Q) E DE
+            (sn-nf/all ([f] sn-nf/lam (Arg k f))) (Out k)).
+
+%worlds (sn-term-block | sn-ne-block) (sn-sem-application _ _ _ _ _ _ _).
+%total {} (sn-sem-application _ _ _ _ _ _ _).
+
+
+%% A related guard and related alternatives give a related conditional.
+sn-sem-conditional : {E:stlc-exp} {T:stlc-exp} {F:stlc-exp} sn-sem A SA P ->
+                     sn-nf Root (sn-comp sn-bool E) ->
+                     sn-nf Root (sn-comp P T) -> sn-nf Root (sn-comp P F) ->
+                     sn-nf Root (sn-comp P (stlc-exp/if E T F)) -> type.
+%mode sn-sem-conditional +Guard +Then +Else +Semantic
+                          +GuardRelated +ThenRelated +ElseRelated -ConditionalRelated.
+
+-if : sn-sem-conditional E T F DA DE DT DF (sn-nf/lam Out)
+      <- ({k}{g}{rg}{eq} sn-run P T DT
+           (sn-nf/all ([v] sn-nf/lam ([rv] sn-deliver P (stlc-exp/if E T F) v k
+             (sn-nf/then (sn-left rg) (sn-assume eq) (sn-left rv)) (sn-right rv))))
+           (Then k g rg eq))
+      <- ({k}{g}{rg}{eq} sn-run P F DF
+           (sn-nf/all ([v] sn-nf/lam ([rv] sn-deliver P (stlc-exp/if E T F) v k
+             (sn-nf/else (sn-left rg) (sn-assume eq) (sn-left rv)) (sn-right rv))))
+           (Else k g rg eq))
+      <- ({k} sn-run sn-bool E DE
+           (sn-nf/all ([g] sn-nf/lam ([rg]
+             sn-nf/up (sn-ne/app (sn-ne/app
+               (sn-ne/snd (sn-ne/snd (sn-ne/hyp : sn-ne Root rg
+                 (sn-form/and (sn-form/eval E g) (sn-bool g)))))
+               (sn-nf/lam (Then k g rg))) (sn-nf/lam (Else k g rg))))))
+           (Out k)).
+
+%worlds (sn-term-block | sn-ne-block) (sn-sem-conditional _ _ _ _ _ _ _ _).
+%total {} (sn-sem-conditional _ _ _ _ _ _ _ _).

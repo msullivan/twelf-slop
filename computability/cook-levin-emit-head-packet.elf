@@ -1,0 +1,204 @@
+%% Exact composition of the three candidate head packets
+%% Twelf development contributors
+
+ce-head-drop = rl-code/seq ce-guard-drop (rl-code/seq ce-guard-drop ce-guard-drop).
+
+ce-head-packet : rl-code ce-seven -> rl-code ce-seven -> rl-code ce-seven -> rl-code ce-seven =
+  [Blank] [Zero] [One] rl-code/seq ce-guard-load-triple
+    (rl-code/seq One (rl-code/seq Zero (rl-code/seq Blank ce-head-drop))).
+
+
+%% Open the guard stack to the original state after the three candidate
+%% symbols have used its shared runtime marker and symbol indices.
+ce-head-drop-run :
+   {O : tm-stack} {I : tm-stack} {S : tm-stack} {W : tm-stack}
+   rl-reg N Base G0 -> rl-reg (nat/s N) G0 G1 -> rl-reg (nat/s (nat/s N)) G1 G2
+ -> rl-run ce-head-drop (ce-store7 O I S tm-stack/nil W G2 tm-stack/nil)
+      (ce-store7 O I S tm-stack/nil W Base tm-stack/nil) -> type.
+%mode ce-head-drop-run +O +I +S +W +Marker +First +Second -Run.
+
+- : ce-head-drop-run O I S W R0 R1 R2 (rl-run/seq (rl-run/seq Drop0 Drop1) Drop2)
+     <- ce-guard-drop-run O I S tm-stack/nil W tm-stack/nil R2 Drop2
+     <- ce-guard-drop-run O I S tm-stack/nil W tm-stack/nil R1 Drop1
+     <- ce-guard-drop-run O I S tm-stack/nil W tm-stack/nil R0 Drop0.
+
+%worlds () (ce-head-drop-run _ _ _ _ _ _ _ _).
+%total {} (ce-head-drop-run _ _ _ _ _ _ _ _).
+
+
+ce-head-runtime-case :
+   tm-table -> nat -> tm-symbol -> nat -> nat-mul N cl-three M -> cl-case-views K M V
+ -> sat-var V -> sat-var V -> sat-var V -> sat-var V
+ -> tm-stack -> tm-stack -> tm-stack -> tm-stack -> tm-stack -> tm-stack
+ -> tab-bits -> tab-bits -> rl-code ce-seven -> type.
+
+ce-head-runtime-case/by :
+   tm-lookup Table State X Act -> cl-action-cnf Act P Width Views Body
+ -> cl-head-guard X Marker First Second G
+ -> tab-guard-compile (sat-clause/cons (sat-literal/negative Control) G) Body Both
+ -> ce-block-code Both Tail Bits Cost
+ -> sv-native-word Tail Raw -> sv-native-word Bits Out
+ -> rl-run Packet (ce-store7 Raw I S tm-stack/nil W Packed tm-stack/nil)
+      (ce-store7 Out I S tm-stack/nil W Packed tm-stack/nil)
+ -> ce-head-runtime-case Table State X P Width Views Marker First Second Control
+      I S W Packed Raw Out Tail Bits Packet.
+
+
+%% A packet for one symbol contributes exactly its standard head case
+%% followed by the outer negative-control guard, and returns its run.
+ce-head-runtime-case-open :
+   ce-head-runtime-case Table State X P Width Views Marker First Second Control I S W Packed Raw Out Tail Bits Packet
+ -> {Case : sat-cnf M} cl-case-head Table State X P Width Views Marker First Second Case
+ -> {Both : sat-cnf M} tab-guard-compile (sat-clause/cons (sat-literal/negative Control) sat-clause/nil) Case Both
+ -> {Cost : nat} ce-block-code Both Tail Bits Cost
+ -> sv-native-word Tail Raw -> sv-native-word Bits Out
+ -> rl-run Packet (ce-store7 Raw I S tm-stack/nil W Packed tm-stack/nil)
+      (ce-store7 Out I S tm-stack/nil W Packed tm-stack/nil) -> type.
+%mode ce-head-runtime-case-open +Case -Local -LocalCompile -Combined -CombinedCompile
+                                -Cost -Encode -NativeIn -NativeOut -Run.
+
+- : ce-head-runtime-case-open (ce-head-runtime-case/by Lookup Action Guard
+       (Both : tab-guard-compile (sat-clause/cons (sat-literal/negative Control) G) Body Combined)
+       (Block : ce-block-code Combined Tail Bits Cost) Before After Run)
+     Case (cl-case-head/intro Lookup Guard Action Local) Combined Outer
+     Cost Block Before After Run
+     <- ce-guard-state-factor (sat-literal/negative Control) Both Case Local Outer.
+
+%worlds () (ce-head-runtime-case-open _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-head-runtime-case-open _ _ _ _ _ _ _ _ _ _).
+
+
+%% With one packet for each scanned symbol, load their shared runtime
+%% guards, emit the three alternatives in standard packed order, and
+%% drop the guards. The emitted clauses equal the standard head cases
+%% under the outer state guard, and every non-output bank is restored.
+ce-head-packet-compose :
+   rl-reg N Base G0 -> rl-reg (nat/s N) G0 G1 -> rl-reg (nat/s (nat/s N)) G1 Packed
+ -> {I : tm-stack} {S : tm-stack} {W : tm-stack}
+    {Raw : tm-stack} {AfterOne : tm-stack} {AfterZero : tm-stack} {Out : tm-stack}
+    rl-run ce-guard-load-triple (ce-store7 Raw I S tm-stack/nil W Base tm-stack/nil)
+      (ce-store7 Raw I S tm-stack/nil W Packed tm-stack/nil)
+ -> ce-head-runtime-case Table State tm-symbol/one P Width Views Marker First Second Ctrl
+      I S W Packed Raw AfterOne Tail OneBits One
+ -> ce-head-runtime-case Table State tm-symbol/zero P Width Views Marker First Second Ctrl
+      I S W Packed AfterOne AfterZero OneBits ZeroBits Zero
+ -> ce-head-runtime-case Table State tm-symbol/blank P Width Views Marker First Second Ctrl
+      I S W Packed AfterZero Out ZeroBits Bits Blank
+ -> {Local : sat-cnf M} cl-head-cases Table State P Width Views Marker First Second Local
+ -> {F : sat-cnf M} tab-guard-compile (sat-clause/cons (sat-literal/negative Ctrl) sat-clause/nil) Local F
+ -> {Cost : nat} ce-block-code F Tail Bits Cost
+ -> sv-native-word Bits Out
+ -> rl-run (ce-head-packet Blank Zero One)
+      (ce-store7 Raw I S tm-stack/nil W Base tm-stack/nil)
+      (ce-store7 Out I S tm-stack/nil W Base tm-stack/nil) -> type.
+%mode ce-head-packet-compose +Marker +First +Second +I +S +W +Raw +AfterOne +AfterZero +Out
+                             +Load +One +Zero +Blank -Local -Cases -F -Guarded -Cost -Block -Native -Run.
+
+- : ce-head-packet-compose R0 R1 R2 I S W Raw AfterOne AfterZero Out Load One Zero Blank
+     Local (cl-head-cases/intro BCase ZCase OCase LRest LAppend) F Guarded Cost Block Native
+     (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq Drop BRun) ZRun) ORun) Load)
+     <- ce-head-runtime-case-open One OF OCase OG OGuard OK OBlock _ _ ORun
+     <- ce-head-runtime-case-open Zero ZF ZCase ZG ZGuard ZK ZBlock _ _ ZRun
+     <- ce-head-runtime-case-open Blank BF BCase BG BGuard BK BBlock _ Native BRun
+     <- sat-append-build ZF OF Rest LRest
+     <- sat-append-build BF Rest Local LAppend
+     <- sat-append-build ZG OG GRest RGAppend
+     <- ce-guard-append LRest ZGuard OGuard RGAppend RestGuard
+     <- sat-append-build BG GRest F LGAppend
+     <- ce-guard-append LAppend BGuard RestGuard LGAppend Guarded
+     <- nat-add-witness ZK OK RestCost RCost
+     <- ce-block-append RGAppend ZBlock OBlock RCost RestBlock
+     <- nat-add-witness BK RestCost Cost LCost
+     <- ce-block-append LGAppend BBlock RestBlock LCost Block
+     <- ce-head-drop-run Out I S W R0 R1 R2 Drop.
+
+%worlds () (ce-head-packet-compose _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-head-packet-compose _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A verifier action that would move beyond the frame uses the fixed
+%% guard-only packet. It emits precisely the blocked candidate clause.
+ce-head-blocked-case :
+   tm-lookup Table State X Act -> cl-action-blocked Act P Width
+ -> {Views : cl-case-views K M V}
+    cl-head-guard X Marker First Second G
+ -> {Control : sat-var V} ce-guards-reverse (sat-clause/cons (sat-literal/negative Control) G) Signs Base Packed
+ -> ce-guard-plan Signs Emit Restore
+ -> {I : tm-stack} {S : tm-stack} {W : tm-stack} {Raw : tm-stack} sv-native-word Tail Raw
+ -> {Out : tm-stack} {Bits : tab-bits}
+    ce-head-runtime-case Table State X P Width Views Marker First Second Control
+      I S W Packed Raw Out Tail Bits (ce-guarded-clause (ce-out7 tm-symbol/zero) Emit Restore) -> type.
+%mode ce-head-blocked-case +Lookup +Blocked +Views +Head +Control +Guard +Plan +I +S +W +Raw +Suffix
+                           -Out -Bits -Case.
+
+- : ce-head-blocked-case Lookup Blocked Views Head Control Guard Plan I S W Raw Tail
+     Out Bits (ce-head-runtime-case/by Lookup (cl-action-cnf/blocked Blocked) Head Enc Code Tail Native Run)
+     <- ce-blocked-run Plan Guard I S W Tail _ Enc Bits _ Code Out Native Run.
+
+%worlds () (ce-head-blocked-case _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-head-blocked-case _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Compile the full action and its guard by joining the control and tape formulas.
+ce-head-ready-formula :
+   tab-mask-compile CM C D CF -> tab-mask-compile TM T U TF
+ -> tab-guard-compile G CF CG -> tab-guard-compile G TF TG
+ -> sat-append CF TF F -> sat-append CG TG FG -> tab-guard-compile G F FG -> type.
+%mode ce-head-ready-formula +Control +Tape +GC +GT -Join -GJoin -Guard.
+
+- : ce-head-ready-formula
+     (C : tab-mask-compile CM CV DV CF) (T : tab-mask-compile TM TV UV TF)
+     (CG : tab-guard-compile G CF CGF) (TG : tab-guard-compile G TF TGF)
+     Append GAppend Guard
+     <- sat-append-build CF TF _ Append
+     <- sat-append-build CGF TGF _ GAppend
+     <- ce-guard-append Append CG TG GAppend Guard.
+
+%worlds () (ce-head-ready-formula _ _ _ _ _ _ _).
+%total {} (ce-head-ready-formula _ _ _ _ _ _ _).
+
+
+%% Joining guarded control and tape encodings gives the complete action encoding.
+ce-head-ready-encode :
+   ce-block-code C Middle Bits KC -> ce-block-code T Tail Middle KT -> sat-append C T F
+ -> ce-block-code F Tail Bits K -> type.
+%mode ce-head-ready-encode +Control +Tape +Join -Code.
+
+- : ce-head-ready-encode (C : ce-block-code CF Middle Bits KC)
+     (T : ce-block-code TF Tail Middle KT) Append Block
+     <- nat-add-witness KC KT _ Add
+     <- ce-block-append Append C T Add Block.
+
+%worlds () (ce-head-ready-encode _ _ _ _).
+%total {} (ce-head-ready-encode _ _ _ _).
+
+
+%% Compose the tape update and control update for an in-bounds action.
+%% The packed order matches the standard control-then-tape formula.
+ce-head-ready-case :
+   tm-lookup Table State X Act -> cl-action-mask Act P Width ControlMask TapeMask
+ -> tab-mask-compile ControlMask C C' ControlFormula
+ -> tab-mask-compile TapeMask T T' TapeFormula
+ -> cl-head-guard X Marker First Second G
+ -> {Control : sat-var V}
+    tab-guard-compile (sat-clause/cons (sat-literal/negative Control) G) TapeFormula GuardedTape
+ -> tab-guard-compile (sat-clause/cons (sat-literal/negative Control) G) ControlFormula GuardedControl
+ -> ce-block-code GuardedTape Tail TapeBits TapeCost
+ -> ce-block-code GuardedControl TapeBits Bits ControlCost
+ -> sv-native-word Tail Raw -> sv-native-word Bits Out
+ -> rl-run TapeProgram (ce-store7 Raw I S tm-stack/nil W Packed tm-stack/nil) Next
+ -> rl-run ControlProgram Next (ce-store7 Out I S tm-stack/nil W Packed tm-stack/nil)
+ -> ce-head-runtime-case Table State X P Width (cl-case-views/at C T C' T')
+      Marker First Second Control I S W Packed Raw Out Tail Bits (rl-code/seq TapeProgram ControlProgram) -> type.
+%mode ce-head-ready-case +Lookup +Action +ControlMask +TapeMask +Head +Control
+                         +GuardedTape +GuardedControl +TapeEncode +ControlEncode
+                         +NativeBefore +NativeAfter +TapeRun +ControlRun -Case.
+
+- : ce-head-ready-case Lookup Action ControlMask TapeMask Head Control GuardT GuardC Tape ControlBlock Before After TR CR
+     (ce-head-runtime-case/by Lookup (cl-action-cnf/ready Action ControlMask TapeMask Append) Head Guards
+       Block Before After (rl-run/seq CR TR))
+     <- ce-head-ready-formula ControlMask TapeMask GuardC GuardT Append GAppend Guards
+     <- ce-head-ready-encode ControlBlock Tape GAppend Block.
+
+%worlds () (ce-head-ready-case _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-head-ready-case _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

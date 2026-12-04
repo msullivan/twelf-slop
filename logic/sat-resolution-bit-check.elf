@@ -1,0 +1,140 @@
+%% Check shared resolution refutations directly from finite bit strings
+%% Twelf development contributors
+
+sat-wire-proof : sat-cnf N -> tab-bits -> type.
+sat-wire-proof/by :
+   sat-wire-frame (S : sat-num-script F) I W -> sat-num-refutation S I -> sat-wire-proof F W.
+
+sat-wire-rejection : sat-cnf N -> tab-bits -> type.
+sat-wire-rejection/malformed : sat-wire-bad-frame F W -> sat-wire-rejection F W.
+sat-wire-rejection/invalid :
+   sat-wire-frame (S : sat-num-script F) I W -> sat-num-bad-refutation S I -> sat-wire-rejection F W.
+
+sat-wire-result : sat-cnf N -> tab-bits -> type.
+sat-wire-result/yes : sat-wire-proof F W -> sat-wire-result F W.
+sat-wire-result/no : sat-wire-rejection F W -> sat-wire-result F W.
+
+
+%% Relate the numeric check to the exact bits from which it was decoded.
+sat-wire-check-finish :
+   sat-wire-frame (S : sat-num-script F) I W -> sat-num-refutation-result S I -> sat-wire-result F W -> type.
+%mode sat-wire-check-finish +Frame +Numeric -Result.
+
+-yes : sat-wire-check-finish D (sat-num-refutation-result/yes V) (sat-wire-result/yes (sat-wire-proof/by D V)).
+-no : sat-wire-check-finish D (sat-num-refutation-result/no E)
+        (sat-wire-result/no (sat-wire-rejection/invalid D E)).
+
+%worlds () (sat-wire-check-finish _ _ _).
+%total {} (sat-wire-check-finish _ _ _).
+
+
+%% Run the numeric checker on a decoded packet, or return malformed input.
+sat-wire-check-decoded : sat-wire-frame-result F W -> sat-wire-result F W -> type.
+%mode sat-wire-check-decoded +Decoded -Result.
+
+-yes : sat-wire-check-decoded (sat-wire-frame-result/yes (D : sat-wire-frame Script I W)) Result
+         <- sat-num-refutation-check Script I Numeric
+         <- sat-wire-check-finish D Numeric Result.
+-no : sat-wire-check-decoded (sat-wire-frame-result/no E) (sat-wire-result/no (sat-wire-rejection/malformed E)).
+
+%worlds () (sat-wire-check-decoded _ _).
+%total {} (sat-wire-check-decoded _ _).
+
+
+%% Check an arbitrary bit string against a supplied bounded CNF.
+sat-wire-check : {N : nat} {F : sat-cnf N} {W : tab-bits} sat-wire-result F W -> type.
+%mode sat-wire-check +Arity +Formula +Bits -Result.
+
+- : sat-wire-check N F W Result
+     <- sat-wire-frame-read N F W Frame
+     <- sat-wire-check-decoded Frame Result.
+
+%worlds () (sat-wire-check _ _ _ _).
+%total {} (sat-wire-check _ _ _ _).
+
+
+%% A bit-string proof excludes any satisfying assignment of the CNF.
+sat-wire-sound : sat-wire-proof F W -> sat-true F A -> sat-contradiction -> type.
+%mode sat-wire-sound +BitProof +Model -Impossible.
+
+- : sat-wire-sound (sat-wire-proof/by _ Numeric) Model Bad
+     <- sat-num-refutation-sound Numeric Model Bad.
+
+%worlds () (sat-wire-sound _ _ _).
+%total {} (sat-wire-sound _ _ _).
+
+
+%% A bit-string certificate reconstructs an ordinary factored resolution proof.
+sat-wire-elaborate : sat-wire-proof F W -> sat-factored-resolution F sat-clause/nil -> type.
+%mode sat-wire-elaborate +BitProof -ResolutionTree.
+
+- : sat-wire-elaborate (sat-wire-proof/by _ Numeric) Tree
+     <- sat-num-refutation-elaborate Numeric _ DAG
+     <- sat-dag-read-refutation DAG Tree.
+
+%worlds () (sat-wire-elaborate _ _).
+%total {} (sat-wire-elaborate _ _).
+
+
+%% At equal decoded data, numeric validity contradicts numeric rejection.
+sat-wire-numeric-conflict :
+   sat-wire-frame-eq S T I J -> sat-num-refutation S I -> sat-num-bad-refutation T J -> sat-contradiction -> type.
+%mode sat-wire-numeric-conflict +Equal +Valid +Rejected -Impossible.
+
+- : sat-wire-numeric-conflict sat-wire-frame-eq/refl C E Bad
+     <- sat-num-refutation-conflict C E Bad.
+
+%worlds () (sat-wire-numeric-conflict _ _ _ _).
+%total {} (sat-wire-numeric-conflict _ _ _ _).
+
+
+%% Both classes of bit-checker rejection are incompatible with acceptance.
+sat-wire-check-conflict : sat-wire-proof F W -> sat-wire-rejection F W -> sat-contradiction -> type.
+%mode sat-wire-check-conflict +Proof +Rejected -Impossible.
+
+-malformed : sat-wire-check-conflict (sat-wire-proof/by D _) (sat-wire-rejection/malformed E) Bad
+               <- sat-wire-frame-conflict D E Bad.
+-invalid : sat-wire-check-conflict (sat-wire-proof/by D V) (sat-wire-rejection/invalid E Bad) Impossible
+             <- sat-wire-frame-unique D E Eq
+             <- sat-wire-numeric-conflict Eq V Bad Impossible.
+
+%worlds () (sat-wire-check-conflict _ _ _).
+%total {} (sat-wire-check-conflict _ _ _).
+
+
+%% Eliminate the impossible rejection of a valid bit-string proof.
+sat-wire-proof-absurd : sat-contradiction -> {F : sat-cnf N} {W : tab-bits} sat-wire-proof F W -> type.
+%mode sat-wire-proof-absurd +Impossible +Formula +Bits -Proof.
+
+%worlds () (sat-wire-proof-absurd _ _ _ _).
+%total {} (sat-wire-proof-absurd _ _ _ _).
+
+
+%% The executable check of a known encoded proof returns acceptance.
+sat-wire-check-confirm :
+   {F : sat-cnf N} {W : tab-bits} sat-wire-proof F W -> sat-wire-result F W -> sat-wire-proof F W -> type.
+%mode sat-wire-check-confirm +Formula +Bits +Expected +Checked -Accepted.
+
+-yes : sat-wire-check-confirm F W Expected (sat-wire-result/yes Accepted) Accepted.
+-no : sat-wire-check-confirm F W Expected (sat-wire-result/no Rejected) Accepted
+        <- sat-wire-check-conflict Expected Rejected Bad
+        <- sat-wire-proof-absurd Bad F W Accepted.
+
+%worlds () (sat-wire-check-confirm _ _ _ _ _).
+%total {} (sat-wire-check-confirm _ _ _ _ _).
+
+
+%% Pack a resolution proof, emit the bit string, run the complete
+%% checker, and retain the acceptance witness.
+sat-wire-pack-check :
+   {N : nat} {F : sat-cnf N} sat-factored-resolution F sat-clause/nil -> {W : tab-bits} sat-wire-proof F W -> type.
+%mode sat-wire-pack-check +Arity +Formula +Resolution -Bits -Accepted.
+
+- : sat-wire-pack-check N F Tree W Accepted
+     <- sat-num-pack-check Tree S I Numeric
+     <- sat-wire-frame-build S I W Frame
+     <- sat-wire-check N F W Checked
+     <- sat-wire-check-confirm F W (sat-wire-proof/by Frame Numeric) Checked Accepted.
+
+%worlds () (sat-wire-pack-check _ _ _ _ _).
+%total {} (sat-wire-pack-check _ _ _ _ _).

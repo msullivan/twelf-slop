@@ -1,0 +1,180 @@
+%% Select an adjacent block and allocate it when absent
+%% misc-slop contributors
+%{
+An adjacent allocated block has a binary digit under the head.
+Native blank indicates an unallocated source cell. The selector
+bounces right and left to preserve the head position, then branches.
+Allocation writes a full blank-symbol block and returns to its guard.
+}%
+
+
+%abbrev gat-select-rows = [Q : nat] [New : nat] [Old : nat] [Tail : tm-table]
+  tm-table/row
+    (tm-action/move (nat/s Q) tm-symbol/blank tm-dir/right)
+    (tm-action/move (nat/s (nat/s Q)) tm-symbol/zero tm-dir/right)
+    (tm-action/move (nat/s (nat/s Q)) tm-symbol/one tm-dir/right)
+    (gat-keep-row tm-dir/left New (gat-keep-row tm-dir/left Old Tail)).
+
+
+gat-select-code : tm-table -> nat -> nat -> nat -> type.
+
+gat-select-code/at :
+    tm-lookup T Q tm-symbol/blank (tm-action/move (nat/s Q) tm-symbol/blank tm-dir/right)
+ -> tm-lookup T Q tm-symbol/zero (tm-action/move (nat/s (nat/s Q)) tm-symbol/zero tm-dir/right)
+ -> tm-lookup T Q tm-symbol/one (tm-action/move (nat/s (nat/s Q)) tm-symbol/one tm-dir/right)
+ -> gat-op-lookup gat-op/keep tm-dir/left T (nat/s Q) New
+ -> gat-op-lookup gat-op/keep tm-dir/left T (nat/s (nat/s Q)) Old
+ -> gat-select-code T Q New Old.
+
+
+%% Verify the three linked selector rows and advance the assembly cursor.
+gat-select-verify :
+    tm-link-append P (gat-select-rows Q New Old Tail) Q T -> gat-select-code T Q New Old
+ -> {P' : tm-table} tm-link-append P' Tail (nat/s (nat/s (nat/s Q))) T -> type.
+%mode gat-select-verify +Cursor -Code -Prefix -Next.
+
+-at : gat-select-verify (A : tm-link-append _ (gat-select-rows Q New Old Tail) Q T)
+       (gat-select-code/at Blank Zero One NewBounce OldBounce) _ Rest
+      <- nat-add-right-zero Q Offset
+      <- tm-link-append-right A Offset tm-lookup/blank Blank
+      <- tm-link-append-right A Offset tm-lookup/zero Zero
+      <- tm-link-append-right A Offset tm-lookup/one One
+      <- gat-cursor-peel A _ Next
+      <- gat-row-verify gat-op-row/keep Next NewBounce _ Last
+      <- gat-row-verify gat-op-row/keep Last OldBounce _ Rest.
+
+%worlds () (gat-select-verify _ _ _ _).
+%total {} (gat-select-verify _ _ _ _).
+
+
+gat-select-bounce :
+    tm-lookup T Q X (tm-action/move Bounce X tm-dir/right)
+ -> gat-op-lookup gat-op/keep tm-dir/left T Bounce Target
+ -> tm-pop Right Y Rest -> {L : tm-stack}
+    tm-sweep-path T (tm-sweep-at Q L X Right)
+      (tm-sweep-at Target L X (tm-stack/cons Y Rest)) -> type.
+%mode gat-select-bounce +Enter +Return +Pop +Left -Path.
+
+-bounce : gat-select-bounce Enter Return (Pop : tm-pop Right Y R) L
+            (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/right Pop)) Enter)
+              (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) Back)
+                tm-sweep-path/refl))
+           <- gat-op-look Return Y gat-op-write/keep Back.
+
+%worlds () (gat-select-bounce _ _ _ _ _).
+%total {} (gat-select-bounce _ _ _ _ _).
+
+
+gat-select-old :
+    gat-select-code T Q New Old -> gat-binary X
+ -> tm-pop Right Y Rest -> {L : tm-stack}
+    tm-sweep-path T (tm-sweep-at Q L X Right)
+      (tm-sweep-at Old L X (tm-stack/cons Y Rest)) -> type.
+%mode gat-select-old +Code +Bit +Pop +Left -Path.
+
+-zero : gat-select-old (gat-select-code/at _ Enter _ _ Back) gat-binary/zero Pop L Path
+         <- gat-select-bounce Enter Back Pop L Path.
+
+-one : gat-select-old (gat-select-code/at _ _ Enter _ Back) gat-binary/one Pop L Path
+        <- gat-select-bounce Enter Back Pop L Path.
+
+%worlds () (gat-select-old _ _ _ _ _).
+%total {} (gat-select-old _ _ _ _ _).
+
+
+gat-select-new :
+    gat-select-code T Q New Old
+ -> tm-pop R Y Rest -> {L : tm-stack}
+    tm-sweep-path T (tm-sweep-at Q L tm-symbol/blank R)
+      (tm-sweep-at New L tm-symbol/blank (tm-stack/cons Y Rest)) -> type.
+%mode gat-select-new +Code +Pop +Left -Path.
+
+-blank : gat-select-new (gat-select-code/at Enter _ _ Back _) Pop L Path
+          <- gat-select-bounce Enter Back Pop L Path.
+
+%worlds () (gat-select-new _ _ _ _).
+%total {} (gat-select-new _ _ _ _).
+
+
+gat-install-layout : nat -> nat -> nat -> nat -> tm-table -> nat -> tm-table -> type.
+
+gat-install-layout/at :
+    gat-symbol-code (pr-index/first : gat-symbol K) Bits
+ -> gat-writes (gat-bits/zero Bits) Write
+ -> gat-keeps (Back : gat-script (nat/s (nat/s K)))
+ -> gat-chain-layout tm-dir/right Write Q M BackAt BackRows Start Rows
+ -> gat-chain-layout tm-dir/left Back M E Target Tail BackAt BackRows
+ -> gat-install-layout K Q E Target Tail Start Rows.
+
+
+%% Lay out the native block installation module at the supplied address.
+gat-install-build :
+    {K : nat} {Q : nat} {Target : nat} {Tail : tm-table}
+    {End : nat} {Start : nat} {Rows : tm-table}
+    gat-install-layout K Q End Target Tail Start Rows -> type.
+%mode gat-install-build +Alphabet +First +Target +Tail -End -Start -Rows -Layout.
+
+-build : gat-install-build K Q Target Tail E Start Rows
+          (gat-install-layout/at Blank Writes Keeps Writer Rewind)
+         <- gat-symbol-build (pr-index/first : gat-symbol K) Bits Blank
+         <- gat-writes-build (gat-bits/zero Bits) Write Writes
+         <- gat-keeps-build (nat/s (nat/s K)) Keep Keeps
+         <- gat-span-build (nat/s (nat/s K)) Q M WriteSpan
+         <- gat-span-build (nat/s (nat/s K)) M E BackSpan
+         <- gat-chain-build tm-dir/left Keep BackSpan Target Tail BackAt BackRows Rewind
+         <- gat-chain-build tm-dir/right Write WriteSpan BackAt BackRows Start Rows Writer.
+
+%worlds () (gat-install-build _ _ _ _ _ _ _ _).
+%total {} (gat-install-build _ _ _ _ _ _ _ _).
+
+
+gat-install-code : nat -> tm-table -> nat -> nat -> type.
+
+gat-install-code/at :
+    gat-symbol-code (pr-index/first : gat-symbol K) Bits
+ -> gat-writes (gat-bits/zero Bits) Write
+ -> gat-keeps (Back : gat-script (nat/s (nat/s K)))
+ -> gat-chain-code tm-dir/right Write T Start BackAt
+ -> gat-chain-code tm-dir/left Back T BackAt Target
+ -> gat-install-code K T Start Target.
+
+
+%% Verify the linked installation module and advance over its rows.
+gat-install-verify :
+    gat-install-layout K Q E Target Tail Start Rows -> tm-link-append P Rows Q T
+ -> gat-install-code K T Start Target -> {P' : tm-table} tm-link-append P' Tail E T -> type.
+%mode gat-install-verify +Layout +Cursor -Code -Prefix -Suffix.
+
+-at : gat-install-verify (gat-install-layout/at Blank Writes Keeps Write Walk) At
+       (gat-install-code/at Blank Writes Keeps Put Back) _ Done
+      <- gat-chain-verify Write At Put _ Mid
+      <- gat-chain-verify Walk Mid Back _ Done.
+
+%worlds () (gat-install-verify _ _ _ _ _).
+%total {} (gat-install-verify _ _ _ _ _).
+
+
+gat-install-run :
+    gat-install-code K T Start Target
+ -> gat-pops (nat/s (nat/s K)) (tm-stack/cons tm-symbol/blank R) After
+ -> tm-pop After X Tail -> {L : tm-stack} {W : tm-stack} {B : gat-bits (nat/s K)}
+    gat-symbol-code (pr-index/first : gat-symbol K) B -> gat-word B (tm-stack/cons X Tail) W
+ -> tm-sweep-path T (tm-sweep-at Start L tm-symbol/blank R) (tm-sweep-at Target L tm-symbol/zero W)
+ -> type.
+%mode gat-install-run +Code +Space +After +Left -Word -Bits -Blank -Encoding -Path.
+
+-install : gat-install-run
+            (gat-install-code/at (Blank : gat-symbol-code _ B) Writes (gat-keeps/cons Keeps) Put Back)
+            Pops (End : tm-pop After X Tail) L W B Blank Word Path
+           <- gat-back-build B (tm-stack/cons tm-symbol/zero L) Left Reverse
+           <- gat-put-right Writes Pops tm-pop/cons End (gat-back/cons Reverse) MoveRight
+           <- gat-chain-run Put MoveRight Forward
+           <- gat-word-build B (tm-stack/cons X Tail) W Word
+           <- tm-sweep-pop Left _ _ Pop
+           <- gat-keep-left Keeps Word Reverse Pop tm-pop/cons LeftScript
+           <- gat-chain-run Back
+                (gat-script-run/cons gat-op-write/keep (tm-shift/left Pop) LeftScript) Backward
+           <- tm-sweep-path-append Forward Backward Path.
+
+%worlds () (gat-install-run _ _ _ _ _ _ _ _ _).
+%total {} (gat-install-run _ _ _ _ _ _ _ _ _).

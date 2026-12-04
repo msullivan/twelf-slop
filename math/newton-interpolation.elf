@@ -1,0 +1,126 @@
+%% Newton interpolation for integer sequences
+%% Twelf development contributors
+
+
+ni-dot : bc-row K -> si-poly N -> int -> type.
+ni-dot/empty : ni-dot R si-poly/nil int/zero.
+ni-dot/last :
+    si-signed di-sign/plus A W -> int-mul W X V
+    -> ni-dot (bc-row/last A) (si-poly/cons X Xs) V.
+ni-dot/cons :
+    si-signed di-sign/plus A W -> int-mul W X H -> ni-dot R Xs T
+    -> int-add H T V -> ni-dot (bc-row/cons A R) (si-poly/cons X Xs) V.
+
+
+%% Evaluate the dot of a Pascal weight row and a finite coefficient row,
+%% treating missing coefficients or weights as zero.
+ni-dot-build :
+    {R:bc-row K} {X:si-poly N} {V:int} ni-dot R X V -> type.
+%mode ni-dot-build +Weights +Coefficients -Value -Dot.
+
+-empty : ni-dot-build R si-poly/nil int/zero ni-dot/empty.
+-last : ni-dot-build (bc-row/last A) (si-poly/cons X Xs) V (ni-dot/last Signed Mul)
+        <- sc-natural A W Signed
+        <- int-mul-witness W X V Mul.
+-cons : ni-dot-build (bc-row/cons A R) (si-poly/cons X Xs) V (ni-dot/cons Signed Mul Tail Sum)
+        <- sc-natural A W Signed
+        <- int-mul-witness W X H Mul
+        <- ni-dot-build R Xs T Tail
+        <- int-add-witness H T V Sum.
+%worlds () (ni-dot-build _ _ _ _).
+%total X (ni-dot-build _ X _ _).
+
+
+%% The zero-extended dot agrees with the ordinary dot wherever the
+%% coefficient row already contains the full support of the weights.
+ni-dot-from-bounded : bt-dot R X V -> ni-dot R X V -> type.
+%mode ni-dot-from-bounded +Ordinary -Extended.
+
+-last : ni-dot-from-bounded (bt-dot/last W Mul) (ni-dot/last W Mul).
+-cons : ni-dot-from-bounded (bt-dot/cons W Mul Rest Sum) (ni-dot/cons W Mul Tail Sum)
+        <- ni-dot-from-bounded Rest Tail.
+%worlds () (ni-dot-from-bounded _ _).
+%total D (ni-dot-from-bounded D _).
+
+
+ni-eval : nat -> si-poly N -> int -> type.
+ni-eval/at : bc-power-row K R -> ni-dot R X V -> ni-eval K X V.
+
+
+%% A Newton expansion with any finite coefficient row evaluates at
+%% every natural argument, including arguments past its coefficient width.
+ni-eval-build :
+    {K:nat} {X:si-poly N} {V:int} ni-eval K X V -> type.
+%mode ni-eval-build +Argument +Coefficients -Value -Evaluation.
+
+-at : ni-eval-build K X V (ni-eval/at Pascal Dot)
+      <- bc-power-row-build K R Pascal
+      <- ni-dot-build R X V Dot.
+%worlds () (ni-eval-build _ _ _ _).
+%total {} (ni-eval-build _ _ _ _).
+
+
+%% A binomial-transform witness identifies a sample at every in-range
+%% argument with evaluation of the source Newton expansion.
+ni-eval-bounded :
+    {K:nat} bt-transform X (Samples:si-poly N) -> nat-lt K N
+    -> {V:int} si-int-coeff Samples K V -> ni-eval K X V -> type.
+%mode ni-eval-bounded +Argument +Transform +Bound -Value -Read -Evaluation.
+
+-at : ni-eval-bounded K Transform Le V Read (ni-eval/at Pascal Dot)
+      <- bc-power-row-build K R Pascal
+      <- bt-transform-dot K R Transform Le Pascal V Read Before
+      <- ni-dot-from-bounded Before Dot.
+%worlds () (ni-eval-bounded _ _ _ _ _ _).
+%total {} (ni-eval-bounded _ _ _ _ _ _).
+
+
+ni-agrees-from : nat -> si-poly N -> si-poly M -> type.
+ni-agrees-from/nil : ni-agrees-from K X si-poly/nil.
+ni-agrees-from/cons :
+    ni-eval K X V -> ni-agrees-from (nat/s K) X Tail
+    -> ni-agrees-from K X (si-poly/cons V Tail).
+
+
+%% Equality of integer values transports the result of an evaluation.
+ni-eval-align : int-eq V W -> ni-eval K X V -> ni-eval K X W -> type.
+%mode ni-eval-align +Equality +Old -New.
+
+-same : ni-eval-align int-eq/refl E E.
+%worlds () (ni-eval-align _ _ _).
+%total {} (ni-eval-align _ _ _).
+
+
+%% A suffix of the sample row agrees wholly with Newton evaluation at
+%% consecutive arguments beginning at the suffix offset.
+ni-agrees-build :
+    {Tail:si-poly M} bt-transform X Samples -> ta-poly-suffix Samples K Tail
+    -> ni-agrees-from K X Tail -> type.
+%mode ni-agrees-build +Tail +Transform +Offset -Agreement.
+
+-nil : ni-agrees-build si-poly/nil D Offset ni-agrees-from/nil.
+-cons : ni-agrees-build (si-poly/cons V Tail) D (Offset:ta-poly-suffix Samples K (si-poly/cons V Tail))
+          (ni-agrees-from/cons Exact Rest)
+        <- ta-suffix-bound Offset Le
+        <- ta-suffix-head Offset Actual
+        <- ni-eval-bounded K D Le _ Read Eval
+        <- sc-coefficient-unique Read Actual Eq
+        <- ni-eval-align Eq Eval Exact
+        <- ta-suffix-step Offset Next
+        <- ni-agrees-build Tail D Next Rest.
+%worlds () (ni-agrees-build _ _ _ _).
+%total T (ni-agrees-build T _ _ _).
+
+
+%% From any finite row of samples, construct Newton coefficients of the
+%% same width whose evaluations agree at every original argument.
+ni-interpolate :
+    {N:nat} {Samples:si-poly N} {X:si-poly N}
+    bt-transform X Samples -> ni-agrees-from nat/z X Samples -> type.
+%mode ni-interpolate +Width +Samples -Coefficients -Transform -Interpolates.
+
+-at : ni-interpolate N Samples X Transform Exact
+      <- bt-transform-backward N Samples X Transform
+      <- ni-agrees-build Samples Transform ta-poly-suffix/root Exact.
+%worlds () (ni-interpolate _ _ _ _ _).
+%total {} (ni-interpolate _ _ _ _ _).

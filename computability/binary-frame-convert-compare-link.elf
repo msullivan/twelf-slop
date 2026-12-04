@@ -1,0 +1,243 @@
+%% Link ordinary-frame conversion, native rewind, and restored comparison
+%% Twelf development contributors
+
+%% Preserve both standalone clocks when connecting a halting phase to
+%% the next phase through the two-move handoff. One former halt tick is
+%% replaced, so the linked clock adds exactly one to their sum.
+bfcq-link-run :
+  b2-sequence L R Exit Entry Bounce At Table
+  -> {First : b2-halts L Start (b2-config/at Exit Mid)} {N : nat} b2-halt-time First N
+  -> bfcq-handoff Mid Reopened
+  -> {Second : b2-halts R (b2-config/at Entry Reopened) (b2-config/at Stop End)}
+     {M : nat} b2-halt-time Second M
+  -> {StopAt : nat} nat-add (nat/s Bounce) Stop StopAt
+  -> {Ticks : nat} nat-add N (nat/s M) Ticks
+  -> {Run : b2-halts Table Start (b2-config/at StopAt End)} b2-halt-time Run Ticks -> type.
+%mode bfcq-link-run +Plan +First +FirstTicks +FirstClock +Handoff +Second +SecondTicks +SecondClock
+  -Stop -Relocation -Ticks -Sum -Run -Clock.
+-stop : bfcq-link-run Plan (b2-halts/stop Tick) b2-n1 b2-halt-time/stop
+          (bfcq-handoff/at Pop) Second M Time StopAt Offset Ticks Sum Run Clock
+        <- b2-sequence-run-padded Plan (b2-halts/stop Tick) nat/z b2-halt-time/stop Pop
+             Second M Time StopAt Offset Ticks Sum Run Clock.
+-next : bfcq-link-run Plan (b2-halts/next First Tick) (nat/s N) (b2-halt-time/next Before)
+          (bfcq-handoff/at Pop) Second M Time StopAt Offset Ticks Sum Run Clock
+        <- b2-sequence-run-padded Plan (b2-halts/next First Tick) N (b2-halt-time/next Before) Pop
+             Second M Time StopAt Offset Ticks Sum Run Clock.
+%worlds () (bfcq-link-run _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bfcq-link-run _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A comparison input begins with an explicit triple. Its sequencer
+%% handoff reads an existing right neighbor and preserves the tape.
+bfcq-input-handoff : bnr-output A B Tape -> bfcq-handoff Tape Tape -> type.
+%mode bfcq-input-handoff +Input -Handoff.
+-middle : bfcq-input-handoff (bnr-output/at (bne-input/at brr-clean/nil _ _) _ b2-pop/cons)
+            (bfcq-handoff/at b2-pop/cons).
+-zero : bfcq-input-handoff (bnr-output/at (bne-input/at (brr-clean/zero _) _ _) _ b2-pop/cons)
+          (bfcq-handoff/at b2-pop/cons).
+-one : bfcq-input-handoff (bnr-output/at (bne-input/at (brr-clean/one _) _ _) _ b2-pop/cons)
+         (bfcq-handoff/at b2-pop/cons).
+%worlds () (bfcq-input-handoff _ _).
+%total {} (bfcq-input-handoff _ _).
+
+
+%% Two decodings of one physical stack give the same head tape.
+bfcq-pop-tape :
+  {L : b2-stack} b2-pop S X R -> b2-pop S Y Tail
+  -> bfcq-tape-eq (b2-tape/at L X R) (b2-tape/at L Y Tail) -> type.
+%mode bfcq-pop-tape +Left +First +Second -Equal.
+-nil : bfcq-pop-tape L b2-pop/nil b2-pop/nil bfcq-tape-eq/refl.
+-cons : bfcq-pop-tape L b2-pop/cons b2-pop/cons bfcq-tape-eq/refl.
+%worlds () (bfcq-pop-tape _ _ _ _).
+%total {} (bfcq-pop-tape _ _ _ _).
+
+
+%% Start a halting computation on either of two equal tape indices.
+bfcq-halt-start :
+  bfcq-tape-eq S T -> {Run : b2-halts Table (b2-config/at Q S) End} b2-halt-time Run N
+  -> {Aligned : b2-halts Table (b2-config/at Q T) End} b2-halt-time Aligned N -> type.
+%mode bfcq-halt-start +Equal +Run +Clock -Aligned -ClockAfter.
+- : bfcq-halt-start bfcq-tape-eq/refl Run Clock Run Clock.
+%worlds () (bfcq-halt-start _ _ _ _ _).
+%total {} (bfcq-halt-start _ _ _ _ _).
+
+
+bfcq-compare-cost : tab-bits -> nat -> nat -> type.
+bfcq-compare-cost/at :
+  tab-length A O -> nat-add (nat/s O) (nat/s (nat/s O)) Round
+  -> nat-mul K Round P -> nat-add P (nat/s O) M -> nat-mul M b2-n7 D
+  -> brr-distance XWidth AMoves -> brr-distance BMarks BMoves -> bnr-price AMoves BMoves Rewind
+  -> nat-add (b2-plus5 D) (nat/s Rewind) Total -> bfcq-compare-cost A K Total.
+
+%% Run restored comparison directly from the converted frame grammar.
+%% It produces the linked equal or different verdict, the clear words
+%% at their first flag, and the exact comparison and restoration clock.
+bfcq-compare :
+  bnr-program Table Equal Different -> bnr-output A B Start
+  -> {K : nat} {Exit : nat} bnr-verdict A B K Equal Different Exit
+  -> {Ticks : nat} bfcq-compare-cost A K Ticks
+  -> {End : b2-tape} bnr-output A B End
+  -> {Run : b2-halts Table (b2-config/at bne-a Start) (b2-config/at Exit End)}
+  b2-halt-time Run Ticks -> type.
+%mode bfcq-compare +Program +Input -Prefix -Exit -Verdict -Clock -Cost -End -Output -Run -Time.
+- : bfcq-compare Program (bnr-output/at (Input : bne-input A B Stack) (Pad : b2-pad L) Head)
+      K Exit Verdict Ticks (bfcq-compare-cost/at Width Round Product Sum Native AC BC RC Total)
+      End Output Run Time
+    <- bnr-complete Program Stack Input Pad X Right Pop K Exit Verdict O Width Unit Round P Product M Sum D Native
+         AN BN AM AC BM BC Rewind RC Ticks Total End Output Raw Clock
+    <- bfcq-pop-tape L Pop Head Same
+    <- bfcq-halt-start Same Raw Clock Run Time.
+%worlds () (bfcq-compare _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bfcq-compare _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The rewind phase stops in a row whose two branches are stopping.
+bfcq-rewind-stop : b2-stop-row brr-table brr-n22 =
+  (b2-stop-row/next (b2-stop-row/next (b2-stop-row/next (b2-stop-row/next (b2-stop-row/next
+  (b2-stop-row/next (b2-stop-row/next (b2-stop-row/next (b2-stop-row/next (b2-stop-row/next
+  (b2-stop-row/next (b2-stop-row/next (b2-stop-row/next (b2-stop-row/next (b2-stop-row/next
+  (b2-stop-row/next (b2-stop-row/next (b2-stop-row/next (b2-stop-row/next (b2-stop-row/next
+  (b2-stop-row/next (b2-stop-row/next
+  b2-stop-row/first)))))))))))))))))))))).
+
+
+bfcq-program : b2-table -> nat -> nat -> type.
+bfcq-program/at :
+  bnr-program Compare EO DO
+  -> b2-sequence brr-table Compare brr-n22 bne-a IPos In Inner
+  -> b2-sequence bfcm-table Inner b2-n9 b2-n9 OPos Out Table
+  -> nat-add (nat/s IPos) EO EI -> nat-add (nat/s IPos) DO DI
+  -> nat-add (nat/s OPos) EI Equal -> nat-add (nat/s OPos) DI Different
+  -> bfcq-program Table Equal Different.
+
+%% Compile one native comparison table and both terminal addresses
+%% before either input word is supplied.
+bfcq-build :
+  {T : b2-table} {Equal : nat} {Different : nat} bfcq-program T Equal Different -> type.
+%mode bfcq-build -Table -Equal -Different -Program.
+- : bfcq-build Table Equal Different (bfcq-program/at Compare Inner Outer IE ID OE OD)
+    <- bnr-build C EO DO Compare
+    <- b2-sequence-build brr-table C brr-n22 bne-a bfcq-rewind-stop IPos In Middle Inner
+    <- b2-sequence-build bfcm-table Middle b2-n9 b2-n9 bfcm-final OPos Out Table Outer
+    <- b2-add-build (nat/s IPos) EO EI IE
+    <- b2-add-build (nat/s IPos) DO DI ID
+    <- b2-add-build (nat/s OPos) EI Equal OE
+    <- b2-add-build (nat/s OPos) DI Different OD.
+%worlds () (bfcq-build _ _ _ _).
+%total {} (bfcq-build _ _ _ _).
+
+
+%% Relocation preserves the strict order of the two verdict addresses.
+bfcq-verdict-distinct : bfcq-program T Equal Different -> nat-lt Equal Different -> type.
+%mode bfcq-verdict-distinct +Program -DifferentAddresses.
+- : bfcq-verdict-distinct (bfcq-program/at Compare _ _ IE ID OE OD) Distinct
+    <- bnr-verdict-distinct Compare Local
+    <- bnr-ordered-offset IE ID Local Mid
+    <- bnr-ordered-offset OE OD Mid Distinct.
+%worlds () (bfcq-verdict-distinct _ _).
+%total {} (bfcq-verdict-distinct _ _).
+
+
+%% Equal local addresses relocate to equal linked addresses.
+bfcq-offset-base : nat-eq A B -> nat-add X A Y -> nat-add X B Z -> nat-eq Y Z -> type.
+%mode bfcq-offset-base +Address +First +Second -Linked.
+- : bfcq-offset-base nat-eq/refl First Second Same
+    <- nat-add-unique First Second Same.
+%worlds () (bfcq-offset-base _ _ _ _).
+%total {} (bfcq-offset-base _ _ _ _).
+
+
+%% Retain the logical verdict while identifying the linked stop address.
+bfcq-verdict-offset :
+  bnr-verdict A B K E D Exit -> nat-add (nat/s IPos) Exit Mid
+  -> nat-add (nat/s OPos) Mid Stop
+  -> nat-add (nat/s IPos) E EI -> nat-add (nat/s IPos) D DI
+  -> nat-add (nat/s OPos) EI Equal -> nat-add (nat/s OPos) DI Different
+  -> {Selected : nat} nat-eq Stop Selected -> bnr-verdict A B K Equal Different Selected -> type.
+%mode bfcq-verdict-offset +Verdict +InnerStop +OuterStop +InnerEqual +InnerDifferent +OuterEqual +OuterDifferent
+  -Selected -EqualAddress -Linked.
+-equal : bfcq-verdict-offset (bnr-verdict/equal Logical) I O IE ID
+           (OE : nat-add (nat/s OPos) EI Equal) OD Equal Same (bnr-verdict/equal Logical)
+         <- nat-add-unique I IE MidEq
+         <- bfcq-offset-base MidEq O OE Same.
+-different : bfcq-verdict-offset (bnr-verdict/different Logical) I O IE ID
+               OE (OD : nat-add (nat/s OPos) DI Different) Different Same (bnr-verdict/different Logical)
+             <- nat-add-unique I ID MidEq
+             <- bfcq-offset-base MidEq O OD Same.
+%worlds () (bfcq-verdict-offset _ _ _ _ _ _ _ _ _ _).
+%total {} (bfcq-verdict-offset _ _ _ _ _ _ _ _ _ _).
+
+
+%% Preserve the physical halt tape and clock when identifying its state.
+bfcq-halt-end :
+  nat-eq Q P -> {Run : b2-halts T Start (b2-config/at Q End)} b2-halt-time Run N
+  -> {Aligned : b2-halts T Start (b2-config/at P End)} b2-halt-time Aligned N -> type.
+%mode bfcq-halt-end +Address +Run +Clock -Aligned -Time.
+- : bfcq-halt-end nat-eq/refl Run Clock Run Clock.
+%worlds () (bfcq-halt-end _ _ _ _ _).
+%total {} (bfcq-halt-end _ _ _ _ _).
+
+
+bfcq-native-cost : tab-bits -> tab-bits -> nat -> nat -> type.
+bfcq-native-cost/at :
+  bfcl-cost-first A B Convert -> tab-length A NA -> tab-length B NB
+  -> brr-distance NA MA -> brr-distance NB MB -> bnr-price MA MB Rewind
+  -> bfcq-compare-cost A K Compare
+  -> nat-add Rewind (nat/s Compare) Tail -> nat-add Convert (nat/s Tail) Ticks
+  -> bfcq-native-cost A B K Ticks.
+
+%% Compare arbitrary ordinary frames in one fixed two-symbol machine.
+%% Its halting address gives the logical verdict on the original two
+%% words, and its tape holds the two clear marked frames at first flag.
+%% The returned exact clock sums conversion, rewind, restored comparison,
+%% and the one additional tick for each of the two handoffs.
+bfcq-native :
+  bfcq-program T Equal Different -> {A : tab-bits} {B : tab-bits} bml-raw A B Stack -> b2-pad L
+  -> {X : b2-symbol} {R : b2-stack} b2-pop Stack X R
+  -> {K : nat} {Exit : nat} bnr-verdict A B K Equal Different Exit
+  -> {Ticks : nat} bfcq-native-cost A B K Ticks
+  -> {End : b2-tape} bnr-output A B End
+  -> {Run : b2-halts T (b2-config/at nat/z (b2-tape/at L X R)) (b2-config/at Exit End)}
+  b2-halt-time Run Ticks -> type.
+%mode bfcq-native +Program +First +Second +Input +Exterior -Read -Right -Head -Prefix -Exit -Verdict
+  -Ticks -Cost -End -Output -Run -Clock.
+- : bfcq-native (bfcq-program/at Compare Inner Outer IE ID OE OD) A B Raw (Pad : b2-pad L)
+      X Right Head K Exit Verdict Ticks
+      (bfcq-native-cost/at Convert LenA LenB MD_A MD_B Rewind Comp SumInner SumOuter)
+      End Output Run Clock
+    <- bfcl-convert A B Raw L X Right Head Converted Layout CT Convert CRun CClock
+    <- bfcq-project Layout Middle AC Left BC R RPad TapeEq
+    <- bfcq-rewind-from TapeEq AC BC Pad RPad RewindStart FirstHandoff
+         NA LenA NB LenB MA MD_A MB MD_B RT Rewind Initial InitialView RRun RClock
+    <- bfcq-input-handoff InitialView SecondHandoff
+    <- bfcq-compare Compare InitialView K Local Old VT Comp End Output VRun VClock
+    <- bfcq-link-run Inner RRun RT RClock SecondHandoff VRun VT VClock
+         Mid IAt Tail SumInner InnerRun InnerClock
+    <- bfcq-link-run Outer CRun CT CClock FirstHandoff InnerRun Tail InnerClock
+         Unaligned OAt Ticks SumOuter Full FullClock
+    <- bfcq-verdict-offset Old IAt OAt IE ID OE OD Exit Same Verdict
+    <- bfcq-halt-end Same Full FullClock Run Clock.
+%worlds () (bfcq-native _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bfcq-native _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Every observed halt on the certified ordinary frames has the same
+%% verdict, restored marked tape, and exact clock as the total run.
+bfcq-reflect :
+  bfcq-program T Equal Different -> {A : tab-bits} {B : tab-bits} bml-raw A B Stack
+  -> b2-pad L -> b2-pop Stack X R -> {Observed : b2-config}
+  {Run : b2-halts T (b2-config/at nat/z (b2-tape/at L X R)) Observed} b2-halt-time Run Time
+  -> {K : nat} {Exit : nat} bnr-verdict A B K Equal Different Exit
+  -> {End : b2-tape} bnr-output A B End -> {Ticks : nat} bfcq-native-cost A B K Ticks
+  -> b2-config-eq (b2-config/at Exit End) Observed -> nat-eq Ticks Time -> type.
+%mode bfcq-reflect +Program +First +Second +Input +Exterior +Head +Observed +Run +Clock
+  -Prefix -Exit -Verdict -End -Output -Ticks -Cost -SameHalt -SameClock.
+- : bfcq-reflect Program A B Raw (Pad : b2-pad L) Head Observed Run Clock
+      K Exit Verdict End Output Ticks Cost SameHalt SameClock
+    <- bfcq-native Program A B Raw Pad X R Pop K Exit Verdict Ticks Cost End Output Expected Time
+    <- bfcq-pop-tape L Pop Head SameStart
+    <- bfcq-halt-start SameStart Expected Time Aligned AlignedClock
+    <- b2-halts-unique Aligned Run SameHalt
+    <- b2-halt-time-unique AlignedClock Clock SameClock.
+%worlds () (bfcq-reflect _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bfcq-reflect _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

@@ -1,0 +1,117 @@
+%% Polynomial record count and word width for the native memory log
+%% Twelf development contributors
+
+rnu-config-log : ram-config R C -> ram-memory -> type.
+rnu-config-log/at : rnu-log Memory Log -> rnu-config-log (ram-config/at PC Registers Memory) Log.
+
+% A write appends one log record with address and payload bounded by its bit charge.
+% Other instructions preserve the existing log and its allocated records.
+rnu-log-exec :
+    ram-exec Instruction A M Next B New Cost -> nat-le Cost W
+    -> rnu-log M Log -> ram-memory-fits W Log -> ram-memory-length Log N
+    -> {out : ram-memory} rnu-log New out -> ram-memory-fits W out
+    -> {count : nat} ram-memory-length out count -> nat-le count (nat/s N) -> type.
+%mode rnu-log-exec +Execution +Charge +Log +Width +Length -NewLog -Representation -NewWidth -Count -NewLength -Growth.
+-literal : rnu-log-exec (ram-exec/literal Put Cost) Bound Log Fits Length _ Log Fits _ Length Grow
+    <- ram-length-no-growth Length Grow.
+-copy : rnu-log-exec (ram-exec/copy Get Put Cost) Bound Log Fits Length _ Log Fits _ Length Grow
+    <- ram-length-no-growth Length Grow.
+-add : rnu-log-exec (ram-exec/add L R A Put Cost) Bound Log Fits Length _ Log Fits _ Length Grow
+    <- ram-length-no-growth Length Grow.
+-sub : rnu-log-exec (ram-exec/sub L R A Put Cost) Bound Log Fits Length _ Log Fits _ Length Grow
+    <- ram-length-no-growth Length Grow.
+-mul : rnu-log-exec (ram-exec/mul L R A Put Cost) Bound Log Fits Length _ Log Fits _ Length Grow
+    <- ram-length-no-growth Length Grow.
+-load : rnu-log-exec (ram-exec/load Address Get Put Cost) Bound Log Fits Length _ Log Fits _ Length Grow
+    <- ram-length-no-growth Length Grow.
+-jump : rnu-log-exec ram-exec/jump Bound Log Fits Length _ Log Fits _ Length Grow
+    <- ram-length-no-growth Length Grow.
+-jz-zero : rnu-log-exec (ram-exec/jz-zero Get Cost) Bound Log Fits Length _ Log Fits _ Length Grow
+    <- ram-length-no-growth Length Grow.
+-jz-positive : rnu-log-exec (ram-exec/jz-positive Get Cost) Bound Log Fits Length _ Log Fits _ Length Grow
+    <- ram-length-no-growth Length Grow.
+-jlt-yes : rnu-log-exec (ram-exec/jlt-yes L R U V Compare Cost) Bound Log Fits Length _ Log Fits _ Length Grow
+    <- ram-length-no-growth Length Grow.
+-jlt-no : rnu-log-exec (ram-exec/jlt-no L R U V Compare Cost) Bound Log Fits Length _ Log Fits _ Length Grow
+    <- ram-length-no-growth Length Grow.
+
+-store : rnu-log-exec (ram-exec/store Address Value Put Cost) Bound Log Fits Length
+    _ (rnu-log/write Log Put) (ram-memory-fits/cons AddressFits ValueFits Fits)
+    _ (ram-memory-length/cons Length) Same
+    <- ram-two-cost-fits Cost FA FV
+    <- ram-word-fits-widen FA Bound AddressFits
+    <- ram-word-fits-widen FV Bound ValueFits
+    <- nat-gcd-le-refl _ Same.
+%worlds () (rnu-log-exec _ _ _ _ _ _ _ _ _ _ _).
+%total {} (rnu-log-exec _ _ _ _ _ _ _ _ _ _ _).
+
+% Every RAM step evolves the source/log correspondence and adds at most one record.
+rnu-log-step : ram-step Program Start Next Cost -> nat-le Cost W
+    -> rnu-config-log Start Log -> ram-memory-fits W Log -> ram-memory-length Log N
+    -> {out : ram-memory} rnu-config-log Next out -> ram-memory-fits W out
+    -> {count : nat} ram-memory-length out count -> nat-le count (nat/s N) -> type.
+%mode rnu-log-step +Step +Charge +Log +Width +Length -NewLog -Representation -NewWidth -Count -NewLength -Growth.
+- : rnu-log-step (ram-step/at Fetch Exec) Cost (rnu-config-log/at Log) Fits N
+      M (rnu-config-log/at Later) Wide K Length Growth
+    <- rnu-log-exec Exec Cost Log Fits N M Later Wide K Length Growth.
+%worlds () (rnu-log-step _ _ _ _ _ _ _ _ _ _ _).
+%total {} (rnu-log-step _ _ _ _ _ _ _ _ _ _ _).
+
+% Every history of S RAM steps appends at most S records and preserves a sufficient width budget.
+rnu-log-run : ram-run Program Start Finish Steps Cost -> nat-le Cost W
+    -> rnu-config-log Start Log -> ram-memory-fits W Log -> ram-memory-length Log N
+    -> {out : ram-memory} rnu-config-log Finish out -> ram-memory-fits W out
+    -> {count : nat} ram-memory-length out count -> {cap : nat} nat-add Steps N cap -> nat-le count cap -> type.
+%mode rnu-log-run +Run +Cost +Log +Width +Length -NewLog -Representation -NewWidth -Count -NewLength
+    -RecordCap -Sum -Growth.
+-zero : rnu-log-run ram-run/zero Cost Log Fits (Length : ram-memory-length M N)
+          M Log Fits N Length N nat-add/z Same
+        <- nat-gcd-le-refl N Same.
+-step : rnu-log-run (ram-run/step Step (Rest : ram-run P Middle Finish St Work) Sum)
+          Cost Log Fits (Length : ram-memory-length Mem N)
+          Out New Wide Count Final (nat/s RC) (nat-add/s Add) Bound
+        <- nat-gcd-le-add Sum First
+        <- nat-gcd-le-trans First Cost StepWithin
+        <- rnu-log-step Step StepWithin Log Fits Length Mid MiddleLog MiddleFits K MiddleLength Growth
+        <- nat-add-comm Sum Reversed
+        <- nat-gcd-le-add Reversed Other
+        <- nat-gcd-le-trans Other Cost RestWithin
+        <- rnu-log-run Rest RestWithin MiddleLog MiddleFits MiddleLength Out New Wide Count Final C SumOld Below
+        <- nat-add-witness St N RC Add
+        <- nat-add-right-succ Add Shift
+        <- nat-gcd-le-refl St StepsSame
+        <- nat-gcd-cost-add-monotone SumOld Shift StepsSame Growth CountCap
+        <- nat-gcd-le-trans Below CountCap Bound.
+%worlds () (rnu-log-run _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (rnu-log-run D _ _ _ _ _ _ _ _ _ _ _ _).
+
+% Encode the final log of a RAM prefix using a common width and record bound from that prefix.
+% The encoded span is at most 1+(N0+S)*(4*(W0+B)+3) cells.
+rnu-log-prefix-span : ram-run Program Start Finish Steps Cost -> rnu-config-log Start Initial
+    -> ram-memory-length Initial N0 -> ram-memory-fits W0 Initial -> {tail : tm-stack}
+    {memory : ram-memory} rnu-config-log Finish memory
+    -> {width : nat} nat-add W0 Cost width -> {records : nat} nat-add Steps N0 records
+    -> {stack : tm-stack} rnf-memory memory tail stack -> {cells : nat} rnf-span stack tail cells
+    -> {double : nat} nat-add width width double -> {pair : nat} nat-add (nat/s double) (nat/s double) pair
+    -> {cap : nat} nat-mul records (nat/s pair) cap -> nat-le cells (nat/s cap) -> type.
+%mode rnu-log-prefix-span +Run +InitialLog +InitialLength +InitialWidth +Suffix
+    -Log -FinalLog -WidthCap -WidthSum -RecordCap -RecordSum -Stack -Encoding -Cells -Span
+    -Double -DoubleProof -Pair -PairProof -Cap -Product -Bound.
+- : rnu-log-prefix-span (Run : ram-run P Start Finish Steps Cost) Log (Count : ram-memory-length Initial N)
+      (Fits : ram-memory-fits W0 Initial) Tail Memory Final W WidthSum R Records
+      Stack Enc Cells Span Double Doubled Pair PairWidth Cap Product Bound
+    <- nat-add-witness W0 Cost W WidthSum
+    <- nat-gcd-le-add WidthSum InitialWithin
+    <- ram-memory-fits-widen Fits InitialWithin InitialFits
+    <- nat-add-comm WidthSum Reverse
+    <- nat-gcd-le-add Reverse CostWithin
+    <- rnu-log-run Run CostWithin Log InitialFits Count Memory Final Wide Actual Allocation R Records CountBound
+    <- nat-add-witness W W Double Doubled
+    <- nat-add-witness (nat/s Double) (nat/s Double) Pair PairWidth
+    <- rnf-memory-build Memory Tail Stack Enc
+    <- rnf-memory-span Enc Wide Allocation Doubled PairWidth Cells ActualCap Span ActualProduct ActualBound
+    <- nat-mul-witness R (nat/s Pair) Cap Product
+    <- rnf-record-product-widen CountBound ActualProduct Product Within
+    <- nat-gcd-le-trans ActualBound (nat-le/s Within) Bound.
+%worlds () (rnu-log-prefix-span _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (rnu-log-prefix-span _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

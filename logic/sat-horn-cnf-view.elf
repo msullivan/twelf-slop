@@ -1,0 +1,183 @@
+%% Recognize Horn clauses in ordinary bounded CNF syntax
+%% Twelf development contributors
+
+horn-variable : sat-var N -> fi-index N -> type.
+horn-variable/first : horn-variable sat-var/first fi-index/first.
+horn-variable/next : horn-variable V I -> horn-variable (sat-var/next V) (fi-index/next I).
+
+
+%% Translate a bounded SAT variable to its finite powerset index.
+horn-variable-build : {V : sat-var N} {I : fi-index N} horn-variable V I -> type.
+%mode horn-variable-build +Variable -Index -Translation.
+
+-first : horn-variable-build sat-var/first fi-index/first horn-variable/first.
+-next : horn-variable-build (sat-var/next V) (fi-index/next I) (horn-variable/next D)
+          <- horn-variable-build V I D.
+
+%worlds () (horn-variable-build _ _ _).
+%total V (horn-variable-build V _ _).
+
+
+horn-antecedent-add : fi-powerset N -> fi-index N -> fi-powerset N -> type.
+horn-antecedent-add/same : fi-index-bit I A fi-bit/on -> horn-antecedent-add A I A.
+horn-antecedent-add/new : horn-insert A I B -> horn-antecedent-add A I B.
+
+
+%% Add a variable idempotently to the rule's antecedent.
+horn-antecedent-inspect :
+   fi-index-bit I (A : fi-powerset N) Bit -> {B : fi-powerset N} horn-antecedent-add A I B -> type.
+%mode horn-antecedent-inspect +Before -Extended -Addition.
+
+-on : horn-antecedent-inspect (Read : fi-index-bit I A fi-bit/on) A (horn-antecedent-add/same Read).
+-off : horn-antecedent-inspect (Read : fi-index-bit I A fi-bit/off) B (horn-antecedent-add/new D)
+         <- horn-insert-build Read B D.
+
+%worlds () (horn-antecedent-inspect _ _ _).
+%total {} (horn-antecedent-inspect _ _ _).
+
+
+%% Compute the set of antecedent variables independently of their order.
+horn-antecedent-build :
+   {A : fi-powerset N} {I : fi-index N} {B : fi-powerset N} horn-antecedent-add A I B -> type.
+%mode horn-antecedent-build +Antecedent +Variable -Extended -Addition.
+
+- : horn-antecedent-build A I B D
+     <- fi-index-bit-build I A _ Read
+     <- horn-antecedent-inspect Read B D.
+
+%worlds () (horn-antecedent-build _ _ _ _).
+%total {} (horn-antecedent-build _ _ _ _).
+
+
+horn-clause-view : sat-clause N -> horn-rule N -> type.
+horn-clause-view/empty : fi-powerset-empty A -> horn-clause-view sat-clause/nil (horn-rule/if A horn-head/false).
+horn-clause-view/positive :
+   horn-variable V I -> horn-clause-view C (horn-rule/if A horn-head/false)
+   -> horn-clause-view (sat-clause/cons (sat-literal/positive V) C) (horn-rule/if A (horn-head/var I)).
+horn-clause-view/negative :
+   horn-variable V I -> horn-clause-view C (horn-rule/if A H) -> horn-antecedent-add A I B
+   -> horn-clause-view (sat-clause/cons (sat-literal/negative V) C) (horn-rule/if B H).
+
+horn-cnf-view : sat-cnf N -> horn-theory N -> type.
+horn-cnf-view/nil : horn-cnf-view sat-cnf/nil horn-theory/nil.
+horn-cnf-view/cons :
+   horn-clause-view C R -> horn-cnf-view F T -> horn-cnf-view (sat-cnf/cons C F) (horn-theory/cons R T).
+
+
+horn-positive-occurrence : sat-clause N -> type.
+horn-positive-occurrence/first : horn-positive-occurrence (sat-clause/cons (sat-literal/positive V) C).
+horn-positive-occurrence/next : horn-positive-occurrence C -> horn-positive-occurrence (sat-clause/cons L C).
+
+horn-not-clause : sat-clause N -> type.
+horn-not-clause/two : horn-positive-occurrence C -> horn-not-clause (sat-clause/cons (sat-literal/positive V) C).
+horn-not-clause/later : horn-not-clause C -> horn-not-clause (sat-clause/cons L C).
+
+horn-not-cnf : sat-cnf N -> type.
+horn-not-cnf/head : horn-not-clause C -> horn-not-cnf (sat-cnf/cons C F).
+horn-not-cnf/tail : horn-not-cnf F -> horn-not-cnf (sat-cnf/cons C F).
+
+
+%% The view of a clause with a positive head identifies a positive occurrence.
+horn-view-positive :
+   horn-clause-view C (horn-rule/if A (horn-head/var I)) -> horn-positive-occurrence C -> type.
+%mode horn-view-positive +View -Occurrence.
+
+-first : horn-view-positive (horn-clause-view/positive _ _) horn-positive-occurrence/first.
+-next : horn-view-positive (horn-clause-view/negative _ V _) (horn-positive-occurrence/next O)
+          <- horn-view-positive V O.
+
+%worlds () (horn-view-positive _ _).
+%total V (horn-view-positive V _).
+
+
+horn-clause-class : sat-clause N -> type.
+horn-clause-class/horn : horn-clause-view C R -> horn-clause-class C.
+horn-clause-class/not-horn : horn-not-clause C -> horn-clause-class C.
+
+
+%% Append a positive literal only if the tail has no positive occurrence.
+horn-class-positive :
+   horn-variable V I -> horn-clause-class C -> horn-clause-class (sat-clause/cons (sat-literal/positive V) C) -> type.
+%mode horn-class-positive +Head +Tail -Class.
+
+-negative-tail : horn-class-positive I
+                   (horn-clause-class/horn (D : horn-clause-view C (horn-rule/if A horn-head/false)))
+                   (horn-clause-class/horn (horn-clause-view/positive I D)).
+-positive-tail : horn-class-positive I
+                   (horn-clause-class/horn (D : horn-clause-view C (horn-rule/if A (horn-head/var J))))
+                   (horn-clause-class/not-horn (horn-not-clause/two Other))
+                   <- horn-view-positive D Other.
+-bad-tail : horn-class-positive I (horn-clause-class/not-horn Not)
+              (horn-clause-class/not-horn (horn-not-clause/later Not)).
+
+%worlds () (horn-class-positive _ _ _).
+%total {} (horn-class-positive _ _ _).
+
+
+%% A negative literal contributes only an idempotent antecedent variable.
+horn-class-negative :
+   horn-variable V I -> horn-clause-class C -> horn-clause-class (sat-clause/cons (sat-literal/negative V) C) -> type.
+%mode horn-class-negative +Variable +Tail -Class.
+
+-horn : horn-class-negative (I : horn-variable V Index)
+          (horn-clause-class/horn (D : horn-clause-view C (horn-rule/if A H)))
+          (horn-clause-class/horn (horn-clause-view/negative I D Add))
+          <- horn-antecedent-build A Index _ Add.
+-bad : horn-class-negative I (horn-clause-class/not-horn Not)
+         (horn-clause-class/not-horn (horn-not-clause/later Not)).
+
+%worlds () (horn-class-negative _ _ _).
+%total {} (horn-class-negative _ _ _).
+
+
+%% Decide whether a clause is Horn. Rejection exhibits two positive
+%% occurrences, even when both occurrences name the same variable.
+horn-clause-classify : {N : nat} {C : sat-clause N} horn-clause-class C -> type.
+%mode horn-clause-classify +Arity +Clause -Class.
+
+-nil : horn-clause-classify N sat-clause/nil (horn-clause-class/horn (horn-clause-view/empty Empty))
+         <- fi-empty-build N _ Empty.
+-pos : horn-clause-classify N (sat-clause/cons (sat-literal/positive V) C) Result
+         <- horn-variable-build V _ I
+         <- horn-clause-classify N C Tail
+         <- horn-class-positive I Tail Result.
+-neg : horn-clause-classify N (sat-clause/cons (sat-literal/negative V) C) Result
+         <- horn-variable-build V _ I
+         <- horn-clause-classify N C Tail
+         <- horn-class-negative I Tail Result.
+
+%worlds () (horn-clause-classify _ _ _).
+%total C (horn-clause-classify _ C _).
+
+
+horn-cnf-class : sat-cnf N -> type.
+horn-cnf-class/horn : horn-cnf-view F T -> horn-cnf-class F.
+horn-cnf-class/not-horn : horn-not-cnf F -> horn-cnf-class F.
+
+
+%% Combine the Horn classifications of a clause and the remaining formula.
+horn-cnf-class-cons :
+   horn-clause-class C -> horn-cnf-class F -> horn-cnf-class (sat-cnf/cons C F) -> type.
+%mode horn-cnf-class-cons +Clause +Remaining -Class.
+
+-horn : horn-cnf-class-cons (horn-clause-class/horn C) (horn-cnf-class/horn F)
+          (horn-cnf-class/horn (horn-cnf-view/cons C F)).
+-head : horn-cnf-class-cons (horn-clause-class/not-horn C) Tail (horn-cnf-class/not-horn (horn-not-cnf/head C)).
+-tail : horn-cnf-class-cons (horn-clause-class/horn C) (horn-cnf-class/not-horn F) (horn-cnf-class/not-horn (horn-not-cnf/tail F)).
+
+%worlds () (horn-cnf-class-cons _ _ _).
+%total {} (horn-cnf-class-cons _ _ _).
+
+
+%% Recognize Horn CNFs regardless of literal order or repeated negatives.
+horn-cnf-classify : {N : nat} {F : sat-cnf N} horn-cnf-class F -> type.
+%mode horn-cnf-classify +Arity +Formula -Class.
+
+-nil : horn-cnf-classify N sat-cnf/nil (horn-cnf-class/horn horn-cnf-view/nil).
+-cons : horn-cnf-classify N (sat-cnf/cons C F) Result
+          <- horn-clause-classify N C Clause
+          <- horn-cnf-classify N F Tail
+          <- horn-cnf-class-cons Clause Tail Result.
+
+%worlds () (horn-cnf-classify _ _ _).
+%total F (horn-cnf-classify _ F _).

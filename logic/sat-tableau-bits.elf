@@ -1,0 +1,142 @@
+%% Costed bit serialization for CNF tableaux
+%% Twelf development contributors
+
+%{ Each formula or clause list uses 0 for nil and 1 for cons.
+   A literal begins with 0 for positive or 1 for negative,
+   then its zero-based variable index in unary, terminated by 0.
+   The surrounding interface supplies the declared variable arity. }%
+
+tab-bits : type.
+
+tab-bits/nil  : tab-bits.
+tab-bits/zero : tab-bits -> tab-bits.
+tab-bits/one  : tab-bits -> tab-bits.
+
+
+%% Given a variable and a suffix, emit its unary index prefix and count the written bits.
+tab-code-var : sat-var M -> tab-bits -> tab-bits -> nat -> type.
+%mode tab-code-var +Variable +Suffix -Bits -Cost.
+
+tab-code-var/first : tab-code-var sat-var/first Tail (tab-bits/zero Tail) (nat/s nat/z).
+
+tab-code-var/next : tab-code-var (sat-var/next I) Tail (tab-bits/one Out) (nat/s N)
+                     <- tab-code-var I Tail Out N.
+
+%worlds () (tab-code-var _ _ _ _).
+%total I (tab-code-var I _ _ _).
+
+
+%% Given a literal and a suffix, emit its sign and index and count the written bits.
+tab-code-lit : sat-literal M -> tab-bits -> tab-bits -> nat -> type.
+%mode tab-code-lit +Literal +Suffix -Bits -Cost.
+
+tab-code-lit/positive : tab-code-lit (sat-literal/positive I) Tail (tab-bits/zero Out) (nat/s N)
+                         <- tab-code-var I Tail Out N.
+
+tab-code-lit/negative : tab-code-lit (sat-literal/negative I) Tail (tab-bits/one Out) (nat/s N)
+                         <- tab-code-var I Tail Out N.
+
+%worlds () (tab-code-lit _ _ _ _).
+%total {} (tab-code-lit _ _ _ _).
+
+
+%% Given a clause and a suffix, emit the literal list and count the written bits.
+tab-code-clause : sat-clause M -> tab-bits -> tab-bits -> nat -> type.
+%mode tab-code-clause +Clause +Suffix -Bits -Cost.
+
+tab-code-clause/nil : tab-code-clause sat-clause/nil Tail (tab-bits/zero Tail) (nat/s nat/z).
+
+tab-code-clause/cons : tab-code-clause (sat-clause/cons L C) Tail (tab-bits/one Out) (nat/s N)
+                        <- tab-code-clause C Tail Mid K
+                        <- tab-code-lit L Mid Out J
+                        <- nat-add J K N.
+
+%worlds () (tab-code-clause _ _ _ _).
+%total C (tab-code-clause C _ _ _).
+
+
+%% Given a CNF and a suffix, emit the clause list and count the written bits.
+tab-code : sat-cnf M -> tab-bits -> tab-bits -> nat -> type.
+%mode tab-code +Formula +Suffix -Bits -Cost.
+
+tab-code/nil : tab-code sat-cnf/nil Tail (tab-bits/zero Tail) (nat/s nat/z).
+
+tab-code/cons : tab-code (sat-cnf/cons C F) Tail (tab-bits/one Out) (nat/s N)
+                 <- tab-code F Tail Mid K
+                 <- tab-code-clause C Mid Out J
+                 <- nat-add J K N.
+
+%worlds () (tab-code _ _ _ _).
+%total F (tab-code F _ _ _).
+
+
+
+
+%% Expose the derivation of the output bit count.
+
+%% Given a variable and suffix, construct its encoding and a witness for the bit count.
+tab-code-var-build : {I : sat-var M} {Tail : tab-bits} {Out : tab-bits}
+                       {N : nat} tab-code-var I Tail Out N -> type.
+%mode tab-code-var-build +Var +Suffix -Output -Cost -Code.
+
+-first : tab-code-var-build sat-var/first Tail (tab-bits/zero Tail) (nat/s nat/z)
+          tab-code-var/first.
+
+-next : tab-code-var-build (sat-var/next I) Tail (tab-bits/one Out) (nat/s N)
+         (tab-code-var/next D)
+         <- tab-code-var-build I Tail Out N D.
+
+%worlds () (tab-code-var-build _ _ _ _ _).
+%total I (tab-code-var-build I _ _ _ _).
+
+
+%% Given a literal and suffix, construct its encoding and a witness for the bit count.
+tab-code-lit-build : {L : sat-literal M} {Tail : tab-bits} {Out : tab-bits}
+                       {N : nat} tab-code-lit L Tail Out N -> type.
+%mode tab-code-lit-build +Literal +Suffix -Output -Cost -Code.
+
+-positive : tab-code-lit-build (sat-literal/positive I) Tail (tab-bits/zero Out) (nat/s N)
+             (tab-code-lit/positive D)
+             <- tab-code-var-build I Tail Out N D.
+
+-negative : tab-code-lit-build (sat-literal/negative I) Tail (tab-bits/one Out) (nat/s N)
+             (tab-code-lit/negative D)
+             <- tab-code-var-build I Tail Out N D.
+
+%worlds () (tab-code-lit-build _ _ _ _ _).
+%total {} (tab-code-lit-build _ _ _ _ _).
+
+
+%% Given a clause and suffix, construct its encoding and a witness for the bit count.
+tab-code-clause-build : {C : sat-clause M} {Tail : tab-bits} {Out : tab-bits}
+                          {N : nat} tab-code-clause C Tail Out N -> type.
+%mode tab-code-clause-build +Clause +Suffix -Output -Cost -Code.
+
+-nil : tab-code-clause-build sat-clause/nil Tail (tab-bits/zero Tail) (nat/s nat/z)
+        tab-code-clause/nil.
+
+-cons : tab-code-clause-build (sat-clause/cons L C) Tail (tab-bits/one Out) (nat/s N)
+         (tab-code-clause/cons Add Lit Rest)
+         <- tab-code-clause-build C Tail Mid K Rest
+         <- tab-code-lit-build L Mid Out J Lit
+         <- nat-add-witness J K N Add.
+
+%worlds () (tab-code-clause-build _ _ _ _ _).
+%total C (tab-code-clause-build C _ _ _ _).
+
+
+%% Given a CNF and suffix, construct its encoding and a witness for the bit count.
+tab-code-build : {F : sat-cnf M} {Tail : tab-bits} {Out : tab-bits}
+                   {N : nat} tab-code F Tail Out N -> type.
+%mode tab-code-build +Formula +Suffix -Output -Cost -Code.
+
+-nil : tab-code-build sat-cnf/nil Tail (tab-bits/zero Tail) (nat/s nat/z) tab-code/nil.
+
+-cons : tab-code-build (sat-cnf/cons C F) Tail (tab-bits/one Out) (nat/s N)
+         (tab-code/cons Add Clause More)
+         <- tab-code-build F Tail Mid K More
+         <- tab-code-clause-build C Mid Out J Clause
+         <- nat-add-witness J K N Add.
+
+%worlds () (tab-code-build _ _ _ _ _).
+%total F (tab-code-build F _ _ _ _).

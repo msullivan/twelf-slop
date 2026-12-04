@@ -1,0 +1,112 @@
+%% Polynomial composition of real wide-head action runs
+%% Twelf development contributors
+
+
+ce-budget-head : red-poly -> red-poly -> red-poly =
+    [Arity] [Action]
+    cp-sequence-cost (ce-budget-affine ce-head-meter-factor-81 Arity)
+      (cp-sequence-cost Action (cp-sequence-cost Action
+        (cp-sequence-cost Action (ce-budget-affine ce-head-meter-factor-29 Arity)))).
+
+
+ce-wide-action-priced :
+    ce-wide-action Table State Symbol P Width Views Marker First Second Ctrl Store Raw Out Tail Bits Program
+ -> nat -> type.
+
+ce-wide-action-priced/at :
+    ce-controller-cap Run Cap
+ -> ce-wide-action-priced (ce-wide-action/by Lookup Action Guard Formula Code Native Run) Cap.
+
+
+%% A supplied meter for the action code at the same entry store
+%% also prices the exact run contained in the action witness.
+ce-wide-action-cost-transfer :
+    {Action : ce-wide-action Table State Symbol P Width Views Marker First Second Ctrl Store Raw Out Tail Bits Program}
+    ce-controller-cap (Witness : rl-run Program (Store Raw) End) Cap
+ -> ce-wide-action-priced Action Cap -> type.
+%mode ce-wide-action-cost-transfer +Action +Cost -Priced.
+
+-at : ce-wide-action-cost-transfer (ce-wide-action/by Lookup Action Guard Formula Code Native Run)
+       (ce-controller-cap/at Cost Bound) (ce-wide-action-priced/at (ce-controller-cap/at Exact Bound))
+       <- ce-accept-cost-transfer rl-store-eq/refl Cost Run Exact.
+
+%worlds () (ce-wide-action-cost-transfer _ _ _).
+%total {} (ce-wide-action-cost-transfer _ _ _).
+
+
+%% Open the actual run and its tick cap from a charged action witness.
+ce-wide-action-cost-open :
+    ce-wide-action-priced
+      (Action : ce-wide-action Table State Symbol P Width Views Marker First Second Ctrl Store Raw Out Tail Bits Program)
+      Cap
+ -> {Run : rl-run Program (Store Raw) (Store Out)} ce-controller-cap Run Cap -> type.
+%mode ce-wide-action-cost-open +Priced -Run -Cost.
+
+-at : ce-wide-action-cost-open
+       ((ce-wide-action-priced/at Cost)
+        : ce-wide-action-priced (ce-wide-action/by Lookup Action Guard Formula Code Native Run) Cap)
+       Run Cost.
+
+%worlds () (ce-wide-action-cost-open _ _ _).
+%total {} (ce-wide-action-cost-open _ _ _).
+
+
+%% A second run on the same input has the same exact tick count.
+ce-wide-controller-transfer :
+    ce-controller-cap (First : rl-run Code S E) Cap -> {Second : rl-run Code S F}
+    ce-controller-cap Second Cap -> type.
+%mode ce-wide-controller-transfer +Cost +Run -Exact.
+
+-at : ce-wide-controller-transfer (ce-controller-cap/at Cost Bound) Run (ce-controller-cap/at Exact Bound)
+       <- ce-accept-cost-transfer rl-store-eq/refl Cost Run Exact.
+
+%worlds () (ce-wide-controller-transfer _ _ _).
+%total {} (ce-wide-controller-transfer _ _ _).
+
+
+%% Compose the exact head prelude, the three priced symbol actions,
+%% and cleanup. The packed result agrees with the ordinary head
+%% formula, and its actual run fits the fixed head polynomial.
+ce-wide-head-priced :
+    {Start : tm-stack -> rl-store ce-fourteen} {Ready : tm-stack -> rl-store ce-fourteen}
+    {Raw : tm-stack} {AfterOne : tm-stack} {AfterZero : tm-stack} {Out : tm-stack}
+    red-poly-eval Arity RawLength M -> red-poly-eval ActionPoly RawLength ActionCap
+ -> {Setup : rl-run SetupCode (Start Raw) (Ready Raw)} ce-open-meter M ce-head-meter-factor-81 Setup
+ -> {Drop : rl-run DropCode (Ready Out) (Start Out)} ce-open-meter M ce-head-meter-factor-29 Drop
+ -> {One : ce-wide-action Table State tm-symbol/one P Width Views Marker First Second Ctrl
+        Ready Raw AfterOne Tail OneBits OneCode} ce-wide-action-priced One ActionCap
+ -> {Zero : ce-wide-action Table State tm-symbol/zero P Width Views Marker First Second Ctrl
+        Ready AfterOne AfterZero OneBits ZeroBits ZeroCode} ce-wide-action-priced Zero ActionCap
+ -> {Blank : ce-wide-action Table State tm-symbol/blank P Width Views Marker First Second Ctrl
+        Ready AfterZero Out ZeroBits Bits BlankCode} ce-wide-action-priced Blank ActionCap
+ -> {Local : sat-cnf V} cl-head-cases Table State P Width Views Marker First Second Local
+ -> {F : sat-cnf V} tab-guard-compile (sat-clause/cons (sat-literal/negative Ctrl) sat-clause/nil) Local F
+ -> {Size : nat} ce-block-code F Tail Bits Size -> sv-native-word Bits Out
+ -> {Run : rl-run (ce-wide-head-code SetupCode BlankCode ZeroCode OneCode DropCode) (Start Raw) (Start Out)}
+    {Cap : nat} red-poly-eval (ce-budget-head Arity ActionPoly) RawLength Cap
+ -> ce-controller-cap Run Cap -> type.
+%mode ce-wide-head-priced +Start +Ready +Raw +OneOut +ZeroOut +Out +Arity +ActionCap
+      +SetupRun +Setup +DropRun +Drop +OneAction +One +ZeroAction +Zero +BlankAction +Blank -Local -Cases -F -Guarded -Size -Block -Native
+      -Run -Cap -Value -Cost.
+
+-at : ce-wide-head-priced Start Ready Raw AfterOne AfterZero Out Arity ActionValue
+       Setup SM
+       Drop DM
+       One POne Zero PZero
+       Blank PBlank
+       Local Cases F Guarded Size Block Native Run Cap Poly Exact
+       <- ce-wide-head-compose Start Ready Raw AfterOne AfterZero Out Setup Drop One Zero Blank
+            Local Cases F Guarded Size Block Native Run
+       <- ce-wide-action-cost-open POne _ OneCost
+       <- ce-wide-action-cost-open PZero _ ZeroCost
+       <- ce-wide-action-cost-open PBlank _ BlankCost
+       <- ce-budget-meter-value ce-head-meter-factor-81 Arity SM _ SetupPoly SetupCost
+       <- ce-budget-meter-value ce-head-meter-factor-29 Arity DM _ DropPoly DropCost
+       <- ce-budget-sequence-value ActionValue BlankCost DropPoly DropCost _ TailPoly TailCost
+       <- ce-budget-sequence-value ActionValue ZeroCost TailPoly TailCost _ MiddlePoly MiddleCost
+       <- ce-budget-sequence-value ActionValue OneCost MiddlePoly MiddleCost _ InnerPoly InnerCost
+       <- ce-budget-sequence-value SetupPoly SetupCost InnerPoly InnerCost Cap Poly Canonical
+       <- ce-wide-controller-transfer Canonical Run Exact.
+
+%worlds () (ce-wide-head-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-wide-head-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

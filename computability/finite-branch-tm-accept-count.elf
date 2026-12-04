@@ -1,0 +1,151 @@
+%% Count bounded accepting runs of a finite-menu machine
+%% Twelf development contributors
+
+fac-task : nat -> nat -> type.
+
+fac-task/run : fnb-table -> nat -> tm-config -> fac-task (nat/s (nat/s nat/z)) nat/z.
+
+fac-task/menu : fnb-table -> nat -> tm-config -> fnb-menu N -> fac-task (nat/s nat/z) N.
+
+fac-task/action : fnb-table -> nat -> tm-config -> tm-action -> fac-task nat/z nat/z.
+
+
+fac-catalog : fac-task Phase N -> nat -> nat -> type.
+
+fac-catalog/run :
+    fnb-lookup T Q X Menu
+ -> fac-catalog (fac-task/menu T Accept (tm-sweep-at Q L X R) Menu) Fuel Count
+ -> fac-catalog (fac-task/run T Accept (tm-sweep-at Q L X R)) Fuel Count.
+
+fac-catalog/empty :
+    fac-catalog (fac-task/menu T Accept C fnb-menu/nil) Fuel nat/z.
+
+fac-catalog/cons :
+    fac-catalog (fac-task/action T Accept C Act) Fuel First
+ -> fac-catalog (fac-task/menu T Accept C Rest) Fuel Later
+ -> nat-add First Later Count
+ -> fac-catalog (fac-task/menu T Accept C (fnb-menu/cons Act Rest)) Fuel Count.
+
+fac-catalog/accept :
+    fac-catalog (fac-task/action T Accept (tm-config/at Accept Tape) tm-action/stop) Fuel (nat/s nat/z).
+
+fac-catalog/reject :
+    collection-key-apart Q Accept
+ -> fac-catalog (fac-task/action T Accept (tm-config/at Q Tape) tm-action/stop) Fuel nat/z.
+
+fac-catalog/expired :
+    fac-catalog (fac-task/action T Accept C (tm-action/move Q W D)) nat/z nat/z.
+
+fac-catalog/move :
+    tm-act (tm-action/move Q W D) Tape (tm-outcome/next Next)
+ -> fac-catalog (fac-task/run T Accept Next) Fuel Count
+ -> fac-catalog (fac-task/action T Accept (tm-config/at Source Tape) (tm-action/move Q W D))
+      (nat/s Fuel) Count.
+
+
+%% Read the menu for a source state and scanned symbol and retain
+%% the original finite-table lookup derivation.
+fnb-lookup-build :
+    {T:fnb-table} {Q:nat} {X:tm-symbol} {N:nat} {Menu:fnb-menu N}
+    fnb-lookup T Q X Menu -> type.
+%mode fnb-lookup-build +Table +State +Scan -Width -Menu -Lookup.
+
+-nil : fnb-lookup-build fnb-table/nil Q X (nat/s nat/z)
+        (fnb-menu/cons tm-action/stop fnb-menu/nil) fnb-lookup/nil.
+
+-blank : fnb-lookup-build (fnb-table/row (fnb-row/at (B:fnb-menu N) Z O) Rest) nat/z tm-symbol/blank
+          N B fnb-lookup/blank.
+
+-zero : fnb-lookup-build (fnb-table/row (fnb-row/at B (Z:fnb-menu N) O) Rest) nat/z tm-symbol/zero
+         N Z fnb-lookup/zero.
+
+-one : fnb-lookup-build (fnb-table/row (fnb-row/at B Z (O:fnb-menu N)) Rest) nat/z tm-symbol/one
+        N O fnb-lookup/one.
+
+-next : fnb-lookup-build (fnb-table/row Row Rest) (nat/s Q) X N Menu (fnb-lookup/next Lookup)
+       <- fnb-lookup-build Rest Q X N Menu Lookup.
+
+%worlds () (fnb-lookup-build _ _ _ _ _ _).
+%total D (fnb-lookup-build D _ _ _ _ _).
+
+
+%% At a source stop, the count is one for the designated
+%% accepting address and zero for every other address.
+fac-stop-catalog :
+    collection-key-view Q Accept -> {T:fnb-table} {Tape:tm-tape} {Fuel:nat} {Count:nat}
+    fac-catalog (fac-task/action T Accept (tm-config/at Q Tape) tm-action/stop) Fuel Count -> type.
+%mode fac-stop-catalog +StateTest +Table +Tape +Fuel -Count -Catalog.
+
+-accept : fac-stop-catalog collection-key-view/equal T Tape Fuel (nat/s nat/z) fac-catalog/accept.
+
+-reject : fac-stop-catalog (collection-key-view/apart Apart) T Tape Fuel nat/z (fac-catalog/reject Apart).
+
+%worlds () (fac-stop-catalog _ _ _ _ _ _).
+%total {} (fac-stop-catalog _ _ _ _ _ _).
+
+
+%% A native moving action has a successor configuration.
+fac-move-outcome :
+    tm-act (tm-action/move Q W D) Tape Outcome -> {Next:tm-config}
+    tm-act (tm-action/move Q W D) Tape (tm-outcome/next Next) -> type.
+%mode fac-move-outcome +Execution -Successor -Move.
+
+-at : fac-move-outcome (tm-act/move Shift) _ (tm-act/move Shift).
+
+%worlds () (fac-move-outcome _ _ _).
+%total {} (fac-move-outcome _ _ _).
+
+
+%% Count each eligible accepting leaf at depth at most Fuel,
+%% retaining the count decomposition for each menu occurrence.
+fac-catalog-build :
+    {Fuel:nat} {Phase:nat} {N:nat} {Task:fac-task Phase N} {Count:nat}
+    fac-catalog Task Fuel Count -> type.
+%mode fac-catalog-build +Fuel +Phase +Width +Task -Count -Catalog.
+
+-run : fac-catalog-build Fuel (nat/s (nat/s nat/z)) nat/z (fac-task/run T Accept (tm-sweep-at Q L X R))
+        Count (fac-catalog/run Lookup MenuCount)
+      <- fnb-lookup-build T Q X N Menu Lookup
+      <- fac-catalog-build Fuel (nat/s nat/z) N (fac-task/menu T Accept (tm-sweep-at Q L X R) Menu)
+           Count MenuCount.
+
+-empty : fac-catalog-build Fuel (nat/s nat/z) nat/z (fac-task/menu T Accept C fnb-menu/nil)
+          nat/z fac-catalog/empty.
+
+-cons : fac-catalog-build Fuel (nat/s nat/z) (nat/s N) (fac-task/menu T Accept C (fnb-menu/cons A Rest))
+         Count (fac-catalog/cons First Later Add)
+       <- fac-catalog-build Fuel nat/z nat/z (fac-task/action T Accept C A) F First
+       <- fac-catalog-build Fuel (nat/s nat/z) N (fac-task/menu T Accept C Rest) G Later
+       <- nat-add-witness F G Count Add.
+
+-stop : fac-catalog-build Fuel nat/z nat/z
+         (fac-task/action T Accept (tm-config/at Q Tape) tm-action/stop) Count Catalog
+       <- collection-key-compare Q Accept View
+       <- fac-stop-catalog View T Tape Fuel Count Catalog.
+
+-expired : fac-catalog-build nat/z nat/z nat/z (fac-task/action T Accept C (tm-action/move Q W D))
+            nat/z fac-catalog/expired.
+
+-move : fac-catalog-build (nat/s Fuel) nat/z nat/z
+         (fac-task/action T Accept (tm-config/at Source Tape) (tm-action/move Q W D))
+         Count (fac-catalog/move Move NextCatalog)
+       <- bn-action-build (tm-action/move Q W D) Tape _ Act
+       <- fac-move-outcome Act Next Move
+       <- fac-catalog-build Fuel (nat/s (nat/s nat/z)) nat/z (fac-task/run T Accept Next) Count NextCatalog.
+
+%worlds () (fac-catalog-build _ _ _ _ _ _).
+%total {F P N} (fac-catalog-build F P N _ _ _).
+
+
+%% Compute the bounded accepting-run count from the finite source
+%% table, the accepting address, and the chosen input configuration.
+fac-run-count :
+    {T:fnb-table} {Accept:nat} {Start:tm-config} {Fuel:nat} {Count:nat}
+    fac-catalog (fac-task/run T Accept Start) Fuel Count -> type.
+%mode fac-run-count +Table +AcceptState +Start +Fuel -Count -Catalog.
+
+-at : fac-run-count T Accept Start Fuel Count Catalog
+     <- fac-catalog-build Fuel (nat/s (nat/s nat/z)) nat/z (fac-task/run T Accept Start) Count Catalog.
+
+%worlds () (fac-run-count _ _ _ _ _ _).
+%total {} (fac-run-count _ _ _ _ _ _).

@@ -1,0 +1,153 @@
+%% One actual loop iteration of the fixed RAM graph stream compiler.
+
+srs-increment : ram-word -> ram-word -> nat -> type.
+srs-increment/by :
+   ram-arith ram-op/add A ram-one-word B -> ram-cost-arith ram-op/add A ram-one-word B Cost
+   -> srs-increment A B Cost.
+
+srs-window : ram-word -> ram-word -> ram-word -> ram-word -> ram-word -> type.
+srs-window/by :
+   srs-increment A B C0 -> srs-increment B C C1 -> srs-increment C D C2 -> srs-increment D E C3
+   -> srs-window A B C D E.
+
+%% Generate the four successive addresses and exact RAM arithmetic charges.
+srs-window-build :
+   ram-value A I -> {B : ram-word} {C : ram-word} {D : ram-word} {E : ram-word}
+   ram-value E (srs-four-more I) -> srs-window A B C D E -> type.
+%mode srs-window-build +Start -Second -Third -Fourth -After -AfterValue -Evidence.
+
+-build : srs-window-build (AValue : ram-value A I) B C D E EValue
+           (srs-window/by (srs-increment/by AB ABits) (srs-increment/by BC BBits)
+                          (srs-increment/by CD CBits) (srs-increment/by DE DBits))
+          <- ram-increment AValue B BValue AB
+          <- ram-increment BValue C CValue BC
+          <- ram-increment CValue D DValue CD
+          <- ram-increment DValue E EValue DE
+          <- ram-increment-charge A B _ ABits
+          <- ram-increment-charge B C _ BBits
+          <- ram-increment-charge C D _ CBits
+          <- ram-increment-charge D E _ DBits.
+
+%worlds () (srs-window-build _ _ _ _ _ _ _).
+%total {} (srs-window-build _ _ _ _ _ _ _).
+
+%abbrev srs-get-0 = ram-reg-get/here.
+%abbrev srs-put-0 = ram-reg-put/here.
+
+%abbrev srs-get-1 = (ram-reg-get/next ram-reg-get/here).
+%abbrev srs-put-1 = (ram-reg-put/next ram-reg-put/here).
+
+%abbrev srs-get-2 = (ram-reg-get/next (ram-reg-get/next ram-reg-get/here)).
+%abbrev srs-put-2 = (ram-reg-put/next (ram-reg-put/next ram-reg-put/here)).
+
+%abbrev srs-get-3 = (ram-reg-get/next (ram-reg-get/next (ram-reg-get/next ram-reg-get/here))).
+%abbrev srs-put-3 = (ram-reg-put/next (ram-reg-put/next (ram-reg-put/next ram-reg-put/here))).
+
+%abbrev srs-get-4 = (ram-reg-get/next (ram-reg-get/next (ram-reg-get/next (ram-reg-get/next ram-reg-get/here)))).
+%abbrev srs-put-4 = (ram-reg-put/next (ram-reg-put/next (ram-reg-put/next (ram-reg-put/next ram-reg-put/here)))).
+
+%abbrev srs-get-5 = (ram-reg-get/next (ram-reg-get/next (ram-reg-get/next (ram-reg-get/next (ram-reg-get/next ram-reg-get/here))))).
+%abbrev srs-put-5 = (ram-reg-put/next (ram-reg-put/next (ram-reg-put/next (ram-reg-put/next (ram-reg-put/next ram-reg-put/here))))).
+
+%% Execute one positive-count iteration given its exact input reads in their execution memories and the four output updates.
+srs-iterate-certified :
+   {In : ram-word} {Out : ram-word} {Count : ram-pos} {NextCount : ram-word}
+   {Saved : ram-word} {Temp : ram-word} {Initial : ram-memory}
+   srs-window In I1 I2 I3 I4 -> srs-window Out O1 O2 O3 O4
+   -> ram-mem-get Initial In X -> ram-mem-get Initial I1 NX
+   -> ram-mem-put Initial Out NX M1 -> ram-mem-get M1 I2 Y
+   -> ram-mem-put M1 O1 Y M2 -> ram-mem-get M2 I3 NY
+   -> ram-mem-put M2 O2 NY M3 -> ram-mem-put M3 O3 X Final
+   -> ram-arith ram-op/sub (ram-word/pos Count) ram-one-word NextCount
+   -> {Cost : nat} ram-run srs-program
+        (ram-config/at srs-pc-0 (srs-registers In Out (ram-word/pos Count) Saved Temp) Initial)
+        (ram-config/at srs-pc-0 (srs-registers I4 O4 NextCount X NY) Final) srs-nineteen Cost -> type.
+%mode srs-iterate-certified +InputPointer +OutputPointer +Count +NextCount +Saved +Temp +Memory
+     +InputWindow +OutputWindow +ReadX +ReadNX +WriteNX +ReadY +WriteY +ReadNY +WriteNY +WriteX +Subtraction -Cost -Run.
+
+-run : srs-iterate-certified In Out Count NextCount Saved Temp Initial
+         (srs-window/by (srs-increment/by AddI0
+                            (AI0 : ram-cost-arith ram-op/add In ram-one-word I1 CI0)) (srs-increment/by AddI1
+                            (AI1 : ram-cost-arith ram-op/add I1 ram-one-word I2 CI1))
+                        (srs-increment/by AddI2
+                            (AI2 : ram-cost-arith ram-op/add I2 ram-one-word I3 CI2)) (srs-increment/by AddI3
+                            (AI3 : ram-cost-arith ram-op/add I3 ram-one-word I4 CI3)))
+         (srs-window/by (srs-increment/by AddO0
+                            (AO0 : ram-cost-arith ram-op/add Out ram-one-word O1 CO0)) (srs-increment/by AddO1
+                            (AO1 : ram-cost-arith ram-op/add O1 ram-one-word O2 CO1))
+                        (srs-increment/by AddO2
+                            (AO2 : ram-cost-arith ram-op/add O2 ram-one-word O3 CO2)) (srs-increment/by AddO3
+                            (AO3 : ram-cost-arith ram-op/add O3 ram-one-word O4 CO3)))
+         (ReadX : ram-mem-get Initial In X) (ReadNX : ram-mem-get Initial I1 NX)
+         PutNX (ReadY : ram-mem-get M1 I2 Y) PutY (ReadNY : ram-mem-get M2 I3 NY) PutNY PutX Sub Work
+         (ram-run/step (ram-step/at ram-fetch/here
+                    (ram-exec/jz-positive srs-get-2 (ram-cost-one/at JumpWidth)))
+           (ram-run/step (ram-step/at (ram-fetch/next ram-fetch/here)
+                    (ram-exec/load srs-get-0 ReadX srs-put-4 ReadXCost))
+           (ram-run/step (ram-step/at (ram-fetch/next (ram-fetch/next ram-fetch/here))
+                    (ram-exec/add srs-get-0 srs-get-3 AddI0 srs-put-0 AI0))
+           (ram-run/step (ram-step/at (ram-fetch/next (ram-fetch/next (ram-fetch/next ram-fetch/here)))
+                    (ram-exec/load srs-get-0 ReadNX srs-put-5 ReadNXCost))
+           (ram-run/step (ram-step/at (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next ram-fetch/here))))
+                    (ram-exec/store srs-get-1 srs-get-5 PutNX PutNXCost))
+           (ram-run/step (ram-step/at (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next ram-fetch/here)))))
+                    (ram-exec/add srs-get-0 srs-get-3 AddI1 srs-put-0 AI1))
+           (ram-run/step (ram-step/at (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next ram-fetch/here))))))
+                    (ram-exec/add srs-get-1 srs-get-3 AddO0 srs-put-1 AO0))
+           (ram-run/step (ram-step/at (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next ram-fetch/here)))))))
+                    (ram-exec/load srs-get-0 ReadY srs-put-5 ReadYCost))
+           (ram-run/step (ram-step/at (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next ram-fetch/here))))))))
+                    (ram-exec/store srs-get-1 srs-get-5 PutY PutYCost))
+           (ram-run/step (ram-step/at (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next ram-fetch/here)))))))))
+                    (ram-exec/add srs-get-0 srs-get-3 AddI2 srs-put-0 AI2))
+           (ram-run/step (ram-step/at (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next ram-fetch/here))))))))))
+                    (ram-exec/add srs-get-1 srs-get-3 AddO1 srs-put-1 AO1))
+           (ram-run/step (ram-step/at (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next ram-fetch/here)))))))))))
+                    (ram-exec/load srs-get-0 ReadNY srs-put-5 ReadNYCost))
+           (ram-run/step (ram-step/at (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next ram-fetch/here))))))))))))
+                    (ram-exec/store srs-get-1 srs-get-5 PutNY PutNYCost))
+           (ram-run/step (ram-step/at (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next ram-fetch/here)))))))))))))
+                    (ram-exec/add srs-get-0 srs-get-3 AddI3 srs-put-0 AI3))
+           (ram-run/step (ram-step/at (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next ram-fetch/here))))))))))))))
+                    (ram-exec/add srs-get-1 srs-get-3 AddO2 srs-put-1 AO2))
+           (ram-run/step (ram-step/at (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next ram-fetch/here)))))))))))))))
+                    (ram-exec/store srs-get-1 srs-get-4 PutX PutXCost))
+           (ram-run/step (ram-step/at (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next ram-fetch/here))))))))))))))))
+                    (ram-exec/add srs-get-1 srs-get-3 AddO3 srs-put-1 AO3))
+           (ram-run/step (ram-step/at (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next ram-fetch/here)))))))))))))))))
+                    (ram-exec/sub srs-get-2 srs-get-3 Sub srs-put-2 SubCost))
+           (ram-run/step (ram-step/at (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next (ram-fetch/next ram-fetch/here))))))))))))))))))
+                    (ram-exec/jump))
+           ram-run/zero Sum19) Sum18) Sum17) Sum15) Sum14) Sum13) Sum12) Sum11) Sum10) Sum9) Sum8) Sum7) Sum6) Sum5) Sum4) Sum3) Sum2) Sum1) Sum0)
+        <- ram-width-build (ram-word/pos Count) Variance JumpWidth
+        <- sr-store-cost In X ReadXBit ReadXCost
+        <- sr-store-cost I1 NX ReadNXBit ReadNXCost
+        <- sr-store-cost Out NX PutNXBit PutNXCost
+        <- sr-store-cost I2 Y ReadYBit ReadYCost
+        <- sr-store-cost O1 Y PutYBit PutYCost
+        <- sr-store-cost I3 NY ReadNYBit ReadNYCost
+        <- sr-store-cost O2 NY PutNYBit PutNYCost
+        <- sr-store-cost O3 X PutXBit PutXCost
+        <- ram-decrement-charge (ram-word/pos Count) NextCount SubBit SubCost
+        <- nat-add-witness (nat/s nat/z) nat/z Tail19 Sum19
+        <- nat-add-witness SubBit Tail19 Tail18 Sum18
+        <- nat-add-witness CO3 Tail18 Tail17 Sum17
+        <- nat-add-witness PutXBit Tail17 Tail15 Sum15
+        <- nat-add-witness CO2 Tail15 Tail14 Sum14
+        <- nat-add-witness CI3 Tail14 Tail13 Sum13
+        <- nat-add-witness PutNYBit Tail13 Tail12 Sum12
+        <- nat-add-witness ReadNYBit Tail12 Tail11 Sum11
+        <- nat-add-witness CO1 Tail11 Tail10 Sum10
+        <- nat-add-witness CI2 Tail10 Tail9 Sum9
+        <- nat-add-witness PutYBit Tail9 Tail8 Sum8
+        <- nat-add-witness ReadYBit Tail8 Tail7 Sum7
+        <- nat-add-witness CO0 Tail7 Tail6 Sum6
+        <- nat-add-witness CI1 Tail6 Tail5 Sum5
+        <- nat-add-witness PutNXBit Tail5 Tail4 Sum4
+        <- nat-add-witness ReadNXBit Tail4 Tail3 Sum3
+        <- nat-add-witness CI0 Tail3 Tail2 Sum2
+        <- nat-add-witness ReadXBit Tail2 Tail1 Sum1
+        <- nat-add-witness (nat/s Variance) Tail1 Work Sum0.
+
+%worlds () (srs-iterate-certified _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (srs-iterate-certified _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

@@ -1,0 +1,150 @@
+%% Credits for a block of vertex loads in the compiled network
+%% Twelf development contributors
+
+
+bf-scatter : ph-map R N -> vec-nat R -> vec-nat N -> vec-nat N -> type.
+
+bf-scatter/nil : bf-scatter ph-map/nil vec-nat/nil Base Base.
+
+bf-scatter/cons : bf-scatter (ph-map/cons J Map) (vec-nat/cons A Loads) Base Result
+                     <- bf-scatter Map Loads Base Tail
+                     <- mf-credit J A Tail Result.
+
+
+%% Scattering all-zero loads along any index map leaves its base vector
+%% unchanged.
+bf-scatter-zero : {Map : ph-map R N} mf-zeroes R Loads -> {Base : vec-nat N}
+                    bf-scatter Map Loads Base Base -> type.
+%mode bf-scatter-zero +Map +ZeroLoads +Base -Scatter.
+
+-nil : bf-scatter-zero ph-map/nil mf-zeroes/nil _ bf-scatter/nil.
+
+-cons : bf-scatter-zero (ph-map/cons J Map) (mf-zeroes/cons Zeros) Base (bf-scatter/cons Credit Rest)
+         <- bf-scatter-zero Map Zeros Base Rest
+         <- mf-credit-zero J Base Credit.
+
+%worlds () (bf-scatter-zero _ _ _ _).
+%total D (bf-scatter-zero D _ _ _).
+
+
+%% A credit applied after scattering can be moved before the scatter
+%% while preserving the final vector.
+bf-scatter-credit-before : bf-scatter Map Loads Base Prior -> mf-credit J F Prior Result
+                             -> mf-credit J F Base Credited -> bf-scatter Map Loads Credited Result -> type.
+%mode bf-scatter-credit-before +Scatter +Credit -EarlierCredit -ScatterAfter.
+
+-nil : bf-scatter-credit-before bf-scatter/nil Credit Credit bf-scatter/nil.
+
+-cons : bf-scatter-credit-before (bf-scatter/cons Head Tail) Credit OnBase
+         (bf-scatter/cons Head' Tail')
+         <- mf-credit-swap Head Credit BeforeHead Head'
+         <- bf-scatter-credit-before Tail BeforeHead OnBase Tail'.
+
+%worlds () (bf-scatter-credit-before _ _ _ _).
+%total D (bf-scatter-credit-before D _ _ _).
+
+
+%% A credit applied before scattering can be moved after the scatter
+%% while preserving the final vector.
+bf-scatter-credit-after : bf-scatter Map Loads Credited Result -> mf-credit J F Base Credited
+                            -> bf-scatter Map Loads Base Prior -> mf-credit J F Prior Result -> type.
+%mode bf-scatter-credit-after +Scatter +EarlyCredit -ScatterBefore -LateCredit.
+
+-nil : bf-scatter-credit-after bf-scatter/nil Credit bf-scatter/nil Credit.
+
+-cons : bf-scatter-credit-after (bf-scatter/cons Head Tail) Credit (bf-scatter/cons Head' Tail') Late
+         <- bf-scatter-credit-after Tail Credit Tail' BeforeHead
+         <- mf-credit-swap BeforeHead Head Head' Late.
+
+%worlds () (bf-scatter-credit-after _ _ _ _).
+%total D (bf-scatter-credit-after D _ _ _).
+
+
+%% Appending a zero or unit credit at the same vertex increases the
+%% earlier credit by exactly that bit.
+bf-credit-merge-bit : bf-unit-value F -> mf-credit J A Base Before -> mf-credit J F Before After
+                        -> {C : nat} nat-add F A C -> mf-credit J C Base After -> type.
+%mode bf-credit-merge-bit +Bit +Prior +Last -Amount -Addition -Combined.
+
+-zero : bf-credit-merge-bit bf-unit-value/zero (Prior : mf-credit J A _ Before) Latest A nat-add/z Combined
+         <- mf-credit-zero J Before NoChange
+         <- mf-credit-unique NoChange Latest Eq
+         <- mf-credit-to Eq Prior Combined.
+
+-one : bf-credit-merge-bit bf-unit-value/one (Prior : mf-credit _ A _ _) Latest
+        (nat/s A) (nat-add/s nat-add/z) Combined
+        <- mf-credit-merge-unit Prior Latest Combined.
+
+%worlds () (bf-credit-merge-bit _ _ _ _ _ _).
+%total {} (bf-credit-merge-bit _ _ _ _ _ _).
+
+
+%% A zero or unit middle arc extends its row assignment and increases
+%% the row's selected count and the target load by exactly its bit.
+bf-row-complete : {Bit : bf-unit-value F} nat-add F A B -> nat-add F Count Count'
+                    -> bf-row-bits-model Bits (Tail : bf-row-flow Row Count Before After)
+                    -> {RowFlow : bf-row-flow (bm-mask/take Row) Count'
+                         (vec-nat/cons A Before) (vec-nat/cons B After)}
+                    bf-row-bits-model (bf-row-bits/take Bit Bits) RowFlow -> type.
+%mode bf-row-complete +Bit +Load +Count +Tail -Row -Correspondence.
+
+-zero : bf-row-complete bf-unit-value/zero nat-add/z nat-add/z
+         (Model : bf-row-bits-model Bits Tail) (bf-row-flow/zero Tail) (bf-row-bits-model/zero Model).
+
+-one : bf-row-complete bf-unit-value/one (nat-add/s nat-add/z) (nat-add/s nat-add/z)
+        (Model : bf-row-bits-model Bits Tail) (bf-row-flow/unit Tail) (bf-row-bits-model/one Model).
+
+%worlds () (bf-row-complete _ _ _ _ _ _).
+%total {} (bf-row-complete _ _ _ _ _ _).
+
+
+%% Extending a tail tally by a compiled middle-arc row changes only its
+%% left endpoint's internal outgoing load and the scattered right loads.
+bf-row-tally :
+   bf-row-encoding (Arcs : bf-middle-arcs Row U Map Tail Network) Bits TailFlow Full
+   -> mf-tally (nat/s (nat/s N)) Tail TailFlow
+        (vec-nat/cons SO (vec-nat/cons TO (Out : vec-nat N)))
+        (vec-nat/cons SI (vec-nat/cons TI In))
+   -> bf-scatter Map Before Base In
+   -> {Count : nat} {After : vec-nat R} {Out' : vec-nat N} {In' : vec-nat N}
+   {RowFlow : bf-row-flow (Row : bm-mask R K) Count Before After}
+   bf-row-bits-model Bits RowFlow -> mf-tally (nat/s (nat/s N)) Network Full
+        (vec-nat/cons SO (vec-nat/cons TO Out'))
+        (vec-nat/cons SI (vec-nat/cons TI In'))
+   -> mf-credit U Count Out Out' -> bf-scatter Map After Base In' -> type.
+%mode bf-row-tally +Encoding +TailTally +Scatter -Count -UpdatedLoads -Out -In -Row -Correspondence -Tally -LeftCredit -RightScatter.
+
+-nil : bf-row-tally (bf-row-encoding/nil : bf-row-encoding (bf-middle-arcs/nil :
+                       bf-middle-arcs bm-mask/nil U ph-map/nil _ _) _ _ _)
+        (Tally : mf-tally _ _ _ (vec-nat/cons _ (vec-nat/cons _ Out))
+          (vec-nat/cons _ (vec-nat/cons _ In)))
+        bf-scatter/nil nat/z vec-nat/nil Out In bf-row-flow/nil bf-row-bits-model/nil Tally Credit bf-scatter/nil
+        <- mf-credit-zero U Out Credit.
+
+-skip : bf-row-tally (bf-row-encoding/skip Encoding) Tally
+         (bf-scatter/cons Head (Tail : bf-scatter _ _ _ _)) Count (vec-nat/cons A After) Out In
+         (bf-row-flow/absent Row) (bf-row-bits-model/skip Code) Tally' Credit (bf-scatter/cons Head' Tail')
+         <- bf-scatter-credit-before Tail Head (OnBase : mf-credit _ A _ _) Shifted
+         <- bf-row-tally Encoding Tally Shifted Count After Out In Row Code Tally' Credit AfterRest
+         <- bf-scatter-credit-after AfterRest OnBase Tail' Head'.
+
+-take : bf-row-tally
+         ((bf-row-encoding/take Encoding) :
+           bf-row-encoding (bf-middle-arcs/take Rest :
+             bf-middle-arcs _ U (ph-map/cons J Map) _ _)
+             (bf-row-bits/take (Bit : bf-unit-value A) Bits) _ _)
+         Tally (bf-scatter/cons Head Tail) Count (vec-nat/cons Load After) Out In
+         Row Code (mf-tally/arc (mf-credit/next (mf-credit/next EdgeIn))
+           (mf-credit/next (mf-credit/next EdgeOut)) RestTally)
+         Left (bf-scatter/cons HeadFinal TailFinal)
+         <- bf-scatter-credit-before Tail Head OnBase Shifted
+         <- bf-row-tally Encoding Tally Shifted _ After MiddleOut MiddleIn RestRow RestCode RestTally LeftBefore RightBefore
+         <- bf-scatter-credit-after RightBefore OnBase TailFinal HeadBefore
+         <- mf-credit-build U A MiddleOut (EdgeOut : mf-credit U A MiddleOut Out)
+         <- mf-credit-build J A MiddleIn (EdgeIn : mf-credit J A MiddleIn In)
+         <- bf-credit-merge-bit Bit LeftBefore EdgeOut Count CountAdd Left
+         <- bf-credit-merge-bit Bit HeadBefore EdgeIn Load LoadAdd HeadFinal
+         <- bf-row-complete Bit LoadAdd CountAdd RestCode Row Code.
+
+%worlds () (bf-row-tally _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (bf-row-tally D _ _ _ _ _ _ _ _ _ _ _).

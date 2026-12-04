@@ -1,0 +1,100 @@
+%% Encode the raw input and prepend the isolated blank acceptance lane
+%% Twelf development contributors
+
+%abbrev bnf-marker-payload =
+    [rest:gat-stack mg-size] gat-stack/cons mg-g5 (gat-stack/cons mg-g1 rest).
+
+bnf-marker-body : tm-table -> nat -> nat -> type.
+
+bnf-marker-body/at :
+    pt-round-writers (Code:pt-round-code T) MarkerEntry SepBody
+ -> pt-write-module mg-g1 MarkerEntry Head Head HeadBody SepBody
+ -> pt-write-module mg-g5 Head Finish Finish Finalizer HeadBody
+ -> pt-finalize-code Finish Exit Finalizer
+ -> bnf-marker-body T MarkerEntry Exit.
+
+
+%% Compile the ordinary binary input loop, two guarded blocks for
+%% the prepended isolated blank lane, and the root/guard finalizer.
+bnf-marker-body-build : {T:tm-table} {Entry:nat} {Exit:nat} bnf-marker-body T Entry Exit -> type.
+%mode bnf-marker-body-build -Table -MarkerEntry -Exit -Program.
+
+-build : bnf-marker-body-build T Entry Exit (bnf-marker-body/at Writers Sep Head Finalize)
+         <- pt-round-writers-build tm-table/nil _ _ Entry Bare
+         <- nat-add-witness pt-block-size Entry SepEnd SepAddress
+         <- nat-add-witness pt-block-size (nat/s (nat/s SepEnd)) HeadEnd HeadAddress
+         <- pt-finalize-build (nat/s (nat/s HeadEnd)) Exit FinalBody Finalize
+         <- pt-write-module-build mg-g5 (nat/s (nat/s SepEnd)) (nat/s (nat/s HeadEnd))
+              FinalBody HeadEnd HeadAddress HeadBody Head
+         <- pt-write-module-build mg-g1 Entry (nat/s (nat/s SepEnd)) HeadBody SepEnd SepAddress SepBody Sep
+         <- pt-round-retail Bare SepBody T _ Writers.
+
+%worlds () (bnf-marker-body-build _ _ _ _).
+%total {} (bnf-marker-body-build _ _ _ _).
+
+
+%% Adding the erased raw-buffer cells to blank padding leaves a
+%% stack containing only blanks.
+bnf-erased-padding :
+    bnf-erased N Tail Erased -> gat-pad Tail -> gat-pad Erased -> type.
+%mode bnf-erased-padding +Erasure +Tail -Erased.
+
+-done : bnf-erased-padding bnf-erased/done Pad Pad.
+
+-more : bnf-erased-padding (bnf-erased/more Rest) Pad Erased
+         <- bnf-erased-padding Rest (gat-pad/cons Pad) Erased.
+
+%worlds () (bnf-erased-padding _ _ _).
+%total D (bnf-erased-padding D _ _).
+
+
+bnf-marker-body-clock : nat -> nat -> nat -> type.
+
+bnf-marker-body-clock/at :
+    pt-loop-budget Width N Loop -> pt-finalize-clock Final
+ -> nat-add Loop pt-init-n16 Sep -> nat-add Sep pt-init-n16 Head -> nat-add Head Final Moves
+ -> bnf-marker-body-clock Width N Moves.
+
+
+%% Finish the raw input encoding, prepend the blank marker segment,
+%% and emit the simulator's guard and root. The output tape codes
+%% exactly the three-lane marked launch and contains only blank padding
+%% past that launch. The count includes the final stop tick.
+bnf-marker-body-run :
+    bnf-marker-body T MarkerEntry Exit
+ -> {F:tm-stack -> tm-stack} {Width:nat} pt-tape-context F Width
+ -> pt-relative-code Initial F -> pt-marked-progress Word Initial Wanted
+ -> {N:nat} red-length Word N -> pt-loop-entry Word MarkerEntry Entry
+ -> {Raw:tm-stack} pt-raw-stack Word (tm-stack/cons tm-symbol/blank Pad) Raw -> gat-pad Pad
+ -> {L:tm-stack} gat-pad L
+ -> {Out:tm-tape} gat-tape-code (gat-tape/at mg-guard-left mg-root (bnf-marker-payload Wanted)) Out
+ -> {Run:tm-halts T (tm-sweep-at Entry L tm-symbol/blank (F (tm-stack/cons tm-symbol/blank Raw)))
+                      (tm-config/at Exit Out)}
+    {Moves:nat} bnf-marker-body-clock Width N Moves -> tm-halt-time Run Moves -> type.
+%mode bnf-marker-body-run +Program +Context +Width +Binary +Payload +Progress +Length +LengthProof +Entry
+                           +Raw +RawProof +RawPadding +Left +LeftPadding -Tape -Encoding -Run -Moves -Budget -Count.
+
+-run : bnf-marker-body-run (bnf-marker-body/at (Writers:pt-round-writers Code MarkerEntry SepBody)
+          Sep Head Finalizer) F Width Binary Payload Progress N Length Entry Raw RawProof Blank L Pad
+          Out Encoding Halt Moves (bnf-marker-body-clock/at LoopClock FinalClock SepSum HeadSum Sum) Count
+       <- bnf-framed-loop-with-context Code Writers F Width Binary Payload Progress N Length Entry Raw RawProof L Pad
+            Mid MidPad G W0 GBinary Marked Erased Erasure _ _ LoopClock LoopTime
+       <- bnf-erased-padding Erasure Blank ErasedPad
+       <- pt-round-finish-cursor Writers _ SepCursor
+       <- bnf-native-prepend Sep SepCursor G W0 GBinary Marked Mid MidPad
+            (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Erased))
+            A APad H W1 HBinary HCode _ _ SepTime
+       <- pt-write-module-next Sep SepCursor _ HeadCursor
+       <- bnf-native-prepend Head HeadCursor H W1 HBinary HCode A APad
+            (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Erased))
+            B BPad I _ _ ICode _ _ HeadTime
+       <- pt-write-module-next Head HeadCursor _ FinalCursor
+       <- pt-relative-close I ICode (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Erased))
+            (gat-pad/cons (gat-pad/cons ErasedPad)) Layout
+       <- pt-finalize-run Finalizer FinalCursor B BPad _ _ Layout Out Encoding _ _ FinalClock FinalTime
+       <- pt-path-join LoopTime SepTime _ SepSum _ AfterSep
+       <- pt-path-join AfterSep HeadTime _ HeadSum _ Prefix
+       <- mc-tm-path-halts Prefix FinalTime Moves Sum Count.
+
+%worlds () (bnf-marker-body-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-marker-body-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

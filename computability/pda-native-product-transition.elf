@@ -1,0 +1,142 @@
+%% Exact control and transition projection in the marked product body.
+
+np-body : nat-mul P D C -> dfa-table D D -> pa-table N N P -> dfa-index P
+          -> pa-table (nat/s N) (nat/s N) (nat/s (nat/s C)) -> type.
+np-body/by :
+   de-enumerate D Js -> np-table M T Js Source Lifted -> np-ends M T F Js Ends -> np-boot A K Flag Ends Marker
+   -> np-body M T Source F (pa-table/cons Marker Lifted).
+
+%% Transport an original stack row lookup into the product body.
+np-lookup-forward :
+   np-table M T Js Source Lifted -> pa-lookup Source A R -> {Q : pa-row (nat/s N) (nat/s (nat/s C))}
+   np-row (M : nat-mul P D C) T Js (R : pa-row N P) Q -> pa-lookup Lifted A Q -> type.
+%mode np-lookup-forward +Table +Lookup -Row -Compile -NativeLookup.
+
+-first : np-lookup-forward (np-table/cons (D : np-row M T Js R Q) _) pa-lookup/first Q D pa-lookup/first.
+-next : np-lookup-forward (np-table/cons _ Rest) (pa-lookup/next At) Q D (pa-lookup/next Lifted)
+         <- np-lookup-forward Rest At Q D Lifted.
+
+%worlds () (np-lookup-forward _ _ _ _ _).
+%total D (np-lookup-forward D _ _ _ _).
+
+%% Reflect a lookup of a lifted row to its exact original row and compilation certificate.
+np-lookup-back :
+   np-table M T Js Source Lifted -> pa-lookup Lifted A Q -> {R : pa-row N P}
+   np-row (M : nat-mul P D C) T Js R Q -> pa-lookup Source A R -> type.
+%mode np-lookup-back +Table +Lookup -Row -Compile -OriginalLookup.
+
+-first : np-lookup-back (np-table/cons (D : np-row M T Js R Q) _) pa-lookup/first R D pa-lookup/first.
+-next : np-lookup-back (np-table/cons _ Rest) (pa-lookup/next At) R D (pa-lookup/next Original)
+         <- np-lookup-back Rest At R D Original.
+
+%worlds () (np-lookup-back _ _ _ _ _).
+%total D (np-lookup-back D _ _ _ _).
+
+%% A quiet or reading action has a unique successor DFA state.
+np-read-unique : np-read T Tok J L -> np-read T Tok J K -> dfa-index-eq L K -> type.
+%mode np-read-unique +First +Second -Equal.
+
+-quiet : np-read-unique np-read/quiet np-read/quiet dfa-index-eq/refl.
+-read : np-read-unique (np-read/read D) (np-read/read E) Equal
+         <- dfa-step-unique D E Equal.
+
+%worlds () (np-read-unique _ _ _).
+%total {} (np-read-unique _ _ _).
+
+np-step : nat-mul P D C -> dfa-table D D
+          -> pa-table (nat/s N) (nat/s N) (nat/s (nat/s C))
+          -> dfa-index P -> dfa-index D -> dfa-index C -> dfa-index N -> pa-token
+          -> dfa-index P -> dfa-index D -> dfa-index C -> pa-write N -> type.
+np-step/by :
+   rb-write (rt-write/symbol W) V
+   -> pa-transition Native (pm-control I) (rb-shift A) Tok (pm-control J) V
+   -> np-step M T Native S U I A Tok F Vd J W.
+
+%% Equal packed codes transport a compiled row occurrence to the requested product transition.
+np-step-align :
+   dfa-index-eq S I -> dfa-index-eq F J -> rb-write (rt-write/symbol W) V
+   -> pa-lookup (Native : pa-table (nat/s N) (nat/s N) (nat/s (nat/s C))) (rb-shift A) Row
+   -> pa-member Row (pa-rule/at (pm-control S) Tok (pm-control F) V)
+   -> {M : nat-mul P D C} {T : dfa-table D D}
+   {Ps : dfa-index P} {Ds : dfa-index D} {Pf : dfa-index P} {Df : dfa-index D}
+   np-step M T Native Ps Ds I A Tok Pf Df J W -> type.
+%mode np-step-align +From +To +Rewrite +Lookup +Member +Size +Dfa +FromPa +FromDfa +ToPa +ToDfa -Step.
+
+-align : np-step-align dfa-index-eq/refl dfa-index-eq/refl Rewrite Lookup Member M T Ps Ds Pf Df
+          (np-step/by Rewrite (pa-transition/at Lookup Member)).
+
+%worlds () (np-step-align _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (np-step-align _ _ _ _ _ _ _ _ _ _ _ _).
+
+%% Align a selected compiled rule with the supplied pair codes and the same deterministic DFA action.
+np-rule-step :
+   np-rule M T (pa-rule/at S Tok F W) U Rule -> ap-index M S U I -> ap-index M F Vd J
+   -> np-read T Tok U Vd
+   -> pa-lookup (Native : pa-table (nat/s N) (nat/s N) (nat/s (nat/s C))) (rb-shift A) Row -> pa-member Row Rule
+   -> np-step (M : nat-mul P D C) T Native S U I A Tok F Vd J W -> type.
+%mode np-rule-step +Rule +From +To +DfaAction +Lookup +Occurrence -Step.
+
+-align : np-rule-step (np-rule/by From To Read Rewrite) (A : ap-index M S U I) (B : ap-index M F Vd J)
+           (R : np-read T Tok U Vd) Lookup Member
+           (Out : np-step M T Native S U I A0 Tok F Vd J W)
+          <- np-read-unique Read R ReadEq
+          <- aw-pair-code-unique dfa-index-eq/refl From A FromEq
+          <- aw-pair-code-unique ReadEq To B ToEq
+          <- np-step-align FromEq ToEq Rewrite Lookup Member M T S U F Vd Out.
+
+%worlds () (np-rule-step _ _ _ _ _ _ _).
+%total {} (np-rule-step _ _ _ _ _ _ _).
+
+%% An original transition, pair of packed states, and DFA action give the native body edge.
+np-transition-forward :
+   np-body M T Source F Native -> pa-transition Source S A Tok Q W
+   -> ap-index M S J I -> ap-index M Q K L -> np-read T Tok J K
+   -> np-step M T Native S J I A Tok Q K L W -> type.
+%mode np-transition-forward +Body +Rule +From +To +DfaAction -Step.
+
+-forward : np-transition-forward (np-body/by Enumerated Table Ends Boot)
+             (pa-transition/at Lookup At) (From : ap-index M S J I) To Read Out
+            <- np-lookup-forward Table Lookup _ Row Lifted
+            <- de-enumerate-member Enumerated J DfaAt
+            <- np-row-hit Row At DfaAt _ Rule NativeAt
+            <- np-rule-step Rule From To Read (pa-lookup/next Lifted) NativeAt Out.
+
+%worlds () (np-transition-forward _ _ _ _ _ _).
+%total {} (np-transition-forward _ _ _ _ _ _).
+
+np-step-origin :
+   nat-mul P D C -> dfa-table D D -> pa-table N N P -> dfa-index N
+   -> dfa-index C -> pa-token -> dfa-index (nat/s (nat/s C)) -> pa-write (nat/s N) -> type.
+np-step-origin/by :
+   ap-index M S J I -> ap-index M Q K L -> np-read T Tok J K
+   -> pa-transition Source S A Tok Q W -> rb-write (rt-write/symbol W) V
+   -> np-step-origin M T Source A I Tok (pm-control L) V.
+
+%% Restore the source transition from the provenance of a compiled row occurrence.
+np-transition-origin-use :
+   pa-lookup Source A Row
+   -> np-row-entry M T Row (pa-rule/at (pm-control I) Tok Q V)
+   -> np-step-origin M T Source A I Tok Q V -> type.
+%mode np-transition-origin-use +Lookup +Occurrence -Origin.
+
+-origin : np-transition-origin-use Original (np-row-entry/by SourceAt (np-rule/by From To Read Rewrite))
+            (np-step-origin/by From To Read (pa-transition/at Original SourceAt) Rewrite).
+
+%worlds () (np-transition-origin-use _ _ _).
+%total {} (np-transition-origin-use _ _ _).
+
+%% A compiled transition from a packed control and shifted stack symbol has a concrete source transition and DFA action.
+np-transition-back :
+   np-body M T Source F Native
+   -> pa-transition Native (pm-control I) (rb-shift A) Tok Q V
+   -> np-step-origin M T Source A I Tok Q V -> type.
+%mode np-transition-back +Body +Transition -Origin.
+
+-back : np-transition-back (np-body/by Enumerated Table Ends Boot)
+          (pa-transition/at (pa-lookup/next Lookup) At) Out
+         <- np-lookup-back Table Lookup _ Row Original
+         <- np-row-origin Row At Origin
+         <- np-transition-origin-use Original Origin Out.
+
+%worlds () (np-transition-back _ _ _).
+%total {} (np-transition-back _ _ _).

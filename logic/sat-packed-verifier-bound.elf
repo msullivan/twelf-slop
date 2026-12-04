@@ -1,0 +1,199 @@
+%% Linear traversal bound for the packed SAT verifier
+%% Twelf development contributors
+
+%% The one-bit header delimiter takes one visit, and each unary arity
+%% bit budgets a second move to return the certificate cursor.
+sv-header-bound :
+    sv-header W G (A:sat-assignment M) B T
+ -> {Bound:nat} nat-mul (nat/s M) sv-two Bound -> nat-le T Bound -> type.
+%mode sv-header-bound +Header -Cap -Product -Bound.
+
+-end : sv-header-bound sv-header/end sv-two (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) nat-mul/z)
+        (nat-le/s nat-le/z).
+
+-zero : sv-header-bound (sv-header/zero D) (nat/s (nat/s N))
+         (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Prod) (nat-le/s (nat-le/s Bound))
+        <- sv-header-bound D N Prod Bound.
+
+-one : sv-header-bound (sv-header/one D) (nat/s (nat/s N))
+        (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Prod) (nat-le/s (nat-le/s Bound))
+       <- sv-header-bound D N Prod Bound.
+
+%worlds () (sv-header-bound _ _ _ _).
+%total D (sv-header-bound D _ _ _).
+
+
+%% The index scan and return take at most twice the visited unary bits.
+sv-var-bound :
+    sv-var A W I Rest V T -> {Bits:nat} tab-code-var I Rest W Bits
+ -> {Bound:nat} nat-mul Bits sv-two Bound -> nat-le T Bound -> type.
+%mode sv-var-bound +Run -Length -Code -Cap -Product -Bound.
+
+-first : sv-var-bound sv-var/first sv-one tab-code-var/first sv-two
+          (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) nat-mul/z) (nat-le/s nat-le/z).
+
+-next : sv-var-bound (sv-var/next D) (nat/s L) (tab-code-var/next Code) (nat/s (nat/s Cap))
+         (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) (nat-le/s (nat-le/s Fits))
+        <- sv-var-bound D L Code Cap Product Fits.
+
+%worlds () (sv-var-bound _ _ _ _ _ _).
+%total D (sv-var-bound D _ _ _ _ _).
+
+
+%% Increasing the allowed traversal by one preserves a valid bound.
+sv-bound-step : nat-le T B -> nat-le T (nat/s B) -> type.
+%mode sv-bound-step +Previous -Weaker.
+
+-zero : sv-bound-step nat-le/z nat-le/z.
+
+-succ : sv-bound-step (nat-le/s D) (nat-le/s E)
+         <- sv-bound-step D E.
+
+%worlds () (sv-bound-step _ _).
+%total D (sv-bound-step D _).
+
+
+%% One tagged bit and a bounded prefix have a doubled-bit cap on their whole traversal.
+sv-visit-tag :
+    nat-mul Bits sv-two Cap -> nat-le Time Cap
+ -> {New:nat} nat-mul (nat/s Bits) sv-two New -> nat-le (nat/s Time) New -> type.
+%mode sv-visit-tag +PrefixProduct +PrefixFits -Cap -Product -Bound.
+
+-tag : sv-visit-tag Product Fits (nat/s (nat/s Cap))
+        (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) (nat-le/s More)
+       <- sv-bound-step Fits More.
+
+%worlds () (sv-visit-tag _ _ _ _ _).
+%total {} (sv-visit-tag _ _ _ _ _).
+
+
+%% A literal scan including its sign visits at most twice its encoded length.
+sv-literal-bound :
+    sv-literal A W I Rest V T -> {Bits:nat} tab-code-lit I Rest W Bits
+ -> {Bound:nat} nat-mul Bits sv-two Bound -> nat-le T Bound -> type.
+%mode sv-literal-bound +Run -Length -Code -Cap -Product -Bound.
+
+-pos : sv-literal-bound (sv-literal/pos D) (nat/s L) (tab-code-lit/positive Code) Cap Product Fits
+        <- sv-var-bound D L Code _ Old Before
+        <- sv-visit-tag Old Before Cap Product Fits.
+
+-neg : sv-literal-bound (sv-literal/neg _ D) (nat/s L) (tab-code-lit/negative Code) Cap Product Fits
+        <- sv-var-bound D L Code _ Old Before
+        <- sv-visit-tag Old Before Cap Product Fits.
+
+%worlds () (sv-literal-bound _ _ _ _ _ _).
+%total {} (sv-literal-bound _ _ _ _ _ _).
+
+
+%% Concatenate traversals bounded by twice their lengths and keep the same cap form.
+sv-traversal-concat :
+    nat-add A B Size -> nat-add T U Time
+ -> nat-mul A sv-two X -> nat-le T X -> nat-mul B sv-two Y -> nat-le U Y
+ -> {Cap:nat} nat-mul Size sv-two Cap -> nat-le Time Cap -> type.
+%mode sv-traversal-concat +Sizes +Times +FirstProduct +FirstFits +SecondProduct +SecondFits
+                          -Cap -Product -Bound.
+
+-join : sv-traversal-concat Size Time (P:nat-mul A sv-two X) L (Q:nat-mul B sv-two Y) R Cap Product Fits
+         <- nat-add-witness X Y Cap Sum
+         <- nat-mul-add-left Size P Q Sum Product
+         <- graph-add-monotone L R Time Sum Fits.
+
+%worlds () (sv-traversal-concat _ _ _ _ _ _ _ _ _).
+%total {} (sv-traversal-concat _ _ _ _ _ _ _ _ _).
+
+
+%% A clause scan is bounded by twice the encoded clause length.
+sv-clause-bound :
+    sv-clause A W C Rest V T -> {Bits:nat} tab-code-clause C Rest W Bits
+ -> {Bound:nat} nat-mul Bits sv-two Bound -> nat-le T Bound -> type.
+%mode sv-clause-bound +Run -Length -Code -Cap -Product -Bound.
+
+-nil : sv-clause-bound sv-clause/nil sv-one tab-code-clause/nil sv-two
+        (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) nat-mul/z) (nat-le/s nat-le/z).
+
+-cons : sv-clause-bound (sv-clause/cons Time _ More First) (nat/s L) (tab-code-clause/cons Size Lit Clause) Cap Product Fits
+         <- sv-literal-bound First A Lit _ Head HeadFits
+         <- sv-clause-bound More B Clause _ Tail TailFits
+         <- nat-add-witness A B L Size
+         <- sv-traversal-concat Size Time Head HeadFits Tail TailFits _ Both BothFits
+         <- sv-visit-tag Both BothFits Cap Product Fits.
+
+%worlds () (sv-clause-bound _ _ _ _ _ _).
+%total D (sv-clause-bound D _ _ _ _ _).
+
+
+%% A formula scan is bounded by twice the encoded CNF body length.
+sv-formula-bound :
+    sv-formula A W F Rest V T -> {Bits:nat} tab-code F Rest W Bits
+ -> {Bound:nat} nat-mul Bits sv-two Bound -> nat-le T Bound -> type.
+%mode sv-formula-bound +Run -Length -Code -Cap -Product -Bound.
+
+-nil : sv-formula-bound sv-formula/nil sv-one tab-code/nil sv-two
+        (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) nat-mul/z) (nat-le/s nat-le/z).
+
+-cons : sv-formula-bound (sv-formula/cons Time _ More First) (nat/s L) (tab-code/cons Size Clause Formula) Cap Product Fits
+         <- sv-clause-bound First A Clause _ Head HeadFits
+         <- sv-formula-bound More B Formula _ Tail TailFits
+         <- nat-add-witness A B L Size
+         <- sv-traversal-concat Size Time Head HeadFits Tail TailFits _ Both BothFits
+         <- sv-visit-tag Both BothFits Cap Product Fits.
+
+%worlds () (sv-formula-bound _ _ _ _ _ _).
+%total D (sv-formula-bound D _ _ _ _ _).
+
+
+%% Every completed traversal has a certificate no longer than its input,
+%% and charges at most two cursor visits per input bit.
+sv-verification-bound :
+    sv-verification W G V T -> {Length:nat} tab-length W Length
+ -> {GuessLength:nat} tab-length G GuessLength -> nat-le GuessLength Length
+ -> {Cap:nat} nat-mul Length sv-two Cap -> nat-le T Cap -> type.
+%mode sv-verification-bound +Run -Length -InputSize -GuessLength -CertificateSize -CertificateBound
+                             -TimeCap -TimeProduct -TimeBound.
+
+-run : sv-verification-bound (sv-verification/at Total Eval Header) (nat/s Sum)
+        InputLength M GuessLength CertFits Cap Product Fits
+       <- sv-header-sound Header (Read:tab-header M Body _) Guess
+       <- sv-guess-length Guess GuessLength
+       <- sv-formula-bound Eval BodyLen Code _ EvalCap EvalFits
+       <- nat-add-right-zero BodyLen Exact
+       <- tab-exact-length Code tab-length/nil Exact BodyLength
+       <- nat-add-witness M BodyLen Sum Packed
+       <- tab-header-length Read BodyLength Packed InputLength
+       <- graph-le-add Packed Smaller
+       <- sv-bound-step Smaller CertFits
+       <- sv-header-bound Header _ HeaderCap HeaderFits
+       <- sv-traversal-concat (nat-add/s Packed) Total HeaderCap HeaderFits EvalCap EvalFits Cap Product Fits.
+
+%worlds () (sv-verification-bound _ _ _ _ _ _ _ _ _).
+%total {} (sv-verification-bound _ _ _ _ _ _ _ _ _).
+
+
+%% A packed SAT model yields a linear-length certificate and an accepting
+%% verifier traversal with a linear time bound in the packed input length.
+sv-packed-np-witness :
+    tab-packed-sat W -> {G:tab-bits} {T:nat} sv-verification W G sat-bit/true T
+ -> {Length:nat} tab-length W Length -> {GuessLength:nat} tab-length G GuessLength
+ -> nat-le GuessLength Length -> {Cap:nat} nat-mul Length sv-two Cap
+ -> nat-le T Cap -> type.
+%mode sv-packed-np-witness +Model -Guess -Time -Run -Length -InputSize -GuessLength
+                           -CertificateSize -CertificateBound -TimeCap -TimeProduct -TimeBound.
+
+-model : sv-packed-np-witness Model Guess T Run Length InputSize GuessLength CertLength CertFits Cap Product TimeFits
+          <- sv-verification-complete Model Guess T Run
+          <- sv-verification-bound Run Length InputSize GuessLength CertLength CertFits Cap Product TimeFits.
+
+%worlds () (sv-packed-np-witness _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sv-packed-np-witness _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Header for one variable, then the singleton clause whose literal is v0.
+sv-test-one : tab-bits =
+    tab-bits/one (tab-bits/zero
+      (tab-bits/one (tab-bits/one
+        (tab-bits/zero (tab-bits/zero (tab-bits/zero (tab-bits/zero tab-bits/nil))))))).
+
+sv-test-time : nat = nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s sv-two)))))).
+
+%query 1 1 sv-verification sv-test-one (tab-bits/one tab-bits/nil) sat-bit/true sv-test-time.
+%query 1 1 sv-verification sv-test-one (tab-bits/zero tab-bits/nil) sat-bit/false sv-test-time.

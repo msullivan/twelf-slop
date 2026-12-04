@@ -1,0 +1,304 @@
+%% Relate accepting catalog paths to original finite-menu halts
+%% Twelf development contributors
+
+fac-selected-result : fnb-table -> nat -> tm-config -> tm-action -> nat -> tm-tape -> nat -> type.
+
+fac-selected-result/stop :
+    fac-selected-result T Accept (tm-config/at Accept Tape) tm-action/stop Fuel Tape nat/z.
+
+fac-selected-result/move :
+    tm-act (tm-action/move Q W D) Tape (tm-outcome/next Next)
+ -> fnb-halts T Next (tm-config/at Accept Final) Moves -> nat-le Moves Fuel
+ -> fac-selected-result T Accept (tm-config/at Source Tape) (tm-action/move Q W D)
+      (nat/s Fuel) Final (nat/s Moves).
+
+
+fac-realized : fac-task Phase N -> nat -> tm-tape -> nat -> type.
+
+fac-realized/run :
+    fnb-halts T Start (tm-config/at Accept Final) Moves -> nat-le Moves Fuel
+ -> fac-realized (fac-task/run T Accept Start) Fuel Final Moves.
+
+fac-realized/menu :
+    fnb-choice Menu A -> fac-selected-result T Accept Start A Fuel Final Moves
+ -> fac-realized (fac-task/menu T Accept Start Menu) Fuel Final Moves.
+
+fac-realized/action :
+    fac-selected-result T Accept Start A Fuel Final Moves
+ -> fac-realized (fac-task/action T Accept Start A) Fuel Final Moves.
+
+
+%% Apply an original source lookup to its chosen action and
+%% reconstruct the accepting source run within the same budget.
+fac-realize-menu :
+    fnb-lookup T Q X Menu
+ -> fac-realized (fac-task/menu T Accept (tm-sweep-at Q L X R) Menu) Fuel Final Moves
+ -> fac-realized (fac-task/run T Accept (tm-sweep-at Q L X R)) Fuel Final Moves -> type.
+%mode fac-realize-menu +Lookup +MenuPath -RunPath.
+
+-stop : fac-realize-menu Lookup (fac-realized/menu Choice fac-selected-result/stop)
+         (fac-realized/run (fnb-halts/stop (fnb-select/at Lookup Choice tm-act/stop)) nat-le/z).
+
+-move : fac-realize-menu Lookup (fac-realized/menu Choice (fac-selected-result/move Act Tail Bound))
+         (fac-realized/run (fnb-halts/next (fnb-select/at Lookup Choice Act) Tail) (nat-le/s Bound)).
+
+%worlds () (fac-realize-menu _ _ _).
+%total {} (fac-realize-menu _ _ _).
+
+
+%% Choosing the first menu entry preserves the realized action.
+fac-realize-first :
+    fac-realized (fac-task/action T Accept C A) Fuel Final Moves -> {Rest:fnb-menu N}
+    fac-realized (fac-task/menu T Accept C (fnb-menu/cons A Rest)) Fuel Final Moves -> type.
+%mode fac-realize-first +ActionPath +MenuSuffix -MenuPath.
+
+-at : fac-realize-first (fac-realized/action Act) Rest (fac-realized/menu fnb-choice/first Act).
+
+%worlds () (fac-realize-first _ _ _).
+%total {} (fac-realize-first _ _ _).
+
+
+%% Skipping the first menu entry records the next choice
+%% position and preserves the already realized action.
+fac-realize-next :
+    fac-realized (fac-task/menu T Accept C Rest) Fuel Final Moves -> {A:tm-action}
+    fac-realized (fac-task/menu T Accept C (fnb-menu/cons A Rest)) Fuel Final Moves -> type.
+%mode fac-realize-next +SuffixPath +Skipped -MenuPath.
+
+-at : fac-realize-next (fac-realized/menu Choice Act) A (fac-realized/menu (fnb-choice/next Choice) Act).
+
+%worlds () (fac-realize-next _ _ _).
+%total {} (fac-realize-next _ _ _).
+
+
+%% An original moving action followed by a realized accepting
+%% path uses one more unit of the source moving budget.
+fac-realize-move :
+    {Source:nat} tm-act (tm-action/move Q W D) Tape (tm-outcome/next Next)
+ -> fac-realized (fac-task/run T Accept Next) Fuel Final Moves
+ -> fac-realized (fac-task/action T Accept (tm-config/at Source Tape) (tm-action/move Q W D))
+      (nat/s Fuel) Final (nat/s Moves) -> type.
+%mode fac-realize-move +State +NativeAction +SuffixPath -ActionPath.
+
+-at : fac-realize-move Source Act (fac-realized/run Tail Bound)
+       (fac-realized/action (fac-selected-result/move Act Tail Bound)).
+
+%worlds () (fac-realize-move _ _ _ _).
+%total {} (fac-realize-move _ _ _ _).
+
+
+%% Every occurrence path in the counting model realizes the
+%% corresponding original action, menu choice, or accepting halt
+%% with its exact moving count and the certified budget.
+fac-path-realize :
+    fac-path Task Fuel Final Moves -> fac-realized Task Fuel Final Moves -> type.
+%mode fac-path-realize +Path -Original.
+
+-run : fac-path-realize (fac-path/run Lookup Path) Run
+      <- fac-path-realize Path Menu
+      <- fac-realize-menu Lookup Menu Run.
+
+-first : fac-path-realize
+          (fac-path/first Path : fac-path (fac-task/menu T Accept C (fnb-menu/cons A Rest)) Fuel Final Moves)
+          Menu
+        <- fac-path-realize Path Act
+        <- fac-realize-first Act Rest Menu.
+
+-next : fac-path-realize
+         (fac-path/next Path : fac-path (fac-task/menu T Accept C (fnb-menu/cons A Rest)) Fuel Final Moves)
+         Menu
+       <- fac-path-realize Path Tail
+       <- fac-realize-next Tail A Menu.
+
+-stop : fac-path-realize fac-path/accept (fac-realized/action fac-selected-result/stop).
+
+-move : fac-path-realize
+         (fac-path/move Act Tail : fac-path
+           (fac-task/action T Accept (tm-config/at Source Tape) (tm-action/move Q W D))
+           (nat/s Fuel) Final (nat/s Moves))
+         Move
+       <- fac-path-realize Tail Run
+       <- fac-realize-move Source Act Run Move.
+
+%worlds () (fac-path-realize _ _).
+%total D (fac-path-realize D _).
+
+
+%% Record an original choice position around the corresponding
+%% action path.
+fac-path-lift-choice :
+    fnb-choice Menu A -> fac-path (fac-task/action T Accept Start A) Fuel Final Moves
+ -> fac-path (fac-task/menu T Accept Start Menu) Fuel Final Moves -> type.
+%mode fac-path-lift-choice +Choice +ActionPath -MenuPath.
+
+-first : fac-path-lift-choice fnb-choice/first Act (fac-path/first Act).
+
+-next : fac-path-lift-choice (fnb-choice/next Choice) Act (fac-path/next Tail)
+       <- fac-path-lift-choice Choice Act Tail.
+
+%worlds () (fac-path-lift-choice _ _ _).
+%total D (fac-path-lift-choice D _ _).
+
+
+%% Any original accepting halt within the supplied budget
+%% produces an occurrence path, preserving each original choice,
+%% the final tape, and the exact moving count.
+fac-path-from-halt :
+    fnb-halts T Start (tm-config/at Accept Final) Moves -> nat-le Moves Fuel
+ -> fac-path (fac-task/run T Accept Start) Fuel Final Moves -> type.
+%mode fac-path-from-halt +Original +Bound -Path.
+
+-stop : fac-path-from-halt (fnb-halts/stop (fnb-select/at Lookup Choice tm-act/stop))
+         Bound (fac-path/run Lookup Path)
+       <- fac-path-lift-choice Choice fac-path/accept Path.
+
+-next : fac-path-from-halt (fnb-halts/next (fnb-select/at Lookup Choice Act) Run)
+         (nat-le/s Bound) (fac-path/run Lookup Path)
+       <- fac-path-from-halt Run Bound Tail
+       <- fac-path-lift-choice Choice (fac-path/move Act Tail) Path.
+
+%worlds () (fac-path-from-halt _ _ _).
+%total D (fac-path-from-halt D _ _).
+
+
+%% Convert a realized full path to an original bounded halt.
+fac-realized-halt :
+    fac-realized (fac-task/run T Accept Start) Fuel Final Moves
+ -> fnb-halts T Start (tm-config/at Accept Final) Moves -> nat-le Moves Fuel -> type.
+%mode fac-realized-halt +Realized -Halt -Bound.
+
+-at : fac-realized-halt (fac-realized/run Halt Bound) Halt Bound.
+
+%worlds () (fac-realized-halt _ _ _).
+%total {} (fac-realized-halt _ _ _).
+
+
+%% Each position in a full run catalog yields a real accepting
+%% source halt and a proof that its moving count fits the budget.
+fac-unrank-halt :
+    {Catalog:fac-catalog (fac-task/run T Accept Start) Fuel Count} {I:pr-index Count}
+    {Final:tm-tape} {Moves:nat} fnb-halts T Start (tm-config/at Accept Final) Moves
+ -> nat-le Moves Fuel -> type.
+%mode fac-unrank-halt +Catalog +Index -Final -Moves -Halt -Bound.
+
+-at : fac-unrank-halt Catalog I Final Moves Halt Bound
+     <- fac-unrank Catalog I Final Moves Path Rank
+     <- fac-path-realize Path Realization
+     <- fac-realized-halt Realization Halt Bound.
+
+%worlds () (fac-unrank-halt _ _ _ _ _ _).
+%total {} (fac-unrank-halt _ _ _ _ _ _).
+
+
+%% Rank an original bounded accepting halt by its menu-occurrence
+%% path in a supplied full catalog.
+fac-rank-halt :
+    {Catalog:fac-catalog (fac-task/run T Accept Start) Fuel Count}
+    fnb-halts T Start (tm-config/at Accept Final) Moves -> nat-le Moves Fuel
+ -> {I:pr-index Count} {Path:fac-path (fac-task/run T Accept Start) Fuel Final Moves}
+    fac-ranked Catalog I Path -> type.
+%mode fac-rank-halt +Catalog +Halt +Bound -Index -Path -Rank.
+
+-at : fac-rank-halt Catalog Run Bound I Path Rank
+     <- fac-path-from-halt Run Bound Path
+     <- fac-rank Catalog Path I Rank.
+
+%worlds () (fac-rank-halt _ _ _ _ _ _).
+%total {} (fac-rank-halt _ _ _ _ _ _).
+
+
+%% A finite range of size zero has no index.
+fac-zero-index-false : pr-index nat/z -> collection-false -> type.
+%mode fac-zero-index-false +Index -False.
+
+%worlds () (fac-zero-index-false _ _).
+%total {} (fac-zero-index-false _ _).
+
+
+%% A zero accepting-run count refutes every exact source
+%% accepting halt within the same budget.
+fac-zero-count-refute :
+    {Catalog:fac-catalog (fac-task/run T Accept Start) Fuel nat/z}
+    fnb-halts T Start (tm-config/at Accept Final) Moves -> nat-le Moves Fuel
+ -> collection-false -> type.
+%mode fac-zero-count-refute +EmptyCatalog +Halt +Bound -False.
+
+-at : fac-zero-count-refute Catalog Halt Bound False
+     <- fac-rank-halt Catalog Halt Bound I _ _
+     <- fac-zero-index-false I False.
+
+%worlds () (fac-zero-count-refute _ _ _ _).
+%total {} (fac-zero-count-refute _ _ _ _).
+
+
+fac-bounded-view : fnb-table -> nat -> tm-config -> nat -> type.
+
+fac-bounded-view/yes :
+    fnb-halts T Start (tm-config/at Accept Final) Moves -> nat-le Moves Fuel
+ -> fac-bounded-view T Accept Start Fuel.
+
+fac-bounded-view/no :
+    fac-catalog (fac-task/run T Accept Start) Fuel nat/z -> fac-bounded-view T Accept Start Fuel.
+
+
+%% A zero catalog gives a refutation certificate. A positive
+%% catalog yields an original accepting halt at its first rank.
+fac-bounded-view-count :
+    {N:nat} {Catalog:fac-catalog (fac-task/run T Accept Start) Fuel N}
+    fac-bounded-view T Accept Start Fuel -> type.
+%mode fac-bounded-view-count +Count +Catalog -View.
+
+-zero : fac-bounded-view-count nat/z Catalog (fac-bounded-view/no Catalog).
+
+-positive : fac-bounded-view-count (nat/s N) Catalog (fac-bounded-view/yes Halt Bound)
+           <- fac-unrank-halt Catalog pr-index/first _ _ Halt Bound.
+
+%worlds () (fac-bounded-view-count _ _ _).
+%total {} (fac-bounded-view-count _ _ _).
+
+
+%% Decide whether an accepting finite-menu computation exists
+%% within a concrete supplied moving budget.
+fac-bounded-decide :
+    {T:fnb-table} {Accept:nat} {Start:tm-config} {Fuel:nat}
+    fac-bounded-view T Accept Start Fuel -> type.
+%mode fac-bounded-decide +Table +AcceptState +Start +Fuel -Decision.
+
+-at : fac-bounded-decide T Accept Start Fuel View
+     <- fac-run-count T Accept Start Fuel Count Catalog
+     <- fac-bounded-view-count Count Catalog View.
+
+%worlds () (fac-bounded-decide _ _ _ _ _).
+%total {} (fac-bounded-decide _ _ _ _ _).
+
+
+%abbrev fac-example-tape = tm-tape/at tm-stack/nil tm-symbol/blank tm-stack/nil.
+
+%abbrev fac-example-stops = fnb-menu/cons tm-action/stop (fnb-menu/cons tm-action/stop fnb-menu/nil).
+
+%abbrev fac-example-table =
+    fnb-table/row (fnb-row/at fac-example-stops fac-example-stops fac-example-stops) fnb-table/nil.
+
+
+%% Both occurrences of the same stop action are counted.
+%query 1 1 fac-run-count fac-example-table nat/z (tm-config/at nat/z fac-example-tape)
+  nat/z (nat/s (nat/s nat/z)) Catalog.
+
+
+fac-example-catalog :
+    fac-catalog (fac-task/run fac-example-table nat/z (tm-config/at nat/z fac-example-tape))
+      nat/z (nat/s (nat/s nat/z))
+    = fac-catalog/run fnb-lookup/blank
+        (fac-catalog/cons fac-catalog/accept
+          (fac-catalog/cons fac-catalog/accept fac-catalog/empty (nat-add/s nat-add/z))
+          (nat-add/s nat-add/z)).
+
+
+%% The first index recovers the first syntactically identical stop occurrence.
+%query 1 1 fac-unrank-halt fac-example-catalog pr-index/first fac-example-tape nat/z
+  (fnb-halts/stop (fnb-select/at fnb-lookup/blank fnb-choice/first tm-act/stop)) nat-le/z.
+
+
+%% The second index recovers the distinct second stop occurrence.
+%query 1 1 fac-unrank-halt fac-example-catalog (pr-index/next pr-index/first) fac-example-tape nat/z
+  (fnb-halts/stop (fnb-select/at fnb-lookup/blank (fnb-choice/next fnb-choice/first) tm-act/stop)) nat-le/z.

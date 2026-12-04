@@ -1,0 +1,130 @@
+%% Construct a general CFG for the concatenation of two source languages
+%% Twelf development contributors
+
+%abbrev cx-start-row = [L] [R] cfg-full-row/cons
+    (cfg-full-rhs/cons (cfg-full-atom/nonterminal L) (cfg-full-rhs/one (cfg-full-atom/nonterminal R)))
+    cfg-full-row/nil.
+
+cx-compiler : cfg-full-machine -> cfg-full-machine -> cfg-full-machine -> type.
+cx-compiler/at : cx-index (cx-range/left Sum) I L -> cx-index (cx-range/right Sum) J R ->
+    cx-embedding (cx-range/left Sum) G Seeds (cfg-full-grammar/cons (cx-start-row L R) Table) All ->
+    cx-embedding (cx-range/right Sum) H Other (cfg-full-grammar/cons (cx-start-row L R) Table) All ->
+    cx-compiler (cfg-full-machine/define G Seeds I) (cfg-full-machine/define H Other J)
+        (cfg-full-machine/define (cfg-full-grammar/cons (cx-start-row L R) Table) All dfa-index/first).
+
+
+%% Build a fresh-start grammar that combines the two operands in disjoint ranges.
+cx-compile : {Left : cfg-full-machine} {Right : cfg-full-machine} {Out : cfg-full-machine}
+    cx-compiler Left Right Out -> type.
+%mode cx-compile +Left +Right -Concatenation -Evidence.
+
+-compile : cx-compile (cfg-full-machine/define (G : cfg-full-grammar N N) A I)
+             (cfg-full-machine/define (H : cfg-full-grammar M M) B J)
+             (cfg-full-machine/define (cfg-full-grammar/cons (cx-start-row L R) Table) All dfa-index/first)
+             (cx-compiler/at LI RI (cx-embedding/left GL SL SR Rows Join) (cx-embedding/right HR SL SR Rows Join))
+            <- nat-add-witness N M _ Sum
+            <- cx-index-build (cx-range/left Sum) I L LI
+            <- cx-index-build (cx-range/right Sum) J R RI
+            <- cx-grammar-build (cx-range/left Sum) G LTable GL
+            <- cx-grammar-build (cx-range/right Sum) H RTable HR
+            <- cx-table-build Sum LTable RTable Table Rows
+            <- cx-seeds-build (cx-range/left Sum) A LA SL
+            <- cx-seeds-build (cx-range/right Sum) B RB SR
+            <- cx-seed-table-build LA RB _ All Join.
+
+%worlds () (cx-compile _ _ _ _).
+%total {} (cx-compile _ _ _ _).
+
+
+cx-yield-concat : cfg-full-machine -> cfg-full-machine -> cfg-eps-yield -> type.
+cx-yield-concat/join : cfg-eps-join U V Y -> cfg-full-derive G Seeds I U -> cfg-full-derive H Other J V ->
+    cx-yield-concat (cfg-full-machine/define G Seeds I) (cfg-full-machine/define H Other J) Y.
+
+
+%% A concatenation of original operand derivations gives a parse at the fresh start.
+cx-yield-forward : cx-compiler A B (cfg-full-machine/define G All dfa-index/first) ->
+    cx-yield-concat A B Y -> cfg-full-derive G All dfa-index/first Y -> type.
+%mode cx-yield-forward +Compiler +Factors -CombinedDerivation.
+
+-join : cx-yield-forward (cx-compiler/at I J L R) (cx-yield-concat/join Join D E)
+          (cfg-full-derive/rule cfg-full-lookup/first cfg-full-member/head
+            (cfg-full-rhs-derive/cons Join (cfg-full-atom-derive/nonterminal F)
+              (cfg-full-rhs-derive/one (cfg-full-atom-derive/nonterminal P))))
+         <- cx-derive-forward L I D F
+         <- cx-derive-forward R J E P.
+
+%worlds () (cx-yield-forward _ _ _).
+%total {} (cx-yield-forward _ _ _).
+
+
+%% No renamed epsilon occurrence in either interval names the fresh start.
+cx-fresh-origin-impossible : cx-seed-source F Seeds P dfa-index/first -> cfg-contradiction -> type.
+%mode cx-fresh-origin-impossible +Occurrence -Impossible.
+
+%worlds () (cx-fresh-origin-impossible _ _).
+%total {} (cx-fresh-origin-impossible _ _).
+
+
+%% The fresh start cannot occur on either side of the combined epsilon seed list.
+cx-fresh-side-impossible : cx-seeds F A L -> cx-seeds Q B R -> cx-seed-side L R dfa-index/first ->
+    cfg-contradiction -> type.
+%mode cx-fresh-side-impossible +LeftRename +RightRename +Occurrence -Impossible.
+
+-left : cx-fresh-side-impossible L R (cx-seed-side/left D) X
+         <- cx-seed-source-build L D Source
+         <- cx-fresh-origin-impossible Source X.
+-right : cx-fresh-side-impossible L R (cx-seed-side/right D) X
+          <- cx-seed-source-build R D Source
+          <- cx-fresh-origin-impossible Source X.
+
+%worlds () (cx-fresh-side-impossible _ _ _ _).
+%total {} (cx-fresh-side-impossible _ _ _ _).
+
+
+%% The concatenation compiler introduces no direct epsilon production at its fresh start.
+cx-compiler-no-fresh-seed : cx-compiler A B (cfg-full-machine/define G All dfa-index/first) ->
+    cfg-unit-position All P dfa-index/first -> cfg-contradiction -> type.
+%mode cx-compiler-no-fresh-seed +Compiler +Occurrence -Impossible.
+
+-no : cx-compiler-no-fresh-seed (cx-compiler/at I J (cx-embedding/left Gram L R Table Seeds) Right) D X
+       <- cx-seed-table-split Seeds D Side
+       <- cx-fresh-side-impossible L R Side X.
+
+%worlds () (cx-compiler-no-fresh-seed _ _ _).
+%total {} (cx-compiler-no-fresh-seed _ _ _).
+
+
+%% From a contradiction, recover the requested factorization.
+cx-yield-impossible : {A : cfg-full-machine} {B : cfg-full-machine} {Y : cfg-eps-yield}
+    cfg-contradiction -> cx-yield-concat A B Y -> type.
+%mode cx-yield-impossible +Left +Right +Yield +Impossible -Factors.
+
+%worlds () (cx-yield-impossible _ _ _ _ _).
+%total {} (cx-yield-impossible _ _ _ _ _).
+
+
+%% Any parse at the fresh start exposes one exact derivation from each operand.
+cx-yield-back : cx-compiler A B (cfg-full-machine/define G All dfa-index/first) ->
+    cfg-full-derive G All dfa-index/first Y -> cx-yield-concat A B Y -> type.
+%mode cx-yield-back +Compiler +CombinedDerivation -Factors.
+
+-eps : cx-yield-back (C : cx-compiler A B (cfg-full-machine/define G All dfa-index/first))
+         (cfg-full-derive/epsilon Slot) Out
+        <- cx-compiler-no-fresh-seed C Slot X
+        <- cx-yield-impossible A B cfg-eps-yield/empty X Out.
+-absent : cx-yield-back
+            (cx-compiler/at I J L R)
+            (cfg-full-derive/rule cfg-full-lookup/first (cfg-full-member/tail M)
+              (D : cfg-full-rhs-derive _ _ RHS Y)) Out
+           <- cs-empty-row-impossible M X
+           <- cx-yield-impossible _ _ Y X Out.
+-join : cx-yield-back (cx-compiler/at I J L R)
+          (cfg-full-derive/rule cfg-full-lookup/first cfg-full-member/head
+             (cfg-full-rhs-derive/cons Join (cfg-full-atom-derive/nonterminal D)
+                (cfg-full-rhs-derive/one (cfg-full-atom-derive/nonterminal E))))
+          (cx-yield-concat/join Join F P)
+         <- cx-derive-back L I D F
+         <- cx-derive-back R J E P.
+
+%worlds () (cx-yield-back _ _ _).
+%total {} (cx-yield-back _ _ _).

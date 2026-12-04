@@ -1,0 +1,171 @@
+%% Newton multiplication via the discrete product rule
+%% Twelf development contributors
+
+
+np-product : si-poly N -> si-poly M -> si-poly W -> type.
+np-product/left-zero : tl-zero Z -> np-product si-poly/nil Y Z.
+np-product/right-zero : tl-zero Z -> np-product X si-poly/nil Z.
+np-product/cons :
+    int-mul A B H -> ns-step (si-poly/cons B Y) Shifted
+    -> np-product X Shifted U
+    -> np-product (si-poly/cons A X) Y V
+    -> tl-add U V Tail
+    -> np-product (si-poly/cons A X) (si-poly/cons B Y) (si-poly/cons H Tail).
+
+
+%% Moving one from the left addend to the right preserves the sum.
+np-sum-transfer : nat-add (nat/s M) N W -> nat-add (nat/s N) M W -> type.
+%mode np-sum-transfer +First -Second.
+
+-at : np-sum-transfer (nat-add/s Sum) (nat-add/s Other)
+      <- nat-add-comm Sum Other.
+%worlds () (np-sum-transfer _ _).
+%total {} (np-sum-transfer _ _).
+
+
+%% When the input widths sum to W+1, construct W product coefficients,
+%% padding unused high degrees with zeros.
+np-product-fit :
+    {N:nat} {M:nat} {W:nat} {X:si-poly N} {Y:si-poly M} nat-add N M (nat/s W)
+    -> {Z:si-poly W} np-product X Y Z -> type.
+%mode np-product-fit +LeftWidth +RightWidth +Width +Left +Right +WidthSum -Coefficients -Product.
+
+-left-zero : np-product-fit nat/z (nat/s W) W si-poly/nil Y nat-add/z Z (np-product/left-zero Zero)
+             <- tl-zero-build W Z Zero.
+-right-zero : np-product-fit (nat/s N) nat/z W X si-poly/nil Sum Z (np-product/right-zero Zero)
+              <- tl-zero-build W Z Zero.
+-cons : np-product-fit (nat/s N) (nat/s M) (nat/s W)
+          (si-poly/cons A X) (si-poly/cons B Y) (nat-add/s Sum) (si-poly/cons H Tail)
+          (np-product/cons Multiply Step DerivativeLeft DerivativeRight Add)
+        <- int-mul-witness A B H Multiply
+        <- ns-step-build (si-poly/cons B Y) Shifted Step
+        <- np-product-fit N (nat/s M) W X Shifted Sum Left DerivativeLeft
+        <- nat-add-comm Sum Comm
+        <- np-sum-transfer Comm RightSum
+        <- np-product-fit (nat/s N) M W (si-poly/cons A X) Y RightSum Right DerivativeRight
+        <- tl-add-build Left Right Tail Add.
+%worlds () (np-product-fit _ _ _ _ _ _ _ _).
+%total W (np-product-fit _ _ W _ _ _ _ _).
+
+
+%% Construct the Newton product at the predecessor of the sum of the
+%% input widths. Two empty rows produce the empty row.
+np-product-build :
+    {N:nat} {M:nat} {S:nat} {X:si-poly N} {Y:si-poly M} nat-add N M S
+    -> {W:nat} {Z:si-poly W} np-product X Y Z -> type.
+%mode np-product-build +LeftWidth +RightWidth +TotalWidth +Left +Right +WidthSum
+                         -ProductWidth -Coefficients -Product.
+
+-empty : np-product-build nat/z nat/z nat/z si-poly/nil si-poly/nil nat-add/z
+           nat/z si-poly/nil (np-product/left-zero tl-zero/nil).
+-other : np-product-build N M (nat/s W) X Y Sum W Z Product
+         <- np-product-fit N M W X Y Sum Z Product.
+%worlds () (np-product-build _ _ _ _ _ _ _ _ _).
+%total {} (np-product-build _ _ _ _ _ _ _ _ _).
+
+
+%% A Pascal dot paired with an all-zero coefficient row gives zero.
+np-zero-dot : {R:bc-row K} tl-zero X -> ni-dot R X int/zero -> type.
+%mode np-zero-dot +Weights +Zero -Dot.
+
+-nil : np-zero-dot R tl-zero/nil ni-dot/empty.
+-last : np-zero-dot (bc-row/last A) (tl-zero/cons Tail) (ni-dot/last Embed Product)
+        <- sc-natural A W Embed
+        <- ns-zero-product W Product.
+-cons : np-zero-dot (bc-row/cons A R) (tl-zero/cons Tail) (ni-dot/cons Embed Product Dot int-add/zero-left)
+        <- sc-natural A W Embed
+        <- ns-zero-product W Product
+        <- np-zero-dot R Tail Dot.
+%worlds () (np-zero-dot _ _ _).
+%total D (np-zero-dot _ D _).
+
+
+%% A zero coefficient row evaluates to zero at any natural argument.
+np-zero-eval : {K:nat} tl-zero X -> ni-eval K X int/zero -> type.
+%mode np-zero-eval +Argument +Zero -Evaluation.
+
+-at : np-zero-eval K Zero (ni-eval/at Pascal Dot)
+      <- bc-power-row-build K R Pascal
+      <- np-zero-dot R Zero Dot.
+%worlds () (np-zero-eval _ _ _).
+%total {} (np-zero-eval _ _ _).
+
+
+%% If a changes by da and b changes by db, their product changes by
+%% da times the new b plus the old a times db.
+np-int-leibniz :
+    int-add A DA NextA -> int-add B DB NextB
+    -> int-mul A B Now -> int-mul DA NextB L -> int-mul A DB R
+    -> int-add L R Change -> int-add Now Change Future
+    -> int-mul NextA NextB Future -> type.
+%mode np-int-leibniz +ChangeA +ChangeB +Product +LeftTerm +RightTerm +Change +NextValue -NextProduct.
+
+-at : np-int-leibniz AddA AddB Now Left Right Change Future Product
+      <- int-mul-comm Now Now'
+      <- int-mul-comm Right Right'
+      <- int-add-scale AddB Now' Right' _ Mixed' Sum
+      <- int-mul-comm Mixed' Mixed
+      <- int-add-comm Change Changed
+      <- sc-add-unassoc Changed Future _ First Rest
+      <- int-add-unique First Sum Eq1
+      <- sc-add-align Eq1 int-eq/refl Rest Aligned
+      <- int-add-scale AddA Mixed Left _ Exact Expected
+      <- int-add-unique Expected Aligned Eq2
+      <- int-mul-transport-result Eq2 Exact Product.
+%worlds () (np-int-leibniz _ _ _ _ _ _ _ _).
+%total {} (np-int-leibniz _ _ _ _ _ _ _ _).
+
+
+%% Given evaluations of two Newton expansions, their constructed product
+%% expansion evaluates to the exact integer product at the same argument.
+np-product-eval :
+    {K:nat} np-product X Y P -> ni-eval K X A -> ni-eval K Y B
+    -> {Z:int} int-mul A B Z -> ni-eval K P Z -> type.
+%mode np-product-eval +Argument +Product +Left +Right -Value -Multiply -Evaluation.
+
+-left-zero : np-product-eval K (np-product/left-zero Zero) X Y int/zero Exact Result
+             <- np-zero-eval K tl-zero/nil ZeroEval
+             <- ni-eval-unique ZeroEval X Eq
+             <- int-mul-transport-left Eq int-mul/zero-left Exact
+             <- np-zero-eval K Zero Result.
+-right-zero : np-product-eval K (np-product/right-zero Zero) (X:ni-eval K Coeff A) Y int/zero Exact Result
+              <- np-zero-eval K tl-zero/nil ZeroEval
+              <- ni-eval-unique ZeroEval Y Eq
+              <- ns-zero-product A Mul
+              <- int-mul-transport-right Eq Mul Exact
+              <- np-zero-eval K Zero Result.
+-head : np-product-eval nat/z (np-product/cons (Mul:int-mul A B H) Shift (Left:np-product LX SY U) Right (Add:tl-add U V Tail))
+          X (Y:ni-eval nat/z (si-poly/cons B RY) BY) H Exact Result
+        <- ns-eval-head A LX LeftHead
+        <- ns-eval-head B RY RightHead
+        <- ni-eval-unique LeftHead X First
+        <- ni-eval-unique RightHead Y Second
+        <- int-mul-transport-left First Mul M
+        <- int-mul-transport-right Second M Exact
+        <- ns-eval-head H Tail Result.
+-succ : np-product-eval (nat/s K)
+          (np-product/cons (Mul:int-mul A B H) Shift
+            (Left:np-product X YShift U) (Right:np-product (si-poly/cons A X) Y V) Add)
+          NX NY Z Product Out
+        <- ni-eval-build K (si-poly/cons A X) _ CX
+        <- ni-eval-build K (si-poly/cons B Y) _ CY
+        <- ni-eval-build K X _ DX
+        <- ni-eval-build K Y _ DY
+        <- nd-eval-step nd-tail/cons CX DX _ NextLeft RawX
+        <- nd-eval-step nd-tail/cons CY DY _ NextRight RawY
+        <- ni-eval-unique RawX NX AlignX
+        <- ni-eval-unique RawY NY AlignY
+        <- int-add-transport-result AlignX NextLeft XEquation
+        <- int-add-transport-result AlignY NextRight YEquation
+        <- ns-step-eval K Shift _ ShiftEval Unshift
+        <- ni-eval-unique Unshift NY EqShift
+        <- ni-eval-align EqShift ShiftEval ShiftedY
+        <- np-product-eval K (np-product/cons Mul Shift Left Right Add) CX CY _ Start Current
+        <- np-product-eval K Left DX ShiftedY L M DerivativeLeft
+        <- np-product-eval K Right CX DY R N DerivativeRight
+        <- int-add-witness L R _ Sum
+        <- ns-eval-sum Add DerivativeLeft DerivativeRight Sum Derivative
+        <- nd-eval-step nd-tail/cons Current Derivative Z Added Out
+        <- np-int-leibniz XEquation YEquation Start M N Sum Added Product.
+%worlds () (np-product-eval _ _ _ _ _ _ _).
+%total K (np-product-eval K _ _ _ _ _ _).

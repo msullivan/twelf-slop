@@ -1,0 +1,137 @@
+%% Call-by-value continuation-passing translation of STLC
+%% Twelf development contributors
+
+%{ Both source and target are the simply typed lambda calculus with
+   Booleans. The target has its own syntax sort, so target terms
+   cannot mention source variables. The continuation answer type is Bool. A source value
+   is translated separately from a computation using that value. }%
+
+
+%%%%% Target syntax and typing
+
+sc-exp : type.
+
+sc-exp/lam   : (sc-exp -> sc-exp) -> sc-exp.
+sc-exp/app   : sc-exp -> sc-exp -> sc-exp.
+sc-exp/true  : sc-exp.
+sc-exp/false : sc-exp.
+sc-exp/if    : sc-exp -> sc-exp -> sc-exp -> sc-exp.
+
+
+sc-of : sc-exp -> stlc-tp -> type.
+
+sc-of/lam   : sc-of (sc-exp/lam E) (stlc-tp/arr A B)
+                <- ({x : sc-exp} sc-of x A -> sc-of (E x) B).
+
+sc-of/app   : sc-of (sc-exp/app E F) B
+                <- sc-of E (stlc-tp/arr A B)
+                <- sc-of F A.
+
+sc-of/true  : sc-of sc-exp/true stlc-tp/bool.
+
+sc-of/false : sc-of sc-exp/false stlc-tp/bool.
+
+sc-of/if    : sc-of (sc-exp/if E F H) A
+                <- sc-of E stlc-tp/bool
+                <- sc-of F A
+                <- sc-of H A.
+
+
+%%%%% Value types
+
+sc-type : stlc-tp -> stlc-tp -> type.
+
+sc-type/bool : sc-type stlc-tp/bool stlc-tp/bool.
+
+sc-type/arr  : sc-type (stlc-tp/arr A B)
+                 (stlc-tp/arr A' (stlc-tp/arr (stlc-tp/arr B' stlc-tp/bool) stlc-tp/bool))
+                 <- sc-type B B'
+                 <- sc-type A A'.
+
+
+%% Every source type has a translated value type and a witness for it.
+sc-type-build : {a : stlc-tp} {b : stlc-tp} sc-type a b -> type.
+%mode sc-type-build +Source -Target -Translation.
+
+-bool : sc-type-build stlc-tp/bool stlc-tp/bool sc-type/bool.
+
+-arr  : sc-type-build (stlc-tp/arr A B)
+          (stlc-tp/arr A' (stlc-tp/arr (stlc-tp/arr B' stlc-tp/bool) stlc-tp/bool))
+          (sc-type/arr Left Right)
+         <- sc-type-build A A' Left
+         <- sc-type-build B B' Right.
+
+%worlds () (sc-type-build _ _ _).
+%total A (sc-type-build A _ _).
+
+
+%%%%% Value and computation translation
+
+sc-value : stlc-exp -> sc-exp -> type.
+
+sc-computation : stlc-exp -> sc-exp -> sc-exp -> type.
+
+
+sc-value/true  : sc-value stlc-exp/true sc-exp/true.
+
+sc-value/false : sc-value stlc-exp/false sc-exp/false.
+
+sc-value/lam   : sc-value (stlc-exp/lam E) (sc-exp/lam [y] sc-exp/lam [k] C y k)
+                   <- ({x : stlc-exp} {y : sc-exp} sc-value x y
+                        -> {k : sc-exp} sc-computation (E x) k (C y k)).
+
+
+sc-computation/return : sc-computation E K (sc-exp/app K V)
+                           <- sc-value E V.
+
+sc-computation/app    : sc-computation (stlc-exp/app E F) K C
+                           <- sc-computation E (sc-exp/lam Body) C
+                           <- ({f : sc-exp} sc-computation F
+                                 (sc-exp/lam [v] sc-exp/app (sc-exp/app f v) K) (Body f)).
+
+sc-computation/if     : sc-computation (stlc-exp/if E F H) K C
+                           <- sc-computation E (sc-exp/lam [b] sc-exp/if b F' H') C
+                           <- sc-computation F K F'
+                           <- sc-computation H K H'.
+
+
+%%%%% Building translations using the source typing derivation
+
+%% For a typed source expression and a target continuation, construct its
+%% CPS computation and translation witness. Bound source variables must
+%% come with their translated target variables.
+sc-build : stlc-of E A -> {k : sc-exp} {c : sc-exp} sc-computation E k c -> type.
+%mode sc-build +Source +Continuation -Computation -Translation.
+
+%block sc-build-pair :
+   some {A : stlc-tp}
+   block {x : stlc-exp} {dx : stlc-of x A} {y : sc-exp} {v : sc-value x y}
+         {b : {k : sc-exp} sc-build dx k (sc-exp/app k y) (sc-computation/return v)}.
+
+%block sc-build-target : block {k : sc-exp}.
+
+-true  : sc-build stlc-of/true K (sc-exp/app K sc-exp/true)
+           (sc-computation/return sc-value/true).
+
+-false : sc-build stlc-of/false K (sc-exp/app K sc-exp/false)
+           (sc-computation/return sc-value/false).
+
+-lam   : sc-build (stlc-of/lam (D : {x : stlc-exp} stlc-of x A -> stlc-of (E x) B))
+           K (sc-exp/app K (sc-exp/lam [y] sc-exp/lam [k] C y k))
+           (sc-computation/return (sc-value/lam V))
+          <- ({x : stlc-exp} {dx : stlc-of x A} {y : sc-exp} {v : sc-value x y}
+               {b : {k : sc-exp} sc-build dx k (sc-exp/app k y) (sc-computation/return v)}
+               {k : sc-exp} sc-build (D x dx) k (C y k) (V x y v k)).
+
+-app   : sc-build (stlc-of/app F E) K C (sc-computation/app Arg Fun)
+          <- ({f : sc-exp} sc-build F
+               (sc-exp/lam [v] sc-exp/app (sc-exp/app f v) K) (Body f) (Arg f))
+          <- sc-build E (sc-exp/lam Body) C Fun.
+
+-if    : sc-build (stlc-of/if H F E) K C (sc-computation/if Else Then Guard)
+          <- sc-build H K H' Else
+          <- sc-build F K F' Then
+          <- sc-build E (sc-exp/lam [b] sc-exp/if b F' H') C Guard.
+
+%worlds (sc-build-pair | sc-build-target) (sc-build _ _ _ _).
+%total D (sc-build D _ _ _).

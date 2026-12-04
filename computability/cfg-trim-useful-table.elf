@@ -1,0 +1,67 @@
+%% Keep only rows reachable from the start of a CNF grammar
+%% Twelf development contributors
+
+
+ctu-row-filter : graph-edges -> dfa-index N -> dfa-index N -> cfg-row N -> cfg-row N -> type.
+ctu-row-filter/keep : cfg-unit-chain Edges Start I -> ctu-row-filter Edges Start I R R.
+ctu-row-filter/drop :
+   cfg-unit-number Start A -> cfg-unit-number I B -> scc-no-path Edges A B
+   -> ctu-row-filter Edges Start I R cfg-row/nil.
+
+
+%% A reachability certificate keeps the original row, and an unreachability certificate empties it.
+ctu-row-select :
+   {R : cfg-row N} cfg-unit-reach-result Edges Start I
+   -> {Kept : cfg-row N} ctu-row-filter Edges (Start : dfa-index N) I R Kept -> type.
+%mode ctu-row-select +Original +Reachability -Row -Filter.
+
+-keep : ctu-row-select R (cfg-unit-reach-result/yes Reach) R (ctu-row-filter/keep Reach).
+-drop : ctu-row-select R (cfg-unit-reach-result/no Start Target Dead) cfg-row/nil (ctu-row-filter/drop Start Target Dead).
+
+%worlds () (ctu-row-select _ _ _ _).
+%total {} (ctu-row-select _ _ _ _).
+
+
+ctu-filter : cfg-grammar N N -> graph-edges -> dfa-index N -> cfg-unit-indices K N -> cfg-grammar K N -> type.
+ctu-filter/nil : ctu-filter G Edges Start cfg-unit-indices/nil cfg-grammar/nil.
+ctu-filter/cons :
+   cfg-lookup G I Original -> ctu-row-filter Edges Start I Original Row -> ctu-filter G Edges Start Rest Rows
+   -> ctu-filter G Edges Start (cfg-unit-indices/cons I Rest) (cfg-grammar/cons Row Rows).
+
+
+%% Filter each enumerated original row by start-symbol reachability.
+ctu-filter-build :
+   {G : cfg-grammar N N} {Start : dfa-index N} ctu-graph G Edges -> {L : cfg-unit-indices K N}
+   {Kept : cfg-grammar K N} ctu-filter G Edges Start L Kept -> type.
+%mode ctu-filter-build +Grammar +Start +Graph +Indices -Kept -Filter.
+
+-nil : ctu-filter-build G Start Graph cfg-unit-indices/nil cfg-grammar/nil ctu-filter/nil.
+-cons : ctu-filter-build G Start (ctu-graph/at Enum Net Edges) (cfg-unit-indices/cons I Rest)
+         (cfg-grammar/cons Row Rows) (ctu-filter/cons Lookup Filter Tail)
+        <- cfg-lookup-build G I Original Lookup
+        <- cfg-unit-reach Start I Net Decision
+        <- ctu-row-select Original Decision Row Filter
+        <- ctu-filter-build G Start (ctu-graph/at Enum Net Edges) Rest Rows Tail.
+
+%worlds () (ctu-filter-build _ _ _ _ _ _).
+%total L (ctu-filter-build _ _ _ L _ _).
+
+
+ctu-reach-compiler : cfg-machine -> cfg-machine -> type.
+ctu-reach-compiler/at :
+   ctu-graph (G : cfg-grammar N N) Edges -> cfg-unit-enumerated N L -> ctu-filter G Edges Start L Kept
+   -> ctu-reach-compiler (cfg-machine/define G Start E) (cfg-machine/define Kept Start E).
+
+
+%% Compile a grammar with every unreachable row erased, retaining its original nonterminal indices and epsilon flag.
+ctu-reach-compile : {Source : cfg-machine} {Trimmed : cfg-machine} ctu-reach-compiler Source Trimmed -> type.
+%mode ctu-reach-compile +Source -Trimmed -Compiler.
+
+-compile : ctu-reach-compile (cfg-machine/define (G : cfg-grammar N N) Start E) (cfg-machine/define Kept Start E)
+            (ctu-reach-compiler/at Graph Enum Filter)
+           <- ctu-graph-build G Edges Graph
+           <- cfg-unit-enumerate N List Enum
+           <- ctu-filter-build G Start Graph List Kept Filter.
+
+%worlds () (ctu-reach-compile _ _ _).
+%total {} (ctu-reach-compile _ _ _).

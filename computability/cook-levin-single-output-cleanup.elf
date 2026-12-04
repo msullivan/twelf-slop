@@ -1,0 +1,474 @@
+%% Final literal tape cleanup for the fixed packed-output compactor
+%% Twelf development contributors
+
+%abbrev cl-clean-next =
+   [q:nat] [x:tm-symbol] [d:tm-dir] tm-action/move q x d.
+
+%solve cl-clean-head-gap-zero :
+   tm-lookup cl-single-compact-table cl-single-state-head-gap tm-symbol/zero
+      (cl-clean-next cl-single-state-erase-prefix tm-symbol/blank tm-dir/left).
+
+%solve cl-clean-head-gap-one :
+   tm-lookup cl-single-compact-table cl-single-state-head-gap tm-symbol/one
+      (cl-clean-next cl-single-state-erase-prefix tm-symbol/blank tm-dir/left).
+
+%solve cl-clean-erase-prefix-zero :
+   tm-lookup cl-single-compact-table cl-single-state-erase-prefix tm-symbol/zero
+      (cl-clean-next cl-single-state-erase-prefix tm-symbol/blank tm-dir/left).
+
+%solve cl-clean-erase-prefix-one :
+   tm-lookup cl-single-compact-table cl-single-state-erase-prefix tm-symbol/one
+      (cl-clean-next cl-single-state-erase-prefix tm-symbol/blank tm-dir/left).
+
+%solve cl-clean-erase-prefix-blank :
+   tm-lookup cl-single-compact-table cl-single-state-erase-prefix tm-symbol/blank
+      (cl-clean-next cl-single-state-seek-word tm-symbol/blank tm-dir/right).
+
+%solve cl-clean-seek-word-blank :
+   tm-lookup cl-single-compact-table cl-single-state-seek-word tm-symbol/blank
+      (cl-clean-next cl-single-state-seek-word tm-symbol/blank tm-dir/right).
+
+%solve cl-clean-seek-word-zero :
+   tm-lookup cl-single-compact-table cl-single-state-seek-word tm-symbol/zero
+      (cl-clean-next cl-single-state-seek-sentinel tm-symbol/zero tm-dir/right).
+
+%solve cl-clean-seek-word-one :
+   tm-lookup cl-single-compact-table cl-single-state-seek-word tm-symbol/one
+      (cl-clean-next cl-single-state-seek-sentinel tm-symbol/one tm-dir/right).
+
+%solve cl-clean-seek-sentinel-zero :
+   tm-lookup cl-single-compact-table cl-single-state-seek-sentinel tm-symbol/zero
+      (cl-clean-next cl-single-state-seek-sentinel tm-symbol/zero tm-dir/right).
+
+%solve cl-clean-seek-sentinel-one :
+   tm-lookup cl-single-compact-table cl-single-state-seek-sentinel tm-symbol/one
+      (cl-clean-next cl-single-state-seek-sentinel tm-symbol/one tm-dir/right).
+
+%solve cl-clean-seek-sentinel-blank :
+   tm-lookup cl-single-compact-table cl-single-state-seek-sentinel tm-symbol/blank
+      (cl-clean-next cl-single-state-remove-sentinel tm-symbol/blank tm-dir/left).
+
+%solve cl-clean-remove-sentinel-one :
+   tm-lookup cl-single-compact-table cl-single-state-remove-sentinel tm-symbol/one
+      (cl-clean-next cl-single-state-rewind-word tm-symbol/blank tm-dir/left).
+
+%solve cl-clean-rewind-word-zero :
+   tm-lookup cl-single-compact-table cl-single-state-rewind-word tm-symbol/zero
+      (cl-clean-next cl-single-state-rewind-word tm-symbol/zero tm-dir/left).
+
+%solve cl-clean-rewind-word-one :
+   tm-lookup cl-single-compact-table cl-single-state-rewind-word tm-symbol/one
+      (cl-clean-next cl-single-state-rewind-word tm-symbol/one tm-dir/left).
+
+%solve cl-clean-rewind-word-blank :
+   tm-lookup cl-single-compact-table cl-single-state-rewind-word tm-symbol/blank
+      (cl-clean-next cl-single-state-halt tm-symbol/blank tm-dir/right).
+
+%solve cl-clean-halt-blank :
+   tm-lookup cl-single-compact-table cl-single-state-halt tm-symbol/blank tm-action/stop.
+
+%solve cl-clean-halt-zero :
+   tm-lookup cl-single-compact-table cl-single-state-halt tm-symbol/zero tm-action/stop.
+
+%solve cl-clean-halt-one :
+   tm-lookup cl-single-compact-table cl-single-state-halt tm-symbol/one tm-action/stop.
+
+%% The first bit of the encoded prefix initiates its leftward erase.
+cl-clean-erase-start :
+    ro-bit X -> tm-lookup cl-single-compact-table cl-single-state-head-gap X
+      (cl-clean-next cl-single-state-erase-prefix tm-symbol/blank tm-dir/left) -> type.
+%mode cl-clean-erase-start +Bit -Lookup.
+
+-zero : cl-clean-erase-start ro-bit/zero cl-clean-head-gap-zero.
+
+-one : cl-clean-erase-start ro-bit/one cl-clean-head-gap-one.
+
+%worlds () (cl-clean-erase-start _ _).
+%total {} (cl-clean-erase-start _ _).
+
+
+%% Popping exterior padding establishes that an erasing sweep ends
+%% on a blank with only more blank cells on its left.
+cl-clean-pad-end :
+    gat-pad Pad -> tm-pop Pad X L -> cl-single-tape-view tm-dir/left R X L End
+ -> {Path:tm-sweep-path cl-single-compact-table Start (tm-config/at cl-single-state-erase-prefix End)}
+    mc-tm-path-time Path N
+ -> {EndPad:tm-stack} gat-pad EndPad
+ -> {Exact:tm-sweep-path cl-single-compact-table Start
+       (tm-sweep-at cl-single-state-erase-prefix EndPad tm-symbol/blank R)}
+    mc-tm-path-time Exact N -> type.
+%mode cl-clean-pad-end +Padding +Pop +View +Path +Count -Exterior -ExteriorProof -Exact -ExactCount.
+
+-empty : cl-clean-pad-end gat-pad/nil tm-pop/nil cl-single-tape-view/left Path Count tm-stack/nil gat-pad/nil Path Count.
+
+-blank : cl-clean-pad-end (gat-pad/cons Pad) tm-pop/cons cl-single-tape-view/left Path Count _ Pad Path Count.
+
+%worlds () (cl-clean-pad-end _ _ _ _ _ _ _ _ _).
+%total {} (cl-clean-pad-end _ _ _ _ _ _ _ _ _).
+
+
+%% Initiate the leftward erasure from a nonempty encoded prefix
+%% and leave exactly that many blank cells immediately to the right.
+cl-clean-erase :
+    cl-single-binary-strip (nat/s A) Whole Pad -> gat-pad Pad -> tm-pop Whole X L
+ -> {R:tm-stack} {EndPad:tm-stack} gat-pad EndPad
+ -> {Cleared:tm-stack} tm-sweep-block tm-symbol/blank (nat/s A) R Cleared
+ -> {Path:tm-sweep-path cl-single-compact-table
+        (tm-sweep-at cl-single-state-head-gap L X R)
+        (tm-sweep-at cl-single-state-erase-prefix EndPad tm-symbol/blank Cleared)}
+    mc-tm-path-time Path (nat/s A) -> type.
+%mode cl-clean-erase +Encoded +Padding +Pop +Right -Exterior -ExteriorProof -Erased -BlankCells -Path -Count.
+
+-erase : cl-clean-erase (cl-single-binary-strip/cons Bit (Strip : cl-single-binary-strip A L P)) Pad tm-pop/cons R
+         EndPad LeftPad Cleared Blanks (tm-sweep-path/step Tick Rest) (mc-tm-path-time/step Count)
+         <- tm-sweep-pop L _ _ Next
+         <- cl-clean-erase-start Bit Lookup
+         <- cl-single-move cl-single-tape-view/left Next Lookup _ View Tick
+         <- cl-single-binary-erase-span
+              (cl-single-erase-loop/at cl-clean-erase-prefix-zero cl-clean-erase-prefix-one)
+              Strip (tm-stack/cons tm-symbol/blank R) Cleared More Span
+         <- tm-sweep-unslide More Blanks
+         <- cl-single-span-run Span Next View _ _ Popped _ EndView Bare BareCount
+         <- cl-clean-pad-end Pad Popped EndView Bare BareCount EndPad LeftPad Rest Count.
+
+%worlds () (cl-clean-erase _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-clean-erase _ _ _ _ _ _ _ _ _ _).
+
+
+%% Concatenating adjacent blank blocks adds their lengths.
+cl-clean-block-join :
+    tm-sweep-block tm-symbol/blank A Mid Full -> tm-sweep-block tm-symbol/blank B Tail Mid
+ -> {N:nat} nat-add A B N -> tm-sweep-block tm-symbol/blank N Tail Full -> type.
+%mode cl-clean-block-join +First +Second -Length -Sum -Block.
+
+-empty : cl-clean-block-join tm-sweep-block/z D _ nat-add/z D.
+
+-step : cl-clean-block-join (tm-sweep-block/s A) B (nat/s N) (nat-add/s Add) (tm-sweep-block/s Rest)
+        <- cl-clean-block-join A B N Add Rest.
+
+%worlds () (cl-clean-block-join _ _ _ _ _).
+%total D (cl-clean-block-join D _ _ _ _).
+
+
+%% Moving a known number of blanks onto exterior padding keeps all
+%% of those cells blank.
+cl-clean-block-pad :
+    tm-sweep-block tm-symbol/blank N Tail Full -> gat-pad Tail -> gat-pad Full -> type.
+%mode cl-clean-block-pad +Block +Tail -Padding.
+
+-empty : cl-clean-block-pad tm-sweep-block/z D D.
+
+-step : cl-clean-block-pad (tm-sweep-block/s B) P (gat-pad/cons Rest)
+        <- cl-clean-block-pad B P Rest.
+
+%worlds () (cl-clean-block-pad _ _ _).
+%total D (cl-clean-block-pad D _ _).
+
+
+%% A rightward tape view exposes the endpoint of the seek path.
+cl-clean-seek-end :
+    cl-single-tape-view tm-dir/right L X R End
+ -> {Path:tm-sweep-path cl-single-compact-table Start (tm-config/at cl-single-state-seek-word End)}
+    mc-tm-path-time Path N
+ -> {Exact:tm-sweep-path cl-single-compact-table Start (tm-sweep-at cl-single-state-seek-word L X R)}
+    mc-tm-path-time Exact N -> type.
+%mode cl-clean-seek-end +View +Path +Count -Exact -ExactCount.
+
+-end : cl-clean-seek-end cl-single-tape-view/right Path Count Path Count.
+
+%worlds () (cl-clean-seek-end _ _ _ _ _).
+%total {} (cl-clean-seek-end _ _ _ _ _).
+
+
+%% Turn right on exterior padding and cross the cleared prefix and
+%% the old gap. At the original literal or sentinel, all left cells
+%% are exterior blanks. The turn and blank span cost N + 1 ticks.
+cl-clean-seek :
+    tm-sweep-block tm-symbol/blank N Raw Cleared -> gat-pad Pad
+ -> {L:tm-stack} gat-pad L -> {X:tm-symbol} {R:tm-stack} tm-pop Raw X R
+ -> {Path:tm-sweep-path cl-single-compact-table
+        (tm-sweep-at cl-single-state-erase-prefix Pad tm-symbol/blank Cleared)
+        (tm-sweep-at cl-single-state-seek-word L X R)}
+    mc-tm-path-time Path (nat/s N) -> type.
+%mode cl-clean-seek +Blanks +Padding -Left -LeftPadding -Current -Right -Pop -Path -Count.
+
+-seek : cl-clean-seek (Blanks : tm-sweep-block tm-symbol/blank N Raw Cleared)
+        (Pad : gat-pad InitialLeft) L LeftPadding X R Pop
+        (tm-sweep-path/step Turn Across) (mc-tm-path-time/step Count)
+        <- tm-sweep-pop Cleared _ _ Next
+        <- cl-single-move cl-single-tape-view/right Next cl-clean-erase-prefix-blank _ View Turn
+        <- cl-single-blank-span cl-clean-seek-word-blank Blanks
+             (tm-stack/cons tm-symbol/blank InitialLeft) L Shifted Span
+        <- cl-single-span-run Span Next View X R Pop _ EndView Bare BareCount
+        <- cl-clean-seek-end EndView Bare BareCount Across Count
+        <- cl-clean-block-pad Shifted (gat-pad/cons Pad) LeftPadding.
+
+%worlds () (cl-clean-seek _ _ _ _ _ _ _ _ _).
+%total {} (cl-clean-seek _ _ _ _ _ _ _ _ _).
+
+
+%% Blank codec padding is also blank padding for a literal word tape.
+cl-clean-literal-padding : gat-pad P -> rl-tape-padding P -> type.
+%mode cl-clean-literal-padding +Encoded -Literal.
+
+-empty : cl-clean-literal-padding gat-pad/nil rl-tape-padding/nil.
+
+-blank : cl-clean-literal-padding (gat-pad/cons P) (rl-tape-padding/cons Rest)
+         <- cl-clean-literal-padding P Rest.
+
+%worlds () (cl-clean-literal-padding _ _).
+%total D (cl-clean-literal-padding D _).
+
+
+cl-clean-reading : nat -> type.
+
+cl-clean-reading/first : cl-clean-reading cl-single-state-seek-word.
+cl-clean-reading/rest : cl-clean-reading cl-single-state-seek-sentinel.
+
+
+%% The first and later bits are preserved and step to the same
+%% sentinel-seeking state.
+cl-clean-read-lookup :
+    cl-clean-reading Q -> ro-bit X
+ -> tm-lookup cl-single-compact-table Q X
+      (cl-clean-next cl-single-state-seek-sentinel X tm-dir/right) -> type.
+%mode cl-clean-read-lookup +State +Bit -Lookup.
+
+-first-zero : cl-clean-read-lookup cl-clean-reading/first ro-bit/zero cl-clean-seek-word-zero.
+
+-first-one : cl-clean-read-lookup cl-clean-reading/first ro-bit/one cl-clean-seek-word-one.
+
+-rest-zero : cl-clean-read-lookup cl-clean-reading/rest ro-bit/zero cl-clean-seek-sentinel-zero.
+
+-rest-one : cl-clean-read-lookup cl-clean-reading/rest ro-bit/one cl-clean-seek-sentinel-one.
+
+%worlds () (cl-clean-read-lookup _ _ _).
+%total {} (cl-clean-read-lookup _ _ _).
+
+
+cl-clean-three : nat -> nat = [N:nat] nat/s (nat/s (nat/s N)).
+cl-clean-five : nat -> nat = [N:nat] nat/s (nat/s (cl-clean-three N)).
+
+
+%% Equal tick counts measure the same native sweep path.
+cl-clean-path-time-align :
+    nat-eq N N' -> mc-tm-path-time Path N -> mc-tm-path-time Path N' -> type.
+%mode cl-clean-path-time-align +Equality +Time -Aligned.
+
+-refl : cl-clean-path-time-align nat-eq/refl D D.
+
+%worlds () (cl-clean-path-time-align _ _ _).
+%total {} (cl-clean-path-time-align _ _ _).
+
+
+%% Appending a single moving tick to a counted path adds exactly one.
+cl-clean-path-snoc :
+    {Path:tm-sweep-path T A B} mc-tm-path-time Path N
+ -> tm-tick T B (tm-outcome/next C)
+ -> {Out:tm-sweep-path T A C} mc-tm-path-time Out (nat/s N) -> type.
+%mode cl-clean-path-snoc +Path +Count +Tick -Path' -Count'.
+
+-snoc : cl-clean-path-snoc Path Count Tick Out Finished
+        <- cl-single-path-join Path Count (tm-sweep-path/step Tick tm-sweep-path/refl)
+             (mc-tm-path-time/step mc-tm-path-time/refl) Out _ Time Raw
+        <- mc-add-right-one Time Eq
+        <- cl-clean-path-time-align Eq Raw Finished.
+
+%worlds () (cl-clean-path-snoc _ _ _ _ _).
+%total {} (cl-clean-path-snoc _ _ _ _ _).
+
+
+%% Starting at a packed suffix followed by its one-bit sentinel,
+%% move right over every bit, erase the sentinel, and return one cell
+%% left of the starting bit. The original suffix is an ordinary
+%% word with blank termination. Exactly two ticks per bit and three
+%% sentinel ticks are used, even when the suffix is empty.
+cl-clean-word-cycle :
+    cl-clean-reading Q -> cl-single-output-extension W (tm-stack/cons tm-symbol/one Pad) Raw
+ -> gat-pad Pad -> tm-pop Raw X R -> tm-pop L Y Left
+ -> {Final:tm-stack} ro-word W Final
+ -> {B:nat} tab-length W B -> {Double:nat} nat-add B B Double
+ -> {Path:tm-sweep-path cl-single-compact-table
+        (tm-sweep-at Q L X R)
+        (tm-sweep-at cl-single-state-rewind-word Left Y Final)}
+    mc-tm-path-time Path (cl-clean-three Double) -> type.
+%mode cl-clean-word-cycle +State +Word +Padding +Current +Prev -Output -Literal
+                          -Length -LengthProof -Double -DoubleProof -Path -Count.
+
+-empty : cl-clean-word-cycle Start cl-single-output-extension/nil Pad tm-pop/cons Prev
+         (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank RestPad))
+         (ro-word/end (rl-tape-padding/cons RightPad)) nat/z tab-length/nil nat/z nat-add/z
+         (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/right Popped)) Read)
+           (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) cl-clean-seek-sentinel-blank)
+             (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/left Prev)) cl-clean-remove-sentinel-one)
+               tm-sweep-path/refl)))
+         (mc-tm-path-time/step (mc-tm-path-time/step (mc-tm-path-time/step mc-tm-path-time/refl)))
+         <- gat-pad-pop Pad RestPad Popped MorePadding
+         <- cl-clean-literal-padding MorePadding RightPad
+         <- cl-clean-read-lookup Start ro-bit/one Read.
+
+-zero : cl-clean-word-cycle Start
+        (cl-single-output-extension/zero (Tail : cl-single-output-extension W _ R))
+        Pad tm-pop/cons Prev (tm-stack/cons tm-symbol/zero Final)
+        (ro-word/cons ro-word-bit/zero Literal) (nat/s B) (tab-length/zero Len)
+        (nat/s (nat/s Double)) (nat-add/s Adds) (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/right Next)) Read) Returned) (mc-tm-path-time/step Time)
+        <- tm-sweep-pop R _ _ Next
+        <- cl-clean-read-lookup Start ro-bit/zero Read
+        <- cl-clean-word-cycle cl-clean-reading/rest Tail Pad Next tm-pop/cons
+             Final Literal B Len Double Doubled Middle Count
+        <- cl-clean-path-snoc Middle Count
+             (tm-tick/at (tm-act/move (tm-shift/left Prev)) cl-clean-rewind-word-zero) Returned Time
+        <- nat-add-right-succ Doubled Adds.
+
+-one : cl-clean-word-cycle Start
+       (cl-single-output-extension/one (Tail : cl-single-output-extension W _ R))
+       Pad tm-pop/cons Prev (tm-stack/cons tm-symbol/one Final)
+       (ro-word/cons ro-word-bit/one Literal) (nat/s B) (tab-length/one Len)
+       (nat/s (nat/s Double)) (nat-add/s Adds) (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/right Next)) Read) Returned) (mc-tm-path-time/step Time)
+       <- tm-sweep-pop R _ _ Next
+       <- cl-clean-read-lookup Start ro-bit/one Read
+       <- cl-clean-word-cycle cl-clean-reading/rest Tail Pad Next tm-pop/cons
+            Final Literal B Len Double Doubled Middle Count
+       <- cl-clean-path-snoc Middle Count
+            (tm-tick/at (tm-act/move (tm-shift/left Prev)) cl-clean-rewind-word-one) Returned Time
+       <- nat-add-right-succ Doubled Adds.
+
+%worlds () (cl-clean-word-cycle _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cl-clean-word-cycle _ D _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The final state's row halts on every possible scanned symbol.
+cl-clean-stop :
+    {X:tm-symbol} tm-lookup cl-single-compact-table cl-single-state-halt X tm-action/stop -> type.
+%mode cl-clean-stop +Symbol -Lookup.
+
+-blank : cl-clean-stop tm-symbol/blank cl-clean-halt-blank.
+
+-zero : cl-clean-stop tm-symbol/zero cl-clean-halt-zero.
+
+-one : cl-clean-stop tm-symbol/one cl-clean-halt-one.
+
+%worlds () (cl-clean-stop _ _).
+%total {} (cl-clean-stop _ _).
+
+
+%% Stopping at the end of a counted moving path adds one final tick.
+cl-clean-to-halt :
+    {Path:tm-sweep-path T Start End} mc-tm-path-time Path N
+ -> tm-tick T End tm-outcome/stop
+ -> {Run:tm-halts T Start End} tm-halt-time Run (nat/s N) -> type.
+%mode cl-clean-to-halt +Path +Count +Stop -Run -Time.
+
+-stop : cl-clean-to-halt tm-sweep-path/refl mc-tm-path-time/refl Tick
+        (tm-halts/stop Tick) tm-halt-time/stop.
+
+-step : cl-clean-to-halt (tm-sweep-path/step Tick Path) (mc-tm-path-time/step Count) Stop
+        (tm-halts/next Run Tick) (tm-halt-time/next Time)
+        <- cl-clean-to-halt Path Count Stop Run Time.
+
+%worlds () (cl-clean-to-halt _ _ _ _ _).
+%total D (cl-clean-to-halt D _ _ _ _).
+
+
+%% An ordinary literal word always has a represented first cell,
+%% either its first bit or its terminating blank when empty.
+cl-clean-word-pop :
+    ro-word W Full -> {X:tm-symbol} {R:tm-stack} tm-pop Full X R
+ -> ro-word W (tm-stack/cons X R) -> type.
+%mode cl-clean-word-pop +Word -Current -Right -Pop -Literal.
+
+-empty : cl-clean-word-pop (ro-word/end Pad) tm-symbol/blank _ tm-pop/cons (ro-word/end Pad).
+
+-bit : cl-clean-word-pop (ro-word/cons Bit Rest) _ _ tm-pop/cons (ro-word/cons Bit Rest).
+
+%worlds () (cl-clean-word-pop _ _ _ _ _).
+%total {} (cl-clean-word-pop _ _ _ _ _).
+
+
+%% Take the final right move from the blank immediately left of the
+%% word. Return the ordinary tape and the time including the stop.
+cl-clean-finish :
+    ro-word W Word -> gat-pad Left
+ -> {Path:tm-sweep-path cl-single-compact-table Start
+        (tm-sweep-at cl-single-state-rewind-word Left tm-symbol/blank Word)}
+    mc-tm-path-time Path N
+ -> {End:tm-tape} cl-single-ordinary-word W End
+ -> {Run:tm-halts cl-single-compact-table Start (tm-config/at cl-single-state-halt End)}
+    tm-halt-time Run (nat/s (nat/s N)) -> type.
+%mode cl-clean-finish +Word +Padding +Path +Count -Tape -Literal -Run -Time.
+
+-finish : cl-clean-finish Word (Pad : gat-pad Left) Path Count
+          (tm-tape/at (tm-stack/cons tm-symbol/blank Left) X R)
+          (cl-single-ordinary-word/at (rl-tape-padding/cons Blank) Literal) Run Time
+          <- cl-clean-word-pop Word X R Pop Literal
+          <- cl-clean-stop X Stop
+          <- cl-clean-path-snoc Path Count
+               (tm-tick/at (tm-act/move (tm-shift/right Pop)) cl-clean-rewind-word-blank)
+               Final FinalCount
+          <- cl-clean-to-halt Final FinalCount (tm-tick/at tm-act/stop Stop) Run Time
+          <- cl-clean-literal-padding Pad Blank.
+
+%worlds () (cl-clean-finish _ _ _ _ _ _ _ _).
+%total {} (cl-clean-finish _ _ _ _ _ _ _ _).
+
+
+cl-single-cleanup-cost : nat -> nat -> nat -> nat -> type.
+
+cl-single-cleanup-cost/at :
+    nat-add A G Cleared -> nat-add B B Double
+ -> nat-add (nat/s Cleared) (cl-clean-five Double) AfterErase
+ -> nat-add A AfterErase T -> cl-single-cleanup-cost A G B T.
+
+
+%% Given a nonempty binary encoded prefix, a blank gap and the
+%% contiguous packed word followed by a one-bit sentinel, run the
+%% fixed controller to an ordinary tape with the exact word at its
+%% head and blanks elsewhere. Prefix erasure, gap traversal, sentinel
+%% removal, rewind, and the final stop take exactly 2A + G + 2B + 6
+%% ticks for prefix length A, gap G, and packed bit count B.
+cl-single-cleanup :
+    cl-single-binary-strip (nat/s A) Whole PrefixPad -> gat-pad PrefixPad
+ -> tm-pop Whole Last NativeLeft
+ -> tm-sweep-block tm-symbol/blank G Raw NativeRight
+ -> cl-single-output-extension W (tm-stack/cons tm-symbol/one Pad) Raw -> gat-pad Pad
+ -> {Final:tm-tape} cl-single-ordinary-word W Final
+ -> {Run:tm-halts cl-single-compact-table (tm-sweep-at cl-single-state-head-gap NativeLeft Last NativeRight)
+             (tm-config/at cl-single-state-halt Final)}
+    {B:nat} tab-length W B -> {Ticks:nat} tm-halt-time Run Ticks
+ -> cl-single-cleanup-cost (nat/s A) G B Ticks -> type.
+%mode cl-single-cleanup +Prefix +PrefixPad +PrefixPop +Gap +Word +WordPad
+   -Final -Literal -Run -Bits -Length -Ticks -Time -Cost.
+
+-clean : cl-single-cleanup Strip PrefixPad Pop (Gap : tm-sweep-block tm-symbol/blank G Raw Right)
+         Packed Pad Final Literal Run B Length Ticks Time
+         (cl-single-cleanup-cost/at ClearedWidth Double SeekCost EraseCost)
+         <- cl-clean-erase Strip PrefixPad Pop Right _ ScrubPad _ Scrubbed _ Erased
+         <- cl-clean-block-join Scrubbed Gap _ ClearedWidth Blanks
+         <- cl-clean-seek Blanks ScrubPad _ SeekPad _ _ First _ Sought
+         <- gat-pad-pop SeekPad _ Previous ReadyPad
+         <- cl-clean-word-cycle cl-clean-reading/first Packed Pad First Previous
+              _ Word B Length _ Double Cycle CycleCount
+         <- cl-clean-finish Word ReadyPad Cycle CycleCount Final Literal _ Finished
+         <- mc-tm-path-halts Sought Finished _ SeekCost Rejoined
+         <- mc-tm-path-halts Erased Rejoined Ticks EraseCost (Time : tm-halt-time Run Ticks).
+
+%worlds () (cl-single-cleanup _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-single-cleanup _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A one-cell encoded prefix and an empty packed word take eight
+%% ticks and end on a blank with an explicit blank cell to its right.
+%query 1 1 cl-single-cleanup
+    (cl-single-binary-strip/cons ro-bit/zero cl-single-binary-strip/nil)
+    gat-pad/nil tm-pop/cons tm-sweep-block/z cl-single-output-extension/nil gat-pad/nil
+    (tm-tape/at _ tm-symbol/blank (tm-stack/cons tm-symbol/blank tm-stack/nil))
+    _ _ nat/z _ mg-n8 _ _.
+
+%% A one-cell prefix followed by a one-bit word takes ten ticks.
+%% The final head is on the word's one, with only blank cells to its right.
+%query 1 1 cl-single-cleanup
+    (cl-single-binary-strip/cons ro-bit/one cl-single-binary-strip/nil)
+    gat-pad/nil tm-pop/cons tm-sweep-block/z
+    (cl-single-output-extension/one cl-single-output-extension/nil) gat-pad/nil
+    (tm-tape/at _ tm-symbol/one (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank tm-stack/nil)))
+    _ _ mg-n1 _ mg-n10 _ _.

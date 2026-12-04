@@ -1,0 +1,196 @@
+%% Rank-one schemes and generalization relative to an environment
+%% Twelf development contributors
+
+%{ A scheme distinguishes free metavariables from universally bound
+   ones. Generalization retains original indices in two namespaces.
+   It may leave some quantified slots unused. }%
+
+
+%%%%% Type schemes
+
+mg-body : nat -> nat -> type.
+
+mg-body/free  : fu-var N -> mg-body N Q.
+mg-body/bound : fu-var Q -> mg-body N Q.
+mg-body/bool  : mg-body N Q.
+mg-body/arr   : mg-body N Q -> mg-body N Q -> mg-body N Q.
+
+
+mg-scheme : nat -> type.
+
+mg-scheme/mono   : fu-term N -> mg-scheme N.
+mg-scheme/forall : mg-body N Q -> mg-scheme N.
+
+
+%%%%% Occurrence in the environment
+
+mg-present : fu-var N -> fu-map G N -> type.
+
+mg-present/here  : mg-present X (fu-map/cons T Env)
+                      <- fu-occurs X T.
+
+mg-present/later : mg-present X (fu-map/cons T Env)
+                      <- mg-present X Env.
+
+
+mg-absent : fu-var N -> fu-map G N -> type.
+
+mg-absent/nil  : mg-absent X fu-map/nil.
+
+mg-absent/cons : mg-absent X (fu-map/cons T Env)
+                    <- mg-absent X Env
+                    <- fu-drop X T T'.
+
+
+mg-presence : fu-var N -> fu-map G N -> type.
+
+mg-presence/present : mg-present X Env -> mg-presence X Env.
+mg-presence/absent  : mg-absent X Env -> mg-presence X Env.
+
+
+%% Given the deletion test for a head type and the presence test for
+%% the tail, decide presence or absence in the whole environment.
+mg-presence-cons : fu-drop-choice X T -> mg-presence X Env
+                      -> mg-presence X (fu-map/cons T Env) -> type.
+%mode mg-presence-cons +Head +Tail -Presence.
+
+-here : mg-presence-cons (fu-drop-choice/present O) _ (mg-presence/present (mg-present/here O)).
+
+-later : mg-presence-cons (fu-drop-choice/absent _) (mg-presence/present P)
+           (mg-presence/present (mg-present/later P)).
+
+-absent : mg-presence-cons (fu-drop-choice/absent D) (mg-presence/absent A)
+            (mg-presence/absent (mg-absent/cons D A)).
+
+%worlds () (mg-presence-cons _ _ _).
+%total {} (mg-presence-cons _ _ _).
+
+
+%% For any metavariable and environment, decide whether the
+%% metavariable occurs in an environment entry.
+mg-presence-find : {x : fu-var N} {env : fu-map G N} mg-presence x env -> type.
+%mode mg-presence-find +Variable +Environment -Presence.
+
+-nil : mg-presence-find X fu-map/nil (mg-presence/absent mg-absent/nil).
+
+-first : mg-presence-find fu-var/first (fu-map/cons T Env) P
+          <- fu-drop-find fu-var/first T Head
+          <- mg-presence-find fu-var/first Env Tail
+          <- mg-presence-cons Head Tail P.
+
+-next : mg-presence-find (fu-var/next X) (fu-map/cons T Env) P
+         <- fu-drop-find (fu-var/next X) T Head
+         <- mg-presence-find (fu-var/next X) Env Tail
+         <- mg-presence-cons Head Tail P.
+
+%worlds () (mg-presence-find _ _ _).
+%total Env (mg-presence-find _ Env _).
+
+
+%%%%% Local generalization
+
+mg-generalize : fu-map G N -> fu-term N -> mg-body N N -> type.
+
+mg-generalize/free : mg-generalize Env (fu-term/var X) (mg-body/free X)
+                        <- mg-present X Env.
+
+mg-generalize/bound : mg-generalize Env (fu-term/var X) (mg-body/bound X)
+                         <- mg-absent X Env.
+
+mg-generalize/bool : mg-generalize Env fu-term/bool mg-body/bool.
+
+mg-generalize/arr : mg-generalize Env (fu-term/arr A B) (mg-body/arr C D)
+                       <- mg-generalize Env B D
+                       <- mg-generalize Env A C.
+
+
+%% Presence or absence in the environment yields the corresponding
+%% free or quantified scheme occurrence.
+mg-generalize-variable : mg-presence X Env -> {b : mg-body N N}
+                            mg-generalize (Env : fu-map G N) (fu-term/var X) b -> type.
+%mode mg-generalize-variable +Presence -Body -Generalization.
+
+-free : mg-generalize-variable (mg-presence/present P) (mg-body/free X) (mg-generalize/free P).
+
+-bound : mg-generalize-variable (mg-presence/absent A) (mg-body/bound X) (mg-generalize/bound A).
+
+%worlds () (mg-generalize-variable _ _ _).
+%total {} (mg-generalize-variable _ _ _).
+
+
+%% Generalization builds a scheme body for every type and environment,
+%% quantifying precisely those occurrences whose variables are absent
+%% from the environment.
+mg-generalize-build : {env : fu-map G N} {t : fu-term N} {b : mg-body N N}
+                         mg-generalize env t b -> type.
+%mode mg-generalize-build +Environment +Type -Body -Generalization.
+
+-var : mg-generalize-build Env (fu-term/var X) B Gen
+        <- mg-presence-find X Env P
+        <- mg-generalize-variable P B Gen.
+
+-bool : mg-generalize-build Env fu-term/bool mg-body/bool mg-generalize/bool.
+
+-arr : mg-generalize-build Env (fu-term/arr A B) (mg-body/arr C D) (mg-generalize/arr L R)
+        <- mg-generalize-build Env A C L
+        <- mg-generalize-build Env B D R.
+
+%worlds () (mg-generalize-build _ _ _ _).
+%total T (mg-generalize-build _ T _ _).
+
+
+%%%%% Instantiation under separate ambient and quantified assignments
+
+mg-instance : fu-map N K -> fu-map Q K -> mg-body N Q -> fu-term K -> type.
+
+mg-instance/free  : mg-instance Ambient Bound (mg-body/free X) T
+                       <- fu-image Ambient X T.
+
+mg-instance/bound : mg-instance Ambient Bound (mg-body/bound X) T
+                       <- fu-image Bound X T.
+
+mg-instance/bool  : mg-instance Ambient Bound mg-body/bool fu-term/bool.
+
+mg-instance/arr   : mg-instance Ambient Bound (mg-body/arr A B) (fu-term/arr C D)
+                       <- mg-instance Ambient Bound B D
+                       <- mg-instance Ambient Bound A C.
+
+
+%% Every scheme body and pair of assignments has an instantiated type.
+mg-instance-build : {ambient : fu-map N K} {bound : fu-map Q K} {body : mg-body N Q}
+                       {t : fu-term K} mg-instance ambient bound body t -> type.
+%mode mg-instance-build +Ambient +Quantified +Body -Type -Instance.
+
+-free : mg-instance-build Ambient Bound (mg-body/free X) T (mg-instance/free I)
+         <- fu-image-build Ambient X T I.
+
+-bound : mg-instance-build Ambient Bound (mg-body/bound X) T (mg-instance/bound I)
+          <- fu-image-build Bound X T I.
+
+-bool : mg-instance-build Ambient Bound mg-body/bool fu-term/bool mg-instance/bool.
+
+-arr : mg-instance-build Ambient Bound (mg-body/arr A B) (fu-term/arr C D) (mg-instance/arr L R)
+        <- mg-instance-build Ambient Bound A C L
+        <- mg-instance-build Ambient Bound B D R.
+
+%worlds () (mg-instance-build _ _ _ _ _).
+%total B (mg-instance-build _ _ B _ _).
+
+
+%% Any substitution instance of the original type can be recovered
+%% from its generalized body with the same assignment to both sides.
+mg-instance-same : mg-generalize Env T Body -> fu-sub S T U -> mg-instance S S Body U -> type.
+%mode mg-instance-same +Generalization +Substitution -Instance.
+
+-free : mg-instance-same (mg-generalize/free _) (fu-sub/var I) (mg-instance/free I).
+
+-bound : mg-instance-same (mg-generalize/bound _) (fu-sub/var I) (mg-instance/bound I).
+
+-bool : mg-instance-same mg-generalize/bool fu-sub/bool mg-instance/bool.
+
+-arr : mg-instance-same (mg-generalize/arr A B) (fu-sub/arr L R) (mg-instance/arr C D)
+        <- mg-instance-same A L C
+        <- mg-instance-same B R D.
+
+%worlds () (mg-instance-same _ _ _).
+%total G (mg-instance-same G _ _).

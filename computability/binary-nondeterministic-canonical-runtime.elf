@@ -1,0 +1,162 @@
+%% Clocked outcomes of the canonical native verifier on all exact guesses
+%% Twelf development contributors
+
+%% All-zero rejection performs the same right sweep and one
+%% erasing move per zero on its way to the rejecting separator.
+bncc-zero-clock :
+    {Entry:nat} cl-certificate N Input -> cn-zero-block Len Enc
+ -> cl-verifier-input nat/z Input Enc Start
+ -> {End:tm-tape} {Moves:nat}
+    {Run:tm-halts (cn-prelude Entry) Start (tm-config/at cn-q3 End)}
+    cl-moving-count Run Moves
+ -> nat-add (nat/s (nat/s (nat/s N))) Len Scanned
+ -> nat-add Scanned Len Moves -> type.
+%mode bncc-zero-clock +Entry +Input +Zeros +Launch -End -Moves -Run -Count -Scan -Total.
+
+-at : bncc-zero-clock Entry Input (Zero:cn-zero-block Len Enc) Launch
+       (tm-tape/at Left tm-symbol/blank Right) Moves Run Count Scan Total
+     <- cn-zero-block-binary Zero Encoded
+     <- cn-prelude-scan Entry Input Encoded Launch _ _ _ Reversed _ _ Head _ Scan Scanned
+     <- cn-reverse-zeros Zero Reversed Pile
+     <- cn-erase-reject Entry Pile Head (tm-stack/cons tm-symbol/blank tm-stack/nil)
+          Left Right Erased EraseCount
+     <- cn-path-halt Scanned Erased EraseCount Moves Total Run Count.
+
+%worlds () (bncc-zero-clock _ _ _ _ _ _ _ _ _ _).
+%total {} (bncc-zero-clock _ _ _ _ _ _ _ _ _ _).
+
+
+%% Compare the reject path's shorter erase pass against the normal
+%% decoder polynomial, which also allows a full rewind.
+bncc-zero-clock-bound :
+    red-poly-eval Policy N Budget -> nat-add (nat/s (nat/s (nat/s N))) (nat/s Budget) Scanned
+ -> nat-add Scanned (nat/s Budget) Moves
+ -> {Cap:nat} red-poly-eval (cn-prelude-poly Policy) N Cap -> nat-le Moves Cap -> type.
+%mode bncc-zero-clock-bound +Policy +Scan +Total -Cap -Evaluation -Bound.
+
+-at : bncc-zero-clock-bound (Policy:red-poly-eval P N Budget) Scan Total _
+       (red-poly-eval/add (nat-add/s (nat-add/s (nat-add/s (nat-add/s
+         (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))))))))
+         (red-poly-eval/add Twice
+           (red-poly-eval/add Size Policy red-poly-eval/input)
+           (red-poly-eval/add Size Policy red-poly-eval/input))
+         red-poly-eval/const) Bound
+     <- nat-add-witness N Budget S Size
+     <- nat-add-right-succ Size ScanBase
+     <- nat-add-unique (nat-add/s (nat-add/s (nat-add/s ScanBase))) Scan ScanEqual
+     <- cn-add-align ScanEqual nat-eq/refl Total Actual
+     <- nat-add-comm Size Reversed
+     <- graph-le-add Reversed BudgetFits
+     <- bm-le-step BudgetFits One
+     <- bm-le-step One Two
+     <- bm-le-step Two Three
+     <- nat-add-witness S S _ Twice
+     <- cn-add-four-both Twice CapSum
+     <- graph-le-refl (nat/s (nat/s (nat/s (nat/s S)))) Fixed
+     <- graph-add-monotone Fixed (nat-le/s Three) Actual CapSum Bound.
+
+%worlds () (bncc-zero-clock-bound _ _ _ _ _ _).
+%total {} (bncc-zero-clock-bound _ _ _ _ _ _).
+
+
+bncc-termination : tm-table -> tm-stack -> tm-stack -> nat -> nat -> type.
+
+bncc-termination/at :
+    {Exit:nat} cn-exact-accepts T nat/z Exit Input Enc Length Cap
+ -> bncc-termination T Input Enc Length Cap.
+
+
+%% Execute the raw deterministic verifier for any decoded literal
+%% word and retain the whole moving run within its polynomial.
+bncc-raw-total :
+    {Program:bnfc-program M Q A T Factor} bnfc-policy-clock Factor Policy Clock
+ -> cl-verifier-input nat/z Input Raw Start -> cl-certificate N Input -> cl-certificate K Raw
+ -> red-poly-eval Policy N Budget -> nat-le K (nat/s Budget)
+ -> {Cap:nat} red-poly-eval Clock N Cap -> bncc-termination T Input Raw K Cap -> type.
+%mode bncc-raw-total +Program +Clock +Launch +Input +Raw +Budget +Fits -Cap -Evaluation -Halt.
+
+-at : bncc-raw-total Program Clock Layout Input Cert Policy CertFits Cap Eval
+       (bncc-termination/at _ (cn-exact-accepts/at _ Run Cert Layout Count Bound))
+     <- bnfc-controller-run Program Layout Input Cert Policy CertFits _ _ _ Execution
+     <- bnfc-project Execution Run Time _
+     <- bnfc-clock-bound Clock Execution _ ActualBits _ ActualLength Cap RawEval Fits
+     <- bnfc-word-length ActualBits Input Length
+     <- red-length-unique ActualLength Length Equal
+     <- bnfc-clock-input-align Equal RawEval Eval
+     <- bnfc-moving-count Time _ Count Measured
+     <- graph-le-trans Measured Fits Bound.
+
+%worlds () (bncc-raw-total _ _ _ _ _ _ _ _ _ _).
+%total {} (bncc-raw-total _ _ _ _ _ _ _ _ _ _).
+
+
+%% An early decoder halt fits the total clock after adding the
+%% ordinary replay phase's full budget.
+bncc-termination-cap :
+    red-poly-eval Prep N Prefix -> red-poly-eval Base N Time -> nat-le Moves Prefix
+ -> {Cap:nat} nat-add Prefix Time Cap -> nat-le Moves Cap -> type.
+%mode bncc-termination-cap +Prep +Base +Early -Cap -Sum -Bound.
+
+-at : bncc-termination-cap (Prep:red-poly-eval P N Prefix) (Base:red-poly-eval B N Time)
+       Early Cap Sum Fits
+     <- nat-add-witness Prefix Time Cap Sum
+     <- graph-le-add Sum PrepFits
+     <- graph-le-trans Early PrepFits Fits.
+
+%worlds () (bncc-termination-cap _ _ _ _ _ _).
+%total {} (bncc-termination-cap _ _ _ _ _ _).
+
+
+%% Dispatch a checked decode. Every valid encoded guess runs the
+%% normalized verifier within its polynomial; an all-zero guess
+%% halts early within the same bound.
+bncc-native-total-read :
+    bnfc-normalized-program M Q A Policy T Exit Clock
+ -> cl-certificate N Input -> red-poly-eval Policy N Budget
+ -> cl-verifier-input nat/z Input Enc Start -> cn-read (nat/s Budget) Enc
+ -> {Cap:nat} red-poly-eval Clock N Cap -> bncc-termination T Input Enc (nat/s Budget) Cap -> type.
+%mode bncc-native-total-read +Program +Input +Budget +Launch +Read -Cap -Evaluation -Halt.
+
+-valid : bncc-native-total-read
+          (bnfc-normalized-program/at Program Accept Clock Link)
+          (Input:cl-certificate N Stack) Budget Layout (cn-read/padded K Raw Code) Cap Eval
+          (bncc-termination/at _ Exact)
+        <- cn-code-correct Code Cert _ Fits
+        <- cn-padded-launch Cert Stack _ SourceStart
+        <- mc-le-step _ Larger
+        <- graph-le-trans Fits Larger SimFits
+        <- bncc-raw-total Program Clock SourceStart Input Cert Budget SimFits _
+             BaseEval (bncc-termination/at Stop RawHalt)
+        <- cn-exact-forward nat/z Stop Link Input Code Budget BaseEval RawHalt Cap Eval Exact.
+
+-reject : bncc-native-total-read
+           (bnfc-normalized-program/at (Program:bnfc-program M Q A Source Factor) Accept (Clock:bnfc-policy-clock Factor P BaseClock) (cn-link/at Link))
+           Input (Budget:red-poly-eval P N NBudget) Layout (cn-read/all-zero Zeros) Cap
+           (red-poly-eval/add Sum BaseEval PrepEval)
+           (bncc-termination/at cn-q3 (cn-exact-accepts/at _ Halt Binary Layout Count Bound))
+         <- cn-zero-block-binary Zeros Binary
+         <- bncc-zero-clock (cn-offset nat/z) Input Zeros Layout _ _ Local LocalCount Scan Actual
+         <- cn-prefix-halts Link (nat-lt/s (nat-lt/s (nat-lt/s nat-lt/z))) Local LocalCount Halt Count
+         <- bncc-zero-clock-bound Budget Scan Actual PrepCap PrepEval Early
+         <- red-poly-value BaseClock N _ BaseEval
+         <- bncc-termination-cap PrepEval BaseEval Early Cap Sum Bound.
+
+%worlds () (bncc-native-total-read _ _ _ _ _ _ _ _).
+%total {} (bncc-native-total-read _ _ _ _ _ _ _ _).
+
+
+%% All exact-length binary guesses terminate on the actual
+%% designated-exit verifier within its fixed normalized polynomial.
+bncc-native-total :
+    bnfc-normalized-program M Q A Policy T Exit Clock
+ -> cl-certificate N Input -> red-poly-eval Policy N Budget
+ -> cl-certificate (nat/s Budget) Enc -> cl-verifier-input nat/z Input Enc Start
+ -> {Cap:nat} red-poly-eval Clock N Cap -> bncc-termination T Input Enc (nat/s Budget) Cap -> type.
+%mode bncc-native-total +Program +Input +Budget +Encoded +Launch -Cap -Eval -Halt.
+
+-at : bncc-native-total Program Input Budget Encoded Launch Cap Eval Halt
+     <- cn-read-build Encoded Read
+     <- bncc-native-total-read Program Input Budget Launch Read Cap Eval Halt.
+
+%worlds () (bncc-native-total _ _ _ _ _ _ _ _).
+%total {} (bncc-native-total _ _ _ _ _ _ _ _).

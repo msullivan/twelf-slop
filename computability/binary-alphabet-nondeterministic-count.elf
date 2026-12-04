@@ -1,0 +1,494 @@
+%% Independent count of accepting paths of a physical two-symbol machine
+%% Twelf development contributors
+
+%% Read the selected binary table action with explicit lookup evidence.
+bna-read :
+    {T:b2-table} {Q:nat} {X:b2-symbol} {A:b2-action} b2-lookup T Q X A -> type.
+%mode bna-read +Table +State +Symbol -Action -Lookup.
+
+-nil : bna-read b2-table/nil Q X b2-action/stop b2-lookup/nil.
+
+-zero : bna-read (b2-table/row Z O T) nat/z b2-symbol/zero Z b2-lookup/zero.
+
+-one : bna-read (b2-table/row Z O T) nat/z b2-symbol/one O b2-lookup/one.
+
+-next : bna-read (b2-table/row Z O T) (nat/s Q) X A (b2-lookup/s Lookup)
+         <- bna-read T Q X A Lookup.
+
+%worlds () (bna-read _ _ _ _ _).
+%total T (bna-read T _ _ _ _).
+
+
+%% Execute a selected binary tape shift, retaining virtual zero pops.
+bna-shift-build :
+    {D:tm-dir} {T:b2-tape} {X:b2-symbol} {U:b2-tape} b2-shift D T X U -> type.
+%mode bna-shift-build +Direction +Tape +Write -Next -Shift.
+
+-left-empty : bna-shift-build tm-dir/left (b2-tape/at b2-stack/nil H R) X
+               (b2-tape/at b2-stack/nil b2-symbol/zero (b2-stack/cons X R)) (b2-shift/left b2-pop/nil).
+
+-left-cell : bna-shift-build tm-dir/left (b2-tape/at (b2-stack/cons Y L) H R) X
+              (b2-tape/at L Y (b2-stack/cons X R)) (b2-shift/left b2-pop/cons).
+
+-right-empty : bna-shift-build tm-dir/right (b2-tape/at L H b2-stack/nil) X
+                (b2-tape/at (b2-stack/cons X L) b2-symbol/zero b2-stack/nil) (b2-shift/right b2-pop/nil).
+
+-right-cell : bna-shift-build tm-dir/right (b2-tape/at L H (b2-stack/cons Y R)) X
+               (b2-tape/at (b2-stack/cons X L) Y R) (b2-shift/right b2-pop/cons).
+
+%worlds () (bna-shift-build _ _ _ _ _).
+%total {} (bna-shift-build _ _ _ _ _).
+
+
+%% Materialize the chosen action outcome for the physical tape.
+bna-execute :
+    {A:b2-action} {T:b2-tape} {O:b2-outcome} b2-act A T O -> type.
+%mode bna-execute +Action +Tape -Outcome -Tick.
+
+-stop : bna-execute b2-action/stop T b2-outcome/stop b2-act/stop.
+
+-move : bna-execute (b2-action/move Q X D) T (b2-outcome/next (b2-config/at Q U)) (b2-act/move Shift)
+         <- bna-shift-build D T X U Shift.
+
+%worlds () (bna-execute _ _ _ _).
+%total {} (bna-execute _ _ _ _).
+
+
+%% Materialize the complete one-tick derivation from the physical table.
+bna-tick-build : {T:b2-table} {C:b2-config} {O:b2-outcome} b2-tick T C O -> type.
+%mode bna-tick-build +Table +Start -Outcome -Tick.
+
+- : bna-tick-build T (b2-config/at Q (b2-tape/at L X R)) O (b2-tick/at Act Read)
+     <- bna-read T Q X A Read
+     <- bna-execute A (b2-tape/at L X R) O Act.
+
+%worlds () (bna-tick-build _ _ _ _).
+%total {} (bna-tick-build _ _ _ _).
+
+
+bna-catalog-task : nat -> type.
+bna-catalog-task/run : b2-config -> bna-catalog-task (nat/s nat/z).
+bna-catalog-task/branch : b2-config -> b2-outcome -> bna-catalog-task nat/z.
+
+bna-catalog : bna-machine -> nat -> bna-catalog-task Phase -> nat -> nat -> type.
+bna-catalog/run :
+    bna-select M Start re-symbol/zero Z -> bna-select M Start re-symbol/one O
+ -> bna-catalog M A (bna-catalog-task/branch Start Z) Fuel L
+ -> bna-catalog M A (bna-catalog-task/branch Start O) Fuel R
+ -> nat-add L R Count -> bna-catalog M A (bna-catalog-task/run Start) Fuel Count.
+bna-catalog/accept :
+    bna-catalog M A (bna-catalog-task/branch (b2-config/at A Tape) b2-outcome/stop) Fuel (nat/s nat/z).
+bna-catalog/reject :
+    collection-key-apart Q A
+ -> bna-catalog M A (bna-catalog-task/branch (b2-config/at Q Tape) b2-outcome/stop) Fuel nat/z.
+bna-catalog/expired :
+    bna-catalog M A (bna-catalog-task/branch Start (b2-outcome/next Next)) nat/z nat/z.
+bna-catalog/next :
+    bna-catalog M A (bna-catalog-task/run Next) Fuel Count
+ -> bna-catalog M A (bna-catalog-task/branch Start (b2-outcome/next Next)) (nat/s Fuel) Count.
+
+
+%% Decide whether this selected stopping action is accepting, so the
+%% branch contributes one exactly at the designated address.
+bna-catalog-stop :
+    collection-key-view Q A -> {M:bna-machine} {Tape:b2-tape} {Fuel:nat} {Count:nat}
+    bna-catalog M A (bna-catalog-task/branch (b2-config/at Q Tape) b2-outcome/stop) Fuel Count -> type.
+%mode bna-catalog-stop +Comparison +Machine +Tape +Fuel -Count -Catalog.
+
+-equal : bna-catalog-stop collection-key-view/equal _ _ _ (nat/s nat/z) bna-catalog/accept.
+
+-apart : bna-catalog-stop (collection-key-view/apart Apart) _ _ _ nat/z (bna-catalog/reject Apart).
+
+%worlds () (bna-catalog-stop _ _ _ _ _ _).
+%total {} (bna-catalog-stop _ _ _ _ _ _).
+
+
+%% Count accepting leaves from both physical branch tables, using one
+%% unit of fuel for every move and retaining both possible final stop bits.
+bna-catalog-build :
+    {Fuel:nat} {Phase:nat} {M:bna-machine} {A:nat} {Task:bna-catalog-task Phase}
+    {Count:nat} bna-catalog M A Task Fuel Count -> type.
+%mode bna-catalog-build +Fuel +Phase +Machine +Accept +Task -Count -Catalog.
+
+-run : bna-catalog-build Fuel (nat/s nat/z) (bna-machine/at Z O) A (bna-catalog-task/run Start)
+        Count (bna-catalog/run (bna-select/zero Zero) (bna-select/one One) Left Right Sum)
+        <- bna-tick-build Z Start OutZ Zero
+        <- bna-tick-build O Start OutO One
+        <- bna-catalog-build Fuel nat/z (bna-machine/at Z O) A (bna-catalog-task/branch Start OutZ) L Left
+        <- bna-catalog-build Fuel nat/z (bna-machine/at Z O) A (bna-catalog-task/branch Start OutO) R Right
+        <- nat-add-witness L R Count Sum.
+
+-stop : bna-catalog-build Fuel nat/z M A (bna-catalog-task/branch (b2-config/at Q Tape) b2-outcome/stop)
+         Count Catalog
+         <- collection-key-compare Q A View
+         <- bna-catalog-stop View M Tape Fuel Count Catalog.
+
+-expired : bna-catalog-build nat/z nat/z M A (bna-catalog-task/branch Start (b2-outcome/next Next))
+            nat/z bna-catalog/expired.
+
+-next : bna-catalog-build (nat/s Fuel) nat/z M A (bna-catalog-task/branch Start (b2-outcome/next Next))
+         Count (bna-catalog/next Catalog)
+         <- bna-catalog-build Fuel (nat/s nat/z) M A (bna-catalog-task/run Next) Count Catalog.
+
+%worlds () (bna-catalog-build _ _ _ _ _ _ _).
+%total {F P} (bna-catalog-build F P _ _ _ _ _).
+
+
+bna-ranked : bna-catalog M A Task Fuel Count -> pr-index Count -> re-word -> type.
+bna-ranked/zero :
+    es-left Sum I J -> bna-ranked Left I Tail
+ -> bna-ranked (bna-catalog/run Zero One Left Right Sum) J (re-word/cons re-symbol/zero Tail).
+bna-ranked/one :
+    es-right Sum I J -> bna-ranked Right I Tail
+ -> bna-ranked (bna-catalog/run Zero One Left Right Sum) J (re-word/cons re-symbol/one Tail).
+bna-ranked/stop : bna-ranked bna-catalog/accept pr-index/first re-word/nil.
+bna-ranked/move : bna-ranked Next I Tail -> bna-ranked (bna-catalog/next Next) I Tail.
+
+
+bna-catalog-seek : bna-catalog M A Task Fuel Count -> pr-index Count -> nat -> type.
+bna-catalog-seek/any : bna-catalog-seek Catalog I (nat/s nat/z).
+bna-catalog-seek/split :
+    fac-index-split Sum J -> bna-catalog-seek (bna-catalog/run Zero One Left Right Sum) J nat/z.
+
+
+%% Retrieve the word at a catalog index. The two selected action counts
+%% form disjoint consecutive rank blocks.
+bna-unrank-build :
+    {Catalog:bna-catalog M A Task Fuel Count} {I:pr-index Count} {Stage:nat}
+    bna-catalog-seek Catalog I Stage -> {Choice:re-word} bna-ranked Catalog I Choice -> type.
+%mode bna-unrank-build +Catalog +Index +Stage +Seek -Choice -Ranked.
+
+-run : bna-unrank-build (bna-catalog/run Zero One Left Right Sum) I (nat/s nat/z) bna-catalog-seek/any Choice Ranked
+        <- fac-index-split-build Sum I Split
+        <- bna-unrank-build (bna-catalog/run Zero One Left Right Sum) I nat/z (bna-catalog-seek/split Split) Choice Ranked.
+
+-stop : bna-unrank-build bna-catalog/accept pr-index/first (nat/s nat/z) bna-catalog-seek/any re-word/nil bna-ranked/stop.
+
+-next : bna-unrank-build (bna-catalog/next Next) I (nat/s nat/z) bna-catalog-seek/any Choice (bna-ranked/move Ranked)
+         <- bna-unrank-build Next I (nat/s nat/z) bna-catalog-seek/any Choice Ranked.
+
+-zero : bna-unrank-build (bna-catalog/run Zero One Left Right Sum) I nat/z
+         (bna-catalog-seek/split (fac-index-split/left (Embed:es-left Sum J I)))
+         (re-word/cons re-symbol/zero Tail) (bna-ranked/zero Embed Ranked)
+         <- bna-unrank-build Left J (nat/s nat/z) bna-catalog-seek/any Tail Ranked.
+
+-one : bna-unrank-build (bna-catalog/run Zero One Left Right Sum) I nat/z
+        (bna-catalog-seek/split (fac-index-split/right (Embed:es-right Sum J I)))
+        (re-word/cons re-symbol/one Tail) (bna-ranked/one Embed Ranked)
+        <- bna-unrank-build Right J (nat/s nat/z) bna-catalog-seek/any Tail Ranked.
+
+%worlds () (bna-unrank-build _ _ _ _ _ _).
+%total {D P} (bna-unrank-build D _ P _ _ _).
+
+
+%% Enumerate the exact branch word at a position in the source catalog.
+bna-unrank :
+    {Catalog:bna-catalog M A Task Fuel Count} {I:pr-index Count}
+    {Choice:re-word} bna-ranked Catalog I Choice -> type.
+%mode bna-unrank +Catalog +Index -Choice -Ranked.
+
+- : bna-unrank Catalog I Choice Ranked
+     <- bna-unrank-build Catalog I (nat/s nat/z) bna-catalog-seek/any Choice Ranked.
+
+%worlds () (bna-unrank _ _ _ _).
+%total {} (bna-unrank _ _ _ _).
+
+
+%% An enumerated source word is an actual accepting physical run
+%% with its move count bounded by the catalog fuel.
+bna-ranked-run :
+    bna-ranked (Catalog:bna-catalog M A (bna-catalog-task/run Start) Fuel Count) I Choice
+ -> {End:b2-tape} {Moves:nat} bna-halts M Start (b2-config/at A End) Moves Choice
+ -> nat-le Moves Fuel -> type.
+%mode bna-ranked-run +Ranked -FinalTape -Moves -Run -Fits.
+
+%% The first selected action prefixes its occurrence bit to the
+%% accepting suffix represented by the branch catalog.
+bna-ranked-branch :
+    bna-select M Start Bit Outcome
+ -> bna-ranked (Catalog:bna-catalog M A (bna-catalog-task/branch Start Outcome) Fuel Count) I Tail
+ -> {End:b2-tape} {Moves:nat}
+    bna-halts M Start (b2-config/at A End) Moves (re-word/cons Bit Tail) -> nat-le Moves Fuel -> type.
+%mode bna-ranked-branch +Selected +Ranked -FinalTape -Moves -Run -Fits.
+
+-zero : bna-ranked-run (bna-ranked/zero Embed (R:bna-ranked Left I Tail):
+         bna-ranked (bna-catalog/run Zero One Left Right Sum) J (re-word/cons re-symbol/zero Tail))
+         End Moves Run Fits
+         <- bna-ranked-branch Zero R End Moves Run Fits.
+
+-one : bna-ranked-run (bna-ranked/one Embed (R:bna-ranked Right I Tail):
+        bna-ranked (bna-catalog/run Zero One Left Right Sum) J (re-word/cons re-symbol/one Tail))
+        End Moves Run Fits
+        <- bna-ranked-branch One R End Moves Run Fits.
+
+-stop : bna-ranked-branch (Selected:bna-select M (b2-config/at A Tape) Bit b2-outcome/stop)
+         bna-ranked/stop Tape nat/z (bna-halts/stop Selected) nat-le/z.
+
+-next : bna-ranked-branch Selected (bna-ranked/move Rated)
+         End (nat/s Moves) (bna-halts/next Selected Run) (nat-le/s Fits)
+         <- bna-ranked-run Rated End Moves Run Fits.
+
+%worlds () (bna-ranked-run _ _ _ _ _) (bna-ranked-branch _ _ _ _ _ _).
+%total (D E) (bna-ranked-run D _ _ _ _) (bna-ranked-branch _ E _ _ _ _).
+
+
+%% A fixed physical state, scan, and branch bit have a unique outcome.
+bna-select-unique :
+    bna-select M Start Bit A -> bna-select M Start Bit B -> b2-outcome-eq A B -> type.
+%mode bna-select-unique +First +Second -Equal.
+
+-zero : bna-select-unique (bna-select/zero A) (bna-select/zero B) Equal
+         <- b2-tick-unique A B Equal.
+
+-one : bna-select-unique (bna-select/one A) (bna-select/one B) Equal
+        <- b2-tick-unique A B Equal.
+
+%worlds () (bna-select-unique _ _ _).
+%total {} (bna-select-unique _ _ _).
+
+
+bna-branch-path : bna-machine -> nat -> b2-config -> b2-outcome -> nat -> re-word -> type.
+bna-branch-path/stop :
+    bna-branch-path M A (b2-config/at A Tape) b2-outcome/stop nat/z re-word/nil.
+bna-branch-path/move :
+    bna-halts M Next (b2-config/at A End) Moves Trace
+ -> bna-branch-path M A Start (b2-outcome/next Next) (nat/s Moves) Trace.
+
+
+%% Transport a path suffix to the unique outcome retained by the count.
+bna-branch-path-align :
+    b2-outcome-eq A B -> bna-branch-path M Accept Start A Moves Tail
+ -> bna-branch-path M Accept Start B Moves Tail -> type.
+%mode bna-branch-path-align +Equal +Before -After.
+
+- : bna-branch-path-align b2-outcome-eq/refl Path Path.
+
+%worlds () (bna-branch-path-align _ _ _).
+%total {} (bna-branch-path-align _ _ _).
+
+
+%% Separate the first selected bit from an accepting physical path.
+bna-branch-path-build :
+    bna-halts M Start (b2-config/at A End) Moves (re-word/cons Bit Tail)
+ -> {O:b2-outcome} bna-select M Start Bit O -> bna-branch-path M A Start O Moves Tail -> type.
+%mode bna-branch-path-build +Run -Outcome -Selected -Suffix.
+
+-stop : bna-branch-path-build (bna-halts/stop Tick) b2-outcome/stop Tick bna-branch-path/stop.
+
+-move : bna-branch-path-build (bna-halts/next Tick Run) _ Tick (bna-branch-path/move Run).
+
+%worlds () (bna-branch-path-build _ _ _ _).
+%total {} (bna-branch-path-build _ _ _ _).
+
+
+%% A contradictory rejected stop cannot require an index into zero paths.
+bna-empty-rank-absurd :
+    collection-false -> {Catalog:bna-catalog M A Task Fuel nat/z} {Tail:re-word}
+    {I:pr-index nat/z} bna-ranked Catalog I Tail -> type.
+%mode bna-empty-rank-absurd +Impossible +Catalog +Word -Index -Ranked.
+
+%worlds () (bna-empty-rank-absurd _ _ _ _ _).
+%total {} (bna-empty-rank-absurd _ _ _ _ _).
+
+
+%% Each bounded accepting physical path occurs in the independent
+%% catalog, at the rank obtained by following its exact branch bits.
+bna-rank :
+    {Catalog:bna-catalog M A (bna-catalog-task/run Start) Fuel Count}
+    bna-halts M Start (b2-config/at A End) Moves Trace -> nat-le Moves Fuel
+ -> {I:pr-index Count} bna-ranked Catalog I Trace -> type.
+%mode bna-rank +Catalog +Run +Fits -Index -Ranked.
+
+%% Rank a bounded accepting suffix inside the selected action block.
+bna-branch-rank :
+    {Catalog:bna-catalog M A (bna-catalog-task/branch Start Outcome) Fuel Count}
+    bna-branch-path M A Start Outcome Moves Tail -> nat-le Moves Fuel
+ -> {I:pr-index Count} bna-ranked Catalog I Tail -> type.
+%mode bna-branch-rank +Catalog +Suffix +Fits -Index -Ranked.
+
+-zero : bna-rank (bna-catalog/run Zero One L R Sum)
+         (Run:bna-halts M Start (b2-config/at A End) Moves (re-word/cons re-symbol/zero Tail))
+         Fits I (bna-ranked/zero Embed Ranked)
+         <- bna-branch-path-build Run _ Tick Suffix
+         <- bna-select-unique Tick Zero Same
+         <- bna-branch-path-align Same Suffix Aligned
+         <- bna-branch-rank L Aligned Fits J Ranked
+         <- es-left-build Sum J I Embed.
+
+-one : bna-rank (bna-catalog/run Zero One L R Sum)
+        (Run:bna-halts M Start (b2-config/at A End) Moves (re-word/cons re-symbol/one Tail))
+        Fits I (bna-ranked/one Embed Ranked)
+        <- bna-branch-path-build Run _ Tick Suffix
+        <- bna-select-unique Tick One Same
+        <- bna-branch-path-align Same Suffix Aligned
+        <- bna-branch-rank R Aligned Fits J Ranked
+        <- es-right-build Sum J I Embed.
+
+-stop : bna-branch-rank bna-catalog/accept bna-branch-path/stop nat-le/z pr-index/first bna-ranked/stop.
+
+-reject : bna-branch-rank (bna-catalog/reject Apart) bna-branch-path/stop nat-le/z I Ranked
+           <- collection-key-apart-irreflexive Apart False
+           <- bna-empty-rank-absurd False (bna-catalog/reject Apart) re-word/nil I Ranked.
+
+-move : bna-branch-rank (bna-catalog/next Next) (bna-branch-path/move Run) (nat-le/s Fits)
+         I (bna-ranked/move Ranked)
+         <- bna-rank Next Run Fits I Ranked.
+
+%worlds () (bna-rank _ _ _ _ _) (bna-branch-rank _ _ _ _ _).
+%total (D E) (bna-rank D _ _ _ _) (bna-branch-rank E _ _ _ _).
+
+
+%% A word cannot occur at two indices of its fixed source catalog.
+bna-rank-index-unique :
+    bna-ranked Catalog I Choice -> bna-ranked Catalog J Choice -> ph-index-eq I J -> type.
+%mode bna-rank-index-unique +First +Second -Equal.
+
+-zero : bna-rank-index-unique (bna-ranked/zero E A) (bna-ranked/zero F B) Equal
+         <- bna-rank-index-unique A B Smaller
+         <- fac-rank-left-functional Smaller E F Equal.
+
+-one : bna-rank-index-unique (bna-ranked/one E A) (bna-ranked/one F B) Equal
+        <- bna-rank-index-unique A B Smaller
+        <- fac-rank-right-functional Smaller E F Equal.
+
+-stop : bna-rank-index-unique bna-ranked/stop bna-ranked/stop ph-index-eq/refl.
+
+-move : bna-rank-index-unique (bna-ranked/move A) (bna-ranked/move B) Equal
+         <- bna-rank-index-unique A B Equal.
+
+%worlds () (bna-rank-index-unique _ _ _).
+%total D (bna-rank-index-unique D _ _).
+
+
+%% Equality of suffix words is preserved by the same occurrence bit.
+bna-prefix-equal :
+    {Bit:re-symbol} red-word-eq A B -> red-word-eq (re-word/cons Bit A) (re-word/cons Bit B) -> type.
+%mode bna-prefix-equal +Bit +Equal -Prefixed.
+
+- : bna-prefix-equal Bit red-word-eq/refl red-word-eq/refl.
+
+%worlds () (bna-prefix-equal _ _ _).
+%total {} (bna-prefix-equal _ _ _).
+
+
+%% An impossible rank collision discharges an equality of words.
+bna-rank-word-absurd : ph-false -> {A:re-word} {B:re-word} red-word-eq A B -> type.
+%mode bna-rank-word-absurd +False +First +Second -Equal.
+
+%worlds () (bna-rank-word-absurd _ _ _ _).
+%total {} (bna-rank-word-absurd _ _ _ _).
+
+
+%% Each source catalog index determines exactly one literal branch word.
+bna-rank-word-unique :
+    bna-ranked Catalog I A -> bna-ranked Catalog J B -> ph-index-eq I J -> red-word-eq A B -> type.
+%mode bna-rank-word-unique +First +Second +IndexEquality -Equal.
+
+-zero : bna-rank-word-unique (bna-ranked/zero E A) (bna-ranked/zero F B) ph-index-eq/refl Equal
+         <- es-left-injective E F Same
+         <- bna-rank-word-unique A B Same Smaller
+         <- bna-prefix-equal re-symbol/zero Smaller Equal.
+
+-one : bna-rank-word-unique (bna-ranked/one E A) (bna-ranked/one F B) ph-index-eq/refl Equal
+        <- es-right-injective E F Same
+        <- bna-rank-word-unique A B Same Smaller
+        <- bna-prefix-equal re-symbol/one Smaller Equal.
+
+-zero-one : bna-rank-word-unique (bna-ranked/zero E _) (bna-ranked/one F _) ph-index-eq/refl Equal
+             <- es-blocks-disjoint E F False
+             <- bna-rank-word-absurd False _ _ Equal.
+
+-one-zero : bna-rank-word-unique (bna-ranked/one E _) (bna-ranked/zero F _) ph-index-eq/refl Equal
+             <- es-blocks-disjoint F E False
+             <- bna-rank-word-absurd False _ _ Equal.
+
+-stop : bna-rank-word-unique bna-ranked/stop bna-ranked/stop ph-index-eq/refl red-word-eq/refl.
+
+-move : bna-rank-word-unique (bna-ranked/move A) (bna-ranked/move B) Same Equal
+         <- bna-rank-word-unique A B Same Equal.
+
+%worlds () (bna-rank-word-unique _ _ _ _).
+%total D (bna-rank-word-unique D _ _ _).
+
+
+bna-physical-stack-eq : b2-stack -> b2-stack -> type.
+bna-physical-stack-eq/refl : bna-physical-stack-eq A A.
+
+
+%% Keep stack equality when prefixing the same physical bit.
+bna-stack-prefix-equal :
+    {Bit:b2-symbol} bna-physical-stack-eq A B -> bna-physical-stack-eq (b2-stack/cons Bit A) (b2-stack/cons Bit B) -> type.
+%mode bna-stack-prefix-equal +Bit +Same -Equal.
+
+- : bna-stack-prefix-equal Bit bna-physical-stack-eq/refl bna-physical-stack-eq/refl.
+
+%worlds () (bna-stack-prefix-equal _ _ _).
+%total {} (bna-stack-prefix-equal _ _ _).
+
+
+%% One ternary stack fixes its physical binary projection.
+bna-stack-projection-unique :
+    bna-stack A T -> bna-stack B T -> bna-physical-stack-eq A B -> type.
+%mode bna-stack-projection-unique +First +Second -Equal.
+
+-nil : bna-stack-projection-unique bna-stack/nil bna-stack/nil bna-physical-stack-eq/refl.
+
+-blank : bna-stack-projection-unique (bna-stack/cons bna-symbol/blank A) (bna-stack/cons bna-symbol/blank B) Equal
+          <- bna-stack-projection-unique A B Tail
+          <- bna-stack-prefix-equal b2-symbol/zero Tail Equal.
+
+-zero : bna-stack-projection-unique (bna-stack/cons bna-symbol/zero A) (bna-stack/cons bna-symbol/zero B) Equal
+         <- bna-stack-projection-unique A B Tail
+         <- bna-stack-prefix-equal b2-symbol/zero Tail Equal.
+
+-one : bna-stack-projection-unique (bna-stack/cons bna-symbol/one A) (bna-stack/cons bna-symbol/one B) Equal
+        <- bna-stack-projection-unique A B Tail
+        <- bna-stack-prefix-equal b2-symbol/one Tail Equal.
+
+%worlds () (bna-stack-projection-unique _ _ _).
+%total D (bna-stack-projection-unique D _ _).
+
+
+%% Equal physical stacks and a shared scanned bit give equal tapes.
+bna-tape-projection-join :
+    {Bit:b2-symbol} bna-physical-stack-eq L L' -> bna-physical-stack-eq R R'
+ -> b2-tape-eq (b2-tape/at L Bit R) (b2-tape/at L' Bit R') -> type.
+%mode bna-tape-projection-join +Bit +Left +Right -Equal.
+
+- : bna-tape-projection-join Bit bna-physical-stack-eq/refl bna-physical-stack-eq/refl b2-tape-eq/refl.
+
+%worlds () (bna-tape-projection-join _ _ _ _).
+%total {} (bna-tape-projection-join _ _ _ _).
+
+
+%% Two projections of the same ternary tape have the same physical
+%% head, left stack, and right stack.
+bna-tape-projection-unique :
+    bna-tape A T -> bna-tape B T -> b2-tape-eq A B -> type.
+%mode bna-tape-projection-unique +First +Second -Equal.
+
+-blank : bna-tape-projection-unique (bna-tape/at L bna-symbol/blank R) (bna-tape/at L' bna-symbol/blank R') Equal
+          <- bna-stack-projection-unique L L' Left
+          <- bna-stack-projection-unique R R' Right
+          <- bna-tape-projection-join b2-symbol/zero Left Right Equal.
+
+-zero : bna-tape-projection-unique (bna-tape/at L bna-symbol/zero R) (bna-tape/at L' bna-symbol/zero R') Equal
+         <- bna-stack-projection-unique L L' Left
+         <- bna-stack-projection-unique R R' Right
+         <- bna-tape-projection-join b2-symbol/zero Left Right Equal.
+
+-one : bna-tape-projection-unique (bna-tape/at L bna-symbol/one R) (bna-tape/at L' bna-symbol/one R') Equal
+        <- bna-stack-projection-unique L L' Left
+        <- bna-stack-projection-unique R R' Right
+        <- bna-tape-projection-join b2-symbol/one Left Right Equal.
+
+%worlds () (bna-tape-projection-unique _ _ _).
+%total {} (bna-tape-projection-unique _ _ _).
+
+
+%% Both branch bits select a stop when both branch tables are empty.
+%% The designated entry counts the two occurrences even at zero fuel.
+%query 1 1 bna-catalog-build nat/z (nat/s nat/z)
+    (bna-machine/at b2-table/nil b2-table/nil) nat/z
+    (bna-catalog-task/run (b2-config/at nat/z (b2-tape/at b2-stack/nil b2-symbol/zero b2-stack/nil)))
+    (nat/s (nat/s nat/z)) Catalog.

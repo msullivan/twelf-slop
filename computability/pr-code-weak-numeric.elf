@@ -1,0 +1,137 @@
+%% Uniform primitive-recursive numeric compilation of prefix weakening
+%% Authors: misc-slop contributors
+
+%abbrev pr-code-weak-next-index =
+    (tm-pr-c2 pr-nf-subtract (tm-pr-succ tm-pr-x) tm-pr-z : pr-fn tm-pr-three).
+%abbrev pr-code-weak-next-projection =
+    (tm-pr-c2 tm-pr-pair tm-pr-const2 pr-code-weak-next-index : pr-fn tm-pr-three).
+%abbrev pr-code-weak-vector-step =
+    (tm-pr-c2 tm-pr-pair pr-code-weak-next-projection tm-pr-y : pr-fn tm-pr-three).
+%abbrev pr-code-weak-vector =
+    (pr-fn/rec pr-fn/zero pr-code-weak-vector-step : pr-fn tm-pr-two).
+%abbrev pr-code-weak-vector-all =
+    (tm-pr-c2 pr-code-weak-vector tm-pr-x tm-pr-x : pr-fn tm-pr-one).
+%abbrev pr-code-weak =
+    (tm-pr-c2 ps-code-compose tm-pr-y (tm-pr-c1 pr-code-weak-vector-all tm-pr-x) : pr-fn tm-pr-two).
+
+%abbrev pr-primitive/code-weak-vector =
+    (pr-primitive/rec pr-primitive/zero
+       (pr-primitive/c2 pr-primitive/pair
+         (pr-primitive/c2 pr-primitive/pair pr-primitive/const2
+           (pr-primitive/c2 pr-primitive/subtract
+             (pr-primitive/c1 pr-primitive/succ pr-primitive/proj) pr-primitive/proj))
+         pr-primitive/proj)
+     : pr-primitive pr-code-weak-vector).
+
+%abbrev pr-primitive/code-weak =
+    (pr-primitive/c2 pr-primitive/code-compose pr-primitive/proj
+      (pr-primitive/c1
+        (pr-primitive/c2 pr-primitive/code-weak-vector pr-primitive/proj pr-primitive/proj)
+        pr-primitive/proj)
+     : pr-primitive pr-code-weak).
+
+
+%% The vector builder starts at the greatest index below the
+%% fixed endpoint and prepends successively smaller projection codes.
+%% At an actual count it encodes consecutive indices from the corresponding start.
+pr-code-weak-vector-run :
+    {Count : nat} nat-add Count Start End -> nat-le End Ambient -> {Projects : pr-fns Ambient Count}
+    {C : nat} pr-code-consecutive-projections Start Projects -> halting-fns-code Projects C
+ -> pr-eval pr-code-weak-vector (tm-pr-a2 Count End) C -> type.
+%mode pr-code-weak-vector-run +Count +Interval +Capacity -Projections -Code -Consecutive -Encoding -Eval.
+
+-zero : pr-code-weak-vector-run nat/z nat-add/z _ pr-fns/nil nat/z
+         pr-code-consecutive-projections/nil halting-fns-code/nil
+         (pr-eval/rec-z pr-eval/zero).
+
+-next : pr-code-weak-vector-run (nat/s Count) (nat-add/s (Sum : nat-add Count Start Before)) Capacity
+         (pr-fns/cons (pr-fn/proj I) Rest) C
+         (pr-code-consecutive-projections/cons Index Consecutive)
+         (halting-fns-code/cons Pack TailCode (halting-fn-code/proj Proj Index))
+         (pr-eval/rec-s
+           (tm-pr-d2 PackRun
+             (tm-pr-d2 ProjRun tm-pr-dconst2 (tm-pr-d2 Subtract (tm-pr-ds tm-pr-dx) tm-pr-dz))
+             tm-pr-dy) Earlier)
+         <- nat-add-right-succ Sum TailInterval
+         <- pr-code-weak-vector-run Count TailInterval Capacity Rest Tail Consecutive TailCode Earlier
+         <- pr-code-le-refl (nat/s Start) Endpoint
+         <- bm-hall-add-right Endpoint TailInterval BeforeEnd
+         <- pr-code-le-trans BeforeEnd Capacity InScope
+         <- pr-code-arity-index-build InScope I Index
+         <- db-pr-pair-witness halting-tag-proj Start H Proj
+         <- db-pr-pair-witness H Tail C Pack
+         <- tm-pr-pair-sound Proj ProjRun
+         <- tm-pr-pair-sound Pack PackRun
+         <- pr-nf-sub-exact (nat/s Count) (nat-add/s Sum) Subtract.
+
+%worlds () (pr-code-weak-vector-run _ _ _ _ _ _ _ _).
+%total Count (pr-code-weak-vector-run Count _ _ _ _ _ _ _).
+
+
+%% The raw compiler packs a consecutive projection tuple
+%% with the unmodified source numeral in an outer composition.
+pr-code-weak-shape :
+    {N : nat} {C : nat} nat-le N Ambient
+ -> {D : nat} {Projects : pr-fns Ambient N} {Tuple : nat} {Payload : nat}
+    tm-pr-pair-code C Tuple Payload -> tm-pr-pair-code halting-tag-comp Payload D
+ -> pr-code-consecutive-projections nat/z Projects -> halting-fns-code Projects Tuple
+ -> pr-eval pr-code-weak (tm-pr-a2 N C) D -> type.
+%mode pr-code-weak-shape +Arity +Source +AmbientBound -Number -Projections -TupleCode -Payload
+      -PayloadPair -OuterPair -Consecutive -TupleEncoding -Eval.
+
+-at : pr-code-weak-shape N C Bound D Projects Tuple P Payload Tag Consecutive Encoded
+       (tm-pr-d2 Compose tm-pr-dy (tm-pr-d1 (tm-pr-d2 Vector tm-pr-dx tm-pr-dx) tm-pr-dx))
+       <- nat-add-right-zero N Whole
+       <- pr-code-weak-vector-run N Whole Bound Projects Tuple Consecutive Encoded Vector
+       <- db-pr-pair-witness C Tuple P Payload
+       <- db-pr-pair-witness halting-tag-comp P D Tag
+       <- ps-code-compose-eval Payload Tag Compose.
+
+%worlds () (pr-code-weak-shape _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pr-code-weak-shape _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Given a scoped program and any ambient arity large enough
+%% for its arguments, the single numeric compiler builds a code
+%% for weakening to that ambient arity.
+pr-code-weak-build :
+    halting-fn-code (F : pr-fn N) C -> nat-le N Ambient
+ -> {D : nat} {Weakened : pr-fn Ambient} pr-code-weak-image F D Weakened
+ -> pr-eval pr-code-weak (tm-pr-a2 N C) D -> type.
+%mode pr-code-weak-build +Source +AmbientBound -Output -Program -Image -Eval.
+
+-at : pr-code-weak-build (Source : halting-fn-code (F : pr-fn N) C) Bound
+       D (pr-fn/comp F Projects)
+       (pr-code-weak-image/at Consecutive (halting-fn-code/comp Tag Payload Encoded Source)) Eval
+       <- pr-code-weak-shape N C Bound D Projects _ _ Payload Tag Consecutive Encoded Eval.
+
+%worlds () (pr-code-weak-build _ _ _ _ _ _).
+%total {} (pr-code-weak-build _ _ _ _ _ _).
+
+
+%% Equal numeric compiler outputs identify their weakened code witness.
+pr-code-weak-image-align :
+    pr-same-nat C D -> pr-code-weak-image F D G -> pr-code-weak-image F C G -> type.
+%mode pr-code-weak-image-align +Same +Original -Aligned.
+
+-refl : pr-code-weak-image-align pr-same-nat/refl Image Image.
+
+%worlds () (pr-code-weak-image-align _ _ _).
+%total {} (pr-code-weak-image-align _ _ _).
+
+
+%% Any actual numeric compiler run on a legitimate source
+%% has the exact weakening certificate at every sufficiently large arity.
+pr-code-weak-exact :
+    halting-fn-code (F : pr-fn N) C -> nat-le N Ambient
+ -> pr-eval pr-code-weak (tm-pr-a2 N C) D
+ -> {G : pr-fn Ambient} pr-code-weak-image F D G -> type.
+%mode pr-code-weak-exact +Source +AmbientBound +Compilation -Program -Image.
+
+-at : pr-code-weak-exact Source Bound Eval G Image
+       <- pr-code-weak-build Source Bound _ G Known Canonical
+       <- pr-eval-unique Eval Canonical Same
+       <- pr-code-weak-image-align Same Known Image.
+
+%worlds () (pr-code-weak-exact _ _ _ _ _).
+%total {} (pr-code-weak-exact _ _ _ _ _).

@@ -1,0 +1,113 @@
+%% Composing tableau compilation with bit serialization
+%% Twelf development contributors
+
+%% Given a clause, construct its literal count together with a counting witness.
+tab-clause-weight-build : {C : sat-clause M} {L : nat} tab-clause-weight C L -> type.
+%mode tab-clause-weight-build +Clause -Size -Weight.
+
+-nil : tab-clause-weight-build sat-clause/nil nat/z tab-clause-weight/nil.
+
+-cons : tab-clause-weight-build (sat-clause/cons L C) (nat/s K) (tab-clause-weight/cons D)
+         <- tab-clause-weight-build C K D.
+
+%worlds () (tab-clause-weight-build _ _ _).
+%total C (tab-clause-weight-build C _ _).
+
+
+%% Given a CNF, construct its structural weight together with a counting witness.
+tab-weight-build : {F : sat-cnf M} {W : nat} tab-weight F W -> type.
+%mode tab-weight-build +Formula -Size -Weight.
+
+-nil : tab-weight-build sat-cnf/nil nat/z tab-weight/nil.
+
+-cons : tab-weight-build (sat-cnf/cons C F) (nat/s N) (tab-weight/cons Add More Clause)
+         <- tab-clause-weight-build C L Clause
+         <- tab-weight-build F R More
+         <- nat-add-witness L R N Add.
+
+%worlds () (tab-weight-build _ _ _).
+%total F (tab-weight-build F _ _).
+
+
+%{ The bit bound combines M = (T + 1) * K,
+   W = AcceptWeight + T * StepWeight + InitWeight,
+   and the emitted length at most 1 + W * (M + 2). }%
+
+%% Given all three row predicates, a width and a bound, construct the CNF and its bit encoding
+%% with exact size and a bit bound.
+tab-serialized :
+   {K : nat} {T : nat} {Q : tab-shape K K J} {Init : sat-cnf K}
+   {Step : sat-cnf J} {Accept : sat-cnf K}
+   {N : nat} {M : nat} {S : tab-shape K N M} {F : sat-cnf M}
+   tab-reduction Q Init Step Accept T S F
+   -> {I : nat} {B : nat} {A : nat} {P : nat} {H : nat} {W : nat}
+   tab-weight Init I -> tab-weight Step B -> tab-weight Accept A
+   -> nat-mul T B P -> nat-add P I H -> nat-add A H W
+   -> nat-mul (nat/s T) K M -> tab-weight F W
+   -> {Code : tab-bits} {Length : nat} {Cap : nat}
+   tab-code F tab-bits/nil Code Length -> tab-length Code Length
+   -> nat-mul W (nat/s (nat/s M)) Cap -> nat-le Length (nat/s Cap) -> type.
+%mode tab-serialized +Width +Time +Pair +Init +Step +Accept
+                      -History -Arity -Shape -Formula -Reduce
+                      -InitWeight -StepWeight -AcceptWeight -Repeated -Prefix -Weight
+                      -InitSize -StepSize -AcceptSize -Product -Sum -Total -Variables -Size
+                      -Code -Length -Cap -Coding -ExactLength -Budget -Bound.
+
+- : tab-serialized K T Q Init Step Accept N M S F Compile I B A P H W
+     InitSize StepSize AcceptSize Product Sum Total Variables Size
+     Code Length Cap Coding ExactLength Budget Bound
+     <- tab-reduce K T Q Init Step Accept N M S F Compile
+     <- tab-weight-build Init I InitSize
+     <- tab-weight-build Step B StepSize
+     <- tab-weight-build Accept A AcceptSize
+     <- nat-mul-witness T B P Product
+     <- nat-add-witness P I H Sum
+     <- nat-add-witness A H W Total
+     <- tab-reduction-size Compile InitSize StepSize AcceptSize
+         Product Sum Total Size Variables
+     <- tab-bounded-serialize M F W Size Code Length Cap Coding ExactLength Budget Bound.
+
+%worlds () (tab-serialized _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+                           _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (tab-serialized _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+                          _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+
+
+%% Test a one-bit machine that flips its bit each step.
+
+%abbrev tab-test-width = nat/s nat/z.
+%abbrev tab-test-pair = tab-shape/succ (tab-shape/zero : tab-shape nat/z tab-test-width tab-test-width).
+
+tab-test-init : sat-cnf tab-test-width =
+  sat-cnf/cons (sat-clause/cons (sat-literal/negative sat-var/first) sat-clause/nil) sat-cnf/nil.
+
+tab-test-accept : sat-cnf tab-test-width =
+  sat-cnf/cons (sat-clause/cons (sat-literal/positive sat-var/first) sat-clause/nil) sat-cnf/nil.
+
+tab-test-step : sat-cnf (nat/s tab-test-width) =
+  sat-cnf/cons (sat-clause/cons (sat-literal/positive sat-var/first)
+    (sat-clause/cons (sat-literal/positive (sat-var/next sat-var/first)) sat-clause/nil))
+  (sat-cnf/cons (sat-clause/cons (sat-literal/negative sat-var/first)
+    (sat-clause/cons (sat-literal/negative (sat-var/next sat-var/first)) sat-clause/nil))
+  sat-cnf/nil).
+
+tab-test-flip-true : type.
+
+- : tab-test-flip-true
+     <- tab-reduce tab-test-width tab-test-width tab-test-pair tab-test-init tab-test-step
+         tab-test-accept _ _ S F D
+     <- sat-eval F (sat-assignment/cons sat-bit/true
+                     (sat-assignment/cons sat-bit/false sat-assignment/nil)) sat-bit/true.
+
+tab-test-flip-zero : type.
+
+- : tab-test-flip-zero
+     <- tab-reduce tab-test-width nat/z tab-test-pair tab-test-init tab-test-step
+         tab-test-accept _ _ S F D
+     <- sat-eval F (sat-assignment/cons sat-bit/true sat-assignment/nil) sat-bit/false
+     <- sat-eval F (sat-assignment/cons sat-bit/false sat-assignment/nil) sat-bit/false.
+
+%query 1 1 tab-test-flip-true.
+%query 1 1 tab-test-flip-zero.

@@ -1,0 +1,293 @@
+%% Numeric and clause budgets extracted from the actual wire bits
+%% Twelf development contributors
+
+%% Any encoding of one unary field consumes its index plus one bits.
+sat-res-field-span :
+   tab-header I Tail W -> tab-length W N -> {L : nat} tab-length Tail L -> nat-add (nat/s I) L N -> type.
+%mode sat-res-field-span +Header +InputLength -SuffixLength -Suffix -Span.
+
+-zero : sat-res-field-span tab-header/zero (tab-length/zero D) L D (nat-add/s nat-add/z).
+-next : sat-res-field-span (tab-header/succ H) (tab-length/one D) L Tail (nat-add/s Span)
+          <- sat-res-field-span H D L Tail Span.
+
+%worlds () (sat-res-field-span _ _ _ _ _).
+%total D (sat-res-field-span D _ _ _ _).
+
+
+sat-res-fields-budget : sat-wire-fields K -> nat -> type.
+sat-res-fields-budget/nil : sat-res-fields-budget sat-wire-fields/nil B.
+sat-res-fields-budget/cons :
+   nat-le (nat/s I) B -> sat-res-fields-budget F B -> sat-res-fields-budget (sat-wire-fields/cons I F) B.
+
+
+%% Relax all numeric fields to a larger bit budget.
+sat-res-fields-budget-raise :
+   sat-res-fields-budget F A -> nat-le A B -> sat-res-fields-budget F B -> type.
+%mode sat-res-fields-budget-raise +Fields +Increase -Raised.
+
+-nil : sat-res-fields-budget-raise sat-res-fields-budget/nil Increase sat-res-fields-budget/nil.
+-cons : sat-res-fields-budget-raise (sat-res-fields-budget/cons H T) Increase (sat-res-fields-budget/cons A B)
+          <- graph-le-trans H Increase A
+          <- sat-res-fields-budget-raise T Increase B.
+
+%worlds () (sat-res-fields-budget-raise _ _ _).
+%total D (sat-res-fields-budget-raise D _ _).
+
+
+%% Each numeric field is bounded by the input length, and the
+%% unconsumed suffix is no longer than that input.
+sat-res-fields-span :
+   sat-wire-fields-code F Tail W -> tab-length W N -> {L : nat} tab-length Tail L
+   -> nat-le L N -> sat-res-fields-budget F N -> type.
+%mode sat-res-fields-span +Code +InputLength -SuffixLength -Suffix -Shrink -Budget.
+
+-nil : sat-res-fields-span
+         sat-wire-fields-code/nil (Length : tab-length W N) N Length Same sat-res-fields-budget/nil
+         <- graph-le-refl N Same.
+-cons : sat-res-fields-span (sat-wire-fields-code/cons H T) Length L Tail Shrink (sat-res-fields-budget/cons Head Rest)
+          <- sat-res-field-span H Length _ Mid Sum
+          <- graph-le-add Sum Head
+          <- nat-add-comm Sum Swap
+          <- graph-le-add Swap MidBound
+          <- sat-res-fields-span T Mid L Tail TailBound LooseRest
+          <- graph-le-trans TailBound MidBound Shrink
+          <- sat-res-fields-budget-raise LooseRest MidBound Rest.
+
+%worlds () (sat-res-fields-span _ _ _ _ _ _).
+%total D (sat-res-fields-span D _ _ _ _ _).
+
+
+%% A clause's literal occurrences and closing marker fit its encoded size.
+sat-res-clause-weight :
+   tab-code-clause C Tail W Bits -> {K : nat} tab-clause-weight C K -> nat-le (nat/s K) Bits -> type.
+%mode sat-res-clause-weight +Code -Literals -Count -Bound.
+
+-nil : sat-res-clause-weight tab-code-clause/nil nat/z tab-clause-weight/nil (nat-le/s nat-le/z).
+-cons : sat-res-clause-weight (tab-code-clause/cons Add Lit Rest) (nat/s K) (tab-clause-weight/cons Weight) Bound
+          <- sat-res-clause-weight Rest K Weight TailBound
+          <- nat-add-comm Add Swap
+          <- graph-le-add Swap Larger
+          <- graph-le-trans (nat-le/s TailBound) (nat-le/s Larger) Bound.
+
+%worlds () (sat-res-clause-weight _ _ _ _).
+%total D (sat-res-clause-weight D _ _ _).
+
+
+%% A clause budget records literal count plus one terminator against
+%% a common encoded size. It is independent of the variable arity.
+sat-res-clause-budget : sat-clause N -> nat -> type.
+sat-res-clause-budget/by : tab-clause-weight C K -> nat-le (nat/s K) B -> sat-res-clause-budget C B.
+
+
+%% Raise a literal-count budget.
+sat-res-clause-budget-raise :
+   sat-res-clause-budget C A -> nat-le A B -> sat-res-clause-budget C B -> type.
+%mode sat-res-clause-budget-raise +Clause +Increase -Raised.
+
+- : sat-res-clause-budget-raise (sat-res-clause-budget/by Weight Before) Increase (sat-res-clause-budget/by Weight After)
+     <- graph-le-trans Before Increase After.
+
+%worlds () (sat-res-clause-budget-raise _ _ _).
+%total {} (sat-res-clause-budget-raise _ _ _).
+
+
+%% Transport a bound on a suffix or prefix across equality of total lengths.
+sat-res-size-align : nat-eq A B -> nat-le N A -> nat-le N B -> type.
+%mode sat-res-size-align +Equality +Bound -Aligned.
+
+- : sat-res-size-align nat-eq/refl D D.
+
+%worlds () (sat-res-size-align _ _ _).
+%total {} (sat-res-size-align _ _ _).
+
+
+%% Recover the suffix measure and bound the decoded clause from the input bits.
+sat-res-wire-clause-span :
+   tab-code-clause C Tail W Bits -> tab-length W P -> {L : nat} tab-length Tail L
+   -> nat-le L P -> sat-res-clause-budget C P -> type.
+%mode sat-res-wire-clause-span +Code +InputLength -SuffixLength -Suffix -Shrink -ClauseBudget.
+
+- : sat-res-wire-clause-span (D : tab-code-clause C Tail W Bits) Whole L Rest Shrink
+     (sat-res-clause-budget/by Weight ClauseBound)
+     <- sv-length-build Tail L Rest
+     <- nat-add-witness Bits L _ Total
+     <- tab-clause-length D Rest Total Measured
+     <- sv-length-unique Measured Whole Eq
+     <- nat-add-comm Total Swap
+     <- graph-le-add Swap SuffixBound
+     <- sat-res-size-align Eq SuffixBound Shrink
+     <- graph-le-add Total EncodedBound
+     <- sat-res-size-align Eq EncodedBound BitsBound
+     <- sat-res-clause-weight D _ Weight LiteralBound
+     <- graph-le-trans LiteralBound BitsBound ClauseBound.
+
+%worlds () (sat-res-wire-clause-span _ _ _ _ _ _).
+%total {} (sat-res-wire-clause-span _ _ _ _ _ _).
+
+
+sat-res-env-budget : sat-cnf N -> nat -> type.
+sat-res-env-budget/nil : sat-res-env-budget sat-cnf/nil Bound.
+sat-res-env-budget/cons : sat-res-clause-budget C Bound -> sat-res-env-budget Env Bound
+                          -> sat-res-env-budget (sat-cnf/cons C Env) Bound.
+
+
+%% Lift every clause of a checked environment to a common larger budget.
+sat-res-env-budget-raise :
+   sat-res-env-budget F A -> nat-le A B -> sat-res-env-budget F B -> type.
+%mode sat-res-env-budget-raise +Environment +Increase -Raised.
+
+-nil : sat-res-env-budget-raise sat-res-env-budget/nil Increase sat-res-env-budget/nil.
+-cons : sat-res-env-budget-raise (sat-res-env-budget/cons Head Tail) Increase (sat-res-env-budget/cons H T)
+          <- sat-res-clause-budget-raise Head Increase H
+          <- sat-res-env-budget-raise Tail Increase T.
+
+%worlds () (sat-res-env-budget-raise _ _ _).
+%total D (sat-res-env-budget-raise D _ _).
+
+
+%% Every premise clause fits the actual explicit CNF encoding size.
+sat-res-formula-budget : tab-code F Tail W Count -> sat-res-env-budget F Count -> type.
+%mode sat-res-formula-budget +Code -Budget.
+
+-nil : sat-res-formula-budget tab-code/nil sat-res-env-budget/nil.
+-cons : sat-res-formula-budget (tab-code/cons Add C F) (sat-res-env-budget/cons (sat-res-clause-budget/by Head HBound) T)
+          <- sat-res-clause-weight C _ Head ClauseBound
+          <- graph-le-add Add Along
+          <- graph-le-raise Along HeadBound
+          <- graph-le-trans ClauseBound HeadBound HBound
+          <- sat-res-formula-budget F Rest
+          <- nat-add-comm Add Swap
+          <- graph-le-add Swap TailBound
+          <- graph-le-raise TailBound Easier
+          <- sat-res-env-budget-raise Rest Easier T.
+
+%worlds () (sat-res-formula-budget _ _).
+%total Code (sat-res-formula-budget Code _).
+
+
+%% Every index lookup in a budgeted environment retrieves a budgeted clause.
+sat-res-env-index :
+   sat-res-env-budget Env B -> sat-dag-index I Env C -> sat-res-clause-budget C B -> type.
+%mode sat-res-env-index +Environment +Index -Clause.
+
+-first : sat-res-env-index (sat-res-env-budget/cons H T) sat-dag-index/first H.
+-next : sat-res-env-index (sat-res-env-budget/cons H T) (sat-dag-index/next D) Budget
+          <- sat-res-env-index T D Budget.
+
+%worlds () (sat-res-env-index _ _ _).
+%total D (sat-res-env-index _ D _).
+
+
+sat-res-node-budget : sat-num-node F -> nat -> type.
+sat-res-node-budget/axiom :
+   sat-res-fields-budget (sat-wire-single I) B -> sat-res-node-budget (sat-num-node/axiom I) B.
+sat-res-node-budget/structural :
+   sat-res-fields-budget (sat-wire-single I) B -> sat-res-clause-budget C B
+   -> sat-res-node-budget (sat-num-node/structural I C) B.
+sat-res-node-budget/resolve :
+   sat-res-fields-budget (sat-wire-quad I J L R) B -> sat-res-clause-budget C B
+   -> sat-res-node-budget (sat-num-node/resolve I J L R C) B.
+
+
+%% Recover both budgets and the suffix length of a numeric clause claim.
+sat-res-claim-span :
+   sat-wire-claim-code F C Tail W -> tab-length W N -> {L : nat} tab-length Tail L -> nat-le L N
+   -> sat-res-fields-budget F N -> sat-res-clause-budget C N -> type.
+%mode sat-res-claim-span +Code +Length -RemainingLength -Suffix -Shrink -Fields -Clause.
+
+- : sat-res-claim-span (sat-wire-claim-code/by Head Clause) Length L Rest Shrink F C
+     <- sat-res-fields-span Head Length _ Mid Smaller F
+     <- sat-res-wire-clause-span Clause Mid L Rest Shorter Budget
+     <- graph-le-trans Shorter Smaller Shrink
+     <- sat-res-clause-budget-raise Budget Smaller C.
+
+%worlds () (sat-res-claim-span _ _ _ _ _ _ _).
+%total {} (sat-res-claim-span _ _ _ _ _ _ _).
+
+
+%% Dropping the first successor from a lower bound preserves the order.
+sat-res-node-span-raise-one : nat-le (nat/s A) B -> nat-le A B -> type.
+%mode sat-res-node-span-raise-one +Bound -Relaxed.
+
+- : sat-res-node-span-raise-one (nat-le/s D) E
+     <- graph-le-raise D E.
+
+%worlds () (sat-res-node-span-raise-one _ _).
+%total {} (sat-res-node-span-raise-one _ _).
+
+
+%% Every decoded node consumes at least one tag bit and its fields
+%% and clause fit the common packet budget.
+sat-res-node-span :
+   sat-wire-node-code Op Tail W -> tab-length W N -> nat-le N B
+   -> {L : nat} tab-length Tail L -> nat-le (nat/s L) N -> sat-res-node-budget Op B -> type.
+%mode sat-res-node-span +Code +Length +Limit -RemainingLength -Suffix -StrictShrink -Budget.
+
+-axiom : sat-res-node-span (sat-wire-node-code/axiom H) (tab-length/zero Len) Limit L Tail (nat-le/s Smaller)
+           (sat-res-node-budget/axiom Raised)
+           <- sat-res-fields-span H Len L Tail Smaller Fields
+           <- sat-res-node-span-raise-one Limit Within
+           <- sat-res-fields-budget-raise Fields Within Raised.
+-structural : sat-res-node-span (sat-wire-node-code/structural H) (tab-length/one (tab-length/zero Len))
+                Limit L Tail Shrink (sat-res-node-budget/structural F C)
+                <- sat-res-claim-span H Len L Tail Smaller Fields Clause
+                <- graph-le-raise (nat-le/s Smaller) Shrink
+                <- sat-res-node-span-raise-one Limit Mid
+                <- sat-res-node-span-raise-one Mid Within
+                <- sat-res-fields-budget-raise Fields Within F
+                <- sat-res-clause-budget-raise Clause Within C.
+-resolve : sat-res-node-span (sat-wire-node-code/resolve H) (tab-length/one (tab-length/one Len))
+             Limit L Tail Shrink (sat-res-node-budget/resolve F C)
+             <- sat-res-claim-span H Len L Tail Smaller Fields Clause
+             <- graph-le-raise (nat-le/s Smaller) Shrink
+             <- sat-res-node-span-raise-one Limit Mid
+             <- sat-res-node-span-raise-one Mid Within
+             <- sat-res-fields-budget-raise Fields Within F
+             <- sat-res-clause-budget-raise Clause Within C.
+
+%worlds () (sat-res-node-span _ _ _ _ _ _ _).
+%total {} (sat-res-node-span _ _ _ _ _ _ _).
+
+
+sat-res-script-budget : sat-num-script F -> nat -> nat -> type.
+sat-res-script-budget/nil : sat-res-script-budget sat-num-script/nil nat/z B.
+sat-res-script-budget/snoc :
+   sat-res-script-budget S K B -> sat-res-node-budget Op B
+   -> sat-res-script-budget (sat-num-script/snoc S Op) (nat/s K) B.
+
+
+%% A counted script contains at most as many nodes as input bits.
+sat-res-script-span :
+   sat-wire-script-code S K Tail W -> tab-length W N -> nat-le N B
+   -> sat-res-script-budget S K B -> nat-le K N -> type.
+%mode sat-res-script-span +Code +Length +Limit -Nodes -CountBound.
+
+-nil : sat-res-script-span sat-wire-script-code/nil Length Limit sat-res-script-budget/nil nat-le/z.
+-snoc : sat-res-script-span (sat-wire-script-code/snoc H T) Length Limit (sat-res-script-budget/snoc Rest Head) Bound
+          <- sat-res-node-span H Length Limit _ Tail Shrink Head
+          <- sat-res-node-span-raise-one Shrink Smaller
+          <- graph-le-trans Smaller Limit LimitTail
+          <- sat-res-script-span T Tail LimitTail Rest Count
+          <- graph-le-trans (nat-le/s Count) Shrink Bound.
+
+%worlds () (sat-res-script-span _ _ _ _ _).
+%total D (sat-res-script-span D _ _ _ _).
+
+
+%% A whole exact frame supplies all node and output budgets.
+sat-res-frame-budget :
+   sat-wire-frame S I W -> tab-length W P -> nat-le P B
+   -> {K : nat} sat-res-script-budget S K B -> nat-le K P -> nat-le (nat/s I) B -> type.
+%mode sat-res-frame-budget +Code +Length +Limit -Count -ScriptBudget -CountBound -OutputBound.
+
+- : sat-res-frame-budget
+     (sat-wire-frame/by H (Body : sat-wire-script-code S K tab-bits/nil W)) Length Limit K Script Count Output
+     <- sat-res-fields-span H Length _ Rest Shrink
+          (sat-res-fields-budget/cons _ (sat-res-fields-budget/cons Out sat-res-fields-budget/nil))
+     <- graph-le-trans Shrink Limit BodyLimit
+     <- sat-res-script-span Body Rest BodyLimit Script Nodes
+     <- graph-le-trans Nodes Shrink Count
+     <- graph-le-trans Out Limit Output.
+
+%worlds () (sat-res-frame-budget _ _ _ _ _ _ _).
+%total {} (sat-res-frame-budget _ _ _ _ _ _ _).

@@ -1,0 +1,147 @@
+%% Locate the packed output in the single-tape simulator's marked word
+%% Twelf development contributors
+
+cl-single-output-data : tab-bits -> mw-word -> mw-word -> type.
+
+cl-single-output-data/end :
+   cl-single-output-data tab-bits/nil (mw-word/cons (mw-cell/data tm-symbol/blank) Tail)
+      (mw-word/cons (mw-cell/data tm-symbol/blank) Tail).
+
+cl-single-output-data/zero :
+   cl-single-output-data W Rest Suffix
+   -> cl-single-output-data (tab-bits/zero W)
+        (mw-word/cons (mw-cell/data tm-symbol/zero) Rest) Suffix.
+
+cl-single-output-data/one :
+   cl-single-output-data W Rest Suffix
+   -> cl-single-output-data (tab-bits/one W)
+        (mw-word/cons (mw-cell/data tm-symbol/one) Rest) Suffix.
+
+
+cl-single-output-segment : tab-bits -> mw-word -> mw-word -> type.
+
+cl-single-output-segment/empty :
+   cl-single-output-segment tab-bits/nil
+      (mw-word/cons (mw-cell/data tm-symbol/blank) (mw-word/cons (mw-cell/head tm-symbol/blank) Rest))
+      (mw-word/cons (mw-cell/head tm-symbol/blank) Rest).
+
+cl-single-output-segment/zero :
+   cl-single-output-data W Rest Suffix
+   -> cl-single-output-segment (tab-bits/zero W)
+        (mw-word/cons (mw-cell/data tm-symbol/blank) (mw-word/cons (mw-cell/head tm-symbol/zero) Rest))
+        Suffix.
+
+cl-single-output-segment/one :
+   cl-single-output-data W Rest Suffix
+   -> cl-single-output-segment (tab-bits/one W)
+        (mw-word/cons (mw-cell/data tm-symbol/blank) (mw-word/cons (mw-cell/head tm-symbol/one) Rest))
+        Suffix.
+
+
+%% The encoded right stack in a selected output tape contains all
+%% remaining packed bits as data cells. Its suffix starts exactly at
+%% the first encoded blank, independently of later padding or tapes.
+cl-single-output-right :
+   ro-word W Stack -> mw-right Stack Tail Marked
+   -> {Suffix : mw-word} cl-single-output-data W Marked Suffix -> type.
+%mode cl-single-output-right +Word +Encoding -Suffix -ExactData.
+
+-end : cl-single-output-right (ro-word/end _) (mw-right/cons _) _ cl-single-output-data/end.
+
+-zero : cl-single-output-right (ro-word/cons ro-word-bit/zero D) (mw-right/cons Stack)
+         Suffix (cl-single-output-data/zero Rest)
+         <- cl-single-output-right D Stack Suffix Rest.
+
+-one : cl-single-output-right (ro-word/cons ro-word-bit/one D) (mw-right/cons Stack)
+        Suffix (cl-single-output-data/one Rest)
+        <- cl-single-output-right D Stack Suffix Rest.
+
+%worlds () (cl-single-output-right _ _ _ _).
+%total D (cl-single-output-right D _ _ _).
+
+
+%% The ordinary output tape encodes one left blank, the marked first
+%% bit, the rest of the bits, and an encoded terminal blank. In an empty
+%% word the marked cell itself is the terminal blank.
+cl-single-output-segment-build :
+   ro-word W (tm-stack/cons X R)
+   -> mw-segment (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) X R) Tail Marked
+   -> {Suffix : mw-word} cl-single-output-segment W Marked Suffix -> type.
+%mode cl-single-output-segment-build +Word +Encoding -Suffix -ExactSegment.
+
+-empty : cl-single-output-segment-build (ro-word/end _)
+          (mw-segment/at (mw-left/cons mw-left/nil) _) _ cl-single-output-segment/empty.
+
+-zero : cl-single-output-segment-build (ro-word/cons ro-word-bit/zero D)
+         (mw-segment/at (mw-left/cons mw-left/nil) Stack) Suffix (cl-single-output-segment/zero Rest)
+         <- cl-single-output-right D Stack Suffix Rest.
+
+-one : cl-single-output-segment-build (ro-word/cons ro-word-bit/one D)
+        (mw-segment/at (mw-left/cons mw-left/nil) Stack) Suffix (cl-single-output-segment/one Rest)
+        <- cl-single-output-right D Stack Suffix Rest.
+
+%worlds () (cl-single-output-segment-build _ _ _ _).
+%total {} (cl-single-output-segment-build _ _ _ _).
+
+
+cl-single-output-selection : nat -> tab-bits -> mw-word -> mw-word -> mw-word -> type.
+
+cl-single-output-selection/here :
+   cl-single-output-segment W Segment Terminal
+   -> cl-single-output-selection nat/z W Segment Segment Terminal.
+
+cl-single-output-selection/next :
+   mw-scan-one Full X After -> cl-single-output-selection I W After Segment Terminal
+   -> cl-single-output-selection (nat/s I) W Full Segment Terminal.
+
+
+%% Given the designated multitape output and the marked configuration,
+%% skip exactly one separator for each preceding tape and find the
+%% same packed word in its marked output segment.
+cl-single-output-select :
+   cl-runtime-word-tape I W Tapes -> mw-segments Tapes Tail Marked
+   -> {Segment : mw-word} {Terminal : mw-word}
+   cl-single-output-selection I W Marked Segment Terminal -> type.
+%mode cl-single-output-select +Output +Segments -Selected -Terminal -Selection.
+
+-here : cl-single-output-select (cl-runtime-word-tape/here D)
+         (mw-segments/cons Encoding _) _ Terminal (cl-single-output-selection/here Segment)
+         <- cl-single-output-segment-build D Encoding Terminal Segment.
+
+-next : cl-single-output-select (cl-runtime-word-tape/there D)
+         (mw-segments/cons Encoding Rest) Segment Terminal (cl-single-output-selection/next Scan Selection)
+         <- mp-scan-first Encoding Scan
+         <- cl-single-output-select D Rest Segment Terminal Selection.
+
+%worlds () (cl-single-output-select _ _ _ _ _).
+%total D (cl-single-output-select D _ _ _ _).
+
+
+cl-single-ordinary-word : tab-bits -> tm-tape -> type.
+
+cl-single-ordinary-word/at :
+   rl-tape-padding L -> ro-word W (tm-stack/cons X R) -> cl-single-ordinary-word W (tm-tape/at L X R).
+
+
+cl-single-output-ready : nat -> tab-bits -> tm-tape -> type.
+
+cl-single-output-ready/at :
+   mg-word Marked Cells
+   -> cl-single-output-selection I W Marked Segment Terminal
+   -> gat-tape-code (gat-tape/at mg-guard-left mg-root Cells) Tape
+   -> cl-single-output-ready I W Tape.
+
+
+%% The actual compiled ternary halt tape retains the selected marked
+%% segment and its exact packed bits within the one-hot block encoding.
+cl-single-output-project :
+   mp-ternary-output (mt-conf/at Q Tapes) (tm-config/at State Tape)
+   -> cl-runtime-word-tape I W Tapes -> cl-single-output-ready I W Tape -> type.
+%mode cl-single-output-project +SimulationHalt +MultitapeOutput -ReadoutInput.
+
+- : cl-single-output-project (mp-ternary-output/at (gat-final/at Code) (mp-output/at Word Segments))
+     Output (cl-single-output-ready/at Word Exact Code)
+     <- cl-single-output-select Output Segments _ _ Exact.
+
+%worlds () (cl-single-output-project _ _ _).
+%total {} (cl-single-output-project _ _ _).

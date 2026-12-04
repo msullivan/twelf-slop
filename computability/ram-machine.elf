@@ -1,0 +1,148 @@
+%% Finite-control RAM with canonical binary words and bit-cost steps
+%% Twelf development contributors
+
+ram-instr : nat -> nat -> type.
+ram-instr/halt : ram-instr R C.
+ram-instr/literal : rl-head R -> ram-word -> pr-index C -> ram-instr R C.
+ram-instr/copy : rl-head R -> rl-head R -> pr-index C -> ram-instr R C.
+ram-instr/add : rl-head R -> rl-head R -> rl-head R -> pr-index C -> ram-instr R C.
+ram-instr/sub : rl-head R -> rl-head R -> rl-head R -> pr-index C -> ram-instr R C.
+ram-instr/mul : rl-head R -> rl-head R -> rl-head R -> pr-index C -> ram-instr R C.
+ram-instr/load : rl-head R -> rl-head R -> pr-index C -> ram-instr R C.
+ram-instr/store : rl-head R -> rl-head R -> pr-index C -> ram-instr R C.
+ram-instr/jump : pr-index C -> ram-instr R C.
+ram-instr/jz : rl-head R -> pr-index C -> pr-index C -> ram-instr R C.
+ram-instr/jlt : rl-head R -> rl-head R -> pr-index C -> pr-index C -> ram-instr R C.
+
+
+%% Rows carry their total label count, even in a proper program suffix.
+ram-code : nat -> nat -> nat -> type.
+ram-code/nil : ram-code R C nat/z.
+ram-code/cons : ram-instr R C -> ram-code R C N -> ram-code R C (nat/s N).
+
+ram-program : nat -> nat -> type.
+ram-program/at : ram-code R C C -> ram-program R C.
+
+
+%% Fetch a well-scoped instruction. Every label names a row of the program.
+ram-fetch : ram-code R C N -> pr-index N -> ram-instr R C -> type.
+%mode ram-fetch +Code +Label -Instruction.
+
+ram-fetch/here : ram-fetch (ram-code/cons Instruction Tail) pr-index/first Instruction.
+ram-fetch/next : ram-fetch (ram-code/cons Head Tail) (pr-index/next Label) Instruction
+                  <- ram-fetch Tail Label Instruction.
+
+%worlds () (ram-fetch _ _ _).
+%total L (ram-fetch _ L _).
+
+
+ram-config : nat -> nat -> type.
+ram-config/at : pr-index C -> ram-registers R -> ram-memory -> ram-config R C.
+
+
+%% Arithmetic specification over binary words. Natural arithmetic
+%% expresses the result independently of the binary implementation.
+ram-op : type.
+ram-op/add : ram-op.
+ram-op/sub : ram-op.
+ram-op/mul : ram-op.
+
+ram-natural-op : ram-op -> nat -> nat -> nat -> type.
+ram-natural-op/add : nat-add X Y Z -> ram-natural-op ram-op/add X Y Z.
+ram-natural-op/sub-zero : nat-le X Y -> ram-natural-op ram-op/sub X Y nat/z.
+ram-natural-op/sub-exact : nat-add Y Z X -> ram-natural-op ram-op/sub X Y Z.
+ram-natural-op/mul : nat-mul X Y Z -> ram-natural-op ram-op/mul X Y Z.
+
+ram-arith : ram-op -> ram-word -> ram-word -> ram-word -> type.
+ram-arith/at : ram-value X A -> ram-value Y B -> ram-natural-op Op A B C -> ram-value Z C
+  -> ram-arith Op X Y Z.
+
+
+%% A single scanned word, or a pair of scanned words, costs their bit
+%% lengths plus one for control. The load/store pair is address and value.
+ram-cost-one : ram-word -> nat -> type.
+ram-cost-one/at : ram-width Value Width -> ram-cost-one Value (nat/s Width).
+
+ram-cost-two : ram-word -> ram-word -> nat -> type.
+ram-cost-two/at : ram-width X P -> ram-width Y Q -> nat-add P Q Bits -> ram-cost-two X Y (nat/s Bits).
+
+
+%% Addition and subtraction charge input and output widths. Multiplication
+%% additionally charges the product of input widths for schoolbook work.
+ram-cost-arith : ram-op -> ram-word -> ram-word -> ram-word -> nat -> type.
+ram-cost-arith/add : ram-width X P -> ram-width Y Q -> ram-width Z R
+  -> nat-add P Q Input -> nat-add Input R Bits -> ram-cost-arith ram-op/add X Y Z (nat/s Bits).
+ram-cost-arith/sub : ram-width X P -> ram-width Y Q -> ram-width Z R
+  -> nat-add P Q Input -> nat-add Input R Bits -> ram-cost-arith ram-op/sub X Y Z (nat/s Bits).
+ram-cost-arith/mul : ram-width X P -> ram-width Y Q -> ram-width Z R
+  -> nat-add P Q Input -> nat-add Input R Bits -> nat-mul P Q Product
+  -> nat-add Bits Product Work -> ram-cost-arith ram-op/mul X Y Z (nat/s Work).
+
+
+%% Apply one nonhalting instruction to the current registers and memory.
+ram-exec : ram-instr R C -> ram-registers R -> ram-memory
+  -> pr-index C -> ram-registers R -> ram-memory -> nat -> type.
+
+ram-exec/literal : ram-reg-put D Registers Value Result -> ram-cost-one Value Cost
+  -> ram-exec (ram-instr/literal D Value Next) Registers Memory Next Result Memory Cost.
+
+ram-exec/copy : ram-reg-get S Registers Value -> ram-reg-put D Registers Value Result -> ram-cost-one Value Cost
+  -> ram-exec (ram-instr/copy D S Next) Registers Memory Next Result Memory Cost.
+
+ram-exec/add : ram-reg-get L Registers X -> ram-reg-get R Registers Y -> ram-arith ram-op/add X Y Z
+  -> ram-reg-put D Registers Z Result -> ram-cost-arith ram-op/add X Y Z Cost
+  -> ram-exec (ram-instr/add D L R Next) Registers Memory Next Result Memory Cost.
+
+ram-exec/sub : ram-reg-get L Registers X -> ram-reg-get R Registers Y -> ram-arith ram-op/sub X Y Z
+  -> ram-reg-put D Registers Z Result -> ram-cost-arith ram-op/sub X Y Z Cost
+  -> ram-exec (ram-instr/sub D L R Next) Registers Memory Next Result Memory Cost.
+
+ram-exec/mul : ram-reg-get L Registers X -> ram-reg-get R Registers Y -> ram-arith ram-op/mul X Y Z
+  -> ram-reg-put D Registers Z Result -> ram-cost-arith ram-op/mul X Y Z Cost
+  -> ram-exec (ram-instr/mul D L R Next) Registers Memory Next Result Memory Cost.
+
+ram-exec/load : ram-reg-get A Registers Address -> ram-mem-get Memory Address Value
+  -> ram-reg-put D Registers Value Result -> ram-cost-two Address Value Cost
+  -> ram-exec (ram-instr/load D A Next) Registers Memory Next Result Memory Cost.
+
+ram-exec/store : ram-reg-get A Registers Address -> ram-reg-get S Registers Value
+  -> ram-mem-put Memory Address Value Result -> ram-cost-two Address Value Cost
+  -> ram-exec (ram-instr/store A S Next) Registers Memory Next Registers Result Cost.
+
+ram-exec/jump : ram-exec (ram-instr/jump Next) Registers Memory Next Registers Memory (nat/s nat/z).
+
+ram-exec/jz-zero : ram-reg-get S Registers ram-word/zero -> ram-cost-one ram-word/zero Cost
+  -> ram-exec (ram-instr/jz S Yes No) Registers Memory Yes Registers Memory Cost.
+
+ram-exec/jz-positive : ram-reg-get S Registers (ram-word/pos P) -> ram-cost-one (ram-word/pos P) Cost
+  -> ram-exec (ram-instr/jz S Yes No) Registers Memory No Registers Memory Cost.
+
+ram-exec/jlt-yes : ram-reg-get L Registers X -> ram-reg-get R Registers Y
+  -> ram-value X U -> ram-value Y V -> nat-lt U V -> ram-cost-two X Y Cost
+  -> ram-exec (ram-instr/jlt L R Yes No) Registers Memory Yes Registers Memory Cost.
+
+ram-exec/jlt-no : ram-reg-get L Registers X -> ram-reg-get R Registers Y
+  -> ram-value X U -> ram-value Y V -> nat-le V U -> ram-cost-two X Y Cost
+  -> ram-exec (ram-instr/jlt L R Yes No) Registers Memory No Registers Memory Cost.
+
+
+ram-step : ram-program R C -> ram-config R C -> ram-config R C -> nat -> type.
+ram-step/at : ram-fetch Code Here Instruction
+  -> ram-exec Instruction Registers Memory Next ResultRegisters ResultMemory Cost
+  -> ram-step (ram-program/at Code) (ram-config/at Here Registers Memory)
+       (ram-config/at Next ResultRegisters ResultMemory) Cost.
+
+ram-halt : ram-program R C -> ram-config R C -> type.
+ram-halt/at : ram-fetch Code Here ram-instr/halt
+  -> ram-halt (ram-program/at Code) (ram-config/at Here Registers Memory).
+
+
+%% Finite executions retain their lengths and total charged bit work.
+ram-run : ram-program R C -> ram-config R C -> ram-config R C -> nat -> nat -> type.
+ram-run/zero : ram-run Program Config Config nat/z nat/z.
+ram-run/step : ram-step Program Start Middle Local -> ram-run Program Middle Final Steps Earlier
+  -> nat-add Local Earlier Cost -> ram-run Program Start Final (nat/s Steps) Cost.
+
+ram-halts : ram-program R C -> ram-config R C -> ram-config R C -> nat -> nat -> type.
+ram-halts/at : ram-run Program Start Final Steps Cost -> ram-halt Program Final
+  -> ram-halts Program Start Final Steps Cost.

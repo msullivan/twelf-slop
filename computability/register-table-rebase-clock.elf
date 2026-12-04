@@ -1,0 +1,85 @@
+%% Exact stack instruction counts through continuation linking
+%% Twelf development contributors
+
+% Count moving stack instructions, excluding the final stopping lookup.
+rnl-steps : rl-halts Table From To -> nat -> type.
+rnl-steps/stop : rnl-steps (rl-halts/stop Lookup) nat/z.
+rnl-steps/next : rnl-steps Tail N -> rnl-steps (rl-halts/next Tail Tick) (nat/s N).
+
+% Recover the instruction count from an exact weighted clock.
+rnl-steps-from-clock : rg-stack-cost Run N Moves -> rnl-steps Run N -> type.
+%mode rnl-steps-from-clock +Clock -Steps.
+-stop : rnl-steps-from-clock rg-stack-cost/stop rnl-steps/stop.
+-next : rnl-steps-from-clock (rg-stack-cost/next Action Tail Add) (rnl-steps/next N)
+        <- rnl-steps-from-clock Tail N.
+%worlds () (rnl-steps-from-clock _ _).
+%total D (rnl-steps-from-clock D _).
+
+% Retain the instruction count when aligning a continuation's entry label.
+rnl-count-align : rnl-label-eq X Y -> {run : rl-halts T (rl-conf/at X S) End} rnl-steps run N
+    -> {out : rl-halts T (rl-conf/at Y S) End} rnl-steps out N -> type.
+%mode rnl-count-align +Same +Before +Steps -After -AfterSteps.
+- : rnl-count-align rnl-label-eq/refl Run Cost Run Cost.
+%worlds () (rnl-count-align _ _ _ _ _).
+%total {} (rnl-count-align _ _ _ _ _).
+
+% Relocating an explicitly stopping run and adding a continuation costs exactly
+% the two original instruction counts plus the inserted handoff jump.
+rnl-link-count :
+    rnl-rebase Base Exit Source Placed -> rl-region Whole Base Placed
+    -> {local : rl-halts Source (rl-conf/at Q A) (rl-conf/at Stop B)} rnl-steps local Local
+    -> rl-region Source Stop (rl-table/row rl-instruction/stop L R)
+    -> {cont : rl-halts Whole (rl-conf/at Exit B) End} rnl-steps cont Cont
+    -> {first : rl-label} rnl-label Q Base first
+    -> {run : rl-halts Whole (rl-conf/at first A) End} {total : nat}
+    rnl-steps run total -> nat-add (nat/s Local) Cont total -> type.
+%mode rnl-link-count +Translation +Placement +Source +SourceSteps +Stop +Continuation +ContinuationSteps
+    -Start -StartLabel -Run -Steps -Clock -Sum.
+-stop : rnl-link-count Rebase Place (rl-halts/stop Lookup) rnl-steps/stop Stop
+          (Cont : rl-halts Whole (rl-conf/at Exit Store) End) (Cost : rnl-steps Cont Count)
+          Before Name (rl-halts/next Cont Move) (nat/s Count) (rnl-steps/next Cost) (nat-add/s nat-add/z)
+        <- rnl-handoff Rebase Place Stop Store Before Name Move.
+-next : rnl-link-count Rebase Place (rl-halts/next Tail Tick) (rnl-steps/next TailCost) Stop
+          Cont Cost Before Name (rl-halts/next Next Move) (nat/s N) (rnl-steps/next NextCost) (nat-add/s Sum)
+        <- rnl-tick Rebase Place Tick Before Name Target TargetName Move
+        <- rnl-link-count Rebase Place Tail TailCost Stop Cont Cost Middle MidName Partial N PartialCost Sum
+        <- rnl-label-unique MidName TargetName Equal
+        <- rnl-count-align Equal Partial PartialCost Next NextCost.
+%worlds () (rnl-link-count _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (rnl-link-count _ _ D _ _ _ _ _ _ _ _ _ _).
+
+% Reconstruct the explicit structured table's instruction count.
+rnl-structured-clock : rl-table-build Code rl-entry rl-exit Body
+    -> {run : rl-run Code S U}
+       {execution : rl-halts (rnl-structured-table Body) (rl-conf/at rl-label/root S) (rl-conf/at rl-exit U)}
+    {steps : nat} {ticks : nat} rg-structured-cost run steps ticks
+    -> rnl-steps execution (nat/s steps) -> type.
+%mode rnl-structured-clock +Assembler +Run -Execution -Steps -Weighted -Local -Clock.
+
+% An indexed addition by zero identifies the prefix count with the total.
+rnl-step-clock-zero : nat-add A nat/z B -> rnl-steps Run B -> rnl-steps Run A -> type.
+%mode rnl-step-clock-zero +Sum +Total -Prefix.
+
+rnl-step-clock-eq : nat-eq A B -> rnl-steps Run B -> rnl-steps Run A -> type.
+%mode rnl-step-clock-eq +Same +Before -After.
+- : rnl-step-clock-eq nat-eq/refl D D.
+%worlds () (rnl-step-clock-eq _ _ _).
+%total {} (rnl-step-clock-eq _ _ _).
+
+- : rnl-step-clock-zero (D : nat-add A nat/z B) Steps Prefix
+    <- nat-add-right-zero A Z
+    <- nat-add-unique Z D Eq
+    <- rnl-step-clock-eq Eq Steps Prefix.
+%worlds () (rnl-step-clock-zero _ _ _).
+%total {} (rnl-step-clock-zero _ _ _).
+
+- : rnl-structured-clock Build Run
+      (rl-halts/next Tail (rl-tick/at rl-action/jump (rl-lookup/at rl-row/row rl-region/root)))
+      Steps Ticks Code (rnl-steps/next Count)
+    <- rg-structured-forward Build (rl-region/left rl-children/row rl-region/root) Run
+         (rl-halts/stop (rl-lookup/at rl-row/row (rl-region/right rl-children/row rl-region/root))) rg-stack-cost/stop
+         Tail Steps Ticks Actual Weight Code Clock Zero Extra
+    <- rnl-steps-from-clock Clock Full
+    <- rnl-step-clock-zero Zero Full Count.
+%worlds () (rnl-structured-clock _ _ _ _ _ _ _).
+%total {} (rnl-structured-clock _ _ _ _ _ _ _).

@@ -1,0 +1,130 @@
+%% Structured execution bound for a tape-width acceptance loop
+%% Twelf development contributors
+
+%abbrev ce-accept-plus-16 = [N : nat]
+   ce-accept-plus-4 (ce-accept-plus-4 (ce-accept-plus-4 (ce-accept-plus-4 N))).
+
+%abbrev ce-accept-plus-18 = [N : nat] nat/s (nat/s (ce-accept-plus-16 N)).
+
+
+%abbrev ce-accept-plus-15 = [N : nat]
+   nat/s (nat/s (nat/s (ce-accept-plus-4 (ce-accept-plus-4 (ce-accept-plus-4 N))))).
+
+%abbrev ce-accept-add-15 = nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/z))))))))))))))).
+
+
+%% Both the offset and the local width of a shifted formula are bounded
+%% by the destination arity.
+ce-accept-shape-bounds :
+   {Shape : tab-shape K M N} nat-le K N -> nat-le M N -> type.
+%mode ce-accept-shape-bounds +Shape -Offset -Width.
+
+-zero : ce-accept-shape-bounds (tab-shape/zero : tab-shape nat/z M M) nat-le/z Bound
+          <- graph-le-refl M Bound.
+
+-next : ce-accept-shape-bounds (tab-shape/succ D) (nat-le/s K) M
+          <- ce-accept-shape-bounds D K W
+          <- graph-le-raise W M.
+
+%worlds () (ce-accept-shape-bounds _ _ _).
+%total D (ce-accept-shape-bounds D _ _).
+
+
+%abbrev ce-accept-dec-width-run = ce-atom-run7
+  rl-edit-run/keep rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep
+  rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep.
+
+%abbrev ce-accept-dec-offset-run = ce-atom-run7
+  rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep
+  rl-edit-run/pop rl-edit-run/keep rl-edit-run/keep.
+
+%abbrev ce-accept-dec-cell-run = rl-run/seq
+  (rl-run/seq (rl-run/seq ce-accept-dec-offset-run ce-accept-dec-offset-run) ce-accept-dec-offset-run)
+  ce-accept-dec-width-run.
+
+
+%% Four decrements and three sequencing instructions cost at most fifteen units.
+ce-accept-dec-cell-meter :
+   {N : nat} {D : rl-run ce-accept-dec-cell A B}
+   ce-open-meter N (ce-accept-plus-15 nat/z) D -> type.
+%mode ce-accept-dec-cell-meter +Ceiling +Run -Meter.
+
+- : ce-accept-dec-cell-meter N (rl-run/seq (rl-run/seq (rl-run/seq A B) C) D) Cost
+     <- ce-open-meter-atom N A MA
+     <- ce-open-meter-atom N B MB
+     <- ce-open-meter-atom N C MC
+     <- ce-open-meter-atom N D MD
+     <- ce-open-meter-seq MB MA ce-open-add-3 Inner
+     <- ce-open-meter-seq MC Inner ce-open-add-3 Middle
+     <- ce-open-meter-seq MD Middle ce-open-add-3 Cost.
+
+%worlds () (ce-accept-dec-cell-meter _ _ _).
+%total {} (ce-accept-dec-cell-meter _ _ _).
+
+
+%% At ceiling N, a slice of W cells with affine cell coefficient U costs
+%% at most (N+1) * (2 + W*(U+18)) weighted structured ticks.
+ce-accept-slice-meter :
+   ce-accept-block-budget (Plan : ce-guarded-block-plan ce-accept-signs Cell Packet) U
+   -> ce-accept-slice Cell Base Limit W (Plain : sat-cnf A)
+   -> ce-var-number (I : sat-var A) Ctrl -> rl-reg Ctrl GR Guards
+   -> rl-reg Limit KB Offset -> rl-reg W WB Width
+   -> {N : nat} nat-le A N -> nat-mul W (ce-accept-plus-18 U) Cost
+   -> {Raw : tm-stack} sv-native-word Tail Raw
+   -> {D : rl-run (ce-accept-slice-code Packet)
+        (ce-store7 Raw ce-blank-bank Offset tm-stack/nil Width Guards tm-stack/nil) End}
+   ce-open-meter N (nat/s (nat/s Cost)) D -> type.
+%mode ce-accept-slice-meter +Budget +Slice +Control +Guard +Offset +Width +Ceiling +ArityBound +Units
+                            +Raw +Suffix +Run -Meter.
+
+-nil : ce-accept-slice-meter (Budget : ce-accept-block-budget
+           (Plan : ce-guarded-block-plan ce-accept-signs Cell Packet) U)
+         ce-accept-slice/nil Index (Guard : rl-reg Ctrl GR Guards) (Offset : rl-reg Limit KB Off)
+         (rl-reg/z : rl-reg nat/z WB (tm-stack/cons tm-symbol/blank WB))
+         N Bound nat-mul/z Raw Suffix D Meter
+         <- ce-open-meter-exit N (rl-code/seq ce-accept-dec-cell Packet)
+              (ce-width-test7 rl-one/blank :
+                rl-head-one ce-width-head7
+                  (ce-store7 Raw ce-blank-bank Off tm-stack/nil
+                    (tm-stack/cons tm-symbol/blank WB) Guards tm-stack/nil) rl-bit/no)
+              Base
+         <- ce-accept-meter-transfer Base D Meter.
+
+-snoc : ce-accept-slice-meter
+          (Budget : ce-accept-block-budget Plan U)
+          (ce-accept-slice/snoc Prefix Wide (Shift : ce-shift-form S FF Last) Join)
+          Index (Guard : rl-reg Ctrl GR Guards)
+          (rl-reg/s (rl-reg/s (rl-reg/s (Offset : rl-reg K KB Off))))
+          (rl-reg/s (Width : rl-reg W WB WBank)) N Bound
+          (nat-mul/s (nat-add/s (nat-add/s Add)) Product)
+          Raw Suffix D Meter
+          <- ce-accept-widen-budget Wide Budget WidePlan WideBudget
+          <- ce-accept-shape-bounds S OffsetBound WidthBound
+          <- graph-le-trans OffsetBound Bound OK
+          <- graph-le-trans WidthBound Bound WM
+          <- ce-accept-number-bound Index CBound
+          <- graph-le-trans CBound Bound WC
+          <- ce-guarded-block-run WidePlan Shift
+               (ce-guards-reverse/cons (ce-lit-number/negative Index) Guard ce-guards-reverse/nil)
+               Off Offset WBank Raw Suffix _ _ _ _ _ Mid MidNative Packet
+          <- ce-accept-guarded-block-meter WideBudget Shift Index Guard Offset N WM OK WC
+               Raw WBank Suffix Packet PacketCost
+          <- ce-accept-slice-run Plan Prefix
+               (ce-guards-reverse/cons (ce-lit-number/negative Index) Guard ce-guards-reverse/nil)
+               Offset Width Mid MidNative _ _ _ _ _ _ _ _ _ Loop
+          <- ce-accept-slice-meter Budget Prefix Index Guard Offset Width N Bound Product Mid MidNative Loop LoopCost
+          <- ce-accept-dec-cell-meter N
+               (ce-accept-dec-cell-run :
+                 rl-run ce-accept-dec-cell
+                  (ce-store7 Raw ce-blank-bank
+                    (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one Off)))
+                    tm-stack/nil (tm-stack/cons tm-symbol/one WBank) Guards tm-stack/nil)
+                  (ce-store7 Raw ce-blank-bank Off tm-stack/nil WBank Guards tm-stack/nil)) Dec
+          <- ce-open-meter-seq Dec PacketCost ce-accept-add-15 Body
+          <- nat-add-right-succ Add Add1
+          <- nat-add-right-succ Add1 Add2
+          <- ce-open-meter-again Body LoopCost Add2 (ce-width-test7 rl-one/one) Canonical
+          <- ce-accept-meter-transfer Canonical D Meter.
+
+%worlds () (ce-accept-slice-meter _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total S (ce-accept-slice-meter _ S _ _ _ _ _ _ _ _ _ _ _).

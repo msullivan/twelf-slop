@@ -1,0 +1,272 @@
+%% A single-tape assembler for two staged literal bit lists
+%% Twelf development contributors
+
+%{ The initial head scans a blank separator. The left stack holds
+   the first bit list in reverse order. The right stack holds the
+   second bit list in forward order and an explicit blank terminator.
+   Each round shifts the next right-hand bit left into the hole.
+   A final rewind reaches the first bit of the contiguous result. }%
+
+%abbrev jx-fetch = (nat/s nat/z).
+%abbrev jx-put-zero = (nat/s (nat/s nat/z)).
+%abbrev jx-put-one = (nat/s (nat/s (nat/s nat/z))).
+%abbrev jx-finish = (nat/s (nat/s (nat/s (nat/s nat/z)))).
+%abbrev jx-rewind = (nat/s (nat/s (nat/s (nat/s (nat/s nat/z))))).
+%abbrev jx-stop = (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s nat/z)))))).
+
+jx-table : tm-table =
+  tm-table/row (tm-action/move jx-fetch tm-symbol/blank tm-dir/right) tm-action/stop tm-action/stop
+    (tm-table/row (tm-action/move jx-finish tm-symbol/blank tm-dir/left) (tm-action/move jx-put-zero tm-symbol/blank tm-dir/left) (tm-action/move jx-put-one tm-symbol/blank tm-dir/left)
+      (tm-table/row (tm-action/move nat/z tm-symbol/zero tm-dir/right) tm-action/stop tm-action/stop
+        (tm-table/row (tm-action/move nat/z tm-symbol/one tm-dir/right) tm-action/stop tm-action/stop
+          (tm-table/row (tm-action/move jx-rewind tm-symbol/blank tm-dir/left) tm-action/stop tm-action/stop
+            (tm-table/row (tm-action/move jx-stop tm-symbol/blank tm-dir/right) (tm-action/move jx-rewind tm-symbol/zero tm-dir/left) (tm-action/move jx-rewind tm-symbol/one tm-dir/left)
+              (tm-table/row tm-action/stop tm-action/stop tm-action/stop
+    tm-table/nil)))))).
+
+
+jx-lookup-cross : tm-lookup jx-table nat/z tm-symbol/blank
+    (tm-action/move jx-fetch tm-symbol/blank tm-dir/right) = tm-lookup/blank.
+
+jx-lookup-fetch-end : tm-lookup jx-table jx-fetch tm-symbol/blank
+    (tm-action/move jx-finish tm-symbol/blank tm-dir/left) = (tm-lookup/s tm-lookup/blank).
+
+jx-lookup-fetch-zero : tm-lookup jx-table jx-fetch tm-symbol/zero
+    (tm-action/move jx-put-zero tm-symbol/blank tm-dir/left) = (tm-lookup/s tm-lookup/zero).
+
+jx-lookup-fetch-one : tm-lookup jx-table jx-fetch tm-symbol/one
+    (tm-action/move jx-put-one tm-symbol/blank tm-dir/left) = (tm-lookup/s tm-lookup/one).
+
+jx-lookup-write-zero : tm-lookup jx-table jx-put-zero tm-symbol/blank
+    (tm-action/move nat/z tm-symbol/zero tm-dir/right) = (tm-lookup/s (tm-lookup/s tm-lookup/blank)).
+
+jx-lookup-write-one : tm-lookup jx-table jx-put-one tm-symbol/blank
+    (tm-action/move nat/z tm-symbol/one tm-dir/right) = (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank))).
+
+jx-lookup-rewind-first : tm-lookup jx-table jx-finish tm-symbol/blank
+    (tm-action/move jx-rewind tm-symbol/blank tm-dir/left) = (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank)))).
+
+jx-lookup-rewind-end : tm-lookup jx-table jx-rewind tm-symbol/blank
+    (tm-action/move jx-stop tm-symbol/blank tm-dir/right) = (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank))))).
+
+jx-lookup-rewind-zero : tm-lookup jx-table jx-rewind tm-symbol/zero
+    (tm-action/move jx-rewind tm-symbol/zero tm-dir/left) = (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero))))).
+
+jx-lookup-rewind-one : tm-lookup jx-table jx-rewind tm-symbol/one
+    (tm-action/move jx-rewind tm-symbol/one tm-dir/left) = (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/one))))).
+
+jx-lookup-stop-blank : tm-lookup jx-table jx-stop tm-symbol/blank
+    tm-action/stop = (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank)))))).
+
+jx-lookup-stop-zero : tm-lookup jx-table jx-stop tm-symbol/zero
+    tm-action/stop = (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero)))))).
+
+jx-lookup-stop-one : tm-lookup jx-table jx-stop tm-symbol/one
+    tm-action/stop = (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/one)))))).
+
+
+jx-left : (tab-bits -> tab-bits) -> tm-stack -> nat -> type.
+jx-left/nil : jx-left ([w:tab-bits] w) tm-stack/nil nat/z.
+jx-left/zero :
+    jx-left P L N -> jx-left ([w:tab-bits] P (tab-bits/zero w)) (tm-stack/cons tm-symbol/zero L) (nat/s N).
+jx-left/one :
+    jx-left P L N -> jx-left ([w:tab-bits] P (tab-bits/one w)) (tm-stack/cons tm-symbol/one L) (nat/s N).
+
+jx-left-ready : tab-bits -> tm-stack -> nat -> type.
+jx-left-ready/at : jx-left P L N -> jx-left-ready (P tab-bits/nil) L N.
+
+
+%% Exactly three physical moves fill the hole with the zero to its
+%% right and make that zero's original position the next hole.
+jx-copy-zero :
+    {L:tm-stack} {R:tm-stack}
+    cn-path jx-table
+      (tm-config/at nat/z (tm-tape/at L tm-symbol/blank (tm-stack/cons tm-symbol/zero R)))
+      (tm-config/at nat/z (tm-tape/at (tm-stack/cons tm-symbol/zero L) tm-symbol/blank R))
+      em-three -> type.
+%mode jx-copy-zero +Left +Right -Path.
+
+- : jx-copy-zero L R
+     (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) jx-lookup-cross)
+       (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) jx-lookup-fetch-zero)
+         (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) jx-lookup-write-zero) cn-path/done))).
+
+%worlds () (jx-copy-zero _ _ _).
+%total {} (jx-copy-zero _ _ _).
+
+
+%% Exactly three physical moves fill the hole with the one to its
+%% right and make that one's original position the next hole.
+jx-copy-one :
+    {L:tm-stack} {R:tm-stack}
+    cn-path jx-table
+      (tm-config/at nat/z (tm-tape/at L tm-symbol/blank (tm-stack/cons tm-symbol/one R)))
+      (tm-config/at nat/z (tm-tape/at (tm-stack/cons tm-symbol/one L) tm-symbol/blank R))
+      em-three -> type.
+%mode jx-copy-one +Left +Right -Path.
+
+- : jx-copy-one L R
+     (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) jx-lookup-cross)
+       (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) jx-lookup-fetch-one)
+         (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) jx-lookup-write-one) cn-path/done))).
+
+%worlds () (jx-copy-one _ _ _).
+%total {} (jx-copy-one _ _ _).
+
+
+%% Copy the entire right-hand list through the hole. The staged left
+%% result represents the exact concatenation, and the terminator and
+%% its exterior blank suffix remain to the right of the final hole.
+jx-copy :
+    jx-left P Left N -> ro-word RightWord Right
+ -> {M:nat} tab-length RightWord M
+ -> {Filled:tm-stack} {Size:nat} jx-left-ready (P RightWord) Filled Size -> nat-add M N Size
+ -> {Pad:tm-stack} rl-tape-padding Pad
+ -> {Ticks:nat} nat-mul M em-three Ticks
+ -> cn-path jx-table (tm-config/at nat/z (tm-tape/at Left tm-symbol/blank Right))
+       (tm-config/at nat/z (tm-tape/at Filled tm-symbol/blank (tm-stack/cons tm-symbol/blank Pad))) Ticks
+ -> type.
+%mode jx-copy +Left +Right -RightSize -Length -Filled -FilledSize -Concatenated -Sum -Padding -BlankTail
+   -Moves -Product -Path.
+
+-end : jx-copy Left (ro-word/end Blank) nat/z tab-length/nil _ _ (jx-left-ready/at Left) nat-add/z
+        _ Blank nat/z nat-mul/z cn-path/done.
+
+-zero : jx-copy (Left:jx-left P L N) (ro-word/cons ro-word-bit/zero (Tail:ro-word W R))
+         (nat/s M) (tab-length/zero Length) Filled Size Joined Sum Pad Blank
+         Ticks (nat-mul/s SumTicks Product) Path
+         <- jx-copy-zero L R Prefix
+         <- jx-copy (jx-left/zero Left) Tail M Length Filled Size Joined Previously Pad Blank _ Product Rest
+         <- b2-footprint-rebalance Previously Sum
+         <- cn-path-append Prefix Rest Ticks SumTicks Path.
+
+-one : jx-copy (Left:jx-left P L N) (ro-word/cons ro-word-bit/one (Tail:ro-word W R))
+        (nat/s M) (tab-length/one Length) Filled Size Joined Sum Pad Blank
+        Ticks (nat-mul/s SumTicks Product) Path
+        <- jx-copy-one L R Prefix
+        <- jx-copy (jx-left/one Left) Tail M Length Filled Size Joined Previously Pad Blank _ Product Rest
+        <- b2-footprint-rebalance Previously Sum
+        <- cn-path-append Prefix Rest Ticks SumTicks Path.
+
+%worlds () (jx-copy _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (jx-copy _ D _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% From the first pop of a reversed left stack, rewind over its
+%% exact logical prefix and stop with the full word under the head.
+jx-rewind-left :
+    jx-left P L N -> ro-word Tail (tm-stack/cons H Right) -> tm-pop L X Rest
+ -> {Final:tm-tape} cl-single-ordinary-word (P Tail) Final
+ -> cn-path jx-table (tm-config/at jx-rewind (tm-tape/at Rest X (tm-stack/cons H Right)))
+      (tm-config/at jx-stop Final) (nat/s N) -> type.
+%mode jx-rewind-left +LeftPrefix +Suffix +FirstPop -Final -Word -Path.
+
+-empty : jx-rewind-left jx-left/nil (Word:ro-word Tail (tm-stack/cons H Right)) tm-pop/nil
+          (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) H Right)
+          (cl-single-ordinary-word/at (rl-tape-padding/cons rl-tape-padding/nil) Word)
+          (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) jx-lookup-rewind-end) cn-path/done).
+
+-zero : jx-rewind-left (jx-left/zero (Left:jx-left P L N)) Word tm-pop/cons Final Ordinary
+         (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left Pop)) jx-lookup-rewind-zero) Tail)
+         <- cn-pop-build L _ _ Pop
+         <- jx-rewind-left Left (ro-word/cons ro-word-bit/zero Word) Pop Final Ordinary Tail.
+
+-one : jx-rewind-left (jx-left/one (Left:jx-left P L N)) Word tm-pop/cons Final Ordinary
+        (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left Pop)) jx-lookup-rewind-one) Tail)
+        <- cn-pop-build L _ _ Pop
+        <- jx-rewind-left Left (ro-word/cons ro-word-bit/one Word) Pop Final Ordinary Tail.
+
+%worlds () (jx-rewind-left _ _ _ _ _ _).
+%total D (jx-rewind-left D _ _ _ _ _).
+
+
+%abbrev jx-four-after = [N:nat] nat/s (nat/s (nat/s (nat/s N))).
+%abbrev jx-five-after = [N:nat] nat/s (jx-four-after N).
+
+
+%% The right list has ended. Preserve the delimiter, take the first
+%% left-pop, and rewind to the ordinary head in size plus four moves.
+jx-finish :
+    jx-left-ready W L Size -> {Pad:tm-stack} rl-tape-padding Pad
+ -> {Final:tm-tape} cl-single-ordinary-word W Final
+ -> cn-path jx-table
+      (tm-config/at nat/z (tm-tape/at L tm-symbol/blank (tm-stack/cons tm-symbol/blank Pad)))
+      (tm-config/at jx-stop Final) (jx-four-after Size) -> type.
+%mode jx-finish +Joined +Pad +BlankTail -Final -Ordinary -Path.
+
+- : jx-finish (jx-left-ready/at (Left:jx-left P L Size)) Pad Blank Final Ordinary
+     (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) jx-lookup-cross)
+       (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) jx-lookup-fetch-end)
+         (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left Pop)) jx-lookup-rewind-first) Tail)))
+     <- cn-pop-build L _ _ Pop
+     <- jx-rewind-left Left (ro-word/end (rl-tape-padding/cons Blank)) Pop Final Ordinary Tail.
+
+%worlds () (jx-finish _ _ _ _ _ _).
+%total {} (jx-finish _ _ _ _ _ _).
+
+
+%% The explicit final state stops regardless of the first output bit.
+jx-stop-lookup : {X:tm-symbol} tm-lookup jx-table jx-stop X tm-action/stop -> type.
+%mode jx-stop-lookup +Head -Lookup.
+
+-blank : jx-stop-lookup tm-symbol/blank jx-lookup-stop-blank.
+
+-zero : jx-stop-lookup tm-symbol/zero jx-lookup-stop-zero.
+
+-one : jx-stop-lookup tm-symbol/one jx-lookup-stop-one.
+
+%worlds () (jx-stop-lookup _ _).
+%total {} (jx-stop-lookup _ _).
+
+
+%% Take the stopping tick at the ordinary output head.
+jx-final-stop :
+    {T:tm-tape} tm-tick jx-table (tm-config/at jx-stop T) tm-outcome/stop -> type.
+%mode jx-final-stop +FinalTape -Stop.
+
+- : jx-final-stop (tm-tape/at L X R) (tm-tick/at tm-act/stop Lookup)
+     <- jx-stop-lookup X Lookup.
+
+%worlds () (jx-final-stop _ _).
+%total {} (jx-final-stop _ _).
+
+
+%% Count the rewind and its explicit stop as size plus five ticks.
+jx-finish-halt :
+    {Final:tm-tape} cn-path jx-table C (tm-config/at jx-stop Final) (jx-four-after N)
+ -> {Run:tm-halts jx-table C (tm-config/at jx-stop Final)} tm-halt-time Run (jx-five-after N) -> type.
+%mode jx-finish-halt +Final +FinishPath -Run -Clock.
+
+- : jx-finish-halt T Path Run Clock
+     <- jx-final-stop T Stop
+     <- sx-path-before-halt Path (tm-halts/stop Stop) tm-halt-time/stop _ Sum Run Time
+     <- sx-halt-clock-successor Sum Time Clock.
+
+%worlds () (jx-finish-halt _ _ _ _).
+%total {} (jx-finish-halt _ _ _ _).
+
+
+jx-join-clock : nat -> nat -> nat -> type.
+jx-join-clock/at :
+    nat-mul M em-three Copy -> nat-add M N Size -> nat-add Copy (jx-five-after Size) Ticks
+ -> jx-join-clock N M Ticks.
+
+
+%% The fixed native assembler emits the concatenation of the staged
+%% left prefix and right literal list. The exact clock is N+4M+5.
+jx-join-run :
+    jx-left P L N -> ro-word W R -> {M:nat} tab-length W M
+ -> {Final:tm-tape} cl-single-ordinary-word (P W) Final
+ -> {Ticks:nat} jx-join-clock N M Ticks
+ -> {Run:tm-halts jx-table (tm-config/at nat/z (tm-tape/at L tm-symbol/blank R)) (tm-config/at jx-stop Final)}
+    tm-halt-time Run Ticks -> type.
+%mode jx-join-run +Prefix +Right -RightSize -RightLength -Final -Ordinary -Ticks -Exact -Run -Clock.
+
+- : jx-join-run Left Right M Length Final Ordinary Ticks (jx-join-clock/at Product Combined Sum) Run Time
+     <- jx-copy Left Right M Length _ _ Joined Combined Pad Blank _ Product Copy
+     <- jx-finish Joined Pad Blank Final Ordinary Rewind
+     <- jx-finish-halt Final Rewind Finish Clock
+     <- sx-path-before-halt Copy Finish Clock Ticks Sum Run Time.
+
+%worlds () (jx-join-run _ _ _ _ _ _ _ _ _ _).
+%total {} (jx-join-run _ _ _ _ _ _ _ _ _ _).

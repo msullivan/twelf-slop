@@ -1,0 +1,221 @@
+%% Native clause and formula scans with Boolean accumulator invariants
+%% Twelf development contributors
+
+%% Concatenate measured paths from the same native table.
+sv-native-path-join :
+    sv-native-path Table Start Mid A -> sv-native-path Table Mid End B
+ -> {C:nat} nat-add A B C -> sv-native-path Table Start End C -> type.
+%mode sv-native-path-join +First +Next -Time -Sum -Path.
+
+-nil : sv-native-path-join sv-native-path/empty (D:sv-native-path Table Mid End B) B nat-add/z D.
+
+-cons : sv-native-path-join (sv-native-path/step Tick Rest) Next (nat/s N) (nat-add/s Sum)
+         (sv-native-path/step Tick Joined)
+        <- sv-native-path-join Rest Next N Sum Joined.
+
+%worlds () (sv-native-path-join _ _ _ _ _).
+%total D (sv-native-path-join D _ _ _ _).
+
+
+%% Conjoining with the result of a disjunction with false uses the same clause bit.
+sv-clause-empty :
+    sat-or Flag sat-bit/false Whole -> sat-and All Whole Out -> sat-and All Flag Out -> type.
+%mode sv-clause-empty +Disjunction +Conjunction -ClauseEnd.
+
+-false : sv-clause-empty sat-or/false D D.
+
+-true : sv-clause-empty sat-or/true D D.
+
+%worlds () (sv-clause-empty _ _ _).
+%total {} (sv-clause-empty _ _ _).
+
+
+%% Reassociate the disjunction to process the head literal first.
+sv-accumulate-or :
+    sat-or B R V -> sat-or Flag V Whole -> {Next:sat-bit} sat-or Flag B Next
+ -> sat-or Next R Whole -> type.
+%mode sv-accumulate-or +Clause +Accumulated -NextFlag -Head -Tail.
+
+-false : sv-accumulate-or (D:sat-or B R V) sat-or/false B sat-or/false D.
+
+-true : sv-accumulate-or D sat-or/true sat-bit/true sat-or/true sat-or/true.
+
+%worlds () (sv-accumulate-or _ _ _ _ _).
+%total {} (sv-accumulate-or _ _ _ _ _).
+
+
+%% Reassociate the conjunction to process the head clause first.
+sv-accumulate-and :
+    sat-and B R V -> sat-and All V Whole -> {Next:sat-bit} sat-and All B Next
+ -> sat-and Next R Whole -> type.
+%mode sv-accumulate-and +Formula +Accumulated -NextFlag -Head -Tail.
+
+-false : sv-accumulate-and D sat-and/false sat-bit/false sat-and/false sat-and/false.
+
+-true : sv-accumulate-and (D:sat-and B R V) sat-and/true B sat-and/true D.
+
+%worlds () (sv-accumulate-and _ _ _ _ _).
+%total {} (sv-accumulate-and _ _ _ _ _).
+
+
+%% Finishing the empty formula leaves the accumulated conjunction unchanged.
+sv-formula-empty :
+    sat-and All sat-bit/true Whole -> sv-control-address (sv-native-control/end All) Q
+ -> sv-control-address (sv-native-control/end Whole) Q -> type.
+%mode sv-formula-empty +Conjunction +Address -Result.
+
+-false : sv-formula-empty sat-and/false D D.
+
+-true : sv-formula-empty sat-and/true D D.
+
+%worlds () (sv-formula-empty _ _ _).
+%total {} (sv-formula-empty _ _ _).
+
+
+%% A number is at most twice itself.
+sv-native-double-refl : nat-mul N sv-two Cap -> nat-le N Cap -> type.
+%mode sv-native-double-refl +Product -Bound.
+
+-z : sv-native-double-refl nat-mul/z nat-le/z.
+
+-s : sv-native-double-refl (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) D) (nat-le/s Step)
+      <- sv-native-double-refl D Fits
+      <- sv-bound-step Fits Step.
+
+%worlds () (sv-native-double-refl _ _).
+%total D (sv-native-double-refl D _).
+
+
+%% One additional move still fits twice the size of a nonzero scan.
+sv-native-extra-bound :
+    nat-le sv-one N -> {Cap:nat} nat-mul N sv-two Cap -> nat-le (nat/s N) Cap -> type.
+%mode sv-native-extra-bound +Positive -Cap -Double -Fits.
+
+-positive : sv-native-extra-bound (nat-le/s (D:nat-le nat/z N)) (nat/s (nat/s Cap))
+             (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) P) (nat-le/s (nat-le/s Fits))
+            <- nat-mul-witness N sv-two Cap P
+            <- sv-native-double-refl P Fits.
+
+%worlds () (sv-native-extra-bound _ _ _ _).
+%total {} (sv-native-extra-bound _ _ _ _).
+
+
+%% The literal scan always consumes at least its sign tag.
+sv-literal-positive-count : sv-literal A W I Rest V T -> nat-le sv-one T -> type.
+%mode sv-literal-positive-count +Scan -Positive.
+
+-pos : sv-literal-positive-count (sv-literal/pos _) (nat-le/s nat-le/z).
+
+-neg : sv-literal-positive-count (sv-literal/neg _ _) (nat-le/s nat-le/z).
+
+%worlds () (sv-literal-positive-count _ _).
+%total {} (sv-literal-positive-count _ _).
+
+
+%% Execute a valid clause prefix in native ticks. Start with arbitrary
+%% clause and formula flags, merge the clause into the global flag, and
+%% return with the formula suffix and unchanged certificate tape.
+sv-controller-clause-path :
+    {Scan:sv-clause A W C Rest V T}
+    sat-or Flag V Whole -> sat-and All Whole Out
+ -> sv-native-word W Formula -> tm-pop Formula X FR
+ -> sv-native-assignment A Guess -> {Y:tm-symbol} {GR:tm-stack} sv-present-cell Guess Y GR
+ -> sv-control-address (sv-native-control/clause All Flag) Start -> {FL:tm-stack}
+    {Dest:nat} sv-control-address (sv-native-control/formula Out) Dest
+ -> {Suffix:tm-stack} sv-native-word Rest Suffix
+ -> {X':tm-symbol} {FR':tm-stack} tm-pop Suffix X' FR' -> {FL':tm-stack}
+    {Ticks:nat} sv-native-path sv-native-verifier-table
+      (sv-pair-config Start (tm-tape/at FL X FR) (tm-tape/at sv-index-anchor Y GR))
+      (sv-pair-config Dest (tm-tape/at FL' X' FR') (tm-tape/at sv-index-anchor Y GR)) Ticks
+ -> {Cap:nat} nat-mul T sv-two Cap -> nat-le Ticks Cap -> type.
+%mode sv-controller-clause-path +Scan +Disjunction +Conjunction +Formula +FormulaHead +Assignment
+                                  +GuessSymbol +GuessRight +Present +Entry +FormulaLeft
+                                  -Destination -Address -Suffix -Encoding -Symbol -Right
+                                  -Head -FinalLeft -Ticks -Path -Cap -Product -Bound.
+
+-nil : sv-controller-clause-path sv-clause/nil Or (And:sat-and All Whole Out)
+        (sv-native-word/zero (Code:sv-native-word Rest Suffix)) tm-pop/cons
+        Guess Y GR sv-present-cell/at Entry FL Dest After Suffix Code X' FR' Pop
+        (tm-stack/cons tm-symbol/zero FL) sv-one (sv-native-path/step Tick sv-native-path/empty)
+        sv-two (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) nat-mul/z) (nat-le/s nat-le/z)
+       <- sv-clause-empty Or And Summary
+       <- sv-control-address-build (sv-native-control/formula Out) Dest After
+       <- tm-sweep-pop Suffix X' FR' Pop
+       <- sv-controller-tick (sv-control-move/clause-nil Summary) Entry After
+            (mt-move/shift (tm-shift/right Pop)) mt-move/stay Tick.
+
+-cons : sv-controller-clause-path
+         (sv-clause/cons Sum Disj Tail (Lit:sv-literal A Word I Mid B LT))
+         (Or:sat-or Flag V Whole) (And:sat-and All Whole Out)
+         (sv-native-word/one (Raw:sv-native-word Word Stack)) tm-pop/cons
+         Guess Y GR Present Entry FL Dest After Suffix Code X' FR' Pop FL'
+         (nat/s Time) (sv-native-path/step First Joined) Cap Product Fits
+        <- sv-accumulate-or Disj Or NextFlag One RestOr
+        <- sv-control-address-build (sv-native-control/sign All Flag) _ Sign
+        <- tm-sweep-pop Stack _ _ AfterTag
+        <- sv-controller-tick sv-control-move/clause-cons Entry Sign
+             (mt-move/shift (tm-shift/right AfterTag)) mt-move/stay First
+        <- sv-controller-literal-path Lit One Raw AfterTag Guess Y GR Present All Sign
+             (tm-stack/cons tm-symbol/one FL) _ NextClause _ Middle _ _ MiddlePop ML Read
+        <- sv-controller-clause-path Tail RestOr And Middle MiddlePop Guess Y GR Present NextClause ML
+             Dest After Suffix Code X' FR' Pop FL' _ Finish _ TailCap TailFits
+        <- sv-native-path-join Read Finish Time Combined Joined
+        <- sv-literal-positive-count Lit Pos
+        <- sv-native-extra-bound Pos _ LitCap LitFits
+        <- sv-traversal-concat Sum Combined LitCap LitFits TailCap TailFits _ Both BothFits
+        <- sv-visit-tag Both BothFits Cap Product Fits.
+
+%worlds () (sv-controller-clause-path _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (sv-controller-clause-path D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Execute a valid CNF prefix in native ticks. The controller enters
+%% its final check with the conjunction of the initial flag and the
+%% formula value. The path costs at most twice the abstract visits.
+sv-controller-formula-path :
+    {Scan:sv-formula A W F Rest V T} sat-and All V Whole
+ -> sv-native-word W Formula -> tm-pop Formula X FR
+ -> sv-native-assignment A Guess -> {Y:tm-symbol} {GR:tm-stack} sv-present-cell Guess Y GR
+ -> sv-control-address (sv-native-control/formula All) Start -> {FL:tm-stack}
+    {Dest:nat} sv-control-address (sv-native-control/end Whole) Dest
+ -> {Suffix:tm-stack} sv-native-word Rest Suffix
+ -> {X':tm-symbol} {FR':tm-stack} tm-pop Suffix X' FR' -> {FL':tm-stack}
+    {Ticks:nat} sv-native-path sv-native-verifier-table
+      (sv-pair-config Start (tm-tape/at FL X FR) (tm-tape/at sv-index-anchor Y GR))
+      (sv-pair-config Dest (tm-tape/at FL' X' FR') (tm-tape/at sv-index-anchor Y GR)) Ticks
+ -> {Cap:nat} nat-mul T sv-two Cap -> nat-le Ticks Cap -> type.
+%mode sv-controller-formula-path +Scan +Conjunction +Formula +FormulaHead +Assignment +GuessSymbol
+                                   +GuessRight +Present +Entry +FormulaLeft -Destination -Address
+                                   -Suffix -Encoding -Symbol -Right -Head -FinalLeft
+                                   -Ticks -Path -Cap -Product -Bound.
+
+-nil : sv-controller-formula-path sv-formula/nil (And:sat-and All sat-bit/true Whole)
+        (sv-native-word/zero (Code:sv-native-word Rest Suffix)) tm-pop/cons
+        Guess Y GR sv-present-cell/at Entry FL Dest After Suffix Code X' FR' Pop
+        (tm-stack/cons tm-symbol/zero FL) sv-one (sv-native-path/step Tick sv-native-path/empty)
+        sv-two (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) nat-mul/z) (nat-le/s nat-le/z)
+       <- sv-control-address-build (sv-native-control/end All) Dest End
+       <- sv-formula-empty And End After
+       <- tm-sweep-pop Suffix X' FR' Pop
+       <- sv-controller-tick sv-control-move/formula-nil Entry End
+            (mt-move/shift (tm-shift/right Pop)) mt-move/stay Tick.
+
+-cons : sv-controller-formula-path (sv-formula/cons Sum Conj Tail Clause)
+         (And:sat-and All V Whole) (sv-native-word/one (Raw:sv-native-word Word Stack)) tm-pop/cons
+         Guess Y GR Present Entry FL Dest After Suffix Code X' FR' Pop FL'
+         (nat/s Time) (sv-native-path/step First Joined) Cap Product Fits
+        <- sv-accumulate-and Conj And NextFlag HeadAnd RestAnd
+        <- sv-control-address-build (sv-native-control/clause All sat-bit/false) _ ClauseStart
+        <- tm-sweep-pop Stack _ _ AfterTag
+        <- sv-controller-tick sv-control-move/formula-cons Entry ClauseStart
+             (mt-move/shift (tm-shift/right AfterTag)) mt-move/stay First
+        <- sv-controller-clause-path Clause sat-or/false HeadAnd Raw AfterTag Guess Y GR Present ClauseStart
+             (tm-stack/cons tm-symbol/one FL) _ NextFormula _ Middle _ _ MiddlePop ML _ Read _ ClauseCap ClauseFits
+        <- sv-controller-formula-path Tail RestAnd Middle MiddlePop Guess Y GR Present NextFormula ML
+             Dest After Suffix Code X' FR' Pop FL' _ Finish _ TailCap TailFits
+        <- sv-native-path-join Read Finish Time Combined Joined
+        <- sv-traversal-concat Sum Combined ClauseCap ClauseFits TailCap TailFits _ Both BothFits
+        <- sv-visit-tag Both BothFits Cap Product Fits.
+
+%worlds () (sv-controller-formula-path _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (sv-controller-formula-path D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

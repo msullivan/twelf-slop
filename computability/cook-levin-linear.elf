@@ -1,0 +1,442 @@
+%% Linear single-head rows and local ternary motion
+%% Twelf development contributors
+
+%{ A row is a fixed-width tape word with exactly one head. The
+   constructor before the head is recursive, and every position after
+   the head consists only of an ordinary tape symbol. }%
+
+cl-strip : nat -> type.
+
+cl-strip/nil  : cl-strip nat/z.
+cl-strip/cons : tm-symbol -> cl-strip N -> cl-strip (nat/s N).
+
+
+cl-row : nat -> type.
+
+cl-row/head : tm-symbol -> cl-strip N -> cl-row (nat/s N).
+cl-row/cell : tm-symbol -> cl-row N -> cl-row (nat/s N).
+
+
+cl-strip-of : tm-stack -> cl-strip R -> type.
+
+cl-strip-of/nil  : cl-strip-of tm-stack/nil cl-strip/nil.
+cl-strip-of/cons : cl-strip-of RS S -> cl-strip-of (tm-stack/cons X RS) (cl-strip/cons X S).
+
+
+cl-prefix : nat -> tm-stack -> cl-row N -> cl-row M -> type.
+
+cl-prefix/nil : cl-prefix nat/z tm-stack/nil H H.
+
+cl-prefix/cons : cl-prefix L LS (cl-row/cell X H) Full
+                   -> cl-prefix (nat/s L) (tm-stack/cons X LS) H Full.
+
+
+cl-linear : nat -> nat -> tm-tape -> cl-row N -> type.
+
+cl-linear/intro : cl-strip-of RS (Right : cl-strip R)
+                   -> cl-prefix L LS (cl-row/head X Right) Row
+                   -> cl-linear L R (tm-tape/at LS X RS) Row.
+
+
+
+
+%% Given padding for a side, recover its exactly sized linear strip.
+cl-strip-build : cl-pad N S W -> {R : cl-strip N} cl-strip-of W R -> type.
+%mode cl-strip-build +Padding -Strip -Match.
+
+-zero : cl-strip-build cl-pad/zero cl-strip/nil cl-strip-of/nil.
+
+-cell : cl-strip-build (cl-pad/cell D : cl-pad (nat/s N) (tm-stack/cons X S) (tm-stack/cons X W))
+         (cl-strip/cons X R) (cl-strip-of/cons Match)
+         <- cl-strip-build D R Match.
+
+-blank : cl-strip-build (cl-pad/blank D) (cl-strip/cons tm-symbol/blank R) (cl-strip-of/cons Match)
+          <- cl-strip-build D R Match.
+
+%worlds () (cl-strip-build _ _ _).
+%total D (cl-strip-build D _ _).
+
+
+%% Given padding for the left stack and a head-bearing suffix, reverse
+%% the stack into the prefix and return the resulting width and row.
+cl-prefix-build : {H : cl-row K} cl-pad L S W -> {N : nat} {Row : cl-row N}
+                    cl-prefix L W H Row -> type.
+%mode cl-prefix-build +Suffix +Padding -Width -Row -Prefix.
+
+-zero : cl-prefix-build (H : cl-row K) cl-pad/zero K H cl-prefix/nil.
+
+-cell : cl-prefix-build H
+         (cl-pad/cell D : cl-pad (nat/s L) (tm-stack/cons X S) (tm-stack/cons X W))
+         N Row (cl-prefix/cons P)
+         <- cl-prefix-build (cl-row/cell X H) D N Row P.
+
+-blank : cl-prefix-build H (cl-pad/blank D) N Row (cl-prefix/cons P)
+          <- cl-prefix-build (cl-row/cell tm-symbol/blank H) D N Row P.
+
+%worlds () (cl-prefix-build _ _ _ _ _).
+%total D (cl-prefix-build _ D _ _ _).
+
+
+%% Given a native/finite representation, produce its linear single-head row.
+cl-linear-build :
+   {Q : nat} {X : tm-symbol} {LS : tm-stack} {RS : tm-stack}
+   cl-window L R C (tm-config/at Q (tm-tape/at LS X RS))
+   -> {N : nat} {Row : cl-row N} cl-linear L R (tm-tape/at LS X RS) Row -> type.
+%mode cl-linear-build +State +Scanned +Left +Right +Aligned -Width -Row -Linear.
+
+- : cl-linear-build Q X LS RS (cl-window/at PL PR) N Row (cl-linear/intro Strip Prefix)
+     <- cl-strip-build PR Right Strip
+     <- cl-prefix-build (cl-row/head X Right) PL N Row Prefix.
+
+%worlds () (cl-linear-build _ _ _ _ _ _ _ _).
+%total {} (cl-linear-build _ _ _ _ _ _ _ _).
+
+
+%% A prefix adds its stack length to the width of the head-bearing suffix.
+cl-prefix-width : cl-prefix L LS (H : cl-row K) (V : cl-row M) -> nat-add L K M -> type.
+%mode cl-prefix-width +Prefix -Sum.
+
+-nil : cl-prefix-width cl-prefix/nil nat-add/z.
+
+-cons : cl-prefix-width (cl-prefix/cons D) Sum
+         <- cl-prefix-width D B
+         <- cl-add-right-unsucc B P A Eq
+         <- cl-sum-equal Eq (nat-add/s A) Sum.
+
+%worlds () (cl-prefix-width _ _).
+%total D (cl-prefix-width D _).
+
+
+
+
+%% A local move only changes the scanned cell and the adjacent head mark.
+
+cl-local-motion : tm-dir -> cl-row N -> tm-symbol -> cl-row N -> type.
+
+cl-local-motion/left : cl-local-motion tm-dir/left
+                         (cl-row/cell Y (cl-row/head X Rest)) W (cl-row/head Y (cl-strip/cons W Rest)).
+
+cl-local-motion/right : cl-local-motion tm-dir/right
+                          (cl-row/head X (cl-strip/cons Y Rest)) W (cl-row/cell W (cl-row/head Y Rest)).
+
+cl-local-motion/under : cl-local-motion Dir A W B
+                          -> cl-local-motion Dir (cl-row/cell X A) W (cl-row/cell X B).
+
+
+%% Given a local motion under the head-bearing suffix, lift it under an
+%% unchanged left prefix and construct the new full row and prefix witness.
+cl-prefix-local : {After : cl-row N} cl-prefix L LS (Before : cl-row N) (Row : cl-row M)
+                    -> cl-local-motion D Before W After
+                    -> {Out : cl-row M} cl-prefix L LS After Out
+                    -> cl-local-motion D Row W Out -> type.
+%mode cl-prefix-local +NewSuffix +Prefix +Motion -Row -Aligned -Local.
+
+-nil : cl-prefix-local After cl-prefix/nil Local After cl-prefix/nil Local.
+
+-cons : cl-prefix-local After (cl-prefix/cons D : cl-prefix (nat/s L) (tm-stack/cons X LS) Before Row)
+         Motion Out (cl-prefix/cons P) Local
+         <- cl-prefix-local (cl-row/cell X After) D (cl-local-motion/under Motion) Out P Local.
+
+%worlds () (cl-prefix-local _ _ _ _ _ _).
+%total D (cl-prefix-local _ D _ _ _ _).
+
+
+%% A finite zipper motion acts on its linear row by one local rewrite.
+cl-linear-motion :
+   {Write : tm-symbol} cl-motion Dir L R Tape Write L' R' Tape'
+   -> cl-linear L R Tape (Row : cl-row N)
+   -> {Output : cl-row N} cl-linear L' R' Tape' Output
+   -> cl-local-motion Dir Row Write Output -> type.
+%mode cl-linear-motion +Written +Motion +Row -Output -Linear -Local.
+
+-left : cl-linear-motion Write
+         (cl-motion/left : cl-motion tm-dir/left (nat/s L) R
+           (tm-tape/at (tm-stack/cons Y LS) X RS) Write L (nat/s R)
+           (tm-tape/at LS Y (tm-stack/cons Write RS)))
+         (cl-linear/intro (S : cl-strip-of RS Rest) (cl-prefix/cons Prefix))
+         Output (cl-linear/intro (cl-strip-of/cons S) P) Local
+         <- cl-prefix-local (cl-row/head Y (cl-strip/cons Write Rest)) Prefix
+             cl-local-motion/left Output P Local.
+
+-right : cl-linear-motion Write
+          (cl-motion/right : cl-motion tm-dir/right L (nat/s R)
+            (tm-tape/at LS X (tm-stack/cons Y RS)) Write (nat/s L) R
+            (tm-tape/at (tm-stack/cons Write LS) Y RS))
+          (cl-linear/intro (cl-strip-of/cons (S : cl-strip-of RS Rest)) Prefix)
+          Output (cl-linear/intro S (cl-prefix/cons P)) Local
+          <- cl-prefix-local (cl-row/cell Write (cl-row/head Y Rest)) Prefix
+              cl-local-motion/right Output P Local.
+
+%worlds () (cl-linear-motion _ _ _ _ _ _).
+%total {} (cl-linear-motion _ _ _ _ _ _).
+
+
+
+
+%% Local rewrites cannot cross a tape-window boundary.
+
+cl-no-window : type.
+
+cl-no-right : cl-row N -> type.
+
+cl-no-right/head : cl-no-right (cl-row/head X cl-strip/nil).
+cl-no-right/cell : cl-no-right Row -> cl-no-right (cl-row/cell X Row).
+
+
+%% A left prefix preserves absence of a right neighbor.
+cl-prefix-no-right : cl-prefix L LS Head Row -> cl-no-right Head -> cl-no-right Row -> type.
+%mode cl-prefix-no-right +Prefix +Inner -Whole.
+
+-nil : cl-prefix-no-right cl-prefix/nil D D.
+
+-cons : cl-prefix-no-right (cl-prefix/cons D) Before After
+         <- cl-prefix-no-right D (cl-no-right/cell Before) After.
+
+%worlds () (cl-prefix-no-right _ _ _).
+%total D (cl-prefix-no-right D _ _).
+
+
+%% A local right motion from a row with no right neighbor is impossible.
+cl-no-right-motion : cl-no-right Row -> cl-local-motion tm-dir/right Row W Out
+                       -> cl-no-window -> type.
+%mode cl-no-right-motion +Boundary +Motion -Impossible.
+
+-under : cl-no-right-motion (cl-no-right/cell D) (cl-local-motion/under Step) Contra
+          <- cl-no-right-motion D Step Contra.
+
+%worlds () (cl-no-right-motion _ _ _).
+%total D (cl-no-right-motion D _ _).
+
+
+%% A local left motion with the head in the first cell is impossible.
+cl-no-left-motion : cl-local-motion tm-dir/left (cl-row/head X Rest) W Out
+                      -> cl-no-window -> type.
+%mode cl-no-left-motion +Motion -Impossible.
+
+%worlds () (cl-no-left-motion _ _).
+%total {} (cl-no-left-motion _ _).
+
+
+cl-row-eq : cl-row N -> cl-row N -> type.
+
+cl-row-eq/refl : cl-row-eq R R.
+
+
+%% Equal head-bearing suffixes remain equal under a common symbol prefix.
+cl-row-eq-cell : {X : tm-symbol} cl-row-eq A B -> cl-row-eq (cl-row/cell X A) (cl-row/cell X B) -> type.
+%mode cl-row-eq-cell +Symbol +Equality -Extended.
+
+- : cl-row-eq-cell X cl-row-eq/refl cl-row-eq/refl.
+
+%worlds () (cl-row-eq-cell _ _ _).
+%total {} (cl-row-eq-cell _ _ _).
+
+
+%% Two local motions from the same row with equal direction and written
+%% symbol produce the same result.
+cl-local-unique : cl-local-motion Dir R W A -> cl-local-motion Dir R W B
+                    -> cl-row-eq A B -> type.
+%mode cl-local-unique +First +Second -Equal.
+
+-left : cl-local-unique cl-local-motion/left cl-local-motion/left cl-row-eq/refl.
+
+-right : cl-local-unique cl-local-motion/right cl-local-motion/right cl-row-eq/refl.
+
+-under : cl-local-unique
+          (cl-local-motion/under D : cl-local-motion Dir (cl-row/cell X R) W _)
+          (cl-local-motion/under E) Out
+          <- cl-local-unique D E Tail
+          <- cl-row-eq-cell X Tail Out.
+
+%worlds () (cl-local-unique _ _ _).
+%total D (cl-local-unique D _ _).
+
+
+%% Transport the native representation across equality of its linear row.
+cl-linear-row-align : cl-row-eq A B -> cl-linear L R T A -> cl-linear L R T B -> type.
+%mode cl-linear-row-align +Equal +Input -Output.
+
+- : cl-linear-row-align cl-row-eq/refl D D.
+
+%worlds () (cl-linear-row-align _ _ _).
+%total {} (cl-linear-row-align _ _ _).
+
+
+%% An impossible boundary crossing entails any aligned motion result.
+cl-boundary-absurd :
+   {Dir : tm-dir} {L : nat} {R : nat} {Tape : tm-tape} {Write : tm-symbol} {Out : cl-row N}
+   cl-no-window -> {L' : nat} {R' : nat} {T' : tm-tape}
+   cl-motion Dir L R Tape Write L' R' T' -> cl-linear L' R' T' Out -> type.
+%mode cl-boundary-absurd +Direction +Left +Right +Tape +Written +Row +Impossible
+                         -NextLeft -NextRight -NextTape -Motion -Linear.
+
+%worlds () (cl-boundary-absurd _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-boundary-absurd _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A local rewrite of a represented row reconstructs a finite zipper
+%% motion and the representation of its resulting tape.
+cl-linear-motion-back :
+   {Dir : tm-dir} {L : nat} {R : nat} {Tape : tm-tape} {Write : tm-symbol} {Out : cl-row N}
+   cl-linear L R Tape (Row : cl-row N) -> cl-local-motion Dir Row Write Out
+   -> {L' : nat} {R' : nat} {T' : tm-tape}
+   cl-motion Dir L R Tape Write L' R' T' -> cl-linear L' R' T' Out -> type.
+%mode cl-linear-motion-back +Direction +Left +Right +Tape +Written +Row +Linear +Local
+                             -NextLeft -NextRight -NextTape -Motion -Aligned.
+
+-left : cl-linear-motion-back tm-dir/left (nat/s L) R
+         (tm-tape/at (tm-stack/cons Y LS) X RS) Write Out
+         (cl-linear/intro Strip (cl-prefix/cons Prefix)) Step
+         L (nat/s R) (tm-tape/at LS Y (tm-stack/cons Write RS)) cl-motion/left Aligned
+         <- cl-linear-motion Write cl-motion/left
+             (cl-linear/intro Strip (cl-prefix/cons Prefix)) MotionRow MotionAligned MotionStep
+         <- cl-local-unique MotionStep Step Eq
+         <- cl-linear-row-align Eq MotionAligned Aligned.
+
+-right : cl-linear-motion-back tm-dir/right L (nat/s R)
+          (tm-tape/at LS X (tm-stack/cons Y RS)) Write Out
+          (cl-linear/intro (cl-strip-of/cons Strip) Prefix) Step
+          (nat/s L) R (tm-tape/at (tm-stack/cons Write LS) Y RS) cl-motion/right Aligned
+          <- cl-linear-motion Write cl-motion/right
+              (cl-linear/intro (cl-strip-of/cons Strip) Prefix) MotionRow MotionAligned MotionStep
+          <- cl-local-unique MotionStep Step Eq
+          <- cl-linear-row-align Eq MotionAligned Aligned.
+
+-right-edge : cl-linear-motion-back tm-dir/right L nat/z (tm-tape/at LS X tm-stack/nil) Write Out
+               (cl-linear/intro cl-strip-of/nil Prefix) Step L' R' T' Motion Aligned
+               <- cl-prefix-no-right Prefix cl-no-right/head Edge
+               <- cl-no-right-motion Edge Step Impossible
+               <- cl-boundary-absurd tm-dir/right L nat/z (tm-tape/at LS X tm-stack/nil)
+                   Write Out Impossible L' R' T' Motion Aligned.
+
+%worlds () (cl-linear-motion-back _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-linear-motion-back _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+
+
+%% Linear transitions use the native instruction table at the marked cell.
+
+cl-row-scan : cl-row N -> tm-symbol -> type.
+
+cl-row-scan/head : cl-row-scan (cl-row/head X Rest) X.
+cl-row-scan/cell : cl-row-scan Row X -> cl-row-scan (cl-row/cell Y Row) X.
+
+
+%% Prefixing a row preserves its scanned symbol.
+cl-prefix-scan : cl-prefix L LS Head Row -> cl-row-scan Head X -> cl-row-scan Row X -> type.
+%mode cl-prefix-scan +Prefix +Suffix -Whole.
+
+-nil : cl-prefix-scan cl-prefix/nil D D.
+
+-cons : cl-prefix-scan (cl-prefix/cons D) Before After
+         <- cl-prefix-scan D (cl-row-scan/cell Before) After.
+
+%worlds () (cl-prefix-scan _ _ _).
+%total D (cl-prefix-scan D _ _).
+
+
+cl-symbol-eq : tm-symbol -> tm-symbol -> type.
+
+cl-symbol-eq/refl : cl-symbol-eq X X.
+
+
+%% Two scans of a single-head row return the same symbol.
+cl-scan-unique : cl-row-scan Row X -> cl-row-scan Row Y -> cl-symbol-eq X Y -> type.
+%mode cl-scan-unique +First +Second -Equal.
+
+-head : cl-scan-unique cl-row-scan/head cl-row-scan/head cl-symbol-eq/refl.
+
+-cell : cl-scan-unique (cl-row-scan/cell A) (cl-row-scan/cell B) Equal
+         <- cl-scan-unique A B Equal.
+
+%worlds () (cl-scan-unique _ _ _).
+%total D (cl-scan-unique D _ _).
+
+
+%% Equal scanned symbols select the same table entry.
+cl-lookup-align : cl-symbol-eq X Y -> tm-lookup T Q Y Act -> tm-lookup T Q X Act -> type.
+%mode cl-lookup-align +Equal +Native -Aligned.
+
+- : cl-lookup-align cl-symbol-eq/refl D D.
+
+%worlds () (cl-lookup-align _ _ _).
+%total {} (cl-lookup-align _ _ _).
+
+
+%% For a linearized native tape, looking up the scanned symbol yields
+%% the same machine action in either representation.
+cl-row-lookup :
+   cl-linear L R (tm-tape/at LS X RS) Row -> cl-row-scan Row Y
+   -> tm-lookup T Q Y Action -> tm-lookup T Q X Action -> type.
+%mode cl-row-lookup +Linear +Scan +Action -Aligned.
+
+- : cl-row-lookup (cl-linear/intro Strip Prefix) Scan D Aligned
+     <- cl-prefix-scan Prefix cl-row-scan/head Marked
+     <- cl-scan-unique Marked Scan Eq
+     <- cl-lookup-align Eq D Aligned.
+
+%worlds () (cl-row-lookup _ _ _ _).
+%total {} (cl-row-lookup _ _ _ _).
+
+
+cl-linear-tick : tm-table -> nat -> cl-row N -> nat -> cl-row N -> type.
+
+cl-linear-tick/move :
+   cl-row-scan Row X -> tm-lookup T Q X (tm-action/move Q' W Dir)
+   -> cl-local-motion Dir Row W Row' -> cl-linear-tick T Q Row Q' Row'.
+
+cl-linear-tick/stay :
+   cl-row-scan Row X -> tm-lookup T Q X tm-action/stop -> cl-linear-tick T Q Row Q Row.
+
+
+%% Given a finite-window tick and a linearized starting row, construct
+%% the next linear row and its corresponding local tick.
+cl-linear-tick-forward :
+   cl-tick T L R (tm-config/at Q Tape) L' R' (tm-config/at Q' Tape')
+   -> cl-linear L R Tape (Row : cl-row N) -> {Row' : cl-row N}
+   cl-linear L' R' Tape' Row' -> cl-linear-tick T Q Row Q' Row' -> type.
+%mode cl-linear-tick-forward +WindowTick +Linear -NextRow -NextLinear -LocalTick.
+
+-move : cl-linear-tick-forward
+         (cl-tick/move (Lookup : tm-lookup T Q X (tm-action/move Q' W Dir)) Motion)
+         (cl-linear/intro S P) Row (Linear : cl-linear L' R' Tape' Row)
+         (cl-linear-tick/move Scan Lookup Local)
+         <- cl-prefix-scan P cl-row-scan/head Scan
+         <- cl-linear-motion W Motion (cl-linear/intro S P) Row Linear Local.
+
+-stop : cl-linear-tick-forward (cl-tick/stay Lookup)
+         (cl-linear/intro S (P : cl-prefix L LS (cl-row/head X Tail) Row)) Row (cl-linear/intro S P)
+         (cl-linear-tick/stay Scan Lookup)
+         <- cl-prefix-scan P cl-row-scan/head Scan.
+
+%worlds () (cl-linear-tick-forward _ _ _ _ _).
+%total {} (cl-linear-tick-forward _ _ _ _ _).
+
+
+%% Given a local tick and a represented starting tape, reconstruct
+%% the corresponding finite-window tick and its resulting tape.
+cl-linear-tick-back :
+   {L : nat} {R : nat} {Tape : tm-tape} {Row' : cl-row N}
+   cl-linear L R Tape (Row : cl-row N) -> cl-linear-tick T Q Row Q' Row'
+   -> {L' : nat} {R' : nat} {Tape' : tm-tape}
+   cl-tick T L R (tm-config/at Q Tape) L' R' (tm-config/at Q' Tape')
+   -> cl-linear L' R' Tape' Row' -> type.
+%mode cl-linear-tick-back +Left +Right +Tape +NextRow +Linear +LocalTick
+                           -NextLeft -NextRight -NextTape -WindowTick -Aligned.
+
+-move : cl-linear-tick-back L R (tm-tape/at LS X RS) Row'
+         (cl-linear/intro S P)
+         (cl-linear-tick/move Scan (Lookup : tm-lookup T Q Y (tm-action/move Q' W Dir)) Local)
+         L' R' Tape' (cl-tick/move Action Motion) Final
+         <- cl-row-lookup (cl-linear/intro S P) Scan Lookup Action
+         <- cl-linear-motion-back Dir L R (tm-tape/at LS X RS) W Row'
+             (cl-linear/intro S P) Local L' R' Tape' Motion Final.
+
+-stop : cl-linear-tick-back L R (tm-tape/at LS X RS) Row
+         (cl-linear/intro S P) (cl-linear-tick/stay Scan Lookup)
+         L R (tm-tape/at LS X RS) (cl-tick/stay Action) (cl-linear/intro S P)
+         <- cl-row-lookup (cl-linear/intro S P) Scan Lookup Action.
+
+%worlds () (cl-linear-tick-back _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-linear-tick-back _ _ _ _ _ _ _ _ _ _ _).

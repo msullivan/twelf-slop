@@ -1,0 +1,82 @@
+%% Execute any verifier-static action plan on runtime row geometry
+%% Twelf development contributors
+
+%% The unary prefix program still gives the same result if its result
+%% address is rewritten along equality.
+ce-action-adjust-cast :
+   nat-eq A B -> ce-motion-prefix-choice N A Program -> ce-motion-prefix-choice N B Program -> type.
+%mode ce-action-adjust-cast +Equal +Original -Updated.
+
+- : ce-action-adjust-cast nat-eq/refl D D.
+
+%worlds () (ce-action-adjust-cast _ _ _).
+%total {} (ce-action-adjust-cast _ _ _).
+
+
+%% Execute the statically selected blocked, stopped, or moving action.
+%% The packet uses runtime cell count, stride, offset, candidate index and
+%% guard addresses, and produces the exact guarded standard action CNF.
+ce-motion-action-run :
+   {W : nat} {Views : cl-case-views K W M} ce-action-geometry Views JWidth Offset OldRow EndOld
+ -> ce-motion-action-plan K Site Act Signs Code
+ -> tm-lookup Table State Symbol Act -> ce-site-at Site Position Cells Remaining
+ -> {Triples : nat-mul Cells cl-three W} cl-head-guard Symbol Head First Second G
+ -> {Ctrl : sat-var M} ce-guards-reverse (sat-clause/cons (sat-literal/negative Ctrl) G) Signs Base Packed
+ -> {P : tm-stack} {R : tm-stack} {Z : tm-stack}
+    rl-reg Remaining NB Count -> rl-reg Cells CB C -> rl-reg JWidth JB J -> rl-reg Offset DB D
+ -> {Raw : tm-stack} sv-native-word Tail Raw
+ -> {Out : tm-stack} {Bits : tab-bits}
+    ce-wide-action Table State Symbol Position Triples Views Head First Second Ctrl
+      ([o] ce-controller-store o ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank Packed P Count tm-stack/nil J D R C Z)
+      Raw Out Tail Bits Code -> type.
+%mode ce-motion-action-run +TapeWidth +Views +Geometry +Plan +Lookup +Site +Triples +Head +Ctrl +Guard
+                            +Marker +Time +Scratch +Count +Cells +Stride +Offset +Raw +Native
+                            -Out -Bits -Case.
+
+-block : ce-motion-action-run W (cl-case-views/at SC ST DC DT) (ce-action-geometry/by Base End SS DS SCI DCI STI DTI)
+          (ce-motion-action-plan/blocked Route GP Lift) Lookup At Triples Head Ctrl
+          Guard P R Z (Count : rl-reg N NB NBk) (Cells : rl-reg C CB CBk)
+          (Stride : rl-reg J JB JBk) (Offset : rl-reg D DB DBk) Raw Native Out Bits Packet
+          <- ce-blocked-site Route At Triples Blocked
+          <- ce-wide-action-blocked Lookup (cl-action-blocked/move Blocked) (cl-case-views/at SC ST DC DT) Head Ctrl Guard GP Lift P NBk JBk DBk R CBk Z Raw Native Out Bits Packet.
+
+-stop : ce-motion-action-run W (cl-case-views/at SC ST DC DT) (ce-action-geometry/by Base End SS DS SCI DCI STI DTI)
+         (ce-motion-action-plan/stop Control CP CL Copy Lift) Lookup At Triples Head Ctrl
+         (Guard : ce-guards-reverse (sat-clause/cons (sat-literal/negative Ctrl) HG) Signs BaseG Packed)
+         P R Z (Count : rl-reg N NB NBk) (Cells : rl-reg C CB CBk)
+         (Stride : rl-reg J JB JBk) (Offset : rl-reg D DB DBk) Raw Native Out Bits Packet
+         <- cl-copy-all-build W _ Tape
+         <- ce-stop-tape-run Copy Lift Guard Tape ST DT STI DTI SS DS Triples Base End
+              P NBk R Z Cells Stride Offset Raw Native _ TapeCNF _ TapeGuard _ _ TapeCode Mid Tapeword TapeRun
+         <- ce-control-window-run CP CL Guard SC DC SCI DCI Base
+              P NBk R CBk Z Stride Offset Mid Tapeword _ ControlCNF _ ControlGuard Bits _ ControlCode Out Word ControlRun
+         <- ce-wide-action-ready Lookup (cl-action-mask/stay Control Tape) ControlCNF TapeCNF Head Ctrl ControlGuard TapeGuard
+              TapeCode ControlCode Word
+              ([o] ce-controller-store o ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank Packed P NBk tm-stack/nil JBk DBk R CBk Z)
+              Raw Mid TapeRun ControlRun Packet.
+
+-move : ce-motion-action-run TapeWidth (cl-case-views/at SC ST DC DT)
+         (ce-action-geometry/by Base End (SS : nat-add TapeWidth SB EndOld) (DS : nat-add TapeWidth DB OldRow)
+           SCI DCI STI DTI)
+         (ce-motion-action-plan/move Route Adj Target Control (Symbol : cl-symbol-code W A B) Center CP CL Copy WP Delta Lift)
+         Lookup At Triples Head Ctrl (Guard : ce-guards-reverse (sat-clause/cons (sat-literal/negative Ctrl) HG) Signs BaseG Packed)
+         P R Z (Count : rl-reg Remaining NB NBk) (Cells : rl-reg C CB CBk)
+         (Stride : rl-reg J JB JBk) (Offset : rl-reg D TB DBk) Raw Native Out Bits Packet
+         <- ce-ready-site Route Adj At A B Triples _ Move _ Origin Adjust
+         <- ce-motion-split Move _ _ Suffix LM MR _ _ Right Split ActualCenter _ _ ActualOrigin Span LP RP
+         <- ce-window-position-unique Origin ActualOrigin PosEq
+         <- ce-action-adjust-cast PosEq Adjust Adjust'
+         <- ce-motion-window-views-build Suffix LM MR Right Split ST DT SB DB STI DTI SS DS Windows
+         <- ce-window-center-unique ActualCenter Center CEq
+         <- ce-action-center-cast CEq Windows Aligned
+         <- ce-motion-window-run Adjust' Span LP RP Base End Aligned Copy WP Delta Lift Guard
+              P R Z Count Cells Stride Offset Raw Native _ TapeCNF _ TapeGuard _ _ TapeCode Mid Tapeword TapeRun
+         <- ce-control-window-run CP CL Guard SC DC SCI DCI Base
+              P NBk R CBk Z Stride Offset Mid Tapeword _ ControlCNF _ ControlGuard Bits _ ControlCode Out Word ControlRun
+         <- ce-wide-action-ready Lookup (cl-action-mask/move Target Control Symbol Move) ControlCNF TapeCNF Head Ctrl
+              ControlGuard TapeGuard TapeCode ControlCode Word
+              ([o] ce-controller-store o ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank Packed P NBk tm-stack/nil JBk DBk R CBk Z)
+              Raw Mid TapeRun ControlRun Packet.
+
+%worlds () (ce-motion-action-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-motion-action-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

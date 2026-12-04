@@ -1,0 +1,145 @@
+%% Number and assemble finite stack tables as multitape tables
+%% Authors: Twelf development contributors
+
+%{ State zero loops on an invalid pop. State one halts for an absent
+   source row. Each present source row receives three consecutive
+   states in preorder, including unused phases that explicitly halt. }%
+
+
+rg-map : type.
+
+rg-map/empty : rg-map.
+rg-map/row   : nat -> rg-map -> rg-map -> rg-map.
+
+
+rg-layout : rl-table N -> nat -> nat -> rg-map -> type.
+rg-layout/empty : rg-layout rl-table/empty Q Q rg-map/empty.
+
+rg-layout/row : rg-layout (rl-table/row I L R) Q End (rg-map/row Q ML MR)
+                 <- rg-layout L (rg-next-block Q) Mid ML
+                 <- rg-layout R Mid End MR.
+
+
+%% Assign native block addresses to every row of a stack table.
+rg-layout-build : {Source : rl-table N} {Start : nat} rg-layout Source Start End Map -> type.
+%mode rg-layout-build +Source +Start -Layout.
+
+rg-layout-build/empty : rg-layout-build rl-table/empty _ rg-layout/empty.
+
+rg-layout-build/row : rg-layout-build (rl-table/row I L R) Q (rg-layout/row Right Left)
+        <- rg-layout-build L (rg-next-block Q) (Left : rg-layout L _ Mid ML)
+        <- rg-layout-build R Mid Right.
+
+%worlds () (rg-layout-build _ _ _).
+%total S (rg-layout-build S _ _).
+
+
+rg-child : rg-map -> rg-map -> rg-map -> type.
+%mode rg-child +Map -Left -Right.
+
+rg-child/empty : rg-child rg-map/empty rg-map/empty rg-map/empty.
+rg-child/row   : rg-child (rg-map/row _ L R) L R.
+
+%worlds () (rg-child _ _ _).
+%total {} (rg-child _ _ _).
+
+
+rg-region : rg-map -> rl-label -> rg-map -> type.
+%mode rg-region +Map +Label -Region.
+
+rg-region/root : rg-region M rl-label/root M.
+
+rg-region/left : rg-region M (rl-label/left Q) L
+                  <- rg-region M Q P
+                  <- rg-child P L _.
+
+rg-region/right : rg-region M (rl-label/right Q) R
+                   <- rg-region M Q P
+                   <- rg-child P _ R.
+
+%worlds () (rg-region _ _ _).
+%total Q (rg-region _ Q _).
+
+
+rg-entry : rg-map -> nat -> type.
+%mode rg-entry +Region -State.
+
+rg-entry/empty : rg-entry rg-map/empty rg-stop.
+rg-entry/row   : rg-entry (rg-map/row Q _ _) Q.
+
+%worlds () (rg-entry _ _).
+%total {} (rg-entry _ _).
+
+
+rg-name : rg-map -> rl-label -> nat -> type.
+%mode rg-name +Map +Label -State.
+
+rg-name/at : rg-name M Q State
+              <- rg-region M Q Region
+              <- rg-entry Region State.
+
+%worlds () (rg-name _ _ _).
+%total {} (rg-name _ _ _).
+
+
+rg-block : {N : nat} rg-map -> rl-instruction N -> nat
+            -> rg-command N -> rg-command N -> rg-command N -> type.
+%mode rg-block +Arity +Map +Instruction +Entry -First -Second -Third.
+
+rg-block/stop : rg-block _ M rl-instruction/stop Q
+                 rg-command/stop rg-command/stop rg-command/stop.
+
+rg-block/jump : rg-block N M (rl-instruction/jump Target) Q
+                 (rg-command/edit Hold T) rg-command/stop rg-command/stop
+                 <- rg-name M Target T
+                 <- rg-holds N Hold.
+
+rg-block/edit : rg-block _ M (rl-instruction/edit Edits Target) Q
+                 (rg-command/edit P1 (nat/s Q))
+                 (rg-command/edit P2 (nat/s (nat/s Q)))
+                 (rg-command/edit P3 T)
+                 <- rg-edits-code Edits P1 P2 P3
+                 <- rg-name M Target T.
+
+rg-block/test : rg-block N M (rl-instruction/test H No Yes) Q
+                 (rg-command/edit Slide (nat/s Q))
+                 (rg-command/test H QN QY) rg-command/stop
+                 <- rg-slide N H Slide
+                 <- rg-name M No QN
+                 <- rg-name M Yes QY.
+
+%worlds () (rg-block _ _ _ _ _ _ _).
+%total {} (rg-block _ _ _ _ _ _ _).
+
+
+rg-emit : {N : nat} {Source : rl-table N} rg-map -> rg-layout Source Start End Local
+            -> mt-table N -> mt-table N -> type.
+%mode rg-emit +Arity +Source +Map +Layout +After -Table.
+
+rg-emit/empty : rg-emit _ rl-table/empty M rg-layout/empty Tail Tail.
+
+rg-emit/row : rg-emit N (rl-table/row I SL SR) M
+               (rg-layout/row Right Left : rg-layout (rl-table/row I SL SR) Q _ _)
+               Tail (mt-table/row A (mt-table/row B (mt-table/row C L)))
+               <- rg-block N M I Q First Second Third
+               <- rg-row-build N ([S] S) First A
+               <- rg-row-build N ([S] S) Second B
+               <- rg-row-build N ([S] S) Third C
+               <- rg-emit N SR M Right Tail R
+               <- rg-emit N SL M Left R L.
+
+%worlds () (rg-emit _ _ _ _ _ _).
+%total L (rg-emit _ _ _ L _ _).
+
+
+rg-compile : {N : nat} rl-table N -> rg-map -> mt-table N -> type.
+%mode rg-compile +Arity +Source -Map -Table.
+
+rg-compile/at : rg-compile N S M (mt-table/row Sink (mt-table/row Stop Table))
+                 <- rg-layout-build S rg-first (Layout : rg-layout S rg-first End M)
+                 <- rg-emit N S M Layout mt-table/nil Table
+                 <- rg-row-build N ([S] S) rg-command/sink Sink
+                 <- rg-row-build N ([S] S) rg-command/stop Stop.
+
+%worlds () (rg-compile _ _ _ _).
+%total {} (rg-compile _ _ _ _).

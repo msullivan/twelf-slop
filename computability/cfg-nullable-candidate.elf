@@ -1,0 +1,169 @@
+%% Checking one nonterminal for a newly justified nullable production
+%% Twelf development contributors
+
+
+cfg-null-row-blocked : cfg-null-cache (G : cfg-grammar N N) Seeds -> cfg-row N -> type.
+
+cfg-null-row-blocked/nil : cfg-null-row-blocked Cache cfg-row/nil.
+
+cfg-null-row-blocked/terminal : cfg-null-row-blocked Cache Row
+                                  -> cfg-null-row-blocked Cache (cfg-row/cons (cfg-production/terminal C) Row).
+
+cfg-null-row-blocked/left : cfg-null-miss Cache I -> cfg-null-row-blocked Cache Row
+                              -> cfg-null-row-blocked Cache (cfg-row/cons (cfg-production/binary I J) Row).
+
+cfg-null-row-blocked/right : cfg-null-miss Cache J -> cfg-null-row-blocked Cache Row
+                               -> cfg-null-row-blocked Cache (cfg-row/cons (cfg-production/binary I J) Row).
+
+
+cfg-null-row-status : cfg-null-cache (G : cfg-grammar N N) Seeds -> cfg-row N -> type.
+
+cfg-null-row-status/ready :
+    cfg-member (cfg-production/binary I J) Row -> cfg-null-hit Cache I -> cfg-null-hit Cache J
+ -> cfg-null-row-status Cache Row.
+
+cfg-null-row-status/blocked : cfg-null-row-blocked Cache Row -> cfg-null-row-status Cache Row.
+
+
+%% A terminal rule never adds a nullable candidate.
+
+cfg-null-row-terminal :
+    {C : re-symbol} cfg-null-row-status Cache Row
+ -> cfg-null-row-status Cache (cfg-row/cons (cfg-production/terminal C) Row) -> type.
+%mode cfg-null-row-terminal +Terminal +TailResult -Result.
+
+-ready : cfg-null-row-terminal C (cfg-null-row-status/ready M L R)
+          (cfg-null-row-status/ready (cfg-member/tail M) L R).
+
+-blocked : cfg-null-row-terminal C (cfg-null-row-status/blocked D)
+            (cfg-null-row-status/blocked (cfg-null-row-blocked/terminal D)).
+
+%worlds () (cfg-null-row-terminal _ _ _).
+%total {} (cfg-null-row-terminal _ _ _).
+
+
+%% A binary rule is ready precisely when both premises occur in the known-nullable cache.
+
+cfg-null-row-binary :
+    cfg-null-cache-result Cache I -> cfg-null-cache-result Cache J -> cfg-null-row-status Cache Row
+ -> cfg-null-row-status Cache (cfg-row/cons (cfg-production/binary I J) Row) -> type.
+%mode cfg-null-row-binary +Left +Right +TailResult -Result.
+
+-ready : cfg-null-row-binary (cfg-null-cache-result/yes L) (cfg-null-cache-result/yes R) _
+          (cfg-null-row-status/ready cfg-member/head L R).
+
+-tail-left-no : cfg-null-row-binary (cfg-null-cache-result/no _) _ (cfg-null-row-status/ready M L R)
+                 (cfg-null-row-status/ready (cfg-member/tail M) L R).
+
+-tail-right-no : cfg-null-row-binary (cfg-null-cache-result/yes _) (cfg-null-cache-result/no _)
+                  (cfg-null-row-status/ready M L R) (cfg-null-row-status/ready (cfg-member/tail M) L R).
+
+-no-left : cfg-null-row-binary (cfg-null-cache-result/no L) _ (cfg-null-row-status/blocked T)
+            (cfg-null-row-status/blocked (cfg-null-row-blocked/left L T)).
+
+-no-right : cfg-null-row-binary (cfg-null-cache-result/yes _) (cfg-null-cache-result/no R) (cfg-null-row-status/blocked T)
+             (cfg-null-row-status/blocked (cfg-null-row-blocked/right R T)).
+
+%worlds () (cfg-null-row-binary _ _ _ _).
+%total {} (cfg-null-row-binary _ _ _ _).
+
+
+%% Scanning a row either selects a ready binary production or blocks every production.
+
+cfg-null-row-scan :
+    {Cache : cfg-null-cache (G : cfg-grammar N N) Seeds} {Row : cfg-row N}
+    cfg-null-row-status Cache Row -> type.
+%mode cfg-null-row-scan +Cache +Row -Result.
+
+-nil : cfg-null-row-scan Cache cfg-row/nil (cfg-null-row-status/blocked cfg-null-row-blocked/nil).
+
+-terminal : cfg-null-row-scan Cache (cfg-row/cons (cfg-production/terminal C) Row) Out
+             <- cfg-null-row-scan Cache Row Tail
+             <- cfg-null-row-terminal C Tail Out.
+
+-binary : cfg-null-row-scan Cache (cfg-row/cons (cfg-production/binary I J) Row) Out
+           <- cfg-null-cache-find Cache I L
+           <- cfg-null-cache-find Cache J R
+           <- cfg-null-row-scan Cache Row Tail
+           <- cfg-null-row-binary L R Tail Out.
+
+%worlds () (cfg-null-row-scan _ _ _).
+%total R (cfg-null-row-scan _ R _).
+
+
+%% A blocked row cannot contain a binary production with both children in the cache.
+
+cfg-null-row-block-conflict :
+    cfg-null-row-blocked Cache Row -> cfg-member (cfg-production/binary I J) Row
+ -> cfg-null-hit Cache I -> cfg-null-hit Cache J -> graph-impossible -> type.
+%mode cfg-null-row-block-conflict +Blocked +Rule +Left +Right -Impossible.
+
+-left : cfg-null-row-block-conflict (cfg-null-row-blocked/left D _) cfg-member/head L _ Impossible
+         <- cfg-null-cache-conflict L D Impossible.
+
+-right : cfg-null-row-block-conflict (cfg-null-row-blocked/right D _) cfg-member/head _ R Impossible
+          <- cfg-null-cache-conflict R D Impossible.
+
+-terminal-tail : cfg-null-row-block-conflict (cfg-null-row-blocked/terminal T) (cfg-member/tail M) L R Impossible
+                  <- cfg-null-row-block-conflict T M L R Impossible.
+
+-left-tail : cfg-null-row-block-conflict (cfg-null-row-blocked/left _ T) (cfg-member/tail M) L R Impossible
+              <- cfg-null-row-block-conflict T M L R Impossible.
+
+-right-tail : cfg-null-row-block-conflict (cfg-null-row-blocked/right _ T) (cfg-member/tail M) L R Impossible
+               <- cfg-null-row-block-conflict T M L R Impossible.
+
+%worlds () (cfg-null-row-block-conflict _ _ _ _ _).
+%total D (cfg-null-row-block-conflict D _ _ _ _).
+
+
+
+cfg-null-blocked : cfg-null-cache (G : cfg-grammar N N) Seeds -> dfa-index N -> type.
+
+cfg-null-blocked/by-row :
+    cfg-null-not-seed Seeds I -> cfg-lookup G I Row -> cfg-null-row-blocked (Cache : cfg-null-cache G Seeds) Row -> cfg-null-blocked Cache I.
+
+
+cfg-null-candidate-result : cfg-null-cache (G : cfg-grammar N N) Seeds -> dfa-index N -> type.
+
+cfg-null-candidate-result/yes : cfg-null G Seeds I -> cfg-null-candidate-result (Cache : cfg-null-cache G Seeds) I.
+
+cfg-null-candidate-result/no : cfg-null-blocked Cache I -> cfg-null-candidate-result Cache I.
+
+
+%% An epsilon rule or a ready binary rule gives a derivation, and two failures block the candidate.
+
+cfg-null-candidate-combine :
+    cfg-null-seed-result Seeds I -> cfg-lookup G I Row
+ -> cfg-null-row-status (Cache : cfg-null-cache G Seeds) Row -> cfg-null-candidate-result Cache I -> type.
+%mode cfg-null-candidate-combine +SeedResult +SourceRow +RowResult -Result.
+
+-seed : cfg-null-candidate-combine (cfg-null-seed-result/yes D) _ _
+         (cfg-null-candidate-result/yes (cfg-null/seed D)).
+
+-binary : cfg-null-candidate-combine (cfg-null-seed-result/no _) At (cfg-null-row-status/ready M L R)
+           (cfg-null-candidate-result/yes (cfg-null/binary At M Left Right))
+           <- cfg-null-hit-read L Left
+           <- cfg-null-hit-read R Right.
+
+-no : cfg-null-candidate-combine (cfg-null-seed-result/no S) At (cfg-null-row-status/blocked D)
+       (cfg-null-candidate-result/no (cfg-null-blocked/by-row S At D)).
+
+%worlds () (cfg-null-candidate-combine _ _ _ _).
+%total {} (cfg-null-candidate-combine _ _ _ _).
+
+
+%% Checking a nonterminal either constructs a nullable parse or records why its rules are blocked.
+
+cfg-null-candidate-check :
+    {Cache : cfg-null-cache (G : cfg-grammar N N) Seeds} {I : dfa-index N} cfg-null-candidate-result Cache I -> type.
+%mode cfg-null-candidate-check +Cache +Nonterminal -Result.
+
+-check : cfg-null-candidate-check (Cache : cfg-null-cache G Seeds) I Out
+          <- cfg-null-seed-find Seeds I Seed
+          <- cfg-lookup-build G I Row At
+          <- cfg-null-row-scan Cache Row Rules
+          <- cfg-null-candidate-combine Seed At Rules Out.
+
+%worlds () (cfg-null-candidate-check _ _ _).
+%total {} (cfg-null-candidate-check _ _ _).

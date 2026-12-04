@@ -1,0 +1,142 @@
+%% Concatenating transition-mask slices
+%% Twelf development contributors
+
+ce-mask-slice : tab-shape L R K -> tab-mask K -> tab-mask L -> tab-mask R -> type.
+
+ce-mask-slice/nil : ce-mask-slice tab-shape/zero R tab-mask/nil R.
+ce-mask-slice/copy : ce-mask-slice S W A B
+                      -> ce-mask-slice (tab-shape/succ S) (tab-mask/copy W) (tab-mask/copy A) B.
+ce-mask-slice/set : ce-mask-slice S W A B
+                     -> ce-mask-slice (tab-shape/succ S) (tab-mask/set X W) (tab-mask/set X A) B.
+
+
+%% Given matching source and destination slices, compile the full mask
+%% by appending the formulas for the two separately emitted parts.
+ce-mask-slice-compile :
+    ce-mask-slice S W A B -> tab-vars-slice S V VA VB -> tab-vars-slice S U UA UB
+ -> tab-mask-compile A VA UA FA -> tab-mask-compile B VB UB FB
+ -> sat-append FA FB F -> tab-mask-compile W V U F -> type.
+%mode ce-mask-slice-compile +Mask +Source +Destination +Left +Right +Append -Full.
+
+-zero : ce-mask-slice-compile ce-mask-slice/nil tab-vars-slice/zero tab-vars-slice/zero
+         tab-mask-compile/nil B sat-append/nil B.
+
+-copy : ce-mask-slice-compile (ce-mask-slice/copy S) (tab-vars-slice/succ V) (tab-vars-slice/succ U)
+         (tab-mask-compile/copy Copy A Prefix) B Join
+         (tab-mask-compile/copy Copy Out Reassociated)
+         <- ce-append-assoc Prefix Join _ Tail Reassociated
+         <- ce-mask-slice-compile S V U A B Tail Out.
+
+-set : ce-mask-slice-compile (ce-mask-slice/set S) (tab-vars-slice/succ V) (tab-vars-slice/succ U)
+        (tab-mask-compile/set Value A) B (sat-append/cons Join)
+        (tab-mask-compile/set Value Out)
+        <- ce-mask-slice-compile S V U A B Join Out.
+
+%worlds () (ce-mask-slice-compile _ _ _ _ _ _ _).
+%total D (ce-mask-slice-compile D _ _ _ _ _ _).
+
+
+%abbrev ce-six-cols = nat/s (nat/s (nat/s cl-three)).
+%abbrev ce-shape-three = [S] tab-shape/succ (tab-shape/succ (tab-shape/succ S)).
+%abbrev ce-shape-six = [S] ce-shape-three (ce-shape-three S).
+%abbrev ce-copy-three-slice = [S] ce-mask-slice/copy (ce-mask-slice/copy (ce-mask-slice/copy S)).
+
+
+ce-motion-slices :
+   tab-mask M -> tab-shape Prefix Rest M -> tab-shape ce-six-cols Suffix Rest
+   -> tab-mask Prefix -> tab-mask ce-six-cols -> tab-mask Suffix -> type.
+
+ce-motion-slices/by :
+   cl-copy-all A -> cl-copy-all C -> ce-mask-slice LM Whole A Tail
+   -> ce-mask-slice MR Tail B C -> ce-motion-slices Whole LM MR A B C.
+
+
+%abbrev ce-left-center = [A] [B] tab-mask/set sat-bit/true
+   (tab-mask/copy (tab-mask/copy (tab-mask/set sat-bit/false
+     (tab-mask/set A (tab-mask/set B tab-mask/nil))))).
+
+%abbrev ce-right-center = [A] [B] tab-mask/set sat-bit/false
+   (tab-mask/set A (tab-mask/set B (tab-mask/set sat-bit/true
+     (tab-mask/copy (tab-mask/copy tab-mask/nil))))).
+
+ce-window-center : tm-dir -> sat-bit -> sat-bit -> tab-mask ce-six-cols -> type.
+ce-window-center/left : ce-window-center tm-dir/left A B (ce-left-center A B).
+ce-window-center/right : ce-window-center tm-dir/right A B (ce-right-center A B).
+
+
+%% Obtain the fixed six-column update from the move direction and written symbol bits.
+ce-window-center-build :
+   {Dir : tm-dir} {A : sat-bit} {B : sat-bit} {M : tab-mask ce-six-cols} ce-window-center Dir A B M -> type.
+%mode ce-window-center-build +Direction +A +B -Mask -Center.
+
+-left : ce-window-center-build tm-dir/left A B (ce-left-center A B) ce-window-center/left.
+-right : ce-window-center-build tm-dir/right A B (ce-right-center A B) ce-window-center/right.
+
+%worlds () (ce-window-center-build _ _ _ _ _).
+%total {} (ce-window-center-build _ _ _ _ _).
+
+
+ce-window-position : tm-dir -> nat -> nat -> type.
+ce-window-position/right : ce-window-position tm-dir/right P P.
+ce-window-position/left : ce-window-position tm-dir/left (nat/s P) P.
+
+
+%% Advancing the marked head by one advances the affected window by one.
+ce-window-position-next : ce-window-position Dir P Start -> ce-window-position Dir (nat/s P) (nat/s Start) -> type.
+%mode ce-window-position-next +Old -Next.
+
+-right : ce-window-position-next ce-window-position/right ce-window-position/right.
+-left : ce-window-position-next ce-window-position/left ce-window-position/left.
+
+%worlds () (ce-window-position-next _ _).
+%total {} (ce-window-position-next _ _).
+
+
+%% Every in-bounds move changes a fixed two-cell window. Split its mask
+%% into a copy-only prefix, the six-column update, and a copy-only suffix.
+%% The split identifies the affected cell for the given direction, and
+%% certifies that the widths are three times their cell counts.
+ce-motion-split :
+   cl-motion-mask Dir P A B (D : nat-mul N cl-three M) (Mask : tab-mask M)
+ -> {Prefix : nat} {Rest : nat} {Suffix : nat}
+    {LM : tab-shape Prefix Rest M} {MR : tab-shape ce-six-cols Suffix Rest}
+    {Left : tab-mask Prefix} {Middle : tab-mask ce-six-cols} {Right : tab-mask Suffix}
+    ce-motion-slices Mask LM MR Left Middle Right -> ce-window-center Dir A B Middle
+ -> {Start : nat} {After : nat}
+    ce-window-position Dir P Start
+ -> nat-add Start (nat/s (nat/s After)) N
+ -> nat-mul Start cl-three Prefix -> nat-mul After cl-three Suffix -> type.
+%mode ce-motion-split +Move -Prefix -Rest -Suffix -LeftShape -RightShape -Left -Middle -Right -Slices -Center
+                      -Start -After -Origin -Sum -PrefixBits -SuffixBits.
+
+-left : ce-motion-split ((cl-motion-mask/left (Suffix : cl-copy-all W)) :
+           cl-motion-mask tm-dir/left (nat/s nat/z) A B (cl-two-cells (D : nat-mul After cl-three U)) _)
+         nat/z _ _ tab-shape/zero (ce-shape-six tab-shape/zero) tab-mask/nil
+         (tab-mask/set sat-bit/true (tab-mask/copy (tab-mask/copy
+           (tab-mask/set sat-bit/false (tab-mask/set A (tab-mask/set B tab-mask/nil)))))) W
+         (ce-motion-slices/by cl-copy-all/nil Suffix ce-mask-slice/nil
+           (ce-mask-slice/set (ce-mask-slice/copy (ce-mask-slice/copy
+             (ce-mask-slice/set (ce-mask-slice/set (ce-mask-slice/set ce-mask-slice/nil)))))))
+         ce-window-center/left nat/z After ce-window-position/left nat-add/z nat-mul/z D.
+
+-right : ce-motion-split ((cl-motion-mask/right (Suffix : cl-copy-all W)) :
+            cl-motion-mask tm-dir/right nat/z A B (cl-two-cells (D : nat-mul After cl-three U)) _)
+          nat/z _ _ tab-shape/zero (ce-shape-six tab-shape/zero) tab-mask/nil
+          (tab-mask/set sat-bit/false (tab-mask/set A (tab-mask/set B
+            (tab-mask/set sat-bit/true (tab-mask/copy (tab-mask/copy tab-mask/nil)))))) W
+          (ce-motion-slices/by cl-copy-all/nil Suffix ce-mask-slice/nil
+            (ce-mask-slice/set (ce-mask-slice/set (ce-mask-slice/set
+              (ce-mask-slice/set (ce-mask-slice/copy (ce-mask-slice/copy ce-mask-slice/nil)))))))
+          ce-window-center/right nat/z After ce-window-position/right nat-add/z nat-mul/z D.
+
+-under : ce-motion-split (cl-motion-mask/under Move) (nat/s (nat/s (nat/s K))) Rest Suffix
+          (ce-shape-three LM) MR (cl-keep-three L) M R
+          (ce-motion-slices/by (cl-copy-all/cons (cl-copy-all/cons (cl-copy-all/cons LC))) RC
+            (ce-copy-three-slice Left) Right)
+          Center (nat/s Start) After NewOrigin (nat-add/s Sum) (nat-mul/s cl-plus-three PreBits) PostBits
+          <- ce-motion-split Move K Rest Suffix LM MR L M R (ce-motion-slices/by LC RC Left Right)
+               Center Start After Origin Sum PreBits PostBits
+          <- ce-window-position-next Origin NewOrigin.
+
+%worlds () (ce-motion-split _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (ce-motion-split D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

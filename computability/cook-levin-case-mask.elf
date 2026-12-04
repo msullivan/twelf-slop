@@ -1,0 +1,197 @@
+%% Classified native instruction updates on Boolean rows
+%% Twelf development contributors
+
+cl-action-mask : tm-action -> nat -> nat-mul N cl-three M -> tab-mask K -> tab-mask M -> type.
+
+cl-action-mask/stay : cl-copy-all C -> cl-copy-all B -> cl-action-mask tm-action/stop P Width C B.
+
+cl-action-mask/move :
+   cl-control Q Target -> cl-set-all Target C -> cl-symbol-code Write X Y
+   -> cl-motion-mask Dir P X Y Width B
+   -> cl-action-mask (tm-action/move Q Write Dir) P Width C B.
+
+
+cl-action-blocked : tm-action -> nat -> nat-mul N cl-three M -> type.
+
+cl-action-blocked/move : cl-motion-blocked Dir P Width
+                          -> cl-action-blocked (tm-action/move Q Write Dir) P Width.
+
+
+cl-action-plan : tm-action -> nat -> nat -> nat-mul N cl-three M -> type.
+
+cl-action-plan/ready : {C : tab-mask K} {B : tab-mask M}
+                         cl-action-mask Act P Width C B -> cl-action-plan Act P K Width.
+
+cl-action-plan/blocked : cl-action-blocked Act P Width -> cl-action-plan Act P K Width.
+
+
+%% A classified tape move either extends a control write to an entire
+%% action mask or certifies that the action crosses a boundary.
+cl-action-plan-move :
+   {Q : nat} {Write : tm-symbol} {Dir : tm-dir} {Target : sat-assignment K}
+   cl-control Q Target -> cl-symbol-code Write X Y -> cl-motion-choice Dir P X Y Width
+   -> cl-action-plan (tm-action/move Q Write Dir) P K Width -> type.
+%mode cl-action-plan-move +State +Written +Direction +Target +Control +Symbol +Choice -Plan.
+
+-ready : cl-action-plan-move Q Write Dir Target Control Code (cl-motion-choice/masked W Move)
+          (cl-action-plan/ready C W (cl-action-mask/move Control Set Code Move))
+          <- cl-set-all-build Target C Set.
+
+-blocked : cl-action-plan-move Q Write Dir Target Control Code (cl-motion-choice/blocked D)
+            (cl-action-plan/blocked (cl-action-blocked/move D)).
+
+%worlds () (cl-action-plan-move _ _ _ _ _ _ _ _).
+%total {} (cl-action-plan-move _ _ _ _ _ _ _ _).
+
+
+%% A bounded native instruction and an in-window head position give
+%% either a two-part update mask or an impossible boundary crossing.
+cl-action-plan-build :
+   {K : nat} {M : nat} {Act : tm-action} {P : nat} {Width : nat-mul N cl-three M}
+   cl-action-fits K Act -> nat-lt P N -> cl-action-plan Act P K Width -> type.
+%mode cl-action-plan-build +ControlWidth +TapeWidth +Action +Position +Triples +Fits +Bound -Plan.
+
+-stay : cl-action-plan-build K M tm-action/stop P Width cl-action-fits/stop Bound
+         (cl-action-plan/ready C B (cl-action-mask/stay CopyC CopyB))
+         <- cl-copy-all-build K C CopyC
+         <- cl-copy-all-build M B CopyB.
+
+-move : cl-action-plan-build K M (tm-action/move Q Write Dir) P Width (cl-action-fits/move State) Bound Plan
+         <- cl-control-build K Q State Target Code
+         <- cl-symbol-code-build Write X Y Symbol
+         <- cl-motion-mask-build Dir P X Y Width Bound Choice
+         <- cl-action-plan-move Q Write Dir Target Code Symbol Choice Plan.
+
+%worlds () (cl-action-plan-build _ _ _ _ _ _ _ _).
+%total {} (cl-action-plan-build _ _ _ _ _ _ _ _).
+
+
+cl-action-run : tm-action -> nat -> sat-assignment M -> nat -> sat-assignment M -> type.
+
+cl-action-run/stay : cl-action-run tm-action/stop Q A Q A.
+
+cl-action-run/move : cl-symbol-code Write X Y -> cl-bit-motion Dir X Y A B
+                      -> cl-action-run (tm-action/move Q' Write Dir) Q A Q' B.
+
+
+%% Equal symbol codes permit the same Boolean motion at the prescribed write bits.
+cl-motion-symbol-align : sat-bit-eq P X -> sat-bit-eq R Y -> cl-bit-motion D P R A B
+                           -> cl-bit-motion D X Y A B -> type.
+%mode cl-motion-symbol-align +First +Second +Motion -Aligned.
+
+- : cl-motion-symbol-align sat-bit-eq/refl sat-bit-eq/refl D D.
+
+%worlds () (cl-motion-symbol-align _ _ _ _).
+%total {} (cl-motion-symbol-align _ _ _ _).
+
+
+%% Encoding the same written symbol gives one Boolean bit pair.
+cl-symbol-code-unique : cl-symbol-code X A B -> cl-symbol-code X C D
+                         -> sat-bit-eq A C -> sat-bit-eq B D -> type.
+%mode cl-symbol-code-unique +First +Second -FirstBit -SecondBit.
+
+-blank : cl-symbol-code-unique cl-symbol-code/blank cl-symbol-code/blank sat-bit-eq/refl sat-bit-eq/refl.
+
+-zero : cl-symbol-code-unique cl-symbol-code/zero cl-symbol-code/zero sat-bit-eq/refl sat-bit-eq/refl.
+
+-one : cl-symbol-code-unique cl-symbol-code/one cl-symbol-code/one sat-bit-eq/refl sat-bit-eq/refl.
+
+%worlds () (cl-symbol-code-unique _ _ _ _).
+%total {} (cl-symbol-code-unique _ _ _ _).
+
+
+%% Transport a mask run across equality of its destination assignment.
+cl-pin-run-align : tab-pin-eq A B -> tab-mask-run W Old A -> tab-mask-run W Old B -> type.
+%mode cl-pin-run-align +Equal +Before -After.
+
+- : cl-pin-run-align tab-pin-eq/refl D D.
+
+%worlds () (cl-pin-run-align _ _ _).
+%total {} (cl-pin-run-align _ _ _).
+
+
+%% Every executed action on valid old and new control codes realizes
+%% its two masks at the chosen head position.
+cl-action-mask-forward :
+   {OldControl : sat-assignment K} {NewControl : sat-assignment K} {OldTape : sat-assignment M}
+   {Width : nat-mul N cl-three M} cl-action-mask Act P Width C B
+   -> cl-control Q OldControl -> cl-control Q' NewControl -> cl-scan-at P OldTape U V
+   -> cl-action-run Act Q OldTape Q' NewTape
+   -> tab-mask-run C OldControl NewControl -> tab-mask-run B OldTape NewTape -> type.
+%mode cl-action-mask-forward +OldControl +NewControl +OldTape +Triples +Mask
+                             +OldCode +NewCode +Position +Run -ControlRun -TapeRun.
+
+-stay : cl-action-mask-forward OldC NewC OldTape Width (cl-action-mask/stay C B)
+         Code Code' Scan cl-action-run/stay ControlRun TapeRun
+         <- cl-control-code-unique Code Code' Equal
+         <- cl-copy-all-forward OldC C CR
+         <- cl-pin-run-align Equal CR ControlRun
+         <- cl-copy-all-forward OldTape B TapeRun.
+
+-move : cl-action-mask-forward OldC NewC OldTape Width
+         (cl-action-mask/move Dest Writes (Code : cl-symbol-code Write X Y) Mask)
+         OldCode NewCode Scan (cl-action-run/move Sym Move) ControlRun TapeRun
+         <- cl-control-code-unique Dest NewCode Equal
+         <- cl-set-all-align Equal Writes AlignedWrites
+         <- cl-set-all-forward OldC AlignedWrites ControlRun
+         <- cl-symbol-code-unique Sym Code W1 W2
+         <- cl-motion-symbol-align W1 W2 Move Aligned
+         <- cl-motion-mask-forward Aligned Scan Width OtherMask Other Run
+         <- cl-motion-mask-unique X Y Other Mask MaskEqual
+         <- cl-mask-run-align MaskEqual Run TapeRun.
+
+%worlds () (cl-action-mask-forward _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-action-mask-forward _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% If a boundary proof exists, an executed action at that head position is impossible.
+cl-action-blocked-no-run :
+   {Width : nat-mul N cl-three M} cl-action-blocked Act P Width
+   -> cl-scan-at P (Tape : sat-assignment M) U V -> cl-action-run Act Q Tape Q' New
+   -> cl-no-window -> type.
+%mode cl-action-blocked-no-run +Triples +Boundary +Position +Run -Impossible.
+
+- : cl-action-blocked-no-run Width (cl-action-blocked/move Edge)
+     Scan (cl-action-run/move Code Move) Impossible
+     <- cl-motion-mask-forward Move Scan Width W Mask Run
+     <- cl-motion-mask-excludes Edge Mask Impossible.
+
+%worlds () (cl-action-blocked-no-run _ _ _ _ _).
+%total {} (cl-action-blocked-no-run _ _ _ _ _).
+
+
+%% An unchanged tape gives the halted action's stuttering step.
+cl-action-stay-align : {Q : nat} tab-pin-eq A B -> cl-action-run tm-action/stop Q A Q B -> type.
+%mode cl-action-stay-align +State +Equal -Run.
+
+- : cl-action-stay-align Q tab-pin-eq/refl cl-action-run/stay.
+
+%worlds () (cl-action-stay-align _ _ _).
+%total {} (cl-action-stay-align _ _ _).
+
+
+%% Given compatible mask runs from the old configuration, reconstruct
+%% the native action and its destination control code.
+cl-action-mask-back :
+   {Q : nat} cl-action-mask Act P (Width : nat-mul N cl-three M) C B
+   -> cl-control Q OldControl -> cl-scan-at P OldTape U V -> cl-row-bits Row OldTape
+   -> tab-mask-run C OldControl NewControl -> tab-mask-run B OldTape NewTape
+   -> {Q' : nat} cl-control Q' NewControl -> cl-action-run Act Q OldTape Q' NewTape -> type.
+%mode cl-action-mask-back +State +Mask +OldCode +Position +ValidTape +ControlRun +TapeRun
+                          -NextState -NextCode -Run.
+
+-stay : cl-action-mask-back Q (cl-action-mask/stay C B) Code Scan Bits ControlRun TapeRun Q NewCode Run
+         <- cl-copy-all-back C ControlRun ControlEq
+         <- cl-control-code-align ControlEq Code NewCode
+         <- cl-copy-all-back B TapeRun TapeEq
+         <- cl-action-stay-align Q TapeEq Run.
+
+-move : cl-action-mask-back Q
+         (cl-action-mask/move (Dest : cl-control Q' Target) Writes (Code : cl-symbol-code Write X Y) Mask)
+         OldCode Scan Bits ControlRun TapeRun Q' NewCode (cl-action-run/move Code Move)
+         <- cl-set-all-back Writes ControlRun ControlEq
+         <- cl-control-code-align ControlEq Dest NewCode
+         <- cl-motion-mask-back X Y Mask Scan Bits TapeRun Move.
+
+%worlds () (cl-action-mask-back _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-action-mask-back _ _ _ _ _ _ _ _ _ _).

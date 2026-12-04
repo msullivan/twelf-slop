@@ -1,0 +1,158 @@
+%% Certified cycle detection for a finite directed edge list
+%% Twelf development contributors
+
+%{ An edge lies on a cycle exactly when its target can reach its
+   source. Scanning all edge occurrences either finds such a path
+   or supplies a negative reachability certificate for every edge. }%
+
+
+ts-cycle : graph-edges -> type.
+
+ts-cycle/intro : ts-cycle G
+                  <- graph-path G V (nat/s N) V.
+
+
+ts-no-return : graph-edges -> graph-edges -> type.
+
+ts-no-return/nil : ts-no-return G graph-edges/nil.
+
+ts-no-return/cons : ts-no-return G (graph-edges/cons U V E)
+                     <- graph-edge-count G B
+                     <- graph-history G V (nat/s B) U
+                     <- ts-no-return G E.
+
+
+ts-edge-cover : graph-edges -> graph-edges -> type.
+
+ts-edge-cover/nil : ts-edge-cover G graph-edges/nil.
+
+ts-edge-cover/cons : ts-edge-cover G (graph-edges/cons U V E)
+                     <- graph-edge G U V
+                     <- ts-edge-cover G E.
+
+
+%% Prepending an edge preserves coverage of the candidate edges.
+ts-edge-cover-extend : {u : nat} {v : nat} ts-edge-cover G E
+                        -> ts-edge-cover (graph-edges/cons u v G) E -> type.
+%mode ts-edge-cover-extend +Source +Target +Cover -Extended.
+
+-nil : ts-edge-cover-extend U V ts-edge-cover/nil ts-edge-cover/nil.
+
+-cons : ts-edge-cover-extend U V (ts-edge-cover/cons Rest Edge)
+          (ts-edge-cover/cons D (graph-edge/skip Edge))
+         <- ts-edge-cover-extend U V Rest D.
+
+%worlds () (ts-edge-cover-extend _ _ _ _).
+%total D (ts-edge-cover-extend _ _ D _).
+
+
+%% Every edge list covers itself.
+ts-edge-cover-build : {g : graph-edges} ts-edge-cover g g -> type.
+%mode ts-edge-cover-build +Graph -Cover.
+
+-nil : ts-edge-cover-build graph-edges/nil ts-edge-cover/nil.
+
+-cons : ts-edge-cover-build (graph-edges/cons U V G)
+         (ts-edge-cover/cons D graph-edge/here)
+         <- ts-edge-cover-build G Rest
+         <- ts-edge-cover-extend U V Rest D.
+
+%worlds () (ts-edge-cover-build _ _).
+%total G (ts-edge-cover-build G _).
+
+
+ts-scan-result : graph-edges -> graph-edges -> type.
+
+ts-scan-result/cycle : ts-scan-result G E
+                       <- ts-cycle G.
+
+ts-scan-result/acyclic : ts-scan-result G E
+                         <- ts-no-return G E.
+
+
+%% Combine the return-path search for the first edge with the
+%% tail scan to find a cycle or record absence of returns.
+ts-scan-cons : graph-edge G U V -> {b : nat} graph-edge-count G b
+                -> graph-bounded-result G V b U -> ts-scan-result G E
+                -> ts-scan-result G (graph-edges/cons U V E) -> type.
+%mode ts-scan-cons +Edge +Bound +Count +Search +Rest -Result.
+
+-return : ts-scan-cons Edge B D
+           (graph-bounded-result/found _ (graph-shortest/intro P _)) _
+           (ts-scan-result/cycle (ts-cycle/intro (graph-path/snoc P Edge))).
+
+-later-cycle : ts-scan-cons _ B _ (graph-bounded-result/miss _)
+                (ts-scan-result/cycle C) (ts-scan-result/cycle C).
+
+-no-return : ts-scan-cons _ B D (graph-bounded-result/miss H)
+              (ts-scan-result/acyclic Rest)
+              (ts-scan-result/acyclic (ts-no-return/cons Rest H D)).
+
+%worlds () (ts-scan-cons _ _ _ _ _ _).
+%total {} (ts-scan-cons _ _ _ _ _ _).
+
+
+%% For the supplied covered edges find a positive closed walk in
+%% the graph or certify that each edge lacks a return path.
+ts-scan : {g : graph-edges} ts-edge-cover g E -> ts-scan-result g E -> type.
+%mode ts-scan +Graph +Cover -Result.
+
+-nil : ts-scan G ts-edge-cover/nil (ts-scan-result/acyclic ts-no-return/nil).
+
+-cons : ts-scan G (ts-edge-cover/cons Rest (Edge : graph-edge G U V)) Result
+         <- graph-frontier-search G V U B D Search
+         <- ts-scan G Rest Tail
+         <- ts-scan-cons Edge B D Search Tail Result.
+
+%worlds () (ts-scan _ _ _).
+%total E (ts-scan _ E _).
+
+
+%% For any finite graph, find a positive closed walk or certify
+%% absence of a return path for every edge.
+ts-cycle-decision : {g : graph-edges} ts-scan-result g g -> type.
+%mode ts-cycle-decision +Graph -Result.
+
+-scan : ts-cycle-decision G Result
+         <- ts-edge-cover-build G Cover
+         <- ts-scan G Cover Result.
+
+%worlds () (ts-cycle-decision _ _).
+%total {} (ts-cycle-decision _ _).
+
+
+%% The negative certificate refutes every positive path from a vertex to itself.
+
+ts-return-impossible : ts-no-return G E -> graph-edge E U V
+                        -> graph-path G V N U -> graph-impossible -> type.
+%mode ts-return-impossible +Certificate +Edge +Path -Contradiction.
+
+-here : ts-return-impossible (ts-no-return/cons _ H D) graph-edge/here P F
+         <- graph-linear-miss-sound D H P F.
+
+-skip : ts-return-impossible (ts-no-return/cons Rest _ _) (graph-edge/skip E) P F
+         <- ts-return-impossible Rest E P F.
+
+%worlds () (ts-return-impossible _ _ _ _).
+%total E (ts-return-impossible _ E _ _).
+
+
+%% Absence of return paths for all edges contradicts any positive
+%% closed directed walk.
+ts-acyclic-sound : ts-no-return G G -> ts-cycle G -> graph-impossible -> type.
+%mode ts-acyclic-sound +Certificate +Cycle -Contradiction.
+
+-at : ts-acyclic-sound D (ts-cycle/intro (graph-path/snoc P E)) F
+       <- ts-return-impossible D E P F.
+
+%worlds () (ts-acyclic-sound _ _ _).
+%total {} (ts-acyclic-sound _ _ _).
+
+
+%query 1 1 ts-cycle-decision
+  (graph-edges/cons nat/z (nat/s nat/z) (graph-edges/cons (nat/s nat/z) nat/z graph-edges/nil))
+  (ts-scan-result/cycle C).
+
+%query 1 1 ts-cycle-decision
+  (graph-edges/cons nat/z (nat/s nat/z) graph-edges/nil)
+  (ts-scan-result/acyclic A).

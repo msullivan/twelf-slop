@@ -1,0 +1,331 @@
+%% Decode canonical Scott results with a partial recursive program
+%% misc-slop contributors
+
+%abbrev db-pr-zero-probe =
+  db-pr-make-lam (db-pr-make-lam (db-pr-make-var pr-fn/zero)).
+
+%abbrev db-pr-succ-probe =
+  db-pr-make-lam (db-pr-make-lam
+    (db-pr-make-app (db-pr-make-var pr-fn/zero) (db-pr-make-var tm-pr-const1))).
+
+%abbrev db-pr-probe-kont =
+  db-pr-pack tm-pr-const1 db-pr-zero-probe pr-fn/zero
+    (db-pr-pack tm-pr-const1 db-pr-succ-probe pr-fn/zero db-pr-make-empty-kont).
+
+%abbrev db-pr-probe-initial =
+  db-pr-pair tm-pr-const1 (db-pr-pack tm-pr-const2 tm-pr-x pr-fn/zero db-pr-probe-kont).
+
+db-pr-probe : pr-fn tm-pr-one =
+  tm-pr-c1 (db-pr-runner db-pr-tick) db-pr-probe-initial.
+
+
+%% Encode the initial numeral-observation continuation and its live tag.
+db-pr-probe-start : db-pr-value V C -> {p : nat}
+                     db-pr-state (db-state/return V db-scott-observe-kont) S
+                     -> tm-pr-pair-code tm-pr-one S p
+                     -> pr-eval db-pr-probe-initial (tm-pr-a1 C) p -> type.
+%mode db-pr-probe-start +C -P -S -E -D.
+
+- : db-pr-probe-start VC P
+     (db-pr-state/return PS
+       (db-pr-kont/arg PZ (db-pr-kont/arg PA (db-pr-kont/end PE) db-pr-env/nil CS)
+         db-pr-env/nil CZ) VC) PP D
+     <- db-pr-var-code db-pr-index/first pr-eval/zero _ V0 D0
+     <- db-pr-var-code (db-pr-index/next db-pr-index/first) tm-pr-dconst1 _ V1 D1
+     <- db-pr-lam-code V0 D0 _ L0 DL0
+     <- db-pr-lam-code L0 DL0 _ CZ DZ
+     <- db-pr-app-code V0 D0 V1 D1 _ A DA
+     <- db-pr-lam-code A DA _ LA DLA
+     <- db-pr-lam-code LA DLA _ CS DS
+     <- db-pr-compute-pack pr-eval/zero pr-eval/zero pr-eval/zero pr-eval/zero _ PE DE
+     <- db-pr-compute-pack tm-pr-dconst1 DS pr-eval/zero DE _ PA DK
+     <- db-pr-compute-pack tm-pr-dconst1 DZ pr-eval/zero DK _ PZ DP
+     <- db-pr-compute-pack tm-pr-dconst2 tm-pr-dx pr-eval/zero DP _ PS DT
+     <- db-pr-compute-pair tm-pr-dconst1 DT P PP D.
+
+%worlds () (db-pr-probe-start _ _ _ _ _).
+%total {} (db-pr-probe-start _ _ _ _ _).
+
+
+db-pr-probe-sound : db-pr-value V C -> db-scott-observe V W -> {r : nat}
+                     db-pr-value W r -> pr-eval db-pr-probe (tm-pr-a1 C) r -> type.
+%mode db-pr-probe-sound +V +D -R -Q -E.
+
+- : db-pr-probe-sound V D R Q (tm-pr-d1 DE DI)
+     <- db-pr-probe-start V _ S P DI
+     <- db-scott-observe-exec D M
+     <- db-pr-machine-sound S P M R Q DE.
+
+%worlds () (db-pr-probe-sound _ _ _ _ _).
+%total {} (db-pr-probe-sound _ _ _ _ _).
+
+
+
+
+%% The decoder state pairs its count with the current closure code.
+%% Each tick observes one constructor and either halts or increments
+%% the count and continues on the predecessor.
+
+%abbrev db-pr-read-tag = db-pr-tag (db-pr-fst (db-pr-snd tm-pr-x)).
+%abbrev db-pr-read-zero = db-pr-pair db-pr-zero (db-pr-fst tm-pr-x).
+%abbrev db-pr-read-succ = db-pr-pair db-pr-one
+  (db-pr-pair (tm-pr-succ (db-pr-fst tm-pr-x))
+    (db-pr-fst (db-pr-snd (db-pr-snd tm-pr-x)))).
+
+%abbrev db-pr-classify = db-pr-if db-pr-read-tag db-pr-read-zero db-pr-read-succ.
+
+db-pr-decode-tick : pr-fn tm-pr-one = tm-pr-c1 db-pr-classify
+  (db-pr-pair (db-pr-fst tm-pr-x) (tm-pr-c1 db-pr-probe (db-pr-snd tm-pr-x))).
+
+%abbrev db-pr-total-read-zero = db-pr-program/pair db-pr-program/zero
+  (db-pr-program/first db-pr-program/input).
+
+%abbrev db-pr-total-read-succ = db-pr-program/pair db-pr-program/one
+  (db-pr-program/pair (db-pr-program/succ (db-pr-program/first db-pr-program/input))
+    (db-pr-program/first (db-pr-program/rest (db-pr-program/rest db-pr-program/input)))).
+
+
+%% On the identity marker, the classifier halts with the accumulated count.
+db-pr-classify-zero : db-pr-value (db-value/lam (db-term/var pr-index/first) A) V
+                        -> tm-pr-pair-code K V I -> {r : nat} tm-pr-pair-code nat/z K r
+                        -> pr-eval db-pr-classify (tm-pr-a1 I) r -> type.
+%mode db-pr-classify-zero +V +I -R -P -D.
+
+- : db-pr-classify-zero (db-pr-value/lam PV _ (db-pr-term/var PB db-pr-index/first)) PI
+     R PR D
+     <- db-pr-dunpair PI tm-pr-dx Count Marker
+     <- db-pr-dunpair PV Marker Body _
+     <- db-pr-dunpack PB Body Tag _ _ _
+     <- db-pr-compute-pair pr-eval/zero Count R PR Out
+     <- db-pr-select-zero Tag Out db-pr-total-read-succ D.
+
+%worlds () (db-pr-classify-zero _ _ _ _ _).
+%total {} (db-pr-classify-zero _ _ _ _ _).
+
+
+db-pr-classify-succ :
+    db-pr-value (db-value/lam db-scott-succ-body (db-env/cons V db-env/nil)) W
+ -> tm-pr-pair-code K W I -> {v : nat} db-pr-value V v
+ -> {s : nat} tm-pr-pair-code (nat/s K) v s
+ -> {r : nat} tm-pr-pair-code tm-pr-one s r
+ -> pr-eval db-pr-classify (tm-pr-a1 I) r -> type.
+%mode db-pr-classify-succ +V +I -C -Q -S -P -R -T -D.
+
+- : db-pr-classify-succ
+     (db-pr-value/lam PV (db-pr-env/cons PE db-pr-env/nil Q) (db-pr-term/app PB _ _)) PI
+     C Q S PS R PR D
+     <- db-pr-dunpair PI tm-pr-dx Count Marker
+     <- db-pr-dunpair PV Marker Body Env
+     <- db-pr-dunpack PB Body Tag _ _ _
+     <- db-pr-dunpair PE Env Prev _
+     <- db-pr-compute-pair (tm-pr-ds Count) Prev S PS State
+     <- db-pr-compute-pair tm-pr-dconst1 State R PR Out
+     <- db-pr-select-positive Tag db-pr-total-read-zero Out D.
+
+%worlds () (db-pr-classify-succ _ _ _ _ _ _ _ _ _).
+%total {} (db-pr-classify-succ _ _ _ _ _ _ _ _ _).
+
+
+db-pr-decode-observe : db-pr-value V C -> pr-encode-nat N U -> db-quote V U
+                        -> tm-pr-pair-code K C S
+                        -> {w : db-value} db-scott-marker N w
+                        -> {r : nat} db-pr-value w r
+                        -> {i : nat} tm-pr-pair-code K r i
+                        -> pr-eval
+                             (db-pr-pair (db-pr-fst tm-pr-x)
+                                (tm-pr-c1 db-pr-probe (db-pr-snd tm-pr-x)))
+                             (tm-pr-a1 S) i -> type.
+%mode db-pr-decode-observe +V +N +Q +S -W -M -R -C -I -P -D.
+
+- : db-pr-decode-observe V N Q S W M R CR I P DI
+     <- db-scott-observe-correct N Q W O M
+     <- db-pr-probe-sound V O R CR DR
+     <- db-pr-dunpair S tm-pr-dx Count Current
+     <- db-pr-compute-pair Count (tm-pr-d1 DR Current) I P DI.
+
+%worlds () (db-pr-decode-observe _ _ _ _ _ _ _ _ _ _ _).
+%total {} (db-pr-decode-observe _ _ _ _ _ _ _ _ _ _ _).
+
+
+
+
+%% Lift one tick to a complete partial recursive search. The source
+%% argument strictly shrinks from a successor to its predecessor.
+
+db-pr-decode-continue : {n : nat}
+    db-scott-marker n W -> db-pr-value W C -> nat-add n K R
+ -> tm-pr-pair-code K C Intermediate -> tm-pr-pair-code tm-pr-one S I
+ -> pr-eval
+      (db-pr-pair (db-pr-fst tm-pr-x) (tm-pr-c1 db-pr-probe (db-pr-snd tm-pr-x)))
+      (tm-pr-a1 S) Intermediate
+ -> db-pr-run db-pr-decode-tick I R -> type.
+%mode db-pr-decode-continue +N +M +V +A +P +I +D -R.
+
+-z : db-pr-decode-continue nat/z db-scott-marker/zero V nat-add/z P I Prep D
+       <- db-pr-classify-zero V P _ Halt DH
+       <- db-pr-run-halt-pair db-pr-decode-tick Halt Rest
+       <- db-pr-run-step-pair I (tm-pr-d1 DH Prep) Rest D.
+
+-s : db-pr-decode-continue (nat/s K) (db-scott-marker/succ Q (N : pr-encode-nat K U))
+       V (nat-add/s A) P I Prep D
+       <- db-pr-classify-succ V P _ Prev _ State _ Live DT
+       <- nat-add-right-succ A NextCount
+       <- db-pr-decode-observe Prev N Q State _ Marker _ Val _ NextState NextPrep
+       <- db-pr-decode-continue K Marker Val NextCount NextState Live NextPrep Rest
+       <- db-pr-run-step-pair I (tm-pr-d1 DT Prep) Rest D.
+
+%worlds () (db-pr-decode-continue _ _ _ _ _ _ _ _).
+%total N (db-pr-decode-continue N _ _ _ _ _ _ _).
+
+
+%abbrev db-pr-decode-init = db-pr-pair db-pr-one (db-pr-pair db-pr-zero tm-pr-x).
+
+db-pr-decode : pr-fn tm-pr-one =
+  tm-pr-c1 (db-pr-runner db-pr-decode-tick) db-pr-decode-init.
+
+
+%% The numeric decoder returns the numeral certified by the output relation.
+db-pr-decode-sound : db-pr-scott-output V C N -> pr-eval db-pr-decode (tm-pr-a1 C) N -> type.
+%mode db-pr-decode-sound +D -E.
+
+- : db-pr-decode-sound (db-pr-scott-output/numeral (N : pr-encode-nat X U) Q CV)
+     (tm-pr-d1 DS DI)
+     <- db-pr-compute-pair pr-eval/zero tm-pr-dx _ State DP
+     <- db-pr-compute-pair tm-pr-dconst1 DP _ Init DI
+     <- nat-add-right-zero X Count
+     <- db-pr-decode-observe CV N Q State _ Marker _ Value _ Mid Prep
+     <- db-pr-decode-continue X Marker Value Count Mid Init Prep Trace
+     <- db-pr-run-compile Trace DS.
+
+%worlds () (db-pr-decode-sound _ _).
+%total {} (db-pr-decode-sound _ _).
+
+
+
+
+%% This executable version returns the Peano number, rather than a
+%% closure code, whenever the source result is a canonical Scott numeral.
+
+db-pr-number-apply : pr-fn tm-pr-two = tm-pr-c1 db-pr-decode db-pr-apply.
+
+
+%% If application to the encoded input evaluates to an encoded numeral,
+%% the numeric application program returns that numeral.
+db-pr-number-apply-sound :
+    db-pr-term F P -> db-denote db-ul-env/nil F L
+ -> pr-encode-nat N U -> ul-eval (ul-term/app L U) R -> pr-encode-nat M R
+ -> pr-eval db-pr-number-apply (tm-pr-a2 P N) M -> type.
+%mode db-pr-number-apply-sound +F +L +U +D +R -E.
+
+- : db-pr-number-apply-sound F L U D R (tm-pr-d1 DN DP)
+     <- db-pr-apply-numeric-result F L U D R _ DP _ Result
+     <- db-pr-decode-sound Result DN.
+
+%worlds () (db-pr-number-apply-sound _ _ _ _ _ _).
+%total {} (db-pr-number-apply-sound _ _ _ _ _ _).
+
+
+db-pr-number-apply-reflect :
+    db-pr-term F P -> db-denote db-ul-env/nil F L -> pr-encode-nat N U
+ -> pr-eval db-pr-number-apply (tm-pr-a2 P N) M
+ -> {r : ul-term} ul-eval (ul-term/app L U) r
+ -> {c : nat} {v : db-value} db-pr-value v c -> db-quote v r
+ -> pr-eval db-pr-decode (tm-pr-a1 c) M -> type.
+%mode db-pr-number-apply-reflect +F +L +U +D -R -E -C -V -P -Q -N.
+
+- : db-pr-number-apply-reflect F L U (pr-eval/comp DN (pr-eval-fns/cons pr-eval-fns/nil DP))
+     R E C V CV Q DN
+     <- db-pr-apply-reflect F L U DP R E V CV Q.
+
+%worlds () (db-pr-number-apply-reflect _ _ _ _ _ _ _ _ _ _ _).
+%total {} (db-pr-number-apply-reflect _ _ _ _ _ _ _ _ _ _ _).
+
+
+db-pr-decoded-numeral-unique :
+    db-pr-value V C -> db-quote V U -> pr-encode-nat N U
+ -> pr-eval db-pr-decode (tm-pr-a1 C) M -> pr-same-nat N M -> type.
+%mode db-pr-decoded-numeral-unique +V +Q +N +D -E.
+
+- : db-pr-decoded-numeral-unique V Q N D E
+     <- db-pr-decode-sound (db-pr-scott-output/numeral N Q V) D'
+     <- pr-eval-unique D' D E.
+
+%worlds () (db-pr-decoded-numeral-unique _ _ _ _ _).
+%total {} (db-pr-decoded-numeral-unique _ _ _ _ _).
+
+
+
+
+%% Specialize the binary interpreter to a fixed closed program code.
+
+db-pr-code-constant :
+    {p : nat} {f : pr-fn tm-pr-one}
+    ({n : nat} pr-eval f (tm-pr-a1 n) p) -> type.
+%mode db-pr-code-constant +P -F -D.
+
+-z : db-pr-code-constant nat/z pr-fn/zero ([n] pr-eval/zero).
+
+-s : db-pr-code-constant (nat/s P) (tm-pr-succ F) ([n] tm-pr-ds (D n))
+       <- db-pr-code-constant P F D.
+
+%worlds () (db-pr-code-constant _ _ _).
+%total P (db-pr-code-constant P _ _).
+
+
+db-pr-specialize : pr-fn tm-pr-one -> pr-fn tm-pr-one =
+  [code] tm-pr-c2 db-pr-number-apply code tm-pr-x.
+
+
+%% Replace equal code and argument inputs in a numeric application evaluation.
+db-pr-specialize-input :
+    pr-same-nat P Q -> pr-same-nat N I
+ -> pr-eval db-pr-number-apply (tm-pr-a2 Q I) R
+ -> pr-eval db-pr-number-apply (tm-pr-a2 P N) R -> type.
+%mode db-pr-specialize-input +P +N +D -E.
+
+- : db-pr-specialize-input pr-same-nat/refl pr-same-nat/refl D D.
+
+%worlds () (db-pr-specialize-input _ _ _ _).
+%total {} (db-pr-specialize-input _ _ _ _).
+
+
+db-pr-specialize-sound :
+    ({n : nat} pr-eval F (tm-pr-a1 n) P) -> pr-eval db-pr-number-apply (tm-pr-a2 P N) R
+ -> pr-eval (db-pr-specialize F) (tm-pr-a1 N) R -> type.
+%mode db-pr-specialize-sound +F +D -E.
+
+- : db-pr-specialize-sound F (D : pr-eval db-pr-number-apply (tm-pr-a2 P N) R)
+     (tm-pr-d2 D (F N) tm-pr-dx).
+
+%worlds () (db-pr-specialize-sound _ _ _).
+%total {} (db-pr-specialize-sound _ _ _).
+
+
+db-pr-specialize-reflect :
+    ({n : nat} pr-eval F (tm-pr-a1 n) P) -> pr-eval (db-pr-specialize F) (tm-pr-a1 N) R
+ -> pr-eval db-pr-number-apply (tm-pr-a2 P N) R -> type.
+%mode db-pr-specialize-reflect +F +D -E.
+
+- : db-pr-specialize-reflect F
+     (pr-eval/comp D
+       (pr-eval-fns/cons
+         (pr-eval-fns/cons pr-eval-fns/nil (DX : pr-eval tm-pr-x (tm-pr-a1 N) I)) DC)) E
+     <- pr-eval-unique (F N) DC QC
+     <- pr-eval-unique tm-pr-dx DX QX
+     <- db-pr-specialize-input QC QX D E.
+
+%worlds () (db-pr-specialize-reflect _ _ _).
+%total {} (db-pr-specialize-reflect _ _ _).
+
+
+db-pr-specialize-closed :
+    {e : db-term nat/z} {p : nat} db-pr-term e p
+    -> {f : pr-fn tm-pr-one} ({n : nat} pr-eval f (tm-pr-a1 n) p) -> type.
+%mode db-pr-specialize-closed +E -P -T -F -D.
+
+- : db-pr-specialize-closed E P T F D
+     <- db-pr-term-witness E P T
+     <- db-pr-code-constant P F D.
+
+%worlds () (db-pr-specialize-closed _ _ _ _ _).
+%total {} (db-pr-specialize-closed _ _ _ _ _).

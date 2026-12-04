@@ -1,0 +1,196 @@
+%% Exact-one constraint networks for nonempty disjunctions
+%% Twelf development contributors
+
+%abbrev eo-single = [E] sat-clause/cons E sat-clause/nil.
+
+eo-disjunction :
+    sat-clause N -> sat3-grow K N M -> sat-cnf M -> sat-literal M -> type.
+eo-disjunction/single :
+    eo-disjunction (eo-single E) sat3-grow/zero sat-cnf/nil E.
+eo-disjunction/next :
+    eo-disjunction (sat-clause/cons F Rest) Earlier First Output
+ -> eo-shift-lit Earlier E E'
+ -> eo-or-box eo-grow-four E' Output Second -> eo-compose Earlier First eo-grow-four Second Grow Target
+ -> eo-disjunction (sat-clause/cons E (sat-clause/cons F Rest)) Grow Target eo-or-value.
+
+
+%% Compile a nonempty clause to a chain of OR constraints and return
+%% the literal that denotes its disjunction.
+eo-disjunction-build :
+    {E:sat-literal N} {Rest:sat-clause N} {K:nat} {M:nat}
+    {Grow:sat3-grow K N M} {Target:sat-cnf M} {Output:sat-literal M}
+    eo-disjunction (sat-clause/cons E Rest) Grow Target Output -> type.
+%mode eo-disjunction-build +Head +Tail -Fresh -Arity -Grow -Target -Output -Compilation.
+
+-single : eo-disjunction-build E sat-clause/nil nat/z _ sat3-grow/zero sat-cnf/nil E eo-disjunction/single.
+
+-next : eo-disjunction-build E (sat-clause/cons F Rest) K _ Grow Target eo-or-value
+         (eo-disjunction/next Tail Shift Box Compose)
+       <- eo-disjunction-build F Rest _ _ Earlier First Output Tail
+       <- eo-shift-lit-build Earlier E E' Shift
+       <- eo-or-box-build E' Output Second Box
+       <- eo-compose-build Earlier First eo-grow-four Second K Grow Target Compose.
+
+%worlds () (eo-disjunction-build _ _ _ _ _ _ _ _).
+%total D (eo-disjunction-build _ D _ _ _ _ _ _).
+
+
+%% An exact-one OR gate computes the same result as the source OR rule.
+eo-or-extension-align :
+    sat-or X Y Z -> eo-or-extension X Y Z' A B C -> sat-bit-eq Z Z' -> type.
+%mode eo-or-extension-align +Source +Gate -Equal.
+
+-at : eo-or-extension-align Source Gate Equal
+     <- eo-or-extension-value Gate Or
+     <- sat-or-unique sat-bit-eq/refl sat-bit-eq/refl Source Or Equal.
+
+%worlds () (eo-or-extension-align _ _ _).
+%total {} (eo-or-extension-align _ _ _).
+
+
+%% Adjust a literal evaluation along bit equality.
+eo-eval-align :
+    sat-bit-eq X Y -> sat-lit-eval L A Y -> sat-lit-eval L A X -> type.
+%mode eo-eval-align +Equal +Value -Aligned.
+
+-at : eo-eval-align sat-bit-eq/refl D D.
+
+%worlds () (eo-eval-align _ _ _).
+%total {} (eo-eval-align _ _ _).
+
+
+%% Extend an assignment so the exact-one clauses hold and the
+%% designated literal recovers the original clause's Boolean evaluation.
+eo-disjunction-forward :
+    eo-disjunction C Grow Target Out -> sat-clause-eval C A Value
+ -> {B:sat-assignment M} sat3-prefix (Grow : sat3-grow _ _ M) A B -> eo-true Target B -> sat-lit-eval Out B Value -> type.
+%mode eo-disjunction-forward +Compilation +Evaluation -Extended -Prefix -Truth -Result.
+
+-single-true : eo-disjunction-forward eo-disjunction/single (sat-clause-eval/cons sat-or/true sat-clause-eval/nil Lit)
+               _ sat3-prefix/zero eo-true/nil Lit.
+
+-single-false : eo-disjunction-forward eo-disjunction/single (sat-clause-eval/cons sat-or/false sat-clause-eval/nil Lit)
+                _ sat3-prefix/zero eo-true/nil Lit.
+
+-next : eo-disjunction-forward (eo-disjunction/next Tail Shift Box Compose)
+         (sat-clause-eval/cons (Or : sat-or X Y Value) Rest Lit) B Prefix Truth Out
+       <- eo-disjunction-forward Tail Rest _ Earlier First Right
+       <- eo-shift-eval-forward Shift Earlier Lit Left
+       <- eo-or-extension-build X Y _ _ _ _ Ext
+       <- eo-or-box-forward Box Left Right Ext Later Second Gate
+       <- eo-or-extension-align Or Ext Equal
+       <- eo-eval-align Equal Gate Out
+       <- eo-compose-forward Compose Earlier Later First Second Prefix Truth.
+
+%worlds () (eo-disjunction-forward _ _ _ _ _ _).
+%total D (eo-disjunction-forward D _ _ _ _ _).
+
+
+eo-disjunction-result : sat-clause N -> sat-assignment N -> sat-literal M -> sat-assignment M -> type.
+eo-disjunction-result/at :
+    sat-clause-eval C A V -> sat-lit-eval L B V -> eo-disjunction-result C A L B.
+
+
+%% With aligned input bits, recover the OR operation and its fresh lookup.
+eo-or-view-value-align :
+    {Mid:sat-assignment N} sat-bit-eq X X' -> sat-bit-eq Y Y' -> eo-or-extension X' Y' Z A B C
+ -> {V:sat-bit} sat-or X Y V
+ -> sat-lit-eval eo-or-value
+      (sat-assignment/cons C (sat-assignment/cons B (sat-assignment/cons A (sat-assignment/cons Z Mid)))) V
+ -> type.
+%mode eo-or-view-value-align +Mid +EqualLeft +EqualRight +Extension -Value -Or -Output.
+
+-at : eo-or-view-value-align _ sat-bit-eq/refl sat-bit-eq/refl (Ext : eo-or-extension X Y Z A B C) Z Or
+      (sat-lit-eval/positive (sat-lookup/next (sat-lookup/next (sat-lookup/next sat-lookup/first))))
+     <- eo-or-extension-value Ext Or.
+
+%worlds () (eo-or-view-value-align _ _ _ _ _ _ _).
+%total {} (eo-or-view-value-align _ _ _ _ _ _ _).
+
+
+%% Read the source OR result and output literal from a valid gate view.
+eo-or-view-value :
+    eo-or-view L R Mid B -> sat-lit-eval L Mid X -> sat-lit-eval R Mid Y
+ -> {V:sat-bit} sat-or X Y V -> sat-lit-eval eo-or-value B V -> type.
+%mode eo-or-view-value +View +Left +Right -Value -Or -Output.
+
+-at : eo-or-view-value (eo-or-view/at L R Ext) Left Right V Or Out
+     <- sat-lit-unique Left L EqualL
+     <- sat-lit-unique Right R EqualR
+     <- eo-or-view-value-align _ EqualL EqualR Ext V Or Out.
+
+%worlds () (eo-or-view-value _ _ _ _ _ _).
+%total {} (eo-or-view-value _ _ _ _ _ _).
+
+
+%% A singleton clause evaluates to its one literal.
+eo-single-value :
+    sat-lit-eval E A X -> sat-clause-eval (eo-single E) A X -> type.
+%mode eo-single-value +Literal -Clause.
+
+-true : eo-single-value (Lit : sat-lit-eval _ _ sat-bit/true)
+       (sat-clause-eval/cons sat-or/true sat-clause-eval/nil Lit).
+-false : eo-single-value (Lit : sat-lit-eval _ _ sat-bit/false)
+        (sat-clause-eval/cons sat-or/false sat-clause-eval/nil Lit).
+
+%worlds () (eo-single-value _ _).
+%total {} (eo-single-value _ _).
+
+
+%% Recover the left input evaluation from a satisfying fresh OR box.
+eo-or-view-left :
+    eo-or-view E F Model Extended -> {X:sat-bit} sat-lit-eval E Model X -> type.
+%mode eo-or-view-left +View -Value -Left.
+
+-at : eo-or-view-left (eo-or-view/at (Left : sat-lit-eval E Model X) _ _) X Left.
+
+%worlds () (eo-or-view-left _ _ _).
+%total {} (eo-or-view-left _ _ _).
+
+
+%% Every assignment satisfying the network evaluates its designated
+%% output to the same bit as the original disjunction.
+eo-disjunction-back :
+    eo-disjunction C Grow Target Out -> sat3-prefix Grow A B -> eo-true Target B
+ -> eo-disjunction-result C A Out B -> type.
+%mode eo-disjunction-back +Compilation +Prefix +Truth -Result.
+
+-single : eo-disjunction-back (eo-disjunction/single : eo-disjunction (eo-single E) _ _ _)
+           (sat3-prefix/zero : sat3-prefix _ A A) eo-true/nil (eo-disjunction-result/at Eval Lit)
+         <- sat-lit-build E A _ Lit
+         <- eo-single-value Lit Eval.
+
+-next : eo-disjunction-back (eo-disjunction/next Tail Shift Box Compose) Prefix Truth
+         (eo-disjunction-result/at (sat-clause-eval/cons Or Rest Lit) Out)
+       <- eo-compose-back Compose Prefix Truth _ Earlier Later First Second
+       <- eo-disjunction-back Tail Earlier First (eo-disjunction-result/at Rest Right)
+       <- eo-or-box-back Box Later Second View
+       <- eo-or-view-left View _ Left
+       <- eo-shift-eval-back Shift Earlier Left Lit
+       <- eo-or-view-value View Left Right _ Or Out.
+
+%worlds () (eo-disjunction-back _ _ _ _).
+%total D (eo-disjunction-back D _ _ _).
+
+
+%% The fresh assignment for the whole OR chain is determined by the
+%% original assignment, with no extra choices at an intermediate gate.
+eo-disjunction-unique :
+    eo-disjunction C Grow Target Out -> sat3-prefix Grow A B -> sat3-prefix Grow A B'
+ -> eo-true Target B -> eo-true Target B' -> sat-assignment-eq B B' -> type.
+%mode eo-disjunction-unique +Compilation +FirstPrefix +SecondPrefix +First +Second -Equal.
+
+-single : eo-disjunction-unique eo-disjunction/single sat3-prefix/zero sat3-prefix/zero
+           eo-true/nil eo-true/nil sat-assignment-eq/refl.
+
+-next : eo-disjunction-unique (eo-disjunction/next Tail _ Box Compose) Prefix Prefix' Truth Truth' Eq
+       <- eo-compose-back Compose Prefix Truth _ Earlier Later First Second
+       <- eo-compose-back Compose Prefix' Truth' _ Earlier' Later' First' Second'
+       <- eo-disjunction-unique Tail Earlier Earlier' First First' EqMid
+       <- sat3u-prefix-source-align EqMid Later LaterAligned
+       <- eo-or-box-back Box LaterAligned Second View
+       <- eo-or-box-back Box Later' Second' View'
+       <- eo-or-view-unique View View' Eq.
+
+%worlds () (eo-disjunction-unique _ _ _ _ _ _).
+%total D (eo-disjunction-unique D _ _ _ _ _).

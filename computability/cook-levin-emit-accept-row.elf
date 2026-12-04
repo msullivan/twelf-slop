@@ -1,0 +1,154 @@
+%% Compose fixed state packets over the packed final-row parameter banks
+%% Twelf development contributors
+
+ce-accept-row-plan : tm-table -> nat -> nat -> rl-code ce-seven -> type.
+
+ce-accept-row-plan/nil : ce-accept-row-plan T Q nat/z rl-code/nop.
+
+ce-accept-row-plan/cons :
+   cl-stop-cell T Q (Cell : sat-cnf cl-three)
+   -> ce-guarded-block-plan ce-accept-signs Cell Packet
+   -> ce-accept-row-plan T (nat/s Q) K Rest
+   -> ce-accept-row-plan T Q (nat/s K)
+        (rl-code/seq Rest (rl-code/seq (ce-accept-slice-code Packet) ce-accept-advance)).
+
+
+%% Compile one fixed packet per state, using only the table and state count.
+ce-accept-row-plan-build :
+   {T : tm-table} {Q : nat} {K : nat} {P : rl-code ce-seven} ce-accept-row-plan T Q K P -> type.
+%mode ce-accept-row-plan-build +Table +First +Count -Code -Plan.
+
+-nil : ce-accept-row-plan-build T Q nat/z rl-code/nop ce-accept-row-plan/nil.
+
+-cons : ce-accept-row-plan-build T Q (nat/s K)
+          (rl-code/seq Rest (rl-code/seq (ce-accept-slice-code Packet) ce-accept-advance))
+          (ce-accept-row-plan/cons Cell Plan Tail)
+          <- cl-stop-cell-build T Q nat/z Local Cell
+          <- ce-guarded-block-build ce-accept-signs Local Packet Plan
+          <- ce-accept-row-plan-build T (nat/s Q) K Rest Tail.
+
+%worlds () (ce-accept-row-plan-build _ _ _ _ _).
+%total K (ce-accept-row-plan-build _ _ K _ _).
+
+
+ce-accept-row-input :
+   ce-accept-row-plan T Q K P -> nat -> nat -> sat-cnf N
+   -> tm-stack -> tm-stack -> tm-stack -> tm-stack -> tm-stack -> tm-stack -> type.
+
+ce-accept-row-input/nil :
+   ce-accept-row-input ce-accept-row-plan/nil W Base sat-cnf/nil O Wd G O Wd G.
+
+ce-accept-row-input/cons :
+   ce-accept-row-input (Tail : ce-accept-row-plan T (nat/s Q) K Rest) W (nat/s Ctrl) Plain Offsets Counts Guards OR CR GR
+   -> ce-accept-slice Cell Base Limit W (Here : sat-cnf N) -> ce-var-number (I : sat-var N) Ctrl
+   -> tab-guard-compile (sat-clause/cons (sat-literal/negative I) sat-clause/nil) Here G
+   -> sat-append G Plain F
+   -> rl-reg Limit OR0 OR -> rl-reg W CR0 CR -> rl-reg Ctrl GR0 GR
+   -> ce-accept-row-input (ce-accept-row-plan/cons (C : cl-stop-cell T Q Cell) Packet Tail)
+        W Ctrl F Offsets Counts Guards OR0 CR0 GR0.
+
+
+ce-accept-clause-eq : sat-clause N -> sat-clause N -> type.
+ce-accept-clause-eq/refl : ce-accept-clause-eq C C.
+
+
+%% Prepending a common literal lifts equality of clause tails.
+ce-accept-clause-eq-cons :
+   {L : sat-literal N} ce-accept-clause-eq C D
+   -> ce-accept-clause-eq (sat-clause/cons L C) (sat-clause/cons L D) -> type.
+%mode ce-accept-clause-eq-cons +Literal +Equal -Heads.
+
+- : ce-accept-clause-eq-cons L ce-accept-clause-eq/refl ce-accept-clause-eq/refl.
+
+%worlds () (ce-accept-clause-eq-cons _ _ _).
+%total {} (ce-accept-clause-eq-cons _ _ _).
+
+
+%% Appending the same guard to the same clause gives equal guarded clauses.
+ce-accept-clause-append-unique :
+   sat-clause-append G C A -> sat-clause-append G C B -> ce-accept-clause-eq A B -> type.
+%mode ce-accept-clause-append-unique +First +Second -Equal.
+
+-nil : ce-accept-clause-append-unique sat-clause-append/nil sat-clause-append/nil ce-accept-clause-eq/refl.
+
+-cons : ce-accept-clause-append-unique
+          (sat-clause-append/cons A : sat-clause-append (sat-clause/cons L G) C (sat-clause/cons L AA))
+          (sat-clause-append/cons B) E
+          <- ce-accept-clause-append-unique A B Tail
+          <- ce-accept-clause-eq-cons L Tail E.
+
+%worlds () (ce-accept-clause-append-unique _ _ _).
+%total A (ce-accept-clause-append-unique A _ _).
+
+
+%% Equal leading clauses and equal formula tails give equal formulas.
+ce-accept-form-eq-step :
+   ce-accept-clause-eq A B -> ce-accept-form-eq C D
+   -> ce-accept-form-eq (sat-cnf/cons A C) (sat-cnf/cons B D) -> type.
+%mode ce-accept-form-eq-step +Clause +Tail -Whole.
+
+- : ce-accept-form-eq-step ce-accept-clause-eq/refl ce-accept-form-eq/refl ce-accept-form-eq/refl.
+
+%worlds () (ce-accept-form-eq-step _ _ _).
+%total {} (ce-accept-form-eq-step _ _ _).
+
+
+%% Repeating guard compilation with the same inputs gives the same formula.
+ce-accept-guard-unique :
+   tab-guard-compile G F A -> tab-guard-compile G F B -> ce-accept-form-eq A B -> type.
+%mode ce-accept-guard-unique +First +Second -Equal.
+
+-nil : ce-accept-guard-unique tab-guard-compile/nil tab-guard-compile/nil ce-accept-form-eq/refl.
+
+-cons : ce-accept-guard-unique (tab-guard-compile/cons HA TA) (tab-guard-compile/cons HB TB) E
+          <- ce-accept-clause-append-unique HA HB Head
+          <- ce-accept-guard-unique TA TB Tail
+          <- ce-accept-form-eq-step Head Tail E.
+
+%worlds () (ce-accept-guard-unique _ _ _).
+%total A (ce-accept-guard-unique A _ _).
+
+
+%% A packed block witnesses the same bit count after replacing its formula
+%% by an equal formula.
+ce-accept-block-cast :
+   ce-accept-form-eq A B -> ce-block-code A S T K -> ce-block-code B S T K -> type.
+%mode ce-accept-block-cast +Equal +Block -Transported.
+
+- : ce-accept-block-cast ce-accept-form-eq/refl D D.
+
+%worlds () (ce-accept-block-cast _ _ _).
+%total {} (ce-accept-block-cast _ _ _).
+
+
+%% Run the fixed row program over the three reverse-packed parameter banks.
+%% It consumes each state's frame and prepends exactly the specified
+%% guarded stopping clauses, in increasing state and cell order.
+ce-accept-row-run :
+   ce-accept-row-input (Plan : ce-accept-row-plan T Q K P) W Ctrl F O C G OR CR GR
+   -> {Raw : tm-stack} sv-native-word Tail Raw
+   -> {Bits : tab-bits} {Length : nat} ce-block-code F Tail Bits Length
+   -> {Out : tm-stack} sv-native-word Bits Out
+   -> rl-run P (ce-store7 Raw ce-blank-bank O tm-stack/nil C G tm-stack/nil)
+        (ce-store7 Out ce-blank-bank OR tm-stack/nil CR GR tm-stack/nil) -> type.
+%mode ce-accept-row-run +Registers +Raw +Suffix -Bits -Length -Block -Out -Native -Run.
+
+-nil : ce-accept-row-run ce-accept-row-input/nil Raw Suffix _ nat/z ce-block-code/nil Raw Suffix rl-run/nop.
+
+-cons : ce-accept-row-run
+          (ce-accept-row-input/cons Input Slice Index Guarded Join Offset
+            (Count : rl-reg W CR Counter) Guard :
+            ce-accept-row-input (ce-accept-row-plan/cons Cell Plan Rest) W Ctrl F O C G OR CR GR)
+          Raw Suffix Bits Length Block Out Native (rl-run/seq (rl-run/seq Advance Emit) RestRun)
+          <- ce-accept-row-run Input Raw Suffix _ KT BlockTail Mid MidNative RestRun
+          <- ce-accept-slice-run Plan Slice
+               (ce-guards-reverse/cons (ce-lit-number/negative Index) Guard ce-guards-reverse/nil)
+               Offset Count Mid MidNative _ Compiled Bits KH BlockHead Out Native End Base Emit
+          <- ce-accept-guard-unique Compiled Guarded Eq
+          <- ce-accept-block-cast Eq BlockHead Head
+          <- nat-add-witness KH KT Length Sum
+          <- ce-block-append Join Head BlockTail Sum Block
+          <- ce-accept-advance-run Out CR Base Guard Advance.
+
+%worlds () (ce-accept-row-run _ _ _ _ _ _ _ _ _).
+%total Input (ce-accept-row-run Input _ _ _ _ _ _ _ _).

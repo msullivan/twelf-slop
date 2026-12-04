@@ -1,0 +1,220 @@
+%% Stack programs that prepend packed tableau clauses and formula blocks
+%% Twelf development contributors
+
+%abbrev ce-blank-bank = tm-stack/cons tm-symbol/blank tm-stack/nil.
+
+ce-index-inc = ce-atom rl-edit/keep (rl-edit/push tm-symbol/one) rl-edit/keep rl-edit/keep.
+
+ce-index-clear = rl-code/while ce-index-head
+    (ce-atom rl-edit/keep (rl-edit/pop tm-symbol/one) rl-edit/keep rl-edit/keep).
+
+ce-emit-one = ce-emit-sign tm-symbol/one.
+
+
+ce-load-index : nat -> rl-code ce-four -> type.
+
+ce-load-index/zero : ce-load-index nat/z rl-code/nop.
+
+ce-load-index/next : ce-load-index N P -> ce-load-index (nat/s N) (rl-code/seq P ce-index-inc).
+
+
+%% Build a straight-line code fragment that loads a specified local index.
+ce-load-index-build : {N : nat} {P : rl-code ce-four} ce-load-index N P -> type.
+%mode ce-load-index-build +N -P -D.
+
+-zero : ce-load-index-build nat/z rl-code/nop ce-load-index/zero.
+
+-next : ce-load-index-build (nat/s N) (rl-code/seq P ce-index-inc) (ce-load-index/next D)
+         <- ce-load-index-build N P D.
+
+%worlds () (ce-load-index-build _ _ _).
+%total N (ce-load-index-build N _ _).
+
+
+%% The local-index writer sets an initially empty unary bank to its compiled index.
+ce-load-index-run : ce-load-index N P -> {Out : tm-stack} {Offset : tm-stack}
+                     rl-reg N tm-stack/nil Index
+                     -> rl-run P (ce-store Out ce-blank-bank Offset tm-stack/nil)
+                          (ce-store Out Index Offset tm-stack/nil) -> type.
+%mode ce-load-index-run +D +Out +Offset +Number -Run.
+
+-zero : ce-load-index-run ce-load-index/zero Out Offset rl-reg/z rl-run/nop.
+
+-next : ce-load-index-run (ce-load-index/next D) Out Offset (rl-reg/s More)
+         (rl-run/seq (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/push rl-edit-run/keep) Prefix)
+         <- ce-load-index-run D Out Offset More Prefix.
+
+%worlds () (ce-load-index-run _ _ _ _ _).
+%total D (ce-load-index-run D _ _ _ _).
+
+
+%% Clear the unary local-index bank back to its delimiter.
+ce-clear-index-run : {Out : tm-stack} {Offset : tm-stack} rl-reg N tm-stack/nil Index
+                      -> rl-run ce-index-clear (ce-store Out Index Offset tm-stack/nil)
+                           (ce-store Out ce-blank-bank Offset tm-stack/nil) -> type.
+%mode ce-clear-index-run +Out +Offset +Register -Run.
+
+-zero : ce-clear-index-run Out Offset rl-reg/z (rl-run/exit (ce-index-test rl-one/blank)).
+
+-next : ce-clear-index-run Out Offset (rl-reg/s D)
+         (rl-run/again Rest
+           (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep)
+           (ce-index-test rl-one/one))
+         <- ce-clear-index-run Out Offset D Rest.
+
+%worlds () (ce-clear-index-run _ _ _ _).
+%total D (ce-clear-index-run _ _ D _).
+
+
+ce-lit-program : sat-literal N -> rl-code ce-four -> type.
+
+ce-lit-program/by : ce-lit-number L Sign K -> ce-load-index K Load
+                     -> ce-lit-program L (rl-code/seq Load (rl-code/seq (ce-literal Sign) ce-index-clear)).
+
+
+ce-clause-program : sat-clause N -> rl-code ce-four -> type.
+
+ce-clause-program/nil : ce-clause-program sat-clause/nil ce-emit-zero.
+
+ce-clause-program/cons : ce-lit-program L Head -> ce-clause-program C Tail
+                         -> ce-clause-program (sat-clause/cons L C)
+                              (rl-code/seq Tail (rl-code/seq Head ce-emit-one)).
+
+
+ce-block-program : sat-cnf N -> rl-code ce-four -> type.
+
+ce-block-program/nil : ce-block-program sat-cnf/nil rl-code/nop.
+
+ce-block-program/cons : ce-clause-program C Head -> ce-block-program F Tail
+                        -> ce-block-program (sat-cnf/cons C F)
+                             (rl-code/seq Tail (rl-code/seq Head ce-emit-one)).
+
+
+%% Compile a local literal into code that loads, emits and clears its index.
+ce-lit-program-build : {L : sat-literal N} {P : rl-code ce-four} ce-lit-program L P -> type.
+%mode ce-lit-program-build +Literal -Program -D.
+
+- : ce-lit-program-build L (rl-code/seq Load (rl-code/seq (ce-literal Sign) ce-index-clear))
+     (ce-lit-program/by Number D)
+     <- ce-lit-number-build L Sign K Number
+     <- ce-load-index-build K Load D.
+
+%worlds () (ce-lit-program-build _ _ _).
+%total {} (ce-lit-program-build _ _ _).
+
+
+%% Compile a clause writer that emits its literals in reverse construction order.
+ce-clause-program-build : {C : sat-clause N} {P : rl-code ce-four} ce-clause-program C P -> type.
+%mode ce-clause-program-build +Clause -Program -D.
+
+-nil : ce-clause-program-build sat-clause/nil ce-emit-zero ce-clause-program/nil.
+
+-cons : ce-clause-program-build (sat-clause/cons L C)
+         (rl-code/seq Tail (rl-code/seq Head ce-emit-one)) (ce-clause-program/cons A B)
+         <- ce-lit-program-build L Head A
+         <- ce-clause-program-build C Tail B.
+
+%worlds () (ce-clause-program-build _ _ _).
+%total C (ce-clause-program-build C _ _).
+
+
+%% Compile a formula fragment that prepends its clauses without a final formula terminator.
+ce-block-program-build : {F : sat-cnf N} {P : rl-code ce-four} ce-block-program F P -> type.
+%mode ce-block-program-build +Formula -Program -D.
+
+-nil : ce-block-program-build sat-cnf/nil rl-code/nop ce-block-program/nil.
+
+-cons : ce-block-program-build (sat-cnf/cons C F)
+         (rl-code/seq Tail (rl-code/seq Head ce-emit-one)) (ce-block-program/cons A B)
+         <- ce-clause-program-build C Head A
+         <- ce-block-program-build F Tail B.
+
+%worlds () (ce-block-program-build _ _ _).
+%total F (ce-block-program-build F _ _).
+
+
+%% The local literal program writes exactly its shifted literal and restores all working banks.
+ce-lit-program-run : ce-lit-program L P -> ce-shift-lit (S : tab-shape K M N) L H
+                      -> {Offset : tm-stack} rl-reg K KB Offset
+                      -> {Raw : tm-stack} sv-native-word Tail Raw
+                      -> {Cost : nat} {Bits : tab-bits} tab-code-lit H Tail Bits Cost
+                      -> {Stack : tm-stack} sv-native-word Bits Stack
+                      -> rl-run P (ce-store Raw ce-blank-bank Offset tm-stack/nil)
+                           (ce-store Stack ce-blank-bank Offset tm-stack/nil) -> type.
+%mode ce-lit-program-run +Program +Shift +Offset +Counter +Raw +Suffix
+                         -Cost -Bits -Code -Stack -Native -Run.
+
+- : ce-lit-program-run (ce-lit-program/by (Number : ce-lit-number L Sign I) Load)
+     Shift Offset Reg Raw Tail (nat/s (nat/s J)) Bits Encoding Stack Native
+     (rl-run/seq (rl-run/seq Clear Emit) Set)
+     <- rl-reg-build I tm-stack/nil (Index : rl-reg I tm-stack/nil Loaded)
+     <- ce-load-index-run Load Raw Offset Index Set
+     <- ce-shifted-lit-run Shift Number Index Reg Tail J _ Bits Encoding Stack Native Emit
+     <- ce-clear-index-run Stack Offset Index Clear.
+
+%worlds () (ce-lit-program-run _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-lit-program-run _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The clause program prepends the exact shifted packed clause, including the clause terminator.
+ce-clause-program-run : ce-clause-program C P -> ce-shift-clause (S : tab-shape K M N) C D
+                         -> {Offset : tm-stack} rl-reg K KB Offset
+                         -> {Raw : tm-stack} sv-native-word Tail Raw
+                         -> {Cost : nat} {Bits : tab-bits} tab-code-clause D Tail Bits Cost
+                         -> {Stack : tm-stack} sv-native-word Bits Stack
+                         -> rl-run P (ce-store Raw ce-blank-bank Offset tm-stack/nil)
+                              (ce-store Stack ce-blank-bank Offset tm-stack/nil) -> type.
+%mode ce-clause-program-run +Program +Shift +Offset +Counter +Raw +Suffix
+                            -Cost -Bits -Code -Stack -Native -Run.
+
+-nil : ce-clause-program-run ce-clause-program/nil ce-shift-clause/nil Offset Reg Raw
+        (Tail : sv-native-word W Raw) (nat/s nat/z) (tab-bits/zero W) tab-code-clause/nil
+        (tm-stack/cons tm-symbol/zero Raw) (sv-native-word/zero Tail)
+        (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push).
+
+-cons : ce-clause-program-run (ce-clause-program/cons A B) (ce-shift-clause/cons L D)
+         Offset Reg Raw Tail (nat/s Cost) (tab-bits/one Bits)
+         (tab-code-clause/cons Add Lit More) (tm-stack/cons tm-symbol/one New) (sv-native-word/one Native)
+         (rl-run/seq (rl-run/seq
+           (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push) Head) Rest)
+         <- ce-clause-program-run B D Offset Reg Raw Tail K _ More Mid MidNative Rest
+         <- ce-lit-program-run A L Offset Reg Mid MidNative J Bits Lit New Native Head
+         <- nat-add-witness J K Cost Add.
+
+%worlds () (ce-clause-program-run _ _ _ _ _ _ _ _ _ _ _ _).
+%total P (ce-clause-program-run P _ _ _ _ _ _ _ _ _ _ _).
+
+
+ce-block-code : sat-cnf N -> tab-bits -> tab-bits -> nat -> type.
+
+ce-block-code/nil : ce-block-code sat-cnf/nil Tail Tail nat/z.
+
+ce-block-code/cons : ce-block-code F Tail Mid K -> tab-code-clause C Mid Bits J
+                     -> nat-add J K N -> ce-block-code (sat-cnf/cons C F) Tail (tab-bits/one Bits) (nat/s N).
+
+
+%% The formula fragment prepends precisely the shifted clauses, with the next block as its suffix.
+ce-block-program-run : ce-block-program F P -> ce-shift-form (S : tab-shape K M N) F G
+                        -> {Offset : tm-stack} rl-reg K KB Offset
+                        -> {Raw : tm-stack} sv-native-word Tail Raw
+                        -> {Cost : nat} {Bits : tab-bits} ce-block-code G Tail Bits Cost
+                        -> {Stack : tm-stack} sv-native-word Bits Stack
+                        -> rl-run P (ce-store Raw ce-blank-bank Offset tm-stack/nil)
+                             (ce-store Stack ce-blank-bank Offset tm-stack/nil) -> type.
+%mode ce-block-program-run +Program +Shift +Offset +Counter +Raw +Suffix
+                           -Cost -Bits -Code -Stack -Native -Run.
+
+-nil : ce-block-program-run ce-block-program/nil ce-shift-form/nil Offset Reg Raw
+        (Tail : sv-native-word W Raw) nat/z W ce-block-code/nil Raw Tail rl-run/nop.
+
+-cons : ce-block-program-run (ce-block-program/cons A B) (ce-shift-form/cons L D)
+         Offset Reg Raw Tail (nat/s Cost) (tab-bits/one Bits)
+         (ce-block-code/cons More Clause Add) (tm-stack/cons tm-symbol/one New) (sv-native-word/one Native)
+         (rl-run/seq (rl-run/seq
+           (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push) Head) Rest)
+         <- ce-block-program-run B D Offset Reg Raw Tail K _ More Mid MidNative Rest
+         <- ce-clause-program-run A L Offset Reg Mid MidNative J Bits Clause New Native Head
+         <- nat-add-witness J K Cost Add.
+
+%worlds () (ce-block-program-run _ _ _ _ _ _ _ _ _ _ _ _).
+%total P (ce-block-program-run P _ _ _ _ _ _ _ _ _ _ _).

@@ -1,0 +1,146 @@
+%% Fixed priced Cook–Levin writer on the prepared core layout
+%% Twelf development contributors
+
+
+ce-complete-writer-clock :
+   nat -> nat -> nat -> nat -> nat
+   -> red-poly -> red-poly -> red-poly -> red-poly -> red-poly =
+   [K] [Setup] [Coefficient] [Guard] [Factor] [Width] [Vars] [Cells] [Time]
+   ce-verified-clock Width Vars
+     (ce-budget-transition Time (ce-budget-row-reduce Width)
+       (ce-budget-row-global K Guard Factor Vars Width Cells))
+     Setup K Coefficient.
+
+
+ce-complete-writer :
+   tm-table -> nat -> red-poly -> red-poly -> red-poly -> red-poly
+   -> rl-code ce-initial-fifteen -> red-poly -> type.
+
+ce-complete-writer/at :
+   ce-initial-program Initial -> ce-transition-program K Table Transition
+   -> {AcceptPlan : ce-accept-host-plan Table K Accept}
+   ce-accept-host-budget AcceptPlan Setup Coefficient
+   -> ce-initial-pipeline Initial Transition Accept Core
+   -> ce-transition-price-plan EU RU Guard Factor
+   -> ce-complete-writer Table K Width Vars Cells Time Core
+        (ce-complete-writer-clock K Setup Coefficient Guard Factor Width Vars Cells Time).
+
+
+%% Fix the structured core code and its whole-writer polynomial before reading
+%% any input. Only the verifier table, control width, and geometric
+%% polynomials occur in the compiler's inputs.
+ce-complete-writer-build :
+   {Table : tm-table} {K : nat} cl-table-fits K Table
+   -> {Width : red-poly} {Vars : red-poly} {Cells : red-poly} {Time : red-poly}
+   {Core : rl-code ce-initial-fifteen} {Clock : red-poly}
+   ce-complete-writer Table K Width Vars Cells Time Core Clock -> type.
+%mode ce-complete-writer-build +Table +ControlWidth +TableFits +Width +Vars +Cells +Time
+                                -Core -Clock -Compilation.
+
+-at : ce-complete-writer-build Table K Fits Width Vars Cells Time Core _
+        (ce-complete-writer/at InitPlan TransitionPlan AcceptPlan AcceptBudget Pipeline TransitionBudget)
+        <- ce-initial-program-build Initial InitPlan
+        <- ce-transition-program-build K Table Fits Transition TransitionPlan
+        <- ce-accept-host-build Table K Accept AcceptPlan
+        <- ce-accept-host-budget-build AcceptPlan _ _ AcceptBudget
+        <- ce-initial-pipeline-build Initial Transition Accept Core Pipeline
+        <- ce-transition-price-plan-build _ _ _ _ TransitionBudget.
+
+%worlds () (ce-complete-writer-build _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-complete-writer-build _ _ _ _ _ _ _ _ _ _).
+
+
+%% The fixed whole-writer plan contains its concrete core compilation,
+%% which can be passed directly to the native lowering and readout compiler.
+ce-complete-writer-compiled :
+   ce-complete-writer Table K Width Vars Cells Time Core Clock
+   -> {Body : rl-code ce-fourteen} ce-concrete-program Table K Body Core -> type.
+%mode ce-complete-writer-compiled +Plan -TransitionBody -Writer.
+
+-at : ce-complete-writer-compiled
+        (ce-complete-writer/at Init
+          (ce-transition-program/by Reduce (Plan : ce-transition-fixed-plan K Table nat/z K Body))
+          Accept _ Pipeline _)
+        Body (ce-concrete-program/at Init Reduce Accept Pipeline).
+
+%worlds () (ce-complete-writer-compiled _ _ _).
+%total {} (ce-complete-writer-compiled _ _ _).
+
+
+%% Execute the one fixed writer from the prepared fifteen-bank core.
+%% The output is the actual canonical verifier word at the selected
+%% control width. The exact execution fits the precompiled polynomial
+%% in raw input length.
+ce-complete-writer-run :
+   {k : nat} {width : nat} {interior : nat} {tape-bits : nat} {time : nat}
+   {shape : tab-shape k tape-bits width}
+   {triples : nat-mul (nat/s (nat/s interior)) cl-three tape-bits}
+   {open : tab-open width} cl-verifier-layout Table State Input Cert time shape triples open
+   -> {core : rl-code ce-initial-fifteen}
+   ce-complete-writer Table k WidthClock VarsClock CellsClock TimeClock core Clock
+   -> {length : nat} red-poly-eval WidthClock length width
+   -> red-poly-eval CellsClock length (nat/s (nat/s interior))
+   -> red-poly-eval TimeClock length time
+   -> {offset : nat} nat-mul time width offset
+   -> {vars : nat} nat-mul (nat/s time) width vars -> red-poly-eval VarsClock length vars
+   -> {packets : tm-stack} ce-open-template open tm-stack/nil packets
+   -> {high : tm-stack} rl-reg vars tm-stack/nil high
+   -> {j : tm-stack} {d : tm-stack} {r : tm-stack} {c : tm-stack}
+   rl-reg width tm-stack/nil j -> rl-reg offset tm-stack/nil d
+   -> rl-reg time tm-stack/nil r -> rl-reg (nat/s (nat/s interior)) tm-stack/nil c
+   -> {packed : tab-bits} {out : tm-stack} sv-native-word packed out
+   -> {reduction : cl-verifier-packed Table State Input Cert time packed} cl-rpw-packed reduction k
+   -> {run : rl-run core (ce-concrete-start ce-concrete-terminal high packets j d r c high)
+                         (ce-concrete-final out j c)}
+   ce-concrete-priced-run Clock length run -> type.
+%mode ce-complete-writer-run +ControlWidth +Width +Interior +TapeBits +Time +Shape +Triples +Open +Layout
+                              +Core +Plan +RawLength +WidthValue +CellsValue +TimeValue
+                              +Offset +OffsetProduct +Vars +ArityProduct +VarsValue +Packets +Encoding
+                              +High +Arity +Stride +OffsetBank +Rows +Cells +StrideReg +OffsetReg +RowsReg
+                              +CellsReg -Packed -Out -Word -Reduction -Selected -Run -Price.
+
+-at : ce-complete-writer-run K Width Interior TapeBits Time Shape Tape Open Layout Core
+        (ce-complete-writer/at (InitPlan : ce-initial-program IC)
+          (TransPlan : ce-transition-program K Table TC)
+          (AcceptPlan : ce-accept-host-plan Table K AC) AcceptBudget Pipeline
+          (TransitionBudget : ce-transition-price-plan EU RU Guard Factor))
+        Length WidthValue CellsValue TimeValue Offset OffsetProduct Vars VarsProduct VarsValue
+        Packets Enc High Arity J D R C Stride OffsetReg TimeReg CellReg
+        Packed Out Word Reduction Selected Run Price
+        <- cl-verifier-layout-fits Layout Fits
+        <- tab-shape-build Width Width Twice Pair
+        <- cl-transition-build Table K TapeBits Width Shape Pair Tape Fits Step TransitionFormula
+        <- ce-concrete-launch-priced IC InitPlan Time Offset Width Vars OffsetProduct VarsProduct
+             WidthValue VarsValue Open Packets Enc High Arity J D R C OffsetReg Local InitialFormula
+             InitShape Shifted Shift IBit ISize IBlock IOut IWord IRun InitialPrice
+        <- ce-transition-rows-priced TransPlan TapeBits Shape Twice Pair Tape Step TransitionFormula
+             OffsetProduct Guard Factor TransitionBudget VarsValue WidthValue CellsValue TimeValue
+             VarsProduct Stride OffsetReg TimeReg CellReg tm-stack/nil IOut IWord
+             TBits Rows TOut TWord TRun _ TransitionEval (ce-controller-cap/at TransitionCost TransitionBound)
+        <- ce-concrete-finish-priced K Width (nat/s (nat/s Interior)) TapeBits Time Shape Tape Open Local
+             InitialFormula Layout Twice Pair Step TransitionFormula Offset OffsetProduct Vars VarsProduct VarsValue
+             InitShape Shifted Shift IBit IBlock TBits Rows High Arity Packets J D R C Stride CellReg
+             IOut IWord TOut TWord IC TC AC Core Pipeline AcceptPlan AcceptBudget IRun InitialPrice TRun
+             (ce-concrete-priced-run/at TransitionCost TransitionEval TransitionBound)
+             Packed Out Word Reduction Selected Run Price.
+
+%worlds () (ce-complete-writer-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-complete-writer-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The fixed certificate and time policies determine all three geometric
+%% polynomials used by the fixed writer compiler.
+ce-complete-policy-build :
+   {Table : tm-table} {K : nat} cl-table-fits K Table
+   -> {Cert : red-poly} {Time : red-poly} {Core : rl-code ce-initial-fifteen} {Clock : red-poly}
+   ce-complete-writer Table K (cp-row-width K Cert Time) (cp-total-arity K Cert Time)
+     (cp-cells Cert Time) Time Core Clock -> type.
+%mode ce-complete-policy-build +Table +ControlWidth +Fits +CertificatePolicy +TimePolicy
+                                -Core -Clock -Compilation.
+
+-at : ce-complete-policy-build Table K Fits Cert Time Core Clock Plan
+        <- ce-complete-writer-build Table K Fits (cp-row-width K Cert Time)
+             (cp-total-arity K Cert Time) (cp-cells Cert Time) Time Core Clock Plan.
+
+%worlds () (ce-complete-policy-build _ _ _ _ _ _ _ _).
+%total {} (ce-complete-policy-build _ _ _ _ _ _ _ _).

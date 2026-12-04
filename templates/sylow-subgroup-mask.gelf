@@ -1,0 +1,208 @@
+%% Realize an arbitrary runtime subgroup as a computed subset stabilizer
+%% Twelf development contributors
+%% param group-size : nat
+%% param group : wilson-list group-size
+%% param group-distinct : wilson-distinct group
+%% param unit : nat
+%% param mul : nat -> nat -> nat -> type
+%% param right-unit : {X : nat} wilson-member X group -> mul X unit X -> type
+%% requires right-unit : %mode +Point +Member -Product; %worlds (); %total
+%% param subgroup : wilson-list N -> type
+%% param product-table : wilson-list N -> wilson-list H -> type
+%% param inverse-table : wilson-list N -> wilson-list H -> type
+%% param subgroup-at : wilson-embed H group -> wilson-distinct H -> wilson-member unit H -> product-table H H -> inverse-table H H -> subgroup H
+%% param subgroup-closed : subgroup H -> wilson-member G H -> wilson-member X H -> mul G X Y -> wilson-member Y H -> type
+%% requires subgroup-closed : %mode +Subgroup +LeftMember +RightMember +Product -Closed; %worlds (); %total
+%% param image : nat -> wilson-list K -> wilson-list K -> type
+%% param image-nil : image G wilson-list/nil wilson-list/nil
+%% param image-cons : mul G X Y -> image G L R -> image G (wilson-list/cons X L) (wilson-list/cons Y R)
+%% param image-build : {G : nat} {L : wilson-list K} wilson-member G group -> wilson-embed L group -> {R : wilson-list K} image G L R -> wilson-embed R group -> type
+%% requires image-build : %mode +Element +Source +Member +Inclusion -Image -ImageWitness -ImageInclusion; %worlds (); %total
+%% param image-distinct : image G L R -> wilson-distinct L -> wilson-distinct R -> type
+%% requires image-distinct : %mode +Image +SourceDistinct -ImageDistinct; %worlds (); %total
+%% param translate : nat -> bc-word group-size K -> bc-word group-size K -> type
+%% param translate-at : wilson-member G group -> fsm-select M group S -> image G S Raw -> fsm-select L group R -> wilson-embed Raw R -> wilson-embed R Raw -> translate G M L
+%% param translate-forward : translate G M L -> fsm-select M group S -> fsm-select L group T -> wilson-member X S -> mul G X Y -> wilson-member Y T -> type
+%% requires translate-forward : %mode +Translation +Source +Target +SourceMember +Product -TargetMember; %worlds (); %total
+%% param translate-back : translate G M L -> fsm-select M group S -> fsm-select L group T -> wilson-member Y T -> {X : nat} wilson-member X S -> mul G X Y -> type
+%% requires translate-back : %mode +Translation +Source +Target +TargetMember -Preimage -SourceMember -Product; %worlds (); %total
+%% param scan : bc-word group-size K -> wilson-list N -> wilson-list H -> type
+%% param scan-origin : scan M U H -> wilson-member G H -> wilson-member G U -> translate G M M -> type
+%% requires scan-origin : %mode +Scan +StabilizerMember -SourceMember -Fixed; %worlds (); %total
+%% param scan-target : {M : bc-word group-size K} {S : wilson-list H} scan M U S -> wilson-member G U -> translate G M M -> wilson-member G S -> type
+%% requires scan-target : %mode +Mask +Stabilizer +Scan +SourceMember +Fixed -StabilizerMember; %worlds (); %total
+%% param stabilizer : bc-word group-size K -> wilson-list H -> type
+%% param stabilizer-at : scan M group S -> wilson-embed S group -> wilson-distinct S -> stabilizer M S
+%% param stabilizer-build : {M : bc-word group-size K} {A : nat} {S : wilson-list A} stabilizer M S -> type
+%% requires stabilizer-build : %mode +Mask -Size -Stabilizer -Witness; %worlds (); %total
+
+
+%% A certified subgroup embeds into the enclosing group.
+sc-subgroup-group-inclusion-${mul} : ${subgroup} H -> wilson-embed H ${group} -> type.
+%mode sc-subgroup-group-inclusion-${mul} +Subgroup -Inclusion.
+
+- : sc-subgroup-group-inclusion-${mul} (${subgroup-at} Included _ _ _ _) Included.
+
+%worlds () (sc-subgroup-group-inclusion-${mul} _ _).
+%total {} (sc-subgroup-group-inclusion-${mul} _ _).
+
+
+%% A left image under a subgroup member of any list contained in that
+%% subgroup stays contained in the same subgroup.
+sc-subgroup-image-included-${mul} : ${subgroup} H -> wilson-member G H -> ${image} G L R
+                                    -> wilson-embed L H -> wilson-embed R H -> type.
+%mode sc-subgroup-image-included-${mul} +Subgroup +Element +Image +SourceInclusion -ImageInclusion.
+
+-nil : sc-subgroup-image-included-${mul} H MG ${image-nil} wilson-embed/nil wilson-embed/nil.
+
+-cons : sc-subgroup-image-included-${mul} H MG (${image-cons} D Tail) (wilson-embed/cons MX Rest) (wilson-embed/cons MY Out)
+        <- ${subgroup-closed} H MG MX D MY
+        <- sc-subgroup-image-included-${mul} H MG Tail Rest Out.
+
+%worlds () (sc-subgroup-image-included-${mul} _ _ _ _ _).
+%total D (sc-subgroup-image-included-${mul} _ _ D _ _).
+
+
+%% Every subgroup member fixes the mask that selects precisely that subgroup.
+sc-subgroup-fixes-mask-${mul} : {G : nat} {L : wilson-list K} ${subgroup} H -> wilson-member G H
+                                -> fsm-select M ${group} L -> wilson-embed L H -> wilson-embed H L
+                                -> ${translate} G M M -> type.
+%mode sc-subgroup-fixes-mask-${mul} +Element +Selected +Subgroup +Membership +Selection +SelectedInSubgroup
+                                    +SubgroupInSelected -Fixed.
+
+- : sc-subgroup-fixes-mask-${mul} G (L : wilson-list K) H MG Select InH InL
+    (${translate-at} InGroup Select Image Select Forward Back)
+    <- sc-subgroup-group-inclusion-${mul} H HI
+    <- finite-embed-member HI MG InGroup
+    <- fsm-select-embed Select LI
+    <- ${image-build} G L InGroup LI Raw Image _
+    <- sc-subgroup-image-included-${mul} H MG Image InH RawInH
+    <- fsm-embed-compose RawInH InL Forward
+    <- fsm-select-distinct Select ${group-distinct} DL
+    <- ${image-distinct} Image DL DR
+    <- sc-equal-size-inclusion K Raw L DR DL Forward Back.
+
+%worlds () (sc-subgroup-fixes-mask-${mul} _ _ _ _ _ _ _ _).
+%total {} (sc-subgroup-fixes-mask-${mul} _ _ _ _ _ _ _ _).
+
+
+%% Every subgroup member survives the computed stabilizer scan of its own mask.
+sc-subgroup-in-computed-${mul} :
+  {M : bc-word ${group-size} K} {L : wilson-list K} {S : wilson-list A}
+  ${subgroup} H -> fsm-select M ${group} L -> wilson-embed L H -> wilson-embed H L
+  -> ${scan} M ${group} S -> wilson-embed P H -> wilson-embed P S -> type.
+%mode sc-subgroup-in-computed-${mul} +Mask +Selected +Stabilizer +Subgroup +Selection +SelectedInSubgroup
+                                      +SubgroupInSelected +Scan +SourceInSubgroup -SourceInStabilizer.
+
+-nil : sc-subgroup-in-computed-${mul} M L S H Select Forward Back Scan wilson-embed/nil wilson-embed/nil.
+
+-cons : sc-subgroup-in-computed-${mul} M L S H Select Forward Back Scan
+        (wilson-embed/cons (MH : wilson-member G Group) Tail) (wilson-embed/cons At Out)
+        <- sc-subgroup-group-inclusion-${mul} H GroupIncl
+        <- finite-embed-member GroupIncl MH MG
+        <- sc-subgroup-fixes-mask-${mul} G L H MH Select Forward Back Fixed
+        <- ${scan-target} M S Scan MG Fixed At
+        <- sc-subgroup-in-computed-${mul} M L S H Select Forward Back Scan Tail Out.
+
+%worlds () (sc-subgroup-in-computed-${mul} _ _ _ _ _ _ _ _ _ _).
+%total D (sc-subgroup-in-computed-${mul} _ _ _ _ _ _ _ _ D _).
+
+
+%% If a group element fixes the subgroup mask, its translate of the unit lies inside the subgroup.
+sc-computed-in-subgroup-${mul} :
+  ${scan} M ${group} S -> fsm-select M ${group} L -> wilson-embed L H
+  -> wilson-member ${unit} L -> wilson-embed P S -> wilson-embed P H -> type.
+%mode sc-computed-in-subgroup-${mul} +Scan +Selection +SelectedInSubgroup +UnitSelected
+                                      +SourceInStabilizer -SourceInSubgroup.
+
+-nil : sc-computed-in-subgroup-${mul} Scan Sel InH Unit wilson-embed/nil wilson-embed/nil.
+
+-cons : sc-computed-in-subgroup-${mul} Scan Sel InH Unit
+        (wilson-embed/cons (At : wilson-member G S) Tail) (wilson-embed/cons Member Out)
+        <- ${scan-origin} Scan At MG Fixed
+        <- ${right-unit} G MG Product
+        <- ${translate-forward} Fixed Sel Sel Unit Product Selected
+        <- finite-embed-member InH Selected Member
+        <- sc-computed-in-subgroup-${mul} Scan Sel InH Unit Tail Out.
+
+%worlds () (sc-computed-in-subgroup-${mul} _ _ _ _ _ _).
+%total D (sc-computed-in-subgroup-${mul} _ _ _ _ D _).
+
+
+sc-subgroup-mask-${mul} : wilson-list K -> bc-word ${group-size} K -> wilson-list K -> type.
+sc-subgroup-mask-${mul}/at : fsm-select M ${group} L -> wilson-embed H L -> wilson-embed L H
+                             -> ${stabilizer} M S -> wilson-embed H S -> wilson-embed S H
+                             -> sc-subgroup-mask-${mul} H M S.
+
+
+%% Equal cardinalities preserve the subgroup mask realization certificate.
+sc-subgroup-mask-align-${mul} : nat-eq A K -> {S : wilson-list A} ${stabilizer} M S
+                                 -> wilson-embed (H : wilson-list K) S -> wilson-embed S H
+                                 -> fsm-select M ${group} L -> wilson-embed H L -> wilson-embed L H
+                                 -> {T : wilson-list K} sc-subgroup-mask-${mul} H M T -> type.
+%mode sc-subgroup-mask-align-${mul} +Equal +Stabilizer +Witness +Forward +Back +Selection +SubgroupInSelected +SelectedInSubgroup -RealizedList -Realization.
+
+- : sc-subgroup-mask-align-${mul} nat-eq/refl S Stab F B Select HL LH S (sc-subgroup-mask-${mul}/at Select HL LH Stab F B).
+
+%worlds () (sc-subgroup-mask-align-${mul} _ _ _ _ _ _ _ _ _ _).
+%total {} (sc-subgroup-mask-align-${mul} _ _ _ _ _ _ _ _ _ _).
+
+
+%% Any runtime subgroup has an exact-cardinality mask whose computed
+%% stabilizer contains precisely that subgroup's elements.
+sc-subgroup-mask-build-${mul} : {K : nat} {H : wilson-list K} ${subgroup} H
+                                 -> {M : bc-word ${group-size} K} {S : wilson-list K} sc-subgroup-mask-${mul} H M S -> type.
+%mode sc-subgroup-mask-build-${mul} +Order +SubgroupList +Subgroup -Mask -Stabilizer -Realization.
+
+- : sc-subgroup-mask-build-${mul} K H (${subgroup-at} HI HD Unit Prod Inv) M W Realization
+    <- fsm-normalize ${group} H ${group-distinct} HD HI L M Sel InL InH
+    <- ${stabilizer-build} M A S (${stabilizer-at} Scan Incl SD)
+    <- wilson-embed-refl H HH
+    <- sc-subgroup-in-computed-${mul} M L S (${subgroup-at} HI HD Unit Prod Inv) Sel InH InL Scan HH Forward
+    <- finite-embed-member InL Unit UnitAt
+    <- wilson-embed-refl S SS
+    <- sc-computed-in-subgroup-${mul} Scan Sel InH UnitAt SS Back
+    <- finite-equicardinal A K S H SD HD Back Forward Eq
+    <- sc-subgroup-mask-align-${mul} Eq S (${stabilizer-at} Scan Incl SD) Forward Back Sel InL InH W Realization.
+
+%worlds () (sc-subgroup-mask-build-${mul} _ _ _ _ _ _).
+%total {} (sc-subgroup-mask-build-${mul} _ _ _ _ _ _).
+
+
+%% The product of a representative with a subgroup member is selected
+%% by the corresponding left coset mask.
+sc-left-coset-member-${mul} : sc-subgroup-mask-${mul} H M S -> ${translate} G M T -> fsm-select T ${group} L
+                               -> wilson-member X H -> ${mul} G X Y -> wilson-member Y L -> type.
+%mode sc-left-coset-member-${mul} +SubgroupMask +Translation +CosetSelection +SubgroupMember +Product -CosetMember.
+
+- : sc-left-coset-member-${mul} (sc-subgroup-mask-${mul}/at Select Embed _ _ _ _) Move Coset At Product Out
+    <- finite-embed-member Embed At InSelected
+    <- ${translate-forward} Move Select Coset InSelected Product Out.
+
+%worlds () (sc-left-coset-member-${mul} _ _ _ _ _ _).
+%total {} (sc-left-coset-member-${mul} _ _ _ _ _ _).
+
+
+%% Each selected left coset element is a product of the representative
+%% with an actual member of the given subgroup.
+sc-left-coset-origin-${mul} : sc-subgroup-mask-${mul} H M S -> ${translate} G M T -> fsm-select T ${group} L
+                               -> wilson-member Y L -> {X : nat} wilson-member X H -> ${mul} G X Y -> type.
+%mode sc-left-coset-origin-${mul} +SubgroupMask +Translation +CosetSelection +CosetMember
+                                   -SubgroupElement -SubgroupMember -Product.
+
+- : sc-left-coset-origin-${mul} (sc-subgroup-mask-${mul}/at Select _ Embed _ _ _) Move Coset At X Source Product
+    <- ${translate-back} Move Select Coset At X InSelected Product
+    <- finite-embed-member Embed InSelected Source.
+
+%worlds () (sc-left-coset-origin-${mul} _ _ _ _ _ _ _).
+%total {} (sc-left-coset-origin-${mul} _ _ _ _ _ _ _).
+
+
+%% Recover duplicate-freeness from a runtime subgroup certificate.
+sc-subgroup-distinct-evidence-${mul} : ${subgroup} H -> wilson-distinct H -> type.
+%mode sc-subgroup-distinct-evidence-${mul} +Subgroup -Distinct.
+
+- : sc-subgroup-distinct-evidence-${mul} (${subgroup-at} _ Distinct _ _ _) Distinct.
+
+%worlds () (sc-subgroup-distinct-evidence-${mul} _ _).
+%total {} (sc-subgroup-distinct-evidence-${mul} _ _).

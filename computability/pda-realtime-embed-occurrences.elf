@@ -1,0 +1,184 @@
+%% Exact transfer of command occurrences between source cells and native rows
+%% Twelf development contributors
+
+
+rb-request : rt-bits P -> rt-cell K N P -> type.
+rb-request/read : rt-read Cell C Q Write -> rb-request Bits Cell.
+rb-request/end : rt-end Cell End -> rt-marked Bits End re-bool/yes -> rb-request Bits Cell.
+
+
+rb-action : rt-bits P -> dfa-index P -> rt-cell K N P -> pa-rule (nat/s N) (nat/s P) -> type.
+rb-action/read :
+   rt-read Cell C Q Write -> rb-write Write Native -> rb-action Bits S Cell (rb-read-rule S C Q Native).
+rb-action/end :
+   rt-end (Cell : rt-cell K N P) End -> rt-marked Bits End re-bool/yes
+   -> rb-action Bits S Cell (rb-end-rule N S).
+
+
+rb-action-at : {Bits : rt-bits P} dfa-index P -> {Cell : rt-cell K N P}
+   rb-request Bits Cell -> pa-row (nat/s N) (nat/s P) -> type.
+rb-action-at/read :
+   pa-member Row (rb-read-rule S C Q Native) -> rb-write Write Native
+   -> rb-action-at Bits S Cell (rb-request/read (Read : rt-read Cell C Q Write)) Row.
+rb-action-at/end :
+   pa-member Row (rb-end-rule N S)
+   -> rb-action-at Bits S (Cell : rt-cell K N P) (rb-request/end End Yes) Row.
+
+
+%% A contradiction supplies a native occurrence for an impossible requested source action.
+rb-action-at-absurd :
+   cfg-contradiction -> {Bits : rt-bits P} {S : dfa-index P} {Cell : rt-cell K N P}
+   {Request : rb-request Bits Cell} {Row : pa-row (nat/s N) (nat/s P)} rb-action-at Bits S Cell Request Row -> type.
+%mode rb-action-at-absurd +Impossible +Bits +State +Cell +Request +Row -Action.
+
+%worlds () (rb-action-at-absurd _ _ _ _ _ _ _).
+%total {} (rb-action-at-absurd _ _ _ _ _ _ _).
+
+
+%% Distinct answers from the same end-state bit are impossible.
+rb-end-bit-impossible : dfa-bool-eq re-bool/no re-bool/yes -> cfg-contradiction -> type.
+%mode rb-end-bit-impossible +Impossible -Contradiction.
+
+%worlds () (rb-end-bit-impossible _ _).
+%total {} (rb-end-bit-impossible _ _).
+
+
+%% The cell fragment contains the requested bit-read or accepting end command.
+rb-cell-forward :
+   rb-cell Bits S Cell Tail Row -> {Request : rb-request Bits Cell} rb-action-at Bits S Cell Request Row -> type.
+%mode rb-cell-forward +Cell +Request -NativeOccurrence.
+
+-no-zero : rb-cell-forward (rb-cell/no X Y Bit) (rb-request/read rt-read/zero)
+            (rb-action-at/read pa-member/head X).
+-no-one : rb-cell-forward (rb-cell/no X Y Bit) (rb-request/read rt-read/one)
+           (rb-action-at/read (pa-member/tail pa-member/head) Y).
+-yes-zero : rb-cell-forward (rb-cell/yes X Y Bit) (rb-request/read rt-read/zero)
+             (rb-action-at/read pa-member/head X).
+-yes-one : rb-cell-forward (rb-cell/yes X Y Bit) (rb-request/read rt-read/one)
+            (rb-action-at/read (pa-member/tail pa-member/head) Y).
+-no-end : rb-cell-forward
+           ((rb-cell/no X Y Bit) : rb-cell Bits S (rt-cell/at Q WX R WY End) Tail (rb-read-rows S Q NX R NY Tail))
+           (rb-request/end rt-end/at Yes) Out
+          <- rt-marked-unique Bit Yes Equal
+          <- rb-end-bit-impossible Equal Impossible
+          <- rb-action-at-absurd Impossible Bits S (rt-cell/at Q WX R WY End) (rb-request/end rt-end/at Yes) (rb-read-rows S Q NX R NY Tail) Out.
+-yes-end : rb-cell-forward (rb-cell/yes X Y Bit) (rb-request/end rt-end/at Yes)
+            (rb-action-at/end (pa-member/tail (pa-member/tail pa-member/head))).
+
+%worlds () (rb-cell-forward _ _ _).
+%total {} (rb-cell-forward _ _ _).
+
+
+%% An occurrence in the continuation survives past the two reads or past the reads and silent end.
+rb-cell-lift :
+   rb-cell Bits S Cell Tail Row -> pa-member Tail Rule -> pa-member Row Rule -> type.
+%mode rb-cell-lift +Cell +TailMember -Lifted.
+
+-no : rb-cell-lift (rb-cell/no X Y Bit) D (pa-member/tail (pa-member/tail D)).
+-yes : rb-cell-lift (rb-cell/yes X Y Bit) D (pa-member/tail (pa-member/tail (pa-member/tail D))).
+
+%worlds () (rb-cell-lift _ _ _).
+%total {} (rb-cell-lift _ _ _).
+
+
+%% Lifting an action from a subsequent cell preserves its source rule and provenance.
+rb-action-lift :
+   rb-cell Bits S Cell Tail Row -> rb-action-at Bits Q Other Request Tail -> rb-action-at Bits Q Other Request Row -> type.
+%mode rb-action-lift +Cell +Original -Lifted.
+
+-read : rb-action-lift Cell (rb-action-at/read Member Write) (rb-action-at/read Out Write)
+         <- rb-cell-lift Cell Member Out.
+-end : rb-action-lift Cell (rb-action-at/end Member) (rb-action-at/end Out)
+        <- rb-cell-lift Cell Member Out.
+
+%worlds () (rb-action-lift _ _ _).
+%total {} (rb-action-lift _ _ _).
+
+
+%% A control-cell lookup and source request identify an exact native row occurrence.
+rb-controls-forward :
+   rb-controls Bits Codes Source Row -> mn-index-position Codes I Q -> rt-control-at Source I Cell
+   -> {Request : rb-request Bits Cell} rb-action-at Bits Q Cell Request Row -> type.
+%mode rb-controls-forward +Compiled +Position +Lookup +Request -Action.
+
+-head : rb-controls-forward (rb-controls/cons Cell Rest) mn-index-position/first rt-control-at/first Request Out
+         <- rb-cell-forward Cell Request Out.
+-tail : rb-controls-forward (rb-controls/cons Cell Rest) (mn-index-position/next P) (rt-control-at/next L) Request Out
+         <- rb-controls-forward Rest P L Request Inner
+         <- rb-action-lift Cell Inner Out.
+
+%worlds () (rb-controls-forward _ _ _ _ _).
+%total D (rb-controls-forward _ D _ _ _).
+
+
+rb-cell-origin :
+   rt-bits P -> dfa-index P -> rt-cell K N P -> pa-row (nat/s N) (nat/s P)
+   -> pa-rule (nat/s N) (nat/s P) -> type.
+rb-cell-origin/here : rb-action Bits S Cell Rule -> rb-cell-origin Bits S Cell Tail Rule.
+rb-cell-origin/later : pa-member Tail Rule -> rb-cell-origin Bits S Cell Tail Rule.
+
+
+%% Every command in a fragment is one of the current cell's commands or a command from its continuation.
+rb-cell-back :
+   rb-cell Bits S Cell Tail Row -> pa-member Row Rule -> rb-cell-origin Bits S Cell Tail Rule -> type.
+%mode rb-cell-back +Compiled +Member -Origin.
+
+-no-zero : rb-cell-back (rb-cell/no X Y Bit) pa-member/head
+            (rb-cell-origin/here (rb-action/read rt-read/zero X)).
+-no-one : rb-cell-back (rb-cell/no X Y Bit) (pa-member/tail pa-member/head)
+           (rb-cell-origin/here (rb-action/read rt-read/one Y)).
+-no-tail : rb-cell-back (rb-cell/no X Y Bit) (pa-member/tail (pa-member/tail D)) (rb-cell-origin/later D).
+-yes-zero : rb-cell-back (rb-cell/yes X Y Bit) pa-member/head
+             (rb-cell-origin/here (rb-action/read rt-read/zero X)).
+-yes-one : rb-cell-back (rb-cell/yes X Y Bit) (pa-member/tail pa-member/head)
+            (rb-cell-origin/here (rb-action/read rt-read/one Y)).
+-yes-end : rb-cell-back (rb-cell/yes X Y Bit) (pa-member/tail (pa-member/tail pa-member/head))
+            (rb-cell-origin/here (rb-action/end rt-end/at Bit)).
+-yes-tail : rb-cell-back (rb-cell/yes X Y Bit) (pa-member/tail (pa-member/tail (pa-member/tail D)))
+             (rb-cell-origin/later D).
+
+%worlds () (rb-cell-back _ _ _).
+%total {} (rb-cell-back _ _ _).
+
+
+rb-control-origin : rt-bits P -> de-indices P -> rt-controls C K N P -> pa-rule (nat/s N) (nat/s P) -> type.
+rb-control-origin/at :
+   mn-index-position Codes I Q -> rt-control-at Source I Cell -> rb-action Bits Q Cell Rule
+   -> rb-control-origin Bits Codes Source Rule.
+
+
+%% Restoring a skipped cell increments the positions of the same source action by one.
+rb-origin-up :
+   rb-cell Bits S Cell Tail Row -> rb-control-origin Bits Codes Source Rule
+   -> rb-control-origin Bits (de-indices/cons S Codes) (rt-controls/cons Cell Source) Rule -> type.
+%mode rb-origin-up +Head +Origin -Lifted.
+
+-up : rb-origin-up Cell (rb-control-origin/at Position Lookup Action)
+       (rb-control-origin/at (mn-index-position/next Position) (rt-control-at/next Lookup) Action).
+
+%worlds () (rb-origin-up _ _ _).
+%total {} (rb-origin-up _ _ _).
+
+
+%% Every generated command has an exact source control-cell and action.
+rb-controls-back :
+   rb-controls Bits Codes Source Row -> pa-member Row Rule -> rb-control-origin Bits Codes Source Rule -> type.
+%mode rb-controls-back +Compiled +Member -Origin.
+
+%% The command's fragment side determines whether its origin is the head cell or a subsequent cell.
+rb-controls-back-side :
+   rb-cell Bits S Cell Tail Row -> rb-controls Bits Codes Source Tail -> rb-cell-origin Bits S Cell Tail Rule
+   -> rb-control-origin Bits (de-indices/cons S Codes) (rt-controls/cons Cell Source) Rule -> type.
+%mode rb-controls-back-side +Head +Tail +Side -Origin.
+
+-cons : rb-controls-back (rb-controls/cons Cell Rest) Member Out
+         <- rb-cell-back Cell Member Side
+         <- rb-controls-back-side Cell Rest Side Out.
+-here : rb-controls-back-side Cell Rest (rb-cell-origin/here Rule)
+         (rb-control-origin/at mn-index-position/first rt-control-at/first Rule).
+-later : rb-controls-back-side Cell Rest (rb-cell-origin/later Member) Out
+          <- rb-controls-back Rest Member Inner
+          <- rb-origin-up Cell Inner Out.
+
+%worlds () (rb-controls-back _ _ _) (rb-controls-back-side _ _ _ _).
+%total (D E) (rb-controls-back D _ _) (rb-controls-back-side _ E _ _).

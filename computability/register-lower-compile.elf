@@ -1,0 +1,181 @@
+%% Structured register programs compiled to three stacks
+%% Authors: Twelf development contributors
+
+
+rl-clear-a = rl-code/atom3 (rl-edit/push tm-symbol/blank) rl-edit/keep rl-edit/keep.
+rl-clear-b = rl-code/atom3 rl-edit/keep (rl-edit/push tm-symbol/blank) rl-edit/keep.
+rl-inc-a = rl-code/atom3 (rl-edit/push tm-symbol/one) rl-edit/keep rl-edit/keep.
+rl-inc-b = rl-code/atom3 rl-edit/keep (rl-edit/push tm-symbol/one) rl-edit/keep.
+rl-pop-a-zero = rl-code/atom3 (rl-edit/pop tm-symbol/blank) rl-edit/keep rl-edit/keep.
+rl-pop-b-zero = rl-code/atom3 rl-edit/keep (rl-edit/pop tm-symbol/blank) rl-edit/keep.
+rl-dec-b = rl-code/atom3 rl-edit/keep (rl-edit/pop tm-symbol/one) rl-edit/keep.
+
+
+rl-local-start = [save] [restore] rl-code/seq save restore.
+
+rl-local-finish = [restore] rl-code/seq rl-ac (rl-code/seq restore rl-ca).
+
+rl-local = [save] [rc] [body] [rb]
+             rl-code/seq (rl-local-start save rc) (rl-code/seq body (rl-local-finish rb)).
+
+
+%{ The top two registers of the save stack are the remaining count and
+   the current iteration index. An iteration decrements the count,
+   supplies the index to the body, and increments the saved index. }%
+
+rl-repeat-start = rl-code/seq rl-clear-b rl-ab.
+
+rl-repeat-next = rl-code/seq rl-dec-b
+                   (rl-code/seq rl-bc
+                     (rl-code/seq rl-bac
+                       (rl-code/seq rl-cb (rl-code/seq rl-inc-b rl-cb)))).
+
+rl-repeat-loop = [body] rl-code/while rl-head/b (rl-code/seq rl-repeat-next body).
+
+rl-repeat-end = rl-code/seq rl-pop-b-zero rl-drop-b.
+
+rl-repeat = [body] rl-code/seq rl-repeat-start
+                               (rl-code/seq (rl-repeat-loop body) rl-repeat-end).
+
+
+rl-until-loop = [test] [body]
+                  rl-code/while rl-head/a
+                    (rl-code/seq rl-drop-a (rl-code/seq body test)).
+
+rl-until = [test] [body]
+             rl-code/seq test (rl-code/seq (rl-until-loop test body) rl-pop-a-zero).
+
+
+%% Lower structured register code to structured code on three stacks.
+rl-lower : rr-code N M -> rl-code rl-three -> type.
+%mode rl-lower +Source -Target.
+
+rl-lower/empty : rl-lower (rr-code/empty : rr-code N nat/z) P
+                  <- rl-empty N P.
+
+rl-lower/clear : rl-lower rr-code/clear rl-clear-a.
+
+rl-lower/copy : rl-lower (rr-code/copy I) (rl-code/seq P rl-ca)
+                 <- rl-copy-save I P.
+
+rl-lower/drop : rl-lower rr-code/drop rl-drop-a.
+
+rl-lower/inc : rl-lower rr-code/inc rl-inc-a.
+
+rl-lower/seq : rl-lower (rr-code/seq P Q) (rl-code/seq P' Q')
+                <- rl-lower P P'
+                <- rl-lower Q Q'.
+
+rl-lower/dip : rl-lower (rr-code/dip P) (rl-code/seq rl-ab (rl-code/seq P' rl-ba))
+                <- rl-lower P P'.
+
+rl-lower/local : rl-lower (rr-code/local P : rr-code N _) (rl-local S RC P' RB)
+                  <- rl-lower P P'
+                  <- rl-save N S
+                  <- rl-restore-c N RC
+                  <- rl-restore-b N RB.
+
+rl-lower/repeat : rl-lower (rr-code/repeat P) (rl-repeat P')
+                   <- rl-lower P P'.
+
+rl-lower/until : rl-lower (rr-code/until P Q : rr-code N _)
+                   (rl-until (rl-local S RC P' RB) Q')
+                  <- rl-lower P P'
+                  <- rl-lower Q Q'
+                  <- rl-save N S
+                  <- rl-restore-c N RC
+                  <- rl-restore-b N RB.
+
+%worlds () (rl-lower _ _).
+%total C (rl-lower C _).
+
+
+%% The local frame saves the entire input bank and restores it after
+%% moving the scalar result temporarily to the scratch stack.
+
+rl-local-start-run : rl-save N Save -> rl-restore-c N Restore
+                      -> rl-pack (A : pr-args N) Tail S -> {B : tm-stack} {C : tm-stack}
+                      rl-pack-reverse A B B'
+                      -> rl-run (rl-local-start Save Restore)
+                           (rl-store/at S B C) (rl-store/at S B' C) -> type.
+%mode rl-local-start-run +Save +Restore +Bank +SaveStack +ScratchStack -Saved -Run.
+
+-start : rl-local-start-run Save Restore A B C SB (rl-run/seq Back Run)
+          <- rl-save-run Save A B C (SB : rl-pack-reverse _ B B') SC Run
+          <- rl-restore-c-run Restore SC A B' Back.
+
+%worlds () (rl-local-start-run _ _ _ _ _ _ _).
+%total {} (rl-local-start-run _ _ _ _ _ _ _).
+
+
+rl-local-finish-run : rl-restore-b N Restore -> rl-pack (A : pr-args N) Tail S
+                       -> rl-pack-reverse A B B' -> rl-pack (pr-args/cons X pr-args/nil) Tail R
+                       -> {C : tm-stack}
+                       rl-reg X S S'
+                       -> rl-run (rl-local-finish Restore)
+                            (rl-store/at R B' C) (rl-store/at S' B C) -> type.
+%mode rl-local-finish-run +Restore +Bank +Saved +Result +ScratchStack +Destination -Run.
+
+-finish : rl-local-finish-run Restore (A : rl-pack _ Tail S)
+           (Saved : rl-pack-reverse _ B B') (rl-pack/cons (R : rl-reg X Tail _) rl-pack/nil) C Out
+           (rl-run/seq (rl-run/seq MoveBack RestoreBank) SaveResult)
+           <- rl-reg-build X C (RC : rl-reg X C C')
+           <- rl-ac-run B' R RC SaveResult
+           <- rl-restore-b-run Restore Saved A C' RestoreBank
+           <- rl-ca-run B RC Out MoveBack.
+
+%worlds () (rl-local-finish-run _ _ _ _ _ _ _).
+%total {} (rl-local-finish-run _ _ _ _ _ _ _).
+
+
+rl-repeat-start-run : rl-reg K Tail A -> {B : tm-stack} {C : tm-stack}
+                       rl-reg K (tm-stack/cons tm-symbol/blank B) B'
+                       -> rl-run rl-repeat-start (rl-store/at A B C)
+                            (rl-store/at Tail B' C) -> type.
+%mode rl-repeat-start-run +Count +SaveStack +ScratchStack -Saved -Run.
+
+-start : rl-repeat-start-run (R : rl-reg K Tail A) B C RB
+          (rl-run/seq Move (rl-run/atom3 rl-edit-run/keep rl-edit-run/push rl-edit-run/keep))
+          <- rl-reg-build K (tm-stack/cons tm-symbol/blank B) RB
+          <- rl-ab-run C R RB Move.
+
+%worlds () (rl-repeat-start-run _ _ _ _ _).
+%total {} (rl-repeat-start-run _ _ _ _ _).
+
+
+rl-repeat-next-run : rl-reg (nat/s K) BI BS -> rl-reg I B BI
+                      -> {A : tm-stack} {C : tm-stack}
+                      rl-reg I A A' -> rl-reg K (tm-stack/cons tm-symbol/one BI) BS'
+                      -> rl-run rl-repeat-next (rl-store/at A BS C)
+                           (rl-store/at A' BS' C) -> type.
+%mode rl-repeat-next-run +Count +Index +ActiveStack +ScratchStack -Argument -Count' -Run.
+
+-next : rl-repeat-next-run (rl-reg/s (Count : rl-reg K BI BS0)) (Index : rl-reg I B BI) A C RA RB
+         (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq End
+                     (rl-run/atom3 rl-edit-run/keep rl-edit-run/push rl-edit-run/keep)) Restore) Copy)
+                               Hide)
+                     (rl-run/atom3 rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep))
+         <- rl-reg-build K C (Rem : rl-reg K C C1)
+         <- rl-bc-run A Count Rem Hide
+         <- rl-reg-build I A (RA : rl-reg I A A')
+         <- rl-reg-build I C1 (ScratchIndex : rl-reg I C1 C2)
+         <- rl-bac-run Index RA ScratchIndex Copy
+         <- rl-cb-run A' ScratchIndex Index Restore
+         <- rl-reg-build K (tm-stack/cons tm-symbol/one BI) RB
+         <- rl-cb-run A' Rem RB End.
+
+%worlds () (rl-repeat-next-run _ _ _ _ _ _ _).
+%total {} (rl-repeat-next-run _ _ _ _ _ _ _).
+
+
+rl-repeat-end-run : rl-reg I B BI -> {A : tm-stack} {C : tm-stack}
+                     rl-run rl-repeat-end (rl-store/at A (tm-stack/cons tm-symbol/blank BI) C)
+                       (rl-store/at A B C) -> type.
+%mode rl-repeat-end-run +Index +ActiveStack +ScratchStack -Run.
+
+-end : rl-repeat-end-run I A C
+        (rl-run/seq Drop (rl-run/atom3 rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep))
+        <- rl-drop-b-run A C I Drop.
+
+%worlds () (rl-repeat-end-run _ _ _ _).
+%total {} (rl-repeat-end-run _ _ _ _).

@@ -1,0 +1,170 @@
+%% Certified constant-time prefixing on the ternary Turing machine
+%% Twelf development contributors
+
+red-symbol : re-symbol -> tm-symbol -> type.
+%mode red-symbol +R -T.
+
+red-symbol/zero : red-symbol re-symbol/zero tm-symbol/zero.
+red-symbol/one  : red-symbol re-symbol/one tm-symbol/one.
+
+%worlds () (red-symbol _ _).
+%total {} (red-symbol _ _).
+
+
+red-symbol-build : {C : re-symbol} {X : tm-symbol} red-symbol C X -> type.
+%mode red-symbol-build +C -X -D.
+
+-zero : red-symbol-build re-symbol/zero tm-symbol/zero red-symbol/zero.
+-one  : red-symbol-build re-symbol/one tm-symbol/one red-symbol/one.
+
+%worlds () (red-symbol-build _ _ _).
+%total {} (red-symbol-build _ _ _).
+
+
+%% The explicit terminal blank is part of the input/output convention.
+red-word-stack : re-word -> tm-stack -> type.
+
+red-word-stack/nil : red-word-stack re-word/nil (tm-stack/cons tm-symbol/blank tm-stack/nil).
+
+red-word-stack/cons : red-word-stack (re-word/cons C W) (tm-stack/cons X R)
+                       <- red-symbol C X
+                       <- red-word-stack W R.
+
+
+%% Encode a binary word as a nonempty tape stack with a terminal blank.
+red-word-stack-build : {W : re-word} {X : tm-symbol} {R : tm-stack}
+                        red-word-stack W (tm-stack/cons X R) -> type.
+%mode red-word-stack-build +W -X -R -D.
+
+-nil : red-word-stack-build re-word/nil tm-symbol/blank tm-stack/nil red-word-stack/nil.
+
+-cons : red-word-stack-build (re-word/cons C W) X (tm-stack/cons H R)
+         (red-word-stack/cons D S)
+         <- red-word-stack-build W H R D
+         <- red-symbol-build C X S.
+
+%worlds () (red-word-stack-build _ _ _ _).
+%total W (red-word-stack-build W _ _ _).
+
+
+red-tape-word : re-word -> tm-tape -> type.
+
+red-tape-word/at : red-tape-word W (tm-tape/at tm-stack/nil X R)
+                    <- red-word-stack W (tm-stack/cons X R).
+
+
+%% Encode a binary word on a native tape with an empty left stack.
+red-tape-word-build : {W : re-word} {T : tm-tape} red-tape-word W T -> type.
+%mode red-tape-word-build +W -T -D.
+
+- : red-tape-word-build W (tm-tape/at tm-stack/nil X R) (red-tape-word/at E)
+     <- red-word-stack-build W X R E.
+
+%worlds () (red-tape-word-build _ _ _).
+%total {} (red-tape-word-build _ _ _).
+
+
+red-one = nat/s nat/z.
+red-two = nat/s red-one.
+red-three = nat/s red-two.
+red-four = nat/s red-three.
+
+red-prepend-left : nat -> tm-symbol -> tm-action =
+  [Q : nat] [X : tm-symbol] tm-action/move Q X tm-dir/left.
+
+red-prepend-table : tm-table =
+  tm-table/row
+    (red-prepend-left red-one tm-symbol/blank)
+    (red-prepend-left red-one tm-symbol/zero)
+    (red-prepend-left red-one tm-symbol/one)
+    (tm-table/row (tm-action/move red-two tm-symbol/one tm-dir/right)
+                  tm-action/stop tm-action/stop
+       (tm-table/row
+         (red-prepend-left red-three tm-symbol/blank)
+         (red-prepend-left red-three tm-symbol/zero)
+         (red-prepend-left red-three tm-symbol/one)
+         tm-table/nil)).
+
+%% The first native prefixing tick moves one cell left and preserves
+%% the old scanned cell on the right stack.
+red-prefix-lift : {X : tm-symbol} {R : tm-stack}
+                   tm-tick red-prepend-table
+                     (tm-config/at nat/z (tm-tape/at tm-stack/nil X R))
+                     (tm-outcome/next (tm-config/at red-one
+                       (tm-tape/at tm-stack/nil tm-symbol/blank (tm-stack/cons X R)))) -> type.
+%mode red-prefix-lift +X +R -Tick.
+
+-blank : red-prefix-lift tm-symbol/blank R
+          (tm-tick/at (tm-act/move (tm-shift/left tm-pop/nil)) tm-lookup/blank).
+-zero  : red-prefix-lift tm-symbol/zero R
+          (tm-tick/at (tm-act/move (tm-shift/left tm-pop/nil)) tm-lookup/zero).
+-one   : red-prefix-lift tm-symbol/one R
+          (tm-tick/at (tm-act/move (tm-shift/left tm-pop/nil)) tm-lookup/one).
+
+%worlds () (red-prefix-lift _ _ _).
+%total {} (red-prefix-lift _ _ _).
+
+
+red-prefix-return : {X : tm-symbol} {R : tm-stack}
+                     tm-tick red-prepend-table
+                       (tm-config/at red-two (tm-tape/at (tm-stack/cons tm-symbol/one tm-stack/nil) X R))
+                       (tm-outcome/next (tm-config/at red-three
+                         (tm-tape/at tm-stack/nil tm-symbol/one (tm-stack/cons X R)))) -> type.
+%mode red-prefix-return +X +R -Tick.
+
+-blank : red-prefix-return tm-symbol/blank R
+          (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons))
+            (tm-lookup/s (tm-lookup/s tm-lookup/blank))).
+-zero  : red-prefix-return tm-symbol/zero R
+          (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons))
+            (tm-lookup/s (tm-lookup/s tm-lookup/zero))).
+-one   : red-prefix-return tm-symbol/one R
+          (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons))
+            (tm-lookup/s (tm-lookup/s tm-lookup/one))).
+
+%worlds () (red-prefix-return _ _ _).
+%total {} (red-prefix-return _ _ _).
+
+
+red-prefix-path : red-tape-word W I -> {O : tm-tape}
+                    {D : tm-halts red-prepend-table (tm-config/at nat/z I)
+                                                    (tm-config/at red-three O)}
+                    red-tape-word (re-word/cons re-symbol/one W) O
+                    -> tm-halt-time D red-four -> type.
+%mode red-prefix-path +Input -O -Run -Output -TickCount.
+
+- : red-prefix-path (red-tape-word/at (Enc : red-word-stack W (tm-stack/cons X R)))
+     (tm-tape/at tm-stack/nil tm-symbol/one (tm-stack/cons X R))
+     (tm-halts/next (tm-halts/next (tm-halts/next
+       (tm-halts/stop (tm-tick/at tm-act/stop
+         (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/nil))))) Third)
+       (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) (tm-lookup/s tm-lookup/blank)))
+       First)
+     (red-tape-word/at (red-word-stack/cons Enc red-symbol/one))
+     (tm-halt-time/next (tm-halt-time/next (tm-halt-time/next tm-halt-time/stop)))
+     <- red-prefix-lift X R First
+     <- red-prefix-return X R Third.
+
+%worlds () (red-prefix-path _ _ _ _ _).
+%total {} (red-prefix-path _ _ _ _ _).
+
+
+red-prefix-envelope = red-poly/add red-poly/input (red-poly/const red-four).
+
+%% Prefixing a word by one has the stated output size and four-tick budget.
+red-prefix-bound : {W : re-word}
+                    red-bound red-prefix-envelope W (re-word/cons re-symbol/one W) red-four -> type.
+%mode red-prefix-bound +W -Bound.
+
+- : red-prefix-bound W
+     (red-bound/by (nat-le/s Output) Time (red-poly-eval/add Sum red-poly-eval/const red-poly-eval/input)
+       (red-length/cons N) N)
+     <- red-length-build W L N
+     <- nat-add-witness L red-three B Add
+     <- nat-add-right-succ Add Sum
+     <- nat-add-comm Sum Swapped
+     <- graph-le-add Swapped Time
+     <- graph-le-add Add Output.
+
+%worlds () (red-prefix-bound _ _).
+%total {} (red-prefix-bound _ _).

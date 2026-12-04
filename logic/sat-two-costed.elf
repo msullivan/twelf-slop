@@ -1,0 +1,354 @@
+%% A counted 2-SAT computation with certified polynomial scan work.
+
+sat2-clause-count : sat2-cnf K -> nat -> type.
+sat2-clause-count/nil : sat2-clause-count sat2-cnf/nil nat/z.
+sat2-clause-count/cons : sat2-clause-count F M -> sat2-clause-count (sat2-cnf/cons L R F) (nat/s M).
+
+%% Construct the implication graph while charging exactly two emitted edges per clause.
+sat2-graph-counted :
+   {F : sat2-cnf K} {G : graph-edges} sat2-graph F G
+   -> {M : nat} sat2-clause-count F M -> {B : nat} graph-edge-count G B -> nat-add M M B -> type.
+%mode sat2-graph-counted +Formula -Graph -GraphCertificate -Clauses -ClauseCount -Edges -EdgeCount -TwiceClauses.
+
+-nil : sat2-graph-counted sat2-cnf/nil graph-edges/nil sat2-graph/nil
+        nat/z sat2-clause-count/nil nat/z graph-edge-count/nil nat-add/z.
+-cons : sat2-graph-counted
+          (sat2-cnf/cons (L : sat2-lit K X NX) (R : sat2-lit K Y NY) F)
+          (graph-edges/cons NX Y (graph-edges/cons NY X G)) (sat2-graph/cons Build)
+          (nat/s M) (sat2-clause-count/cons Clauses) (nat/s (nat/s B))
+          (graph-edge-count/cons (graph-edge-count/cons Edges)) (nat-add/s Add)
+         <- sat2-graph-counted F G Build M Clauses B Edges Sum
+         <- nat-add-right-succ Sum Add.
+
+%worlds () (sat2-graph-counted _ _ _ _ _ _ _ _).
+%total F (sat2-graph-counted F _ _ _ _ _ _ _).
+
+%% The explicit literal universe contains exactly twice the number of input atoms.
+sat2-universe-count :
+   sat2-universe K P Extra -> {X : nat} gxt-length Extra X -> nat-add K K X -> type.
+%mode sat2-universe-count +Universe -Length -Count -TwiceAtoms.
+
+-nil : sat2-universe-count sat2-universe/nil nat/z gxt-length/nil nat-add/z.
+-cons : sat2-universe-count (sat2-universe/cons Tail) (nat/s (nat/s X))
+          (gxt-length/cons (gxt-length/cons Count)) (nat-add/s Add)
+         <- sat2-universe-count Tail X Count Sum
+         <- nat-add-right-succ Sum Add.
+
+%worlds () (sat2-universe-count _ _ _ _).
+%total D (sat2-universe-count D _ _ _).
+
+%% The SCC enumeration adds both endpoints of every edge to its explicit vertex list.
+sat2-enumeration-count :
+   ts-enumeration G Extra V -> graph-edge-count G B -> gxt-length Extra X
+   -> {E : nat} nat-add B B E -> {N : nat} nat-add E X N -> gxt-length V N -> type.
+%mode sat2-enumeration-count +Enumeration +Edges +Extras -Endpoints -TwiceEdges -Total -Sum -Length.
+
+-nil : sat2-enumeration-count ts-enumeration/nil graph-edge-count/nil (Length : gxt-length Extra X)
+        nat/z nat-add/z X nat-add/z Length.
+-cons : sat2-enumeration-count (ts-enumeration/cons Tail) (graph-edge-count/cons Edges) Extra
+          (nat/s (nat/s E)) (nat-add/s Next) (nat/s (nat/s N)) (nat-add/s (nat-add/s Sum))
+          (gxt-length/cons (gxt-length/cons Length))
+         <- sat2-enumeration-count Tail Edges Extra E Twice N Sum Length
+         <- nat-add-right-succ Twice Next.
+
+%worlds () (sat2-enumeration-count _ _ _ _ _ _ _ _).
+%total D (sat2-enumeration-count D _ _ _ _ _ _ _).
+
+%% The condensation never increases the number of edge occurrences.
+sat2-condensation-count :
+   scc-condensation G V E H -> graph-edge-count E B
+   -> {C : nat} graph-edge-count H C -> nat-le C B -> type.
+%mode sat2-condensation-count +Condensation +Edges -NewEdges -Count -Bound.
+
+-nil : sat2-condensation-count scc-condensation/nil graph-edge-count/nil nat/z graph-edge-count/nil nat-le/z.
+-within : sat2-condensation-count (scc-condensation/within _ _ D) (graph-edge-count/cons Edges) C Size Le
+           <- sat2-condensation-count D Edges C Size Prior
+           <- graph-le-raise Prior Le.
+-between : sat2-condensation-count (scc-condensation/between _ _ _ _ D) (graph-edge-count/cons Edges)
+             (nat/s C) (graph-edge-count/cons Size) (nat-le/s Le)
+            <- sat2-condensation-count D Edges C Size Le.
+
+%worlds () (sat2-condensation-count _ _ _ _ _).
+%total D (sat2-condensation-count D _ _ _ _).
+
+%% Collecting a representative label per enumeration occurrence leaves the list length unchanged.
+sat2-representative-count :
+   scc-representatives (Labels : scc-labels G V Todo) Rs -> gxt-length Todo N -> gxt-length Rs N -> type.
+%mode sat2-representative-count +Representatives +OriginalLength -ResultLength.
+
+-nil : sat2-representative-count scc-representatives/nil gxt-length/nil gxt-length/nil.
+-cons : sat2-representative-count (scc-representatives/cons D) (gxt-length/cons Count) (gxt-length/cons Out)
+         <- sat2-representative-count D Count Out.
+
+%worlds () (sat2-representative-count _ _ _).
+%total D (sat2-representative-count D _ _).
+
+%% Decide all atom pairs, charging one comparison of their ranks per atom.
+sat2-assignment-counted :
+   sat2-universe K P Extra -> scc-inclusion Extra V
+   -> scc-representatives (D : scc-labels G V V) Rs -> scc-order H Rs O
+   -> {Count : nat} nat-eq K Count -> sat2-assignment K P D O -> type.
+%mode sat2-assignment-counted +Universe +Inclusion +Labels +Order -Cost -EqualAtoms -Assignment.
+
+-nil : sat2-assignment-counted sat2-universe/nil scc-inclusion/nil Reps Order nat/z nat-eq/refl
+        (sat2-assignment/valid sat2-valuation/nil sat2-ranked-values/nil).
+-cons : sat2-assignment-counted (sat2-universe/cons U)
+          (scc-inclusion/cons Pos (scc-inclusion/cons Neg In)) Reps Order (nat/s Count) Eq Result
+         <- sat2-assignment-counted U In Reps Order Count TailEq Tail
+         <- sat2-ranked-build Reps Order Pos M A
+         <- sat2-ranked-build Reps Order Neg N B
+         <- sat2-compare M N Comparison
+         <- sat2-assignment-head A B Comparison Tail Result
+         <- nat-eq-succ TailEq Eq.
+
+%worlds () (sat2-assignment-counted _ _ _ _ _ _ _).
+%total U (sat2-assignment-counted U _ _ _ _ _ _).
+
+%% Contradiction supplies the bounded path needed for a known reachable pair.
+sat2-bounded-path-absurd :
+   graph-impossible -> {G : graph-edges} {X : nat} {Y : nat} {B : nat}
+   {N : nat} graph-path G X N Y -> nat-le N B -> type.
+%mode sat2-bounded-path-absurd +Impossible +Graph +Source +Target +Bound -Length -Path -LengthBound.
+
+%worlds () (sat2-bounded-path-absurd _ _ _ _ _ _ _ _).
+%total {} (sat2-bounded-path-absurd _ _ _ _ _ _ _ _).
+
+%% From a known path, the bounded search must produce a path of length at most the edge bound.
+sat2-bounded-path-use :
+   graph-edge-count G B -> scc-reaches G X Y -> graph-bounded-result G X B Y
+   -> {N : nat} graph-path G X N Y -> nat-le N B -> type.
+%mode sat2-bounded-path-use +Edges +KnownPath +Search -Length -Path -Bound.
+
+-found : sat2-bounded-path-use Edges Known (graph-bounded-result/found Le (graph-shortest/intro (Path : graph-path G X N Y) _))
+          N Path Le.
+-miss : sat2-bounded-path-use (Edges : graph-edge-count G B) (Known : scc-reaches G X Y)
+         (graph-bounded-result/miss History) N Path Le
+        <- scc-no-path-sound (scc-no-path/by Edges History) Known Impossible
+        <- sat2-bounded-path-absurd Impossible G X Y B N Path Le.
+
+%worlds () (sat2-bounded-path-use _ _ _ _ _ _).
+%total {} (sat2-bounded-path-use _ _ _ _ _ _).
+
+sat2-answer-size : sat2-decision F -> nat -> type.
+sat2-answer-size/model : sat2-answer-size (sat2-decision/yes (V : sat2-valuation K) Sat) K.
+sat2-answer-size/refutation :
+   nat-add L R Payload
+   -> sat2-answer-size
+        (sat2-decision/no (sat2-refutation/by Graph Atom
+          (scc-mutual/by (scc-reaches/by (P : graph-path G X L (nat/s X)))
+                         (scc-reaches/by (Q : graph-path G (nat/s X) R X))))) (nat/s Payload).
+
+sat2-graph-eq : graph-edges -> graph-edges -> type.
+sat2-graph-eq/refl : sat2-graph-eq G G.
+
+%% Equal tails under the two implication edges yield identical graphs.
+sat2-graph-eq-lift :
+   {A : nat} {B : nat} {C : nat} {D : nat} sat2-graph-eq G H -> sat2-graph-eq (graph-edges/cons A B (graph-edges/cons C D G))
+                                     (graph-edges/cons A B (graph-edges/cons C D H)) -> type.
+%mode sat2-graph-eq-lift +SourceA +TargetA +SourceB +TargetB +Tail -Whole.
+
+-lift : sat2-graph-eq-lift A B C D sat2-graph-eq/refl sat2-graph-eq/refl.
+
+%worlds () (sat2-graph-eq-lift _ _ _ _ _ _).
+%total {} (sat2-graph-eq-lift _ _ _ _ _ _).
+
+%% The same formula yields the same implication graph.
+sat2-graph-unique : sat2-graph F G -> sat2-graph F H -> sat2-graph-eq G H -> type.
+%mode sat2-graph-unique +Left +Right -Equal.
+
+-nil : sat2-graph-unique sat2-graph/nil sat2-graph/nil sat2-graph-eq/refl.
+-cons : sat2-graph-unique
+          (sat2-graph/cons A : sat2-graph (sat2-cnf/cons (L : sat2-lit K X NX) (R : sat2-lit K Y NY) F) _)
+          (sat2-graph/cons B) Equal
+         <- sat2-graph-unique A B Tail
+         <- sat2-graph-eq-lift NX Y NY X Tail Equal.
+
+%worlds () (sat2-graph-unique _ _ _).
+%total D (sat2-graph-unique D _ _).
+
+%% Equal implication graphs transport both paths.
+sat2-graph-path-align :
+   sat2-graph-eq G H -> scc-mutual H X Y -> scc-reaches G X Y -> scc-reaches G Y X -> type.
+%mode sat2-graph-path-align +Equal +Mutual -Forward -Reverse.
+
+-align : sat2-graph-path-align sat2-graph-eq/refl (scc-mutual/by A B) A B.
+
+%worlds () (sat2-graph-path-align _ _ _ _).
+%total {} (sat2-graph-path-align _ _ _ _).
+
+%% A refutation's atom and path records fit within the output cap.
+sat2-output-bound : nat-le P Twice -> nat-add K (nat/s Twice) OC -> nat-le (nat/s P) OC -> type.
+%mode sat2-output-bound +Payload +OutputBudget -Bound.
+
+-bound : sat2-output-bound Payload Max Bound
+          <- nat-add-comm Max Reverse
+          <- graph-le-add Reverse Summit
+          <- graph-le-trans (nat-le/s Payload) Summit Bound.
+
+%worlds () (sat2-output-bound _ _ _).
+%total {} (sat2-output-bound _ _ _).
+
+%% Retain a model or rebuild compact refutation paths, charging the executed queries and bounding the output records.
+sat2-output-counted :
+   sat2-graph (F : sat2-cnf K) G -> {Edges : graph-edge-count G B} gxt-plan Edges Cap
+   -> nat-add Cap Cap PairCap -> nat-add B B Twice -> nat-add K (nat/s Twice) OutputCap
+   -> sat2-decision F -> {Cost : nat} nat-le Cost PairCap
+   -> {Out : sat2-decision F} {Size : nat} sat2-answer-size Out Size -> nat-le Size OutputCap -> type.
+%mode sat2-output-counted +Graph +Edges +Plan +PairBudget +TwiceEdges +OutputBudget +Decision
+                         -TraceCost -TraceBound -Output -Size -SizeProof -SizeBound.
+
+-model : sat2-output-counted Graph Count Plan Pair Twice (Max : nat-add K (nat/s TwiceB) OC)
+           (sat2-decision/yes V Sat) nat/z nat-le/z (sat2-decision/yes V Sat) K sat2-answer-size/model Bound
+          <- graph-le-add Max Bound.
+-refutation : sat2-output-counted Graph Edges Plan Pair Twice Max
+                (sat2-decision/no (sat2-refutation/by Other (Atom : sat2-atom K nat/z X) (scc-mutual/by P Q)))
+                Cost Bound (sat2-decision/no (sat2-refutation/by Graph Atom
+                  (scc-mutual/by (scc-reaches/by ShortP) (scc-reaches/by ShortQ))))
+                (nat/s Size) (sat2-answer-size/refutation Added) SizeBound
+               <- sat2-graph-unique Graph Other Same
+               <- sat2-graph-path-align Same (scc-mutual/by P Q) Forward Backward
+               <- gxt-reach Edges Plan X (nat/s X) A AL Left
+               <- gxt-reach Edges Plan (nat/s X) X B BL Right
+               <- sat2-bounded-path-use Edges Forward Left L ShortP LBound
+               <- sat2-bounded-path-use Edges Backward Right R ShortQ RBound
+               <- nat-add-witness A B Cost Sum
+               <- graph-add-monotone AL BL Sum Pair Bound
+               <- nat-add-witness L R Size Added
+               <- graph-add-monotone LBound RBound Added Twice Payload
+               <- sat2-output-bound Payload Max SizeBound.
+
+%worlds () (sat2-output-counted _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sat2-output-counted _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+%% Combine the actual charges and the two upper budgets.
+sat2-charge-add :
+   nat-le A CA -> nat-le B CB -> {C : nat} {Cap : nat}
+   nat-add A B C -> nat-add CA CB Cap -> nat-le C Cap -> type.
+%mode sat2-charge-add +Left +Right -Actual -Upper -ActualSum -BudgetSum -Bound.
+
+-sum : sat2-charge-add (L : nat-le A CA) (R : nat-le B CB) C Cap Add Budget Bound
+        <- nat-add-witness A B C Add
+        <- nat-add-witness CA CB Cap Budget
+        <- graph-add-monotone L R Add Budget Bound.
+
+%worlds () (sat2-charge-add _ _ _ _ _ _ _).
+%total {} (sat2-charge-add _ _ _ _ _ _ _).
+
+sat2-sort-budget : nat -> nat -> nat -> nat -> type.
+sat2-sort-budget/by :
+   nat-mul B Q Cycles -> nat-mul N Q Width -> nat-mul N Width Sort -> nat-add Cycles Sort Budget
+   -> sat2-sort-budget B N Q Budget.
+
+%% The condensation's search budget fits within the same polynomial evaluated at the original edge count.
+sat2-sort-budget-raise :
+   nat-le C B -> nat-le CondQ Q -> {N : nat} sat2-sort-budget C N CondQ Small
+   -> {Big : nat} sat2-sort-budget B N Q Big -> nat-le Small Big -> type.
+%mode sat2-sort-budget-raise +Edges +Plan +Vertices +Small -Big -Budget -Bound.
+
+-raise : sat2-sort-budget-raise (Edges : nat-le C B) (Caps : nat-le CondQ Q) N
+           (sat2-sort-budget/by Scan Width Sort Add) Big
+           (sat2-sort-budget/by ScanBig WidthBig SortBig AddBig) Bound
+          <- graph-le-refl N Same
+          <- nat-mul-witness B Q Cycles ScanBig
+          <- gxt-mul-monotone Edges Caps Scan ScanBig ScanLe
+          <- nat-mul-witness N Q Row WidthBig
+          <- gxt-mul-monotone Same Caps Width WidthBig RowLe
+          <- nat-mul-witness N Row Sorted SortBig
+          <- gxt-mul-monotone Same RowLe Sort SortBig SortLe
+          <- nat-add-witness Cycles Sorted Big AddBig
+          <- graph-add-monotone ScanLe SortLe Add AddBig Bound.
+
+%worlds () (sat2-sort-budget-raise _ _ _ _ _ _ _).
+%total {} (sat2-sort-budget-raise _ _ _ _ _ _ _).
+
+sat2-polynomial-budget : nat -> nat -> nat -> type.
+sat2-polynomial-budget/by :
+   nat-add M M B -> nat-add K K Extra -> nat-add B B Endpoints -> nat-add Endpoints Extra N
+   -> nat-mul B B Sq -> nat-add B Sq Step -> gxt-budget B Step B Q
+   -> nat-add Q Q Pair -> nat-mul N Pair Row -> nat-mul N Row Partition
+   -> sat2-sort-budget B N Q Topological
+   -> nat-add K (nat/s Endpoints) Output
+   -> nat-add Partition Topological P1 -> nat-add P1 Pair P2 -> nat-add B K Fixed
+   -> nat-add Fixed Output P3 -> nat-add P2 P3 Total
+   -> sat2-polynomial-budget K M Total.
+
+sat2-counted-result : {F : sat2-cnf K} sat2-decision F -> nat -> nat -> type.
+sat2-counted-result/by :
+   sat2-clause-count (F : sat2-cnf K) M -> sat2-polynomial-budget K M Cap
+   -> sat2-answer-size D Size -> nat-le Work Cap -> sat2-counted-result F D Work Cap.
+
+%% Read the square, round and cubic bound out of a graph query plan.
+sat2-plan-unpack :
+   gxt-plan (Edges : graph-edge-count G B) Q -> nat-mul B B Sq -> nat-add B Sq Step -> gxt-budget B Step B Q -> type.
+%mode sat2-plan-unpack +Plan -Square -Round -Budget.
+
+-unpack : sat2-plan-unpack (gxt-plan/by Square Round Budget) Square Round Budget.
+
+%worlds () (sat2-plan-unpack _ _ _ _).
+%total {} (sat2-plan-unpack _ _ _ _).
+
+%% The computed atom comparison count is bounded by the equal original atom count.
+sat2-equal-le-flip : nat-eq K Count -> nat-le Count K -> type.
+%mode sat2-equal-le-flip +Equality -Bound.
+
+-equal : sat2-equal-le-flip (nat-eq/refl : nat-eq K K) Bound
+          <- graph-le-refl K Bound.
+
+%worlds () (sat2-equal-le-flip _ _).
+%total {} (sat2-equal-le-flip _ _).
+
+%% Run a 2-SAT decision with a checked input-only polynomial bound for the explicitly charged work.
+sat2-decide-counted :
+   {K : nat} {F : sat2-cnf K} {D : sat2-decision F}
+   {Work : nat} {Cap : nat} sat2-counted-result F D Work Cap -> type.
+%mode sat2-decide-counted +Atoms +Formula -Decision -Work -Cap -Bound.
+
+-run : sat2-decide-counted K F Answer Work Cap
+         (sat2-counted-result/by Clauses
+           (sat2-polynomial-budget/by TwiceM TwiceK TwiceB SizeV Square Step Budget Pair LabelRow LabelMax SortBig
+             OutputMax G1 G2 Fixed G3 SumBudget)
+           SizeProof WorkLe)
+        <- sat2-graph-counted F G Graph M Clauses B Edges TwiceM
+        <- sat2-universe-build K nat/z Extra Universe
+        <- sat2-universe-count Universe _ ExtraLen TwiceK
+        <- ts-enumeration-build G Extra V Enumeration Coverage
+        <- sat2-enumeration-count Enumeration Edges ExtraLen EndpointCount TwiceB N SizeV Length
+        <- scc-inclusion-refl V Members
+        <- gxt-plan-build Edges Q (Plan : gxt-plan Edges Q)
+        <- sat2-plan-unpack Plan Square Step Budget
+        <- nat-add-witness Q Q PairBound Pair
+        <- nat-mul-witness N PairBound LabelRowCap LabelRow
+        <- nat-mul-witness N LabelRowCap _ LabelMax
+        <- gxt-labels Edges Plan Pair Members Length LabelRow Length LabelMax LabelCost LabelLe Labels
+        <- ts-edge-cover-build G EdgeCover
+        <- scc-condensation-build EdgeCover Coverage Labels H Condensation
+        <- sat2-condensation-count Condensation Edges C CondEdges CondLe
+        <- scc-representatives-build Labels Rs Representatives
+        <- sat2-representative-count Representatives Length RepLength
+        <- ts-edge-cover-build H CondEdgeCover
+        <- scc-quotient-cover Coverage Representatives Condensation CondEdgeCover CondCover
+        <- gxt-plan-build CondEdges CondQ CondPlan
+        <- nat-mul-witness C CondQ CycleBudget Cycle
+        <- nat-mul-witness N CondQ CondWidth CondRow
+        <- nat-mul-witness N CondWidth SortBudget Sort
+        <- nat-add-witness CycleBudget SortBudget _ SortMax
+        <- gxt-topological H CondEdges CondPlan CondCover RepLength Cycle CondRow Sort SortMax TopCost TopLe Sorted
+        <- gxt-plan-monotone CondLe CondPlan Plan PlanLe
+        <- sat2-sort-budget-raise CondLe PlanLe N (sat2-sort-budget/by Cycle CondRow Sort SortMax) _ SortBig TopCapLe
+        <- graph-le-trans TopLe TopCapLe TopOverall
+        <- scc-order-use H Rs Condensation Sorted _ Order
+        <- sat2-enumeration-inclusion Enumeration Included
+        <- sat2-assignment-counted Universe Included Representatives Order RankCost RankEq Assignment
+        <- sat2-decision-use Graph Condensation Order Assignment Initial
+        <- nat-add-witness K (nat/s EndpointCount) _ OutputMax
+        <- sat2-output-counted Graph Edges Plan Pair TwiceB OutputMax Initial Repair RepairLe Answer _ SizeProof PrintLe
+        <- graph-le-refl B EdgeLe
+        <- sat2-equal-le-flip RankEq RankLe
+        <- sat2-charge-add LabelLe TopOverall _ _ _ G1 G1Le
+        <- sat2-charge-add G1Le RepairLe _ _ _ G2 G2Le
+        <- sat2-charge-add EdgeLe RankLe _ _ _ Fixed FixedLe
+        <- sat2-charge-add FixedLe PrintLe _ _ _ G3 G3Le
+        <- sat2-charge-add G2Le G3Le Work Cap _ SumBudget WorkLe.
+
+%worlds () (sat2-decide-counted _ _ _ _ _ _).
+%total {} (sat2-decide-counted _ _ _ _ _ _).

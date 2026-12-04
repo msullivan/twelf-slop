@@ -1,0 +1,282 @@
+%% Exact bounded ranking for fixed points and disjoint unordered pairs
+%% Twelf development contributors
+
+% Matchings of an ordered finite domain. At its first element, either mark
+% it fixed or choose a partner in its tail and delete that occurrence.
+
+iv-matching : wilson-list N -> type.
+iv-matching/nil : iv-matching wilson-list/nil.
+iv-matching/fix : iv-matching L -> iv-matching (wilson-list/cons X L).
+iv-matching/pair : wilson-delete Y L R -> iv-matching R
+                    -> iv-matching (wilson-list/cons X L).
+
+iv-count : nat -> nat -> type.
+iv-count/z : iv-count nat/z (nat/s nat/z).
+iv-count/one : iv-count (nat/s nat/z) (nat/s nat/z).
+iv-count/next : iv-count (nat/s N) A -> iv-count N B
+                -> nat-mul (nat/s N) B P -> nat-add A P C
+                -> iv-count (nat/s (nat/s N)) C.
+
+% For each domain size N, compute the recurrence value C and its certificate.
+iv-count-build : {N : nat} {C : nat} iv-count N C -> type.
+%mode iv-count-build +N -C -Count.
+- : iv-count-build nat/z (nat/s nat/z) iv-count/z.
+- : iv-count-build (nat/s nat/z) (nat/s nat/z) iv-count/one.
+- : iv-count-build (nat/s (nat/s N)) C (iv-count/next Fix Pair Mul Add)
+    <- iv-count-build (nat/s N) A Fix
+    <- iv-count-build N B Pair
+    <- mw-product-build (nat/s N) B P Mul
+    <- bc-add-build A P (Add : nat-add A P C).
+%worlds () (iv-count-build _ _ _).
+%total N (iv-count-build N _ _).
+
+iv-delete-at : bc-index (nat/s N) -> wilson-delete X L (R : wilson-list N) -> type.
+iv-delete-at/head : iv-delete-at bc-index/z wilson-delete/here.
+iv-delete-at/tail : iv-delete-at I D -> iv-delete-at (bc-index/s I) (wilson-delete/next D).
+
+% Given a deletion of an occurrence from a list, return its bounded position.
+iv-delete-position : {D : wilson-delete X L R} {I : bc-index (nat/s N)}
+                     iv-delete-at I D -> type.
+%mode iv-delete-position +Deletion -Index -At.
+- : iv-delete-position wilson-delete/here bc-index/z iv-delete-at/head.
+- : iv-delete-position (wilson-delete/next D) (bc-index/s I) (iv-delete-at/tail At)
+    <- iv-delete-position D I At.
+%worlds () (iv-delete-position _ _ _).
+%total D (iv-delete-position D _ _).
+
+% Given a list and a bounded position, delete the element at that position.
+iv-delete-select : {L : wilson-list (nat/s N)} {I : bc-index (nat/s N)}
+                   {D : wilson-delete X L R} iv-delete-at I D -> type.
+%mode iv-delete-select +List +Index -Deletion -At.
+- : iv-delete-select (wilson-list/cons X L) bc-index/z wilson-delete/here iv-delete-at/head.
+- : iv-delete-select (wilson-list/cons X (wilson-list/cons Y L)) (bc-index/s I)
+      (wilson-delete/next D) (iv-delete-at/tail At)
+    <- iv-delete-select (wilson-list/cons Y L) I D At.
+%worlds () (iv-delete-select _ _ _ _).
+%total I (iv-delete-select _ I _ _).
+
+iv-ranked : iv-count N C -> iv-matching (L : wilson-list N) -> bc-index C -> type.
+iv-ranked/nil : iv-ranked iv-count/z iv-matching/nil bc-index/z.
+iv-ranked/one : iv-ranked iv-count/one (iv-matching/fix iv-matching/nil) bc-index/z.
+iv-ranked/fix : iv-ranked A M J -> bc-join Add (bc-side/left J) I
+                -> iv-ranked (iv-count/next A B Mul Add) (iv-matching/fix M) I.
+iv-ranked/pair : iv-delete-at P Cut -> iv-ranked B M J
+                 -> mw-product Mul P J K -> bc-join Add (bc-side/right K) I
+                 -> iv-ranked (iv-count/next A B Mul Add) (iv-matching/pair Cut M) I.
+
+% Every matching on a domain of size N receives a bounded rank for the
+% certified recurrence value C, ordered by fixed choice, then partner.
+iv-rank : {Count : iv-count N C} {M : iv-matching (L : wilson-list N)}
+          {I : bc-index C} iv-ranked Count M I -> type.
+%mode iv-rank +Count +Matching -Index -Ranked.
+- : iv-rank iv-count/z iv-matching/nil bc-index/z iv-ranked/nil.
+- : iv-rank iv-count/one (iv-matching/fix iv-matching/nil) bc-index/z iv-ranked/one.
+- : iv-rank (iv-count/next A B Mul Add) (iv-matching/fix M) I (iv-ranked/fix Rank Join)
+    <- iv-rank A M J Rank
+    <- bc-join-build Add (bc-side/left J) I Join.
+- : iv-rank (iv-count/next A B Mul Add) (iv-matching/pair Cut M) I
+      (iv-ranked/pair At Rank Pack Join)
+    <- iv-delete-position Cut P At
+    <- iv-rank B M J Rank
+    <- mw-product-encode Mul P J K Pack
+    <- bc-join-build Add (bc-side/right K) I Join.
+%worlds () (iv-rank _ _ _ _).
+%total Count (iv-rank Count _ _ _).
+
+
+iv-unrank-job : iv-count N C -> bc-index C -> nat -> type.
+iv-unrank-job/start : iv-unrank-job Count I (nat/s nat/z).
+iv-unrank-job/branch : {Side : bc-side A P} bc-join Add Side I
+                       -> iv-unrank-job (iv-count/next AC BC Mul (Add : nat-add A P C)) I nat/z.
+
+% For each bounded rank and concrete domain, construct its matching and
+% provide its rank certificate. Splitting an interval precedes recursion.
+iv-unrank-at : {N : nat} {Phase : nat} {Count : iv-count N C}
+              {L : wilson-list N} {I : bc-index C} iv-unrank-job Count I Phase
+              -> {M : iv-matching L} iv-ranked Count M I -> type.
+%mode iv-unrank-at +N +Phase +Count +List +Index +Job -Matching -Ranked.
+- : iv-unrank-at nat/z (nat/s nat/z) iv-count/z wilson-list/nil bc-index/z
+      iv-unrank-job/start iv-matching/nil iv-ranked/nil.
+- : iv-unrank-at (nat/s nat/z) (nat/s nat/z) iv-count/one
+      (wilson-list/cons X wilson-list/nil) bc-index/z iv-unrank-job/start
+      (iv-matching/fix iv-matching/nil) iv-ranked/one.
+- : iv-unrank-at (nat/s (nat/s N)) (nat/s nat/z) (iv-count/next A B Mul Add)
+      L I iv-unrank-job/start M R
+    <- bc-join-split Add I Side Join
+    <- iv-unrank-at (nat/s (nat/s N)) nat/z (iv-count/next A B Mul Add)
+         L I (iv-unrank-job/branch Side Join) M R.
+- : iv-unrank-at (nat/s (nat/s N)) nat/z (iv-count/next A B Mul Add)
+      (wilson-list/cons X L) I (iv-unrank-job/branch (bc-side/left J) Join)
+      (iv-matching/fix M) (iv-ranked/fix R Join)
+    <- iv-unrank-at (nat/s N) (nat/s nat/z) A L J iv-unrank-job/start M R.
+- : iv-unrank-at (nat/s (nat/s N)) nat/z (iv-count/next A B Mul Add)
+      (wilson-list/cons X L) I (iv-unrank-job/branch (bc-side/right K) Join)
+      (iv-matching/pair D M) (iv-ranked/pair At R Pack Join)
+    <- mw-product-decode Mul K P J Pack
+    <- iv-delete-select L P D At
+    <- iv-unrank-at N (nat/s nat/z) B _ J iv-unrank-job/start M R.
+%worlds () (iv-unrank-at _ _ _ _ _ _ _ _).
+%total {N Phase} (iv-unrank-at N Phase _ _ _ _ _ _).
+
+iv-delete-eq : wilson-delete X L R -> wilson-delete Y L S -> type.
+iv-delete-eq/refl : iv-delete-eq D D.
+
+% Equal deletions remain equal when they skip the same domain head.
+iv-delete-eq-next : {X : nat} iv-delete-eq (D : wilson-delete Y L R) E
+                    -> iv-delete-eq
+                        (wilson-delete/next D : wilson-delete Y (wilson-list/cons X L) (wilson-list/cons X R))
+                        (wilson-delete/next E) -> type.
+%mode iv-delete-eq-next +Head +Equality -Lifted.
+- : iv-delete-eq-next _ iv-delete-eq/refl iv-delete-eq/refl.
+%worlds () (iv-delete-eq-next _ _ _).
+%total {} (iv-delete-eq-next _ _ _).
+
+% Deletions at the same bounded position are identical, including their
+% selected label and remaining list.
+iv-delete-position-injective :
+   iv-delete-at I D -> iv-delete-at I E -> iv-delete-eq D E -> type.
+%mode iv-delete-position-injective +First +Second -Equality.
+- : iv-delete-position-injective iv-delete-at/head iv-delete-at/head iv-delete-eq/refl.
+- : iv-delete-position-injective (iv-delete-at/tail A) (iv-delete-at/tail B) (E : iv-delete-eq (wilson-delete/next D : wilson-delete _ (wilson-list/cons X _) _) _)
+    <- iv-delete-position-injective A B Inner
+    <- iv-delete-eq-next X Inner E.
+%worlds () (iv-delete-position-injective _ _ _).
+%total A (iv-delete-position-injective A _ _).
+
+iv-matching-eq : iv-matching L -> iv-matching L -> type.
+iv-matching-eq/refl : iv-matching-eq M M.
+
+% Matching equality is preserved by adding a fixed point.
+iv-matching-fix-cong : {X:nat} iv-matching-eq M K
+                      -> iv-matching-eq (iv-matching/fix M : iv-matching (wilson-list/cons X L))
+                           (iv-matching/fix K) -> type.
+%mode iv-matching-fix-cong +Head +Equality -Lifted.
+- : iv-matching-fix-cong _ iv-matching-eq/refl iv-matching-eq/refl.
+%worlds () (iv-matching-fix-cong _ _ _).
+%total {} (iv-matching-fix-cong _ _ _).
+
+% Matching equality is preserved by adding the same paired partner.
+iv-matching-pair-cong : {X:nat} {D : wilson-delete Y L R} iv-matching-eq (M : iv-matching R) K
+                       -> iv-matching-eq (iv-matching/pair D M : iv-matching (wilson-list/cons X L)) (iv-matching/pair D K) -> type.
+%mode iv-matching-pair-cong +Head +Delete +Equality -Lifted.
+- : iv-matching-pair-cong _ _ iv-matching-eq/refl iv-matching-eq/refl.
+%worlds () (iv-matching-pair-cong _ _ _ _).
+%total {} (iv-matching-pair-cong _ _ _ _).
+
+% Equality of opposite interval tags implies equality of any two matchings.
+iv-ranking-tags-impossible : bc-side-eq (bc-side/left J : bc-side A B) (bc-side/right K)
+                             -> {M : iv-matching L} {N : iv-matching L} iv-matching-eq M N -> type.
+%mode iv-ranking-tags-impossible +Impossible +First +Second -Equality.
+%worlds () (iv-ranking-tags-impossible _ _ _ _).
+%total {} (iv-ranking-tags-impossible _ _ _ _).
+
+% Transport a deletion position across equality of its bounded index.
+iv-delete-at-cast : bc-index-eq I J -> iv-delete-at J D -> iv-delete-at I D -> type.
+%mode iv-delete-at-cast +Equality +Delete -Transported.
+- : iv-delete-at-cast bc-index-eq/refl At At.
+%worlds () (iv-delete-at-cast _ _ _).
+%total {} (iv-delete-at-cast _ _ _).
+
+% Transport a ranking from one equal bounded rank to the other.
+iv-ranked-cast : bc-index-eq I J -> iv-ranked Count M J -> iv-ranked Count M I -> type.
+%mode iv-ranked-cast +Equality +Ranked -Transported.
+- : iv-ranked-cast bc-index-eq/refl R R.
+%worlds () (iv-ranked-cast _ _ _).
+%total {} (iv-ranked-cast _ _ _).
+
+% Changing a paired deletion to an equal deletion preserves the parent
+% matching and transports its ranked child to the same remaining domain.
+iv-pair-align :
+   {X:nat} {D : wilson-delete Y L R} iv-delete-eq D F
+   -> iv-ranked B (M : iv-matching S) I
+   -> {N : iv-matching R} iv-ranked B N I
+   -> iv-matching-eq (iv-matching/pair D N : iv-matching (wilson-list/cons X L))
+                     (iv-matching/pair (F : wilson-delete Z L S) M) -> type.
+%mode iv-pair-align +Head +FirstDelete +Equality +Ranked -Aligned -RankedAligned -Parent.
+- : iv-pair-align _ _ iv-delete-eq/refl Rank _ Rank iv-matching-eq/refl.
+%worlds () (iv-pair-align _ _ _ _ _ _ _).
+%total {} (iv-pair-align _ _ _ _ _ _ _).
+
+% Matching equality is transitive.
+iv-matching-trans : iv-matching-eq M N -> iv-matching-eq N K -> iv-matching-eq M K -> type.
+%mode iv-matching-trans +First +Second -Equality.
+- : iv-matching-trans iv-matching-eq/refl iv-matching-eq/refl iv-matching-eq/refl.
+%worlds () (iv-matching-trans _ _ _).
+%total {} (iv-matching-trans _ _ _).
+
+% Two matching certificates at the same rank in the same recurrence interval
+% agree on all fixed points and partner choices.
+iv-ranked-injective : iv-ranked Count M I -> iv-ranked Count N I -> iv-matching-eq M N -> type.
+%mode iv-ranked-injective +First +Second -Equality.
+- : iv-ranked-injective iv-ranked/nil iv-ranked/nil iv-matching-eq/refl.
+- : iv-ranked-injective iv-ranked/one iv-ranked/one iv-matching-eq/refl.
+- : iv-ranked-injective (iv-ranked/fix A J) (iv-ranked/fix B K) E
+    <- bc-join-injective J K Tags
+    <- bc-side-left-invert Tags Index
+    <- iv-ranked-cast Index B Shifted
+    <- iv-ranked-injective A Shifted Inner
+    <- iv-matching-fix-cong _ Inner E.
+- : iv-ranked-injective (iv-ranked/pair D A P J) (iv-ranked/pair F B Q K) E
+    <- bc-join-injective J K Tags
+    <- bc-side-right-invert Tags Packed
+    <- mw-product-cast Packed Q AlignedProduct
+    <- mw-product-injective P AlignedProduct Partner Child
+    <- iv-delete-at-cast Partner F AlignedDelete
+    <- iv-delete-position-injective D AlignedDelete SameDelete
+    <- iv-pair-align _ _ SameDelete B _ AlignedRank Parent
+    <- iv-ranked-cast Child AlignedRank Shifted
+    <- iv-ranked-injective A Shifted Inner
+    <- iv-matching-pair-cong _ _ Inner Lifted
+    <- iv-matching-trans Lifted Parent E.
+- : iv-ranked-injective
+      (iv-ranked/fix (A : iv-ranked AC M J) Left)
+      (iv-ranked/pair (At : iv-delete-at P D) (B : iv-ranked BC N K) Product Right) E
+    <- bc-join-injective Left Right Tags
+    <- iv-ranking-tags-impossible Tags (iv-matching/fix M) (iv-matching/pair D N) E.
+- : iv-ranked-injective
+      (iv-ranked/pair (At : iv-delete-at P D) (A : iv-ranked AC M J) Product Right)
+      (iv-ranked/fix (B : iv-ranked BC N K) Left) E
+    <- bc-join-injective Left Right Tags
+    <- iv-ranking-tags-impossible Tags (iv-matching/pair D M) (iv-matching/fix N) E.
+%worlds () (iv-ranked-injective _ _ _).
+%total A (iv-ranked-injective A _ _).
+
+% A given occurrence deletion has a unique bounded position.
+iv-delete-position-functional :
+   iv-delete-at I D -> iv-delete-at J D -> bc-index-eq I J -> type.
+%mode iv-delete-position-functional +First +Second -Equality.
+- : iv-delete-position-functional iv-delete-at/head iv-delete-at/head bc-index-eq/refl.
+- : iv-delete-position-functional (iv-delete-at/tail A) (iv-delete-at/tail B) E
+    <- iv-delete-position-functional A B Inner
+    <- bc-index-cong Inner E.
+%worlds () (iv-delete-position-functional _ _ _).
+%total A (iv-delete-position-functional A _ _).
+
+% A matching has a unique rank under the supplied recurrence certificate.
+iv-ranked-functional : iv-ranked Count M I -> iv-ranked Count M J -> bc-index-eq I J -> type.
+%mode iv-ranked-functional +First +Second -Equality.
+- : iv-ranked-functional iv-ranked/nil iv-ranked/nil bc-index-eq/refl.
+- : iv-ranked-functional iv-ranked/one iv-ranked/one bc-index-eq/refl.
+- : iv-ranked-functional (iv-ranked/fix A J) (iv-ranked/fix B K) E
+    <- iv-ranked-functional A B Inner
+    <- bc-rank-left-align Inner K Shifted
+    <- bc-join-functional J Shifted E.
+- : iv-ranked-functional (iv-ranked/pair D A P J) (iv-ranked/pair F B Q K) E
+    <- iv-delete-position-functional D F Partner
+    <- iv-ranked-functional A B Inner
+    <- mw-product-align Partner Inner Q Aligned
+    <- mw-product-functional P Aligned Packed
+    <- bc-rank-right-align Packed K Shifted
+    <- bc-join-functional J Shifted E.
+%worlds () (iv-ranked-functional _ _ _).
+%total A (iv-ranked-functional A _ _).
+
+% Given a recurrence certificate, a domain, and a bounded rank, produce
+% the corresponding matching with its exact rank certificate.
+iv-unrank : {Count : iv-count N C} {L : wilson-list N} {I : bc-index C}
+            {M : iv-matching L} iv-ranked Count M I -> type.
+%mode iv-unrank +Count +List +Index -Matching -Ranked.
+- : iv-unrank (Count : iv-count N C) L I M R
+    <- iv-unrank-at N (nat/s nat/z) Count L I iv-unrank-job/start M R.
+%worlds () (iv-unrank _ _ _ _ _).
+%total {} (iv-unrank _ _ _ _ _).

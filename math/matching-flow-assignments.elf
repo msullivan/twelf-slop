@@ -1,0 +1,271 @@
+%% Structural encoding and decoding of unit-capacity flow assignments
+%% Twelf development contributors
+
+
+bf-unit-value : nat -> type.
+
+bf-unit-value/zero : bf-unit-value nat/z.
+bf-unit-value/one  : bf-unit-value mf-one.
+
+
+%% A natural amount bounded by one is zero or one.
+bf-unit-decide : nat-le A mf-one -> bf-unit-value A -> type.
+%mode bf-unit-decide +Capacity -Bit.
+
+-zero : bf-unit-decide nat-le/z bf-unit-value/zero.
+
+-one : bf-unit-decide (nat-le/s nat-le/z) bf-unit-value/one.
+
+%worlds () (bf-unit-decide _ _).
+%total {} (bf-unit-decide _ _).
+
+
+%% Each permitted bit has a natural bound of one.
+bf-unit-bound : bf-unit-value A -> nat-le A mf-one -> type.
+%mode bf-unit-bound +Bit -Bound.
+
+-zero : bf-unit-bound bf-unit-value/zero nat-le/z.
+
+-one : bf-unit-bound bf-unit-value/one (nat-le/s nat-le/z).
+
+%worlds () (bf-unit-bound _ _).
+%total {} (bf-unit-bound _ _).
+
+
+bf-row-bits : bm-mask R K -> type.
+
+bf-row-bits/nil : bf-row-bits bm-mask/nil.
+
+bf-row-bits/skip : bf-row-bits (bm-mask/skip Row)
+                     <- bf-row-bits Row.
+
+bf-row-bits/take : bf-row-bits (bm-mask/take Row)
+                     <- bf-row-bits Row
+                     <- bf-unit-value A.
+
+
+bf-row-encoding :
+   bf-middle-arcs Row U Right Tail Network -> bf-row-bits Row -> mf-flow Tail -> mf-flow Network -> type.
+
+bf-row-encoding/nil : bf-row-encoding bf-middle-arcs/nil bf-row-bits/nil Flow Flow.
+
+bf-row-encoding/skip : bf-row-encoding (bf-middle-arcs/skip Rest) (bf-row-bits/skip Bits) Tail Full
+                         <- bf-row-encoding Rest Bits Tail Full.
+
+bf-row-encoding/take :
+   bf-row-encoding (bf-middle-arcs/take Rest) (bf-row-bits/take (Bit : bf-unit-value A) Bits)
+      Tail (mf-flow/arc A Bound Full)
+   <- bf-row-encoding Rest Bits Tail Full.
+
+
+%% Reading a row bundle extracts its middle-edge bits and the untouched
+%% tail assignment.
+bf-row-decode :
+   {Arcs : bf-middle-arcs Row U Map Tail Network} {Full : mf-flow Network}
+   {Bits : bf-row-bits Row} {Rest : mf-flow Tail} bf-row-encoding Arcs Bits Rest Full -> type.
+%mode bf-row-decode +Network +Assignment -Bits -Tail -Encoding.
+
+-nil : bf-row-decode bf-middle-arcs/nil Full bf-row-bits/nil Full bf-row-encoding/nil.
+
+-skip : bf-row-decode (bf-middle-arcs/skip Row) Full (bf-row-bits/skip Bits) Tail (bf-row-encoding/skip Encoding)
+         <- bf-row-decode Row Full Bits Tail Encoding.
+
+-take : bf-row-decode (bf-middle-arcs/take Row) (mf-flow/arc A Bound Full)
+         (bf-row-bits/take Bit Bits) Tail (bf-row-encoding/take Encoding)
+         <- bf-unit-decide Bound Bit
+         <- bf-row-decode Row Full Bits Tail Encoding.
+
+%worlds () (bf-row-decode _ _ _ _ _).
+%total D (bf-row-decode D _ _ _ _).
+
+
+%% A row's selected bits and the untouched tail assignment determine
+%% a capacity-valid assignment of its middle-arc bundle.
+bf-row-encode :
+   {Arcs : bf-middle-arcs Row U Map Tail Network} {Bits : bf-row-bits Row} {Rest : mf-flow Tail}
+   {Full : mf-flow Network} bf-row-encoding Arcs Bits Rest Full -> type.
+%mode bf-row-encode +Network +Bits +Tail -Assignment -Encoding.
+
+-nil : bf-row-encode bf-middle-arcs/nil bf-row-bits/nil Full Full bf-row-encoding/nil.
+
+-skip : bf-row-encode (bf-middle-arcs/skip Row) (bf-row-bits/skip Bits) Tail Full (bf-row-encoding/skip Encoding)
+         <- bf-row-encode Row Bits Tail Full Encoding.
+
+-take : bf-row-encode (bf-middle-arcs/take Row) (bf-row-bits/take (Bit : bf-unit-value A) Bits) Tail
+         (mf-flow/arc A Bound Full) (bf-row-encoding/take Encoding)
+         <- bf-unit-bound Bit Bound
+         <- bf-row-encode Row Bits Tail Full Encoding.
+
+%worlds () (bf-row-encode _ _ _ _ _).
+%total D (bf-row-encode D _ _ _ _).
+
+
+bf-rows-bits : bm-graph L R -> type.
+
+bf-rows-bits/nil : bf-rows-bits bm-graph/nil.
+
+bf-rows-bits/cons : bf-rows-bits (bm-graph/cons Row G)
+                      <- bf-rows-bits G
+                      <- bf-row-bits Row
+                      <- bf-unit-value A.
+
+
+bf-rows-encoding :
+   bf-source-arcs Graph Left Right Tail Network -> bf-rows-bits Graph
+   -> mf-flow Tail -> mf-flow Network -> type.
+
+bf-rows-encoding/nil : bf-rows-encoding bf-source-arcs/nil bf-rows-bits/nil Flow Flow.
+
+bf-rows-encoding/cons :
+   bf-rows-encoding (bf-source-arcs/cons Middle Rows)
+      (bf-rows-bits/cons (Bit : bf-unit-value A) Choice Bits)
+      Sinks (mf-flow/arc A Bound Rest)
+   <- bf-rows-encoding Rows Bits Sinks TailFlow
+   <- bf-row-encoding Middle Choice TailFlow Rest.
+
+
+%% Decode every left bundle's source bit and middle bits and retain
+%% the assignment on the right-to-sink tail.
+bf-rows-decode :
+   {Arcs : bf-source-arcs Graph Left Right Tail Network} {Full : mf-flow Network}
+   {Bits : bf-rows-bits Graph} {Rest : mf-flow Tail} bf-rows-encoding Arcs Bits Rest Full -> type.
+%mode bf-rows-decode +Network +Assignment -Bits -Tail -Encoding.
+
+-nil : bf-rows-decode bf-source-arcs/nil Full bf-rows-bits/nil Full bf-rows-encoding/nil.
+
+-cons : bf-rows-decode (bf-source-arcs/cons Middle Rows) (mf-flow/arc A Bound Rest)
+         (bf-rows-bits/cons Bit Choice Bits) Sinks (bf-rows-encoding/cons MiddleProof RowsProof)
+         <- bf-unit-decide Bound Bit
+         <- bf-row-decode Middle Rest Choice TailFlow MiddleProof
+         <- bf-rows-decode Rows TailFlow Bits Sinks RowsProof.
+
+%worlds () (bf-rows-decode _ _ _ _ _).
+%total D (bf-rows-decode D _ _ _ _).
+
+
+%% Encode all source and middle bits over the given right-to-sink tail
+%% as a capacity-valid assignment in the compiled network.
+bf-rows-encode :
+   {Arcs : bf-source-arcs Graph Left Right Tail Network} {Bits : bf-rows-bits Graph} {Rest : mf-flow Tail}
+   {Full : mf-flow Network} bf-rows-encoding Arcs Bits Rest Full -> type.
+%mode bf-rows-encode +Network +Bits +Tail -Assignment -Encoding.
+
+-nil : bf-rows-encode bf-source-arcs/nil bf-rows-bits/nil Full Full bf-rows-encoding/nil.
+
+-cons : bf-rows-encode (bf-source-arcs/cons Middle Rows)
+         (bf-rows-bits/cons (Bit : bf-unit-value A) Choice Bits) Sinks
+         (mf-flow/arc A Bound Rest) (bf-rows-encoding/cons MiddleProof RowsProof)
+         <- bf-unit-bound Bit Bound
+         <- bf-rows-encode Rows Bits Sinks TailFlow RowsProof
+         <- bf-row-encode Middle Choice TailFlow Rest MiddleProof.
+
+%worlds () (bf-rows-encode _ _ _ _ _).
+%total D (bf-rows-encode D _ _ _ _).
+
+
+bf-sink-encoding :
+   bf-sink-arcs (Map : ph-map R N) Network -> mf-flow Network -> vec-nat R -> type.
+
+bf-sink-encoding/nil : bf-sink-encoding bf-sink-arcs/nil mf-flow/nil vec-nat/nil.
+
+bf-sink-encoding/cons : bf-sink-encoding (bf-sink-arcs/cons Arcs)
+                          (mf-flow/arc A Bound Flow) (vec-nat/cons A Tail)
+                           <- bf-sink-encoding Arcs Flow Tail.
+
+
+%% The right-to-sink assignment reads as a binary vector of right loads.
+bf-sink-decode :
+   {Arcs : bf-sink-arcs (Map : ph-map R N) Network} {Flow : mf-flow Network}
+   {Amounts : vec-nat R} bf-sink-encoding Arcs Flow Amounts -> bf-binary Amounts -> type.
+%mode bf-sink-decode +Network +Assignment -RightLoads -Encoding -Capacity.
+
+-nil : bf-sink-decode bf-sink-arcs/nil mf-flow/nil vec-nat/nil bf-sink-encoding/nil bf-binary/nil.
+
+-cons : bf-sink-decode (bf-sink-arcs/cons Arcs) (mf-flow/arc A Bound Flow) (vec-nat/cons A Tail)
+         (bf-sink-encoding/cons Proof) (bf-binary/cons Bound Binary)
+         <- bf-sink-decode Arcs Flow Tail Proof Binary.
+
+%worlds () (bf-sink-decode _ _ _ _ _).
+%total D (bf-sink-decode D _ _ _ _).
+
+
+%% A binary load vector gives the right-to-sink amounts with their
+%% capacity proofs in the compiled sink tail.
+bf-sink-encode :
+   {Arcs : bf-sink-arcs (Map : ph-map R N) Network} bf-binary Amounts
+   -> {Flow : mf-flow Network} bf-sink-encoding Arcs Flow Amounts -> type.
+%mode bf-sink-encode +Network +RightCapacity -Assignment -Encoding.
+
+-nil : bf-sink-encode bf-sink-arcs/nil bf-binary/nil mf-flow/nil bf-sink-encoding/nil.
+
+-cons : bf-sink-encode (bf-sink-arcs/cons Arcs)
+         (bf-binary/cons (Bound : nat-le A _) Binary)
+         (mf-flow/arc A Bound Flow) (bf-sink-encoding/cons Proof)
+         <- bf-sink-encode Arcs Binary Flow Proof.
+
+%worlds () (bf-sink-encode _ _ _ _).
+%total D (bf-sink-encode D _ _ _).
+
+
+bf-row-bits-model : bf-row-bits Row -> bf-row-flow Row Count Before After -> type.
+
+bf-row-bits-model/nil : bf-row-bits-model bf-row-bits/nil bf-row-flow/nil.
+
+bf-row-bits-model/skip : bf-row-bits-model (bf-row-bits/skip Bits) (bf-row-flow/absent Flow)
+                           <- bf-row-bits-model Bits Flow.
+
+bf-row-bits-model/zero : bf-row-bits-model (bf-row-bits/take bf-unit-value/zero Bits) (bf-row-flow/zero Flow)
+                           <- bf-row-bits-model Bits Flow.
+
+bf-row-bits-model/one : bf-row-bits-model (bf-row-bits/take bf-unit-value/one Bits) (bf-row-flow/unit Flow)
+                          <- bf-row-bits-model Bits Flow.
+
+
+%% Recover the middle-edge bits from a specified row flow and certify the
+%% correspondence between them.
+bf-row-bits-build : {Flow : bf-row-flow Row Count Before After} {Bits : bf-row-bits Row}
+                      bf-row-bits-model Bits Flow -> type.
+%mode bf-row-bits-build +Flow -Bits -Correspondence.
+
+-nil : bf-row-bits-build bf-row-flow/nil bf-row-bits/nil bf-row-bits-model/nil.
+
+-skip : bf-row-bits-build (bf-row-flow/absent Flow) (bf-row-bits/skip Tail) (bf-row-bits-model/skip Model)
+         <- bf-row-bits-build Flow Tail Model.
+
+-zero : bf-row-bits-build (bf-row-flow/zero Flow)
+         (bf-row-bits/take bf-unit-value/zero Tail) (bf-row-bits-model/zero Model)
+         <- bf-row-bits-build Flow Tail Model.
+
+-one : bf-row-bits-build (bf-row-flow/unit Flow)
+        (bf-row-bits/take bf-unit-value/one Tail) (bf-row-bits-model/one Model)
+        <- bf-row-bits-build Flow Tail Model.
+
+%worlds () (bf-row-bits-build _ _ _).
+%total D (bf-row-bits-build D _ _).
+
+
+%% The same row bits and starting loads determine equal selected counts
+%% and equal resulting load vectors.
+bf-row-bits-model-unique :
+   bf-row-bits-model Bits (First : bf-row-flow Row A Before After)
+   -> bf-row-bits-model Bits (Second : bf-row-flow Row B Before After')
+   -> nat-eq A B -> mf-amounts-eq After After' -> type.
+%mode bf-row-bits-model-unique +First +Second -CountEq -LoadsEq.
+
+-nil : bf-row-bits-model-unique bf-row-bits-model/nil bf-row-bits-model/nil nat-eq/refl mf-amounts-eq/refl.
+
+-skip : bf-row-bits-model-unique (bf-row-bits-model/skip A) (bf-row-bits-model/skip B) CountEq LoadsEq
+         <- bf-row-bits-model-unique A B CountEq TailEq
+         <- mf-amounts-cons-eq nat-eq/refl TailEq LoadsEq.
+
+-zero : bf-row-bits-model-unique (bf-row-bits-model/zero A) (bf-row-bits-model/zero B) CountEq LoadsEq
+         <- bf-row-bits-model-unique A B CountEq TailEq
+         <- mf-amounts-cons-eq nat-eq/refl TailEq LoadsEq.
+
+-one : bf-row-bits-model-unique (bf-row-bits-model/one A) (bf-row-bits-model/one B) CountEq LoadsEq
+        <- bf-row-bits-model-unique A B TailCount TailEq
+        <- nat-eq-succ TailCount CountEq
+        <- mf-amounts-cons-eq nat-eq/refl TailEq LoadsEq.
+
+%worlds () (bf-row-bits-model-unique _ _ _ _).
+%total D (bf-row-bits-model-unique D _ _ _).

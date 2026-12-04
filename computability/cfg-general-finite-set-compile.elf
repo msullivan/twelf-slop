@@ -1,0 +1,269 @@
+%% Compile Boolean combinations of finite general CFG languages to right-linear CFGs.
+
+gcs-compiler : ap-truth -> cfg-full-machine -> cfg-full-machine -> cfg-full-machine -> type.
+gcs-compiler/by :
+   gfm-compiler G A K N -> gfm-compiler H B L M -> ap-product F A B Product
+   -> dg-compiler Product C -> gcs-compiler F G H C.
+
+%% Given verified finite reconstructions, build the selected DFA product and compile it to a right-linear CFG.
+gcs-compile-min :
+   {F : ap-truth} gfm-compiler G A K N -> gfm-compiler H B L M
+   -> {C : cfg-full-machine} gcs-compiler F G H C -> type.
+%mode gcs-compile-min +Truth +Left +Right -Grammar -Compiler.
+
+-build : gcs-compile-min F (Left : gfm-compiler G A K N) (Right : gfm-compiler H B L M) C
+           (gcs-compiler/by Left Right Product Grammar)
+          <- ap-product-build F A B P Product
+          <- dg-compile P C Grammar.
+
+%worlds () (gcs-compile-min _ _ _ _ _).
+%total {} (gcs-compile-min _ _ _ _ _).
+
+%% Given exact input tries, compile the language selected by the supplied two-input truth table.
+gcs-compile-tries :
+   {F : ap-truth} cj-full-finite-trie G T -> cj-full-finite-trie H U
+   -> {C : cfg-full-machine} gcs-compiler F G H C -> type.
+%mode gcs-compile-tries +Truth +LeftTrie +RightTrie -Grammar -Compiler.
+
+-build : gcs-compile-tries F L R C Compiler
+          <- gfm-compile-trie L _ _ _ Left
+          <- gfm-compile-trie R _ _ _ Right
+          <- gcs-compile-min F Left Right C Compiler.
+
+%worlds () (gcs-compile-tries _ _ _ _ _).
+%total {} (gcs-compile-tries _ _ _ _ _).
+
+%% Given finiteness of the two original CFG languages, compile the selected truth-table language to a right-linear CFG.
+gcs-compile :
+   {F : ap-truth} cj-full-finite G K -> cj-full-finite H L
+   -> {C : cfg-full-machine} gcs-compiler F G H C -> type.
+%mode gcs-compile +Truth +LeftFinite +RightFinite -Grammar -Compiler.
+
+-build : gcs-compile F L R C Compiler
+          <- gfm-compile L _ _ _ Left
+          <- gfm-compile R _ _ _ Right
+          <- gcs-compile-min F Left Right C Compiler.
+
+%worlds () (gcs-compile _ _ _ _ _).
+%total {} (gcs-compile _ _ _ _ _).
+
+gcs-source-bit : cfg-full-machine -> re-word -> re-bool -> type.
+gcs-source-bit/yes : cfg-full-language G W -> gcs-source-bit G W re-bool/yes.
+gcs-source-bit/no : gfe-rejected G W -> gcs-source-bit G W re-bool/no.
+
+gcs-membership : ap-truth -> cfg-full-machine -> cfg-full-machine -> re-word -> type.
+gcs-membership/by :
+   gcs-source-bit G W A -> gcs-source-bit H W B -> ap-apply F A B re-bool/yes -> gcs-membership F G H W.
+
+%% Transport a positive or negative original source judgement to the same acceptance bit in its compiled DFA.
+gcs-source-forward : gfm-compiler G D K M -> gcs-source-bit G W B -> dfa-accept D W B -> type.
+%mode gcs-source-forward +Compiler +Original -DfaBit.
+
+-yes : gcs-source-forward Compiler (gcs-source-bit/yes Original) Bit
+        <- gfm-language-forward Compiler Original Bit.
+-no : gcs-source-forward Compiler (gcs-source-bit/no Original) Bit
+       <- gcd-reject-forward Compiler Original Bit.
+
+%worlds () (gcs-source-forward _ _ _).
+%total {} (gcs-source-forward _ _ _).
+
+%% Recover an original derivation or an exact original rejection witness from the DFA acceptance bit.
+gcs-source-back :
+   gfm-compiler G D K M -> {B : re-bool} dfa-accept D W B -> gcs-source-bit G W B -> type.
+%mode gcs-source-back +Compiler +Bit +DfaBit -Original.
+
+-yes : gcs-source-back Compiler re-bool/yes Bit (gcs-source-bit/yes Proof)
+        <- gfm-language-back Compiler Bit Proof.
+-no : gcs-source-back Compiler re-bool/no Bit (gcs-source-bit/no Proof)
+       <- gcd-reject-back Compiler Bit Proof.
+
+%worlds () (gcs-source-back _ _ _ _).
+%total {} (gcs-source-back _ _ _ _).
+
+%% Two applications of the same truth table to the same operand bits yield equal result bits.
+gcs-apply-unique : ap-apply F A B X -> ap-apply F A B Y -> dfa-bool-eq X Y -> type.
+%mode gcs-apply-unique +First +Second -Equal.
+
+-ff : gcs-apply-unique ap-apply/ff ap-apply/ff dfa-bool-eq/refl.
+-ft : gcs-apply-unique ap-apply/ft ap-apply/ft dfa-bool-eq/refl.
+-tf : gcs-apply-unique ap-apply/tf ap-apply/tf dfa-bool-eq/refl.
+-tt : gcs-apply-unique ap-apply/tt ap-apply/tt dfa-bool-eq/refl.
+
+%worlds () (gcs-apply-unique _ _ _).
+%total {} (gcs-apply-unique _ _ _).
+
+%% The truth table gives the product accepting bit when the two original source judgements establish it.
+gcs-dfa-forward :
+   ap-product F A B P -> dfa-accept A W X -> dfa-accept B W Y -> ap-apply F X Y re-bool/yes
+   -> dfa-accept P W re-bool/yes -> type.
+%mode gcs-dfa-forward +Product +Left +Right +AcceptingRow -Accepted.
+
+-forward : gcs-dfa-forward (Product : ap-product F A B P) (Left : dfa-accept A W X) Right Yes Accepted
+            <- dfa-accept-proof P W _ Eval
+            <- ap-product-exact Product Left Right Eval Actual
+            <- gcs-apply-unique Actual Yes Same
+            <- ae-accept-cast Same Eval Accepted.
+
+%worlds () (gcs-dfa-forward _ _ _ _ _).
+%total {} (gcs-dfa-forward _ _ _ _ _).
+
+%% Given original acceptance and rejection witnesses satisfying the truth table, construct a derivation in the resulting grammar.
+gcs-language-forward : gcs-compiler F G H C -> gcs-membership F G H W -> cfg-full-language C W -> type.
+%mode gcs-language-forward +Compiler +Original -Compiled.
+
+-forward : gcs-language-forward (gcs-compiler/by Left Right Product Grammar)
+             (gcs-membership/by L R Truth) Out
+            <- gcs-source-forward Left L A
+            <- gcs-source-forward Right R B
+            <- gcs-dfa-forward Product A B Truth Accepted
+            <- dg-language-forward Grammar Accepted Out.
+
+%worlds () (gcs-language-forward _ _ _).
+%total {} (gcs-language-forward _ _ _).
+
+%% From a derivation in the resulting grammar, recover original source judgements that satisfy the truth table.
+gcs-language-back : gcs-compiler F G H C -> cfg-full-language C W -> gcs-membership F G H W -> type.
+%mode gcs-language-back +Compiler +Compiled -Original.
+
+-back : gcs-language-back
+          (gcs-compiler/by (Left : gfm-compiler G A K N) (Right : gfm-compiler H B CutH M) Product Grammar)
+          (D : cfg-full-language C W) (gcs-membership/by L R Truth)
+         <- dg-language-back Grammar D Accepted
+         <- dfa-accept-proof A W X EvalA
+         <- dfa-accept-proof B W Y EvalB
+         <- ap-product-exact Product EvalA EvalB Accepted Truth
+         <- gcs-source-back Left X EvalA L
+         <- gcs-source-back Right Y EvalB R.
+
+%worlds () (gcs-language-back _ _ _).
+%total {} (gcs-language-back _ _ _).
+
+%abbrev gcs-intersection = ap-truth/table re-bool/no re-bool/no re-bool/no re-bool/yes.
+
+%% Two original accepting derivations give an accepting derivation in the compiled intersection grammar.
+gcs-intersection-forward :
+   gcs-compiler gcs-intersection G H C -> cfg-full-language G W -> cfg-full-language H W -> cfg-full-language C W -> type.
+%mode gcs-intersection-forward +Compiler +Left +Right -Intersection.
+
+-forward : gcs-intersection-forward Compiler L R Out
+            <- gcs-language-forward Compiler (gcs-membership/by (gcs-source-bit/yes L) (gcs-source-bit/yes R) ap-apply/tt) Out.
+
+%worlds () (gcs-intersection-forward _ _ _ _).
+%total {} (gcs-intersection-forward _ _ _ _).
+
+%% An accepting intersection judgement exposes a derivation in each original grammar.
+gcs-intersection-invert :
+   gcs-membership gcs-intersection G H W -> cfg-full-language G W -> cfg-full-language H W -> type.
+%mode gcs-intersection-invert +Judgement -Left -Right.
+
+-invert : gcs-intersection-invert (gcs-membership/by (gcs-source-bit/yes L) (gcs-source-bit/yes R) ap-apply/tt) L R.
+
+%worlds () (gcs-intersection-invert _ _ _).
+%total {} (gcs-intersection-invert _ _ _).
+
+%% An accepting derivation in the compiled intersection grammar recovers both original derivations.
+gcs-intersection-back :
+   gcs-compiler gcs-intersection G H C -> cfg-full-language C W -> cfg-full-language G W -> cfg-full-language H W -> type.
+%mode gcs-intersection-back +Compiler +Intersection -Left -Right.
+
+-back : gcs-intersection-back Compiler D L R
+         <- gcs-language-back Compiler D Member
+         <- gcs-intersection-invert Member L R.
+
+%worlds () (gcs-intersection-back _ _ _ _).
+%total {} (gcs-intersection-back _ _ _ _).
+
+%% An original left derivation and a right rejection witness give a derivation in the compiled difference grammar.
+gcs-difference-forward :
+   gcs-compiler ai-difference G H C -> cfg-full-language G W -> gfe-rejected H W -> cfg-full-language C W -> type.
+%mode gcs-difference-forward +Compiler +LeftDerivation +RightRejection -Difference.
+
+-forward : gcs-difference-forward Compiler L R Out
+            <- gcs-language-forward Compiler (gcs-membership/by (gcs-source-bit/yes L) (gcs-source-bit/no R) ap-apply/tf) Out.
+
+%worlds () (gcs-difference-forward _ _ _ _).
+%total {} (gcs-difference-forward _ _ _ _).
+
+%% An accepting difference judgement exposes its original left derivation and its exact right rejection witness.
+gcs-difference-invert :
+   gcs-membership ai-difference G H W -> cfg-full-language G W -> gfe-rejected H W -> type.
+%mode gcs-difference-invert +Judgement -LeftDerivation -RightRejection.
+
+-invert : gcs-difference-invert (gcs-membership/by (gcs-source-bit/yes L) (gcs-source-bit/no R) ap-apply/tf) L R.
+
+%worlds () (gcs-difference-invert _ _ _).
+%total {} (gcs-difference-invert _ _ _).
+
+%% An accepting derivation in the compiled difference grammar recovers original left acceptance and exact right rejection.
+gcs-difference-back :
+   gcs-compiler ai-difference G H C -> cfg-full-language C W -> cfg-full-language G W -> gfe-rejected H W -> type.
+%mode gcs-difference-back +Compiler +Difference -LeftDerivation -RightRejection.
+
+-back : gcs-difference-back Compiler D L R
+         <- gcs-language-back Compiler D Member
+         <- gcs-difference-invert Member L R.
+
+%worlds () (gcs-difference-back _ _ _ _).
+%total {} (gcs-difference-back _ _ _ _).
+
+%% An original right derivation refutes any proposed derivation in the compiled directional difference.
+gcs-difference-refute-right :
+   gcs-compiler ai-difference G H C -> cfg-full-language H W -> cfg-full-language C W -> afd-impossible -> type.
+%mode gcs-difference-refute-right +Compiler +RightDerivation +DifferenceDerivation -Impossible.
+
+-refute : gcs-difference-refute-right Compiler Right Derived Impossible
+           <- gcs-difference-back Compiler Derived Left Rejected
+           <- gfe-rejected-refute Rejected Right Impossible.
+
+%worlds () (gcs-difference-refute-right _ _ _ _).
+%total {} (gcs-difference-refute-right _ _ _ _).
+
+%% An original rejection on the left refutes any proposed derivation in the compiled intersection.
+gcs-intersection-refute-left :
+   gcs-compiler gcs-intersection G H C -> gfe-rejected G W -> cfg-full-language C W -> afd-impossible -> type.
+%mode gcs-intersection-refute-left +Compiler +LeftRejection +IntersectionDerivation -Impossible.
+
+-refute : gcs-intersection-refute-left Compiler Rejected Derived Impossible
+           <- gcs-intersection-back Compiler Derived Left Right
+           <- gfe-rejected-refute Rejected Left Impossible.
+
+%worlds () (gcs-intersection-refute-left _ _ _ _).
+%total {} (gcs-intersection-refute-left _ _ _ _).
+
+%% An original rejection on the right refutes any proposed derivation in the compiled intersection.
+gcs-intersection-refute-right :
+   gcs-compiler gcs-intersection G H C -> gfe-rejected H W -> cfg-full-language C W -> afd-impossible -> type.
+%mode gcs-intersection-refute-right +Compiler +RightRejection +IntersectionDerivation -Impossible.
+
+-refute : gcs-intersection-refute-right Compiler Rejected Derived Impossible
+           <- gcs-intersection-back Compiler Derived Left Right
+           <- gfe-rejected-refute Rejected Right Impossible.
+
+%worlds () (gcs-intersection-refute-right _ _ _ _).
+%total {} (gcs-intersection-refute-right _ _ _ _).
+
+%% Every word derived by the compiled intersection is strictly below any certified exact left source cutoff.
+gcs-intersection-bound :
+   gcs-compiler gcs-intersection G H C -> gqf-cutoff G K
+   -> cfg-full-language C W -> de-length W N -> nat-lt N K -> type.
+%mode gcs-intersection-bound +Compiler +Cutoff +Derived +Length -Bounded.
+
+-bound : gcs-intersection-bound Compiler Cutoff Derived Length Bound
+          <- gcs-intersection-back Compiler Derived Left Right
+          <- gqf-cutoff-bound Cutoff Left Length Bound.
+
+%worlds () (gcs-intersection-bound _ _ _ _ _).
+%total {} (gcs-intersection-bound _ _ _ _ _).
+
+%% Every word derived by the compiled difference is strictly below any certified exact left source cutoff.
+gcs-difference-bound :
+   gcs-compiler ai-difference G H C -> gqf-cutoff G K
+   -> cfg-full-language C W -> de-length W N -> nat-lt N K -> type.
+%mode gcs-difference-bound +Compiler +Cutoff +Derived +Length -Bounded.
+
+-bound : gcs-difference-bound Compiler Cutoff Derived Length Bound
+          <- gcs-difference-back Compiler Derived Left Right
+          <- gqf-cutoff-bound Cutoff Left Length Bound.
+
+%worlds () (gcs-difference-bound _ _ _ _ _).
+%total {} (gcs-difference-bound _ _ _ _ _).

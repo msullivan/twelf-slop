@@ -1,0 +1,160 @@
+%% Polynomial envelope for the native framed certificate loop
+%% Twelf development contributors
+
+%% Evaluate the exact cost of a framed round at given dimensions.
+bnf-step-clock-build :
+    {Width:nat} {N:nat} {K:nat} {Moves:nat} bnf-step-clock Width N K Moves -> type.
+%mode bnf-step-clock-build +Width +Input +Certificate -Moves -Clock.
+
+-build : bnf-step-clock-build Width N K Moves
+          (bnf-step-clock/at Double Trim Outbound Inbound First Second Third Fourth Last)
+        <- nat-add-witness K K D Double
+        <- nat-add-witness D red-two TrimTime Trim
+        <- nat-add-witness (nat/s N) TrimTime OutTime Outbound
+        <- nat-add-witness mg-n3 (nat/s N) BackTime Inbound
+        <- nat-add-witness (nat/s Width) OutTime A First
+        <- nat-add-witness A BackTime B Second
+        <- nat-add-witness B Width C Third
+        <- nat-add-witness C red-two E Fourth
+        <- nat-add-witness E pt-init-n16 Moves Last.
+
+%worlds () (bnf-step-clock-build _ _ _ _ _).
+%total {} (bnf-step-clock-build _ _ _ _ _).
+
+
+%% Increasing any of the framed round's three dimensions weakly
+%% increases the cost of its exact tick sequence.
+bnf-step-clock-widen :
+    nat-le W W' -> nat-le N N' -> nat-le K K'
+ -> bnf-step-clock W N K T -> bnf-step-clock W' N' K' Cap -> nat-le T Cap -> type.
+%mode bnf-step-clock-widen +Width +Input +Certificate +Actual +Upper -Fits.
+
+-widen : bnf-step-clock-widen Width Input Cert
+          (bnf-step-clock/at D T E R A B C F Z)
+          (bnf-step-clock/at D' T' E' R' A' B' C' F' Z') Fits
+        <- mc-le-refl red-two Two
+        <- mc-le-refl mg-n3 Three
+        <- mc-le-refl pt-init-n16 Sixteen
+        <- graph-add-monotone Cert Cert D D' Double
+        <- graph-add-monotone Double Two T T' Trim
+        <- graph-add-monotone (nat-le/s Input) Trim E E' Out
+        <- graph-add-monotone Three (nat-le/s Input) R R' Back
+        <- graph-add-monotone (nat-le/s Width) Out A A' Initial
+        <- graph-add-monotone Initial Back B B' Returned
+        <- graph-add-monotone Returned Width C C' Rewound
+        <- graph-add-monotone Rewound Two F F' Ready
+        <- graph-add-monotone Ready Sixteen Z Z' Fits.
+
+%worlds () (bnf-step-clock-widen _ _ _ _ _ _).
+%total {} (bnf-step-clock-widen _ _ _ _ _ _).
+
+
+%% The framed loop's encoded width plus one missing block per
+%% remaining certificate bit is invariant. One common round cap
+%% therefore bounds every iteration, giving a linear product cap
+%% in the number of iterations at that maximum round cost.
+bnf-loop-clock-bound :
+    {Width:nat} {K:nat} bnf-loop-clock Width N K Moves
+ -> nat-le N MaxInput -> nat-le K MaxCert
+ -> nat-mul K pt-block-size Missing -> nat-add Width Missing Potential -> nat-le Potential MaxWidth
+ -> bnf-step-clock MaxWidth MaxInput MaxCert StepCap
+ -> {Cap:nat} nat-mul K StepCap Cap -> nat-le Moves Cap -> type.
+%mode bnf-loop-clock-bound +Width +Certificate +Budget +InputFits +CertificateFits +Missing +Potential
+                            +WidthFits +RoundCap -Cap -Product -ClockFits.
+
+-empty : bnf-loop-clock-bound Width nat/z bnf-loop-clock/done InputFits CertFits
+           nat-mul/z Potential WidthFits RoundCap nat/z nat-mul/z nat-le/z.
+
+-more : bnf-loop-clock-bound Width (nat/s K)
+          (bnf-loop-clock/more Step (WidthSum:nat-add pt-block-size Width NextWidth) Rest Sum)
+          InputFits CertFits (nat-mul/s MissingSum Missing) Potential WidthFits RoundCap
+          Cap (nat-mul/s CapSum Product) Fits
+        <- graph-le-add Potential WidthSmall
+        <- graph-le-trans WidthSmall WidthFits ActualWidthFits
+        <- bnf-step-clock-widen ActualWidthFits InputFits CertFits Step RoundCap StepFits
+        <- nat-add-comm WidthSum Swapped
+        <- mc-add-unassoc Swapped MissingSum Potential NextPotential
+        <- mc-le-step K Smaller
+        <- graph-le-trans Smaller CertFits RemainingFits
+        <- bnf-loop-clock-bound NextWidth K Rest InputFits RemainingFits Missing NextPotential WidthFits RoundCap
+             RestCap Product RestFits
+        <- nat-add-witness _ RestCap Cap CapSum
+        <- graph-add-monotone StepFits RestFits Sum CapSum Fits.
+
+%worlds () (bnf-loop-clock-bound _ _ _ _ _ _ _ _ _ _ _ _).
+%total K (bnf-loop-clock-bound _ K _ _ _ _ _ _ _ _ _ _).
+
+
+%abbrev bnf-step-poly =
+    [width:red-poly] [input:red-poly] [cert:red-poly]
+    red-poly/add
+      (red-poly/add
+        (red-poly/add
+          (red-poly/add
+            (red-poly/add (pt-succ width)
+              (red-poly/add (pt-succ input)
+                (red-poly/add (red-poly/add cert cert) (pt-const red-two))))
+            (red-poly/add (pt-const mg-n3) (pt-succ input)))
+          width)
+        (pt-const red-two))
+      (pt-const pt-init-n16).
+
+
+%% Interpret the measured framed round as its corresponding polynomial.
+bnf-step-clock-eval :
+    bnf-step-clock W N K Moves -> red-poly-eval Width S W -> red-poly-eval Input S N -> red-poly-eval Cert S K
+ -> red-poly-eval (bnf-step-poly Width Input Cert) S Moves -> type.
+%mode bnf-step-clock-eval +Clock +Width +Input +Certificate -Eval.
+
+-eval : bnf-step-clock-eval (bnf-step-clock/at D T E R A B C F Z) Width Input Cert
+          (red-poly-eval/add Z red-poly-eval/const
+           (red-poly-eval/add F red-poly-eval/const
+            (red-poly-eval/add C Width
+             (red-poly-eval/add B (red-poly-eval/add R NextInput red-poly-eval/const)
+              (red-poly-eval/add A
+                (red-poly-eval/add E (red-poly-eval/add T red-poly-eval/const (red-poly-eval/add D Cert Cert))
+                  NextInput)
+                NextWidth)))))
+        <- pt-eval-succ Width NextWidth
+        <- pt-eval-succ Input NextInput.
+
+%worlds () (bnf-step-clock-eval _ _ _ _ _).
+%total {} (bnf-step-clock-eval _ _ _ _ _).
+
+
+%abbrev bnf-loop-poly =
+    [initial:red-poly] red-poly/mul red-poly/input
+      (bnf-step-poly (pt-ceiling pt-block-size initial red-poly/input) red-poly/input red-poly/input).
+
+
+%% If both literal lengths fit the common input-size parameter, and
+%% the initial code width fits the given polynomial, then the framed
+%% certificate loop fits the evaluated polynomial shown here.
+bnf-loop-envelope :
+    {S:nat} bnf-loop-clock W N K Moves -> nat-le N S -> nat-le K S
+ -> nat-le W Upper -> red-poly-eval Initial S Upper
+ -> {Cap:nat} red-poly-eval (bnf-loop-poly Initial) S Cap -> nat-le Moves Cap -> type.
+%mode bnf-loop-envelope +Size +Clock +Input +Cert +Width +Initial -Cap -Value -Fits.
+
+-bound : bnf-loop-envelope S (Clock:bnf-loop-clock W N K Moves) Input Cert Width
+          (Initial:red-poly-eval P S Upper) Cap (red-poly-eval/mul BigProduct RoundEval red-poly-eval/input) Fits
+        <- nat-mul-witness K pt-block-size Missing SmallMul
+        <- nat-mul-witness S pt-block-size MaxMissing BigMul
+        <- mc-le-refl pt-block-size SameBlock
+        <- red-mul-monotone Cert SameBlock SmallMul BigMul MissingFits
+        <- nat-add-witness W Missing Potential PotentialSum
+        <- nat-add-witness Upper MaxMissing MaxWidth MaxSum
+        <- graph-add-monotone Width MissingFits PotentialSum MaxSum PotentialFits
+        <- bnf-step-clock-build MaxWidth S S StepCap Step
+        <- bnf-loop-clock-bound W K Clock Input Cert SmallMul PotentialSum PotentialFits Step
+             SmallCap SmallProduct SmallFits
+        <- bnf-step-clock-eval Step
+             (red-poly-eval/add MaxSum (red-poly-eval/mul BigMul red-poly-eval/const red-poly-eval/input) Initial)
+             red-poly-eval/input red-poly-eval/input RoundEval
+        <- nat-mul-witness S StepCap Cap BigProduct
+        <- mc-le-refl StepCap SameStep
+        <- red-mul-monotone Cert SameStep SmallProduct BigProduct CapFits
+        <- graph-le-trans SmallFits CapFits Fits.
+
+%worlds () (bnf-loop-envelope _ _ _ _ _ _ _ _ _).
+%total {} (bnf-loop-envelope _ _ _ _ _ _ _ _ _).

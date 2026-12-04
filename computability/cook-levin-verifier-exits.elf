@@ -1,0 +1,679 @@
+%% Compiling a designated accepting exit to native halting
+%% Twelf development contributors
+
+cl-exit-impossible : type.
+
+%% Compare the current state with the designated accepting address.
+cl-exit-test : nat -> nat -> sat-bit -> type.
+%mode cl-exit-test +Current +Accept -Matches.
+
+cl-exit-test/zero : cl-exit-test nat/z nat/z sat-bit/true.
+
+cl-exit-test/left : cl-exit-test nat/z (nat/s A) sat-bit/false.
+
+cl-exit-test/right : cl-exit-test (nat/s Q) nat/z sat-bit/false.
+
+cl-exit-test/next : cl-exit-test (nat/s Q) (nat/s A) B
+                    <- cl-exit-test Q A B.
+
+%worlds () (cl-exit-test _ _ _).
+%total Q (cl-exit-test Q _ _).
+
+
+%% Lift equality of addresses through successor.
+cl-exit-succ-eq : nat-eq Q A -> nat-eq (nat/s Q) (nat/s A) -> type.
+%mode cl-exit-succ-eq +Eq -Next.
+
+-succ-eq : cl-exit-succ-eq nat-eq/refl nat-eq/refl.
+
+%worlds () (cl-exit-succ-eq _ _).
+%total {} (cl-exit-succ-eq _ _).
+
+
+%% A positive comparison identifies the tested state with the accepting address.
+cl-exit-same : cl-exit-test Q A sat-bit/true -> nat-eq Q A -> type.
+%mode cl-exit-same +Test -Same.
+
+-zero : cl-exit-same cl-exit-test/zero nat-eq/refl.
+
+-next : cl-exit-same (cl-exit-test/next D) Eq
+         <- cl-exit-same D Inner
+         <- cl-exit-succ-eq Inner Eq.
+
+%worlds () (cl-exit-same _ _).
+%total D (cl-exit-same D _).
+
+
+%% Comparing a state with itself never yields a negative result.
+cl-exit-self : cl-exit-test Q Q sat-bit/false -> cl-exit-impossible -> type.
+%mode cl-exit-self +Test -Contradiction.
+
+-next : cl-exit-self (cl-exit-test/next D) Bad
+         <- cl-exit-self D Bad.
+
+%worlds () (cl-exit-self _ _).
+%total D (cl-exit-self D _).
+
+
+%% Preserve ordinary moves and accepting stops. Redirect all other
+%% stops to the dedicated sink while leaving the scanned symbol intact.
+cl-exit-action : nat -> tm-symbol -> sat-bit -> tm-action -> tm-action -> type.
+%mode cl-exit-action +Sink +Symbol +AcceptHere +Original -Compiled.
+
+cl-exit-action/move : cl-exit-action Sink X B (tm-action/move Q W Dir) (tm-action/move Q W Dir).
+
+cl-exit-action/accept : cl-exit-action Sink X sat-bit/true tm-action/stop tm-action/stop.
+
+cl-exit-action/reject : cl-exit-action Sink X sat-bit/false tm-action/stop (tm-action/move Sink X tm-dir/right).
+
+%worlds () (cl-exit-action _ _ _ _ _).
+%total {} (cl-exit-action _ _ _ _ _).
+
+
+cl-exit-sink : nat -> tm-table =
+    [sink:nat] tm-table/row (tm-action/move sink tm-symbol/blank tm-dir/right)
+      (tm-action/move sink tm-symbol/zero tm-dir/right)
+      (tm-action/move sink tm-symbol/one tm-dir/right) tm-table/nil.
+
+
+%% Materialize one source row, filling an implicit out-of-table row
+%% with the native default of three stops.
+cl-exit-row : tm-table -> tm-action -> tm-action -> tm-action -> tm-table -> type.
+%mode cl-exit-row +Table -OnBlank -OnZero -OnOne -Tail.
+
+cl-exit-row/implicit : cl-exit-row tm-table/nil tm-action/stop tm-action/stop tm-action/stop tm-table/nil.
+
+cl-exit-row/explicit : cl-exit-row (tm-table/row A B C T) A B C T.
+
+%worlds () (cl-exit-row _ _ _ _ _).
+%total {} (cl-exit-row _ _ _ _ _).
+
+
+%% Compile the indicated number of source rows beginning at Current,
+%% with the sole additional row being the moving sink.
+cl-exit-table : nat -> nat -> nat -> nat -> tm-table -> tm-table -> type.
+%mode cl-exit-table +Sink +Current +Count +Accept +Source -Compiled.
+
+cl-exit-table/sink : cl-exit-table Sink Current nat/z Accept Source (cl-exit-sink Sink).
+
+cl-exit-table/row : cl-exit-table Sink Current (nat/s Count) Accept Source (tm-table/row U V W Out)
+                    <- cl-exit-test Current Accept Bit
+                    <- cl-exit-row Source A B C Tail
+                    <- cl-exit-action Sink tm-symbol/blank Bit A U
+                    <- cl-exit-action Sink tm-symbol/zero Bit B V
+                    <- cl-exit-action Sink tm-symbol/one Bit C W
+                    <- cl-exit-table Sink (nat/s Current) Count Accept Tail Out.
+
+%worlds () (cl-exit-table _ _ _ _ _ _).
+%total Count (cl-exit-table _ _ Count _ _ _).
+
+
+%% Recover the three source lookups selected by a materialized row.
+cl-exit-row-blank : cl-exit-row T A B C Tail -> tm-lookup T nat/z tm-symbol/blank A -> type.
+%mode cl-exit-row-blank +Row -Lookup.
+
+-blank-implicit : cl-exit-row-blank cl-exit-row/implicit tm-lookup/nil.
+
+-blank-explicit : cl-exit-row-blank cl-exit-row/explicit tm-lookup/blank.
+
+%worlds () (cl-exit-row-blank _ _).
+%total {} (cl-exit-row-blank _ _).
+
+
+%% Recover the source lookup for a zero cell at a materialized row.
+cl-exit-row-zero : cl-exit-row T A B C Tail -> tm-lookup T nat/z tm-symbol/zero B -> type.
+%mode cl-exit-row-zero +Row -Lookup.
+
+-zero-implicit : cl-exit-row-zero cl-exit-row/implicit tm-lookup/nil.
+
+-zero-explicit : cl-exit-row-zero cl-exit-row/explicit tm-lookup/zero.
+
+%worlds () (cl-exit-row-zero _ _).
+%total {} (cl-exit-row-zero _ _).
+
+
+%% Recover the source lookup for a one cell at a materialized row.
+cl-exit-row-one : cl-exit-row T A B C Tail -> tm-lookup T nat/z tm-symbol/one C -> type.
+%mode cl-exit-row-one +Row -Lookup.
+
+-one-implicit : cl-exit-row-one cl-exit-row/implicit tm-lookup/nil.
+
+-one-explicit : cl-exit-row-one cl-exit-row/explicit tm-lookup/one.
+
+%worlds () (cl-exit-row-one _ _).
+%total {} (cl-exit-row-one _ _).
+
+
+%% Lift a source lookup in the tail to the successor address of its row.
+cl-exit-row-next : cl-exit-row T A B C Tail -> tm-lookup Tail Q X Act -> tm-lookup T (nat/s Q) X Act -> type.
+%mode cl-exit-row-next +Row +Tail -Lookup.
+
+-next-implicit : cl-exit-row-next cl-exit-row/implicit tm-lookup/nil tm-lookup/nil.
+
+-next-explicit : cl-exit-row-next cl-exit-row/explicit D (tm-lookup/s D).
+
+%worlds () (cl-exit-row-next _ _ _).
+%total {} (cl-exit-row-next _ _ _).
+
+
+%% Advancing the table's base state and decreasing a nonzero offset
+%% preserves the absolute address.
+cl-exit-offset-next :
+    nat-add (nat/s Q) Current Addr -> nat-add Q (nat/s Current) Addr -> type.
+%mode cl-exit-offset-next +Offset -TailOffset.
+
+-next-offset : cl-exit-offset-next (nat-add/s D) E
+                <- nat-add-right-succ D E.
+
+%worlds () (cl-exit-offset-next _ _).
+%total {} (cl-exit-offset-next _ _).
+
+
+%% Each original in-range lookup corresponds to a compiled lookup,
+%% classifying it as a preserved move, an accepting stop, or a sink jump.
+cl-exit-lookup :
+    cl-exit-table Sink Current Count Accept Table Compiled
+ -> nat-lt Q Count -> nat-add Q Current Addr -> {X:tm-symbol}
+    {A:tm-action} tm-lookup Table Q X A -> {B:tm-action} tm-lookup Compiled Q X B
+ -> {Flag:sat-bit} cl-exit-test Addr Accept Flag -> cl-exit-action Sink X Flag A B -> type.
+%mode cl-exit-lookup +Compile +Within +Offset +Symbol -Old -OldLookup -New -NewLookup -Flag -Test -Action.
+
+-blank-lookup : cl-exit-lookup (cl-exit-table/row Tail One Zero Blank Row Test) nat-lt/z nat-add/z tm-symbol/blank
+                 _ Original _ tm-lookup/blank _ Test Blank
+                <- cl-exit-row-blank Row Original.
+
+-zero-lookup : cl-exit-lookup (cl-exit-table/row Tail One Zero Blank Row Test) nat-lt/z nat-add/z tm-symbol/zero
+                _ Original _ tm-lookup/zero _ Test Zero
+               <- cl-exit-row-zero Row Original.
+
+-one-lookup : cl-exit-lookup (cl-exit-table/row Tail One Zero Blank Row Test) nat-lt/z nat-add/z tm-symbol/one
+               _ Original _ tm-lookup/one _ Test One
+              <- cl-exit-row-one Row Original.
+
+-next-lookup : cl-exit-lookup (cl-exit-table/row Tail One Zero Blank Row Compare) (nat-lt/s Fits) Offset X
+                A Original B (tm-lookup/s Compiled) Flag Test Action
+               <- cl-exit-offset-next Offset Next
+               <- cl-exit-lookup Tail Fits Next X A Old B Compiled Flag Test Action
+               <- cl-exit-row-next Row Old Original.
+
+%worlds () (cl-exit-lookup _ _ _ _ _ _ _ _ _ _ _).
+%total D (cl-exit-lookup D _ _ _ _ _ _ _ _ _ _).
+
+
+%% At the fresh final row the compiled table keeps moving right and
+%% leaves the state fixed, for any scanned symbol.
+cl-exit-sink-lookup :
+    cl-exit-table Sink Current Count Accept Table Compiled -> {X:tm-symbol}
+    tm-lookup Compiled Count X (tm-action/move Sink X tm-dir/right) -> type.
+%mode cl-exit-sink-lookup +Compile +Symbol -Lookup.
+
+-sink-blank : cl-exit-sink-lookup cl-exit-table/sink tm-symbol/blank tm-lookup/blank.
+
+-sink-zero : cl-exit-sink-lookup cl-exit-table/sink tm-symbol/zero tm-lookup/zero.
+
+-sink-one : cl-exit-sink-lookup cl-exit-table/sink tm-symbol/one tm-lookup/one.
+
+-sink-tail : cl-exit-sink-lookup (cl-exit-table/row Tail One Zero Blank Row Test) X (tm-lookup/s D)
+              <- cl-exit-sink-lookup Tail X D.
+
+%worlds () (cl-exit-sink-lookup _ _ _).
+%total D (cl-exit-sink-lookup D _ _).
+
+
+%% A move on a native tape produces the same tape update for either table.
+cl-exit-shift : {Dir:tm-dir} {Tape:tm-tape} {W:tm-symbol} {Next:tm-tape} tm-shift Dir Tape W Next -> type.
+%mode cl-exit-shift +Direction +Tape +Write -Next -Shift.
+
+-left : cl-exit-shift tm-dir/left (tm-tape/at L X R) W (tm-tape/at LL Y (tm-stack/cons W R)) (tm-shift/left P)
+         <- tm-sweep-pop L Y LL P.
+
+-right : cl-exit-shift tm-dir/right (tm-tape/at L X R) W (tm-tape/at (tm-stack/cons W L) Y RR) (tm-shift/right P)
+          <- tm-sweep-pop R Y RR P.
+
+%worlds () (cl-exit-shift _ _ _ _ _).
+%total {} (cl-exit-shift _ _ _ _ _).
+
+
+cl-exit-tick-view : tm-table -> tm-table -> nat -> nat -> tm-config -> type.
+
+cl-exit-tick-view/move :
+    tm-tick T C (tm-outcome/next (tm-config/at Q Tape))
+ -> tm-tick U C (tm-outcome/next (tm-config/at Q Tape))
+ -> nat-lt Q K -> cl-exit-tick-view T U K Accept C.
+
+cl-exit-tick-view/accept :
+    tm-tick T (tm-config/at Accept Tape) tm-outcome/stop
+ -> tm-tick U (tm-config/at Accept Tape) tm-outcome/stop
+ -> cl-exit-tick-view T U K Accept (tm-config/at Accept Tape).
+
+cl-exit-tick-view/reject :
+    cl-exit-test Q Accept sat-bit/false
+ -> tm-tick T (tm-config/at Q Tape) tm-outcome/stop
+ -> tm-tick U (tm-config/at Q Tape) (tm-outcome/next (tm-config/at K Next))
+ -> cl-exit-tick-view T U K Accept (tm-config/at Q Tape).
+
+
+%% Use equality of the current state and the accepting address to
+%% turn the two selected stop actions into accepting ticks.
+cl-exit-accept-built :
+    {K:nat} nat-eq Q Accept -> tm-lookup T Q X tm-action/stop -> tm-lookup U Q X tm-action/stop
+ -> {L:tm-stack} {R:tm-stack} cl-exit-tick-view T U K Accept (tm-config/at Q (tm-tape/at L X R)) -> type.
+%mode cl-exit-accept-built +Sink +Eq +Old +New +Left +Right -View.
+
+-build-accept : cl-exit-accept-built K nat-eq/refl Source Target L R
+                (cl-exit-tick-view/accept (tm-tick/at tm-act/stop Source) (tm-tick/at tm-act/stop Target)).
+
+%worlds () (cl-exit-accept-built _ _ _ _ _ _ _).
+%total {} (cl-exit-accept-built _ _ _ _ _ _ _).
+
+
+%% Apply paired actions to the same configuration. A source move
+%% preserves its exact destination, an accepting stop stays a stop,
+%% and a rejecting stop becomes a move to the fresh sink.
+cl-exit-tick-apply :
+    cl-table-fits K T -> cl-exit-test Q Accept Flag -> cl-exit-action K X Flag A B
+ -> tm-lookup T Q X A -> tm-lookup U Q X B
+ -> {L:tm-stack} {R:tm-stack} cl-exit-tick-view T U K Accept (tm-config/at Q (tm-tape/at L X R)) -> type.
+%mode cl-exit-tick-apply +Bounds +Compare +Action +Original +Compiled +Left +Right -View.
+
+-move : cl-exit-tick-apply Fits _ (cl-exit-action/move:cl-exit-action K X Bit (tm-action/move Q W Dir) _)
+         Source Target L R
+         (cl-exit-tick-view/move (tm-tick/at (tm-act/move Shift) Source) (tm-tick/at (tm-act/move Shift) Target) Within)
+        <- cl-lookup-fits Fits Source (cl-action-fits/move Within)
+        <- cl-exit-shift Dir (tm-tape/at L X R) W _ Shift.
+
+-accept : cl-exit-tick-apply Fits Test (cl-exit-action/accept:cl-exit-action K X _ _ _) Source Target L R View
+         <- cl-exit-same Test Eq
+         <- cl-exit-accept-built K Eq Source Target L R View.
+
+-reject : cl-exit-tick-apply Fits Test (cl-exit-action/reject:cl-exit-action K X sat-bit/false _ _)
+           Source Target L R
+           (cl-exit-tick-view/reject Test (tm-tick/at tm-act/stop Source) (tm-tick/at (tm-act/move Shift) Target))
+          <- cl-exit-shift tm-dir/right (tm-tape/at L X R) X _ Shift.
+
+%worlds () (cl-exit-tick-apply _ _ _ _ _ _ _ _).
+%total {} (cl-exit-tick-apply _ _ _ _ _ _ _ _).
+
+
+%% Compute the synchronized tick view at any original in-range state
+%% on the given tape.
+cl-exit-tick-build :
+    cl-exit-table K nat/z K Accept T U -> cl-table-fits K T
+ -> {Q:nat} nat-lt Q K -> {Tape:tm-tape} cl-exit-tick-view T U K Accept (tm-config/at Q Tape) -> type.
+%mode cl-exit-tick-build +Compile +Bounds +State +Within +Tape -View.
+
+-tick : cl-exit-tick-build Compile Bounds Q Fits (tm-tape/at L X R) View
+         <- nat-add-right-zero Q Offset
+         <- cl-exit-lookup Compile Fits Offset X _ Source _ Target _ Test Action
+         <- cl-exit-tick-apply Bounds Test Action Source Target L R View.
+
+%worlds () (cl-exit-tick-build _ _ _ _ _ _).
+%total {} (cl-exit-tick-build _ _ _ _ _ _).
+
+
+%% A tick at the fresh sink always moves to another sink configuration.
+cl-exit-sink-tick :
+    cl-exit-table K nat/z K Accept T U -> {Tape:tm-tape} {Next:tm-tape}
+    tm-tick U (tm-config/at K Tape) (tm-outcome/next (tm-config/at K Next)) -> type.
+%mode cl-exit-sink-tick +Compile +Tape -NewTape -Tick.
+
+-sink-tick : cl-exit-sink-tick Compile (tm-tape/at L X R) Next (tm-tick/at (tm-act/move Shift) Lookup)
+              <- cl-exit-sink-lookup Compile X Lookup
+              <- cl-exit-shift tm-dir/right (tm-tape/at L X R) X Next Shift.
+
+%worlds () (cl-exit-sink-tick _ _ _ _).
+%total {} (cl-exit-sink-tick _ _ _ _).
+
+
+%% An equality between a native stop action and a move is contradictory.
+cl-exit-stop-move : tm-action-eq tm-action/stop (tm-action/move Q X Dir) -> cl-exit-impossible -> type.
+%mode cl-exit-stop-move +ActionEquality -Contradiction.
+
+%worlds () (cl-exit-stop-move _ _).
+%total {} (cl-exit-stop-move _ _).
+
+
+%% Identical moving actions have identical destination states.
+cl-exit-move-eq : tm-action-eq (tm-action/move Q X D) (tm-action/move K Y E) -> nat-eq Q K -> type.
+%mode cl-exit-move-eq +ActionEquality -StateEquality.
+
+-move-eq : cl-exit-move-eq tm-action-eq/refl nat-eq/refl.
+
+%worlds () (cl-exit-move-eq _ _).
+%total {} (cl-exit-move-eq _ _).
+
+
+%% No finite halting computation can begin in the fresh moving sink.
+cl-exit-sink-run :
+    cl-exit-table K nat/z K Accept T U -> nat-eq Q K
+ -> tm-halts U (tm-config/at Q Tape) End -> cl-exit-impossible -> type.
+%mode cl-exit-sink-run +Compile +StateEquality +Halt -Contradiction.
+
+-sink-stop : cl-exit-sink-run Compile nat-eq/refl
+              (tm-halts/stop (tm-tick/at tm-act/stop (Source:tm-lookup U K X tm-action/stop))) Bad
+             <- cl-exit-sink-lookup Compile X Sink
+             <- tm-lookup-unique Source Sink Eq
+             <- cl-exit-stop-move Eq Bad.
+
+-sink-move : cl-exit-sink-run Compile nat-eq/refl
+              (tm-halts/next D (tm-tick/at (tm-act/move Shift) (Source:tm-lookup U K X (tm-action/move Q W Dir)))) Bad
+             <- cl-exit-sink-lookup Compile X Sink
+             <- tm-lookup-unique Source Sink Eq
+             <- cl-exit-move-eq Eq Next
+             <- cl-exit-sink-run Compile Next D Bad.
+
+%worlds () (cl-exit-sink-run _ _ _ _).
+%total D (cl-exit-sink-run _ _ D _).
+
+
+%% Two conflicting tick outcomes supply an impossible exit-compiler case.
+cl-exit-tick-absurd : tm-tick-conflict -> cl-exit-impossible -> type.
+%mode cl-exit-tick-absurd +Conflict -Impossible.
+
+%worlds () (cl-exit-tick-absurd _ _).
+%total {} (cl-exit-tick-absurd _ _).
+
+
+%% No concrete tick needs to be constructed in an impossible case.
+cl-exit-no-tick : cl-exit-impossible -> {T:tm-table} {C:tm-config} {O:tm-outcome} tm-tick T C O -> type.
+%mode cl-exit-no-tick +Conflict +Table +Config +Outcome -Tick.
+
+%worlds () (cl-exit-no-tick _ _ _ _ _).
+%total {} (cl-exit-no-tick _ _ _ _ _).
+
+
+%% An original stop at the designated accepting state is preserved.
+cl-exit-forward-stop :
+    cl-exit-tick-view T U K Accept (tm-config/at Accept Tape)
+ -> tm-tick T (tm-config/at Accept Tape) tm-outcome/stop
+ -> tm-tick U (tm-config/at Accept Tape) tm-outcome/stop -> type.
+%mode cl-exit-forward-stop +View +Source -Compiled.
+
+-accepted : cl-exit-forward-stop (cl-exit-tick-view/accept _ Target) Source Target.
+
+-not-moving : cl-exit-forward-stop (cl-exit-tick-view/move D E Fits) Source Target
+               <- tm-tick-unique Source D Eq
+               <- tm-stop-next-absurd Eq TickBad
+               <- cl-exit-tick-absurd TickBad Bad
+               <- cl-exit-no-tick Bad _ _ tm-outcome/stop Target.
+
+-not-rejecting : cl-exit-forward-stop (cl-exit-tick-view/reject Test D E) Source Target
+                  <- cl-exit-self Test Bad
+                  <- cl-exit-no-tick Bad _ _ tm-outcome/stop Target.
+
+%worlds () (cl-exit-forward-stop _ _ _).
+%total {} (cl-exit-forward-stop _ _ _).
+
+
+cl-exit-move-fact : tm-table -> tm-config -> nat -> tm-config -> type.
+
+cl-exit-move-fact/at :
+    tm-tick U C (tm-outcome/next (tm-config/at Q Tape)) -> nat-lt Q K
+ -> cl-exit-move-fact U C K (tm-config/at Q Tape).
+
+
+%% Equal move outcomes let the preserved tick use the original
+%% successor configuration and its certified state bound.
+cl-exit-move-align :
+    tm-outcome-eq (tm-outcome/next D) (tm-outcome/next (tm-config/at Q Tape))
+ -> tm-tick U C (tm-outcome/next (tm-config/at Q Tape)) -> nat-lt Q K
+ -> cl-exit-move-fact U C K D -> type.
+%mode cl-exit-move-align +Equality +Move +Bound -Aligned.
+
+-aligned : cl-exit-move-align tm-outcome-eq/refl Tick Fits (cl-exit-move-fact/at Tick Fits).
+
+%worlds () (cl-exit-move-align _ _ _ _).
+%total {} (cl-exit-move-align _ _ _ _).
+
+
+%% A contradiction eliminates an impossible synchronization case at
+%% any moving configuration.
+cl-exit-no-move :
+    cl-exit-impossible -> {U:tm-table} {C:tm-config} {K:nat} {D:tm-config} cl-exit-move-fact U C K D -> type.
+%mode cl-exit-no-move +Conflict +Table +Start +StateBound +End -Evidence.
+
+%worlds () (cl-exit-no-move _ _ _ _ _ _).
+%total {} (cl-exit-no-move _ _ _ _ _ _).
+
+
+%% Every actual original moving tick is preserved identically, and its
+%% destination lies within the original bounded state range.
+cl-exit-forward-move :
+    cl-exit-tick-view T U K Accept C -> tm-tick T C (tm-outcome/next D)
+ -> cl-exit-move-fact U C K D -> type.
+%mode cl-exit-forward-move +View +Source -Preserved.
+
+-moving : cl-exit-forward-move (cl-exit-tick-view/move Old New Fits) Actual Fact
+           <- tm-tick-unique Actual Old Eq
+           <- cl-exit-move-align Eq New Fits Fact.
+
+-accepting : cl-exit-forward-move (cl-exit-tick-view/accept Old New) Actual Fact
+              <- tm-tick-unique Old Actual Eq
+              <- tm-stop-next-absurd Eq TickBad
+              <- cl-exit-tick-absurd TickBad Bad
+              <- cl-exit-no-move Bad _ _ _ _ Fact.
+
+-rejecting : cl-exit-forward-move (cl-exit-tick-view/reject Test Old New) Actual Fact
+              <- tm-tick-unique Old Actual Eq
+              <- tm-stop-next-absurd Eq TickBad
+              <- cl-exit-tick-absurd TickBad Bad
+              <- cl-exit-no-move Bad _ _ _ _ Fact.
+
+%worlds () (cl-exit-forward-move _ _ _).
+%total {} (cl-exit-forward-move _ _ _).
+
+
+%% The indexed configuration records a starting state within the
+%% state range used by the exit compiler.
+cl-exit-config-fit : nat -> tm-config -> type.
+
+cl-exit-config-fit/at : nat-lt Q K -> cl-exit-config-fit K (tm-config/at Q Tape).
+
+
+%% Separate a preserved moving tick and the bound on its successor.
+cl-exit-move-unpack :
+    cl-exit-move-fact U C K D -> tm-tick U C (tm-outcome/next D) -> cl-exit-config-fit K D -> type.
+%mode cl-exit-move-unpack +Fact -Tick -SuccessorBound.
+
+-unpack : cl-exit-move-unpack (cl-exit-move-fact/at Tick Fits) Tick (cl-exit-config-fit/at Fits).
+
+%worlds () (cl-exit-move-unpack _ _ _).
+%total {} (cl-exit-move-unpack _ _ _).
+
+
+%% Every halting run at the designated accepting state is preserved by
+%% the exit compiler, with the same final tape and moving-tick count.
+cl-exit-forward-run :
+    cl-exit-table K nat/z K Accept T U -> cl-table-fits K T -> cl-exit-config-fit K Start
+ -> {Run:tm-halts T Start (tm-config/at Accept Final)} cl-moving-count Run Moves
+ -> {Native:tm-halts U Start (tm-config/at Accept Final)} cl-moving-count Native Moves -> type.
+%mode cl-exit-forward-run +Compile +Bounds +StartBound +Run +Count -CompiledRun -CompiledCount.
+
+-stop : cl-exit-forward-run Compile Bounds (cl-exit-config-fit/at Fits) (tm-halts/stop Tick)
+         (cl-moving-count/stop Tick) (tm-halts/stop New) (cl-moving-count/stop New)
+        <- cl-exit-tick-build Compile Bounds _ Fits _ View
+        <- cl-exit-forward-stop View Tick New.
+
+-next : cl-exit-forward-run Compile Bounds (cl-exit-config-fit/at Fits) (tm-halts/next Tail Tick)
+         (cl-moving-count/next D Tick Tail Count)
+         (tm-halts/next R New) (cl-moving-count/next D New R NativeCount)
+        <- cl-exit-tick-build Compile Bounds _ Fits _ View
+        <- cl-exit-forward-move View Tick Fact
+        <- cl-exit-move-unpack Fact New NextFits
+        <- cl-exit-forward-run Compile Bounds NextFits Tail Count R NativeCount.
+
+%worlds () (cl-exit-forward-run _ _ _ _ _ _ _).
+%total Run (cl-exit-forward-run _ _ _ Run _ _ _).
+
+
+cl-exit-recovered : tm-table -> tm-config -> tm-config -> nat -> nat -> type.
+
+cl-exit-recovered/at :
+    {Run:tm-halts T C (tm-config/at Accept Tape)} cl-moving-count Run Moves
+ -> cl-exit-recovered T C (tm-config/at Accept Tape) Accept Moves.
+
+
+%% Prepend an original moving tick to a recovered accepting run.
+cl-exit-recovered-prepend :
+    tm-tick T C (tm-outcome/next D) -> cl-exit-recovered T D Final Accept Moves
+ -> cl-exit-recovered T C Final Accept (nat/s Moves) -> type.
+%mode cl-exit-recovered-prepend +Move +Tail -Run.
+
+-prepend : cl-exit-recovered-prepend Tick (cl-exit-recovered/at Run Count)
+            (cl-exit-recovered/at (tm-halts/next Run Tick) (cl-moving-count/next _ Tick Run Count)).
+
+%worlds () (cl-exit-recovered-prepend _ _ _).
+%total {} (cl-exit-recovered-prepend _ _ _).
+
+
+%% An inconsistent compiled tick case discharges any recovery goal.
+cl-exit-recovered-absurd :
+    cl-exit-impossible -> {T:tm-table} {C:tm-config} {H:tm-config} {A:nat} {M:nat}
+    cl-exit-recovered T C H A M -> type.
+%mode cl-exit-recovered-absurd +Conflict +Table +Start +Final +Accept +Moves -Run.
+
+%worlds () (cl-exit-recovered-absurd _ _ _ _ _ _ _).
+%total {} (cl-exit-recovered-absurd _ _ _ _ _ _ _).
+
+
+%% A compiled stop can only have originated from a stop at the
+%% designated accepting state, yielding an original accepting run.
+cl-exit-back-stop :
+    cl-exit-tick-view T U K Accept C -> tm-tick U C tm-outcome/stop
+ -> cl-exit-recovered T C C Accept nat/z -> type.
+%mode cl-exit-back-stop +View +Stop -Recovered.
+
+-back-accept : cl-exit-back-stop (cl-exit-tick-view/accept Old New) Stop
+                (cl-exit-recovered/at (tm-halts/stop Old) (cl-moving-count/stop Old)).
+
+-back-move : cl-exit-back-stop
+              ((cl-exit-tick-view/move Old New Fits):cl-exit-tick-view T U K Accept C) Stop Recovered
+             <- tm-tick-unique Stop New Eq
+             <- tm-stop-next-absurd Eq TickBad
+             <- cl-exit-tick-absurd TickBad Bad
+             <- cl-exit-recovered-absurd Bad T C C Accept nat/z Recovered.
+
+-back-sink : cl-exit-back-stop
+              ((cl-exit-tick-view/reject Test Old New):cl-exit-tick-view T U K Accept (tm-config/at Q Tape)) Stop Recovered
+             <- tm-tick-unique Stop New Eq
+             <- tm-stop-next-absurd Eq TickBad
+             <- cl-exit-tick-absurd TickBad Bad
+             <- cl-exit-recovered-absurd Bad T (tm-config/at Q Tape) (tm-config/at Q Tape) Accept nat/z Recovered.
+
+%worlds () (cl-exit-back-stop _ _ _).
+%total {} (cl-exit-back-stop _ _ _).
+
+
+cl-exit-next-case : tm-table -> nat -> tm-config -> tm-config -> type.
+
+cl-exit-next-case/move :
+    tm-tick T C (tm-outcome/next D) -> cl-exit-config-fit K D -> cl-exit-next-case T K C D.
+
+cl-exit-next-case/sink : cl-exit-next-case T K C (tm-config/at K Next).
+
+
+%% Resolve a synchronized moving outcome to the actual successor of
+%% the compiled tick, returning the corresponding original tick.
+cl-exit-back-align :
+    tm-outcome-eq (tm-outcome/next D) (tm-outcome/next (tm-config/at Q Tape))
+ -> tm-tick T C (tm-outcome/next (tm-config/at Q Tape)) -> nat-lt Q K
+ -> cl-exit-next-case T K C D -> type.
+%mode cl-exit-back-align +Equality +Original +Within -Case.
+
+-back-align : cl-exit-back-align tm-outcome-eq/refl Tick Fits
+               (cl-exit-next-case/move Tick (cl-exit-config-fit/at Fits)).
+
+%worlds () (cl-exit-back-align _ _ _ _).
+%total {} (cl-exit-back-align _ _ _ _).
+
+
+%% A move rewritten from a rejecting stop has the sink as its actual destination.
+cl-exit-back-align-sink :
+    {T:tm-table} {C:tm-config} tm-outcome-eq (tm-outcome/next D) (tm-outcome/next (tm-config/at K Tape))
+ -> cl-exit-next-case T K C D -> type.
+%mode cl-exit-back-align-sink +Table +Start +Equality -Case.
+
+-back-align-sink : cl-exit-back-align-sink T C tm-outcome-eq/refl cl-exit-next-case/sink.
+
+%worlds () (cl-exit-back-align-sink _ _ _ _).
+%total {} (cl-exit-back-align-sink _ _ _ _).
+
+
+%% An inconsistent move proof discharges the impossible case of a
+%% compiled move at an accepting stop.
+cl-exit-next-absurd :
+    cl-exit-impossible -> {T:tm-table} {K:nat} {C:tm-config} {D:tm-config} cl-exit-next-case T K C D -> type.
+%mode cl-exit-next-absurd +Conflict +Table +Width +Start +Destination -Case.
+
+%worlds () (cl-exit-next-absurd _ _ _ _ _ _).
+%total {} (cl-exit-next-absurd _ _ _ _ _ _).
+
+
+%% Any compiled move is either an unchanged original move or a jump
+%% to the moving sink at an original rejecting stop.
+cl-exit-back-move :
+    cl-exit-tick-view T U K Accept C -> tm-tick U C (tm-outcome/next D)
+ -> cl-exit-next-case T K C D -> type.
+%mode cl-exit-back-move +View +Compiled -Case.
+
+-back-moving : cl-exit-back-move (cl-exit-tick-view/move Old New Fits) Actual Case
+                <- tm-tick-unique Actual New Eq
+                <- cl-exit-back-align Eq Old Fits Case.
+
+-back-accepting : cl-exit-back-move
+                   ((cl-exit-tick-view/accept Old New):cl-exit-tick-view T U K Accept (tm-config/at Accept Tape))
+                   (Actual:tm-tick U (tm-config/at Accept Tape) (tm-outcome/next D)) Case
+                  <- tm-tick-unique New Actual Eq
+                  <- tm-stop-next-absurd Eq TickBad
+                  <- cl-exit-tick-absurd TickBad Bad
+                  <- cl-exit-next-absurd Bad T K (tm-config/at Accept Tape) D Case.
+
+-back-rejecting : cl-exit-back-move
+                   ((cl-exit-tick-view/reject Test Old New):cl-exit-tick-view T U K Accept (tm-config/at Q Tape)) Actual Case
+                  <- tm-tick-unique Actual New Eq
+                  <- cl-exit-back-align-sink T (tm-config/at Q Tape) Eq Case.
+
+%worlds () (cl-exit-back-move _ _ _).
+%total {} (cl-exit-back-move _ _ _).
+
+
+%% Every compiled halt reflects an original halt at the designated
+%% accepting state, with unchanged final tape and moving-tick count.
+cl-exit-back-run :
+    cl-exit-table K nat/z K Accept T U -> cl-table-fits K T -> cl-exit-config-fit K Start
+ -> {Run:tm-halts U Start Final} cl-moving-count Run Moves
+ -> cl-exit-recovered T Start Final Accept Moves -> type.
+
+%% Continue recovery across an unchanged move. A jump to the sink
+%% contradicts the supplied halting tail.
+cl-exit-back-tail :
+    cl-exit-table K nat/z K Accept T U -> cl-table-fits K T
+ -> cl-exit-next-case T K Start D -> {Tail:tm-halts U D Final} cl-moving-count Tail Moves
+ -> cl-exit-recovered T Start Final Accept (nat/s Moves) -> type.
+%mode cl-exit-back-run +Compile +Bounds +StartBound +Run +Count -Recovered.
+%mode cl-exit-back-tail +Compile +Bounds +MoveCase +Tail +Count -Recovered.
+
+-back-stop-run : cl-exit-back-run Compile Bounds (cl-exit-config-fit/at Fits) (tm-halts/stop Stop)
+                  (cl-moving-count/stop Stop) Recovered
+                 <- cl-exit-tick-build Compile Bounds _ Fits _ View
+                 <- cl-exit-back-stop View Stop Recovered.
+
+-back-next-run : cl-exit-back-run Compile Bounds (cl-exit-config-fit/at Fits) (tm-halts/next Tail Tick)
+                  (cl-moving-count/next D Tick Tail Count) Recovered
+                 <- cl-exit-tick-build Compile Bounds _ Fits _ View
+                 <- cl-exit-back-move View Tick Case
+                 <- cl-exit-back-tail Compile Bounds Case Tail Count Recovered.
+
+-back-next-tail : cl-exit-back-tail Compile Bounds (cl-exit-next-case/move Old Fits) Tail Count Recovered
+                  <- cl-exit-back-run Compile Bounds Fits Tail Count Rest
+                  <- cl-exit-recovered-prepend Old Rest Recovered.
+
+-back-sink-tail : cl-exit-back-tail
+                   (Compile:cl-exit-table K nat/z K Accept T U) Bounds
+                   (cl-exit-next-case/sink:cl-exit-next-case T K Start (tm-config/at K Tape))
+                   (Tail:tm-halts U (tm-config/at K Tape) Final) (Count:cl-moving-count Tail Moves) Recovered
+                  <- cl-exit-sink-run Compile nat-eq/refl Tail Bad
+                  <- cl-exit-recovered-absurd Bad T Start Final Accept (nat/s Moves) Recovered.
+
+%worlds () (cl-exit-back-run _ _ _ _ _ _) (cl-exit-back-tail _ _ _ _ _ _).
+%total (Run Tail) (cl-exit-back-run _ _ _ Run _ _) (cl-exit-back-tail _ _ _ Tail _ _).

@@ -1,0 +1,201 @@
+%% Move the native slot marker one cell or clear the final one
+%% Twelf development contributors
+
+%abbrev nsa-first = nat/s nat/z.
+
+nsa-table : mt-table sv-two =
+    mt-table/row
+      (mt-row/branch (npl-blank-lane mt-action/stop)
+        (nsm-edit-row nsa-first tm-symbol/zero sv-west)
+        (nsm-edit-row nsa-first tm-symbol/one sv-west))
+      (mt-table/row
+        (mt-row/branch (npl-blank-lane mt-action/stop)
+          (nsm-edit-row nsm-s2 tm-symbol/one sv-east) (npl-blank-lane mt-action/stop))
+        (mt-table/row
+          (mt-row/branch (npl-blank-lane mt-action/stop)
+            (nsm-edit-row nsm-s4 tm-symbol/zero sv-east)
+            (nsm-edit-row nsm-s3 tm-symbol/zero sv-east))
+          (mt-table/row (nsm-scan-row nsm-s3 nsm-s5)
+            (mt-table/row npl-stop-row npl-stop-tail)))).
+
+
+nsa-label : nsm-state N I Body E Tape -> nat -> type.
+nsa-label/clear : nsa-label (nsm-state/end Cursor) nsm-s4.
+nsa-label/more : nsa-label (nsm-state/more Mark) nsm-s5.
+
+
+nsa-tail-result : nat -> nat -> nat -> tab-bits -> tm-stack -> tm-tape -> tm-stack -> type.
+nsa-tail-result/at :
+    {Final:tm-tape} {State:nsm-state N (nat/s I) Body E Final}
+    nsa-label State End -> npl-stop-at nsa-table End
+ -> sv-native-path nsa-table (sv-pair-config nsm-s2 Start (npl-blank-cursor O))
+      (sv-pair-config End Final (npl-blank-cursor O)) (nat/s J)
+ -> nsa-tail-result N I J Body E Start O.
+
+
+%% The old mark is restored by entry. If the current cell is the
+%% delimiter, return with no marker. Otherwise mark the next unary
+%% cell and leave the remaining header and body intact.
+nsa-tail-run :
+    nat-add J (nat/s I) N -> nsc-route J (tab-bits/zero Body) W
+ -> nsh-ones (nat/s I) E L -> rl-tape-padding E
+ -> {O:tm-stack} ro-word W (tm-stack/cons X R)
+ -> nsa-tail-result N I J Body E (tm-tape/at L X R) O -> type.
+%mode nsa-tail-run +Arity +Route +Left +Exterior +Output +Wire -ActualTail.
+
+-clear : nsa-tail-run nat-add/z nsc-route/zero Left Pad O
+           (ro-word/cons ro-word-bit/zero (Body:ro-word W (tm-stack/cons X R)))
+           (nsa-tail-result/at _ (nsm-state/end (npa-cursor/at Left Pad Body)) nsa-label/clear
+             (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next npl-stop-at/here))))
+             (sv-native-path/step Tick sv-native-path/empty))
+         <- nsm-edit (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))))
+              (mt-move/shift (tm-shift/right tm-pop/cons)) O Tick.
+
+-advance : nsa-tail-run (nat-add/s Sum) (nsc-route/one Route)
+             (Left:nsh-ones (nat/s I) E L) Pad O
+             (ro-word/cons ro-word-bit/one (Word:ro-word W (tm-stack/cons X R)))
+             (nsa-tail-result/at _ (nsm-state/more (nsg-mark/at Left Pad Right NewSum Body)) nsa-label/more
+               (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next
+                 (npl-stop-at/next npl-stop-at/here)))))
+               (sv-native-path/step Tick Path))
+           <- nsm-edit (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf)))))
+                (mt-move/shift (tm-shift/right tm-pop/cons)) O Tick
+           <- nsm-scan-run
+                (nsm-scan/at (mt-lookup/s (mt-lookup/s (mt-lookup/s
+                  (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))))))
+                  (mt-lookup/s (mt-lookup/s (mt-lookup/s
+                    (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))))))
+                Route (tm-stack/cons tm-symbol/zero L) O Word
+                (nsm-scan-result/at _ _ _ Right Body Path)
+           <- nat-add-right-succ Sum NewSum.
+
+%worlds () (nsa-tail-run _ _ _ _ _ _ _).
+%total {} (nsa-tail-run _ _ _ _ _ _ _).
+
+
+%% A well-formed right-hand route always starts with a bit. Moving
+%% left returns to the marked zero while retaining that scanned bit.
+nsa-entry-row :
+    nsc-route J (tab-bits/zero Body) Word -> ro-word Word (tm-stack/cons X R)
+ -> mt-lookup nsa-table nat/z (sv-pair-symbols X tm-symbol/blank)
+      (sv-native-move nsa-first X tm-symbol/blank sv-west sv-stay) -> type.
+%mode nsa-entry-row +Route +Word -Row.
+
+-zero : nsa-entry-row nsc-route/zero (ro-word/cons ro-word-bit/zero _)
+          (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))).
+-one : nsa-entry-row (nsc-route/one _) (ro-word/cons ro-word-bit/one _)
+         (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))).
+
+%worlds () (nsa-entry-row _ _ _).
+%total {} (nsa-entry-row _ _ _).
+
+
+nsa-local : nat-add J (nat/s I) N -> nsc-route J (tab-bits/zero Body) W
+             -> npa-cursor I W E Mid -> tm-stack -> type.
+nsa-local/at :
+    {State:nsm-state N (nat/s I) Body E EndTape} nsa-label State Stop
+ -> ml-chain-runs (ml-phases/last nsa-table nat/z) (sv-pair-tapes Mid (npl-blank-cursor O)) Stop
+      (sv-pair-tapes EndTape (npl-blank-cursor O)) (nat/s (nat/s (nat/s J)))
+ -> nsa-local (Sum:nat-add J (nat/s I) N) (Route:nsc-route J (tab-bits/zero Body) W)
+      (Cursor:npa-cursor I W E Mid) O.
+
+
+%% From the actual slot cursor, clear the old mark, select its
+%% following slot when present, and restore the exact body cursor.
+nsa-local-run :
+    {Sum:nat-add J (nat/s I) N} {Route:nsc-route J (tab-bits/zero Body) W}
+    {Cursor:npa-cursor I W E Mid} {O:tm-stack} nsa-local Sum Route Cursor O -> type.
+%mode nsa-local-run +Arity +Route +Slot +Output -ActualPhase.
+
+- : nsa-local-run Sum Route
+      (npa-cursor/at (Left:nsh-ones I E L) Pad (Word:ro-word W (tm-stack/cons X R))) O
+      (nsa-local/at State Label Phase)
+    <- nsa-entry-row Route Word Entry
+    <- nsm-edit Entry (mt-move/shift (tm-shift/left tm-pop/cons)) O First
+    <- nsm-edit (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))))
+         (mt-move/shift (tm-shift/right tm-pop/cons)) O Second
+    <- nsa-tail-run Sum Route (nsh-ones/cons Left) Pad O Word (nsa-tail-result/at Final State Label Stop Path)
+    <- nsm-finish Stop Final (sv-native-path/step First (sv-native-path/step Second Path)) Phase.
+
+%worlds () (nsa-local-run _ _ _ _ _).
+%total {} (nsa-local-run _ _ _ _ _).
+
+
+%abbrev nsa-phases = ml-phases/next nsc-seek-table nat/z (ml-phases/last nsa-table nat/z).
+%abbrev nsa-seven = [x:nat] nsg-quad-succ (nat/s (nat/s (nat/s x))).
+
+%% A seek and a local advance each take J+3 moves. The native
+%% linker charges one extra move for handing off the source.
+nsa-clock-link :
+    nat-add J J D -> nat-add (nsg-quad-succ J) (nat/s (nat/s (nat/s J))) (nsa-seven D) -> type.
+%mode nsa-clock-link +Double -WithHandoff.
+
+- : nsa-clock-link D (nat-add/s (nat-add/s (nat-add/s (nat-add/s Fourth))))
+    <- nat-add-right-succ D First
+    <- nat-add-right-succ First Second
+    <- nat-add-right-succ Second Fourth.
+
+%worlds () (nsa-clock-link _ _).
+%total {} (nsa-clock-link _ _).
+
+
+%% Compile the fixed seek-and-step native program independently of
+%% the current position, arity, or formula body.
+nsa-build : {Table:mt-table sv-two} {Entry:nat} ml-chain nsa-phases Table Entry -> type.
+%mode nsa-build -Table -Entry -Compiler.
+
+- : nsa-build Table Entry Compiler
+    <- ml-chain-build nsa-phases Table Entry Compiler.
+
+%worlds () (nsa-build _ _ _).
+%total {} (nsa-build _ _ _).
+
+
+nsa-result : ml-chain nsa-phases Table Entry -> nsg-mark N I Body E Start -> tm-stack -> type.
+nsa-result/at :
+    nat-add J (nat/s I) N -> nat-add J J D
+ -> {State:nsm-state N (nat/s I) Body E Final} nsa-label State Stop
+ -> {Halt:mt-halts Table (sv-pair-config Entry Start (npl-blank-cursor O))
+       (sv-pair-config Stop Final (npl-blank-cursor O))}
+    mc-halt-moves Halt (nsa-seven D) -> rg-prefix Table Stop (mt-table/row Row Tail)
+ -> nsa-result (Compiler:ml-chain nsa-phases Table Entry) (Mark:nsg-mark N I Body E Start) O.
+
+
+%% Execute the fixed linked marker step. The target's append cursor
+%% never moves. The source ends on its original body, with either
+%% its next slot marked or its full unary arity restored. There are
+%% exactly 2J+7 moving ticks and one stopping tick.
+nsa-run :
+    {Compiler:ml-chain nsa-phases Table Entry} {Start:nsg-mark N I Body E Tape}
+    {O:tm-stack} nsa-result Compiler Start O -> type.
+%mode nsa-run +Compiler +MarkedSource +OutputLeft -ActualRun.
+
+- : nsa-run Compiler Start O (nsa-result/at Sum Double Final Label Halt Count Row)
+    <- nsc-seek Start O
+         (nsc-seek-result/at (Sum:nat-add J (nat/s I) N) Route AtSlot (ml-chain-runs/last Seek Clock Cut))
+    <- nsa-local-run Sum Route AtSlot O (nsa-local/at Final Label Advance)
+    <- nat-add-witness J J _ Double
+    <- nsa-clock-link Double Exact
+    <- ml-chain-run Compiler (ml-chain-runs/next Seek Clock Cut Advance Exact) Halt Count _ _ Row.
+
+%worlds () (nsa-run _ _ _ _).
+%total {} (nsa-run _ _ _ _).
+
+
+nsa-clear-example : type.
+
+%% The sole variable's marker is the last one. Clearing it restores
+%% the ordinary one-cell arity bank and stops at the body in seven moves.
+- : nsa-clear-example
+    <- nsa-run Compiler
+         (nsg-mark/at (nsh-ones/nil:nsh-ones nat/z tm-stack/nil tm-stack/nil)
+           rl-tape-padding/nil nsh-ones/nil nat-add/z
+           (ro-word/cons ro-word-bit/zero (ro-word/end rl-tape-padding/nil)))
+         tm-stack/nil
+         (nsa-result/at nat-add/z nat-add/z
+           (nsm-state/end (npa-cursor/at (nsh-ones/cons nsh-ones/nil) rl-tape-padding/nil
+             (ro-word/cons ro-word-bit/zero (ro-word/end rl-tape-padding/nil))))
+           nsa-label/clear _ _ _)
+    <- nsa-build _ _ Compiler.
+
+%query 1 1 nsa-clear-example.

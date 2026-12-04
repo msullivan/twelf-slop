@@ -1,0 +1,283 @@
+%% Paths through an explicit set of DFA states
+%% Twelf development contributors
+
+dfa-states : nat -> type.
+
+dfa-states/nil  : dfa-states N.
+dfa-states/cons : dfa-index N -> dfa-states N -> dfa-states N.
+
+
+dfa-in : dfa-index N -> dfa-states N -> type.
+
+dfa-in/first : dfa-in I (dfa-states/cons I S).
+
+dfa-in/next  : dfa-in I (dfa-states/cons J S)
+                <- dfa-in I S.
+
+
+
+%% Endpoints are unrestricted. Every interior state has a membership
+%% witness, and the step constructor introduces one interior state.
+
+dfa-through : dfa-table N N -> dfa-states N -> dfa-index N
+               -> re-word -> dfa-index N -> type.
+
+dfa-through/nil  : dfa-through T S I re-word/nil I.
+
+dfa-through/edge : dfa-through T S I (re-word/cons C re-word/nil) J
+                     <- dfa-step T I C J.
+
+dfa-through/step : dfa-through T S I (re-word/cons C (re-word/cons D W)) J
+                     <- dfa-step T I C K
+                     <- dfa-in K S
+                     <- dfa-through T S K (re-word/cons D W) J.
+
+
+%% Append paths through the same set. The shared endpoint may become
+%% interior, which is why it must be permitted.
+
+dfa-join : dfa-in K S -> re-append U V W
+            -> dfa-through T S I U K -> dfa-through T S K V J
+            -> dfa-through T S I W J -> type.
+%mode dfa-join +K +A +P +Q -R.
+
+-nil-left   : dfa-join K re-append/nil dfa-through/nil Q Q.
+
+-edge-empty : dfa-join K (re-append/cons re-append/nil)
+                      (dfa-through/edge E) dfa-through/nil (dfa-through/edge E).
+
+-edge-step  : dfa-join K (re-append/cons re-append/nil)
+                      (dfa-through/edge E) (Q : dfa-through _ _ _ (re-word/cons _ _) _)
+                      (dfa-through/step Q K E).
+
+-step       : dfa-join K (re-append/cons A) (dfa-through/step P L E) Q
+                      (dfa-through/step R L E)
+               <- dfa-join K A P Q R.
+
+%worlds () (dfa-join _ _ _ _ _).
+%total P (dfa-join _ _ P _ _).
+
+
+dfa-widen : {K:dfa-index N} dfa-through T S I W J
+             -> dfa-through T (dfa-states/cons K S) I W J -> type.
+%mode dfa-widen +K +P -Q.
+
+-nil  : dfa-widen K dfa-through/nil dfa-through/nil.
+
+-edge : dfa-widen K (dfa-through/edge E) (dfa-through/edge E).
+
+-step : dfa-widen K (dfa-through/step P M E) (dfa-through/step Q (dfa-in/next M) E)
+         <- dfa-widen K P Q.
+
+%worlds () (dfa-widen _ _ _).
+%total P (dfa-widen _ P _).
+
+
+
+%% A finite list of nonempty returns to the pivot. This is the path
+%% counterpart of the star in a state-elimination expression.
+
+dfa-loops : dfa-table N N -> dfa-states N -> dfa-index N -> re-word -> type.
+
+dfa-loops/nil  : dfa-loops T S K re-word/nil.
+
+dfa-loops/cons : dfa-loops T S K (re-word/cons C W)
+                  <- dfa-through T S K (re-word/cons C U) K
+                  <- dfa-loops T S K V
+                  <- re-append U V W.
+
+
+%% Compose the certified loops at the selected state into one path
+%% through the enlarged set of allowed intermediate states.
+dfa-loops-path : dfa-loops T S K W
+                  -> dfa-through T (dfa-states/cons K S) K W K -> type.
+%mode dfa-loops-path +L -P.
+
+-nil  : dfa-loops-path dfa-loops/nil dfa-through/nil.
+
+-cons : dfa-loops-path (dfa-loops/cons A L P) PQ
+         <- dfa-widen _ P WP
+         <- dfa-loops-path L Q
+         <- dfa-join dfa-in/first (re-append/cons A) WP Q PQ.
+
+%worlds () (dfa-loops-path _ _).
+%total L (dfa-loops-path L _).
+
+
+%% Either the path avoids the newly permitted state in its interior, or
+%% it reaches that state, loops there, and leaves it. The first segment
+%% in the latter case is nonempty, allowing it to become a loop at the
+%% inductive step.
+
+dfa-split : dfa-table N N -> dfa-states N -> dfa-index N
+             -> dfa-index N -> re-word -> dfa-index N -> type.
+
+dfa-split/old : dfa-split T S K I W J
+                  <- dfa-through T S I W J.
+
+dfa-split/new : dfa-split T S K I (re-word/cons C W) J
+                  <- dfa-through T S I (re-word/cons C U) K
+                  <- dfa-loops T S K V
+                  <- dfa-through T S K Z J
+                  <- re-append V Z VZ
+                  <- re-append U VZ W.
+
+
+%% Reassociate append in the orientation used when another return to
+%% the pivot is added to the loop sequence.
+
+re-group-tail : re-append V Z VZ -> re-append U VZ W
+                 -> re-append U V UV -> re-append UV Z W -> type.
+%mode re-group-tail +A +B -C -D.
+
+-nil  : re-group-tail A re-append/nil re-append/nil A.
+
+-cons : re-group-tail A (re-append/cons B) (re-append/cons C) (re-append/cons D)
+         <- re-group-tail A B C D.
+
+%worlds () (re-group-tail _ _ _ _).
+%total B (re-group-tail _ B _ _).
+
+
+dfa-split-step : dfa-step T I C H -> dfa-in H (dfa-states/cons K S)
+                  -> dfa-split T S K H (re-word/cons D W) J
+                  -> dfa-split T S K I (re-word/cons C (re-word/cons D W)) J -> type.
+%mode dfa-split-step +E +M +P -Q.
+
+-here-old  : dfa-split-step E dfa-in/first (dfa-split/old P)
+                          (dfa-split/new re-append/nil re-append/nil P
+                                         dfa-loops/nil (dfa-through/edge E)).
+
+-there-old : dfa-split-step E (dfa-in/next M) (dfa-split/old P)
+                          (dfa-split/old (dfa-through/step P M E)).
+
+-here-new  : dfa-split-step E dfa-in/first (dfa-split/new B A Q L P)
+                          (dfa-split/new re-append/nil (re-append/cons AZ) Q
+                                         (dfa-loops/cons AL L P) (dfa-through/edge E))
+              <- re-group-tail A B AL AZ.
+
+-there-new : dfa-split-step E (dfa-in/next M) (dfa-split/new B A Q L P)
+                          (dfa-split/new (re-append/cons B) A Q L
+                                         (dfa-through/step P M E)).
+
+%worlds () (dfa-split-step _ _ _ _).
+%total {} (dfa-split-step _ _ _ _).
+
+
+dfa-split-path : dfa-through T (dfa-states/cons K S) I W J
+                  -> dfa-split T S K I W J -> type.
+%mode dfa-split-path +P -Q.
+
+-nil  : dfa-split-path dfa-through/nil (dfa-split/old dfa-through/nil).
+
+-edge : dfa-split-path (dfa-through/edge E) (dfa-split/old (dfa-through/edge E)).
+
+-step : dfa-split-path (dfa-through/step P M E) R
+         <- dfa-split-path P Q
+         <- dfa-split-step E M Q R.
+
+%worlds () (dfa-split-path _ _).
+%total P (dfa-split-path P _).
+
+
+dfa-unsplit : dfa-split T S K I W J
+               -> dfa-through T (dfa-states/cons K S) I W J -> type.
+%mode dfa-unsplit +P -Q.
+
+-old : dfa-unsplit (dfa-split/old P) Q
+        <- dfa-widen _ P Q.
+
+-new : dfa-unsplit (dfa-split/new B A Q L P) Out
+        <- dfa-widen _ P WP
+        <- dfa-loops-path L WL
+        <- dfa-widen _ Q WQ
+        <- dfa-join dfa-in/first A WL WQ R
+        <- dfa-join dfa-in/first (re-append/cons B) WP R Out.
+
+%worlds () (dfa-unsplit _ _).
+%total {} (dfa-unsplit _ _).
+
+
+
+%% Enumerate all states under the table's arity.
+
+dfa-lift-states : dfa-states N -> dfa-states (nat/s N) -> type.
+%mode dfa-lift-states +U -V.
+
+-nil  : dfa-lift-states dfa-states/nil dfa-states/nil.
+
+-cons : dfa-lift-states (dfa-states/cons I S) (dfa-states/cons (dfa-index/next I) T)
+         <- dfa-lift-states S T.
+
+%worlds () (dfa-lift-states _ _).
+%total U (dfa-lift-states U _).
+
+
+dfa-lift-in : dfa-lift-states S T -> dfa-in I S -> dfa-in (dfa-index/next I) T -> type.
+%mode dfa-lift-in +L +P -Q.
+
+-first : dfa-lift-in (-cons L) dfa-in/first dfa-in/first.
+
+-next  : dfa-lift-in (-cons L) (dfa-in/next P) (dfa-in/next Q)
+          <- dfa-lift-in L P Q.
+
+%worlds () (dfa-lift-in _ _ _).
+%total L (dfa-lift-in L _ _).
+
+
+dfa-all : {n:nat} dfa-states n -> type.
+%mode dfa-all +N -S.
+
+dfa-all/z : dfa-all nat/z dfa-states/nil.
+
+dfa-all/s : dfa-all (nat/s N) (dfa-states/cons dfa-index/first T)
+              <- dfa-all N S
+              <- dfa-lift-states S T.
+
+%worlds () (dfa-all _ _).
+%total N (dfa-all N _).
+
+
+dfa-all-has : dfa-all N T -> {i:dfa-index N} dfa-in i T -> type.
+%mode dfa-all-has +A +I -M.
+
+-first : dfa-all-has (dfa-all/s L A) dfa-index/first dfa-in/first.
+
+-next  : dfa-all-has (dfa-all/s L A) (dfa-index/next I) (dfa-in/next M)
+          <- dfa-all-has A I P
+          <- dfa-lift-in L P M.
+
+%worlds () (dfa-all-has _ _ _).
+%total I (dfa-all-has _ I _).
+
+
+
+%% Relate paths through all states to the original execution relation.
+
+dfa-through-path : dfa-through T S I W J -> dfa-path T I W J -> type.
+%mode dfa-through-path +D -P.
+
+-nil  : dfa-through-path dfa-through/nil dfa-path/nil.
+
+-edge : dfa-through-path (dfa-through/edge E) (dfa-path/cons dfa-path/nil E).
+
+-step : dfa-through-path (dfa-through/step D M E) (dfa-path/cons P E)
+         <- dfa-through-path D P.
+
+%worlds () (dfa-through-path _ _).
+%total D (dfa-through-path D _).
+
+
+dfa-path-through : dfa-all N S -> dfa-path T I W J -> dfa-through T S I W J -> type.
+%mode dfa-path-through +A +P -D.
+
+-nil  : dfa-path-through A dfa-path/nil dfa-through/nil.
+
+-edge : dfa-path-through A (dfa-path/cons dfa-path/nil E) (dfa-through/edge E).
+
+-step : dfa-path-through A (dfa-path/cons (dfa-path/cons Q F) E) (dfa-through/step D M E)
+         <- dfa-all-has A _ M
+         <- dfa-path-through A (dfa-path/cons Q F) D.
+
+%worlds () (dfa-path-through _ _ _).
+%total P (dfa-path-through _ P _).

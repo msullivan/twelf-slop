@@ -1,0 +1,190 @@
+%% A uniform cap for any statically selected runtime guard
+%% Twelf development contributors
+
+%{ The guard length is fixed by its static sign pattern. The unary
+   variable indices can vary at runtime up to the formula arity. }%
+
+
+%% A variable's zero-based index is bounded by the full arity.
+ce-guard-var-ceiling : ce-var-number (V : sat-var M) I -> nat-le I M -> type.
+%mode ce-guard-var-ceiling +Ordinal -Bound.
+
+-first : ce-guard-var-ceiling ce-var-number/first nat-le/z.
+
+-next : ce-guard-var-ceiling (ce-var-number/next D) (nat-le/s Bound)
+         <- ce-guard-var-ceiling D Bound.
+
+%worlds () (ce-guard-var-ceiling _ _).
+%total Ordinal (ce-guard-var-ceiling Ordinal _).
+
+
+%% The same arity ceiling holds for either literal sign.
+ce-guard-lit-ceiling : ce-lit-number (L : sat-literal M) Sign I -> nat-le I M -> type.
+%mode ce-guard-lit-ceiling +Ordinal -Bound.
+
+-pos : ce-guard-lit-ceiling (ce-lit-number/positive V) Bound
+        <- ce-guard-var-ceiling V Bound.
+
+-neg : ce-guard-lit-ceiling (ce-lit-number/negative V) Bound
+        <- ce-guard-var-ceiling V Bound.
+
+%worlds () (ce-guard-lit-ceiling _ _).
+%total {} (ce-guard-lit-ceiling _ _).
+
+
+ce-guard-budget : ce-signs -> nat -> nat -> type.
+
+ce-guard-budget/nil : ce-guard-budget ce-signs/nil (nat/s nat/z) (nat/s nat/z).
+
+ce-guard-budget/cons :
+    ce-guard-budget Signs E R
+ -> nat-add E ce-accept-guard-literal-units NextE -> nat-add ce-accept-transfer-units R NextR
+ -> ce-guard-budget (ce-signs/cons Sign Signs) (nat/s NextE) (nat/s NextR).
+
+
+%% For q guard literals, calculate the static factors 26q+1 for
+%% emission and 14q+1 for restoration. Each factor scales by M+1.
+ce-guard-budget-build :
+    {Signs : ce-signs} {Emit : nat} {Restore : nat} ce-guard-budget Signs Emit Restore -> type.
+%mode ce-guard-budget-build +Signs -Emit -Restore -Budget.
+
+-nil : ce-guard-budget-build ce-signs/nil (nat/s nat/z) (nat/s nat/z) ce-guard-budget/nil.
+
+-cons : ce-guard-budget-build (ce-signs/cons Sign Signs) (nat/s E) (nat/s R)
+         (ce-guard-budget/cons Budget AddE AddR)
+         <- ce-guard-budget-build Signs Emit Restore Budget
+         <- nat-add-witness Emit ce-accept-guard-literal-units E AddE
+         <- nat-add-witness ce-accept-transfer-units Restore R AddR.
+
+%worlds () (ce-guard-budget-build _ _ _ _).
+%total Signs (ce-guard-budget-build Signs _ _ _).
+
+
+%% Emit a guard prefix in its original clause order, moving its unary
+%% registers from the reverse input stack to a forward saved stack.
+%% The metered run uses the arity and the static emission budget.
+ce-guard-emit-metered : ce-guard-plan Signs Emit Restore -> ce-guards-reverse (C : sat-clause M) Signs Base G
+                     -> ce-guard-budget Signs EU RU
+                     -> {O : tm-stack} {I : tm-stack} {S : tm-stack} {T : tm-stack} {W : tm-stack}
+                     {H : tm-stack} sv-native-word Tail O
+                     -> {Bits : tab-bits} {K : nat} ce-guard-code C Tail Bits K
+                     -> {Out : tm-stack} {Saved : tm-stack} sv-native-word Bits Out
+                     -> ce-guards-forward C Signs H Saved
+                     -> {Run : rl-run Emit (ce-store7 O I S T W G H) (ce-store7 Out I S T W Base Saved)}
+                     ce-open-meter M EU Run -> type.
+%mode ce-guard-emit-metered +Plan +Registers +Budget +Output +I +S +T +W +Saved +Tail
+                        -Bits -Cost -Code -Stack -SavedOut -Native -Forward -Run -Meter.
+
+-nil : ce-guard-emit-metered ce-guard-plan/nil
+        (ce-guards-reverse/nil : ce-guards-reverse (sat-clause/nil : sat-clause M) ce-signs/nil Base Base) ce-guard-budget/nil O I S T W H (Tail : sv-native-word B O)
+        B nat/z ce-guard-code/nil O H Tail ce-guards-forward/nil rl-run/nop Meter
+        <- ce-accept-meter-nop M (ce-store7 O I S T W Base H) Meter.
+
+-cons : ce-guard-emit-metered (ce-guard-plan/cons Plan)
+         (ce-guards-reverse/cons (L : ce-lit-number (Lit : sat-literal M) Sign N) Reg Tail)
+         (ce-guard-budget/cons Budget AddE AddR) O I S T W H NativeIn (tab-bits/one Bits) (nat/s Cost) (ce-guard-code/cons C Enc Sum)
+         Raw Saved Native (ce-guards-forward/cons L SavedTail NewReg) (rl-run/seq Head Rest) Meter
+         <- ce-guard-emit-metered Plan Tail Budget O I S T W H NativeIn _ K C Mid OldSaved MidNative SavedTail Rest PrevMeter
+         <- ce-guard-literal-run I S T W L Reg OldSaved Mid MidNative Bits Raw Enc Native Saved NewReg Head
+         <- ce-guard-lit-ceiling L Bound
+         <- ce-accept-guard-literal-meter Reg M Bound Head HeadMeter
+         <- ce-open-meter-seq PrevMeter HeadMeter AddE Meter
+         <- nat-add-witness (nat/s (nat/s N)) K Cost Sum.
+
+%worlds () (ce-guard-emit-metered _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (ce-guard-emit-metered D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Restore the reverse guard stack from its forward saved form
+%% with the static restoration factor times M+1.
+ce-guard-restore-metered : ce-guard-plan Signs Emit Restore -> ce-guards-reverse (C : sat-clause M) Signs Base G
+                        -> ce-guards-forward C Signs H Saved -> ce-guard-budget Signs EU RU
+                        -> {O : tm-stack} {I : tm-stack} {S : tm-stack} {T : tm-stack} {W : tm-stack}
+                        {Run : rl-run Restore (ce-store7 O I S T W Base Saved) (ce-store7 O I S T W G H)}
+                        ce-open-meter M RU Run -> type.
+%mode ce-guard-restore-metered +Plan +Reverse +Forward +Budget +O +I +S +T +W -D -Meter.
+
+-nil : ce-guard-restore-metered ce-guard-plan/nil
+        (ce-guards-reverse/nil : ce-guards-reverse (sat-clause/nil : sat-clause M) ce-signs/nil Base Base)
+        ce-guards-forward/nil ce-guard-budget/nil O I S T W rl-run/nop Meter
+        <- ce-accept-meter-nop M (ce-store7 O I S T W Base H) Meter.
+
+-cons : ce-guard-restore-metered (ce-guard-plan/cons Plan)
+         (ce-guards-reverse/cons (L : ce-lit-number (Lit : sat-literal M) Sign N) A Rev) (ce-guards-forward/cons R Fwd B) (ce-guard-budget/cons Budget AddE AddR) O I S T W
+         (rl-run/seq Tail Head) Meter
+         <- ce-lit-number-unique R L Eq
+         <- ce-register-cast Eq B SavedReg
+         <- ce-guard-restore-run O I S T W SavedReg A Head
+         <- ce-guard-restore-metered Plan Rev Fwd Budget O I S T W Tail PrevMeter
+         <- ce-guard-lit-ceiling L Bound
+         <- ce-accept-restore-guard-meter SavedReg M Bound Head HeadMeter
+         <- ce-open-meter-seq HeadMeter PrevMeter AddR Meter.
+
+%worlds () (ce-guard-restore-metered _ _ _ _ _ _ _ _ _ _ _).
+%total D (ce-guard-restore-metered D _ _ _ _ _ _ _ _ _ _).
+
+
+%% Reuse a canonical meter after checking equality of its normalized unit count.
+ce-guard-align-tag-eq :
+    nat-eq A (nat/s (nat/s (nat/s U)))
+ -> ce-open-meter M (nat/s (nat/s A)) (Canonical : rl-run Code Start S)
+ -> {Actual : rl-run Code Start T}
+    ce-open-meter M (ce-window-plus-five U) Actual -> type.
+%mode ce-guard-align-tag-eq +Units +Canonical +Actual -Meter.
+
+-at : ce-guard-align-tag-eq nat-eq/refl Canonical Actual Meter
+       <- ce-accept-meter-transfer Canonical Actual Meter.
+
+%worlds () (ce-guard-align-tag-eq _ _ _ _).
+%total {} (ce-guard-align-tag-eq _ _ _ _).
+
+
+%% Normalize the sequencing and tag increment, then transfer the
+%% canonical meter to another run of the same code from the same store.
+ce-guard-align-tag-factor :
+    nat-add (nat/s U) rg-three-moves Factor
+ -> ce-open-meter M (nat/s Factor) (Canonical : rl-run Code Start A)
+ -> {Actual : rl-run Code Start B}
+    ce-open-meter M (ce-window-plus-five U) Actual -> type.
+%mode ce-guard-align-tag-factor +Sum +Canonical +Actual -Meter.
+
+-at : ce-guard-align-tag-factor (nat-add/s Add) Canonical Actual Meter
+       <- nat-add-comm Add Reversed
+       <- nat-add-unique Reversed rg-add-three Equal
+       <- ce-guard-align-tag-eq Equal Canonical Actual Meter.
+
+%worlds () (ce-guard-align-tag-factor _ _ _ _).
+%total {} (ce-guard-align-tag-factor _ _ _ _).
+
+
+%% For a guard with q literals, prepend its literals and formula-list
+%% tag at a cap of (40q+7)(M+1). The theorem meters the supplied run,
+%% preserving both exact structured counts and its original endpoint.
+ce-postguard-metered :
+    ce-guard-plan Signs Emit Restore -> ce-guards-reverse (G : sat-clause M) Signs Base Guards
+ -> ce-guard-budget Signs EU RU -> sv-native-word Body O
+ -> {D : rl-run (ce-postguard Emit Restore) (ce-store7 O I S T W Guards tm-stack/nil) End}
+    {U : nat} nat-add EU RU U -> ce-open-meter M (ce-window-plus-five U) D -> type.
+%mode ce-postguard-metered +Plan +Guards +Budget +Native +Run -Units -Sum -Meter.
+
+-at : ce-postguard-metered Plan
+       (Guards : ce-guards-reverse (G : sat-clause M) Signs Base GuardBank)
+       (Budget : ce-guard-budget Signs EU RU) Native
+       (D : rl-run (ce-postguard Emit Restore) (ce-store7 O I S T W GuardBank tm-stack/nil) End)
+       U Add Meter
+       <- ce-guard-emit-metered Plan Guards Budget O I S T W tm-stack/nil Native
+            _ _ _ Out _ _ Forward EmitRun EmitMeter
+       <- ce-guard-restore-metered Plan Guards Forward Budget Out I S T W RestoreRun RestoreMeter
+       <- nat-add-witness EU RU U Add
+       <- ce-open-meter-seq EmitMeter RestoreMeter Add GuardMeter
+       <- ce-open-meter-atom M
+            (ce-atom-run7 rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep
+              rl-edit-run/keep rl-edit-run/keep rl-edit-run/push
+              : rl-run (ce-out7 tm-symbol/one) (ce-store7 Out I S T W GuardBank tm-stack/nil) _)
+            TagMeter
+       <- nat-add-witness (nat/s U) rg-three-moves _ TagAdd
+       <- ce-open-meter-seq GuardMeter TagMeter TagAdd Canonical
+       <- ce-guard-align-tag-factor TagAdd Canonical D Meter.
+
+%worlds () (ce-postguard-metered _ _ _ _ _ _ _ _).
+%total {} (ce-postguard-metered _ _ _ _ _ _ _ _).

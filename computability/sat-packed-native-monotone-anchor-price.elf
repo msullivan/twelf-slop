@@ -1,0 +1,231 @@
+%% Closed exact linker clock for the three native anchor clauses
+%% Twelf development contributors
+
+naa-atom-drift : naa-atom -> nat -> type.
+naa-atom-drift/zero : naa-atom-drift naa-atom/zero nat/z.
+naa-atom-drift/one : naa-atom-drift naa-atom/one nat/z.
+naa-atom-drift/anchor : naa-atom-drift (naa-atom/anchor K) em-three.
+
+naa-drift : naa-script -> nat -> type.
+naa-drift/last : naa-atom-drift Atom D -> naa-drift (naa-script/last Atom) D.
+naa-drift/next : naa-atom-drift Atom A -> naa-drift Rest B -> nat-add A B D
+                 -> naa-drift (naa-script/next Atom Rest) D.
+
+
+%% When reducing the source arity by one, each anchor phase loses
+%% exactly three moves and each flag phase keeps its clock.
+naa-atom-clock-down :
+    naa-atom-drift Atom D -> naa-atom-clock Atom (nat/s N) High
+ -> {Low:nat} naa-atom-clock Atom N Low -> nat-add D Low High -> type.
+%mode naa-atom-clock-down +Drift +Larger -Smaller -Clock -Difference.
+
+-zero : naa-atom-clock-down naa-atom-drift/zero naa-atom-clock/zero _ naa-atom-clock/zero nat-add/z.
+-one : naa-atom-clock-down naa-atom-drift/one naa-atom-clock/one _ naa-atom-clock/one nat-add/z.
+-anchor : naa-atom-clock-down naa-atom-drift/anchor
+            (naa-atom-clock/anchor (npa-sweep-clock/next Clock) (nat-add/s (nat-add/s (nat-add/s Sum))))
+            _ (naa-atom-clock/anchor Clock Sum) (nat-add/s (nat-add/s (nat-add/s nat-add/z))).
+
+%worlds () (naa-atom-clock-down _ _ _ _ _).
+%total {} (naa-atom-clock-down _ _ _ _ _).
+
+
+%% Shift the exact costs of two consecutive phases together and
+%% sum their two drifts. The resulting difference is exact.
+naa-sum-drift :
+    nat-add DA A HA -> nat-add DB B HB -> nat-add HA HB High -> nat-add DA DB D
+ -> {Low:nat} nat-add A B Low -> nat-add D Low High -> type.
+%mode naa-sum-drift +FirstDiff +SecondDiff +HighSum +TotalDiff -Low -LowSum -Difference.
+
+- : naa-sum-drift A B High Diff Low Sum Difference
+    <- nat-add-comm High Order
+    <- nat-add-assoc B Order BA Price
+    <- nat-add-comm BA AB
+    <- nat-add-assoc A AB Sum Left
+    <- nat-add-comm Diff Swapped
+    <- mc-add-unassoc Swapped Left Price Difference.
+
+%worlds () (naa-sum-drift _ _ _ _ _ _ _).
+%total {} (naa-sum-drift _ _ _ _ _ _ _).
+
+
+%% Subtract one source-variable traversal from every anchor phase.
+%% The linked clock loses exactly the aggregate script drift.
+naa-clock-down :
+    naa-drift Script D -> naa-clock Script (nat/s N) High
+ -> {Low:nat} naa-clock Script N Low -> nat-add D Low High -> type.
+%mode naa-clock-down +Drift +Larger -Smaller -Clock -Difference.
+
+-last : naa-clock-down (naa-drift/last Drift) (naa-clock/last High) Low (naa-clock/last Costs) Diff
+        <- naa-atom-clock-down Drift High Low Costs Diff.
+-next : naa-clock-down (naa-drift/next DA DB D) (naa-clock/next A B High) Low
+          (naa-clock/next C E Sum) Difference
+        <- naa-atom-clock-down DA A _ C AD
+        <- naa-clock-down DB B _ E BD
+        <- nat-add-right-succ AD Shift
+        <- naa-sum-drift Shift BD High D Low Sum Difference.
+
+%worlds () (naa-clock-down _ _ _ _ _).
+%total D (naa-clock-down D _ _ _ _).
+
+
+%% Equal arity sweeps have equal measured move counts.
+naa-sweep-clock-eq : npa-sweep-clock N A -> npa-sweep-clock N B -> nat-eq A B -> type.
+%mode naa-sweep-clock-eq +First +Second -Equal.
+
+-zero : naa-sweep-clock-eq npa-sweep-clock/zero npa-sweep-clock/zero nat-eq/refl.
+-next : naa-sweep-clock-eq (npa-sweep-clock/next A) (npa-sweep-clock/next B) Equal
+        <- naa-sweep-clock-eq A B Same
+        <- nat-eq-succ Same S
+        <- nat-eq-succ S SS
+        <- nat-eq-succ SS Equal.
+
+%worlds () (naa-sweep-clock-eq _ _ _).
+%total D (naa-sweep-clock-eq D _ _).
+
+
+%% Equal inputs to the two additions give equal total moves.
+naa-add-eq :
+    nat-eq A B -> nat-eq C D -> nat-add A C E -> nat-add B D F -> nat-eq E F -> type.
+%mode naa-add-eq +First +Second +LeftSum +RightSum -Equal.
+
+- : naa-add-eq nat-eq/refl nat-eq/refl A B Equal
+    <- nat-add-unique A B Equal.
+
+%worlds () (naa-add-eq _ _ _ _ _).
+%total {} (naa-add-eq _ _ _ _ _).
+
+
+%% Two atom clock derivations at the same arity agree.
+naa-atom-clock-eq :
+    naa-atom-clock Atom N A -> naa-atom-clock Atom N B -> nat-eq A B -> type.
+%mode naa-atom-clock-eq +First +Second -Equal.
+
+-zero : naa-atom-clock-eq naa-atom-clock/zero naa-atom-clock/zero nat-eq/refl.
+-one : naa-atom-clock-eq naa-atom-clock/one naa-atom-clock/one nat-eq/refl.
+-anchor : naa-atom-clock-eq (naa-atom-clock/anchor F FS) (naa-atom-clock/anchor G GS) Equal
+          <- naa-sweep-clock-eq F G Scan
+          <- naa-add-eq Scan nat-eq/refl FS GS Rest
+          <- nat-eq-succ Rest S
+          <- nat-eq-succ S Equal.
+
+%worlds () (naa-atom-clock-eq _ _ _).
+%total {} (naa-atom-clock-eq _ _ _).
+
+
+%% The exact linker clock is unique for a fixed script and arity.
+naa-clock-eq : naa-clock Script N A -> naa-clock Script N B -> nat-eq A B -> type.
+%mode naa-clock-eq +First +Second -Equal.
+
+-last : naa-clock-eq (naa-clock/last A) (naa-clock/last B) Equal
+        <- naa-atom-clock-eq A B Equal.
+-next : naa-clock-eq (naa-clock/next A B Sum) (naa-clock/next C D Other) Equal
+        <- naa-atom-clock-eq A C Left
+        <- nat-eq-succ Left PlusHandoff
+        <- naa-clock-eq B D Right
+        <- naa-add-eq PlusHandoff Right Sum Other Equal.
+
+%worlds () (naa-clock-eq _ _ _).
+%total D (naa-clock-eq D _ _).
+
+
+%% Equal base clocks can be related by adding zero.
+naa-add-base-align : nat-eq A B -> nat-add nat/z A B -> type.
+%mode naa-add-base-align +Equal -Sum.
+
+- : naa-add-base-align nat-eq/refl nat-add/z.
+
+%worlds () (naa-add-base-align _ _).
+%total {} (naa-add-base-align _ _).
+
+
+%% Close the phase-by-phase sum to a linear expression in arity.
+naa-clock-affine :
+    {N:nat} naa-drift Script D -> naa-clock Script nat/z Base
+ -> naa-clock Script N Moves -> {Growth:nat} nat-mul N D Growth
+ -> nat-add Growth Base Moves -> type.
+%mode naa-clock-affine +Arity +Drift +Base +Clock -Growth -Product -Exact.
+
+-zero : naa-clock-affine nat/z _ Base Clock nat/z nat-mul/z Sum
+        <- naa-clock-eq Base Clock Equal
+        <- naa-add-base-align Equal Sum.
+-next : naa-clock-affine (nat/s N) (Drift:naa-drift S D) Base Clock Growth (nat-mul/s Inc Product) Sum
+        <- naa-clock-down Drift Clock _ Lower Step
+        <- naa-clock-affine N Drift Base Lower Prev Product Prior
+        <- nat-add-witness D Prev Growth Inc
+        <- mc-add-unassoc Inc Prior Step Sum.
+
+%worlds () (naa-clock-affine _ _ _ _ _ _ _).
+%total D (naa-clock-affine D _ _ _ _ _ _).
+
+
+%abbrev naa-27 = (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s nat/z))))))))))))))))))))))))))).
+%abbrev naa-98 = (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s nat/z)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))).
+
+
+naa-anchor-drift-base : naa-drift naa-anchor-script naa-27 =
+    (naa-drift/next naa-atom-drift/one
+      (naa-drift/next naa-atom-drift/one
+        (naa-drift/next naa-atom-drift/anchor
+          (naa-drift/next naa-atom-drift/one
+            (naa-drift/next naa-atom-drift/anchor
+              (naa-drift/next naa-atom-drift/one
+                (naa-drift/next naa-atom-drift/anchor
+                  (naa-drift/next naa-atom-drift/zero
+                    (naa-drift/next naa-atom-drift/one
+                      (naa-drift/next naa-atom-drift/one
+                        (naa-drift/next naa-atom-drift/anchor
+                          (naa-drift/next naa-atom-drift/one
+                            (naa-drift/next naa-atom-drift/anchor
+                              (naa-drift/next naa-atom-drift/one
+                                (naa-drift/next naa-atom-drift/anchor
+                                  (naa-drift/next naa-atom-drift/zero
+                                    (naa-drift/next naa-atom-drift/one
+                                      (naa-drift/next naa-atom-drift/one
+                                        (naa-drift/next naa-atom-drift/anchor
+                                          (naa-drift/next naa-atom-drift/one
+                                            (naa-drift/next naa-atom-drift/anchor
+                                              (naa-drift/next naa-atom-drift/one
+                                                (naa-drift/next naa-atom-drift/anchor
+                                                  (naa-drift/last naa-atom-drift/zero) (nat-add/s (nat-add/s (nat-add/s nat-add/z)))) nat-add/z) (nat-add/s (nat-add/s (nat-add/s nat-add/z)))) nat-add/z) (nat-add/s (nat-add/s (nat-add/s nat-add/z)))) nat-add/z) nat-add/z) nat-add/z) (nat-add/s (nat-add/s (nat-add/s nat-add/z)))) nat-add/z) (nat-add/s (nat-add/s (nat-add/s nat-add/z)))) nat-add/z) (nat-add/s (nat-add/s (nat-add/s nat-add/z)))) nat-add/z) nat-add/z) nat-add/z) (nat-add/s (nat-add/s (nat-add/s nat-add/z)))) nat-add/z) (nat-add/s (nat-add/s (nat-add/s nat-add/z)))) nat-add/z) (nat-add/s (nat-add/s (nat-add/s nat-add/z)))) nat-add/z) nat-add/z).
+
+
+naa-anchor-clock-base : naa-clock naa-anchor-script nat/z naa-98 =
+    (naa-clock/next naa-atom-clock/one
+      (naa-clock/next naa-atom-clock/one
+        (naa-clock/next (naa-atom-clock/anchor npa-sweep-clock/zero (nat-add/s nat-add/z))
+          (naa-clock/next naa-atom-clock/one
+            (naa-clock/next (naa-atom-clock/anchor npa-sweep-clock/zero (nat-add/s nat-add/z))
+              (naa-clock/next naa-atom-clock/one
+                (naa-clock/next (naa-atom-clock/anchor npa-sweep-clock/zero (nat-add/s nat-add/z))
+                  (naa-clock/next naa-atom-clock/zero
+                    (naa-clock/next naa-atom-clock/one
+                      (naa-clock/next naa-atom-clock/one
+                        (naa-clock/next (naa-atom-clock/anchor npa-sweep-clock/zero (nat-add/s nat-add/z))
+                          (naa-clock/next naa-atom-clock/one
+                            (naa-clock/next (naa-atom-clock/anchor npa-sweep-clock/zero (nat-add/s nat-add/z))
+                              (naa-clock/next naa-atom-clock/one
+                                (naa-clock/next (naa-atom-clock/anchor npa-sweep-clock/zero (nat-add/s nat-add/z))
+                                  (naa-clock/next naa-atom-clock/zero
+                                    (naa-clock/next naa-atom-clock/one
+                                      (naa-clock/next naa-atom-clock/one
+                                        (naa-clock/next (naa-atom-clock/anchor npa-sweep-clock/zero (nat-add/s nat-add/z))
+                                          (naa-clock/next naa-atom-clock/one
+                                            (naa-clock/next (naa-atom-clock/anchor npa-sweep-clock/zero (nat-add/s nat-add/z))
+                                              (naa-clock/next naa-atom-clock/one
+                                                (naa-clock/next (naa-atom-clock/anchor npa-sweep-clock/zero (nat-add/s nat-add/z))
+                                                  (naa-clock/last naa-atom-clock/zero) (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))))))) (nat-add/s (nat-add/s nat-add/z))) (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z)))))))) (nat-add/s (nat-add/s nat-add/z))) (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z)))))))))) (nat-add/s (nat-add/s nat-add/z))) (nat-add/s (nat-add/s nat-add/z))) (nat-add/s (nat-add/s nat-add/z))) (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))))))) (nat-add/s (nat-add/s nat-add/z))) (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))))))))) (nat-add/s (nat-add/s nat-add/z))) (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z)))))))))) (nat-add/s (nat-add/s nat-add/z))) (nat-add/s (nat-add/s nat-add/z))) (nat-add/s (nat-add/s nat-add/z))) (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z)))))))) (nat-add/s (nat-add/s nat-add/z))) (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))))))))) (nat-add/s (nat-add/s nat-add/z))) (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z)))))))))) (nat-add/s (nat-add/s nat-add/z))) (nat-add/s (nat-add/s nat-add/z))).
+
+
+
+%% The actual fixed anchor chain makes exactly 27N+98 moving ticks,
+%% followed by one stopping tick, on a source with arity N.
+naa-anchor-moves :
+    {N:nat} naa-clock naa-anchor-script N Moves -> {Growth:nat}
+    nat-mul N naa-27 Growth -> nat-add Growth naa-98 Moves -> type.
+%mode naa-anchor-moves +Arity +Clock -Growth -Product -Total.
+
+- : naa-anchor-moves N Clock Growth Product Total
+    <- naa-clock-affine N naa-anchor-drift-base naa-anchor-clock-base Clock Growth Product Total.
+
+%worlds () (naa-anchor-moves _ _ _ _ _).
+%total {} (naa-anchor-moves _ _ _ _ _).

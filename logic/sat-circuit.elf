@@ -1,0 +1,181 @@
+%% Verified circuit-to-CNF translation
+%% Twelf development contributors
+
+%{ A step references only existing signals and prepends its new output.
+   The second index records the final signal count, including inputs. }%
+
+sat-circuit : nat -> nat -> type.
+
+sat-circuit/output : sat-var N -> sat-circuit N N.
+sat-circuit/gate   : sat-gate N -> sat-circuit (nat/s N) M -> sat-circuit N M.
+
+
+sat-circuit-run : sat-circuit N M -> sat-assignment N -> sat-assignment M -> sat-bit -> type.
+
+sat-circuit-run/output : sat-lookup I A Z -> sat-circuit-run (sat-circuit/output I) A A Z.
+
+sat-circuit-run/gate   : sat-gate-eval G A Z
+                           -> sat-circuit-run Rest (sat-assignment/cons Z A) B X
+                           -> sat-circuit-run (sat-circuit/gate G Rest) A B X.
+
+
+%% Evaluate a circuit on its input assignment and return all signals
+%% and the designated output with an evaluation derivation.
+sat-circuit-run-build : {P : sat-circuit N M} {A : sat-assignment N}
+                          {B : sat-assignment M} {Z : sat-bit}
+                          sat-circuit-run P A B Z -> type.
+%mode sat-circuit-run-build +Circuit +Input -Signals -Output -Run.
+
+-output : sat-circuit-run-build (sat-circuit/output I) A A Z (sat-circuit-run/output D)
+           <- sat-lookup-build I A Z D.
+
+-gate   : sat-circuit-run-build (sat-circuit/gate G Rest) A B X (sat-circuit-run/gate D Run)
+           <- sat-gate-build G A Z D
+           <- sat-circuit-run-build Rest (sat-assignment/cons Z A) B X Run.
+
+%worlds () (sat-circuit-run-build _ _ _ _ _).
+%total P (sat-circuit-run-build P _ _ _ _).
+
+
+
+
+%% Generate and accumulate gate clauses, then require a true output.
+
+sat-circuit-compile : sat-circuit N M -> sat-cnf N -> sat-cnf M -> type.
+
+sat-circuit-compile/output : sat-circuit-compile (sat-circuit/output I) F
+                              (sat-cnf/cons
+                                (sat-clause/cons (sat-literal/positive I) sat-clause/nil) F).
+
+sat-circuit-compile/gate   : sat-gate-clauses G Rules -> sat-lift F Shifted
+                             -> sat-append Rules Shifted Joined
+                             -> sat-circuit-compile Tail Joined Out
+                             -> sat-circuit-compile (sat-circuit/gate G Tail) F Out.
+
+
+%% Compile a circuit with constraints on its input signals into CNF
+%% over its complete signal assignment.
+sat-circuit-build : {P : sat-circuit N M} {F : sat-cnf N} {Out : sat-cnf M}
+                      sat-circuit-compile P F Out -> type.
+%mode sat-circuit-build +Circuit +Constraints -Formula -Build.
+
+-output : sat-circuit-build (sat-circuit/output I) F _ sat-circuit-compile/output.
+
+-gate   : sat-circuit-build (sat-circuit/gate G Tail) F Out
+            (sat-circuit-compile/gate C L A D)
+           <- sat-gate-clauses-build G Rules C
+           <- sat-lift-build F Shifted L
+           <- sat-append-build Rules Shifted Joined A
+           <- sat-circuit-build Tail Joined Out D.
+
+%worlds () (sat-circuit-build _ _ _ _).
+%total P (sat-circuit-build P _ _ _).
+
+
+
+
+%% A true run and a model of the current constraints give a model of the CNF.
+
+%% An accepting circuit run on an input satisfying the initial constraints gives
+%% a model of the compiled CNF with the run’s signal assignment.
+sat-circuit-forward : sat-circuit-compile P F Out -> sat-circuit-run P A B sat-bit/true
+                       -> sat-true F A -> sat-true Out B -> type.
+%mode sat-circuit-forward +Compile +Run +Input -Output.
+
+-output : sat-circuit-forward sat-circuit-compile/output (sat-circuit-run/output D) Initial
+            (sat-true/cons (sat-clause-true/head (sat-lit-eval/positive D)) Initial).
+
+-gate : sat-circuit-forward (sat-circuit-compile/gate C L A D)
+         (sat-circuit-run/gate (Gate : sat-gate-eval G Input Z) Run) Initial Truth
+         <- sat-gate-forward C Gate Rules
+         <- sat-lift-forward Z L Initial Shifted
+         <- sat-append-forward A Rules Shifted Joined
+         <- sat-circuit-forward D Run Joined Truth.
+
+%worlds () (sat-circuit-forward _ _ _ _).
+%total D (sat-circuit-forward D _ _ _).
+
+
+
+
+%% A model of the CNF reconstructs an actual true circuit run.
+
+%% In any model of a positive unit clause, the named variable is true.
+sat-unit-lookup : sat-clause-true (sat-clause/cons (sat-literal/positive I) sat-clause/nil) A
+                   -> sat-lookup I A sat-bit/true -> type.
+%mode sat-unit-lookup +Truth -Lookup.
+
+- : sat-unit-lookup (sat-clause-true/head (sat-lit-eval/positive D)) D.
+
+%worlds () (sat-unit-lookup _ _).
+%total {} (sat-unit-lookup _ _).
+
+
+%% A model of the compiled CNF recovers an input satisfying the initial
+%% constraints and an accepting run with exactly the model’s signal assignment.
+sat-circuit-reflect : {P : sat-circuit N M} {F : sat-cnf N} {Out : sat-cnf M}
+                       {B : sat-assignment M} sat-circuit-compile P F Out
+                       -> sat-true Out B -> {A : sat-assignment N}
+                       sat-true F A -> sat-circuit-run P A B sat-bit/true -> type.
+%mode sat-circuit-reflect +Circuit +Constraints +Formula +Signals +Compile +Model
+                          -Input -Witness -Run.
+
+-output : sat-circuit-reflect (sat-circuit/output I) F _ B sat-circuit-compile/output
+           (sat-true/cons Unit Initial) B Initial (sat-circuit-run/output D)
+           <- sat-unit-lookup Unit D.
+
+-gate : sat-circuit-reflect (sat-circuit/gate G P) F Out B
+         (sat-circuit-compile/gate (C : sat-gate-clauses G Rules)
+           (L : sat-lift F Shifted) (Add : sat-append Rules Shifted Joined) D)
+         Truth A Initial (sat-circuit-run/gate Gate Run)
+         <- sat-circuit-reflect P Joined Out B D Truth (sat-assignment/cons Z A)
+             Clauses Run
+         <- sat-append-reflect Add Clauses GateRules ShiftedRules
+         <- sat-gate-reflect G A Z Rules C GateRules Gate
+         <- sat-lift-reflect L ShiftedRules Initial.
+
+%worlds () (sat-circuit-reflect _ _ _ _ _ _ _ _ _).
+%total D (sat-circuit-reflect _ _ _ _ D _ _ _ _).
+
+
+
+
+%% The unconditioned translation starts with the empty CNF.
+
+%% Compile a circuit to CNF starting from no input constraints.
+sat-circuit-to-cnf : {P : sat-circuit N M} {Out : sat-cnf M}
+                       sat-circuit-compile P sat-cnf/nil Out -> type.
+%mode sat-circuit-to-cnf +Circuit -Formula -Build.
+
+- : sat-circuit-to-cnf P F D
+     <- sat-circuit-build P sat-cnf/nil F D.
+
+%worlds () (sat-circuit-to-cnf _ _ _).
+%total {} (sat-circuit-to-cnf _ _ _).
+
+
+%% An accepting run gives a model of the unconstrained circuit’s compiled CNF.
+sat-circuit-model : sat-circuit-compile P sat-cnf/nil Out
+                     -> sat-circuit-run P A B sat-bit/true -> sat-true Out B -> type.
+%mode sat-circuit-model +Compile +Run -Model.
+
+- : sat-circuit-model D Run W
+     <- sat-circuit-forward D Run sat-true/nil W.
+
+%worlds () (sat-circuit-model _ _ _).
+%total {} (sat-circuit-model _ _ _).
+
+
+%% A model of the unconstrained circuit’s compiled CNF recovers its input
+%% and an accepting run with the model’s exact signal assignment.
+sat-circuit-model-back : {P : sat-circuit N M} {Out : sat-cnf M}
+                           {B : sat-assignment M} sat-circuit-compile P sat-cnf/nil Out
+                           -> sat-true Out B -> {A : sat-assignment N}
+                           sat-circuit-run P A B sat-bit/true -> type.
+%mode sat-circuit-model-back +Circuit +Formula +Signals +Compile +Model -Input -Run.
+
+- : sat-circuit-model-back P F B D W A Run
+     <- sat-circuit-reflect P sat-cnf/nil F B D W A _ Run.
+
+%worlds () (sat-circuit-model-back _ _ _ _ _ _ _).
+%total {} (sat-circuit-model-back _ _ _ _ _ _ _).

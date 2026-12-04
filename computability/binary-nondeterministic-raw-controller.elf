@@ -1,0 +1,331 @@
+%% Fixed ternary controller for raw combined verifier input
+%% Twelf development contributors
+
+bnfc-program : bn-machine -> nat -> nat -> tm-table -> nat -> type.
+
+bnfc-program/at :
+    bnf-initializer Init InitExit
+ -> bms-program M Q A Native Entry Factor
+ -> bmr-rows (nat/s bms-physical-index) nat/z Readout
+ -> pt-three-phase Init Native Entry Readout Table
+ -> bnfc-program M Q A Table Factor.
+
+
+%% Compile the initializer, fixed marked simulator and postlude
+%% into one native controller independent of the words and clock policy.
+bnfc-program-build :
+    {M:bn-machine} {Q:nat} {A:nat} {Table:tm-table} {Factor:nat}
+    bnfc-program M Q A Table Factor -> type.
+%mode bnfc-program-build +Machine +Entry +Accept -Table -Factor -Program.
+
+-build : bnfc-program-build M Q A Table Factor (bnfc-program/at Init Sim Readout Link)
+         <- bnf-initializer-build InitTable _ Init
+         <- bms-program-build M Q A Native Entry Factor Sim
+         <- bmr-build (nat/s bms-physical-index) nat/z ReadoutTable Readout
+         <- pt-three-phase-build InitTable Native Entry ReadoutTable Table Link.
+
+%worlds () (bnfc-program-build _ _ _ _ _ _).
+%total {} (bnfc-program-build _ _ _ _ _ _).
+
+
+%% A raw literal witness transfers the length of its bit stack to the
+%% corresponding mathematical word.
+bnfc-word-length :
+    bsp-word W Bits -> cl-certificate N Bits -> red-length W N -> type.
+%mode bnfc-word-length +Literal +Bits -Length.
+
+-empty : bnfc-word-length bsp-word/nil cl-certificate/nil red-length/nil.
+
+-zero : bnfc-word-length (bsp-word/zero Rest) (cl-certificate/zero Bits) (red-length/cons Len)
+         <- bnfc-word-length Rest Bits Len.
+
+-one : bnfc-word-length (bsp-word/one Rest) (cl-certificate/one Bits) (red-length/cons Len)
+        <- bnfc-word-length Rest Bits Len.
+
+%worlds () (bnfc-word-length _ _ _).
+%total D (bnfc-word-length D _ _).
+
+
+%% The encoded root cell has an explicit right neighbor because its
+%% physical guarded symbol contains at least one payload bit.
+bnfc-init-neighbor :
+    pt-native-marking C Tape -> pt-right-cell Tape -> type.
+%mode bnfc-init-neighbor +Encoding -Neighbor.
+
+-neighbor : bnfc-init-neighbor
+              (pt-native-marking/at _ _ (gat-tape-code/at _ _ _ (gat-word/cons _)))
+              pt-right-cell/at.
+
+%worlds () (bnfc-init-neighbor _ _).
+%total {} (bnfc-init-neighbor _ _).
+
+
+bnfc-observed : bms-observation S C End -> tm-symbol -> type.
+
+bnfc-observed/reject : bnfc-observed (bms-observation/reject Bit) tm-symbol/zero.
+
+bnfc-observed/accept : bnfc-observed (bms-observation/accept Bit Native) tm-symbol/one.
+
+
+%% Read the exact physical simulator result and obtain the postlude's
+%% binary branch witness for that bit.
+bnfc-read-observed :
+    {Obs:bms-observation S C End} {Bit:tm-symbol} bnfc-observed Obs Bit
+ -> bms-output-bit End Bit -> bmr-answer Bit -> type.
+%mode bnfc-read-observed +Observation -Bit -Choice -PhysicalBit -BinaryAnswer.
+
+-zero : bnfc-read-observed (bms-observation/reject Bit) tm-symbol/zero bnfc-observed/reject Bit bmr-answer/zero.
+
+-one : bnfc-read-observed (bms-observation/accept Bit Native) tm-symbol/one bnfc-observed/accept Bit bmr-answer/one.
+
+%worlds () (bnfc-read-observed _ _ _ _ _).
+%total {} (bnfc-read-observed _ _ _ _ _).
+
+
+bnfc-finished :
+    pt-three-phase Init Native Entry Readout T
+ -> tm-config -> {Obs:bms-observation S C Mid} nat -> nat -> tm-symbol -> tm-config -> nat -> type.
+
+bnfc-finished/at :
+    {Obs:bms-observation S C Mid} bnfc-observed Obs Bit
+ -> bmr-final-bit Output Bit
+ -> {Run:tm-halts T Start (tm-config/at Exit Output)} tm-halt-time Run Moves
+ -> nat-add Y (mp-up4 (nat/s (nat/s (nat/s bms-physical-index)))) Tail
+ -> nat-add X Tail Moves
+ -> bnfc-finished (Link:pt-three-phase Init Native Entry Readout T) Start Obs X Y Bit (tm-config/at Exit Output) Moves.
+
+
+%% Execute and link the native marker postlude after the actual
+%% initialized simulation, preserving its bit at the final head.
+%% The exact linked clock is initialization plus simulation plus
+%% 24 postlude ticks and four linker ticks.
+bnfc-finish :
+    {Link:pt-three-phase Init Native Entry Readout T}
+    bmr-rows (nat/s bms-physical-index) nat/z Readout
+ -> tm-halt-time (InitRun:tm-halts Init (tm-config/at nat/z Input) (tm-config/at InitExit Tape)) X
+ -> pt-right-cell Tape
+ -> tm-halt-time (SimRun:tm-halts Native (tm-config/at Entry Tape) Mid) Y
+ -> {Obs:bms-observation S C Mid} {Bit:tm-symbol} bnfc-observed Obs Bit
+ -> {End:tm-config} {Moves:nat} bnfc-finished Link (tm-config/at nat/z Input) Obs X Y Bit End Moves
+ -> type.
+%mode bnfc-finish +Link +Rows +Initialize +FirstNeighbor +Simulate +Observation -Bit -Observed -End -Moves -Result.
+
+-finish : bnfc-finish Link (Rows:bmr-rows (nat/s bms-physical-index) nat/z Readout)
+           InitTime FirstNeighbor SimTime
+           (Obs:bms-observation S C (tm-config/at Q Mid)) Bit Answer (tm-config/at Exit Output) Moves
+           (bnfc-finished/at Obs Answer FinalBit Run Time SimPlusRead Sum)
+         <- bnfc-read-observed Obs Bit Answer Physical Binary
+         <- bmr-marker-right Physical SecondNeighbor
+         <- bmr-postlude Readout Rows Q Mid Physical Binary _ _ _ FinalBit _ ReadTime
+         <- pt-three-phase-run Link InitTime FirstNeighbor SimTime SecondNeighbor ReadTime
+              Exit Run Moves Time _ SimPlusRead Sum.
+
+%worlds () (bnfc-finish _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnfc-finish _ _ _ _ _ _ _ _ _ _ _).
+
+
+bnfc-execution : bnfc-program M Q A T Factor -> red-poly -> tm-stack -> tm-stack
+                   -> tm-config -> tm-symbol -> tm-config -> nat -> type.
+
+bnfc-execution/at :
+    {Input:tm-tape} {Data:tm-tape} {Choice:tm-tape} {InitTape:tm-tape}
+    {Raw:cl-verifier-input nat/z RawInput RawCert (tm-config/at nat/z Input)}
+    bsp-word W RawInput -> bsp-word Y RawCert
+ -> red-tape-word W Data -> red-tape-word Y Choice
+ -> red-length W N -> red-length Y K -> red-poly-eval P N Budget -> nat-le K (nat/s Budget)
+ -> {InitRun:tm-halts Init (tm-config/at nat/z Input) (tm-config/at InitExit InitTape)}
+    bnf-initializer-clock N K InitMoves -> tm-halt-time InitRun InitMoves
+ -> {Encoding:mp-ternary-encoding Code (bms-split-conf Q Data Choice) (tm-config/at Entry InitTape)}
+    {SimRun:tm-halts Native (tm-config/at Entry InitTape) Mid} tm-halt-time SimRun SimMoves
+ -> red-poly-eval (bms-split-clock P Factor) N SimCap -> nat-le SimMoves SimCap
+ -> {Obs:bms-observation Original (bn-native-conf Q Data Choice) Mid}
+    bnfc-finished Link (tm-config/at nat/z Input) Obs InitMoves SimMoves Bit End Moves
+ -> bnfc-execution
+      (bnfc-program/at (InitCode:bnf-initializer Init InitExit)
+        (bms-program/at (Base:bn-native M A Original) (Marker:bn-observable-native Original Source)
+          (NativeEntry:cls-native-entry (Code:mp-ternary-compile Source Native) (bn-shift Q) Entry)
+          (Scale:nat-mul ac-ten (mp-up3 mg-size) Factor))
+        (Rows:bmr-rows (nat/s bms-physical-index) nat/z Readout) Link)
+      P RawInput RawCert (tm-config/at nat/z Input) Bit End Moves.
+
+
+%% Reindex the initialization budget along the independently checked
+%% lengths used by the simulator.
+bnfc-budget-align :
+    nat-eq N N' -> nat-eq K K'
+ -> bnf-initializer-clock N K Time -> bnf-initializer-clock N' K' Time -> type.
+%mode bnfc-budget-align +InputLength +CertLength +Budget -Aligned.
+
+-align : bnfc-budget-align nat-eq/refl nat-eq/refl Budget Budget.
+
+%worlds () (bnfc-budget-align _ _ _ _).
+%total {} (bnfc-budget-align _ _ _ _).
+
+
+%% Compose the accepted or rejected total simulator execution with the
+%% actual initializer halt and fixed marker reader.
+bnfc-after-encoding :
+    {InitCode:bnf-initializer Init InitExit}
+    {Base:bn-native M A Original} {Marker:bn-observable-native Original Source}
+    {NativeEntry:cls-native-entry (Code:mp-ternary-compile Source Native) (bn-shift Q) Entry}
+    {Scale:nat-mul ac-ten (mp-up3 mg-size) Factor}
+    {Rows:bmr-rows (nat/s bms-physical-index) nat/z Readout}
+    {Link:pt-three-phase Init Native Entry Readout T}
+    {Raw:cl-verifier-input nat/z RawInput RawCert (tm-config/at nat/z Input)}
+    bsp-word W RawInput -> bsp-word Y RawCert
+ -> red-length W N -> red-length Y K
+ -> bnf-initializer-clock N K InitMoves
+ -> tm-halt-time (InitRun:tm-halts Init (tm-config/at nat/z Input) (tm-config/at InitExit InitTape)) InitMoves
+ -> pt-right-cell InitTape
+ -> bma-split-execution (bms-program/at Base Marker NativeEntry Scale) P W Y InitTape
+ -> {Bit:tm-symbol} {End:tm-config} {Moves:nat}
+    bnfc-execution (bnfc-program/at InitCode (bms-program/at Base Marker NativeEntry Scale) Rows Link)
+      P RawInput RawCert (tm-config/at nat/z Input) Bit End Moves -> type.
+%mode bnfc-after-encoding +InitCode +Base +Marker +NativeEntry +Scale +Rows +Link +Raw +DataBits +CertBits +InputLength +CertLength
+                           +InitBudget +Initialize +Neighbor +Simulate -Bit -End -Moves -Execution.
+
+-finish : bnfc-after-encoding Init Base Marker Entry Scale Rows Link (Raw:cl-verifier-input nat/z RawInput RawCert (tm-config/at nat/z DataInput)) DataBits CertBits
+           InitDataLength InitCertLength InitBudget Initialize Neighbor
+           (bma-split-execution/at Base Marker Entry Scale Data Choice DataLiteral DataLength Budget CertLiteral
+             CertLength Fits Tape Encoding Mid SimRun SimTime Eval Within Obs)
+           Bit End Moves
+           (bnfc-execution/at DataInput Data Choice Tape Raw DataBits CertBits DataLiteral CertLiteral DataLength
+             CertLength Budget Fits _ AlignedBudget Initialize Encoding SimRun SimTime Eval Within Obs Finished)
+         <- red-length-unique InitDataLength DataLength DataEq
+         <- red-length-unique InitCertLength CertLength CertEq
+         <- bnfc-budget-align DataEq CertEq InitBudget AlignedBudget
+         <- bnfc-finish Link Rows Initialize Neighbor SimTime Obs Bit _ End Moves Finished.
+
+%worlds () (bnfc-after-encoding _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnfc-after-encoding _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Every bounded literal certificate on a raw combined tape yields
+%% an actual halt of the fixed controller. Its physically retained
+%% binary bit is the exact marker produced by the marked simulator.
+bnfc-controller-run :
+    {Program:bnfc-program M Q A T Factor}
+    cl-verifier-input nat/z RawInput RawCert Start
+ -> cl-certificate N RawInput -> cl-certificate K RawCert
+ -> red-poly-eval P N Budget -> nat-le K (nat/s Budget)
+ -> {Bit:tm-symbol} {End:tm-config} {Moves:nat}
+    bnfc-execution Program P RawInput RawCert Start Bit End Moves -> type.
+%mode bnfc-controller-run +Program +Launch +Input +Certificate +Polynomial +Fits -Bit -End -Moves -Execution.
+
+-run : bnfc-controller-run
+         (bnfc-program/at Init (bms-program/at Base Marker
+            (Entry:cls-native-entry Code (bn-shift Q) NativeEntry) Scale) Rows Link)
+         Raw Input Cert Budget Fits Bit End Moves Execution
+       <- bnf-initializer-run Init nat/z Raw Input Cert _ DataBits Data DataWord
+            _ CertBits Choice CertWord Tape Marking _ _ InitBudget Initialize
+       <- bnfc-init-neighbor Marking Neighbor
+       <- cls-marking-encode Entry Marking Encoding
+       <- bnfc-word-length DataBits Input DataLength
+       <- bnfc-word-length CertBits Cert CertLength
+       <- bma-encoded-run Base Marker Entry Scale Data Choice DataWord DataLength Budget
+            CertWord CertLength Fits Tape Encoding Simulate
+       <- bnfc-after-encoding Init Base Marker Entry Scale Rows Link Raw DataBits CertBits
+            DataLength CertLength InitBudget Initialize Neighbor Simulate Bit End Moves Execution.
+
+%worlds () (bnfc-controller-run _ _ _ _ _ _ _ _ _ _).
+%total {} (bnfc-controller-run _ _ _ _ _ _ _ _ _ _).
+
+
+bnfc-result-marker : tm-config -> tm-symbol -> type.
+
+bnfc-result-marker/at : bmr-final-bit Tape Bit -> bnfc-result-marker (tm-config/at Exit Tape) Bit.
+
+
+%% Project the actual complete halting run and physical bit at its end.
+bnfc-project :
+    bnfc-execution (Program:bnfc-program M Q A T Factor) P Input Cert Start Bit End Moves
+ -> {Run:tm-halts T Start End} tm-halt-time Run Moves
+ -> bnfc-result-marker End Bit -> type.
+%mode bnfc-project +Execution -Run -Count -Marker.
+
+-project : bnfc-project
+            (bnfc-execution/at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+              (bnfc-finished/at _ _ Bit Run Count _ _))
+            Run Count (bnfc-result-marker/at Bit).
+
+%worlds () (bnfc-project _ _ _ _).
+%total {} (bnfc-project _ _ _ _).
+
+
+%% Two observations of the same final configuration read the same bit.
+bnfc-marker-unique :
+    tm-config-eq A B -> bnfc-result-marker A X -> bnfc-result-marker B Y -> bms-symbol-eq X Y -> type.
+%mode bnfc-marker-unique +Equal +First +Second -Bit.
+
+-same : bnfc-marker-unique tm-config-eq/refl
+          (bnfc-result-marker/at bmr-final-bit/at) (bnfc-result-marker/at bmr-final-bit/at)
+          bms-symbol-eq/refl.
+
+%worlds () (bnfc-marker-unique _ _ _ _).
+%total {} (bnfc-marker-unique _ _ _ _).
+
+
+%% Reindex a complete native execution along equality of result bits.
+bnfc-execution-align :
+    bms-symbol-eq A B -> bnfc-execution Program P Input Cert Start A End Moves
+ -> bnfc-execution Program P Input Cert Start B End Moves -> type.
+%mode bnfc-execution-align +Same +Original -Aligned.
+
+-align : bnfc-execution-align bms-symbol-eq/refl E E.
+
+%worlds () (bnfc-execution-align _ _ _).
+%total {} (bnfc-execution-align _ _ _).
+
+
+%% A complete execution with a one at the final head recovers the
+%% same bounded accepting replay, with exact raw bit provenance.
+bnfc-one-replay :
+    bnfc-execution (Program:bnfc-program M Q A T Factor) P Input Cert Start tm-symbol/one End Moves
+ -> {W:re-word} bsp-word W Input -> {Y:re-word} bsp-word Y Cert
+ -> bns-split-origin M Q A P W Y -> type.
+%mode bnfc-one-replay +Execution -InputWord -InputBits -CertWord -CertBits -Replay.
+
+-replay : bnfc-one-replay
+          ((bnfc-execution/at InputTape Data (tm-tape/at tm-stack/nil X R) _ _ DataBits CertBits
+             DataLiteral (red-tape-word/at (Word:red-word-stack Y (tm-stack/cons X R)))
+             Length CertLength Budget Fits _ _ _ _ _ _ _ _
+             (bms-observation/accept Bit Accepted)
+             (bnfc-finished/at (bms-observation/accept Bit Accepted) bnfc-observed/accept _
+               (Final:tm-halts T (tm-config/at nat/z InputTape) (tm-config/at Exit OutTape)) _ _ _)):
+           bnfc-execution
+             (bnfc-program/at Init (bms-program/at Base Marker Entry Scale) Rows Link)
+             P Input Cert (tm-config/at nat/z InputTape) tm-symbol/one (tm-config/at Exit OutTape) Moves)
+          W DataBits Y CertBits
+          (bns-split-origin/at DataLiteral Length Budget (red-tape-word/at Word) CertLength Fits Replay)
+        <- bms-recover-replay Base _ Data Y Word Accepted Replay.
+
+
+%worlds () (bnfc-one-replay _ _ _ _ _ _).
+%total {} (bnfc-one-replay _ _ _ _ _ _).
+
+
+%% Any actual raw-controller halt with physical marker one gives
+%% an accepting bounded replay on those exact raw words. Determinism
+%% aligns its final configuration with the constructed complete run.
+bnfc-controller-back :
+    {Program:bnfc-program M Q A T Factor}
+    cl-verifier-input nat/z RawInput RawCert Start
+ -> cl-certificate N RawInput -> cl-certificate K RawCert
+ -> red-poly-eval P N Budget -> nat-le K (nat/s Budget)
+ -> tm-halts T Start End -> bnfc-result-marker End tm-symbol/one
+ -> {W:re-word} bsp-word W RawInput -> {Y:re-word} bsp-word Y RawCert
+ -> bns-split-origin M Q A P W Y -> type.
+%mode bnfc-controller-back +Program +Launch +Input +Cert +Polynomial +Fits +ActualRun +PhysicalOne
+                            -InputWord -InputBits -CertWord -CertBits -Replay.
+
+-back : bnfc-controller-back Program Raw Input Cert Budget Fits Actual One
+          W DataBits Y CertBits Replay
+        <- bnfc-controller-run Program Raw Input Cert Budget Fits _ _ _ Execution
+        <- bnfc-project Execution Canonical _ CanonicalBit
+        <- tm-halts-unique Canonical Actual Equal
+        <- bnfc-marker-unique Equal CanonicalBit One Same
+        <- bnfc-execution-align Same Execution OneExecution
+        <- bnfc-one-replay OneExecution W DataBits Y CertBits Replay.
+
+%worlds () (bnfc-controller-back _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnfc-controller-back _ _ _ _ _ _ _ _ _ _ _ _ _).

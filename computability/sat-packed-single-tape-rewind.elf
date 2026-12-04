@@ -1,0 +1,210 @@
+%% Restore an ordinary packed SAT word from its reversed body cursor
+%% Twelf development contributors
+
+%abbrev nar-body = nat/s nat/z.
+%abbrev nar-header = nat/s nar-body.
+%abbrev nar-stop = nat/s nar-header.
+
+nar-table : tm-table =
+    tm-table/row (tm-action/move nar-body tm-symbol/blank tm-dir/left)
+      tm-action/stop tm-action/stop
+      (tm-table/row (tm-action/move nar-header tm-symbol/zero tm-dir/left)
+        (tm-action/move nar-body tm-symbol/zero tm-dir/left)
+        (tm-action/move nar-body tm-symbol/one tm-dir/left)
+        (tm-table/row (tm-action/move nar-stop tm-symbol/blank tm-dir/right)
+          tm-action/stop (tm-action/move nar-header tm-symbol/one tm-dir/left)
+          (tm-table/row tm-action/stop tm-action/stop tm-action/stop tm-table/nil))).
+
+
+%% Popping a fixed stack in two ways gives the same zero-length path.
+nar-pop-same :
+    tm-pop L X A -> tm-pop L Y B -> {Right:tm-stack}
+    cn-path nar-table (tm-sweep-at nar-body B Y Right)
+      (tm-sweep-at nar-body A X Right) nat/z -> type.
+%mode nar-pop-same +Before +After +Right -Path.
+
+-nil : nar-pop-same tm-pop/nil tm-pop/nil _ cn-path/done.
+-cons : nar-pop-same tm-pop/cons tm-pop/cons _ cn-path/done.
+
+%worlds () (nar-pop-same _ _ _ _).
+%total {} (nar-pop-same _ _ _ _).
+
+
+%% Undo the reverse-stack convention for a written body prefix.
+%% Each encoded prefix cell costs one move left and its bit joins the
+%% literal word on the right. The final head is the preceding cell.
+nar-body-path :
+    naf-written W tab-bits/nil Before After -> tab-length W Size
+ -> tm-pop Before Prev PL -> tm-pop After Scan SL
+ -> {Right:tm-stack} ro-word tab-bits/nil Right
+ -> {NewRight:tm-stack} ro-word W NewRight
+
+ -> cn-path nar-table (tm-sweep-at nar-body SL Scan Right)
+      (tm-sweep-at nar-body PL Prev NewRight) Size -> type.
+%mode nar-body-path +Written +Length +Before +After +Right +Suffix -NewRight -Word -Path.
+
+-end : nar-body-path naf-written/end tab-length/nil PopA PopB Right Word Right Word Path
+       <- nar-pop-same PopA PopB Right Path.
+
+-zero : nar-body-path (naf-written/zero Written) (tab-length/zero (Whole:tab-length W K))
+          Pop Last Right Tail (tm-stack/cons tm-symbol/zero Rest)
+          (ro-word/cons ro-word-bit/zero Word) Path
+        <- nar-body-path Written Whole tm-pop/cons Last Right Tail Rest Word Earlier
+        <- cn-path-append Earlier
+             (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left Pop))
+                (tm-lookup/s tm-lookup/zero)) cn-path/done) _ Actual Appended
+        <- nat-add-right-zero K Zero
+        <- nat-add-right-succ Zero Expected
+        <- nat-add-unique Actual Expected Equal
+        <- nbs-path-sum-align Equal Appended Path.
+
+-one : nar-body-path (naf-written/one Written) (tab-length/one (Whole:tab-length W K))
+         Pop Last Right Tail (tm-stack/cons tm-symbol/one Rest)
+         (ro-word/cons ro-word-bit/one Word) Path
+       <- nar-body-path Written Whole tm-pop/cons Last Right Tail Rest Word Earlier
+       <- cn-path-append Earlier
+            (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left Pop))
+               (tm-lookup/s tm-lookup/one)) cn-path/done) _ Actual Appended
+       <- nat-add-right-zero K Zero
+        <- nat-add-right-succ Zero Expected
+        <- nat-add-unique Actual Expected Equal
+       <- nbs-path-sum-align Equal Appended Path.
+
+%worlds () (nar-body-path _ _ _ _ _ _ _ _ _).
+%total D (nar-body-path D _ _ _ _ _ _ _ _).
+
+
+%% Pop a unary header's leftmost available cell. If the arity bank is
+%% empty, the pop reads a blank from the supplied exterior padding.
+nar-header-pop :
+    nsh-ones N Exterior Arity -> rl-tape-padding Exterior
+ -> {X:tm-symbol} {L:tm-stack} tm-pop Arity X L -> type.
+%mode nar-header-pop +Arity +Padding -Head -Left -Pop.
+
+-empty : nar-header-pop nsh-ones/nil Pad tm-symbol/blank _ Pop
+         <- rl-tape-padding-pop Pad Pop _.
+-nonempty : nar-header-pop (nsh-ones/cons _:nsh-ones (nat/s N) E (tm-stack/cons tm-symbol/one L))
+              _ tm-symbol/one L tm-pop/cons.
+
+%worlds () (nar-header-pop _ _ _ _ _).
+%total {} (nar-header-pop _ _ _ _ _).
+
+
+nar-made : nat -> tab-bits -> tm-config -> tm-tape -> nat -> type.
+nar-made/at :
+    tab-header N Body Packed -> cl-single-ordinary-word Packed End
+ -> cn-path nar-table Start (tm-config/at nar-stop End) Clock
+ -> nar-made N Body Start End Clock.
+
+%% Traverse the remaining unary arity, then move right onto the first
+%% ordinary packed bit. The final left stack is all blank padding.
+nar-header-path :
+    nsh-ones N Exterior Arity -> rl-tape-padding Exterior -> tm-pop Arity X L
+ -> tab-header K Body Filled -> nat-add N K Total
+ -> {Y:tm-symbol} {R:tm-stack} ro-word Filled (tm-stack/cons Y R)
+ -> {End:tm-tape} nar-made Total Body (tm-sweep-at nar-header L X (tm-stack/cons Y R)) End (nat/s N)
+ -> type.
+%mode nar-header-path +Arity +Padding +Pop +Header +Sum +RightHead +RightTail +Body -End -Path.
+
+-empty-nil : nar-header-path nsh-ones/nil rl-tape-padding/nil tm-pop/nil Header nat-add/z Y R Word
+               (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) Y R)
+               (nar-made/at Header
+                 (cl-single-ordinary-word/at (rl-tape-padding/cons rl-tape-padding/nil) Word)
+                 (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons))
+                   (tm-lookup/s (tm-lookup/s tm-lookup/blank))) cn-path/done)).
+
+-empty-cons : nar-header-path nsh-ones/nil (rl-tape-padding/cons Pad) tm-pop/cons Header nat-add/z Y R Word
+                (tm-tape/at (tm-stack/cons tm-symbol/blank _) Y R)
+                (nar-made/at Header (cl-single-ordinary-word/at (rl-tape-padding/cons Pad) Word)
+                  (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons))
+                    (tm-lookup/s (tm-lookup/s tm-lookup/blank))) cn-path/done)).
+
+-ones : nar-header-path (nsh-ones/cons Arity) Pad (tm-pop/cons:tm-pop (tm-stack/cons tm-symbol/one L) tm-symbol/one L)
+          Header (nat-add/s Sum) Y R Word End (nar-made/at Filled Ordinary
+            (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left Pop))
+              (tm-lookup/s (tm-lookup/s tm-lookup/one))) Rest))
+        <- nar-header-pop Arity Pad _ _ Pop
+        <- nat-add-right-succ Sum Shift
+        <- nar-header-path Arity Pad Pop (tab-header/succ Header) Shift tm-symbol/one (tm-stack/cons Y R)
+             (ro-word/cons ro-word-bit/one Word) End (nar-made/at Filled Ordinary Rest).
+
+%worlds () (nar-header-path _ _ _ _ _ _ _ _ _ _).
+%total D (nar-header-path D _ _ _ _ _ _ _ _ _).
+
+
+%% The return sweep stops on any symbol at its dedicated exit.
+nar-stopping-tick :
+    {End:tm-tape} tm-tick nar-table (tm-config/at nar-stop End) tm-outcome/stop -> type.
+%mode nar-stopping-tick +Tape -Stop.
+
+-blank : nar-stopping-tick (tm-tape/at L tm-symbol/blank R)
+     (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank)))).
+
+-zero : nar-stopping-tick (tm-tape/at L tm-symbol/zero R)
+     (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero)))).
+
+-one : nar-stopping-tick (tm-tape/at L tm-symbol/one R)
+     (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/one)))).
+
+%worlds () (nar-stopping-tick _ _).
+%total {} (nar-stopping-tick _ _).
+
+
+nar-result : nat -> tab-bits -> tm-tape -> nat -> type.
+nar-result/at :
+    {End:tm-tape} tab-header N Body Packed -> cl-single-ordinary-word Packed End
+ -> {Run:tm-halts nar-table (tm-config/at nat/z Start) (tm-config/at nar-stop End)}
+    tm-halt-time Run Ticks -> nat-add B (nat/s (nat/s (nat/s (nat/s N)))) Ticks
+ -> nar-result N Body Start B.
+
+
+%% Rewind the actual reversed body, restore the separator to zero,
+%% and stop on the first bit of the ordinary packed output. The clock
+%% is B+N+4 including the stopping tick.
+nar-run :
+    naf-written Body tab-bits/nil (tm-stack/cons tm-symbol/blank Arity) L
+ -> tab-length Body B -> nsh-ones N Exterior Arity -> rl-tape-padding Exterior
+ -> {R:tm-stack} rl-tape-padding R
+ -> nar-result N Body (tm-tape/at L tm-symbol/blank R) B -> type.
+%mode nar-run +Written +Length +Arity +LeftPadding +Right +RightPadding -Result.
+
+- : nar-run (Written:naf-written Body tab-bits/nil (tm-stack/cons tm-symbol/blank A) L)
+      Length (Arity:nsh-ones N Exterior A) Pad R RightPad
+      (nar-result/at End Header Ordinary Halt Time Ticks)
+    <- tm-sweep-pop L _ _ FirstPop
+    <- nar-body-path Written Length tm-pop/cons FirstPop (tm-stack/cons tm-symbol/blank R)
+         (ro-word/end RightPad) _ BodyWord Walk
+    <- nar-header-pop Arity Pad _ _ HeaderPop
+    <- nat-add-right-zero N ZeroSum
+    <- nar-header-path Arity Pad HeaderPop tab-header/zero ZeroSum tm-symbol/zero _
+         (ro-word/cons ro-word-bit/zero BodyWord) End (nar-made/at Header Ordinary HeadWalk)
+    <- cn-path-append Walk
+         (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left HeaderPop)) (tm-lookup/s tm-lookup/blank))
+            HeadWalk) _ ReturnSum Rewind
+    <- nar-stopping-tick End Stop
+    <- sx-path-before-halt
+         (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left FirstPop)) tm-lookup/blank) Rewind)
+         (tm-halts/stop Stop) tm-halt-time/stop _ StopSum Halt StopTime
+    <- sx-halt-clock-successor StopSum StopTime Time
+    <- nat-add-right-succ ReturnSum OneMore
+    <- nat-add-right-succ OneMore Ticks.
+
+%worlds () (nar-run _ _ _ _ _ _ _).
+%total {} (nar-run _ _ _ _ _ _ _).
+
+
+nar-empty-example : type.
+
+%% For arity zero and an empty formula, restore the two zero bits in
+%% five ticks, with the head at the first zero.
+- : nar-empty-example
+    <- nar-run (naf-written/zero naf-written/end)
+         (tab-length/zero tab-length/nil) nsh-ones/nil rl-tape-padding/nil
+         tm-stack/nil rl-tape-padding/nil
+         (nar-result/at _ tab-header/zero
+           (cl-single-ordinary-word/at (rl-tape-padding/cons rl-tape-padding/nil)
+             (ro-word/cons ro-word-bit/zero (ro-word/cons ro-word-bit/zero
+               (ro-word/end rl-tape-padding/nil))))
+           _ _ (nat-add/s nat-add/z)).
+
+%query 1 1 nar-empty-example.

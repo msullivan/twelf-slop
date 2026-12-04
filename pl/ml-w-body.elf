@@ -1,0 +1,292 @@
+%% Constraints for a monomorphic body with independently instantiated schemes
+%% Twelf development contributors
+
+%{ The body contains no let. Its environment may contain closed or
+   environment-dependent schemes and monomorphic lambda entries.
+   The shape records how many fresh slots each variable use needs. }%
+
+
+%%%%% Environments and variable instantiation
+
+mw-shape : nat -> type.
+
+mw-shape/nil  : mw-shape nat/z.
+mw-shape/cons : nat -> mw-shape G -> mw-shape (nat/s G).
+
+
+mw-entry : nat -> nat -> type.
+
+mw-entry/mono : fu-term N -> mw-entry nat/z N.
+mw-entry/poly : fu-term Q -> mw-entry Q N.
+mw-entry/open : mg-body N Q -> mw-entry Q N.
+
+
+mw-env : mw-shape G -> nat -> type.
+
+mw-env/nil  : mw-env mw-shape/nil N.
+mw-env/cons : mw-entry Q N -> mw-env S N -> mw-env (mw-shape/cons Q S) N.
+
+
+mw-position : mw-shape G -> fu-var G -> nat -> type.
+
+mw-position/first : mw-position (mw-shape/cons Q S) fu-var/first Q.
+
+mw-position/next  : mw-position (mw-shape/cons R S) (fu-var/next X) Q
+                       <- mw-position S X Q.
+
+
+%% A variable's position in the environment shape determines its slot count.
+mw-position-build : {s : mw-shape G} {x : fu-var G} {q : nat} mw-position s x q -> type.
+%mode mw-position-build +Shape +Variable -Slots -Position.
+
+-first : mw-position-build (mw-shape/cons Q S) fu-var/first Q mw-position/first.
+
+-next : mw-position-build (mw-shape/cons R S) (fu-var/next X) Q (mw-position/next P)
+         <- mw-position-build S X Q P.
+
+%worlds () (mw-position-build _ _ _ _).
+%total X (mw-position-build _ X _ _).
+
+
+mw-at : mw-env Shape N -> {x : fu-var G} mw-position (Shape : mw-shape G) x Q -> mw-entry Q N -> type.
+
+mw-at/first : mw-at (mw-env/cons Entry Env) fu-var/first mw-position/first Entry.
+
+mw-at/next  : mw-at (mw-env/cons Head Env) (fu-var/next X) (mw-position/next Pos) Entry
+                 <- mw-at Env X Pos Entry.
+
+
+%% Every position witness determines an entry in an environment of
+%% that shape, with the slot count specified by the position.
+mw-at-build : {env : mw-env (Shape : mw-shape G) N} {x : fu-var G}
+                {pos : mw-position Shape x Q} {entry : mw-entry Q N} mw-at env x pos entry -> type.
+%mode mw-at-build +Environment +Variable +Position -Entry -Lookup.
+
+-first : mw-at-build (mw-env/cons T Env) fu-var/first mw-position/first T mw-at/first.
+
+-next : mw-at-build (mw-env/cons W Env) (fu-var/next X) (mw-position/next P) T (mw-at/next I)
+         <- mw-at-build Env X P T I.
+
+%worlds () (mw-at-build _ _ _ _ _).
+%total P (mw-at-build _ _ P _ _).
+
+
+mw-use : mw-entry Q N -> fu-map Q N -> fu-term N -> type.
+
+mw-use/mono : mw-use (mw-entry/mono T) fu-map/nil T.
+
+mw-use/poly : mw-use (mw-entry/poly T) SlotMap U
+                 <- fu-sub SlotMap T U.
+
+mw-use/open : mw-use (mw-entry/open Body) SlotMap U
+                 <- mg-instance Ambient SlotMap Body U
+                 <- fu-identity Ambient.
+
+
+%% A monomorphic entry uses no slots. A polymorphic entry becomes an
+%% instance by taking its quantifier assignment from the supplied slots.
+mw-use-build : {entry : mw-entry Q N} {slots : fu-map Q N} {t : fu-term N}
+                  mw-use entry slots t -> type.
+%mode mw-use-build +Entry +Slots -Type -Instance.
+
+-mono : mw-use-build (mw-entry/mono T) fu-map/nil T mw-use/mono.
+
+-poly : mw-use-build (mw-entry/poly T) Slots U (mw-use/poly Sub)
+         <- fu-sub-build Slots T U Sub.
+
+-open : mw-use-build (mw-entry/open (Body : mg-body N Q)) Slots U (mw-use/open I D)
+         <- fu-identity-build N Ambient I
+         <- mg-instance-build Ambient Slots Body U D.
+
+%worlds () (mw-use-build _ _ _ _).
+%total {} (mw-use-build _ _ _ _).
+
+
+%%%%% Declarative typing independent of the inference algorithm
+
+mw-of : mw-env (Shape : mw-shape G) N -> mi-exp G -> fu-term N -> type.
+
+mw-of/var   : mw-of Env (mi-exp/var X) T
+                 <- mw-use Entry Slots T
+                 <- mw-at Env X Pos Entry.
+
+mw-of/lam   : mw-of Env (mi-exp/lam E) (fu-term/arr A B)
+                 <- mw-of (mw-env/cons (mw-entry/mono A) Env) E B.
+
+mw-of/app   : mw-of Env (mi-exp/app E F) B
+                 <- mw-of Env F A
+                 <- mw-of Env E (fu-term/arr A B).
+
+mw-of/true  : mw-of Env mi-exp/true fu-term/bool.
+
+mw-of/false : mw-of Env mi-exp/false fu-term/bool.
+
+mw-of/if    : mw-of Env (mi-exp/if E F H) T
+                 <- mw-of Env H T
+                 <- mw-of Env F T
+                 <- mw-of Env E fu-term/bool.
+
+
+%%%%% Splitting a supply before a scheme use
+
+mw-split : nat-add Q R S -> fu-map S N -> fu-map Q N -> fu-map R N -> type.
+
+mw-split/z : mw-split nat-add/z Tail fu-map/nil Tail.
+
+mw-split/s : mw-split (nat-add/s D) (fu-map/cons T In) (fu-map/cons T Prefix) Rest
+                <- mw-split D In Prefix Rest.
+
+
+%% A length sum determines how to split a pool into the used prefix
+%% and the unused suffix.
+mw-split-build : {add : nat-add Q R S} {pool : fu-map S N}
+                    {used : fu-map Q N} {rest : fu-map R N} mw-split add pool used rest -> type.
+%mode mw-split-build +Sum +Pool -Used -Rest -Split.
+
+-z : mw-split-build nat-add/z Pool fu-map/nil Pool mw-split/z.
+
+-s : mw-split-build (nat-add/s D) (fu-map/cons T Pool) (fu-map/cons T P) Rest (mw-split/s S)
+      <- mw-split-build D Pool P Rest S.
+
+%worlds () (mw-split-build _ _ _ _ _).
+%total D (mw-split-build D _ _ _ _).
+
+
+%% A length sum and the two smaller pools determine a concatenated
+%% pool with those pools as its prefix and suffix.
+mw-split-append : {add : nat-add Q R S} {used : fu-map Q N} {rest : fu-map R N}
+                     {pool : fu-map S N} mw-split add pool used rest -> type.
+%mode mw-split-append +Sum +Used +Rest -Pool -Split.
+
+-z : mw-split-append nat-add/z fu-map/nil Rest Rest mw-split/z.
+
+-s : mw-split-append (nat-add/s D) (fu-map/cons T Prefix) Rest (fu-map/cons T Pool) (mw-split/s W)
+      <- mw-split-append D Prefix Rest Pool W.
+
+%worlds () (mw-split-append _ _ _ _ _).
+%total D (mw-split-append D _ _ _ _).
+
+
+%%%%% Budget for fresh type variables
+
+%{ The budget relates the count after processing the expression to the
+   count before it. A lambda consumes a slot for its parameter type,
+   an application consumes a slot for its result type, and each
+   variable use consumes as many slots as its scheme needs. }%
+
+mw-cost : mw-shape G -> mi-exp G -> nat -> nat -> type.
+
+mw-cost/var   : mw-cost Shape (mi-exp/var X) N M
+                   <- nat-add Q N M
+                   <- mw-position Shape X Q.
+
+mw-cost/lam   : mw-cost Shape (mi-exp/lam E) N (nat/s M)
+                   <- mw-cost (mw-shape/cons nat/z Shape) E N M.
+
+mw-cost/app   : mw-cost Shape (mi-exp/app E F) N (nat/s M)
+                   <- mw-cost Shape F N K
+                   <- mw-cost Shape E K M.
+
+mw-cost/true  : mw-cost Shape mi-exp/true N N.
+
+mw-cost/false : mw-cost Shape mi-exp/false N N.
+
+mw-cost/if    : mw-cost Shape (mi-exp/if E F H) N M
+                   <- mw-cost Shape H N J
+                   <- mw-cost Shape F J K
+                   <- mw-cost Shape E K M.
+
+
+%% For an expression and a desired number of spare slots, construct a
+%% budget giving the number of slots needed before the expression.
+mw-cost-build : {shape : mw-shape G} {e : mi-exp G} {spare : nat} {before : nat} mw-cost shape e spare before -> type.
+%mode mw-cost-build +Shape +Expression +Spare -Before -Budget.
+
+-var : mw-cost-build Shape (mi-exp/var X) N M (mw-cost/var P A)
+        <- mw-position-build Shape X Q P
+        <- nat-add-witness Q N M A.
+
+-lam : mw-cost-build Shape (mi-exp/lam E) N (nat/s M) (mw-cost/lam Cost)
+        <- mw-cost-build (mw-shape/cons nat/z Shape) E N M Cost.
+
+-app : mw-cost-build Shape (mi-exp/app E F) N (nat/s M) (mw-cost/app Function Argument)
+        <- mw-cost-build Shape F N K Argument
+        <- mw-cost-build Shape E K M Function.
+
+-true : mw-cost-build Shape mi-exp/true N N mw-cost/true.
+
+-false : mw-cost-build Shape mi-exp/false N N mw-cost/false.
+
+-if : mw-cost-build Shape (mi-exp/if E F H) N M (mw-cost/if Guard Then Else)
+       <- mw-cost-build Shape H N J Else
+       <- mw-cost-build Shape F J K Then
+       <- mw-cost-build Shape E K M Guard.
+
+%worlds () (mw-cost-build _ _ _ _ _).
+%total E (mw-cost-build Shape E _ _ _).
+
+
+%%%%% Generator uses slots and extends an equation accumulator
+
+mw-gen : mw-env (Shape : mw-shape G) N -> {e : mi-exp G} mw-cost Shape e R S -> fu-map S N -> fu-map R N
+            -> fu-equations N -> fu-equations N -> fu-term N -> type.
+
+mw-gen/var   : mw-gen Env (mi-exp/var X) (mw-cost/var Pos Add) In Out C C T
+                  <- mw-use Entry Prefix T
+                  <- mw-split Add In Prefix Out
+                  <- mw-at Env X Pos Entry.
+
+mw-gen/lam   : mw-gen Env (mi-exp/lam E) (mw-cost/lam Cost) (fu-map/cons A In) Out C C' (fu-term/arr A B)
+                  <- mw-gen (mw-env/cons (mw-entry/mono A) Env) E Cost In Out C C' B.
+
+mw-gen/app   : mw-gen Env (mi-exp/app E F) (mw-cost/app Fun Arg) (fu-map/cons B In) Out C
+                  (fu-equations/cons R (fu-term/arr A B) C'') B
+                  <- mw-gen Env F Arg Middle Out C' C'' A
+                  <- mw-gen Env E Fun In Middle C C' R.
+
+mw-gen/true  : mw-gen Env mi-exp/true mw-cost/true Slots Slots C C fu-term/bool.
+
+mw-gen/false : mw-gen Env mi-exp/false mw-cost/false Slots Slots C C fu-term/bool.
+
+mw-gen/if    : mw-gen Env (mi-exp/if E F H) (mw-cost/if Guard Then Else) In Out C
+                  (fu-equations/cons R fu-term/bool (fu-equations/cons T U C''')) T
+                  <- mw-gen Env H Else Right Out C'' C''' U
+                  <- mw-gen Env F Then Left Right C' C'' T
+                  <- mw-gen Env E Guard In Left C C' R.
+
+
+%% Given an environment, expression, and its budget, generate a
+%% result type, constraints, and the exact unused suffix of the
+%% supplied slots.
+mw-gen-build : {env : mw-env (Shape : mw-shape G) N} {e : mi-exp G} {cost : mw-cost Shape e R S}
+                  {in : fu-map S N} {c : fu-equations N}
+                    {out : fu-map R N} {d : fu-equations N} {t : fu-term N}
+                    mw-gen env e cost in out c d t -> type.
+%mode mw-gen-build +Environment +Expression +Budget +Slots +Equations -Unused -Constraints -Type -Generation.
+
+-var : mw-gen-build Env (mi-exp/var X) (mw-cost/var Pos Add) In C Out C T (mw-gen/var I D U)
+        <- mw-at-build Env X Pos Entry I
+        <- mw-split-build Add In Prefix Out D
+        <- mw-use-build Entry Prefix T U.
+
+-lam : mw-gen-build Env (mi-exp/lam E) (mw-cost/lam Cost) (fu-map/cons A In) C
+         Out C' (fu-term/arr A B) (mw-gen/lam Body)
+        <- mw-gen-build (mw-env/cons (mw-entry/mono A) Env) E Cost In C Out C' B Body.
+
+-app : mw-gen-build Env (mi-exp/app E F) (mw-cost/app Fun Arg) (fu-map/cons B In) C Out
+         (fu-equations/cons R (fu-term/arr A B) C'') B (mw-gen/app D E')
+        <- mw-gen-build Env E Fun In C Middle C' R D
+        <- mw-gen-build Env F Arg Middle C' Out C'' A E'.
+
+-true : mw-gen-build Env mi-exp/true mw-cost/true In C In C fu-term/bool mw-gen/true.
+
+-false : mw-gen-build Env mi-exp/false mw-cost/false In C In C fu-term/bool mw-gen/false.
+
+-if : mw-gen-build Env (mi-exp/if E F H) (mw-cost/if Guard Then Else) In C Out
+        (fu-equations/cons R fu-term/bool (fu-equations/cons T U C''')) T (mw-gen/if D F' H')
+       <- mw-gen-build Env E Guard In C Left C' R D
+       <- mw-gen-build Env F Then Left C' Right C'' T F'
+       <- mw-gen-build Env H Else Right C'' Out C''' U H'.
+
+%worlds () (mw-gen-build _ _ _ _ _ _ _ _ _).
+%total Cost (mw-gen-build _ _ Cost _ _ _ _ _ _).

@@ -1,0 +1,145 @@
+%% Counted native primitives for constructing binary tape encodings
+%% Twelf development contributors
+
+pt-write-left-row : nat -> tm-symbol -> tm-table -> tm-table =
+    [Next] [X] [Tail]
+    tm-table/row (tm-action/move Next X tm-dir/left) tm-action/stop tm-action/stop Tail.
+
+pt-emit-left : tm-stack -> nat -> nat -> tm-table -> tm-table -> type.
+
+pt-emit-left/nil : pt-emit-left tm-stack/nil Q Q Tail Tail.
+
+pt-emit-left/cons :
+    pt-emit-left Rest (nat/s Q) End Tail Body
+ -> pt-emit-left (tm-stack/cons X Rest) Q End Tail (pt-write-left-row (nat/s Q) X Body).
+
+
+%% Build a straight-line emitter with one native row per output cell.
+pt-emit-left-build :
+    {Stream:tm-stack} {First:nat} {Tail:tm-table} {End:nat} {Body:tm-table}
+    pt-emit-left Stream First End Tail Body -> type.
+%mode pt-emit-left-build +Stream +First +Tail -End -Body -Plan.
+
+-empty : pt-emit-left-build tm-stack/nil Q Tail Q Tail pt-emit-left/nil.
+
+-cell : pt-emit-left-build (tm-stack/cons X Rest) Q Tail End (pt-write-left-row (nat/s Q) X Body)
+         (pt-emit-left/cons Later)
+        <- pt-emit-left-build Rest (nat/s Q) Tail End Body Later.
+
+%worlds () (pt-emit-left-build _ _ _ _ _ _).
+%total S (pt-emit-left-build S _ _ _ _ _).
+
+
+pt-emitted : tm-stack -> tm-stack -> tm-stack -> type.
+
+pt-emitted/nil : pt-emitted tm-stack/nil R R.
+
+pt-emitted/cons : pt-emitted Rest (tm-stack/cons X R) W -> pt-emitted (tm-stack/cons X Rest) R W.
+
+
+%% From a blank cell in a blank left region, execute the compiled writer.
+%% Its output is the emitted stream in reverse traversal order, followed
+%% by the original right stack. Exactly one tick emits each cell.
+pt-emit-left-run :
+    pt-emit-left Stream First End Tail Body -> tm-link-append Prefix Body First Table
+ -> {L:tm-stack} gat-pad L -> {R:tm-stack}
+    {W:tm-stack} pt-emitted Stream R W -> {L':tm-stack} gat-pad L'
+ -> {Path:tm-sweep-path Table (tm-sweep-at First L tm-symbol/blank R)
+                              (tm-sweep-at End L' tm-symbol/blank W)}
+    {Count:nat} mc-stack-size Stream Count -> mc-tm-path-time Path Count -> type.
+%mode pt-emit-left-run +Plan +Cursor +Left +Blank +Right
+                       -Output -Emitted -FinalLeft -BlankLeft -Path -Count -Size -Time.
+
+-empty : pt-emit-left-run pt-emit-left/nil _ L Pad R R pt-emitted/nil L Pad tm-sweep-path/refl
+          nat/z mc-stack-size/nil mc-tm-path-time/refl.
+
+-cell : pt-emit-left-run (pt-emit-left/cons (Later:pt-emit-left Rest (nat/s First) End Tail Next) :
+           pt-emit-left (tm-stack/cons X Rest) First End Tail _)
+         Cursor L Pad R W (pt-emitted/cons Emitted) L' Pad'
+         (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/left Pop)) Look) Path)
+         (nat/s N) (mc-stack-size/cons Size) (mc-tm-path-time/step Time)
+        <- gat-cursor-look Cursor tm-lookup/blank Look
+        <- gat-cursor-peel Cursor _ NextCursor
+        <- gat-pad-pop Pad More Pop MorePad
+        <- pt-emit-left-run Later NextCursor More MorePad (tm-stack/cons X R)
+             W Emitted L' Pad' Path N Size Time.
+
+%worlds () (pt-emit-left-run _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (pt-emit-left-run D _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+pt-sweep-cfg : tm-dir -> nat -> tm-stack -> tm-symbol -> tm-stack -> tm-config -> type.
+
+pt-sweep-cfg/right : pt-sweep-cfg tm-dir/right Q Passed X Unread (tm-sweep-at Q Passed X Unread).
+pt-sweep-cfg/left  : pt-sweep-cfg tm-dir/left Q Passed X Unread (tm-sweep-at Q Unread X Passed).
+
+
+%% Cross one cell in either direction, preserving the crossed symbol.
+pt-sweep-bit :
+    tm-lookup T Q X (tm-action/move Q X D)
+ -> pt-sweep-cfg D Q Passed X Unread C -> tm-pop Unread Y Rest
+ -> {Next:tm-config} pt-sweep-cfg D Q (tm-stack/cons X Passed) Y Rest Next
+ -> tm-tick T C (tm-outcome/next Next) -> type.
+%mode pt-sweep-bit +Lookup +Config +Pop -Next -Layout -Tick.
+
+-right : pt-sweep-bit Look pt-sweep-cfg/right Pop _ pt-sweep-cfg/right
+          (tm-tick/at (tm-act/move (tm-shift/right Pop)) Look).
+
+-left : pt-sweep-bit Look pt-sweep-cfg/left Pop _ pt-sweep-cfg/left
+         (tm-tick/at (tm-act/move (tm-shift/left Pop)) Look).
+
+%worlds () (pt-sweep-bit _ _ _ _ _ _).
+%total {} (pt-sweep-bit _ _ _ _ _ _).
+
+
+pt-bit-prefix : tm-stack -> tm-stack -> nat -> type.
+
+pt-bit-prefix/end : pt-bit-prefix (tm-stack/cons tm-symbol/blank Rest) Rest nat/z.
+
+pt-bit-prefix/zero :
+    pt-bit-prefix More Rest N -> pt-bit-prefix (tm-stack/cons tm-symbol/zero More) Rest (nat/s N).
+
+pt-bit-prefix/one :
+    pt-bit-prefix More Rest N -> pt-bit-prefix (tm-stack/cons tm-symbol/one More) Rest (nat/s N).
+
+
+pt-swept : pt-bit-prefix S R N -> tm-stack -> tm-stack -> type.
+
+pt-swept/end : pt-swept pt-bit-prefix/end P P.
+
+pt-swept/zero : pt-swept Seq (tm-stack/cons tm-symbol/zero P) F
+                -> pt-swept (pt-bit-prefix/zero Seq) P F.
+
+pt-swept/one : pt-swept Seq (tm-stack/cons tm-symbol/one P) F
+               -> pt-swept (pt-bit-prefix/one Seq) P F.
+
+
+%% Sweep exactly the given prefix of bits in either direction, stopping on
+%% its following explicit blank. The run charges one tick per crossed bit.
+pt-sweep-bits :
+    {Seq:pt-bit-prefix Stack Rest N}
+    tm-lookup T Q tm-symbol/zero (tm-action/move Q tm-symbol/zero D)
+ -> tm-lookup T Q tm-symbol/one (tm-action/move Q tm-symbol/one D)
+ -> tm-pop Stack X Unread -> pt-sweep-cfg D Q Passed X Unread Input
+ -> {Final:tm-stack} pt-swept Seq Passed Final
+ -> {Output:tm-config} pt-sweep-cfg D Q Final tm-symbol/blank Rest Output
+ -> {Path:tm-sweep-path T Input Output} mc-tm-path-time Path N -> type.
+%mode pt-sweep-bits +Prefix +Zero +One +Pop +Start -Final -Traversed -Output -Config -Path -Time.
+
+-end : pt-sweep-bits pt-bit-prefix/end _ _ tm-pop/cons C _ pt-swept/end _ C
+        tm-sweep-path/refl mc-tm-path-time/refl.
+
+-zero : pt-sweep-bits (pt-bit-prefix/zero (More:pt-bit-prefix Stack Rest N)) Z O tm-pop/cons
+         C Final (pt-swept/zero Swept) Output End (tm-sweep-path/step Step Path) (mc-tm-path-time/step Time)
+        <- tm-sweep-pop Stack _ _ Pop
+        <- pt-sweep-bit Z C Pop _ Next Step
+        <- pt-sweep-bits More Z O Pop Next Final Swept Output End Path Time.
+
+-one : pt-sweep-bits (pt-bit-prefix/one (More:pt-bit-prefix Stack Rest N)) Z O tm-pop/cons
+        C Final (pt-swept/one Swept) Output End (tm-sweep-path/step Step Path) (mc-tm-path-time/step Time)
+       <- tm-sweep-pop Stack _ _ Pop
+       <- pt-sweep-bit O C Pop _ Next Step
+       <- pt-sweep-bits More Z O Pop Next Final Swept Output End Path Time.
+
+%worlds () (pt-sweep-bits _ _ _ _ _ _ _ _ _ _ _).
+%total D (pt-sweep-bits D _ _ _ _ _ _ _ _ _ _).

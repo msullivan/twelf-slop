@@ -1,0 +1,368 @@
+%% Compose literal polynomial-time transducers with decision tables
+%% Twelf development contributors
+
+%% The exact padded handoff is also ordinary trailing-blank padding.
+pt-padded-handoff-padding :
+    pnp-handoff-tape Original Ready -> cn-tape-pad Original Ready -> type.
+%mode pt-padded-handoff-padding +Handoff -Padding.
+
+-present : pt-padded-handoff-padding
+             (pnp-handoff-tape/present:pnp-handoff-tape
+               (tm-tape/at L X (tm-stack/cons Y R)) (tm-tape/at L X (tm-stack/cons Y R)))
+             (cn-tape-pad/at Left (cn-stack-pad/cons Right))
+            <- cn-stack-pad-refl L Left
+            <- cn-stack-pad-refl R Right.
+
+-implicit : pt-padded-handoff-padding
+              (pnp-handoff-tape/implicit:pnp-handoff-tape
+                (tm-tape/at L X tm-stack/nil)
+                (tm-tape/at L X (tm-stack/cons tm-symbol/blank tm-stack/nil)))
+              (cn-tape-pad/at Left (cn-stack-pad/blank cn-stack-pad/nil))
+             <- cn-stack-pad-refl L Left.
+
+%worlds () (pt-padded-handoff-padding _ _).
+%total {} (pt-padded-handoff-padding _ _).
+
+
+%% Trailing blank padding preserves every native tick and the
+%% source halt's exact stop-inclusive time.
+pt-timed-pad-run :
+    cn-config-pad A B -> tm-halt-time (Run:tm-halts T A M) N
+ -> {End:tm-config} cn-config-pad M End -> {Lift:tm-halts T B End}
+    tm-halt-time Lift N -> type.
+%mode pt-timed-pad-run +Padding +Original -End -FinalPadding -PaddedRun -Count.
+
+-stop : pt-timed-pad-run Pad (tm-halt-time/stop:tm-halt-time (tm-halts/stop Tick) _)
+         _ Pad (tm-halts/stop Read) tm-halt-time/stop
+        <- cn-stop-forward Pad Tick Read.
+
+-next : pt-timed-pad-run Pad (tm-halt-time/next Rest:tm-halt-time (tm-halts/next _ Tick) _)
+         End EndPad (tm-halts/next Run Lift) (tm-halt-time/next Count)
+        <- cn-step-forward Pad Tick _ Lift NextPad
+        <- pt-timed-pad-run NextPad Rest End EndPad Run Count.
+
+%worlds () (pt-timed-pad-run _ _ _ _ _ _).
+%total D (pt-timed-pad-run _ D _ _ _ _).
+
+
+%% Padding preserves the scanned binary result of a decision.
+pt-tape-answer-padding :
+    cn-tape-pad A B -> pt-tape-answer A Bit -> pt-tape-answer B Bit -> type.
+%mode pt-tape-answer-padding +Padding +Answer -Padded.
+
+-zero : pt-tape-answer-padding (cn-tape-pad/at _ _) pt-tape-answer/reject pt-tape-answer/reject.
+
+-one : pt-tape-answer-padding (cn-tape-pad/at _ _) pt-tape-answer/accept pt-tape-answer/accept.
+
+%worlds () (pt-tape-answer-padding _ _ _).
+%total {} (pt-tape-answer-padding _ _ _).
+
+
+%% Decode the padded final configuration and expose its answer at
+%% the unchanged state address.
+pt-padded-final-answer :
+    cn-config-pad (tm-config/at State Final) End -> pt-tape-answer Final Bit
+ -> tm-halt-time (Run:tm-halts T Start End) N
+ -> {Out:tm-tape} pt-tape-answer Out Bit
+ -> {Lift:tm-halts T Start (tm-config/at State Out)} tm-halt-time Lift N -> type.
+%mode pt-padded-final-answer +Padded +Answer +Time -Tape -PaddedAnswer -Run -Count.
+
+-answer : pt-padded-final-answer (cn-config-pad/at Pad) Answer Count _ OtherAnswer _ Count
+           <- pt-tape-answer-padding Pad Answer OtherAnswer.
+
+%worlds () (pt-padded-final-answer _ _ _ _ _ _ _).
+%total {} (pt-padded-final-answer _ _ _ _ _ _ _).
+
+
+%% The padded decision episode has the same counted run time and
+%% the same scanned answer at the same final control state.
+pt-padded-decision :
+    cn-tape-pad Input Ready
+ -> tm-halt-time (Run:tm-halts T (tm-config/at nat/z Input) (tm-config/at State Final)) N
+ -> pt-tape-answer Final Bit
+ -> {Out:tm-tape} pt-tape-answer Out Bit
+ -> {Lift:tm-halts T (tm-config/at nat/z Ready) (tm-config/at State Out)} tm-halt-time Lift N -> type.
+%mode pt-padded-decision +Padding +Original +Answer -Final -PaddedAnswer -Run -Count.
+
+-run : pt-padded-decision Pad Count Answer Out OtherAnswer Lift Time
+        <- pt-timed-pad-run (cn-config-pad/at Pad) Count _ FinalPad _ Padded
+        <- pt-padded-final-answer FinalPad Answer Padded Out OtherAnswer Lift Time.
+
+%worlds () (pt-padded-decision _ _ _ _ _ _ _).
+%total {} (pt-padded-decision _ _ _ _ _ _ _).
+
+
+pt-preimage-program : tm-table -> red-poly -> tm-table -> red-poly -> tm-table -> red-poly -> type.
+
+pt-preimage-program/at :
+    pt-sequence K Reducer Decide Native -> nat-le red-one K -> red-envelope P Q Base
+ -> pt-preimage-program Reducer P Decide Q Native (pt-succ Base).
+
+
+%% Compile both native phases and the common polynomial before
+%% seeing any input or intermediate word.
+pt-preimage-build :
+    {Reducer:tm-table} {P:red-poly} {Decide:tm-table} {Q:red-poly}
+    {Native:tm-table} {Clock:red-poly} pt-preimage-program Reducer P Decide Q Native Clock -> type.
+%mode pt-preimage-build +Reducer +ReductionClock +Decider +DecisionClock -Program -Clock -Compiled.
+
+-build : pt-preimage-build Reduce P Decide Q Native (pt-succ Base) (pt-preimage-program/at Link Fits Params)
+        <- pt-sequence-build Reduce Decide red-one _ Native Fits Link
+        <- red-envelope-build P Q Base Params.
+
+%worlds () (pt-preimage-build _ _ _ _ _ _ _).
+%total {} (pt-preimage-build _ _ _ _ _ _ _).
+
+
+%% The exact joined clock is source ticks plus decision ticks plus
+%% one, and fits the standard composed budget with that added tick.
+pt-preimage-clock :
+    red-envelope P Q Base -> red-bound P W Mid SourceTicks
+ -> {DecisionTicks:nat} red-length Mid MidLength -> red-poly-eval Q MidLength DecisionCap
+ -> nat-le DecisionTicks DecisionCap -> nat-add SourceTicks (nat/s DecisionTicks) NativeTicks
+ -> {N:nat} red-length W N
+ -> {Cap:nat} red-poly-eval (pt-succ Base) N Cap -> nat-le NativeTicks Cap -> type.
+%mode pt-preimage-clock +Static +Source +DecisionTime +IntermediateLength +DecisionEval +DecisionBound +Actual
+                        -InputLength -LengthProof -Cap -Eval -Fits.
+
+-bound : pt-preimage-clock Params (Source:red-bound P W Mid SourceTicks) DecisionTicks Length Eval DecisionFit
+          Actual N InputLength _ Combined Fits
+        <- nat-add-witness SourceTicks DecisionTicks _ Time
+        <- red-bound-compose Params Source (red-bound/by nat-le/z DecisionFit Eval red-length/nil Length) Time
+             (red-bound/by _ BaseFits Base _ InputLength)
+        <- nat-add-right-succ Time Plus
+        <- nat-add-unique Plus Actual Same
+        <- mc-le-align-left Same (nat-le/s BaseFits) Fits
+        <- pt-eval-succ Base Combined.
+
+%worlds () (pt-preimage-clock _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-preimage-clock _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The composition of two trailing-blank extensions is another
+%% trailing-blank extension of the original stack.
+pt-stack-padding-compose :
+    cn-stack-pad A B -> cn-stack-pad B C -> cn-stack-pad A C -> type.
+%mode pt-stack-padding-compose +First +Second -Combined.
+
+-nil : pt-stack-padding-compose cn-stack-pad/nil Second Second.
+
+-blank : pt-stack-padding-compose (cn-stack-pad/blank A) (cn-stack-pad/cons B) (cn-stack-pad/blank Both)
+          <- pt-stack-padding-compose A B Both.
+
+-cons : pt-stack-padding-compose (cn-stack-pad/cons A) (cn-stack-pad/cons B) (cn-stack-pad/cons Both)
+         <- pt-stack-padding-compose A B Both.
+
+%worlds () (pt-stack-padding-compose _ _ _).
+%total D (pt-stack-padding-compose D _ _).
+
+
+%% Preserve the scanned symbol while combining successive tape padding.
+pt-tape-padding-compose :
+    cn-tape-pad A B -> cn-tape-pad B C -> cn-tape-pad A C -> type.
+%mode pt-tape-padding-compose +First +Second -Combined.
+
+-compose : pt-tape-padding-compose (cn-tape-pad/at A B) (cn-tape-pad/at C D) (cn-tape-pad/at L R)
+            <- pt-stack-padding-compose A C L
+            <- pt-stack-padding-compose B D R.
+
+%worlds () (pt-tape-padding-compose _ _ _).
+%total {} (pt-tape-padding-compose _ _ _).
+
+
+%% Zero padding leaves an ordinary tape unchanged.
+pt-tape-padding-refl : {A:tm-tape} cn-tape-pad A A -> type.
+%mode pt-tape-padding-refl +Tape -Padding.
+
+-refl : pt-tape-padding-refl (tm-tape/at L X R) (cn-tape-pad/at A B)
+         <- cn-stack-pad-refl L A
+         <- cn-stack-pad-refl R B.
+
+%worlds () (pt-tape-padding-refl _ _).
+%total {} (pt-tape-padding-refl _ _).
+
+
+%% The real transducer output may already carry trailing blanks
+%% beyond a canonical literal on its two sides.
+pt-padded-native-reduction :
+    tm-table -> re-word -> re-word -> nat -> type.
+
+pt-padded-native-reduction/at :
+    red-tape-word W Input -> red-tape-word Mid Canonical -> cn-tape-pad Canonical Written
+ -> tm-halt-time (Run:tm-halts T (tm-config/at nat/z Input) (tm-config/at Exit Written)) Ticks
+ -> pt-padded-native-reduction T W Mid Ticks.
+
+
+%% The compiled decider sees the transducer's actual padded output.
+%% The decision, clock and output length bound refer to the same word.
+pt-preimage-run-padded :
+    pt-preimage-program Reduce P Decide Q Native Clock
+ -> pt-padded-native-reduction Reduce W Mid SourceTicks -> red-bound P W Mid SourceTicks
+ -> pt-single-episode Decide Q Mid Bit -> pt-single-episode Native Clock W Bit -> type.
+%mode pt-preimage-run-padded +Program +Reduce +ReductionBound +Decision -Combined.
+
+-run : pt-preimage-run-padded (pt-preimage-program/at Link Fits Params)
+        (pt-padded-native-reduction/at Literal (Middle:red-tape-word Mid Intermediate)
+          (OriginalPad:cn-tape-pad Intermediate Written) Reduction) Bound
+        (pt-single-episode/at TargetInput Decision Answer Count MidLength Eval DecisionFits)
+        (pt-single-episode/at Literal Run Final Time Length Value Within)
+       <- red-tape-word-unique TargetInput Middle Exact
+       <- pt-padded-reader-align Exact Count _ Same
+       <- pt-padded-reader-tape Written _ Materialized
+       <- pt-padded-handoff-padding Materialized HandoffPad
+       <- pt-tape-padding-compose OriginalPad HandoffPad Padding
+       <- pt-padded-decision Padding Same Answer _ Final _ Padded
+       <- pt-lt-widen (nat-lt/z:nat-lt nat/z red-one) Fits Start
+       <- pt-padded-sequence-run Link Start Reduction Materialized Padded _ _ Run _ Time Sum
+       <- pt-preimage-clock Params Bound _ MidLength Eval DecisionFits Sum _ Length _ Value Within.
+
+%worlds () (pt-preimage-run-padded _ _ _ _ _).
+%total {} (pt-preimage-run-padded _ _ _ _ _).
+
+
+%% Running a literal reduction followed by a decision on its actual
+%% output yields the same decision in the compiled table. The exact
+%% handoff also covers the empty intermediate word.
+pt-preimage-run :
+    pt-preimage-program Reduce P Decide Q Native Clock
+ -> red-run (red-script/native Reduce) W Mid SourceTicks -> red-bound P W Mid SourceTicks
+ -> pt-single-episode Decide Q Mid Bit -> pt-single-episode Native Clock W Bit -> type.
+%mode pt-preimage-run +Program +Reduce +ReductionBound +Decision -Combined.
+
+-run : pt-preimage-run Program
+        (red-run/native Reduction (Middle:red-tape-word Mid Intermediate) Literal) Bound Decision Combined
+       <- pt-tape-padding-refl Intermediate Same
+       <- pt-preimage-run-padded Program (pt-padded-native-reduction/at Literal Middle Same Reduction)
+            Bound Decision Combined.
+
+%worlds () (pt-preimage-run _ _ _ _ _).
+%total {} (pt-preimage-run _ _ _ _ _).
+
+
+pt-native-reduction-witness : tm-table -> red-poly -> re-word -> type.
+
+pt-native-reduction-witness/at :
+    red-run (red-script/native R) W Mid Ticks -> red-bound P W Mid Ticks
+ -> pt-native-reduction-witness R P W.
+
+
+pt-native-reduction : tm-table -> red-poly -> type.
+
+pt-native-reduction/at :
+    ({W:re-word} pt-native-reduction-witness R P W) -> pt-native-reduction R P.
+
+
+%% Use the indexed bit carried by a packed target decision.
+pt-preimage-witness-run :
+    pt-preimage-program Reduce P Decide Q Native Clock
+ -> red-run (red-script/native Reduce) W Mid Ticks -> red-bound P W Mid Ticks
+ -> pt-single-witness Decide Q Mid -> {Bit:pt-bit} pt-single-episode Native Clock W Bit -> type.
+%mode pt-preimage-witness-run +Program +Reduction +Bound +Decision -Bit -Combined.
+
+-run : pt-preimage-witness-run Program Reduce Bound (pt-single-witness/at Decision) Bit Combined
+        <- pt-preimage-run Program Reduce Bound Decision Combined.
+
+%worlds () (pt-preimage-witness-run _ _ _ _ _ _).
+%total {} (pt-preimage-witness-run _ _ _ _ _ _).
+
+
+%% Run the decision witness at the word produced by this actual reduction.
+pt-preimage-witness-reduction :
+    pt-preimage-program Reduce P Decide Q Native Clock
+ -> pt-native-reduction-witness Reduce P W
+ -> ({Mid:re-word} pt-single-witness Decide Q Mid) -> pt-single-witness Native Clock W -> type.
+%mode pt-preimage-witness-reduction +Program +WordReduction +Decisions -Decision.
+
+-run : pt-preimage-witness-reduction
+         (Program:pt-preimage-program Reduce P Decider Q Native Clock)
+         (pt-native-reduction-witness/at (Run:red-run (red-script/native Reduce) W Mid Ticks) Bound)
+         (Decide:{V:re-word} pt-single-witness Decider Q V) (pt-single-witness/at Combined)
+        <- pt-preimage-witness-run Program Run Bound (Decide Mid) _ Combined.
+
+%worlds () (pt-preimage-witness-reduction _ _ _ _).
+%total {} (pt-preimage-witness-reduction _ _ _ _).
+
+
+%% A total polynomial transducer and total polynomial decider give a
+%% decision witness for each literal input of the combined machine.
+pt-preimage-witness :
+    pt-preimage-program Reduce P Decide Q Native Clock
+ -> pt-native-reduction Reduce P -> pt-single-p Decide Q -> {W:re-word}
+    pt-single-witness Native Clock W -> type.
+%mode pt-preimage-witness +Program +Reductions +Decisions +Input -Decision.
+
+-witness : pt-preimage-witness Program (pt-native-reduction/at Reduce) (pt-single-p/at Decide) W Witness
+            <- pt-preimage-witness-reduction Program (Reduce W) Decide Witness.
+
+%worlds () (pt-preimage-witness _ _ _ _ _).
+%total {} (pt-preimage-witness _ _ _ _ _).
+
+
+%% Reindex a target decision along equality of its scanned result.
+pt-preimage-answer-align :
+    pnc-bit-eq A B -> pt-single-episode D Q W A -> pt-single-episode D Q W B -> type.
+%mode pt-preimage-answer-align +Equal +Original -Aligned.
+
+-align : pt-preimage-answer-align pnc-bit-eq/refl Answer Answer.
+
+%worlds () (pt-preimage-answer-align _ _ _).
+%total {} (pt-preimage-answer-align _ _ _).
+
+
+%% Any actual combined decision has the same answer as the
+%% decider's pointwise decision on the exact intermediate word.
+pt-preimage-reflect-decision :
+    pt-preimage-program Reduce P Decide Q Native Clock
+ -> red-run (red-script/native Reduce) W Mid Ticks -> red-bound P W Mid Ticks
+ -> pt-single-witness Decide Q Mid -> pt-single-episode Native R W Bit
+ -> pt-single-episode Decide Q Mid Bit -> type.
+%mode pt-preimage-reflect-decision +Program +Reduction +Bound +Decider +Actual -Target.
+
+-reflect : pt-preimage-reflect-decision Program Reduce Bound (pt-single-witness/at Decision) Actual Target
+            <- pt-preimage-run Program Reduce Bound Decision Combined
+            <- pnc-decisions-equal Combined Actual Equal
+            <- pt-preimage-answer-align Equal Decision Target.
+
+%worlds () (pt-preimage-reflect-decision _ _ _ _ _ _).
+%total {} (pt-preimage-reflect-decision _ _ _ _ _ _).
+
+
+%% Recover the actual intermediate word and its decision from a
+%% pointwise literal transducer witness.
+pt-preimage-reflect-reduction :
+    pt-preimage-program Reduce P Decide Q Native Clock
+ -> pt-native-reduction-witness Reduce P W
+ -> ({Mid:re-word} pt-single-witness Decide Q Mid) -> pt-single-episode Native R W Bit
+ -> {Mid:re-word} {Ticks:nat} red-run (red-script/native Reduce) W Mid Ticks
+ -> red-bound P W Mid Ticks -> pt-single-episode Decide Q Mid Bit -> type.
+%mode pt-preimage-reflect-reduction +Program +WordReduction +Decisions +Actual
+                                     -Intermediate -Time -Reduction -Bound -Decision.
+
+-reflect : pt-preimage-reflect-reduction
+            (Program:pt-preimage-program Reduce P Decider Q Native Clock)
+            (pt-native-reduction-witness/at (Reduction:red-run (red-script/native Reduce) W Mid Ticks) Bound)
+            (Decide:{V:re-word} pt-single-witness Decider Q V) Actual Mid Ticks Reduction Bound Target
+           <- pt-preimage-reflect-decision Program Reduction Bound (Decide Mid) Actual Target.
+
+%worlds () (pt-preimage-reflect-reduction _ _ _ _ _ _ _ _ _).
+%total {} (pt-preimage-reflect-reduction _ _ _ _ _ _ _ _ _).
+
+
+%% Every decision of the compiled transducer/decider agrees with the
+%% original decider at the transducer's actual output. Together with
+%% the pointwise execution theorem this characterizes the P preimage.
+pt-preimage-reflect :
+    pt-preimage-program Reduce P Decide Q Native Clock
+ -> pt-native-reduction Reduce P -> pt-single-p Decide Q -> {W:re-word}
+    pt-single-episode Native R W Bit
+ -> {Mid:re-word} {Ticks:nat} red-run (red-script/native Reduce) W Mid Ticks
+ -> red-bound P W Mid Ticks -> pt-single-episode Decide Q Mid Bit -> type.
+%mode pt-preimage-reflect +Program +Reductions +Decisions +Input +Actual
+                           -Intermediate -Time -Reduction -Bound -Decision.
+
+-reflect : pt-preimage-reflect Program (pt-native-reduction/at Reduce) (pt-single-p/at Decide) W
+            Actual Mid Ticks Reduction Bound Decision
+           <- pt-preimage-reflect-reduction Program (Reduce W) Decide Actual Mid Ticks Reduction Bound Decision.
+
+%worlds () (pt-preimage-reflect _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-preimage-reflect _ _ _ _ _ _ _ _ _ _).

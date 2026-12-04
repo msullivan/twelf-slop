@@ -1,0 +1,123 @@
+%% Guarded runtime copy frames with concrete indexed packet costs
+%% Twelf development contributors
+
+
+%abbrev ce-frame-meter-dec =
+    ce-atom-run7 rl-edit-run/keep rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep
+      rl-edit-run/pop rl-edit-run/pop rl-edit-run/keep.
+
+
+%% Given two consecutive frame slices and their upper bounds, the fixed
+%% loop emits exactly the guarded copy clauses, ordered by increasing
+%% column. It lowers both endpoints to their bases, drains the width,
+%% preserves the guard registers, and ends with empty scratch banks.
+%% Each actual copy packet fits the common precomputed cap.
+ce-guarded-frame-metered :
+    ce-guarded-copy-plan Signs Packet -> ce-guards-reverse (G : sat-clause M) Signs GuardBase Guards
+ -> ce-guard-budget Signs EU RU -> ce-guarded-copy-budget M EU RU Cap
+ -> {Source : tab-vars W M} {Dest : tab-vars W M}
+    ce-vars-indexed Source SB -> ce-vars-indexed Dest DB
+ -> nat-add W SB SE -> nat-add W DB DE
+ -> rl-reg SE SI SBank -> rl-reg DE DI DBank -> rl-reg W WB Width
+ -> {Raw : tm-stack} sv-native-word Tail Raw
+ -> {Plain : sat-cnf M} ce-copy-columns Source Dest Plain
+ -> {F : sat-cnf M} tab-guard-compile G Plain F
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code F Tail Bits Cost
+ -> {Stack : tm-stack} sv-native-word Bits Stack
+ -> {SRest : tm-stack} {DRest : tm-stack} rl-reg SB SI SRest -> rl-reg DB DI DRest
+ -> {Run : rl-run (ce-guarded-frame Packet) (ce-store7 Raw DBank SBank tm-stack/nil Width Guards tm-stack/nil)
+      (ce-store7 Stack DRest SRest tm-stack/nil (tm-stack/cons tm-symbol/blank WB) Guards tm-stack/nil)}
+    ce-guarded-frame-priced Run W Cap -> type.
+%mode ce-guarded-frame-metered +Plan +Guards +Signs +Budget +Source +Dest +SourceIndex +DestIndex +SourceAdd +DestAdd
+                           +SourceReg +DestReg +Width +Raw +Tail
+                           -Plain -Copy -F -Guarded -Bits -Cost -Block -Stack -Native
+                           -SRest -DRest -SourceEnd -DestEnd -D -Prices.
+
+-zero : ce-guarded-frame-metered Plan Guards Budget Cap tab-vars/nil tab-vars/nil ce-vars-indexed/nil ce-vars-indexed/nil
+         nat-add/z nat-add/z (SR : rl-reg SB SI SBank) (DR : rl-reg DB DI DBank) rl-reg/z Raw
+         (Tail : sv-native-word W Raw) sat-cnf/nil ce-copy-columns/nil sat-cnf/nil tab-guard-compile/nil
+         W nat/z ce-block-code/nil Raw Tail SBank DBank SR DR
+         (rl-run/exit (ce-width-test7 rl-one/blank))
+         (ce-guarded-frame-priced/exit (ce-width-test7 rl-one/blank)).
+
+-next : ce-guarded-frame-metered Plan Guards Budget Cap Source Dest SX DX
+         (nat-add/s (SA : nat-add W SB SE)) (nat-add/s (DA : nat-add W DB DE))
+         (rl-reg/s SR) (rl-reg/s DR) (rl-reg/s (Width : rl-reg W WB WBank)) Raw Tail
+         Plain (ce-copy-columns/snoc SS DS Columns Last Join) F Guarded
+         Bits Cost Block Stack Native SRest DRest SEnd DEnd
+         (rl-run/again More (rl-run/seq Emit ce-frame-meter-dec) (ce-width-test7 rl-one/one))
+         (ce-guarded-frame-priced/again ce-frame-meter-dec PacketCost Prices (ce-width-test7 rl-one/one))
+         <- ce-vars-last Source SX (nat-add/s SA) SP I SS SIndex Inum
+         <- ce-vars-last Dest DX (nat-add/s DA) DP J DS DIndex Jnum
+         <- tab-copy-build I J LastFormula Last
+         <- ce-guarded-copy-run Plan Guards Last Inum Jnum DR SR WBank Tail
+              LastGuarded GLast _ LastCost PacketCode Mid MidNative Emit
+         <- ce-guarded-copy-cap Plan Guards Budget Cap Inum Jnum DR SR Tail Emit PacketCost
+         <- ce-guarded-frame-metered Plan Guards Budget Cap SP DP SIndex DIndex SA DA SR DR Width Mid MidNative
+              Prefix Columns PrefixGuarded GPrefix Bits PreCost PreCode Stack Native
+              SRest DRest SEnd DEnd More Prices
+         <- sat-append-build Prefix LastFormula Plain Join
+         <- sat-append-build PrefixGuarded LastGuarded F GuardJoin
+         <- ce-guard-append Join GPrefix GLast GuardJoin Guarded
+         <- nat-add-witness PreCost LastCost Cost Sum
+         <- ce-block-append GuardJoin PreCode PacketCode Sum Block.
+
+%worlds () (ce-guarded-frame-metered _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total W (ce-guarded-frame-metered _ _ _ _ _ _ _ _ _ _ _ _ W _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%abbrev ce-mask-add-24 =
+    nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s
+    (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s
+    (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s
+    (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s
+    (nat-add/z)))))))))))))))))))))))).
+
+
+%% Equal guard factors preserve the unit-meter witness.
+ce-mask-unit-meter-cast :
+    nat-eq X Y -> ce-open-meter M (ce-body-plus-33 X) D
+ -> ce-open-meter M (ce-body-plus-33 Y) D -> type.
+%mode ce-mask-unit-meter-cast +Equality +Meter -Meter.
+
+-at : ce-mask-unit-meter-cast nat-eq/refl Meter Meter.
+
+%worlds () (ce-mask-unit-meter-cast _ _ _).
+%total {} (ce-mask-unit-meter-cast _ _ _).
+
+
+%% Bound the single-clause cost by the computed copy packet product.
+ce-mask-unit-cap-bound :
+    nat-add (ce-body-plus-57 Guard) (ce-body-plus-57 Guard) Pair
+ -> nat-mul (nat/s Pair) (nat/s M) Cap
+ -> ce-open-meter M (ce-body-plus-33 Guard) D -> ce-controller-cap D Cap -> type.
+%mode ce-mask-unit-cap-bound +Parts +Product +Cost -Cap.
+
+-at : ce-mask-unit-cap-bound Pieces Product (ce-open-meter/at Exact UnitProduct UnitBound)
+       (ce-controller-cap/at Exact Bound)
+       <- nat-add-comm ce-mask-add-24 Gap
+       <- graph-le-add Gap LessThanClause
+       <- graph-le-add Pieces ClauseLessThanPair
+       <- graph-le-trans LessThanClause ClauseLessThanPair Factor
+       <- graph-le-raise Factor WithSequence
+       <- ce-open-mul-monotone WithSequence UnitProduct Product Budget
+       <- graph-le-trans UnitBound Budget Bound.
+
+%worlds () (ce-mask-unit-cap-bound _ _ _ _).
+%total {} (ce-mask-unit-cap-bound _ _ _ _).
+
+
+%% A guarded single write fits the same cap as a guarded equality:
+%% its factor is below either one of the equality packet's two factors.
+ce-mask-unit-budget :
+    ce-guarded-copy-budget M EU RU Cap -> nat-add EU RU Guard
+ -> ce-open-meter M (ce-body-plus-33 Guard) D -> ce-controller-cap D Cap -> type.
+%mode ce-mask-unit-budget +Budget +GuardSum +Cost -Cap.
+
+-at : ce-mask-unit-budget (ce-guarded-copy-budget/at Expected Pieces Product) Measured Meter Cap
+       <- nat-add-unique Measured Expected Equal
+       <- ce-mask-unit-meter-cast Equal Meter Aligned
+       <- ce-mask-unit-cap-bound Pieces Product Aligned Cap.
+
+%worlds () (ce-mask-unit-budget _ _ _ _).
+%total {} (ce-mask-unit-budget _ _ _ _).

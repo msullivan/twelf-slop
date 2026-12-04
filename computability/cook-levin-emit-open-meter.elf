@@ -1,0 +1,197 @@
+%% Structured tick budgets for runtime initial-row packets
+%% Twelf development contributors
+
+%{ A meter contains the exact structured cost and bounds its
+   multitape ticks by a number of units of size N+1. Sequential
+   composition and loop iteration add one and two ticks,
+   respectively. Padding preserves the exact structured cost. }%
+
+
+ce-open-meter : nat -> nat -> rl-run Code S T -> type.
+
+ce-open-meter/at :
+    rg-structured-cost Run Steps Ticks -> nat-mul Units (nat/s N) Budget -> nat-le Ticks Budget
+ -> ce-open-meter N Units Run.
+
+
+%% Multiplying by a positive natural weakly increases the
+%% other factor.
+ce-open-units-lower : nat-mul K (nat/s N) M -> nat-le K M -> type.
+%mode ce-open-units-lower +Product -Bound.
+
+-z : ce-open-units-lower nat-mul/z nat-le/z.
+
+-s : ce-open-units-lower (nat-mul/s (nat-add/s Add) Times) (nat-le/s Bound)
+       <- nat-add-comm Add Reversed
+       <- graph-le-add Reversed Prefix
+       <- ce-open-units-lower Times Previous
+       <- graph-le-trans Previous Prefix Bound.
+
+%worlds () (ce-open-units-lower _ _).
+%total Product (ce-open-units-lower Product _).
+
+
+%% The meter for one atom allocates three units.
+ce-open-meter-atom :
+    {N : nat} {Run : rl-run (rl-code/atom Edits) S T} ce-open-meter N rg-three-moves Run -> type.
+%mode ce-open-meter-atom +Size +Edits -Meter.
+
+-at : ce-open-meter-atom N (rl-run/atom E) (ce-open-meter/at rg-structured-cost/atom Times Bound)
+       <- nat-mul-witness rg-three-moves (nat/s N) _ Times
+       <- ce-open-units-lower Times Bound.
+
+%worlds () (ce-open-meter-atom _ _ _).
+%total {} (ce-open-meter-atom _ _ _).
+
+
+%% The meter for an exiting loop allocates two units.
+ce-open-meter-exit :
+    {N : nat} {Body : rl-code K} {Test : rl-head-one (H : rl-head K) S rl-bit/no}
+    ce-open-meter N (nat/s (nat/s nat/z)) (rl-run/exit Test : rl-run (rl-code/while H Body) S S)
+ -> type.
+%mode ce-open-meter-exit +Size +Body +Test -Meter.
+
+-at : ce-open-meter-exit N Body Test (ce-open-meter/at rg-structured-cost/exit Times Bound)
+       <- nat-mul-witness (nat/s (nat/s nat/z)) (nat/s N) _ Times
+       <- ce-open-units-lower Times Bound.
+
+%worlds () (ce-open-meter-exit _ _ _ _).
+%total {} (ce-open-meter-exit _ _ _ _).
+
+
+%% Sequential execution adds the two budgets and charges one
+%% extra unit for the sequencing instruction.
+ce-open-meter-seq :
+    ce-open-meter N A Run -> ce-open-meter N B Rest -> nat-add A B C
+ -> ce-open-meter N (nat/s C) (rl-run/seq Rest Run) -> type.
+%mode ce-open-meter-seq +First +Second +Units -Combined.
+
+-at : ce-open-meter-seq
+       (ce-open-meter/at (Left : rg-structured-cost Run LS LT) (LProd : nat-mul A (nat/s N) LB) LBound)
+       (ce-open-meter/at (Right : rg-structured-cost Rest RS RT) (RProd : nat-mul B (nat/s N) RB) RBound)
+       Add
+       (ce-open-meter/at (rg-structured-cost/seq Left Right Steps Ticks)
+          (nat-mul/s Raise Prod) Bound)
+       <- nat-add-witness LS RS _ Steps
+       <- nat-add-witness LT RT RawTicks Ticks
+       <- nat-add-witness LB RB Base Budgets
+       <- nat-mul-add-left Add LProd RProd Budgets Prod
+       <- graph-add-monotone LBound RBound Ticks Budgets RawBound
+       <- nat-add-witness (nat/s N) Base _ Raise
+       <- graph-add-monotone (nat-le/s nat-le/z) RawBound rg-add-one Raise Bound.
+
+%worlds () (ce-open-meter-seq _ _ _ _).
+%total {} (ce-open-meter-seq _ _ _ _).
+
+
+%% A loop iteration charges two units in addition to the two
+%% run budgets, one for each emitted control tick.
+ce-open-meter-again :
+    ce-open-meter N A Run -> ce-open-meter N B Rest -> nat-add A B C
+ -> {Test : rl-head-one H S rl-bit/yes}
+    ce-open-meter N (nat/s (nat/s C)) (rl-run/again Rest Run Test) -> type.
+%mode ce-open-meter-again +Body +Rest +Units +Test -Combined.
+
+-at : ce-open-meter-again
+       (ce-open-meter/at (Left : rg-structured-cost Run LS LT) (LProd : nat-mul A (nat/s N) LB) LBound)
+       (ce-open-meter/at (Right : rg-structured-cost Rest RS RT) (RProd : nat-mul B (nat/s N) RB) RBound)
+       Add Test
+       (ce-open-meter/at (rg-structured-cost/again Left Right Steps Ticks)
+          (nat-mul/s Raise' (nat-mul/s Raise Prod)) Bound)
+       <- nat-add-witness LS RS _ Steps
+       <- nat-add-witness LT RT RawTicks Ticks
+       <- nat-add-witness LB RB Base Budgets
+       <- nat-mul-add-left Add LProd RProd Budgets Prod
+       <- graph-add-monotone LBound RBound Ticks Budgets RawBound
+       <- nat-add-witness (nat/s N) Base Next Raise
+       <- nat-add-witness (nat/s N) Next _ Raise'
+       <- graph-add-monotone (nat-le/s nat-le/z) RawBound rg-add-one Raise Once
+       <- graph-add-monotone (nat-le/s nat-le/z) Once rg-add-one Raise' Bound.
+
+%worlds () (ce-open-meter-again _ _ _ _ _).
+%total {} (ce-open-meter-again _ _ _ _ _).
+
+
+%% Adding the same first addend preserves order.
+ce-open-add-fixed :
+    nat-add A B C -> nat-add A B' C' -> nat-le B B' -> nat-le C C' -> type.
+%mode ce-open-add-fixed +First +Second +Bound -Raised.
+
+-z : ce-open-add-fixed nat-add/z nat-add/z Bound Bound.
+
+-s : ce-open-add-fixed (nat-add/s First) (nat-add/s Second) Bound (nat-le/s Raised)
+       <- ce-open-add-fixed First Second Bound Raised.
+
+%worlds () (ce-open-add-fixed _ _ _ _).
+%total First (ce-open-add-fixed First _ _ _).
+
+%% A weak bound between multiplication factors yields a weak
+%% bound between their products with the same other factor.
+ce-open-mul-monotone :
+    nat-le A B -> nat-mul A N M -> nat-mul B N P -> nat-le M P -> type.
+%mode ce-open-mul-monotone +Factors +Lower +Upper -Products.
+
+-z : ce-open-mul-monotone nat-le/z nat-mul/z Upper nat-le/z.
+
+-s : ce-open-mul-monotone (nat-le/s Factors) (nat-mul/s LowerAdd Lower)
+       (nat-mul/s UpperAdd Upper) Bound
+       <- ce-open-mul-monotone Factors Lower Upper Rest
+       <- ce-open-add-fixed LowerAdd UpperAdd Rest Bound.
+
+
+%worlds () (ce-open-mul-monotone _ _ _ _).
+%total Factors (ce-open-mul-monotone Factors _ _ _).
+
+
+%% Increasing the budget factor preserves a meter with the
+%% same exact execution cost.
+ce-open-meter-raise :
+    ce-open-meter N A Run -> {B : nat} nat-le A B -> ce-open-meter N B Run -> type.
+%mode ce-open-meter-raise +Meter +Factor +Bound -Raised.
+
+-at : ce-open-meter-raise (ce-open-meter/at Cost (Times : nat-mul A (nat/s N) P) Bound)
+       B Factors (ce-open-meter/at Cost Raised Trans)
+       <- nat-mul-witness B (nat/s N) _ Raised
+       <- ce-open-mul-monotone Factors Times Raised Products
+       <- graph-le-trans Bound Products Trans.
+
+%worlds () (ce-open-meter-raise _ _ _ _).
+%total {} (ce-open-meter-raise _ _ _ _).
+
+
+%% Copying a run by appending an unused bank preserves its
+%% exact structured node and multitape tick counts.
+ce-open-pad-cost :
+    ce-pad-code P Q -> rg-structured-cost (Run : rl-run P R S) Steps Ticks
+ -> ce-add-stack R X R' -> {S' : rl-store (nat/s N)} ce-add-stack (S : rl-store N) X S'
+ -> {Extended : rl-run Q R' S'} rg-structured-cost Extended Steps Ticks -> type.
+%mode ce-open-pad-cost +Padding +Cost +Input -Output -Append -Run -SameCost.
+
+-nop : ce-open-pad-cost ce-pad-code/nop rg-structured-cost/nop (A : ce-add-stack R X R')
+        R' A rl-run/nop rg-structured-cost/nop.
+
+-atom : ce-open-pad-cost (ce-pad-code/atom Pad)
+         (rg-structured-cost/atom : rg-structured-cost (rl-run/atom Run) _ _) A S D
+         (rl-run/atom Edits) rg-structured-cost/atom
+         <- ce-pad-edits-run Pad Run A S D Edits.
+
+-seq : ce-open-pad-cost (ce-pad-code/seq First Second) (rg-structured-cost/seq Cost1 Cost2 SA TA)
+        A S D (rl-run/seq End Start) (rg-structured-cost/seq Extended1 Extended2 SA TA)
+        <- ce-open-pad-cost First Cost1 A _ Mid Start Extended1
+        <- ce-open-pad-cost Second Cost2 Mid S D End Extended2.
+
+-exit : ce-open-pad-cost (ce-pad-code/while Head Body)
+         ((rg-structured-cost/exit : rg-structured-cost (rl-run/exit Test) _ _))
+         (A : ce-add-stack R X R') R' A (rl-run/exit NewTest) rg-structured-cost/exit
+         <- ce-pad-test Head Test A NewTest.
+
+-again : ce-open-pad-cost (ce-pad-code/while Head Body)
+          ((rg-structured-cost/again Cost1 Cost2 SA TA
+             : rg-structured-cost (rl-run/again Rest Step Test) _ _))
+          A S D (rl-run/again End Start NewTest) (rg-structured-cost/again Extended1 Extended2 SA TA)
+          <- ce-pad-test Head Test A NewTest
+          <- ce-open-pad-cost Body Cost1 A _ Mid Start Extended1
+          <- ce-open-pad-cost (ce-pad-code/while Head Body) Cost2 Mid S D End Extended2.
+
+%worlds () (ce-open-pad-cost _ _ _ _ _ _ _).
+%total Cost (ce-open-pad-cost _ Cost _ _ _ _ _).

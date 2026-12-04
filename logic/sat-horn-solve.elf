@@ -1,0 +1,181 @@
+%% Total bounded Horn saturation and least-model certification
+%% Twelf development contributors
+
+horn-finished : horn-theory N -> fi-powerset N -> type.
+horn-finished/model : horn-model T A -> horn-finished T A.
+horn-finished/conflict :
+   horn-member (horn-rule/if Premise horn-head/false) T -> fi-subset Premise A -> horn-finished T A.
+
+horn-drive-phase : nat -> type.
+horn-drive-phase/search : horn-drive-phase (nat/s nat/z).
+
+horn-case-phase : nat -> type.
+horn-case-phase/at : horn-case-phase nat/z.
+
+
+%% Impossible exhaustion can eliminate the proposed search branch.
+horn-drive-absurd :
+   fi-impossible -> {T : horn-theory N} {A : fi-powerset N}
+   {B : fi-powerset N} {K : nat} horn-trace T A B K -> horn-finished T B -> type.
+%mode horn-drive-absurd +Impossible +Theory +Initial -Final -Additions -Trace -Result.
+
+%worlds () (horn-drive-absurd _ _ _ _ _ _ _).
+%total {} (horn-drive-absurd _ _ _ _ _ _ _).
+
+
+%% Search with enough fuel to fill every remaining unselected variable.
+horn-drive :
+   {Fuel : nat} {Phase : nat} horn-drive-phase Phase
+   -> {N : nat} {T : horn-theory N} {A : fi-powerset N} fi-card A Rank -> nat-add Rank Fuel N
+   -> {B : fi-powerset N} {K : nat} horn-trace T A B K -> horn-finished T B -> type.
+%mode horn-drive +Fuel +Phase +Witness +Arity +Theory +Selected +Cardinality +Remaining
+    -Final -Additions -Trace -Result.
+
+
+%% Finish at saturation or conflict. Any other result sets exactly one
+%% formerly unselected variable and consumes one unit of fuel.
+horn-drive-case :
+   {Fuel : nat} {Phase : nat} horn-case-phase Phase
+   -> {N : nat} {T : horn-theory N} {A : fi-powerset N} fi-card A Rank -> nat-add Rank Fuel N
+   -> horn-search T A -> {B : fi-powerset N} {K : nat} horn-trace T A B K -> horn-finished T B -> type.
+%mode horn-drive-case +Fuel +Phase +Witness +Arity +Theory +Selected +Cardinality +Remaining +Decision
+    -Final -Additions -Trace -Result.
+
+-search : horn-drive Fuel (nat/s nat/z) horn-drive-phase/search N T A Card FuelLeft B K Trace Finished
+            <- horn-theory-search T A Result
+            <- horn-drive-case Fuel nat/z horn-case-phase/at N T A Card FuelLeft Result B K Trace Finished.
+
+-model : horn-drive-case Fuel nat/z horn-case-phase/at N T A Card Remaining (horn-search/saturated Model)
+           A nat/z horn-trace/stop (horn-finished/model Model).
+-conflict : horn-drive-case Fuel nat/z horn-case-phase/at N T A Card Remaining (horn-search/conflict Site Trigger)
+              A nat/z horn-trace/stop (horn-finished/conflict Site Trigger).
+-advance : horn-drive-case (nat/s Fuel) nat/z horn-case-phase/at N T A Card Remaining
+             (horn-search/add Site Trigger Off) B (nat/s K) (horn-trace/step (horn-step/by Site Trigger Add) Rest) Finished
+             <- horn-insert-build Off Next Add
+             <- horn-insert-card Add Card NextCard
+             <- fi-add-fuel-shift Remaining RemainingNext
+             <- horn-drive Fuel (nat/s nat/z) horn-drive-phase/search N T Next NextCard RemainingNext B K Rest Finished.
+-exhausted : horn-drive-case nat/z nat/z horn-case-phase/at N T A Card Remaining
+               (horn-search/add Site Trigger Off) B K Trace Finished
+               <- horn-insert-build Off _ Add
+               <- horn-insert-card Add Card NextCard
+               <- fi-card-bound NextCard Upper
+               <- graph-le-refl N Order
+               <- fi-add-zero-right-align Remaining Order Full
+               <- graph-le-trans Upper Full ImpossibleOrder
+               <- fi-no-self-increase ImpossibleOrder Impossible
+               <- horn-drive-absurd Impossible T A B K Trace Finished.
+
+%worlds () (horn-drive _ _ _ _ _ _ _ _ _ _ _ _)
+           (horn-drive-case _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {(F G) (P Q)}
+   (horn-drive F P _ _ _ _ _ _ _ _ _ _)
+   (horn-drive-case G Q _ _ _ _ _ _ _ _ _ _ _).
+
+
+horn-least-model : horn-theory N -> fi-powerset N -> nat -> type.
+horn-least-model/by :
+   fi-powerset-empty Empty -> horn-trace T Empty M K -> horn-model T M -> fi-card M K
+   -> horn-least-model T M K.
+
+horn-refutation : horn-theory N -> nat -> type.
+horn-refutation/by :
+   fi-powerset-empty Empty -> horn-trace T Empty M K
+   -> horn-member (horn-rule/if Premise horn-head/false) T -> fi-subset Premise M
+   -> fi-card M K -> horn-refutation T K.
+
+horn-answer : horn-theory N -> type.
+horn-answer/model :
+   {M : fi-powerset N} {K : nat} horn-least-model (T : horn-theory N) M K -> nat-le K N -> horn-answer T.
+horn-answer/refuted :
+   {K : nat} horn-refutation (T : horn-theory N) K -> nat-le K N -> horn-answer T.
+
+
+%% Turn a completed trace into a least-model or conflict certificate and
+%% retain the exact number of added variables and its arity bound.
+horn-package :
+   {M : fi-powerset N} {K : nat} fi-powerset-empty Empty -> horn-trace (T : horn-theory N) Empty M K
+   -> horn-finished T M -> horn-answer T -> type.
+%mode horn-package +Final +Additions +Empty +Trace +Result -Answer.
+
+-model : horn-package M K Empty Trace (horn-finished/model Model)
+           (horn-answer/model M K (horn-least-model/by Empty Trace Model Card) Limit)
+           <- horn-trace-card-empty Empty Trace Card
+           <- fi-card-bound Card Limit.
+-conflict : horn-package M K Empty Trace (horn-finished/conflict Site Trigger)
+              (horn-answer/refuted K (horn-refutation/by Empty Trace Site Trigger Card) Limit)
+              <- horn-trace-card-empty Empty Trace Card
+              <- fi-card-bound Card Limit.
+
+%worlds () (horn-package _ _ _ _ _ _).
+%total {} (horn-package _ _ _ _ _ _).
+
+
+%% Decide finite Horn satisfiability by starting with every variable off.
+horn-solve : {N : nat} {T : horn-theory N} horn-answer T -> type.
+%mode horn-solve +Arity +Theory -Answer.
+
+- : horn-solve N T Result
+     <- fi-empty-build N A Empty
+     <- horn-empty-card Empty Card
+     <- horn-drive N (nat/s nat/z) horn-drive-phase/search N T A Card nat-add/z M K Trace Finished
+     <- horn-package M K Empty Trace Finished Result.
+
+%worlds () (horn-solve _ _ _).
+%total {} (horn-solve _ _ _).
+
+
+%% A saturated trace from empty yields a model included in every model.
+horn-model-least :
+   horn-least-model (T : horn-theory N) M K -> {Other : fi-powerset N} horn-model T Other
+   -> fi-subset M Other -> type.
+%mode horn-model-least +Least +OtherSet +OtherModel -Included.
+
+- : horn-model-least (horn-least-model/by Empty Trace Model Card) Other Witness Included
+     <- fi-empty-below Empty Other Init
+     <- horn-trace-forced Trace Witness Init Included.
+
+%worlds () (horn-model-least _ _ _ _).
+%total {} (horn-model-least _ _ _ _).
+
+
+%% Recover satisfaction of all rules from the saturation certificate.
+horn-model-witness : horn-least-model T A K -> horn-model T A -> type.
+%mode horn-model-witness +Least -Model.
+
+- : horn-model-witness (horn-least-model/by Empty Trace Model Card) Model.
+
+%worlds () (horn-model-witness _ _).
+%total {} (horn-model-witness _ _).
+
+
+%% Any two least-model certificates have pointwise equal selected bits.
+horn-model-unique :
+   horn-least-model T A K -> horn-least-model T B L -> fi-powerset-eq A B -> type.
+%mode horn-model-unique +First +Second -Equal.
+
+- : horn-model-unique (A : horn-least-model T First K) (B : horn-least-model T Second L) Eq
+     <- horn-model-witness A FirstModel
+     <- horn-model-witness B SecondModel
+     <- horn-model-least A Second SecondModel Left
+     <- horn-model-least B First FirstModel Right
+     <- fi-subset-antisym Left Right Eq.
+
+%worlds () (horn-model-unique _ _ _).
+%total {} (horn-model-unique _ _ _).
+
+
+%% Every model of a refuted theory would satisfy the traced false premise.
+horn-refutation-sound :
+   horn-refutation (T : horn-theory N) K -> {A : fi-powerset N} horn-model T A -> fi-impossible -> type.
+%mode horn-refutation-sound +Refutation +ModelSet +Model -Impossible.
+
+- : horn-refutation-sound (horn-refutation/by Empty Trace Site Trigger Card) A Model Bad
+     <- fi-empty-below Empty A Init
+     <- horn-trace-forced Trace Model Init Forced
+     <- fi-subset-trans Trigger Forced Antecedent
+     <- horn-model-read Model Site Rule
+     <- horn-false-forces Rule Antecedent Bad.
+
+%worlds () (horn-refutation-sound _ _ _ _).
+%total {} (horn-refutation-sound _ _ _ _).

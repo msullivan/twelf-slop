@@ -1,0 +1,111 @@
+%% Padded entry and native pair-expansion roundtrip
+%% Twelf development contributors
+
+%% A ternary halt can be played on a tape with exterior blank padding
+%% while preserving its full clock, including the final stopping tick.
+sd-halt-clock-pad :
+  cn-config-pad A B -> {Run : tm-halts T A Final} tm-halt-time Run Time
+  -> {Padded : tm-config} cn-config-pad Final Padded
+  -> {Next : tm-halts T B Padded} tm-halt-time Next Time -> type.
+%mode sd-halt-clock-pad +StartPadding +SourceRun +SourceClock -FinalConfig -FinalPadding -PaddedRun -PaddedClock.
+
+-stop : sd-halt-clock-pad (Pad : cn-config-pad A B) (tm-halts/stop Tick) tm-halt-time/stop
+          B Pad (tm-halts/stop Moved) tm-halt-time/stop
+        <- cn-stop-forward Pad Tick Moved.
+
+-next : sd-halt-clock-pad Pad (tm-halts/next Tail Tick) (tm-halt-time/next Clock)
+          End EndPad (tm-halts/next Next Copied) (tm-halt-time/next NextClock)
+        <- cn-step-forward Pad Tick _ Copied StepPad
+        <- sd-halt-clock-pad StepPad Tail Clock End EndPad Next NextClock.
+
+%worlds () (sd-halt-clock-pad _ _ _ _ _ _ _).
+%total D (sd-halt-clock-pad _ D _ _ _ _ _).
+
+
+%% The decoder's final state is shared by its ordinary and padded runs.
+sd-padded-final-open :
+  cn-config-pad (tm-config/at sd-stop Base) End -> {Run : tm-halts sd-table Start End} tm-halt-time Run Time
+  -> {Final : tm-tape} cn-tape-pad Base Final
+  -> {Aligned : tm-halts sd-table Start (tm-config/at sd-stop Final)} tm-halt-time Aligned Time -> type.
+%mode sd-padded-final-open +ComputedPadding +PaddedRun +Clock -FinalTape -TapePadding -AlignedRun -AlignedClock.
+
+- : sd-padded-final-open
+      (cn-config-pad/at (Pad : cn-tape-pad Base Final)) Run Clock Final Pad Run Clock.
+
+%worlds () (sd-padded-final-open _ _ _ _ _ _ _).
+%total {} (sd-padded-final-open _ _ _ _ _ _ _).
+
+
+%% Decode from an exterior-padded valid paired word, preserving the canonical-run tick count.
+sd-run-padded :
+  bna-paired-payload W Paired -> {Ordinary : tm-tape} red-tape-word Paired Ordinary
+  -> {Start : tm-tape} cn-tape-pad Ordinary Start
+  -> {Canonical : tm-tape} red-tape-word W Canonical -> {Final : tm-tape} cn-tape-pad Canonical Final
+  -> {N : nat} red-length W N -> {Time : nat}
+  {Run : tm-halts sd-table (tm-config/at nat/z Start) (tm-config/at sd-stop Final)}
+  tm-halt-time Run Time -> sd-native-cost N Time -> type.
+%mode sd-run-padded +Pairing +CanonicalInput +PairedLiteral +InputTape +Padding
+  -CanonicalOutput -DecodedLiteral -FinalTape -OutputPadding -Length -InputLength -Ticks -Halt -Clock -ExactCost.
+
+- : sd-run-padded Pairing Ordinary Literal Start Pads Canonical Word Final FinalPad N Length Time Run Clock Cost
+    <- sd-run Pairing Ordinary Literal Canonical Word Base BasePadding N Length Time Unpadded UnpaddedClock Cost
+    <- sd-halt-clock-pad (cn-config-pad/at Pads) Unpadded UnpaddedClock
+         Physical PaddedEnd PaddedRun PaddedClock
+    <- sd-padded-final-open PaddedEnd PaddedRun PaddedClock Final More Run Clock
+    <- pt-tape-padding-compose BasePadding More FinalPad.
+
+%worlds () (sd-run-padded _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sd-run-padded _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Preserve a padding witness when its canonical tape is replaced by an equal tape.
+sd-padding-source-align : tm-tape-eq A B -> cn-tape-pad A Padded -> cn-tape-pad B Padded -> type.
+%mode sd-padding-source-align +Equality +Original -Aligned.
+
+- : sd-padding-source-align tm-tape-eq/refl Pad Pad.
+
+%worlds () (sd-padding-source-align _ _ _).
+%total {} (sd-padding-source-align _ _ _).
+
+
+%% Equal logical input lengths transport the arithmetic clock certificate.
+sd-native-cost-align : nat-eq A B -> sd-native-cost A Ticks -> sd-native-cost B Ticks -> type.
+%mode sd-native-cost-align +LengthEquality +Original -Aligned.
+
+- : sd-native-cost-align nat-eq/refl Clock Clock.
+
+%worlds () (sd-native-cost-align _ _ _).
+%total {} (sd-native-cost-align _ _ _).
+
+
+sd-roundtrip :
+  re-word -> tm-tape -> tm-tape -> tm-tape -> nat -> nat -> type.
+sd-roundtrip/at :
+  bna-paired-payload W Paired -> red-tape-word Paired CanonicalMiddle -> cn-tape-pad CanonicalMiddle Middle
+  -> {Expand : tm-halts sx-table (tm-config/at nat/z Start) (tm-config/at sx-stop Middle)}
+  tm-halt-time Expand ExpandTicks -> sx-expander-cost N ExpandTicks
+  -> {Decode : tm-halts sd-table (tm-config/at nat/z Middle) (tm-config/at sd-stop Final)}
+  tm-halt-time Decode DecodeTicks -> sd-native-cost N DecodeTicks -> cn-tape-pad Start Final
+  -> sd-roundtrip W Start Middle Final ExpandTicks DecodeTicks.
+
+
+%% Run the decoder on the expander's actual final tape.
+%% Both exact clocks are returned, and the final tape contains the starting literal up to exterior padding.
+sd-roundtrip-build :
+  {W : re-word} {Start : tm-tape} red-tape-word W Start -> {Middle : tm-tape} {Final : tm-tape}
+  {ExpandTicks : nat} {DecodeTicks : nat} sd-roundtrip W Start Middle Final ExpandTicks DecodeTicks -> type.
+%mode sd-roundtrip-build +Word +InputTape +InputLiteral -PairedTape -FinalTape -ExpandTicks -DecodeTicks -Execution.
+
+- : sd-roundtrip-build W Start Literal Middle Final ExpandTicks DecodeTicks
+      (sd-roundtrip/at Pairing PairedWord MiddlePad Expand ExpandClock Expansion Decode DecodeClock Exact Pad)
+    <- sx-run W Start Literal Paired Pairing CanonicalMiddle PairedWord Middle MiddlePad
+         N Length ExpandTicks Expand ExpandClock Expansion
+    <- sd-run-padded Pairing CanonicalMiddle PairedWord Middle MiddlePad Canonical CanonicalWord Final FinalPad
+         N' Length' DecodeTicks Decode DecodeClock Other
+    <- red-length-unique Length' Length SameLength
+    <- sd-native-cost-align SameLength Other Exact
+    <- red-tape-word-unique CanonicalWord Literal SameTape
+    <- sd-padding-source-align SameTape FinalPad Pad.
+
+%worlds () (sd-roundtrip-build _ _ _ _ _ _ _ _).
+%total {} (sd-roundtrip-build _ _ _ _ _ _ _ _).

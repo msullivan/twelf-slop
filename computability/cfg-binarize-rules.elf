@@ -1,0 +1,176 @@
+%% Binarizing productions using certified original and suffix labels
+%% Twelf development contributors
+
+
+%% The layout includes every original nonterminal at a target index.
+
+cfg-bin-base-position :
+    cfg-bin-layout G (Labels : cfg-bin-labels K N) -> {I : dfa-index N}
+    {J : dfa-index K} cfg-bin-label-at Labels J (cfg-bin-label/base I) -> type.
+%mode cfg-bin-base-position +Layout +Source -Target -Position.
+
+-position : cfg-bin-base-position (cfg-bin-layout/at E B L _) I J Out
+             <- cfg-unit-enumerate-position E I Pos
+             <- cfg-bin-base-member B Pos M
+             <- cfg-bin-grammar-layout-extension L Ext
+             <- cfg-bin-label-member-lift Ext M Lift
+             <- cfg-bin-label-position Lift J Out.
+
+%worlds () (cfg-bin-base-position _ _ _ _).
+%total {} (cfg-bin-base-position _ _ _ _).
+
+
+cfg-bin-rhs-map : cfg-bin-labels K N -> cfg-long-rhs N -> cfg-production K -> type.
+
+cfg-bin-rhs-map/two :
+    cfg-bin-label-at Labels X (cfg-bin-label/base I) -> cfg-bin-label-at Labels Y (cfg-bin-label/base J)
+ -> cfg-bin-rhs-map Labels (cfg-long-rhs/two I J) (cfg-production/binary X Y).
+
+cfg-bin-rhs-map/more :
+    cfg-bin-label-at Labels X (cfg-bin-label/base I) -> cfg-bin-label-at Labels Y (cfg-bin-label/aux S)
+ -> cfg-bin-rhs-map Labels (cfg-long-rhs/more I S) (cfg-production/binary X Y).
+
+
+%% A sequence whose auxiliary is in the layout has a binary rule in target indices.
+
+cfg-bin-rhs-build :
+    cfg-bin-layout G (Labels : cfg-bin-labels K N) -> {S : cfg-long-rhs N}
+    cfg-bin-label-member (cfg-bin-label/aux S) Labels
+ -> {P : cfg-production K} cfg-bin-rhs-map Labels S P -> type.
+%mode cfg-bin-rhs-build +Layout +Sequence +Occurrence -Production -Mapping.
+
+-two : cfg-bin-rhs-build D (cfg-long-rhs/two I J) M (cfg-production/binary X Y) (cfg-bin-rhs-map/two PX PY)
+        <- cfg-bin-base-position D I X PX
+        <- cfg-bin-base-position D J Y PY.
+
+-more : cfg-bin-rhs-build (cfg-bin-layout/at E B L C) (cfg-long-rhs/more I S) M
+         (cfg-production/binary X Y) (cfg-bin-rhs-map/more PX PY)
+         <- cfg-bin-base-position (cfg-bin-layout/at E B L C) I X PX
+         <- cfg-bin-closed-tail C M Tail
+         <- cfg-bin-label-position Tail Y PY.
+
+%worlds () (cfg-bin-rhs-build _ _ _ _ _).
+%total {} (cfg-bin-rhs-build _ _ _ _ _).
+
+
+
+cfg-bin-production-map : cfg-bin-labels K N -> cfg-long-production N -> cfg-production K -> type.
+
+cfg-bin-production-map/terminal :
+    cfg-bin-production-map Labels (cfg-long-production/terminal C) (cfg-production/terminal C).
+
+cfg-bin-production-map/sequence :
+    cfg-bin-rhs-map Labels S P -> cfg-bin-production-map Labels (cfg-long-production/sequence S) P.
+
+
+cfg-bin-row-map : cfg-bin-labels K N -> cfg-long-row N -> cfg-row K -> type.
+
+cfg-bin-row-map/nil : cfg-bin-row-map Labels cfg-long-row/nil cfg-row/nil.
+
+cfg-bin-row-map/cons : cfg-bin-production-map Labels P Q -> cfg-bin-row-map Labels Row Out
+                        -> cfg-bin-row-map Labels (cfg-long-row/cons P Row) (cfg-row/cons Q Out).
+
+
+%% Given a row's contribution to the global layout, compile each of its productions.
+
+cfg-bin-row-build :
+    cfg-bin-layout G (Labels : cfg-bin-labels K N) -> cfg-bin-row-layout Row Before After
+ -> cfg-bin-label-extension After Labels -> {Out : cfg-row K} cfg-bin-row-map Labels Row Out -> type.
+%mode cfg-bin-row-build +GlobalLayout +RowLayout +Embedding -Row -Mapping.
+
+-nil : cfg-bin-row-build Layout cfg-bin-row-layout/nil Ext cfg-row/nil cfg-bin-row-map/nil.
+
+-terminal : cfg-bin-row-build Layout
+             (cfg-bin-row-layout/terminal D : cfg-bin-row-layout
+               (cfg-long-row/cons (cfg-long-production/terminal C) Row) Before After)
+             Ext (cfg-row/cons (cfg-production/terminal C) Out)
+             (cfg-bin-row-map/cons cfg-bin-production-map/terminal Tail)
+             <- cfg-bin-row-build Layout D Ext Out Tail.
+
+-sequence : cfg-bin-row-build Layout
+             (cfg-bin-row-layout/sequence D (S : cfg-bin-suffix-layout Rhs Middle After)) Ext
+             (cfg-row/cons P Out) (cfg-bin-row-map/cons (cfg-bin-production-map/sequence M) Tail)
+             <- cfg-bin-suffix-member S Here
+             <- cfg-bin-label-member-lift Ext Here Present
+             <- cfg-bin-rhs-build Layout Rhs Present P M
+             <- cfg-bin-suffix-extension S SX
+             <- cfg-bin-label-extension-trans SX Ext TailExt
+             <- cfg-bin-row-build Layout D TailExt Out Tail.
+
+%worlds () (cfg-bin-row-build _ _ _ _ _).
+%total R (cfg-bin-row-build _ R _ _ _).
+
+
+
+cfg-bin-rule-image : cfg-bin-labels K N -> cfg-long-production N -> cfg-row K -> type.
+
+cfg-bin-rule-image/at : cfg-bin-production-map Labels P Q -> cfg-member Q Row
+                         -> cfg-bin-rule-image Labels P Row.
+
+
+%% Prepending a mapped production preserves the target occurrence of a tail rule.
+
+cfg-bin-rule-image-shift :
+    cfg-bin-production-map Labels P Q -> cfg-bin-rule-image Labels R Target
+ -> cfg-bin-rule-image Labels R (cfg-row/cons Q Target) -> type.
+%mode cfg-bin-rule-image-shift +HeadMapping +TailOccurrence -ShiftedOccurrence.
+
+-shift : cfg-bin-rule-image-shift _ (cfg-bin-rule-image/at M D)
+          (cfg-bin-rule-image/at M (cfg-member/tail D)).
+
+%worlds () (cfg-bin-rule-image-shift _ _ _).
+%total {} (cfg-bin-rule-image-shift _ _ _).
+
+
+%% Every original rule occurrence has a mapped occurrence in the target row.
+
+cfg-bin-rule-preserve : cfg-bin-row-map Labels Source Target -> cfg-long-member P Source
+                         -> cfg-bin-rule-image Labels P Target -> type.
+%mode cfg-bin-rule-preserve +RowMapping +SourceOccurrence -TargetOccurrence.
+
+-head : cfg-bin-rule-preserve (cfg-bin-row-map/cons M _) cfg-long-member/head
+         (cfg-bin-rule-image/at M cfg-member/head).
+
+-tail : cfg-bin-rule-preserve (cfg-bin-row-map/cons P D) (cfg-long-member/tail R) Out
+         <- cfg-bin-rule-preserve D R Tail
+         <- cfg-bin-rule-image-shift P Tail Out.
+
+%worlds () (cfg-bin-rule-preserve _ _ _).
+%total D (cfg-bin-rule-preserve D _ _).
+
+
+cfg-bin-rule-origin : cfg-bin-labels K N -> cfg-long-row N -> cfg-production K -> type.
+
+cfg-bin-rule-origin/at : cfg-long-member P Row -> cfg-bin-production-map Labels P Q
+                          -> cfg-bin-rule-origin Labels Row Q.
+
+
+%% Prepending a mapping extends a recovered source occurrence to the larger row.
+
+cfg-bin-rule-origin-shift :
+    cfg-bin-production-map Labels P Q -> cfg-bin-rule-origin Labels Row R
+ -> cfg-bin-rule-origin Labels (cfg-long-row/cons P Row) R -> type.
+%mode cfg-bin-rule-origin-shift +HeadMapping +TailOrigin -ShiftedOrigin.
+
+-shift : cfg-bin-rule-origin-shift _ (cfg-bin-rule-origin/at D M)
+          (cfg-bin-rule-origin/at (cfg-long-member/tail D) M).
+
+%worlds () (cfg-bin-rule-origin-shift _ _ _).
+%total {} (cfg-bin-rule-origin-shift _ _ _).
+
+
+%% Every target rule occurrence comes from a mapped original rule.
+
+cfg-bin-rule-reflect : cfg-bin-row-map Labels Source Target -> cfg-member Q Target
+                         -> cfg-bin-rule-origin Labels Source Q -> type.
+%mode cfg-bin-rule-reflect +RowMapping +TargetOccurrence -SourceOccurrence.
+
+-head : cfg-bin-rule-reflect (cfg-bin-row-map/cons M _) cfg-member/head
+         (cfg-bin-rule-origin/at cfg-long-member/head M).
+
+-tail : cfg-bin-rule-reflect (cfg-bin-row-map/cons P D) (cfg-member/tail R) Out
+         <- cfg-bin-rule-reflect D R Tail
+         <- cfg-bin-rule-origin-shift P Tail Out.
+
+%worlds () (cfg-bin-rule-reflect _ _ _).
+%total D (cfg-bin-rule-reflect D _ _).

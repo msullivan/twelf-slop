@@ -1,0 +1,787 @@
+%% Cyclic rotations, fixed periods, and repeating blocks over an arbitrary alphabet
+%% Twelf development contributors
+%% param prefix : declaration name prefix
+%% param letter : type
+%% param word : nat -> type
+%% param nil : word nat/z
+%% param cons : letter -> word N -> word (nat/s N)
+%% param letter-eq : letter -> letter -> type
+%% param letter-refl : letter-eq B B
+%% param word-eq : word N -> word N -> type
+%% param word-refl : word-eq W W
+%% param cons-eq : letter-eq A B -> word-eq W V -> word-eq (cons A W) (cons B V)
+%% requires cons-eq : %mode +HeadEquality +TailEquality -WordEquality; %worlds (); %total
+%% param lookup : word N -> nat -> letter -> type
+%% param lookup-head : lookup (cons B W) nat/z B
+%% param lookup-tail : lookup W I B -> lookup (cons H W) (nat/s I) B
+%% param lookup-build : {w : word N} {i : nat} nat-lt i N -> {b : letter} lookup w i b -> type
+%% requires lookup-build : %mode +Word +Position +Bound -Color -Lookup; %worlds (); %total
+%% param lookup-bound : lookup W I B -> nat-lt I N -> type
+%% requires lookup-bound : %mode +Lookup -Bound; %worlds (); %total
+%% param lookup-agree : nat-eq I J -> lookup W I A -> lookup W J B -> letter-eq A B -> type
+%% requires lookup-agree : %mode +PositionEquality +First +Second -ColorEquality; %worlds (); %total
+
+
+%{ In a rotation by K, output position I copies the input color at
+   I+K modulo the input length. A fill starts at any natural position
+   and records the individual lookups for a whole output segment. }%
+
+${prefix}-fill : nat -> ${word} N -> nat -> ${word} M -> type.
+
+${prefix}-fill/nil : ${prefix}-fill K W I ${nil}.
+
+${prefix}-fill/cons : fp-add N I K J -> ${lookup} (W : ${word} N) J B
+                  -> ${prefix}-fill K W (nat/s I) R -> ${prefix}-fill K W I (${cons} B R).
+
+
+%% The result of modular addition is a canonical position.
+
+${prefix}-fill-sum-bound : fp-add N I K J -> nat-lt J N -> type.
+%mode ${prefix}-fill-sum-bound +ModularSum -Bound.
+
+-bound : ${prefix}-fill-sum-bound (fp-add/reduce A (fp-reduce/witness W L)) L.
+
+%worlds () (${prefix}-fill-sum-bound _ _).
+%total {} (${prefix}-fill-sum-bound _ _).
+
+
+%% Modular lookups in a positive-length coloring fill every finite segment.
+
+${prefix}-fill-build : {n : nat} {m : nat} {w : ${word} (nat/s n)} {k : nat} {i : nat}
+                   {r : ${word} m} ${prefix}-fill k w i r -> type.
+%mode ${prefix}-fill-build +LengthPred +SegmentLength +Source +Offset +Start -Segment -Fill.
+
+-nil : ${prefix}-fill-build N nat/z W K I ${nil} ${prefix}-fill/nil.
+
+-cons : ${prefix}-fill-build N (nat/s M) W K I (${cons} B R) (${prefix}-fill/cons Sum Look Tail)
+         <- fp-add-build N I K J (Sum : fp-add (nat/s N) I K J)
+         <- ${prefix}-fill-sum-bound Sum LJ
+         <- ${lookup-build} W J LJ B Look
+         <- ${prefix}-fill-build N M W K (nat/s I) R Tail.
+
+
+%worlds () (${prefix}-fill-build _ _ _ _ _ _ _).
+%total M (${prefix}-fill-build _ M _ _ _ _ _).
+
+
+%% Replacing the first summand by an equal natural preserves the modular addition witness.
+
+${prefix}-sum-position-align : nat-eq I J -> fp-add N I K V -> fp-add N J K V -> type.
+%mode ${prefix}-sum-position-align +Equality +OldSum -NewSum.
+
+-refl : ${prefix}-sum-position-align nat-eq/refl A A.
+
+%worlds () (${prefix}-sum-position-align _ _ _).
+%total {} (${prefix}-sum-position-align _ _ _).
+
+
+%% Adding a successor on the right gives the same result as adding it on the left.
+
+${prefix}-sum-successor-transfer : {i : nat} {j : nat} nat-add i (nat/s j) K
+                               -> nat-add (nat/s i) j K -> type.
+%mode ${prefix}-sum-successor-transfer +Start +Position +Sum -Shifted.
+
+-transfer : ${prefix}-sum-successor-transfer I J A B
+             <- nat-add-witness I J _ Plain
+             <- nat-add-right-succ Plain Right
+             <- nat-add-unique Right A Eq
+             <- nat-gcd-add-transport Eq (nat-add/s Plain) B.
+
+%worlds () (${prefix}-sum-successor-transfer _ _ _ _).
+%total {} (${prefix}-sum-successor-transfer _ _ _ _).
+
+
+%% An output segment lookup returns the source color at its absolute position plus the rotation offset.
+
+${prefix}-fill-at : {i : nat} {j : nat} ${prefix}-fill K (W : ${word} N) i R -> ${lookup} R j B
+                 -> nat-add i j P -> {u : nat} fp-add N P K u -> ${lookup} W u B -> type.
+%mode ${prefix}-fill-at +Start +OffsetInSegment +Fill +Lookup +AbsolutePosition -SourcePosition -ModularPosition -SourceLookup.
+
+-head : ${prefix}-fill-at I nat/z (${prefix}-fill/cons (D : fp-add N I K U) L Tail) ${lookup-head} Pos U Shift L
+         <- nat-add-right-zero I Zero
+         <- nat-add-unique Zero Pos Eq
+         <- ${prefix}-sum-position-align Eq D Shift.
+
+-tail : ${prefix}-fill-at I (nat/s J) (${prefix}-fill/cons D L Tail) (${lookup-tail} B) Pos U Shift Out
+         <- ${prefix}-sum-successor-transfer I J Pos Next
+         <- ${prefix}-fill-at (nat/s I) J Tail B Next U Shift Out.
+
+%worlds () (${prefix}-fill-at _ _ _ _ _ _ _ _).
+%total L (${prefix}-fill-at _ _ _ L _ _ _ _).
+
+
+%% Filling the same segment of the same source with the same offset gives equal colorings.
+
+${prefix}-fill-unique : ${prefix}-fill K W I (A : ${word} M) -> ${prefix}-fill K W I (B : ${word} M)
+                    -> ${word-eq} A B -> type.
+%mode ${prefix}-fill-unique +First +Second -Equality.
+
+-nil : ${prefix}-fill-unique ${prefix}-fill/nil ${prefix}-fill/nil ${word-refl}.
+
+-cons : ${prefix}-fill-unique (${prefix}-fill/cons A V R) (${prefix}-fill/cons B W S) Eq
+         <- fp-add-unique A B Index
+         <- ${lookup-agree} Index V W Head
+         <- ${prefix}-fill-unique R S Tail
+         <- ${cons-eq} Head Tail Eq.
+
+%worlds () (${prefix}-fill-unique _ _ _).
+%total D (${prefix}-fill-unique D _ _).
+
+
+${prefix}-rotation : nat -> ${word} (nat/s N) -> ${word} (nat/s N) -> type.
+
+${prefix}-rotation/fill : ${prefix}-fill K W nat/z R -> ${prefix}-rotation K W R.
+
+
+%% Every offset rotates a positive-length coloring to a coloring of the same length.
+
+${prefix}-rotation-build : {n : nat} {k : nat} {w : ${word} (nat/s n)}
+                       {r : ${word} (nat/s n)} ${prefix}-rotation k w r -> type.
+%mode ${prefix}-rotation-build +LengthPred +Offset +Source -Rotated -Rotation.
+
+-build : ${prefix}-rotation-build N K W R (${prefix}-rotation/fill F)
+          <- ${prefix}-fill-build N (nat/s N) W K nat/z R F.
+
+%worlds () (${prefix}-rotation-build _ _ _ _ _).
+%total {} (${prefix}-rotation-build _ _ _ _ _).
+
+
+%% A coloring and offset determine a unique rotation result.
+
+${prefix}-rotation-unique : ${prefix}-rotation K W A -> ${prefix}-rotation K W B -> ${word-eq} A B -> type.
+%mode ${prefix}-rotation-unique +First +Second -Equality.
+
+-compare : ${prefix}-rotation-unique (${prefix}-rotation/fill A) (${prefix}-rotation/fill B) Eq
+            <- ${prefix}-fill-unique A B Eq.
+
+%worlds () (${prefix}-rotation-unique _ _ _).
+%total {} (${prefix}-rotation-unique _ _ _).
+
+
+${prefix}-suffix-view : ${word} N -> nat -> ${word} M -> type.
+
+${prefix}-suffix-view/here : ${prefix}-suffix-view W nat/z W.
+
+${prefix}-suffix-view/step : ${prefix}-suffix-view W I (${cons} H R) -> ${prefix}-suffix-view W (nat/s I) R.
+
+
+%% A position in a suffix is at its suffix start plus its local position in the whole word.
+
+${prefix}-suffix-lookup : ${prefix}-suffix-view W I R -> ${lookup} R J B -> nat-add I J P -> ${lookup} W P B -> type.
+%mode ${prefix}-suffix-lookup +View +SuffixLookup +AbsolutePosition -WholeLookup.
+
+-here : ${prefix}-suffix-lookup ${prefix}-suffix-view/here Look nat-add/z Look.
+
+-step : ${prefix}-suffix-lookup (${prefix}-suffix-view/step View) Look (nat-add/s Pos) Out
+         <- nat-add-right-succ Pos Next
+         <- ${prefix}-suffix-lookup View (${lookup-tail} Look) Next Out.
+
+%worlds () (${prefix}-suffix-lookup _ _ _ _).
+%total D (${prefix}-suffix-lookup D _ _ _).
+
+
+%% Adding zero on the right of a bounded position reduces to that same position.
+
+${prefix}-sum-zero : {n : nat} {i : nat} nat-lt i n -> fp-add n i nat/z i -> type.
+%mode ${prefix}-sum-zero +Modulus +Position +Bound -Sum.
+
+-unit : ${prefix}-sum-zero N I L (fp-add/reduce Add Reduce)
+         <- nat-add-right-zero I Add
+         <- fp-reduce-reflexive N I L Reduce.
+
+%worlds () (${prefix}-sum-zero _ _ _ _).
+%total {} (${prefix}-sum-zero _ _ _ _).
+
+
+%% Filling a word suffix with offset zero reproduces the original suffix.
+
+${prefix}-fill-identity : {i : nat} ${prefix}-suffix-view (W : ${word} N) i (R : ${word} M)
+                       -> ${prefix}-fill nat/z W i (V : ${word} M) -> ${word-eq} V R -> type.
+%mode ${prefix}-fill-identity +Start +Suffix +Fill -Equality.
+
+-nil : ${prefix}-fill-identity I View ${prefix}-fill/nil ${word-refl}.
+
+-cons : ${prefix}-fill-identity I (View : ${prefix}-suffix-view (W : ${word} N) I (${cons} B R))
+         (${prefix}-fill/cons Add Look Tail) Eq
+         <- nat-add-right-zero I Zero
+         <- ${prefix}-suffix-lookup View ${lookup-head} Zero Source
+         <- ${lookup-bound} Source L
+         <- ${prefix}-sum-zero N I L Same
+         <- fp-add-unique Add Same EI
+         <- ${lookup-agree} EI Look Source Head
+         <- ${prefix}-fill-identity (nat/s I) (${prefix}-suffix-view/step View) Tail Rest
+         <- ${cons-eq} Head Rest Eq.
+
+%worlds () (${prefix}-fill-identity _ _ _ _).
+%total R (${prefix}-fill-identity _ _ R _).
+
+
+%% A zero-offset rotation returns its source coloring.
+
+${prefix}-rotation-identity : ${prefix}-rotation nat/z W R -> ${word-eq} R W -> type.
+%mode ${prefix}-rotation-identity +Rotation -Equality.
+
+-copy : ${prefix}-rotation-identity (${prefix}-rotation/fill D) Eq
+         <- ${prefix}-fill-identity nat/z ${prefix}-suffix-view/here D Eq.
+
+%worlds () (${prefix}-rotation-identity _ _).
+%total {} (${prefix}-rotation-identity _ _).
+
+
+%% Equality of output colorings transports a rotation witness.
+
+${prefix}-rotation-output : ${word-eq} A B -> ${prefix}-rotation K W A -> ${prefix}-rotation K W B -> type.
+%mode ${prefix}-rotation-output +Equality +FirstRotation -SecondRotation.
+
+-refl : ${prefix}-rotation-output ${word-refl} D D.
+
+%worlds () (${prefix}-rotation-output _ _ _).
+%total {} (${prefix}-rotation-output _ _ _).
+
+
+%% The identity rotation can be constructed at any positive word length.
+
+${prefix}-rotation-identity-build : {n : nat} {w : ${word} (nat/s n)} ${prefix}-rotation nat/z w w -> type.
+%mode ${prefix}-rotation-identity-build +LengthPred +Coloring -Identity.
+
+-build : ${prefix}-rotation-identity-build N W D
+          <- ${prefix}-rotation-build N nat/z W _ R
+          <- ${prefix}-rotation-identity R Eq
+          <- ${prefix}-rotation-output Eq R D.
+
+%worlds () (${prefix}-rotation-identity-build _ _ _).
+%total {} (${prefix}-rotation-identity-build _ _ _).
+
+
+%% Filling from a rotated word agrees with filling the source at the sum of the two offsets.
+
+${prefix}-fill-compose : ${prefix}-fill H (W : ${word} N) nat/z (U : ${word} N)
+                     -> ${prefix}-fill G U I (A : ${word} M)
+                     -> fp-add N G H K -> ${prefix}-fill K W I (B : ${word} M)
+                     -> ${word-eq} A B -> type.
+%mode ${prefix}-fill-compose +FirstRotation +SecondFill +OffsetSum +CombinedFill -Equality.
+
+-nil : ${prefix}-fill-compose First ${prefix}-fill/nil Sum ${prefix}-fill/nil ${word-refl}.
+
+-cons : ${prefix}-fill-compose First (${prefix}-fill/cons Outer (Look : ${lookup} U J A) Tail)
+         Sum (${prefix}-fill/cons Combined Direct More) Eq
+         <- ${prefix}-fill-at nat/z J First Look nat-add/z _ Inner Original
+         <- fp-add-assoc Outer Inner Sum Combined Position
+         <- ${lookup-agree} Position Original Direct Head
+         <- ${prefix}-fill-compose First Tail Sum More Rest
+         <- ${cons-eq} Head Rest Eq.
+
+%worlds () (${prefix}-fill-compose _ _ _ _ _).
+%total D (${prefix}-fill-compose _ D _ _ _).
+
+
+%% Equality of indexed colorings is symmetric.
+
+${prefix}-word-eq-sym : ${word-eq} A B -> ${word-eq} B A -> type.
+%mode ${prefix}-word-eq-sym +Equality -Reverse.
+
+-refl : ${prefix}-word-eq-sym ${word-refl} ${word-refl}.
+
+%worlds () (${prefix}-word-eq-sym _ _).
+%total {} (${prefix}-word-eq-sym _ _).
+
+
+%% Composing two rotations gives the rotation by their modular sum.
+
+${prefix}-rotation-compose : {n : nat} {k : nat} {w : ${word} (nat/s n)}
+                         {u : ${word} (nat/s n)} {v : ${word} (nat/s n)}
+                         ${prefix}-rotation H w u -> ${prefix}-rotation G u v
+                         -> fp-add (nat/s n) G H k -> ${prefix}-rotation k w v -> type.
+%mode ${prefix}-rotation-compose +LengthPred +CombinedOffset +Word +Intermediate +Result +Inner +Outer +OffsetSum -Composite.
+
+-compose : ${prefix}-rotation-compose N K W U V (${prefix}-rotation/fill First) (${prefix}-rotation/fill Second) Sum Result
+            <- ${prefix}-rotation-build N K W _ (${prefix}-rotation/fill Direct)
+            <- ${prefix}-fill-compose First Second Sum Direct Eq
+            <- ${prefix}-word-eq-sym Eq Eq'
+            <- ${prefix}-rotation-output Eq' (${prefix}-rotation/fill Direct) Result.
+
+
+%worlds () (${prefix}-rotation-compose _ _ _ _ _ _ _ _ _).
+%total {} (${prefix}-rotation-compose _ _ _ _ _ _ _ _ _).
+
+
+%% Congruent offsets fill identical segments from the same source coloring.
+
+${prefix}-fill-congruent : nat-congruent N K K'
+                        -> ${prefix}-fill K (W : ${word} N) I (A : ${word} M)
+                        -> ${prefix}-fill K' W I (B : ${word} M) -> ${word-eq} A B -> type.
+%mode ${prefix}-fill-congruent +OffsetCongruence +FirstFill +SecondFill -Equality.
+
+-nil : ${prefix}-fill-congruent Same ${prefix}-fill/nil ${prefix}-fill/nil ${word-refl}.
+
+-cons : ${prefix}-fill-congruent Same (${prefix}-fill/cons (A : fp-add N I K J) Left Tail)
+         (${prefix}-fill/cons B Right More) Eq
+         <- nat-crt-congruent-refl N I Pos
+         <- fp-add-congruent A B Pos Same Index
+         <- ${lookup-agree} Index Left Right Head
+         <- ${prefix}-fill-congruent Same Tail More Rest
+         <- ${cons-eq} Head Rest Eq.
+
+%worlds () (${prefix}-fill-congruent _ _ _ _).
+%total D (${prefix}-fill-congruent _ D _ _).
+
+
+%% Offsets congruent modulo the length act by the same rotation.
+
+${prefix}-rotation-congruent : nat-congruent (nat/s N) K K'
+                            -> ${prefix}-rotation K (W : ${word} (nat/s N)) A
+                            -> ${prefix}-rotation K' W B -> ${word-eq} A B -> type.
+%mode ${prefix}-rotation-congruent +OffsetCongruence +FirstRotation +SecondRotation -Equality.
+
+-compare : ${prefix}-rotation-congruent Same (${prefix}-rotation/fill First) (${prefix}-rotation/fill Second) Eq
+            <- ${prefix}-fill-congruent Same First Second Eq.
+
+%worlds () (${prefix}-rotation-congruent _ _ _ _).
+%total {} (${prefix}-rotation-congruent _ _ _ _).
+
+
+%% Exchanging modular summands preserves the resulting position and its witness.
+
+${prefix}-sum-flip : fp-add N A B C -> fp-add N B A C -> type.
+%mode ${prefix}-sum-flip +Sum -Swapped.
+
+-flip : ${prefix}-sum-flip (fp-add/reduce A R) (fp-add/reduce B R)
+         <- nat-add-comm A B.
+
+%worlds () (${prefix}-sum-flip _ _).
+%total {} (${prefix}-sum-flip _ _).
+
+
+%% Rotating by the additive negative of a canonical offset reverses that rotation.
+
+${prefix}-rotation-inverse : {n : nat} {k : nat} {w : ${word} (nat/s n)} {v : ${word} (nat/s n)}
+                         nat-lt k (nat/s n) -> ${prefix}-rotation k w v
+                         -> {b : nat} fp-neg (nat/s n) k b -> ${prefix}-rotation b v w -> type.
+%mode ${prefix}-rotation-inverse +LengthPred +Offset +Source +Rotated +OffsetBound +Rotation -InverseOffset -Negation -InverseRotation.
+
+-inverse : ${prefix}-rotation-inverse N K W V L (D : ${prefix}-rotation K W V) B (fp-neg/witness Sum LB) Result
+            <- fp-neg-build N K L B (fp-neg/witness Sum LB)
+            <- ${prefix}-sum-flip Sum S
+            <- ${prefix}-rotation-build N B V _ Inv
+            <- ${prefix}-rotation-compose N nat/z W V _ D Inv S Composite
+            <- ${prefix}-rotation-identity Composite Eq
+            <- ${prefix}-rotation-output Eq Inv Result.
+
+%worlds () (${prefix}-rotation-inverse _ _ _ _ _ _ _ _ _).
+%total {} (${prefix}-rotation-inverse _ _ _ _ _ _ _ _ _).
+
+
+%% Two offsets fixing a coloring also fix it at their unreduced sum.
+
+${prefix}-fixed-add : {n : nat} {w : ${word} (nat/s n)} {r : nat}
+                  ${prefix}-rotation A w w -> ${prefix}-rotation B w w
+                  -> nat-add A B r -> ${prefix}-rotation r w w -> type.
+%mode ${prefix}-fixed-add +LengthPred +Coloring +Sum +Outer +Inner +Addition -Fixed.
+
+-sum : ${prefix}-fixed-add N W R Outer Inner Add Result
+        <- fp-reduce-build N R K (fp-reduce/witness Cong Bound)
+        <- ${prefix}-rotation-compose N K W W W Inner Outer (fp-add/reduce Add (fp-reduce/witness Cong Bound)) Reduced
+        <- ${prefix}-rotation-build N R W _ Raw
+        <- ${prefix}-rotation-congruent Cong Reduced Raw Equality
+        <- ${prefix}-word-eq-sym Equality Reverse
+        <- ${prefix}-rotation-output Reverse Raw Result.
+
+%worlds () (${prefix}-fixed-add _ _ _ _ _ _ _).
+%total {} (${prefix}-fixed-add _ _ _ _ _ _ _).
+
+
+%% If a rotation fixes a coloring, every natural multiple of its offset fixes it.
+
+${prefix}-fixed-multiple : {n : nat} {w : ${word} (nat/s n)} {r : nat}
+                       ${prefix}-rotation K w w -> nat-mul A K r -> ${prefix}-rotation r w w -> type.
+%mode ${prefix}-fixed-multiple +LengthPred +Coloring +Product +Fixed +Multiplication -Repeated.
+
+-zero : ${prefix}-fixed-multiple N W nat/z Fixed nat-mul/z Unit
+         <- ${prefix}-rotation-identity-build N W Unit.
+
+-step : ${prefix}-fixed-multiple N W R Fixed (nat-mul/s Add (P : nat-mul A K Q)) Result
+         <- ${prefix}-fixed-multiple N W Q Fixed P Previous
+         <- ${prefix}-fixed-add N W R Fixed Previous Add Result.
+
+%worlds () (${prefix}-fixed-multiple _ _ _ _ _ _).
+%total D (${prefix}-fixed-multiple _ _ _ _ D _).
+
+
+%% If two offsets separated by a given gap fix a word, the gap also fixes it.
+
+${prefix}-fixed-difference : {n : nat} {w : ${word} (nat/s n)} {r : nat}
+                         ${prefix}-rotation A w w -> ${prefix}-rotation B w w
+                         -> nat-add r B A -> ${prefix}-rotation r w w -> type.
+%mode ${prefix}-fixed-difference +LengthPred +Coloring +Gap +Larger +Smaller +Addition -GapFixed.
+
+-difference : ${prefix}-fixed-difference N W R (Large : ${prefix}-rotation A W W) Small Add Result
+               <- fp-reduce-build N A K (fp-reduce/witness Cong Bound)
+               <- ${prefix}-rotation-build N R W V Candidate
+               <- ${prefix}-rotation-compose N K W W V Small Candidate
+                    (fp-add/reduce Add (fp-reduce/witness Cong Bound)) Composite
+               <- ${prefix}-rotation-congruent Cong Composite Large Eq
+               <- ${prefix}-rotation-output Eq Candidate Result.
+
+%worlds () (${prefix}-fixed-difference _ _ _ _ _ _ _).
+%total {} (${prefix}-fixed-difference _ _ _ _ _ _ _).
+
+
+%% A common fixed coloring for two offsets is fixed at their Euclidean gcd.
+
+${prefix}-fixed-gcd-common : {n : nat} {w : ${word} (nat/s n)}
+                         nat-gcd A B D -> ${prefix}-rotation A w w -> ${prefix}-rotation B w w
+                         -> ${prefix}-rotation D w w -> type.
+%mode ${prefix}-fixed-gcd-common +LengthPred +Word +GCD +LeftFixed +RightFixed -GCDFixed.
+
+-zero : ${prefix}-fixed-gcd-common N W nat-gcd/z Left Right Left.
+
+-step : ${prefix}-fixed-gcd-common N W (nat-gcd/s Rest (Division : nat-divmod B A Q R C)) Left Right Result
+         <- nat-divmod-value Division M Product Add
+         <- ${prefix}-fixed-multiple N W M Right Product Multiple
+         <- ${prefix}-fixed-difference N W R Left Multiple Add Remainder
+         <- ${prefix}-fixed-gcd-common N W Rest Right Remainder Result.
+
+%worlds () (${prefix}-fixed-gcd-common _ _ _ _ _ _).
+%total D (${prefix}-fixed-gcd-common _ _ D _ _ _).
+
+
+%% A full-length rotation fixes every positive-length coloring.
+
+${prefix}-rotation-full : {n : nat} {w : ${word} (nat/s n)} ${prefix}-rotation (nat/s n) w w -> type.
+%mode ${prefix}-rotation-full +LengthPred +Coloring -Fixed.
+
+-full : ${prefix}-rotation-full N W Full
+         <- ${prefix}-rotation-identity-build N W Zero
+         <- ${prefix}-rotation-build N (nat/s N) W _ Candidate
+         <- nat-add-right-zero (nat/s N) Add
+         <- ${prefix}-rotation-congruent
+              (nat-congruent/up (nat-factor/witness (nat-mul/s Add nat-mul/z)) nat-add/z)
+              Zero Candidate Eq
+         <- ${prefix}-word-eq-sym Eq Reverse
+         <- ${prefix}-rotation-output Reverse Candidate Full.
+
+%worlds () (${prefix}-rotation-full _ _ _).
+%total {} (${prefix}-rotation-full _ _ _).
+
+
+%% If an offset fixes a coloring, its gcd with the length also fixes the coloring.
+
+${prefix}-fixed-gcd : {n : nat} {w : ${word} (nat/s n)}
+                  nat-gcd (nat/s n) K D -> ${prefix}-rotation K w w -> ${prefix}-rotation D w w -> type.
+%mode ${prefix}-fixed-gcd +LengthPred +Coloring +GCD +Fixed -GCDFixed.
+
+-gcd : ${prefix}-fixed-gcd N W GCD Fixed Result
+        <- ${prefix}-rotation-full N W Full
+        <- ${prefix}-fixed-gcd-common N W GCD Full Fixed Result.
+
+%worlds () (${prefix}-fixed-gcd _ _ _ _ _).
+%total {} (${prefix}-fixed-gcd _ _ _ _ _).
+
+
+%% If the gcd of an offset and the length fixes a coloring, the offset fixes it.
+
+${prefix}-gcd-fixed : {n : nat} {w : ${word} (nat/s n)} {k : nat}
+                  nat-gcd (nat/s n) k D -> ${prefix}-rotation D w w -> ${prefix}-rotation k w w -> type.
+%mode ${prefix}-gcd-fixed +LengthPred +Coloring +Offset +GCD +GCDFixed -Fixed.
+
+-multiple : ${prefix}-gcd-fixed N W K GCD Fixed Result
+             <- nat-gcd-common GCD Left (nat-factor/witness Product)
+             <- ${prefix}-fixed-multiple N W K Fixed Product Result.
+
+%worlds () (${prefix}-gcd-fixed _ _ _ _ _ _).
+%total {} (${prefix}-gcd-fixed _ _ _ _ _ _).
+
+
+%% Equal inputs have the same modular reduction witness.
+
+${prefix}-reduction-transport : nat-eq A B -> fp-reduce D A R -> fp-reduce D B R -> type.
+%mode ${prefix}-reduction-transport +Equality +Reduction -Transported.
+
+-refl : ${prefix}-reduction-transport nat-eq/refl D D.
+
+%worlds () (${prefix}-reduction-transport _ _ _).
+%total {} (${prefix}-reduction-transport _ _ _).
+
+
+%% A zero-offset fill lookup is a lookup at the reduced absolute position in the source block.
+
+${prefix}-periodic-at : {i : nat} {j : nat}
+                    ${prefix}-fill nat/z (W : ${word} D) i R -> ${lookup} R j B
+                    -> nat-add i j I -> {v : nat} fp-reduce D I v -> ${lookup} W v B -> type.
+%mode ${prefix}-periodic-at +Start +SegmentIndex +Fill +Lookup +Position -BlockIndex -Reduction -Color.
+
+-at : ${prefix}-periodic-at I J Fill Look Add V Reduction Source
+       <- ${prefix}-fill-at I J Fill Look Add V (fp-add/reduce (Raw : nat-add P nat/z T) Reduction') Source
+       <- nat-add-right-zero P Zero
+       <- nat-add-unique Raw Zero Eq
+       <- ${prefix}-reduction-transport Eq Reduction' Reduction.
+
+%worlds () (${prefix}-periodic-at _ _ _ _ _ _ _ _).
+%total {} (${prefix}-periodic-at _ _ _ _ _ _ _ _).
+
+
+%% When the full length is a multiple of the block length, adding the block length
+%% and reducing modulo the full length preserves the residue modulo the block length.
+
+${prefix}-periodic-position : {n : nat} {d : nat} {i : nat} {j : nat}
+                          nat-factor d n -> fp-add n i d j -> nat-congruent d j i -> type.
+%mode ${prefix}-periodic-position +Length +BlockLength +Position +ShiftedPosition +Divisibility +Shift -Congruence.
+
+-shift : ${prefix}-periodic-position N D I J Div
+          (fp-add/reduce (A : nat-add I D S) (fp-reduce/witness Shift Bound)) Eq
+          <- nat-add-right-zero D Sum
+          <- nat-crt-congruent-weaken Div Shift Weak
+          <- nat-crt-congruent-sym (nat-congruent/up (nat-factor/witness (nat-mul/s Sum nat-mul/z)) A) Back
+          <- nat-crt-congruent-trans J I Weak Back Eq.
+
+%worlds () (${prefix}-periodic-position _ _ _ _ _ _ _).
+%total {} (${prefix}-periodic-position _ _ _ _ _ _ _).
+
+
+%% A zero-offset modular sum reduces its first summand.
+
+${prefix}-periodic-local-reduction : {i : nat} fp-add D i nat/z R -> fp-reduce D i R -> type.
+%mode ${prefix}-periodic-local-reduction +Position +Sum -Reduction.
+
+-reduce : ${prefix}-periodic-local-reduction I (fp-add/reduce Raw Reduction) Transported
+           <- nat-add-right-zero I Zero
+           <- nat-add-unique Raw Zero Eq
+           <- ${prefix}-reduction-transport Eq Reduction Transported.
+
+%worlds () (${prefix}-periodic-local-reduction _ _ _).
+%total {} (${prefix}-periodic-local-reduction _ _ _).
+
+
+%% Letter equality is symmetric.
+
+${prefix}-bit-eq-sym : ${letter-eq} A B -> ${letter-eq} B A -> type.
+%mode ${prefix}-bit-eq-sym +Equality -Reverse.
+
+-refl : ${prefix}-bit-eq-sym ${letter-refl} ${letter-refl}.
+
+%worlds () (${prefix}-bit-eq-sym _ _).
+%total {} (${prefix}-bit-eq-sym _ _).
+
+
+%% A rotation by the block length agrees with periodic filling at every position.
+
+${prefix}-periodic-fill-fixed :
+ {d : nat} {n : nat} {i : nat} {block : ${word} d} {word : ${word} n} nat-factor d n
+ -> ${prefix}-fill nat/z block nat/z word
+ -> ${prefix}-fill nat/z block i (A : ${word} M)
+ -> ${prefix}-fill d word i (B : ${word} M) -> ${word-eq} A B -> type.
+%mode ${prefix}-periodic-fill-fixed +BlockLength +Length +Start +Block +Word +Divisibility
+                               +WholeFill +BlockFill +ShiftedFill -Equality.
+
+-nil : ${prefix}-periodic-fill-fixed D N I Block Word Div Whole ${prefix}-fill/nil ${prefix}-fill/nil ${word-refl}.
+
+-cons : ${prefix}-periodic-fill-fixed D N I Block Word Div
+         (Whole : ${prefix}-fill nat/z (Block : ${word} D) nat/z (Word : ${word} N))
+         (${prefix}-fill/cons (Local : fp-add D I nat/z V) Left Tail)
+         (${prefix}-fill/cons (Shift : fp-add N I D J) Right More) Eq
+         <- ${prefix}-periodic-position N D I J Div Shift Cong
+         <- ${prefix}-periodic-at nat/z J Whole Right nat-add/z _ Source Look
+         <- ${prefix}-periodic-local-reduction I Local LocalReduction
+         <- fp-reduce-compare Source LocalReduction Cong Same
+         <- ${lookup-agree} Same Look Left HeadEq
+         <- ${prefix}-periodic-fill-fixed D N (nat/s I) Block Word Div Whole Tail More TailEq
+         <- ${prefix}-bit-eq-sym HeadEq Forward
+         <- ${cons-eq} Forward TailEq Eq.
+
+%worlds () (${prefix}-periodic-fill-fixed _ _ _ _ _ _ _ _ _ _).
+%total D (${prefix}-periodic-fill-fixed _ _ _ _ _ _ _ D _ _).
+
+
+%% A full word obtained by repetition of a block is fixed by rotation through that block length.
+
+${prefix}-periodic-fixed : {n : nat} {d : nat} {w : ${word} (nat/s n)} {block : ${word} d}
+                       nat-factor d (nat/s n)
+                       -> ${prefix}-fill nat/z block nat/z w
+                       -> ${prefix}-rotation d w w -> type.
+%mode ${prefix}-periodic-fixed +LengthPred +BlockLength +Word +Block +Divisibility +Fill -Fixed.
+
+-fixed : ${prefix}-periodic-fixed N D W Block Div Whole Fixed
+          <- ${prefix}-rotation-build N D W _ (${prefix}-rotation/fill Shift)
+          <- ${prefix}-periodic-fill-fixed D (nat/s N) nat/z Block W Div Whole Whole Shift Eq
+          <- ${prefix}-word-eq-sym Eq Back
+          <- ${prefix}-rotation-output Back (${prefix}-rotation/fill Shift) Fixed.
+
+%worlds () (${prefix}-periodic-fixed _ _ _ _ _ _ _).
+%total {} (${prefix}-periodic-fixed _ _ _ _ _ _ _).
+
+
+${prefix}-prefix : ${word} N -> ${word} D -> type.
+
+${prefix}-prefix/nil : ${prefix}-prefix W ${nil}.
+
+${prefix}-prefix/cons : ${prefix}-prefix W P -> ${prefix}-prefix (${cons} B W) (${cons} B P).
+
+
+%% Any length bounded by the word length has a prefix.
+
+${prefix}-prefix-build : {d : nat} {w : ${word} N} nat-le d N
+                     -> {p : ${word} d} ${prefix}-prefix w p -> type.
+%mode ${prefix}-prefix-build +Length +Word +Bound -Prefix -View.
+
+-empty : ${prefix}-prefix-build nat/z W nat-le/z ${nil} ${prefix}-prefix/nil.
+
+-cons : ${prefix}-prefix-build (nat/s D) (${cons} B W) (nat-le/s Bound)
+         (${cons} B P) (${prefix}-prefix/cons Prefix)
+         <- ${prefix}-prefix-build D W Bound P Prefix.
+
+%worlds () (${prefix}-prefix-build _ _ _ _ _).
+%total D (${prefix}-prefix-build D _ _ _ _).
+
+
+%% A position within a prefix has the same color as in the full word.
+
+${prefix}-prefix-lookup : ${prefix}-prefix W (P : ${word} D) -> nat-lt I D
+                      -> ${lookup} W I B -> ${lookup} P I B -> type.
+%mode ${prefix}-prefix-lookup +Prefix +Bound +WholeLookup -PrefixLookup.
+
+-head : ${prefix}-prefix-lookup (${prefix}-prefix/cons View) nat-lt/z ${lookup-head} ${lookup-head}.
+
+-tail : ${prefix}-prefix-lookup (${prefix}-prefix/cons View) (nat-lt/s L) (${lookup-tail} Look)
+         (${lookup-tail} Result)
+         <- ${prefix}-prefix-lookup View L Look Result.
+
+%worlds () (${prefix}-prefix-lookup _ _ _ _).
+%total D (${prefix}-prefix-lookup _ _ D _).
+
+
+%% Weak order followed by strict order implies strict order.
+
+${prefix}-le-lt : nat-le A B -> nat-lt B C -> nat-lt A C -> type.
+%mode ${prefix}-le-lt +Weak +Strict -Transitive.
+
+-zero : ${prefix}-le-lt nat-le/z nat-lt/z nat-lt/z.
+
+-zero-s : ${prefix}-le-lt nat-le/z (nat-lt/s L) nat-lt/z.
+
+-succ : ${prefix}-le-lt (nat-le/s Le) (nat-lt/s Lt) (nat-lt/s L)
+         <- ${prefix}-le-lt Le Lt L.
+
+%worlds () (${prefix}-le-lt _ _ _).
+%total D (${prefix}-le-lt D _ _).
+
+
+%% A positive divisor of a positive length is at most that length.
+
+${prefix}-factor-le : nat-factor (nat/s D) (nat/s N) -> nat-le (nat/s D) (nat/s N) -> type.
+%mode ${prefix}-factor-le +Divisibility -Bound.
+
+-product : ${prefix}-factor-le Factor Bound
+            <- nat-crt-factor-positive Factor _ (nat-mul/s Add Product)
+            <- nat-gcd-le-add Add Bound.
+
+%worlds () (${prefix}-factor-le _ _).
+%total {} (${prefix}-factor-le _ _).
+
+
+%% Equal letters transport an indexed position lookup.
+
+${prefix}-lookup-bit-transport : ${letter-eq} A B -> ${lookup} W I A -> ${lookup} W I B -> type.
+%mode ${prefix}-lookup-bit-transport +Equality +Lookup -Transported.
+
+-refl : ${prefix}-lookup-bit-transport ${letter-refl} D D.
+
+%worlds () (${prefix}-lookup-bit-transport _ _ _).
+%total {} (${prefix}-lookup-bit-transport _ _ _).
+
+
+%% A word fixed by rotation through the block length has equal colors at a position
+%% and at the remainder of that position upon division by the block length.
+
+${prefix}-fixed-remainder-lookup :
+ {n : nat} {d : nat} {w : ${word} (nat/s n)} {i : nat}
+ ${prefix}-rotation (nat/s d) w w -> ${lookup} w i B
+ -> {r : nat} fp-reduce (nat/s d) i r -> ${lookup} w r B -> type.
+%mode ${prefix}-fixed-remainder-lookup +LengthPred +BlockPred +Word +Index +Fixed +Lookup
+                                  -Remainder -Reduction -RemainderLookup.
+
+-remainder : ${prefix}-fixed-remainder-lookup N D W I Fixed Original R
+              (fp-reduce/witness Cong Bound) Result
+              <- nat-divmod-witness D I Q R C Division
+              <- nat-crt-remainder Division Cong Bound
+              <- nat-divmod-value Division M Product Addition
+              <- ${lookup-bound} Original InBounds
+              <- nat-gcd-le-add Addition Weak
+              <- ${prefix}-le-lt Weak InBounds RBound
+              <- ${lookup-build} W R RBound _ AtR
+              <- ${prefix}-fixed-multiple N W M Fixed Product (${prefix}-rotation/fill Multiple)
+              <- ${prefix}-fill-at nat/z R Multiple AtR nat-add/z _ Actual AtImage
+              <- fp-reduce-reflexive (nat/s N) I InBounds Canonical
+              <- fp-add-unique Actual (fp-add/reduce Addition Canonical) AtIndex
+              <- ${lookup-agree} AtIndex AtImage Original Eq
+              <- ${prefix}-lookup-bit-transport Eq AtR Result.
+
+%worlds () (${prefix}-fixed-remainder-lookup _ _ _ _ _ _ _ _ _).
+%total {} (${prefix}-fixed-remainder-lookup _ _ _ _ _ _ _ _ _).
+
+
+%% A suffix of a fixed word is the periodic fill of its prefix block at that suffix position.
+
+${prefix}-fixed-suffix-fill :
+ {n : nat} {d : nat} {w : ${word} (nat/s n)} {block : ${word} (nat/s d)} {i : nat} {tail : ${word} M}
+ ${prefix}-rotation (nat/s d) w w -> ${prefix}-prefix w block -> ${prefix}-suffix-view w i tail
+ -> ${prefix}-fill nat/z block i tail -> type.
+%mode ${prefix}-fixed-suffix-fill +LengthPred +BlockPred +Whole +Block +Position +Tail +Fixed +Prefix +Suffix
+                              -PeriodicFill.
+
+-empty : ${prefix}-fixed-suffix-fill N D W Block I ${nil} Fixed Prefix Suffix ${prefix}-fill/nil.
+
+-cons : ${prefix}-fixed-suffix-fill N D W Block I (${cons} B Tail) Fixed Prefix Suffix
+         (${prefix}-fill/cons (fp-add/reduce Zero (fp-reduce/witness Cong Bound)) AtBlock Rest)
+         <- nat-add-right-zero I Zero
+         <- ${prefix}-suffix-lookup Suffix ${lookup-head} Zero Look
+         <- ${prefix}-fixed-remainder-lookup N D W I Fixed Look _ (fp-reduce/witness Cong Bound) Remainder
+         <- ${prefix}-prefix-lookup Prefix Bound Remainder AtBlock
+         <- ${prefix}-fixed-suffix-fill N D W Block (nat/s I) Tail Fixed Prefix (${prefix}-suffix-view/step Suffix) Rest.
+
+%worlds () (${prefix}-fixed-suffix-fill _ _ _ _ _ _ _ _ _ _).
+%total D (${prefix}-fixed-suffix-fill _ _ _ _ _ D _ _ _ _).
+
+
+%% The prefix of a periodically filled word recovers the original block, by comparing
+%% equal-length suffixes of the prefix and block at their absolute positions.
+
+${prefix}-periodic-prefix-suffix :
+ {i : nat} ${prefix}-fill nat/z Block nat/z Whole
+ -> ${prefix}-suffix-view Whole i Rest -> ${prefix}-prefix Rest (P : ${word} D)
+ -> ${prefix}-suffix-view Block i (Q : ${word} D) -> ${word-eq} P Q -> type.
+%mode ${prefix}-periodic-prefix-suffix +Start +Fill +WordSuffix +Prefix +BlockSuffix -Equality.
+
+-empty : ${prefix}-periodic-prefix-suffix I Fill WholeSuffix ${prefix}-prefix/nil BlockSuffix ${word-refl}.
+
+-cons : ${prefix}-periodic-prefix-suffix I
+         (Fill : ${prefix}-fill nat/z (Block : ${word} D) nat/z Whole)
+         (WholeSuffix : ${prefix}-suffix-view Whole I (${cons} A Rest))
+         (${prefix}-prefix/cons Prefix)
+         (BlockSuffix : ${prefix}-suffix-view Block I (${cons} B Tail)) Eq
+         <- nat-add-right-zero I Zero
+         <- ${prefix}-suffix-lookup WholeSuffix ${lookup-head} Zero WordHead
+         <- ${prefix}-suffix-lookup BlockSuffix ${lookup-head} Zero BlockHead
+         <- ${lookup-bound} BlockHead L
+         <- fp-reduce-reflexive D I L Canonical
+         <- ${prefix}-periodic-at nat/z I Fill WordHead nat-add/z _ Reduced Source
+         <- fp-reduce-unique Reduced Canonical Position
+         <- ${lookup-agree} Position Source BlockHead Head
+         <- ${prefix}-periodic-prefix-suffix (nat/s I) Fill (${prefix}-suffix-view/step WholeSuffix)
+              Prefix (${prefix}-suffix-view/step BlockSuffix) TailEq
+         <- ${cons-eq} Head TailEq Eq.
+
+%worlds () (${prefix}-periodic-prefix-suffix _ _ _ _ _ _).
+%total D (${prefix}-periodic-prefix-suffix _ _ _ D _ _).
+
+
+%% Extracting a prefix as long as the original block from its repetition gives that block.
+
+${prefix}-periodic-prefix : ${prefix}-fill nat/z (Block : ${word} D) nat/z Whole
+                        -> ${prefix}-prefix Whole (P : ${word} D) -> ${word-eq} P Block -> type.
+%mode ${prefix}-periodic-prefix +Repetition +Prefix -Equality.
+
+-prefix : ${prefix}-periodic-prefix Fill Prefix Eq
+           <- ${prefix}-periodic-prefix-suffix nat/z Fill ${prefix}-suffix-view/here Prefix ${prefix}-suffix-view/here Eq.
+
+%worlds () (${prefix}-periodic-prefix _ _ _).
+%total {} (${prefix}-periodic-prefix _ _ _).

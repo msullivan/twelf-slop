@@ -1,0 +1,204 @@
+%% Sorting word-keyed DFA rows in shortlex order
+%% Twelf development contributors
+
+dc-table : type.
+
+dc-table/nil : dc-table.
+
+dc-table/cons : re-word -> dc-row -> dc-table -> dc-table.
+
+
+dc-table-member : dc-table -> re-word -> dc-row -> type.
+
+dc-table-member/here : dc-table-member (dc-table/cons W R Tail) W R.
+
+dc-table-member/skip : dc-table-member Tail W R
+                       -> dc-table-member (dc-table/cons V S Tail) W R.
+
+
+dc-table-rows : dfa-machine -> dc-table -> type.
+
+dc-table-rows/nil : dc-table-rows A dc-table/nil.
+
+dc-table-rows/cons : dc-row-of A W R -> dc-table-rows A Tail
+                     -> dc-table-rows A (dc-table/cons W R Tail).
+
+
+dc-after : re-word -> dc-table -> type.
+
+dc-after/nil : dc-after W dc-table/nil.
+
+dc-after/cons : dc-earlier W V -> dc-after W Tail
+                 -> dc-after W (dc-table/cons V Row Tail).
+
+
+dc-sorted : dc-table -> type.
+
+dc-sorted/nil : dc-sorted dc-table/nil.
+
+dc-sorted/cons : dc-after W Tail -> dc-sorted Tail
+                  -> dc-sorted (dc-table/cons W R Tail).
+
+
+dc-insert : re-word -> dc-row -> dc-table -> dc-table -> type.
+
+dc-insert/here : dc-insert W R Tail (dc-table/cons W R Tail).
+
+dc-insert/equal : dc-insert W R (dc-table/cons W R Tail) (dc-table/cons W R Tail).
+
+dc-insert/skip : dc-insert W R Tail Out
+                  -> dc-insert W R (dc-table/cons V S Tail) (dc-table/cons V S Out).
+
+
+%% Every key after another key is also after any strictly smaller key.
+dc-after-trans : dc-earlier W V -> dc-after V Tail -> dc-after W Tail -> type.
+%mode dc-after-trans +Less +P -Q.
+
+-nil : dc-after-trans D dc-after/nil dc-after/nil.
+
+-cons : dc-after-trans D (dc-after/cons Less P) (dc-after/cons First Rest)
+         <- dc-earlier-trans D Less First
+         <- dc-after-trans D P Rest.
+
+%worlds () (dc-after-trans _ _ _).
+%total P (dc-after-trans _ P _).
+
+
+%% Inserting a key strictly above a bound preserves the bound for the whole table.
+dc-after-insert : dc-earlier X W -> dc-after X Tail -> dc-insert W R Tail Out
+                   -> dc-after X Out -> type.
+%mode dc-after-insert +Less +Before +D -After.
+
+-here : dc-after-insert Less Before dc-insert/here (dc-after/cons Less Before).
+
+-equal : dc-after-insert Less Before dc-insert/equal Before.
+
+-skip : dc-after-insert Less (dc-after/cons Head Tail) (dc-insert/skip D)
+         (dc-after/cons Head Out)
+         <- dc-after-insert Less Tail D Out.
+
+%worlds () (dc-after-insert _ _ _ _).
+%total D (dc-after-insert _ _ D _).
+
+
+%% A matching payload at the existing key makes insertion a no-op.
+dc-insert-equal-use : {W : re-word} dc-row-eq R S
+                       -> {Tail : dc-table} dc-insert W R (dc-table/cons W S Tail) (dc-table/cons W S Tail)
+                       -> type.
+%mode dc-insert-equal-use +W +Eq +Tail -D.
+
+- : dc-insert-equal-use W dc-row-eq/refl Tail dc-insert/equal.
+
+%worlds () (dc-insert-equal-use _ _ _ _).
+%total {} (dc-insert-equal-use _ _ _ _).
+
+
+%% Insert according to the comparison with the current head. If the keys
+%% coincide, determinism provides equality of their payloads.
+dc-table-insert-use : dc-row-of A W R -> dc-row-of A V S -> dc-word-comparison W V
+                       -> {Tail : dc-table} dc-after V Tail -> dc-sorted Tail -> dc-table-rows A Tail
+                       -> {Out : dc-table} dc-insert W R Tail Out -> dc-sorted Out -> dc-table-rows A Out
+                       -> {New : dc-table} dc-insert W R (dc-table/cons V S Tail) New
+                       -> dc-sorted New -> dc-table-rows A New -> type.
+%mode dc-table-insert-use +Candidate +Head +Cmp +Tail +After +Sorted +Rows
+                           +Out +D +SortedOut +RowsOut -New -Insertion -Order -Evidence.
+
+-equal : dc-table-insert-use (Candidate : dc-row-of A W R) (Head : dc-row-of A W S)
+          (dc-word-comparison/equal dc-word-eq/refl) Tail After Sorted Rows Out D SO RO
+          (dc-table/cons W S Tail) Insert (dc-sorted/cons After Sorted) (dc-table-rows/cons Head Rows)
+          <- dc-row-unique Candidate Head Eq
+          <- dc-insert-equal-use W Eq Tail Insert.
+
+-left : dc-table-insert-use (Candidate : dc-row-of A W R) (Head : dc-row-of A V S)
+         (dc-word-comparison/left Less) Tail After Sorted Rows Out D SO RO
+         (dc-table/cons W R (dc-table/cons V S Tail)) dc-insert/here
+         (dc-sorted/cons (dc-after/cons Less Below) (dc-sorted/cons After Sorted))
+         (dc-table-rows/cons Candidate (dc-table-rows/cons Head Rows))
+         <- dc-after-trans Less After Below.
+
+-right : dc-table-insert-use Candidate (Head : dc-row-of A V S)
+          (dc-word-comparison/right Less) Tail After Sorted Rows Out D SO RO
+          (dc-table/cons V S Out) (dc-insert/skip D) (dc-sorted/cons Below SO)
+          (dc-table-rows/cons Head RO)
+          <- dc-after-insert Less After D Below.
+
+%worlds () (dc-table-insert-use _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (dc-table-insert-use _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Insert a certified word-keyed row into a sorted table, preserving certified rows.
+dc-table-insert : dc-row-of A W R -> {Tail : dc-table} dc-sorted Tail -> dc-table-rows A Tail
+                   -> {Out : dc-table} dc-insert W R Tail Out -> dc-sorted Out -> dc-table-rows A Out -> type.
+%mode dc-table-insert +Row +Tail +Order +Rows -Table -D -Sorted -Evidence.
+
+-nil : dc-table-insert (Row : dc-row-of A W R) dc-table/nil dc-sorted/nil dc-table-rows/nil
+        (dc-table/cons W R dc-table/nil) dc-insert/here
+        (dc-sorted/cons dc-after/nil dc-sorted/nil) (dc-table-rows/cons Row dc-table-rows/nil).
+
+-cons : dc-table-insert (Row : dc-row-of A W R) (dc-table/cons V S Tail)
+         (dc-sorted/cons After Sorted) (dc-table-rows/cons Head Rows) New Insert Order Evidence
+         <- dc-table-insert Row Tail Sorted Rows Out D SO RO
+         <- dc-word-compare W V Cmp
+         <- dc-table-insert-use Row Head Cmp Tail After Sorted Rows Out D SO RO New Insert Order Evidence.
+
+%worlds () (dc-table-insert _ _ _ _ _ _ _ _).
+%total Tail (dc-table-insert _ Tail _ _ _ _ _ _).
+
+
+%% The newly inserted row occurs in the output table.
+dc-insert-has : dc-insert W R Tail Out -> dc-table-member Out W R -> type.
+%mode dc-insert-has +D -M.
+
+-here : dc-insert-has dc-insert/here dc-table-member/here.
+
+-equal : dc-insert-has dc-insert/equal dc-table-member/here.
+
+-skip : dc-insert-has (dc-insert/skip D) (dc-table-member/skip M)
+         <- dc-insert-has D M.
+
+%worlds () (dc-insert-has _ _).
+%total D (dc-insert-has D _).
+
+
+%% Insertion preserves membership of every old row.
+dc-insert-keeps : dc-insert W R Tail Out -> dc-table-member Tail V S
+                   -> dc-table-member Out V S -> type.
+%mode dc-insert-keeps +D +M -N.
+
+-here : dc-insert-keeps dc-insert/here M (dc-table-member/skip M).
+
+-equal : dc-insert-keeps dc-insert/equal M M.
+
+-skip-here : dc-insert-keeps (dc-insert/skip D) dc-table-member/here dc-table-member/here.
+
+-skip-tail : dc-insert-keeps (dc-insert/skip D) (dc-table-member/skip M) (dc-table-member/skip N)
+              <- dc-insert-keeps D M N.
+
+%worlds () (dc-insert-keeps _ _ _).
+%total D (dc-insert-keeps D _ _).
+
+
+%% A table row at a given position inherits its word-keyed row certificate.
+dc-table-row-get : dc-table-rows A Tbl -> dc-table-member Tbl W R -> dc-row-of A W R -> type.
+%mode dc-table-row-get +D +M -Row.
+
+-here : dc-table-row-get (dc-table-rows/cons Row _) dc-table-member/here Row.
+
+-skip : dc-table-row-get (dc-table-rows/cons _ Tail) (dc-table-member/skip M) R
+         <- dc-table-row-get Tail M R.
+
+%worlds () (dc-table-row-get _ _ _).
+%total M (dc-table-row-get _ M _).
+
+
+%% Every member of a table with a strict lower bound obeys the bound.
+dc-after-get : dc-after X Tbl -> dc-table-member Tbl W R -> dc-earlier X W -> type.
+%mode dc-after-get +D +M -Less.
+
+-here : dc-after-get (dc-after/cons D _) dc-table-member/here D.
+
+-skip : dc-after-get (dc-after/cons _ Tail) (dc-table-member/skip M) D
+         <- dc-after-get Tail M D.
+
+%worlds () (dc-after-get _ _ _).
+%total M (dc-after-get _ M _).

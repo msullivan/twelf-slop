@@ -1,0 +1,197 @@
+%% Encode finite-alphabet symbols as guarded one-hot blocks
+%% misc-slop contributors
+%{
+A symbol at index i is represented by a leading zero guard followed by
+one bit per alphabet symbol, with the single one at index i. Native
+blank is reserved for unallocated cells beyond the coded tape. The
+left stack reverses the order of cells within each block.
+}%
+
+
+gat-binary : tm-symbol -> type.
+
+gat-binary/zero : gat-binary tm-symbol/zero.
+gat-binary/one  : gat-binary tm-symbol/one.
+
+
+gat-bits : nat -> type.
+
+gat-bits/nil  : gat-bits nat/z.
+gat-bits/cons : {X : tm-symbol} gat-binary X -> gat-bits N -> gat-bits (nat/s N).
+
+
+%abbrev gat-bits/zero = [R : gat-bits N] gat-bits/cons tm-symbol/zero gat-binary/zero R.
+%abbrev gat-bits/one = [R : gat-bits N] gat-bits/cons tm-symbol/one gat-binary/one R.
+
+
+gat-zero-bits : gat-bits N -> type.
+
+gat-zero-bits/nil  : gat-zero-bits gat-bits/nil.
+gat-zero-bits/cons : gat-zero-bits B -> gat-zero-bits (gat-bits/zero B).
+
+
+%% Construct an all-zero bit vector of the supplied length.
+gat-zero-bits-build : {N : nat} {B : gat-bits N} gat-zero-bits B -> type.
+%mode gat-zero-bits-build +Count -Bits -Code.
+
+-z : gat-zero-bits-build nat/z gat-bits/nil gat-zero-bits/nil.
+
+-s : gat-zero-bits-build (nat/s N) (gat-bits/zero B) (gat-zero-bits/cons D)
+      <- gat-zero-bits-build N B D.
+
+%worlds () (gat-zero-bits-build _ _ _).
+%total N (gat-zero-bits-build N _ _).
+
+
+gat-symbol-code : pr-index N -> gat-bits N -> type.
+
+gat-symbol-code/first : gat-zero-bits Z -> gat-symbol-code pr-index/first (gat-bits/one Z).
+
+gat-symbol-code/next : gat-symbol-code I B -> gat-symbol-code (pr-index/next I) (gat-bits/zero B).
+
+
+%% Encode the finite alphabet symbol as a one-hot bit vector.
+gat-symbol-build : {I : pr-index N} {B : gat-bits N} gat-symbol-code I B -> type.
+%mode gat-symbol-build +Symbol -Bits -Code.
+
+-first : gat-symbol-build (pr-index/first : pr-index (nat/s N))
+           (gat-bits/one B) (gat-symbol-code/first D)
+          <- gat-zero-bits-build N B D.
+
+-next : gat-symbol-build (pr-index/next I) (gat-bits/zero B) (gat-symbol-code/next D)
+         <- gat-symbol-build I B D.
+
+%worlds () (gat-symbol-build _ _ _).
+%total I (gat-symbol-build I _ _).
+
+
+%% Put the same bit vector on either side of the head.
+
+gat-word : gat-bits N -> tm-stack -> tm-stack -> type.
+
+gat-word/nil : gat-word gat-bits/nil R R.
+
+gat-word/cons : gat-word A R W
+                  -> gat-word (gat-bits/cons X D A) R (tm-stack/cons X W).
+
+
+gat-back : gat-bits N -> tm-stack -> tm-stack -> type.
+
+gat-back/nil : gat-back gat-bits/nil L L.
+
+gat-back/cons : gat-back A (tm-stack/cons X L) W
+                  -> gat-back (gat-bits/cons X D A) L W.
+
+
+%% Write the bit-vector encoding before the supplied tape stack tail.
+gat-word-build : {B : gat-bits N} {R : tm-stack} {W : tm-stack} gat-word B R W -> type.
+%mode gat-word-build +Bits +Tail -Word -Code.
+
+-nil : gat-word-build gat-bits/nil R R gat-word/nil.
+
+-cons : gat-word-build (gat-bits/cons X D A) R (tm-stack/cons X W) (gat-word/cons Code)
+         <- gat-word-build A R W Code.
+
+%worlds () (gat-word-build _ _ _ _).
+%total B (gat-word-build B _ _ _).
+
+
+gat-back-build : {B : gat-bits N} {L : tm-stack} {W : tm-stack} gat-back B L W -> type.
+%mode gat-back-build +Bits +Tail -Word -Code.
+
+-nil : gat-back-build gat-bits/nil R R gat-back/nil.
+
+-cons : gat-back-build (gat-bits/cons X D A) L W (gat-back/cons Code)
+         <- gat-back-build A (tm-stack/cons X L) W Code.
+
+%worlds () (gat-back-build _ _ _ _).
+%total B (gat-back-build B _ _ _).
+
+
+gat-pad : tm-stack -> type.
+
+gat-pad/nil : gat-pad tm-stack/nil.
+
+gat-pad/cons : gat-pad R -> gat-pad (tm-stack/cons tm-symbol/blank R).
+
+
+%% Popping blank padding yields a blank and residual padding.
+gat-pad-pop : gat-pad R -> {Rest : tm-stack} tm-pop R tm-symbol/blank Rest -> gat-pad Rest -> type.
+%mode gat-pad-pop +Pad -Rest -Pop -Pad'.
+
+-nil : gat-pad-pop gat-pad/nil tm-stack/nil tm-pop/nil gat-pad/nil.
+
+-cons : gat-pad-pop (gat-pad/cons Rest) _ tm-pop/cons Rest.
+
+%worlds () (gat-pad-pop _ _ _ _).
+%total {} (gat-pad-pop _ _ _ _).
+
+
+gat-right : gat-stack K -> tm-stack -> type.
+
+gat-right/nil : gat-pad R -> gat-right gat-stack/nil R.
+
+gat-right/cons :
+    gat-symbol-code (I : gat-symbol K) B -> gat-right R Tail -> gat-word B Tail W
+ -> gat-right (gat-stack/cons I R) (tm-stack/cons tm-symbol/zero W).
+
+
+gat-left : gat-stack K -> tm-stack -> type.
+
+gat-left/nil : gat-pad L -> gat-left gat-stack/nil L.
+
+gat-left/cons :
+    gat-symbol-code (I : gat-symbol K) B -> gat-left L Tail
+ -> gat-back B (tm-stack/cons tm-symbol/zero Tail) W
+ -> gat-left (gat-stack/cons I L) W.
+
+
+gat-tape-code : gat-tape K -> tm-tape -> type.
+
+gat-tape-code/at :
+    gat-left L PL -> gat-symbol-code (I : gat-symbol K) B
+ -> gat-right R PR -> gat-word B PR W
+ -> gat-tape-code (gat-tape/at L I R) (tm-tape/at PL tm-symbol/zero W).
+
+
+%% Encode the enlarged-alphabet tape's left stack as native blocks.
+gat-left-build : {L : gat-stack K} {W : tm-stack} gat-left L W -> type.
+%mode gat-left-build +Stack -Word -Code.
+
+-nil : gat-left-build gat-stack/nil tm-stack/nil (gat-left/nil gat-pad/nil).
+
+-cons : gat-left-build (gat-stack/cons I L) Word (gat-left/cons D Left Back)
+         <- gat-symbol-build I B D
+         <- gat-left-build L Tail Left
+         <- gat-back-build B (tm-stack/cons tm-symbol/zero Tail) Word Back.
+
+%worlds () (gat-left-build _ _ _).
+%total L (gat-left-build L _ _).
+
+
+gat-right-build : {R : gat-stack K} {W : tm-stack} gat-right R W -> type.
+%mode gat-right-build +Stack -Word -Code.
+
+-nil : gat-right-build gat-stack/nil tm-stack/nil (gat-right/nil gat-pad/nil).
+
+-cons : gat-right-build (gat-stack/cons I R) (tm-stack/cons tm-symbol/zero Word) (gat-right/cons D Right Front)
+         <- gat-symbol-build I B D
+         <- gat-right-build R Tail Right
+         <- gat-word-build B Tail Word Front.
+
+%worlds () (gat-right-build _ _ _).
+%total R (gat-right-build R _ _).
+
+
+gat-tape-build : {V : gat-tape K} {T : tm-tape} gat-tape-code V T -> type.
+%mode gat-tape-build +Tape -Native -Code.
+
+-at : gat-tape-build (gat-tape/at L I R) (tm-tape/at PL tm-symbol/zero W)
+        (gat-tape-code/at Left D Right Front)
+       <- gat-left-build L PL Left
+       <- gat-symbol-build I B D
+       <- gat-right-build R PR Right
+       <- gat-word-build B PR W Front.
+
+%worlds () (gat-tape-build _ _ _).
+%total {} (gat-tape-build _ _ _).

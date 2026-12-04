@@ -1,0 +1,400 @@
+%% Encode stack vectors on multitape vectors and verify their cell edits
+%% Authors: Twelf development contributors
+
+
+rg-spine : tm-stack -> tm-stack -> tm-symbol -> type.
+
+rg-spine/nil : rg-spine tm-stack/nil
+                 (tm-stack/cons tm-symbol/blank tm-stack/nil) tm-symbol/zero.
+
+rg-spine/cons : rg-spine (tm-stack/cons X S)
+                  (tm-stack/cons X (tm-stack/cons M L)) tm-symbol/one
+                 <- rg-spine S L M.
+
+
+rg-zip : tm-stack -> tm-tape -> type.
+
+rg-zip/at : rg-zip S (tm-tape/at L M R)
+              <- rg-spine S L M
+              <- rl-tape-padding R.
+
+
+rg-encoded : rl-store N -> mt-tapes N -> type.
+
+rg-encoded/nil : rg-encoded rl-store/nil mt-tapes/nil.
+
+rg-encoded/cons : rg-encoded (rl-store/cons S Ss) (mt-tapes/cons T Ts)
+                    <- rg-zip S T
+                    <- rg-encoded Ss Ts.
+
+
+%% Build the left spine and current marker for a stack encoding.
+rg-spine-build : {S : tm-stack} rg-spine S L M -> type.
+%mode rg-spine-build +Stack -Spine.
+
+-nil : rg-spine-build tm-stack/nil rg-spine/nil.
+
+-cons : rg-spine-build (tm-stack/cons _ S) (rg-spine/cons D)
+         <- rg-spine-build S D.
+
+%worlds () (rg-spine-build _ _).
+%total S (rg-spine-build S _).
+
+
+%% Encode every stack of an arity-indexed store on its own tape
+%% with empty initial right padding.
+rg-encode : {S : rl-store N} rg-encoded S T -> type.
+%mode rg-encode +Store -Encoding.
+
+-nil : rg-encode rl-store/nil rg-encoded/nil.
+
+-cons : rg-encode (rl-store/cons S Ss) (rg-encoded/cons Rest (rg-zip/at rl-tape-padding/nil Spine))
+         <- rg-spine-build S Spine
+         <- rg-encode Ss Rest.
+
+%worlds () (rg-encode _ _).
+%total S (rg-encode S _).
+
+
+%% A proof pairs a valid assembler cell with its ordinary mt-move.
+
+rg-allowed : rg-policy -> tm-tape -> tm-tape -> type.
+
+rg-allowed/at : rg-allowed P (tm-tape/at L X R) U
+                  <- rg-case P X (rg-option/write W D)
+                  <- mt-move D W (tm-tape/at L X R) U.
+
+
+%% A move writing the original scanned symbol implements the
+%% preserve-symbol policy for that motion.
+rg-preserve-forward : mt-move D X (tm-tape/at L X R) U
+                       -> rg-allowed (rg-preserve D) (tm-tape/at L X R) U -> type.
+%mode rg-preserve-forward +Move -Allowed.
+
+-blank : rg-preserve-forward (Move : mt-move _ tm-symbol/blank _ _)
+          (rg-allowed/at Move rg-case/blank).
+
+-zero : rg-preserve-forward (Move : mt-move _ tm-symbol/zero _ _)
+         (rg-allowed/at Move rg-case/zero).
+
+-one : rg-preserve-forward (Move : mt-move _ tm-symbol/one _ _)
+        (rg-allowed/at Move rg-case/one).
+
+%worlds () (rg-preserve-forward _ _).
+%total {} (rg-preserve-forward _ _).
+
+
+%% A move allowed by a preserve-symbol policy writes the scanned
+%% symbol unchanged and uses the specified motion.
+rg-preserve-reflect : rg-allowed (rg-preserve D) (tm-tape/at L X R) U
+                       -> mt-move D X (tm-tape/at L X R) U -> type.
+%mode rg-preserve-reflect +Allowed -Move.
+
+-blank : rg-preserve-reflect (rg-allowed/at Move rg-case/blank) Move.
+-zero  : rg-preserve-reflect (rg-allowed/at Move rg-case/zero) Move.
+-one   : rg-preserve-reflect (rg-allowed/at Move rg-case/one) Move.
+
+%worlds () (rg-preserve-reflect _ _).
+%total {} (rg-preserve-reflect _ _).
+
+
+%% A move with the specified write and motion implements the
+%% corresponding write policy.
+rg-write-forward : mt-move D W (tm-tape/at L X R) U
+                    -> rg-allowed (rg-write W D) (tm-tape/at L X R) U -> type.
+%mode rg-write-forward +Move -Allowed.
+
+-blank : rg-write-forward (Move : mt-move _ _ (tm-tape/at _ tm-symbol/blank _) _)
+          (rg-allowed/at Move rg-case/blank).
+
+-zero : rg-write-forward (Move : mt-move _ _ (tm-tape/at _ tm-symbol/zero _) _)
+         (rg-allowed/at Move rg-case/zero).
+
+-one : rg-write-forward (Move : mt-move _ _ (tm-tape/at _ tm-symbol/one _) _)
+        (rg-allowed/at Move rg-case/one).
+
+%worlds () (rg-write-forward _ _).
+%total {} (rg-write-forward _ _).
+
+
+%% A move allowed by a write policy has the specified write
+%% and motion.
+rg-write-reflect : rg-allowed (rg-write W D) T U -> mt-move D W T U -> type.
+%mode rg-write-reflect +Allowed -Move.
+
+-blank : rg-write-reflect (rg-allowed/at Move rg-case/blank) Move.
+-zero  : rg-write-reflect (rg-allowed/at Move rg-case/zero) Move.
+-one   : rg-write-reflect (rg-allowed/at Move rg-case/one) Move.
+
+%worlds () (rg-write-reflect _ _).
+%total {} (rg-write-reflect _ _).
+
+
+%% The hold policy allows each tape to stay unchanged.
+rg-keep-tape : {T : tm-tape} rg-allowed rg-hold T T -> type.
+%mode rg-keep-tape +Tape -Allowed.
+
+-at : rg-keep-tape (tm-tape/at _ _ _) D
+       <- rg-preserve-forward mt-move/stay D.
+
+%worlds () (rg-keep-tape _ _).
+%total {} (rg-keep-tape _ _).
+
+
+%% Popping the blank right padding leaves another valid padding.
+rg-pad-after-pop : rl-tape-padding R -> tm-pop R X T -> rl-tape-padding T -> type.
+%mode rg-pad-after-pop +Padding +Pop -Tail.
+
+-nil : rg-pad-after-pop rl-tape-padding/nil tm-pop/nil rl-tape-padding/nil.
+
+-cons : rg-pad-after-pop (rl-tape-padding/cons D) tm-pop/cons D.
+
+%worlds () (rg-pad-after-pop _ _ _).
+%total {} (rg-pad-after-pop _ _ _).
+
+
+%% Writing blank and moving left implements the removal policy
+%% for the expected scanned symbol.
+rg-remove-forward : rg-remove X P -> mt-move rg-left tm-symbol/blank (tm-tape/at L X R) U
+                     -> rg-allowed P (tm-tape/at L X R) U -> type.
+%mode rg-remove-forward +Policy +Move -Allowed.
+
+-blank : rg-remove-forward rg-remove/blank Move (rg-allowed/at Move rg-case/blank).
+-zero  : rg-remove-forward rg-remove/zero Move (rg-allowed/at Move rg-case/zero).
+-one   : rg-remove-forward rg-remove/one Move (rg-allowed/at Move rg-case/one).
+
+%worlds () (rg-remove-forward _ _ _).
+%total {} (rg-remove-forward _ _ _).
+
+
+%% A move allowed by a removal policy sees the expected symbol,
+%% writes blank, and moves left.
+rg-remove-reflect : rg-remove X P -> rg-allowed P (tm-tape/at L Y R) U
+                     -> mw-symbol-eq Y X -> mt-move rg-left tm-symbol/blank (tm-tape/at L Y R) U -> type.
+%mode rg-remove-reflect +Policy +Allowed -Symbol -Move.
+
+-blank : rg-remove-reflect rg-remove/blank (rg-allowed/at Move rg-case/blank) mw-symbol-eq/refl Move.
+-zero  : rg-remove-reflect rg-remove/zero (rg-allowed/at Move rg-case/zero) mw-symbol-eq/refl Move.
+-one   : rg-remove-reflect rg-remove/one (rg-allowed/at Move rg-case/one) mw-symbol-eq/refl Move.
+
+%worlds () (rg-remove-reflect _ _ _ _).
+%total {} (rg-remove-reflect _ _ _ _).
+
+
+%% A valid stack edit yields three allowed tape moves whose final
+%% tape encodes the edited stack.
+rg-cell-forward : rg-edit-code Edit A B C -> rl-edit-run Edit S S' -> rg-zip S T
+                   -> rg-allowed A T T1 -> rg-allowed B T1 T2 -> rg-allowed C T2 T3
+                   -> rg-zip S' T3 -> type.
+%mode rg-cell-forward +Code +Source +Input -First -Second -Third -Output.
+
+-keep : rg-cell-forward rg-edit-code/keep rl-edit-run/keep (D : rg-zip _ T) Hold Hold Hold D
+         <- rg-keep-tape T Hold.
+
+-push : rg-cell-forward rg-edit-code/push rl-edit-run/push (rg-zip/at Pad Spine)
+         M1 M2 M3 (rg-zip/at Pad2 (rg-spine/cons Spine))
+         <- rl-tape-padding-pop Pad P1 Pad1
+         <- rl-tape-padding-pop Pad1 P2 Pad2
+         <- rg-preserve-forward (mt-move/shift (tm-shift/right P1)) M1
+         <- rg-write-forward (mt-move/shift (tm-shift/right P2)) M2
+         <- rg-write-forward mt-move/stay M3.
+
+-pop : rg-cell-forward (rg-edit-code/pop Remove) rl-edit-run/pop
+        (rg-zip/at Pad (rg-spine/cons Spine))
+        (rg-allowed/at (mt-move/shift (tm-shift/left tm-pop/cons)) rg-case/one)
+        M2 Hold (rg-zip/at (rl-tape-padding/cons (rl-tape-padding/cons Pad)) Spine)
+        <- rg-remove-forward Remove (mt-move/shift (tm-shift/left tm-pop/cons)) M2
+        <- rg-keep-tape _ Hold.
+
+%worlds () (rg-cell-forward _ _ _ _ _ _ _).
+%total {} (rg-cell-forward _ _ _ _ _ _ _).
+
+
+%% Writing back the scanned symbol and staying put preserves the tape.
+rg-cell-keep : mt-move rg-stay X (tm-tape/at L X R) U
+                -> tm-tape-eq (tm-tape/at L X R) U -> type.
+%mode rg-cell-keep +Move -Equality.
+
+-stay : rg-cell-keep mt-move/stay tm-tape-eq/refl.
+
+%worlds () (rg-cell-keep _ _).
+%total {} (rg-cell-keep _ _).
+
+
+%% A tape move allowed by hold gives equal input and output tapes.
+rg-keep-cast : rg-allowed rg-hold T U -> tm-tape-eq T U -> type.
+%mode rg-keep-cast +Allowed -Equality.
+
+-at : rg-keep-cast (D : rg-allowed _ (tm-tape/at _ _ _) _) Eq
+       <- rg-preserve-reflect D Move
+       <- rg-cell-keep Move Eq.
+
+%worlds () (rg-keep-cast _ _).
+%total {} (rg-keep-cast _ _).
+
+
+%% A stack encoding transports along equality of tapes.
+rg-zip-cast : tm-tape-eq T U -> rg-zip S T -> rg-zip S U -> type.
+%mode rg-zip-cast +Equality +Source -Target.
+
+-refl : rg-zip-cast tm-tape-eq/refl D D.
+
+%worlds () (rg-zip-cast _ _ _).
+%total {} (rg-zip-cast _ _ _).
+
+
+%% A move allowed by hold preserves the encoded stack.
+rg-keep-zip : rg-allowed rg-hold T U -> rg-zip S T -> rg-zip S U -> type.
+%mode rg-keep-zip +Allowed +Source -Target.
+
+-at : rg-keep-zip D S T
+       <- rg-keep-cast D Eq
+       <- rg-zip-cast Eq S T.
+
+%worlds () (rg-keep-zip _ _ _).
+%total {} (rg-keep-zip _ _ _).
+
+
+%% For the matching top symbol in an encoded nonempty stack,
+%% the blanking left move followed by hold yields the source pop
+%% and the encoding of the remaining stack.
+rg-pop-result : mw-symbol-eq Y X
+                 -> mt-move rg-left tm-symbol/blank
+                      (tm-tape/at (tm-stack/cons Mark Left) Y (tm-stack/cons tm-symbol/blank R)) U
+                 -> rg-spine S Left Mark -> rl-tape-padding R -> rg-allowed rg-hold U V
+                 -> rl-edit-run (rl-edit/pop X) (tm-stack/cons Y S) S -> rg-zip S V -> type.
+%mode rg-pop-result +Symbol +Move +Spine +Padding +Hold -Source -Output.
+
+-left : rg-pop-result mw-symbol-eq/refl (mt-move/shift (tm-shift/left tm-pop/cons))
+         Spine Pad Hold rl-edit-run/pop Output
+         <- rg-keep-zip Hold (rg-zip/at (rl-tape-padding/cons (rl-tape-padding/cons Pad)) Spine)
+              Output.
+
+%worlds () (rg-pop-result _ _ _ _ _ _ _).
+%total {} (rg-pop-result _ _ _ _ _ _ _).
+
+
+%% The allowed marker removal, symbol removal, and hold moves
+%% on an encoded stack reflect to the pop edit and its output encoding.
+rg-pop-from-stack : rg-remove X P -> rg-zip S T
+                     -> rg-allowed rg-remove-mark T T1 -> rg-allowed P T1 T2
+                     -> rg-allowed rg-hold T2 T3
+                     -> rl-edit-run (rl-edit/pop X) S S' -> rg-zip S' T3 -> type.
+%mode rg-pop-from-stack +Policy +Input +First +Second +Third -Source -Output.
+
+-left : rg-pop-from-stack Remove (rg-zip/at Pad (rg-spine/cons Spine))
+         (rg-allowed/at (mt-move/shift (tm-shift/left tm-pop/cons)) rg-case/one) B C Edit Output
+         <- rg-remove-reflect Remove B Symbol Move
+         <- rg-pop-result Symbol Move Spine Pad C Edit Output.
+
+%worlds () (rg-pop-from-stack _ _ _ _ _ _ _).
+%total {} (rg-pop-from-stack _ _ _ _ _ _ _).
+
+
+%% The three supplied right, right, and stay moves produce an
+%% encoding of the original stack with the given symbol pushed.
+rg-push-result : rg-spine S L Mark -> rl-tape-padding R
+                  -> mt-move rg-right Mark (tm-tape/at L Mark R) T1
+                  -> mt-move rg-right X T1 T2 -> mt-move rg-stay tm-symbol/one T2 T3
+                  -> rg-zip (tm-stack/cons X S) T3 -> type.
+%mode rg-push-result +Spine +Padding +First +Second +Third -Output.
+
+-right : rg-push-result Spine Pad (mt-move/shift (tm-shift/right P1))
+          (mt-move/shift (tm-shift/right P2)) mt-move/stay (rg-zip/at Pad2 (rg-spine/cons Spine))
+          <- rg-pad-after-pop Pad P1 Pad1
+          <- rg-pad-after-pop Pad1 P2 Pad2.
+
+%worlds () (rg-push-result _ _ _ _ _ _).
+%total {} (rg-push-result _ _ _ _ _ _).
+
+
+%% Three allowed tape moves for a compiled edit on an encoded
+%% stack recover a source edit with a matching output encoding.
+rg-cell-reflect : rg-edit-code Edit A B C -> rg-zip S T
+                   -> rg-allowed A T T1 -> rg-allowed B T1 T2 -> rg-allowed C T2 T3
+                   -> rl-edit-run Edit S S' -> rg-zip S' T3 -> type.
+%mode rg-cell-reflect +Code +Input +First +Second +Third -Source -Output.
+
+-keep : rg-cell-reflect rg-edit-code/keep In A B C rl-edit-run/keep Output
+         <- rg-keep-zip A In Mid1
+         <- rg-keep-zip B Mid1 Mid2
+         <- rg-keep-zip C Mid2 Output.
+
+-push : rg-cell-reflect rg-edit-code/push (rg-zip/at Pad Spine) A B C rl-edit-run/push Output
+         <- rg-preserve-reflect A MA
+         <- rg-write-reflect B MB
+         <- rg-write-reflect C MC
+         <- rg-push-result Spine Pad MA MB MC Output.
+
+-pop : rg-cell-reflect (rg-edit-code/pop Remove) In A B C Edit Output
+        <- rg-pop-from-stack Remove In A B C Edit Output.
+
+%worlds () (rg-cell-reflect _ _ _ _ _ _ _).
+%total {} (rg-cell-reflect _ _ _ _ _ _ _).
+
+
+rg-allowed-tapes : rg-policies N -> mt-tapes N -> mt-tapes N -> type.
+
+rg-allowed-tapes/nil : rg-allowed-tapes rg-policies/nil mt-tapes/nil mt-tapes/nil.
+
+rg-allowed-tapes/cons : rg-allowed-tapes (rg-policies/cons P Ps)
+                         (mt-tapes/cons T Ts) (mt-tapes/cons U Us)
+                         <- rg-allowed P T U
+                         <- rg-allowed-tapes Ps Ts Us.
+
+
+%% A vector of hold policies allows any tape vector to remain
+%% unchanged.
+rg-hold-tapes : rg-holds N P -> {T : mt-tapes N} rg-allowed-tapes P T T -> type.
+%mode rg-hold-tapes +Holds +Tapes -Moves.
+
+-nil : rg-hold-tapes rg-holds/nil mt-tapes/nil rg-allowed-tapes/nil.
+
+-cons : rg-hold-tapes (rg-holds/cons Holds) (mt-tapes/cons T Ts) (rg-allowed-tapes/cons Rest Head)
+         <- rg-keep-tape T Head
+         <- rg-hold-tapes Holds Ts Rest.
+
+%worlds () (rg-hold-tapes _ _ _).
+%total D (rg-hold-tapes D _ _).
+
+
+%% Source edits on an encoded stack vector yield three allowed
+%% vector moves and an encoding of the edited store.
+rg-cells-forward : rg-edits-code Edits A B C -> rl-edits-run Edits S S' -> rg-encoded S T
+                    -> rg-allowed-tapes A T T1 -> rg-allowed-tapes B T1 T2
+                    -> rg-allowed-tapes C T2 T3 -> rg-encoded S' T3 -> type.
+%mode rg-cells-forward +Code +Source +Input -First -Second -Third -Output.
+
+-nil : rg-cells-forward rg-edits-code/nil rl-edits-run/nil rg-encoded/nil
+        rg-allowed-tapes/nil rg-allowed-tapes/nil rg-allowed-tapes/nil rg-encoded/nil.
+
+-cons : rg-cells-forward (rg-edits-code/cons Code Edit) (rl-edits-run/cons Source Cell)
+         (rg-encoded/cons Enc Zip)
+         (rg-allowed-tapes/cons Rest1 Head1) (rg-allowed-tapes/cons Rest2 Head2)
+         (rg-allowed-tapes/cons Rest3 Head3) (rg-encoded/cons Out OutZip)
+         <- rg-cell-forward Edit Cell Zip Head1 Head2 Head3 OutZip
+         <- rg-cells-forward Code Source Enc Rest1 Rest2 Rest3 Out.
+
+%worlds () (rg-cells-forward _ _ _ _ _ _ _).
+%total D (rg-cells-forward D _ _ _ _ _ _).
+
+
+%% Three allowed moves of an encoded tape vector for compiled
+%% edits recover the source edits and encode their result.
+rg-cells-reflect : rg-edits-code Edits A B C -> rg-encoded S T
+                    -> rg-allowed-tapes A T T1 -> rg-allowed-tapes B T1 T2
+                    -> rg-allowed-tapes C T2 T3
+                    -> rl-edits-run Edits S S' -> rg-encoded S' T3 -> type.
+%mode rg-cells-reflect +Code +Input +First +Second +Third -Source -Output.
+
+-nil : rg-cells-reflect rg-edits-code/nil rg-encoded/nil
+        rg-allowed-tapes/nil rg-allowed-tapes/nil rg-allowed-tapes/nil rl-edits-run/nil rg-encoded/nil.
+
+-cons : rg-cells-reflect (rg-edits-code/cons Code Edit) (rg-encoded/cons Enc Zip)
+         (rg-allowed-tapes/cons Rest1 Head1) (rg-allowed-tapes/cons Rest2 Head2)
+         (rg-allowed-tapes/cons Rest3 Head3) (rl-edits-run/cons Source Cell) (rg-encoded/cons Out OutZip)
+         <- rg-cell-reflect Edit Zip Head1 Head2 Head3 Cell OutZip
+         <- rg-cells-reflect Code Enc Rest1 Rest2 Rest3 Source Out.
+
+%worlds () (rg-cells-reflect _ _ _ _ _ _ _).
+%total D (rg-cells-reflect D _ _ _ _ _ _).

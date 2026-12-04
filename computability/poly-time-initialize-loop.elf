@@ -1,0 +1,86 @@
+%% Finish encoding a raw binary buffer with the checked native loop
+%% Twelf development contributors
+
+pt-loop-entry : re-word -> nat -> nat -> type.
+
+pt-loop-entry/done : pt-loop-entry re-word/nil Finish Finish.
+
+pt-loop-entry/more : pt-loop-entry (re-word/cons H W) Finish pt-init-n19.
+
+
+%% After writing a data block, return to the loop. After writing the head
+%% block, enter the finalizer. The raw prefix determines which case applies.
+pt-loop-next-entry :
+    pt-round-classify P B Kind -> pt-round-target Kind Finish Next
+ -> pt-loop-entry P Finish Next -> type.
+%mode pt-loop-next-entry +Classify +Continuation -Entry.
+
+-data-zero : pt-loop-next-entry pt-round-classify/data-zero pt-round-target/data-zero pt-loop-entry/more.
+
+-data-one : pt-loop-next-entry pt-round-classify/data-one pt-round-target/data-one pt-loop-entry/more.
+
+-head-zero : pt-loop-next-entry pt-round-classify/head-zero pt-round-target/head-zero pt-loop-entry/done.
+
+-head-one : pt-loop-next-entry pt-round-classify/head-one pt-round-target/head-one pt-loop-entry/done.
+
+%worlds () (pt-loop-next-entry _ _ _).
+%total {} (pt-loop-next-entry _ _ _).
+
+
+pt-loop-budget : nat -> nat -> nat -> type.
+
+pt-loop-budget/done : pt-loop-budget Width nat/z nat/z.
+
+pt-loop-budget/more :
+    pt-round-cost Width (nat/s N) Scan -> nat-add Scan pt-init-n16 Phase
+ -> nat-add pt-block-size Width NextWidth -> pt-loop-budget NextWidth N Rest
+ -> nat-add Phase Rest Total -> pt-loop-budget Width (nat/s N) Total.
+
+
+%% Starting at the boundary of an existing encoded prefix, the native
+%% loop consumes the remaining raw word and enters the finalizer.
+%% The completed right stack codes exactly the predicted marked word;
+%% the erased raw suffix and the left side are blank padding.
+pt-raw-loop :
+    {Code:pt-round-code Table} pt-round-writers Code Finish Finalizer
+ -> {F:tm-stack -> tm-stack} {Width:nat} pt-tape-context F Width
+ -> pt-relative-code Payload F -> pt-marked-progress Word Payload Wanted
+ -> {N:nat} red-length Word N -> pt-loop-entry Word Finish Entry
+ -> {Raw:tm-stack} pt-raw-stack Word (tm-stack/cons tm-symbol/blank Pad) Raw -> gat-pad Pad
+ -> {L:tm-stack} gat-pad L
+ -> {L':tm-stack} gat-pad L' -> {Right:tm-stack} gat-right Wanted Right
+ -> {Path:tm-sweep-path Table (tm-sweep-at Entry L tm-symbol/blank
+                                (F (tm-stack/cons tm-symbol/blank Raw)))
+                              (tm-sweep-at Finish L' tm-symbol/blank Right)}
+    {T:nat} pt-loop-budget Width N T -> mc-tm-path-time Path T -> type.
+%mode pt-raw-loop +Code +Writers +Context +Width +Binary +Payload +Prediction +Length +LengthProof +Entry
+                  +Raw +RawProof +RawPad +Left +LeftPad -FinalLeft -FinalPad -FinalRight -Encoding
+                  -Path -Ticks -Budget -Time.
+
+-done : pt-raw-loop Code Writers F Width Ctx Payload pt-marked-progress/done
+         nat/z red-length/nil pt-loop-entry/done (tm-stack/cons tm-symbol/blank Pad)
+         pt-raw-stack/nil (Blank:gat-pad Pad) L Left L Left
+         (F (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Pad))) Enc
+         tm-sweep-path/refl nat/z pt-loop-budget/done mc-tm-path-time/refl
+        <- pt-relative-close F Payload (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Pad))
+             (gat-pad/cons (gat-pad/cons Blank)) Enc.
+
+-more : pt-raw-loop Code Writers F Width Ctx Payload (pt-marked-progress/more Expected)
+         (nat/s N) ((red-length/cons Prior):red-length (re-word/cons H W) (nat/s N)) pt-loop-entry/more
+         Raw RawProof Pad L Left L' Left' Right Enc Path T
+         (pt-loop-budget/more RoundBudget PhaseSum WidthSum RestBudget Sum) Time
+        <- pt-raw-step Code Writers F Width Ctx Payload H W (nat/s N) (red-length/cons Prior)
+             Raw RawProof L Left
+             Prefix B Snoc Short ShortProof Kind Classify _
+             Symbol _ Continue G NextWidth Binary NextPayload WidthSum Mid MidPad _
+             _ RoundBudget _ PhaseSum Phase
+        <- pt-snoc-length Snoc (red-length/cons Prior) Len
+        <- pt-loop-next-entry Classify Continue Entry
+        <- pt-gat-marked-peel Snoc Classify Symbol Expected Progress
+        <- pt-raw-loop Code Writers G NextWidth Binary NextPayload Progress N Len Entry
+             Short ShortProof (gat-pad/cons Pad) Mid MidPad L' Left' Right Enc _
+             _ RestBudget Rest
+        <- pt-path-join Phase Rest T Sum Path Time.
+
+%worlds () (pt-raw-loop _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total N (pt-raw-loop _ _ _ _ _ _ _ N _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

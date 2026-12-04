@@ -1,0 +1,139 @@
+%% One native iteration appends the correct block to the encoded prefix
+%% Twelf development contributors
+
+%% Execute a full raw-input round and its writer. The shortened raw tape
+%% and extended coded prefix share the same boundary. A nonempty buffer
+%% selects an ordinary symbol; the last remaining bit selects a head code.
+pt-raw-step :
+    {Code:pt-round-code Table} pt-round-writers Code Finish Finalizer
+ -> {F:tm-stack -> tm-stack} {Width:nat} pt-tape-context F Width -> pt-relative-code Payload F
+ -> {H:re-symbol} {W:re-word} {Length:nat} red-length (re-word/cons H W) Length
+ -> {Raw:tm-stack} pt-raw-stack (re-word/cons H W) (tm-stack/cons tm-symbol/blank Pad) Raw
+ -> {L:tm-stack} gat-pad L
+ -> {Prefix:re-word} {B:re-symbol} pt-word-snoc Prefix B (re-word/cons H W)
+ -> {Short:tm-stack}
+    pt-raw-stack Prefix (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Pad)) Short
+ -> {Kind:pt-round-kind} pt-round-classify Prefix B Kind
+ -> {I:gat-symbol mg-size} pt-round-symbol Kind I -> {Target:nat} pt-round-target Kind Finish Target
+ -> {G:tm-stack -> tm-stack} {NextWidth:nat} pt-tape-context G NextWidth
+ -> pt-relative-code (gat-stack/cons I Payload) G -> nat-add pt-block-size Width NextWidth
+ -> {L':tm-stack} gat-pad L'
+ -> {Path:tm-sweep-path Table (tm-sweep-at pt-init-n19 L tm-symbol/blank
+                                (F (tm-stack/cons tm-symbol/blank Raw)))
+                              (tm-sweep-at Target L' tm-symbol/blank
+                                (G (tm-stack/cons tm-symbol/blank Short)))}
+    {RoundTime:nat} pt-round-cost Width Length RoundTime
+ -> {Time:nat} nat-add RoundTime pt-init-n16 Time -> mc-tm-path-time Path Time -> type.
+%mode pt-raw-step +Code +Writers +Context +Width +Binary +Payload +Head +Tail +Length +LengthProof
+                  +Raw +RawProof +Left +LeftPad -Prefix -Bit -Decomposition -Short -ShortProof
+                  -Kind -Classify -Symbol -SymbolCode -Target -Continuation -NewContext -NewWidth
+                  -NewBinary -NewPayload -NewSum -NewLeft -NewPad -Path -RoundTime -RoundBudget
+                  -Total -Sum -Count.
+
+-step : pt-raw-step Code Writers F Width Ctx Payload H W Length Len Raw RawCode L Pad
+         Prefix B Snoc Short ShortCode Kind Classify I Symbol Target Continuation
+         ([R] tm-stack/cons tm-symbol/zero (G R)) (nat/s Width')
+         (pt-tape-context/cons gat-binary/zero More) (pt-relative-code/cons Block Payload NextWord)
+         (nat-add/s WidthSum) L' Pad' Path RoundTime RoundCost Time Sum Count
+        <- pt-context-prefix F Ctx Raw Seq
+        <- pt-round-run Code Seq H W Length Len RawCode L Pad Prefix B Snoc Short ShortCode
+             Kind Classify _ _ _ Lane Right Restored Mid MidPad _ RoundTime RoundCost Round
+        <- pt-context-restored F Ctx Raw Short Seq Restored OldEq
+        <- pt-round-writer-select Writers Lane I Symbol Target Continuation _ _ _ Writer _ Cursor
+        <- pt-write-module-run Writer Cursor Mid MidPad Right L' Pad' Output _ Write Bits Block Word Codec Guard
+        <- pt-context-word-align OldEq Codec Aligned
+        <- pt-context-extend Bits F Ctx G Width' More WidthSum NextWord
+        <- pt-context-word-unique Aligned (NextWord (tm-stack/cons tm-symbol/blank Short)) WordEq
+        <- pt-context-cons-eq tm-symbol/zero WordEq CodedEq
+        <- pt-context-eq-trans Guard CodedEq Equal
+        <- pt-path-join Round Write Time Sum _ Completed
+        <- pt-context-path-align Equal Completed Path Count.
+
+%worlds () (pt-raw-step _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-raw-step _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+pt-data-symbol : re-symbol -> gat-symbol mg-size -> type.
+
+pt-data-symbol/zero : pt-data-symbol re-symbol/zero mg-g3.
+pt-data-symbol/one  : pt-data-symbol re-symbol/one mg-g4.
+
+
+pt-head-symbol : re-symbol -> gat-symbol mg-size -> type.
+
+pt-head-symbol/zero : pt-head-symbol re-symbol/zero mg-g6.
+pt-head-symbol/one  : pt-head-symbol re-symbol/one mg-g7.
+
+
+pt-gat-data : re-word -> gat-stack mg-size -> gat-stack mg-size -> type.
+
+pt-gat-data/nil : pt-gat-data re-word/nil Tail Tail.
+
+pt-gat-data/cons :
+    pt-data-symbol B I -> pt-gat-data Rest Tail Body
+ -> pt-gat-data (re-word/cons B Rest) Tail (gat-stack/cons I Body).
+
+
+pt-gat-marked : re-word -> gat-stack mg-size -> gat-stack mg-size -> type.
+
+pt-gat-marked/at :
+    pt-head-symbol H I -> pt-gat-data R Tail Body
+ -> pt-gat-marked (re-word/cons H R) Tail (gat-stack/cons I Body).
+
+
+%% An ordinary symbol removed from the right can be placed at the frontier
+%% of the existing encoding while the remaining word keeps its order.
+pt-gat-data-peel :
+    pt-data-symbol B I -> pt-word-snoc Prefix B Full -> pt-gat-data Full Tail Wanted
+ -> pt-gat-data Prefix (gat-stack/cons I Tail) Wanted -> type.
+%mode pt-gat-data-peel +Symbol +Decomposition +Full -Remaining.
+
+-last : pt-gat-data-peel pt-data-symbol/zero pt-word-snoc/last
+         (pt-gat-data/cons pt-data-symbol/zero pt-gat-data/nil) pt-gat-data/nil.
+
+-last : pt-gat-data-peel pt-data-symbol/one pt-word-snoc/last
+         (pt-gat-data/cons pt-data-symbol/one pt-gat-data/nil) pt-gat-data/nil.
+
+-earlier : pt-gat-data-peel Symbol (pt-word-snoc/earlier Last) (pt-gat-data/cons Lead Full)
+            (pt-gat-data/cons Lead Prefix)
+           <- pt-gat-data-peel Symbol Last Full Prefix.
+
+%worlds () (pt-gat-data-peel _ _ _ _).
+%total D (pt-gat-data-peel _ D _ _).
+
+
+pt-marked-progress : re-word -> gat-stack mg-size -> gat-stack mg-size -> type.
+
+pt-marked-progress/done : pt-marked-progress re-word/nil Full Full.
+
+pt-marked-progress/more :
+    pt-gat-marked (re-word/cons H W) Partial Full
+ -> pt-marked-progress (re-word/cons H W) Partial Full.
+
+
+%% A classified and emitted rightmost bit maintains the invariant that
+%% the last step will produce the whole marked word with its first bit scanned.
+pt-gat-marked-peel :
+    pt-word-snoc Prefix Bit Full -> pt-round-classify Prefix Bit Kind -> pt-round-symbol Kind I
+ -> pt-gat-marked Full Tail Expected -> pt-marked-progress Prefix (gat-stack/cons I Tail) Expected
+ -> type.
+%mode pt-gat-marked-peel +Decomposition +Classify +Symbol +Full -Progress.
+
+-zero-last : pt-gat-marked-peel pt-word-snoc/last pt-round-classify/head-zero pt-round-symbol/head-zero
+              (pt-gat-marked/at pt-head-symbol/zero pt-gat-data/nil) pt-marked-progress/done.
+
+-one-last : pt-gat-marked-peel pt-word-snoc/last pt-round-classify/head-one pt-round-symbol/head-one
+             (pt-gat-marked/at pt-head-symbol/one pt-gat-data/nil) pt-marked-progress/done.
+
+-zero-more : pt-gat-marked-peel (pt-word-snoc/earlier Last)
+              pt-round-classify/data-zero pt-round-symbol/data-zero (pt-gat-marked/at Marked Data)
+              (pt-marked-progress/more (pt-gat-marked/at Marked Rest))
+             <- pt-gat-data-peel pt-data-symbol/zero Last Data Rest.
+
+-one-more : pt-gat-marked-peel (pt-word-snoc/earlier Last)
+             pt-round-classify/data-one pt-round-symbol/data-one (pt-gat-marked/at Marked Data)
+             (pt-marked-progress/more (pt-gat-marked/at Marked Rest))
+            <- pt-gat-data-peel pt-data-symbol/one Last Data Rest.
+
+%worlds () (pt-gat-marked-peel _ _ _ _ _).
+%total {} (pt-gat-marked-peel _ _ _ _ _).

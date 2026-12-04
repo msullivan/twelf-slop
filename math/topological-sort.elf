@@ -1,0 +1,215 @@
+%% Certified topological sorting with exact vertex coverage
+%% Twelf development contributors
+
+
+ts-vertex-cover : graph-edges -> ts-vertices -> type.
+
+ts-vertex-cover/nil : ts-vertex-cover graph-edges/nil V.
+
+ts-vertex-cover/cons : ts-vertex-cover (graph-edges/cons X Y E) V
+                       <- ts-member X V
+                       <- ts-member Y V
+                       <- ts-vertex-cover E V.
+
+
+%% Prepending a vertex preserves coverage of the edge endpoints.
+ts-vertex-cover-prepend : {x : nat} ts-vertex-cover E V
+                           -> ts-vertex-cover E (ts-vertices/cons x V) -> type.
+%mode ts-vertex-cover-prepend +Label +Cover -Extended.
+
+-nil : ts-vertex-cover-prepend X ts-vertex-cover/nil ts-vertex-cover/nil.
+
+-cons : ts-vertex-cover-prepend X (ts-vertex-cover/cons Rest Y Z)
+         (ts-vertex-cover/cons C (ts-member/skip Y) (ts-member/skip Z))
+         <- ts-vertex-cover-prepend X Rest C.
+
+%worlds () (ts-vertex-cover-prepend _ _ _).
+%total C (ts-vertex-cover-prepend _ C _).
+
+
+%% Prepend all edge endpoints to the explicit list of additional labels.
+
+ts-enumeration : graph-edges -> ts-vertices -> ts-vertices -> type.
+
+ts-enumeration/nil : ts-enumeration graph-edges/nil V V.
+
+ts-enumeration/cons : ts-enumeration (graph-edges/cons X Y E) V
+                       (ts-vertices/cons X (ts-vertices/cons Y W))
+                      <- ts-enumeration E V W.
+
+
+%% Collect all edge endpoints together with any extra labels,
+%% with an endpoint coverage certificate.
+ts-enumeration-build : {g : graph-edges} {extra : ts-vertices} {v : ts-vertices}
+                        ts-enumeration g extra v -> ts-vertex-cover g v -> type.
+%mode ts-enumeration-build +Graph +Additional -Vertices -Enumeration -Cover.
+
+-nil : ts-enumeration-build graph-edges/nil Extra Extra
+        ts-enumeration/nil ts-vertex-cover/nil.
+
+-cons : ts-enumeration-build (graph-edges/cons X Y E) Extra
+         (ts-vertices/cons X (ts-vertices/cons Y Tail))
+         (ts-enumeration/cons D)
+         (ts-vertex-cover/cons Cover (ts-member/skip ts-member/here) ts-member/here)
+         <- ts-enumeration-build E Extra Tail D Rest
+         <- ts-vertex-cover-prepend Y Rest Step
+         <- ts-vertex-cover-prepend X Step Cover.
+
+%worlds () (ts-enumeration-build _ _ _ _ _).
+%total E (ts-enumeration-build E _ _ _ _).
+
+
+%% Record the order of the endpoints for every edge occurrence.
+
+ts-edges-before : graph-edges -> ts-vertices -> type.
+
+ts-edges-before/nil : ts-edges-before graph-edges/nil V.
+
+ts-edges-before/cons : ts-edges-before (graph-edges/cons X Y E) V
+                       <- ts-before X Y V
+                       <- ts-edges-before E V.
+
+
+%% A certified arrangement covering the endpoints orders every
+%% edge in the candidate list forward.
+ts-edge-check-all : ts-ordered G O -> ts-no-return G G -> ts-edge-cover G E
+                     -> ts-vertex-cover E V -> ts-arrangement V O
+                     -> ts-edges-before E O -> type.
+%mode ts-edge-check-all +Order +Acyclic +Edges +Vertices +Arrangement -Certified.
+
+-nil : ts-edge-check-all Order A ts-edge-cover/nil ts-vertex-cover/nil D
+        ts-edges-before/nil.
+
+-cons : ts-edge-check-all Order A (ts-edge-cover/cons Edges Edge)
+         (ts-vertex-cover/cons Vertices Y X) D (ts-edges-before/cons Tail Ordered)
+         <- ts-arrangement-covers D X Source
+         <- ts-arrangement-covers D Y Target
+         <- ts-order-edge Order A Edge Source Target Ordered
+         <- ts-edge-check-all Order A Edges Vertices D Tail.
+
+%worlds () (ts-edge-check-all _ _ _ _ _ _).
+%total E (ts-edge-check-all _ _ E _ _ _).
+
+
+ts-sort-result : graph-edges -> ts-vertices -> type.
+
+ts-sort-result/cycle : ts-sort-result G V
+                       <- ts-cycle G.
+
+ts-sort-result/sorted : {o : ts-vertices} ts-sort-result G V
+                        <- ts-ordered G o
+                        <- ts-arrangement V o
+                        <- ts-edges-before G o
+                        <- ts-no-return G G.
+
+
+%% Given a cycle decision and endpoint coverage, return the
+%% cycle or the certified topological arrangement.
+ts-finish : {g : graph-edges} {v : ts-vertices} ts-vertex-cover g v
+             -> ts-scan-result g g -> ts-sort-result g v -> type.
+%mode ts-finish +Graph +Vertices +Cover +Result -Answer.
+
+-cycle : ts-finish G V _ (ts-scan-result/cycle C) (ts-sort-result/cycle C).
+
+-sort : ts-finish G V Cover (ts-scan-result/acyclic A)
+         (ts-sort-result/sorted O A Certified D Order)
+         <- ts-sort-vertices G V A O Order D
+         <- ts-edge-cover-build G Edges
+         <- ts-edge-check-all Order A Edges Cover D Certified.
+
+%worlds () (ts-finish _ _ _ _ _).
+%total {} (ts-finish _ _ _ _ _).
+
+
+%% For a graph and a list covering all endpoints, construct a
+%% cycle or a topological arrangement of that list.
+ts-topological : {g : graph-edges} {v : ts-vertices} ts-vertex-cover g v
+                  -> ts-sort-result g v -> type.
+%mode ts-topological +Graph +Vertices +Cover -Answer.
+
+-start : ts-topological G V Cover Answer
+          <- ts-cycle-decision G Check
+          <- ts-finish G V Cover Check Answer.
+
+%worlds () (ts-topological _ _ _ _).
+%total {} (ts-topological _ _ _ _).
+
+
+%% Construct endpoint coverage from the graph and extra labels,
+%% then return a cycle or a topological arrangement.
+ts-topological-all : {g : graph-edges} {extra : ts-vertices} {v : ts-vertices}
+                      ts-enumeration g extra v -> ts-sort-result g v -> type.
+%mode ts-topological-all +Graph +Additional -Input -Enumeration -Answer.
+
+-start : ts-topological-all G Extra V Listed Answer
+          <- ts-enumeration-build G Extra V Listed Cover
+          <- ts-topological G V Cover Answer.
+
+%worlds () (ts-topological-all _ _ _ _ _).
+%total {} (ts-topological-all _ _ _ _ _).
+
+
+%% An order and the edge certificates alone rule out a closed walk.
+
+ts-edges-before-get : ts-edges-before G V -> graph-edge G X Y -> ts-before X Y V -> type.
+%mode ts-edges-before-get +Edges +Edge -Before.
+
+-here : ts-edges-before-get (ts-edges-before/cons _ Before) graph-edge/here Before.
+
+-skip : ts-edges-before-get (ts-edges-before/cons Tail _) (graph-edge/skip E) Before
+         <- ts-edges-before-get Tail E Before.
+
+%worlds () (ts-edges-before-get _ _ _).
+%total E (ts-edges-before-get _ E _).
+
+
+%% If X precedes Y in the certified order, Y has no path to X.
+ts-before-blocked : ts-ordered G V -> ts-before X Y V -> ts-no-path G Y X -> type.
+%mode ts-before-blocked +Order +Before -Negative.
+
+-here : ts-before-blocked (ts-ordered/cons Block _ _) (ts-before/here M) D
+         <- ts-block-get Block M D.
+
+-skip : ts-before-blocked (ts-ordered/cons _ _ Tail) (ts-before/skip B) D
+         <- ts-before-blocked Tail B D.
+
+%worlds () (ts-before-blocked _ _ _).
+%total B (ts-before-blocked _ B _).
+
+
+%% A certified order with every edge forward contradicts any
+%% positive closed directed walk.
+ts-order-excludes-cycle : ts-ordered G V -> ts-edges-before G V
+                           -> ts-cycle G -> graph-impossible -> type.
+%mode ts-order-excludes-cycle +Order +Edges +Cycle -Contradiction.
+
+-last : ts-order-excludes-cycle Order Edges (ts-cycle/intro (graph-path/snoc Prefix Edge)) F
+         <- ts-edges-before-get Edges Edge Before
+         <- ts-before-blocked Order Before Negative
+         <- ts-no-path-sound Negative Prefix F.
+
+%worlds () (ts-order-excludes-cycle _ _ _ _).
+%total {} (ts-order-excludes-cycle _ _ _ _).
+
+
+%% A DAG with a duplicated edge contributes all endpoints and an isolate.
+
+%abbrev ts-one = nat/s nat/z.
+%abbrev ts-two = nat/s ts-one.
+%abbrev ts-three = nat/s ts-two.
+
+%abbrev ts-example-dag =
+  graph-edges/cons nat/z ts-one
+    (graph-edges/cons ts-one ts-two
+      (graph-edges/cons nat/z ts-one graph-edges/nil)).
+
+%abbrev ts-example-order =
+  ts-vertices/cons ts-three
+    (ts-vertices/cons nat/z (ts-vertices/cons ts-one (ts-vertices/cons ts-two ts-vertices/nil))).
+
+%query 1 1 ts-topological-all ts-example-dag (ts-vertices/cons ts-three ts-vertices/nil) V D
+  (ts-sort-result/sorted ts-example-order Acyclic Edges Arrangement Order).
+
+%query 1 1 ts-topological-all (graph-edges/cons ts-two ts-two graph-edges/nil)
+  ts-vertices/nil V D
+  (ts-sort-result/cycle (ts-cycle/intro (graph-path/snoc graph-path/zero graph-edge/here))).

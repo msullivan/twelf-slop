@@ -1,0 +1,233 @@
+%% A concrete four-stack literal writer for tableau variable indices
+%% Twelf development contributors
+
+%abbrev ce-four = nat/s (nat/s (nat/s (nat/s nat/z))).
+
+%% Banks are output, local index, row offset, and temporary unary storage.
+%abbrev ce-store = [o : tm-stack] [i : tm-stack] [s : tm-stack] [t : tm-stack]
+   rl-store/cons o (rl-store/cons i (rl-store/cons s (rl-store/cons t rl-store/nil))).
+
+%abbrev ce-atom = [o : rl-edit] [i : rl-edit] [s : rl-edit] [t : rl-edit]
+   rl-code/atom (rl-edits/cons o (rl-edits/cons i (rl-edits/cons s (rl-edits/cons t rl-edits/nil)))).
+
+%abbrev ce-atom-run =
+   [t : rl-edit-run ET T T'] [s : rl-edit-run ES S S']
+   [i : rl-edit-run EI I I'] [o : rl-edit-run EO O O']
+   rl-run/atom (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons
+     (rl-edits-run/cons rl-edits-run/nil t) s) i) o).
+
+%abbrev ce-index-head = rl-head/next rl-head/here : rl-head ce-four.
+%abbrev ce-offset-head = rl-head/next (rl-head/next rl-head/here) : rl-head ce-four.
+%abbrev ce-scratch-head = rl-head/next (rl-head/next (rl-head/next rl-head/here)) : rl-head ce-four.
+
+%abbrev ce-index-test = [d : rl-one I B] rl-head-one/next (rl-head-one/here d)
+   : rl-head-one ce-index-head (ce-store O I S T) B.
+%abbrev ce-offset-test = [d : rl-one S B] rl-head-one/next (rl-head-one/next (rl-head-one/here d))
+   : rl-head-one ce-offset-head (ce-store O I S T) B.
+%abbrev ce-scratch-test = [d : rl-one T B]
+   rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/here d)))
+   : rl-head-one ce-scratch-head (ce-store O I S T) B.
+
+
+%% Construct a unary prefix of the supplied length over a given stack tail.
+ce-ones-build : {N : nat} {Tail : tm-stack} {S : tm-stack} rl-ones N Tail S -> type.
+%mode ce-ones-build +N +Tail -Stack -D.
+
+-zero : ce-ones-build nat/z Tail Tail rl-ones/z.
+
+-next : ce-ones-build (nat/s N) Tail (tm-stack/cons tm-symbol/one S) (rl-ones/s D)
+         <- ce-ones-build N Tail S D.
+
+%worlds () (ce-ones-build _ _ _ _).
+%total N (ce-ones-build N _ _ _).
+
+
+%% Two unary prefixes over one tail give a combined prefix whose length is their sum.
+ce-ones-add : rl-ones A Mid End -> rl-ones B Tail Mid -> nat-add A B C
+               -> rl-ones C Tail End -> type.
+%mode ce-ones-add +Top +Bottom +Sum -D.
+
+-zero : ce-ones-add rl-ones/z D nat-add/z D.
+
+-next : ce-ones-add (rl-ones/s A) B (nat-add/s Add) (rl-ones/s D)
+         <- ce-ones-add A B Add D.
+
+%worlds () (ce-ones-add _ _ _ _).
+%total A (ce-ones-add A _ _ _).
+
+
+ce-drain-index = rl-code/while ce-index-head
+    (ce-atom (rl-edit/push tm-symbol/one) (rl-edit/pop tm-symbol/one) rl-edit/keep (rl-edit/push tm-symbol/one)).
+
+ce-restore-index = rl-code/while ce-scratch-head
+    (ce-atom rl-edit/keep (rl-edit/push tm-symbol/one) rl-edit/keep (rl-edit/pop tm-symbol/one)).
+
+ce-copy-index = rl-code/seq ce-drain-index ce-restore-index.
+
+
+%% Copy the index counter's ones to output and scratch, leaving its delimiter.
+ce-drain-index-run : {Offset : tm-stack} rl-reg N Base Index
+                       -> rl-ones N Out Out' -> rl-ones N Tmp Tmp'
+                       -> rl-run ce-drain-index (ce-store Out Index Offset Tmp)
+                            (ce-store Out' (tm-stack/cons tm-symbol/blank Base) Offset Tmp') -> type.
+%mode ce-drain-index-run +Other +Count +Output +Scratch -Run.
+
+-zero : ce-drain-index-run Other rl-reg/z rl-ones/z rl-ones/z
+         (rl-run/exit (ce-index-test rl-one/blank)).
+
+-next : ce-drain-index-run Other (rl-reg/s R) A B
+         (rl-run/again D (ce-atom-run rl-edit-run/push rl-edit-run/keep rl-edit-run/pop rl-edit-run/push)
+           (ce-index-test rl-one/one))
+         <- rl-ones-shift A AA
+         <- rl-ones-shift B BB
+         <- ce-drain-index-run Other R AA BB D.
+
+%worlds () (ce-drain-index-run _ _ _ _ _).
+%total Count (ce-drain-index-run _ Count _ _ _).
+
+
+%% Restore the index counter from scratch while preserving the other banks.
+ce-restore-index-run : {Out : tm-stack} {Offset : tm-stack}
+                         rl-ones N tm-stack/nil Temp -> rl-ones N Base Index
+                         -> rl-run ce-restore-index (ce-store Out Base Offset Temp)
+                              (ce-store Out Index Offset tm-stack/nil) -> type.
+%mode ce-restore-index-run +Output +Other +Scratch +Count -Run.
+
+-zero : ce-restore-index-run Out Other rl-ones/z rl-ones/z
+         (rl-run/exit (ce-scratch-test rl-one/nil)).
+
+-next : ce-restore-index-run Out Other (rl-ones/s R) A
+         (rl-run/again D (ce-atom-run rl-edit-run/pop rl-edit-run/keep rl-edit-run/push rl-edit-run/keep)
+           (ce-scratch-test rl-one/one))
+         <- rl-ones-shift A AA
+         <- ce-restore-index-run Out Other R AA D.
+
+%worlds () (ce-restore-index-run _ _ _ _ _).
+%total Scratch (ce-restore-index-run _ _ Scratch _ _).
+
+
+%% Copy the index counter into the output prefix, preserving both counters
+%% and restoring the initially empty scratch bank.
+ce-copy-index-run : {Offset : tm-stack} rl-reg N Base Index
+                      -> rl-ones N Out Out'
+                      -> rl-run ce-copy-index (ce-store Out Index Offset tm-stack/nil)
+                           (ce-store Out' Index Offset tm-stack/nil) -> type.
+%mode ce-copy-index-run +Other +Count +Output -Run.
+
+- : ce-copy-index-run Other (R : rl-reg N Base Index) (A : rl-ones N Out Out')
+     (rl-run/seq Restore Drain)
+     <- ce-ones-build N tm-stack/nil _ Scratch
+     <- ce-drain-index-run Other R A Scratch Drain
+     <- rl-reg-ones R Counter
+     <- ce-restore-index-run Out' Other Scratch Counter Restore.
+
+%worlds () (ce-copy-index-run _ _ _ _).
+%total {} (ce-copy-index-run _ _ _ _).
+
+
+ce-drain-offset = rl-code/while ce-offset-head
+    (ce-atom (rl-edit/push tm-symbol/one) rl-edit/keep (rl-edit/pop tm-symbol/one) (rl-edit/push tm-symbol/one)).
+
+ce-restore-offset = rl-code/while ce-scratch-head
+    (ce-atom rl-edit/keep rl-edit/keep (rl-edit/push tm-symbol/one) (rl-edit/pop tm-symbol/one)).
+
+ce-copy-offset = rl-code/seq ce-drain-offset ce-restore-offset.
+
+
+%% Copy the offset counter's ones to output and scratch, leaving its delimiter.
+ce-drain-offset-run : {Index : tm-stack} rl-reg N Base Offset
+                       -> rl-ones N Out Out' -> rl-ones N Tmp Tmp'
+                       -> rl-run ce-drain-offset (ce-store Out Index Offset Tmp)
+                            (ce-store Out' Index (tm-stack/cons tm-symbol/blank Base) Tmp') -> type.
+%mode ce-drain-offset-run +Other +Count +Output +Scratch -Run.
+
+-zero : ce-drain-offset-run Other rl-reg/z rl-ones/z rl-ones/z
+         (rl-run/exit (ce-offset-test rl-one/blank)).
+
+-next : ce-drain-offset-run Other (rl-reg/s R) A B
+         (rl-run/again D (ce-atom-run rl-edit-run/push rl-edit-run/pop rl-edit-run/keep rl-edit-run/push)
+           (ce-offset-test rl-one/one))
+         <- rl-ones-shift A AA
+         <- rl-ones-shift B BB
+         <- ce-drain-offset-run Other R AA BB D.
+
+%worlds () (ce-drain-offset-run _ _ _ _ _).
+%total Count (ce-drain-offset-run _ Count _ _ _).
+
+
+%% Restore the offset counter from scratch while preserving the other banks.
+ce-restore-offset-run : {Out : tm-stack} {Index : tm-stack}
+                         rl-ones N tm-stack/nil Temp -> rl-ones N Base Offset
+                         -> rl-run ce-restore-offset (ce-store Out Index Base Temp)
+                              (ce-store Out Index Offset tm-stack/nil) -> type.
+%mode ce-restore-offset-run +Output +Other +Scratch +Count -Run.
+
+-zero : ce-restore-offset-run Out Other rl-ones/z rl-ones/z
+         (rl-run/exit (ce-scratch-test rl-one/nil)).
+
+-next : ce-restore-offset-run Out Other (rl-ones/s R) A
+         (rl-run/again D (ce-atom-run rl-edit-run/pop rl-edit-run/push rl-edit-run/keep rl-edit-run/keep)
+           (ce-scratch-test rl-one/one))
+         <- rl-ones-shift A AA
+         <- ce-restore-offset-run Out Other R AA D.
+
+%worlds () (ce-restore-offset-run _ _ _ _ _).
+%total Scratch (ce-restore-offset-run _ _ Scratch _ _).
+
+
+%% Copy the offset counter into the output prefix, preserving both counters
+%% and restoring the initially empty scratch bank.
+ce-copy-offset-run : {Index : tm-stack} rl-reg N Base Offset
+                      -> rl-ones N Out Out'
+                      -> rl-run ce-copy-offset (ce-store Out Index Offset tm-stack/nil)
+                           (ce-store Out' Index Offset tm-stack/nil) -> type.
+%mode ce-copy-offset-run +Other +Count +Output -Run.
+
+- : ce-copy-offset-run Other (R : rl-reg N Base Offset) (A : rl-ones N Out Out')
+     (rl-run/seq Restore Drain)
+     <- ce-ones-build N tm-stack/nil _ Scratch
+     <- ce-drain-offset-run Other R A Scratch Drain
+     <- rl-reg-ones R Counter
+     <- ce-restore-offset-run Out' Other Scratch Counter Restore.
+
+%worlds () (ce-copy-offset-run _ _ _ _).
+%total {} (ce-copy-offset-run _ _ _ _).
+
+
+ce-emit-zero = ce-atom (rl-edit/push tm-symbol/zero) rl-edit/keep rl-edit/keep rl-edit/keep.
+
+ce-emit-sign : tm-symbol -> rl-code ce-four =
+   [C] ce-atom (rl-edit/push C) rl-edit/keep rl-edit/keep rl-edit/keep.
+
+ce-literal : tm-symbol -> rl-code ce-four =
+   [C] rl-code/seq ce-emit-zero
+        (rl-code/seq ce-copy-index (rl-code/seq ce-copy-offset (ce-emit-sign C))).
+
+
+%% Prepend the sign and a unary global variable index with a zero terminator.
+%% The actual stack program adds the local index and row offset while
+%% leaving both unary counters and its empty scratch bank intact.
+ce-literal-run : {Sign : tm-symbol} {Out : tm-stack}
+                  rl-reg I IB Index -> rl-reg S SB Offset
+                  -> {N : nat} nat-add S I N -> {Bits : tm-stack}
+                  rl-ones N (tm-stack/cons tm-symbol/zero Out) Bits
+                  -> rl-run (ce-literal Sign) (ce-store Out Index Offset tm-stack/nil)
+                       (ce-store (tm-stack/cons Sign Bits) Index Offset tm-stack/nil) -> type.
+%mode ce-literal-run +Sign +Output +Index +Offset -IndexSum -Sum -Body -Encoding -Run.
+
+- : ce-literal-run Sign Out (I : rl-reg Local IB Index) (S : rl-reg Shift SB Offset)
+     N Sum Bits Encoded
+     (rl-run/seq
+       (rl-run/seq (rl-run/seq
+         (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push)
+         OffsetRun) IndexRun)
+       (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push))
+     <- ce-ones-build Local (tm-stack/cons tm-symbol/zero Out) Mid LocalBits
+     <- ce-copy-index-run Offset I LocalBits IndexRun
+     <- ce-ones-build Shift Mid Bits Shifted
+     <- ce-copy-offset-run Index S Shifted OffsetRun
+     <- nat-add-witness Shift Local N Sum
+     <- ce-ones-add Shifted LocalBits Sum Encoded.
+
+%worlds () (ce-literal-run _ _ _ _ _ _ _ _ _).
+%total {} (ce-literal-run _ _ _ _ _ _ _ _ _).

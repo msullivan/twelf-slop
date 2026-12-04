@@ -1,0 +1,176 @@
+%% Append packed SAT complementation to the shared physical reducer
+%% Twelf development contributors
+
+nbc-shared-source : bna-shared-halt Native Raw Packed Ticks -> b2-tape -> tab-bits -> red-poly -> type.
+nbc-shared-source/at :
+    {Original:bna-shared-halt Native Raw Packed Ticks}
+    b2-tape-code Raw Start -> cl-b2-input-cells Start Cells
+ -> mc-tape-size Raw Size -> nat-le Size Cells
+ -> red-poly-eval Base Cells Cap -> nat-le Ticks Cap
+ -> tab-header N Body Packed -> tab-code (F:sat-cnf N) tab-bits/nil Body B
+ -> nbc-shared-source Original Start Packed Base.
+
+
+%% The canonical ternary launch represents the logical bits and one
+%% terminal blank. The shared physical frame has at least that many
+%% cells, including when the input is empty.
+nbc-launch-size :
+    red-tape-word W Raw -> red-length W N -> nat-add N N E
+ -> mc-tape-size Raw (nat/s N) -> nat-le (nat/s N) (nat/s (nat/s E)) -> type.
+%mode nbc-launch-size +Literal +Length +Double -Size -Fits.
+
+- : nbc-launch-size (red-tape-word/at (Enc:red-word-stack W (tm-stack/cons X R)))
+      Length (Double:nat-add N N E) Size (nat-le/s Fits)
+    <- pt-word-tape-size W X R Enc Length Size
+    <- cl-b2-add-left-bound Double Within
+    <- mc-le-step E Step
+    <- graph-le-trans Within Step Fits.
+
+%worlds () (nbc-launch-size _ _ _ _ _).
+%total {} (nbc-launch-size _ _ _ _ _).
+
+
+%% Join the padded expander and literal SAT reducer on their actual
+%% tape and retain the native clock bound at the physical input length.
+nbc-shared-join :
+    bna-shared-link Expand Native Whole
+ -> {Frame:bna-shared-input (Literal:red-tape-word W Raw) E Start}
+    bna-expansion Expand P Literal Expanded
+ -> {Actual:cl-fixed-result T Q Accept C B Multi Entry Fuel E Input Packed}
+    cl-single-literal-execution Actual Native Policy
+ -> {Joined:bna-shared-halt Whole Raw Packed Ticks}
+    nbc-shared-source Joined Start Packed (red-poly/add P (pt-succ Policy)) -> type.
+%mode nbc-shared-join +Link +Frame +Expansion +SemanticReduction +ReductionRun -Halt -SourceRun.
+
+- : nbc-shared-join Link
+      (bna-shared-input/at Paired _ _ Encoding _ Length Double Cells:
+         bna-shared-input (Literal:red-tape-word W Raw) E Start)
+      (bna-expansion/at Expanded Canonical Pad Expand ExpansionLength ExpansionClock ExpansionFits)
+      (cl-fixed-result/at _
+        (cl-exit-sat-reduce/at _
+          (cl-poly-verifier-reduce/intro _ _ _ _ _ _ (cl-verifier-packed/intro _ _ _ Code Header))) _ _ _)
+      (cl-single-literal-execution/at ReductionWord Ordinary Run Time ReductionLength ReductionClock ReductionFits)
+      Joined (nbc-shared-source/at Joined Encoding Cells Size SizeFits Clock Fits Header Code)
+    <- bna-paired-unique Paired Expanded SameWord
+    <- bna-shared-literal-align SameWord ReductionWord Canonical SameTape
+    <- bna-shared-halt-align SameTape (bna-shared-halt/at Run Time Ordinary) Reducer
+    <- red-length-unique ExpansionLength Length SameLength
+    <- bnfc-clock-input-align SameLength ExpansionClock FirstPolicy
+    <- bna-shared-length-align Paired Length ReductionLength Double SameDouble
+    <- bnfc-clock-input-align SameDouble ReductionClock SecondPolicy
+    <- bna-shared-join Link Expand Pad Reducer _ Sum Joined
+    <- nbc-launch-size Literal Length Double Size SizeFits
+    <- bna-shared-timing-sum Double FirstPolicy ExpansionFits SecondPolicy ReductionFits Sum _ Clock Fits.
+
+%worlds () (nbc-shared-join _ _ _ _ _ _ _).
+%total {} (nbc-shared-join _ _ _ _ _ _ _).
+
+
+nbc-shared-program :
+    bna-shared-program sx-table sx-clock M Q A P Before OriginalClock -> b2-table -> red-poly -> type.
+nbc-shared-program/at :
+    nar-controller Complement -> bna-shared-link Native Complement Joined -> b2-compile Joined Binary
+ -> nbc-shared-program
+      (bna-shared-program/at sx-clock Embed
+         (Reduce:bnfc-sat-program Embedded Q A (pt-succ P) Root Policy) Old
+         (Link:bna-shared-link sx-table Root Native) Before)
+      Binary (cl-b2-policy (nbc-native-policy (red-poly/add sx-clock (pt-succ Policy)))).
+
+
+%% Extend a fixed shared SAT reducer by appending the packed
+%% complement and compiling the enlarged table to actual binary.
+nbc-shared-build :
+    {Program:bna-shared-program sx-table sx-clock M Q A P Before OriginalClock}
+    {Binary:b2-table} {Clock:red-poly} nbc-shared-program Program Binary Clock -> type.
+%mode nbc-shared-build +Original -Binary -Clock -Extended.
+
+- : nbc-shared-build
+      (bna-shared-program/at sx-clock Embed Reduce Old (Link:bna-shared-link sx-table Root Native) Before)
+      Binary _ (nbc-shared-program/at Complement Joined Compile)
+    <- nar-controller-build Post Complement
+    <- bna-shared-link-build Native Post Linked Joined
+    <- b2-compile-build Linked Binary Compile.
+
+%worlds () (nbc-shared-build _ _ _ _).
+%total {} (nbc-shared-build _ _ _ _).
+
+
+nbc-shared-execution :
+    nbc-shared-program Program Binary Clock -> re-word -> b2-tape -> tab-bits -> tab-bits -> nat -> type.
+nbc-shared-execution/at :
+    bna-shared-result Program W Start Packed Count
+ -> nbc-after (Source:bna-shared-halt Native Raw Packed OldTicks) Linked Output
+ -> bna-shared-halt Linked Raw Output NativeTicks
+ -> bna-shared-physical-output Binary Start Output Clock
+ -> nbc-shared-execution
+      (Extended:nbc-shared-program Program Binary Clock) W Start Packed Output Count.
+
+
+%% Recover the original linked native reducer from its exact shared
+%% binary result, using the same physical launch tape.
+nbc-shared-input-run :
+    bna-shared-result
+      (bna-shared-program/at sx-clock Embed
+        (Reduce:bnfc-sat-program Embedded Q A (pt-succ P) Native Policy) Old
+        (Link:bna-shared-link sx-table Native Whole) Compile) W Start Packed Count
+ -> {Joined:bna-shared-halt Whole Raw Packed Ticks}
+    nbc-shared-source Joined Start Packed (red-poly/add sx-clock (pt-succ Policy)) -> type.
+%mode nbc-shared-input-run +Result -Halt -Source.
+
+- : nbc-shared-input-run
+      (bna-shared-result/at
+        (bna-sat-result/at Embed Old Pair (bnfc-sat-result/at Normalize Reducer
+          (cl-single-literal-result/at Exact Actual Run)) Physical)
+        (Frame:bna-shared-input (Literal:red-tape-word W Raw) E Start) Census Output:
+      bna-shared-result
+        (bna-shared-program/at sx-clock Embed (bnfc-sat-program/at Normalize Reducer) Old
+          (Link:bna-shared-link sx-table Native Whole) Compile) W Start Packed Count)
+      Joined Source
+    <- bna-standard-expansion Literal _ Expand
+    <- nbc-shared-join Link Frame Expand Actual Run Joined Source.
+
+%worlds () (nbc-shared-input-run _ _ _).
+%total {} (nbc-shared-input-run _ _ _).
+
+
+%% The extended table starts on the original physical launch and
+%% reaches an aligned encoding of the actual complement.
+nbc-shared-output :
+    nar-controller Complement -> bna-shared-link Whole Complement Linked
+ -> b2-compile Linked Binary -> nbc-shared-source (Source:bna-shared-halt Whole Raw Packed Ticks) Start Packed Base
+ -> {Output:tab-bits} {After:nbc-after Source Linked Output}
+    {Halt:bna-shared-halt Linked Raw Output NativeTicks}
+    bna-shared-physical-output Binary Start Output (cl-b2-policy (nbc-native-policy Base)) -> type.
+%mode nbc-shared-output +Controller +Link +Compile +Source -Output -After -Halt -Run.
+
+- : nbc-shared-output Controller Link Compile
+      (nbc-shared-source/at Source Encoding Cells Size SizeFits Eval Bound Header Code)
+      Output After Halt (bna-shared-physical-output/at Cells Word Run Time Policy Within)
+    <- nbc-after-native Link Controller Source Header Code Output After
+    <- nbc-native-clock Source After Size SizeFits Eval Bound _ Halt _ NativeEval NativeFits
+    <- nbc-binary-run Compile Encoding Halt (nbc-binary/at Word Run Time _ _ Product Fits)
+    <- cl-b2-clock-bound Product Fits NativeEval NativeFits _ Policy Within.
+
+%worlds () (nbc-shared-output _ _ _ _ _ _ _ _).
+%total {} (nbc-shared-output _ _ _ _ _ _ _ _).
+
+
+%% Reuse the exact original source frame and SAT census. On that same
+%% physical tape the extended program emits the packed complement.
+nbc-shared-word :
+    {Original:bna-shared-program sx-table sx-clock M Q A P Before Budget}
+    {Program:nbc-shared-program Original Binary Clock}
+    {W:re-word} {Start:b2-tape} {Packed:tab-bits} {Output:tab-bits} {Count:nat}
+    nbc-shared-execution Program W Start Packed Output Count -> type.
+%mode nbc-shared-word +Original +Compiler +Word -PhysicalInput -SATWord -Complement -Count -Result.
+
+- : nbc-shared-word
+      (bna-shared-program/at sx-clock Embed Reduce Old Prefix Before)
+      (nbc-shared-program/at Controller Link Compile) W Start Packed Output Count
+      (nbc-shared-execution/at Result After NativeRun Physical)
+    <- bna-standard-word (bna-shared-program/at sx-clock Embed Reduce Old Prefix Before) W Start Packed Count Result
+    <- nbc-shared-input-run Result _ Source
+    <- nbc-shared-output Controller Link Compile Source Output After NativeRun Physical.
+
+%worlds () (nbc-shared-word _ _ _ _ _ _ _ _).
+%total {} (nbc-shared-word _ _ _ _ _ _ _ _).

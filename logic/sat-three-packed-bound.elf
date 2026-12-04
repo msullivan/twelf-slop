@@ -1,0 +1,213 @@
+%% Exact arity and polynomial serialized size of packed 3-CNF
+%% Twelf development contributors
+
+sat3-packed-spec : sat3-packed W V -> type.
+
+sat3-packed-spec/at :
+   {Header : tab-header N Src W} {Input : tab-code (F : sat-cnf N) tab-bits/nil Src SrcSize}
+   {Compile : sat3-cnf F (Grow : sat3-grow K N M) G}
+   {Pack : tab-header M Dst V} {Output : tab-code G tab-bits/nil Dst DstSize}
+   sat3-fresh-plan F K -> nat-add N K M
+   -> sat3-count F I -> sat3-count G O -> nat-add I K O -> sat-width-cnf G
+   -> sat3-packed-spec (sat3-packed/at Header Input Compile Pack Output).
+
+
+%% The packed output header is the old arity plus the exact number
+%% of fresh chain variables. Its clause count increases by precisely
+%% that same number, and all output clauses have width at most three.
+sat3-packed-spec-build : {D : sat3-packed W V} sat3-packed-spec D -> type.
+%mode sat3-packed-spec-build +Compilation -Specification.
+
+- : sat3-packed-spec-build (sat3-packed/at Header Input (Compile : sat3-cnf F Grow G) Pack Output)
+     (sat3-packed-spec/at Header Input Compile Pack Output Fresh Arity Before After Add Width)
+     <- sat3-cnf-fresh Compile Fresh
+     <- sat3-grow-arity Grow Arity
+     <- sat3-cnf-count Compile _ _ Before After Add
+     <- sat3-cnf-width Compile Width.
+
+%worlds () (sat3-packed-spec-build _ _).
+%total {} (sat3-packed-spec-build _ _).
+
+
+%% A serialized clause uses at least one bit for each literal occurrence.
+sat3-code-clause-weight :
+   tab-code-clause C Tail Out Cost
+   -> {N : nat} tab-clause-weight C N -> nat-le N Cost -> type.
+%mode sat3-code-clause-weight +Encoding -Literals -Weight -Bound.
+
+-empty : sat3-code-clause-weight tab-code-clause/nil nat/z tab-clause-weight/nil nat-le/z.
+
+-next : sat3-code-clause-weight (tab-code-clause/cons Add _ Rest)
+         (nat/s N) (tab-clause-weight/cons D) (nat-le/s Bound)
+         <- sat3-code-clause-weight Rest N D Fits
+         <- nat-add-comm Add Changed
+         <- graph-le-add Changed Smaller
+         <- graph-le-trans Fits Smaller Bound.
+
+%worlds () (sat3-code-clause-weight _ _ _ _).
+%total D (sat3-code-clause-weight D _ _ _).
+
+
+%% A serialized CNF uses at least one bit per clause and literal occurrence.
+sat3-code-weight :
+   tab-code F Tail Out Cost -> {N : nat} tab-weight F N -> nat-le N Cost -> type.
+%mode sat3-code-weight +Encoding -Weight -Measurement -Bound.
+
+-empty : sat3-code-weight tab-code/nil nat/z tab-weight/nil nat-le/z.
+
+-next : sat3-code-weight (tab-code/cons CodeAdd Clause Rest) (nat/s N)
+         (tab-weight/cons WeightAdd TailWeight ClauseWeight) (nat-le/s Bound)
+         <- sat3-code-clause-weight Clause J ClauseWeight Head
+         <- sat3-code-weight Rest K TailWeight Tail
+         <- nat-add-witness J K N WeightAdd
+         <- graph-add-monotone Head Tail WeightAdd CodeAdd Bound.
+
+%worlds () (sat3-code-weight _ _ _ _).
+%total D (sat3-code-weight D _ _ _).
+
+
+%% The full packed length is the arity plus the encoded body length
+%% plus one bit for the end of the header.
+sat3-packed-exact-length :
+    tab-header N Body W -> tab-code (F : sat-cnf N) tab-bits/nil Body Cost
+ -> {Sum : nat} nat-add N Cost Sum -> tab-length W (nat/s Sum) -> type.
+%mode sat3-packed-exact-length +Header +Encoding -Sum -Addition -Length.
+
+- : sat3-packed-exact-length (Header : tab-header N Body W) (Code : tab-code F tab-bits/nil Body Cost) Sum Add Length
+     <- nat-add-right-zero Cost WithSuffix
+     <- tab-exact-length Code tab-length/nil WithSuffix BodyLength
+     <- nat-add-witness N Cost Sum Add
+     <- tab-header-length Header BodyLength Add Length.
+
+%worlds () (sat3-packed-exact-length _ _ _ _ _).
+%total {} (sat3-packed-exact-length _ _ _ _ _).
+
+
+%% Each of the header's arity and the coded body fits the packed length.
+sat3-header-components :
+   nat-add N Body Sum -> nat-le N (nat/s Sum) -> nat-le Body (nat/s Sum) -> type.
+%mode sat3-header-components +Sum -Arity -Body.
+
+- : sat3-header-components (Add : nat-add N Body Sum) Arity Bits
+     <- graph-le-add Add Head
+     <- nat-add-comm Add Swapped
+     <- graph-le-add Swapped Tail
+     <- mc-le-step Sum Next
+     <- graph-le-trans Head Next Arity
+     <- graph-le-trans Tail Next Bits.
+
+%worlds () (sat3-header-components _ _ _).
+%total {} (sat3-header-components _ _ _).
+
+
+%% The original clauses and the fresh prefix together have size at
+%% most the total structural weight of the source.
+sat3-fresh-at-most-output :
+   nat-add Old Fresh Output -> nat-le Fresh Output -> type.
+%mode sat3-fresh-at-most-output +Counts -Bound.
+
+- : sat3-fresh-at-most-output Add Bound
+     <- nat-add-comm Add Swapped
+     <- graph-le-add Swapped Bound.
+
+%worlds () (sat3-fresh-at-most-output _ _).
+%total {} (sat3-fresh-at-most-output _ _).
+
+
+%% Add the two header terminators to the output budget and preserve
+%% the bound supplied for its body.
+sat3-packed-cap-join :
+   nat-add Arity Body Total -> nat-le Arity MaxArity -> nat-le Body (nat/s MaxBody)
+   -> {Cap : nat} nat-add (nat/s (nat/s MaxArity)) MaxBody Cap
+   -> nat-le (nat/s Total) Cap -> type.
+%mode sat3-packed-cap-join +Length +Arity +Body -Cap -Sum -Bound.
+
+- : sat3-packed-cap-join Actual (Arity : nat-le I A) (Body : nat-le B (nat/s J))
+     (nat/s (nat/s Base)) (nat-add/s (nat-add/s Sum)) (nat-le/s Bound)
+     <- nat-add-witness A J Base Sum
+     <- nat-add-right-succ Sum WithEnd
+     <- graph-add-monotone Arity Body Actual WithEnd Bound.
+
+%worlds () (sat3-packed-cap-join _ _ _ _ _ _).
+%total {} (sat3-packed-cap-join _ _ _ _ _ _).
+
+
+%% Exact counts of the same formula agree.
+sat3-count-unique : sat3-count F A -> sat3-count F B -> nat-eq A B -> type.
+%mode sat3-count-unique +First +Second -Equal.
+
+-empty : sat3-count-unique sat3-count/nil sat3-count/nil nat-eq/refl.
+
+-next : sat3-count-unique (sat3-count/cons D) (sat3-count/cons E) Eq
+         <- sat3-count-unique D E Inner
+         <- nat-eq-succ Inner Eq.
+
+%worlds () (sat3-count-unique _ _ _).
+%total D (sat3-count-unique D _ _).
+
+
+%% For an input of S packed bits, the complete packed output has at
+%% most (4S+1)(2S+2) bits. Both lengths include their unary headers.
+sat3-packed-size :
+   sat3-packed W V -> {S : nat} tab-length W S -> {T : nat} tab-length V T
+   -> {FourS : nat} nat-mul S sat3-four-n FourS -> {TwoS : nat} nat-add S S TwoS
+   -> {Cap : nat} nat-mul (nat/s FourS) (nat/s (nat/s TwoS)) Cap -> nat-le T Cap -> type.
+%mode sat3-packed-size +Normalization -SourceSize -SourceLength -OutputSize -OutputLength
+   -FourTimes -WeightCap -Twice -ArityCap -Cap -Polynomial -Bound.
+
+- : sat3-packed-size
+     (sat3-packed/at Header Input (Compile : sat3-cnf F (Grow : sat3-grow Fresh N M) G) Pack Output)
+     (nat/s S) SourceLength (nat/s T) OutputLength FourS TimesFour TwoS Twice
+     Cap (nat-mul/s Whole BoundProduct) Bound
+     <- sat3-packed-exact-length Header Input S SrcSum SourceLength
+     <- sat3-packed-exact-length Pack Output T DstSum OutputLength
+     <- sat3-header-components SrcSum ArityFits SourceBodyFits
+     <- sat3-code-weight Input _ SourceWeight WeightFits
+     <- graph-le-trans WeightFits SourceBodyFits WeightSource
+     <- sat3-count-weight-bound Compile SourceWeight _ OutputCount ClausesWeight
+     <- graph-le-trans ClausesWeight WeightSource ClausesSource
+     <- sat3-cnf-count Compile _ _ _ ExactOutputCount Counts
+     <- sat3-fresh-at-most-output Counts FreshCount
+     <- sat3-count-unique ExactOutputCount OutputCount SameCount
+     <- mc-le-align SameCount FreshCount FreshOutput
+     <- graph-le-trans FreshOutput ClausesSource FreshFits
+     <- sat3-grow-arity Grow Arity
+     <- nat-add-witness (nat/s S) (nat/s S) TwoS Twice
+     <- graph-add-monotone ArityFits FreshFits Arity Twice ArityMax
+     <- sat3-cnf-width Compile Width
+     <- sat3-code-weight Output Weight OutWeight _
+     <- sat3-width-weight-bound Width OutputCount OutWeight _ ActualFour WeightActual
+     <- nat-mul-witness (nat/s S) sat3-four-n FourS TimesFour
+     <- tab-reflexive-le sat3-four-n Four
+     <- red-mul-monotone ClausesSource Four ActualFour TimesFour Scaled
+     <- graph-le-trans WeightActual Scaled WeightMax
+     <- nat-mul-witness Weight (nat/s (nat/s M)) _ ActualProduct
+     <- tab-code-bit-bound Output OutWeight ActualProduct Measured
+     <- nat-mul-witness FourS (nat/s (nat/s TwoS)) _ BoundProduct
+     <- red-mul-monotone WeightMax (nat-le/s (nat-le/s ArityMax)) ActualProduct BoundProduct BodyMax
+     <- graph-le-trans Measured (nat-le/s BodyMax) DstBodyMax
+     <- sat3-packed-cap-join DstSum ArityMax DstBodyMax Cap Whole Bound.
+
+%worlds () (sat3-packed-size _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sat3-packed-size _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Normalize a well-formed packed formula and return its exact output
+%% shape, complete length, and quadratic serialization bound together.
+sat3-packed-normalize :
+   tab-header N Src W -> tab-code (F : sat-cnf N) tab-bits/nil Src Bits
+   -> {V : tab-bits} {D : sat3-packed W V} sat3-packed-spec D
+   -> {S : nat} tab-length W S -> {T : nat} tab-length V T
+   -> {A : nat} nat-mul S sat3-four-n A -> {B : nat} nat-add S S B
+   -> {Cap : nat} nat-mul (nat/s A) (nat/s (nat/s B)) Cap -> nat-le T Cap -> type.
+%mode sat3-packed-normalize +Header +Encoded -Output -Compilation -Shape
+   -InputLength -InputSize -OutputLength -OutputSize -FourTimes -WeightCap
+   -Twice -ArityCap -Cap -Polynomial -Bound.
+
+- : sat3-packed-normalize Header Encoded V D Shape S Length T OutLength A Four B Two Cap Budget Bound
+     <- sat3-packed-build Header Encoded V D
+     <- sat3-packed-spec-build D Shape
+     <- sat3-packed-size D S Length T OutLength A Four B Two Cap Budget Bound.
+
+%worlds () (sat3-packed-normalize _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sat3-packed-normalize _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

@@ -1,0 +1,129 @@
+%% Normalize a clause into a chain of width-three clauses
+%% Twelf development contributors
+
+sat3-length : sat-clause N -> nat -> type.
+
+sat3-length/nil : sat3-length sat-clause/nil nat/z.
+
+sat3-length/cons :
+   sat3-length C K -> sat3-length (sat-clause/cons L C) (nat/s K).
+
+
+%% Count the literals in a clause.
+sat3-length-build : {C : sat-clause N} {K : nat} sat3-length C K -> type.
+%mode sat3-length-build +Clause -Length -Proof.
+
+-empty : sat3-length-build sat-clause/nil nat/z sat3-length/nil.
+
+-next : sat3-length-build (sat-clause/cons _ C) (nat/s K) (sat3-length/cons D)
+         <- sat3-length-build C K D.
+
+%worlds () (sat3-length-build _ _ _).
+%total C (sat3-length-build C _ _).
+
+
+%% Shifting the variable indices preserves the number of literals.
+sat3-length-lift : sat-lift-clause C D -> sat3-length C K -> sat3-length D K -> type.
+%mode sat3-length-lift +Shift +Length -ShiftedLength.
+
+-empty : sat3-length-lift sat-lift-clause/nil sat3-length/nil sat3-length/nil.
+
+-next : sat3-length-lift (sat-lift-clause/cons _ Lift) (sat3-length/cons D) (sat3-length/cons E)
+         <- sat3-length-lift Lift D E.
+
+%worlds () (sat3-length-lift _ _ _).
+%total D (sat3-length-lift D _ _).
+
+
+sat3-clause : sat-clause N -> sat3-grow K N M -> sat-cnf M -> type.
+
+sat3-clause/short :
+   sat-width-three C -> sat3-clause C sat3-grow/zero (sat-cnf/cons C sat-cnf/nil).
+
+sat3-clause/split :
+   sat-lift-lit A A' -> sat-lift-lit B B'
+   -> sat-lift-clause (sat-clause/cons C (sat-clause/cons D Tail)) C'
+   -> sat3-clause (sat-clause/cons sat3-negative C') G Rest
+   -> sat3-shift-clause G (sat3-three A' B' sat3-positive) Head
+   -> sat3-clause (sat-clause/cons A (sat-clause/cons B (sat-clause/cons C (sat-clause/cons D Tail))))
+        (sat3-grow/next G)
+        (sat-cnf/cons Head Rest).
+
+
+%% Keep clauses of width at most three, including the empty clause.
+%% For a longer clause, allocate one variable then recurse on the
+%% right chain clause, which has one fewer literal.
+sat3-clause-build :
+   {C : sat-clause N} {Size : nat} sat3-length C Size
+   -> {K : nat} {M : nat} {Grow : sat3-grow K N M} {F : sat-cnf M}
+   sat3-clause C Grow F -> type.
+%mode sat3-clause-build +Clause +Size +Measured -Fresh -Arity -Boundary -Formula -Compilation.
+
+-empty : sat3-clause-build sat-clause/nil nat/z sat3-length/nil nat/z _
+          sat3-grow/zero _ (sat3-clause/short sat-width-three/nil).
+
+-one : sat3-clause-build (sat-clause/cons _ sat-clause/nil) (nat/s nat/z) (sat3-length/cons sat3-length/nil)
+        nat/z _ sat3-grow/zero _ (sat3-clause/short sat-width-three/one).
+
+-two : sat3-clause-build (sat3-two _ _) (nat/s (nat/s nat/z))
+        (sat3-length/cons (sat3-length/cons sat3-length/nil))
+        nat/z _ sat3-grow/zero _ (sat3-clause/short sat-width-three/two).
+
+-three : sat3-clause-build (sat3-three _ _ _) (nat/s (nat/s (nat/s nat/z)))
+          (sat3-length/cons (sat3-length/cons (sat3-length/cons sat3-length/nil)))
+          nat/z _ sat3-grow/zero _ (sat3-clause/short sat-width-three/three).
+
+-split : sat3-clause-build (sat-clause/cons A (sat-clause/cons B (sat-clause/cons C (sat-clause/cons D Rest))))
+          (nat/s (nat/s (nat/s (nat/s N))))
+          (sat3-length/cons (sat3-length/cons (sat3-length/cons (sat3-length/cons Width))))
+          (nat/s K) M (sat3-grow/next Grow) _
+          (sat3-clause/split ALift BLift CLift Compile Shift)
+          <- sat-lift-lit-build A A' ALift
+          <- sat-lift-lit-build B B' BLift
+          <- sat-lift-clause-build (sat-clause/cons C (sat-clause/cons D Rest)) Shifted CLift
+          <- sat3-length-lift CLift (sat3-length/cons (sat3-length/cons Width)) ShiftedWidth
+          <- sat3-clause-build (sat-clause/cons sat3-negative Shifted) (nat/s (nat/s (nat/s N)))
+               (sat3-length/cons ShiftedWidth) K M Grow _ Compile
+          <- sat3-shift-clause-build Grow (sat3-three A' B' sat3-positive) _ Shift.
+
+%worlds () (sat3-clause-build _ _ _ _ _ _ _ _).
+%total D (sat3-clause-build _ D _ _ _ _ _ _).
+
+
+%% A satisfying assignment extends by precisely the fresh chain
+%% variables to a satisfying assignment of the normalized clause.
+sat3-clause-forward :
+   sat3-clause C Grow F -> sat-clause-true C A -> {B : sat-assignment M}
+   sat3-prefix Grow A B -> sat-true F B -> type.
+%mode sat3-clause-forward +Compilation +Original -Assignment -Prefix -Normalized.
+
+-short : sat3-clause-forward (sat3-clause/short _) (D : sat-clause-true C A)
+          A sat3-prefix/zero (sat-true/cons D sat-true/nil).
+
+-split : sat3-clause-forward (sat3-clause/split ALift BLift CLift Right Shift) D B
+          (sat3-prefix/next Prefix) (sat-true/cons LeftModel RightModel)
+          <- sat3-split-forward ALift BLift CLift D _ LocalLeft LocalRight
+          <- sat3-clause-forward Right LocalRight B Prefix RightModel
+          <- sat3-shift-clause-forward Shift Prefix LocalLeft LeftModel.
+
+%worlds () (sat3-clause-forward _ _ _ _ _).
+%total D (sat3-clause-forward D _ _ _ _).
+
+
+%% Discard the fresh chain variables from a supplied normalized
+%% model and recover a satisfying assignment of the original clause.
+sat3-clause-back :
+   sat3-clause C Grow F -> sat3-prefix Grow A B -> sat-true F B
+   -> sat-clause-true C A -> type.
+%mode sat3-clause-back +Compilation +Prefix +Normalized -Original.
+
+-short : sat3-clause-back (sat3-clause/short _) sat3-prefix/zero (sat-true/cons P _) P.
+
+-split : sat3-clause-back (sat3-clause/split ALift BLift CLift Right Shift)
+          (sat3-prefix/next Prefix) (sat-true/cons LeftModel RightModel) P
+          <- sat3-shift-clause-back Shift Prefix LeftModel LocalLeft
+          <- sat3-clause-back Right Prefix RightModel LocalRight
+          <- sat3-split-back ALift BLift CLift LocalLeft LocalRight P.
+
+%worlds () (sat3-clause-back _ _ _ _).
+%total D (sat3-clause-back D _ _ _).

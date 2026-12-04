@@ -1,0 +1,128 @@
+%% Canonical terminal choices for native finite-menu controllers
+%% Twelf development contributors
+
+fnb-forced-terminal : bn-machine -> tm-tape -> type.
+
+fnb-forced-terminal/at :
+    tm-tick Zero (tm-config/at fnb-accept-state Tape) tm-outcome/stop
+ -> tm-tick One (tm-config/at fnb-accept-state Tape)
+      (tm-outcome/next (tm-config/at Reject BadTape))
+ -> nat-le red-one Reject
+ -> tm-tick Zero (tm-config/at Reject BadTape) tm-outcome/stop
+ -> tm-tick One (tm-config/at Reject BadTape) tm-outcome/stop
+ -> fnb-forced-terminal (bn-machine/at Zero One) Tape.
+
+
+%% A zero at the accepting terminal stops and fully consumes the word.
+fnb-forced-terminal-forward :
+    fnb-forced-terminal M Tape
+ -> bn-replay M (tm-config/at fnb-accept-state Tape) (re-word/cons re-symbol/zero re-word/nil)
+      (bn-result/halt (tm-config/at fnb-accept-state Tape)) -> type.
+%mode fnb-forced-terminal-forward +Terminal -Replay.
+
+-at : fnb-forced-terminal-forward (fnb-forced-terminal/at Stop _ _ _ _)
+       (bn-replay/cons (bn-select/zero Stop) bn-resume/stop).
+
+%worlds () (fnb-forced-terminal-forward _ _).
+%total {} (fnb-forced-terminal-forward _ _).
+
+
+%% The accepted continuation of a stopping tick has an empty suffix.
+fnb-terminal-stop-word :
+    tm-outcome-eq tm-outcome/stop Actual -> bn-resume M C Actual W (bn-result/halt End)
+ -> red-word-eq W re-word/nil -> type.
+%mode fnb-terminal-stop-word +Outcome +Continuation -EmptyWord.
+
+-at : fnb-terminal-stop-word tm-outcome-eq/refl bn-resume/stop red-word-eq/refl.
+
+%worlds () (fnb-terminal-stop-word _ _ _).
+%total {} (fnb-terminal-stop-word _ _ _).
+
+
+%% A contradictory terminal path cannot affect the prescribed last bit.
+fnb-terminal-word-absurd :
+    collection-false -> {W:re-word} red-word-eq W (re-word/cons re-symbol/zero re-word/nil) -> type.
+%mode fnb-terminal-word-absurd +Impossible +Word -Equal.
+
+%worlds () (fnb-terminal-word-absurd _ _ _).
+%total {} (fnb-terminal-word-absurd _ _ _).
+
+
+%% Every exact accepting replay which starts at the accepting
+%% terminal uses the single zero bit. A one routes to rejection.
+fnb-forced-terminal-back :
+    fnb-forced-terminal M Tape
+ -> bn-replay M (tm-config/at fnb-accept-state Tape) W
+      (bn-result/halt (tm-config/at fnb-accept-state End))
+ -> red-word-eq W (re-word/cons re-symbol/zero re-word/nil) -> type.
+%mode fnb-forced-terminal-back +Terminal +Replay -SameWord.
+
+-zero : fnb-forced-terminal-back (fnb-forced-terminal/at Stop _ _ _ _)
+         (bn-replay/cons (bn-select/zero Actual) Resume) Equal
+       <- tm-tick-unique Stop Actual Outcome
+       <- fnb-terminal-stop-word Outcome Resume Empty
+       <- bsp-word-cons-eq re-symbol/zero Empty Equal.
+
+-one : fnb-forced-terminal-back (fnb-forced-terminal/at Stop Move Pos Left Right)
+        (bn-replay/cons (bn-select/one Actual)
+          (Resume:bn-resume (bn-machine/at Zero One) (tm-config/at fnb-accept-state Tape)
+            Outcome Tail (bn-result/halt (tm-config/at fnb-accept-state End)))) Equal
+      <- tm-tick-unique Move Actual Match
+      <- fnb-force-zero-moving Match Resume Replay
+      <- bn-replay-halt Replay _ Halt _
+      <- fnb-stop-run Left Right Halt Case
+      <- fnb-positive-stop-reject Pos Case Impossible
+      <- fnb-terminal-word-absurd Impossible (re-word/cons re-symbol/one Tail) Equal.
+
+%worlds () (fnb-forced-terminal-back _ _ _).
+%total {} (fnb-forced-terminal-back _ _ _).
+
+
+%abbrev fnb-forced-terminal-one =
+    [tail:tm-table]
+    pt-keep-bits-row fnb-reject-state tm-dir/right
+      (pt-keep-action fnb-reject-state tm-dir/right tm-symbol/blank)
+      (fnb-stop-row (fnb-stop-row (fnb-stop-row tail))).
+
+
+%% The one arm at address zero makes a preserving right move
+%% to the explicit rejecting terminal at address two.
+fnb-terminal-one-lookup :
+    {Tail:tm-table} {X:tm-symbol}
+    tm-lookup (fnb-forced-terminal-one Tail) nat/z X
+      (pt-keep-action fnb-reject-state tm-dir/right X) -> type.
+%mode fnb-terminal-one-lookup +Suffix +Symbol -Lookup.
+
+-blank : fnb-terminal-one-lookup Tail tm-symbol/blank tm-lookup/blank.
+
+-zero : fnb-terminal-one-lookup Tail tm-symbol/zero tm-lookup/zero.
+
+-one : fnb-terminal-one-lookup Tail tm-symbol/one tm-lookup/one.
+
+%worlds () (fnb-terminal-one-lookup _ _ _).
+%total {} (fnb-terminal-one-lookup _ _ _).
+
+
+%% Linked terminal headers give a concrete canonical accepting
+%% stop at address zero and a nonaccepting alternative there.
+fnb-forced-terminal-build :
+    {Zero:tm-table} {One:tm-table} {L:tm-stack} {X:tm-symbol} {R:tm-stack}
+    fnb-forced-terminal
+      (bn-machine/at (fnb-uniform-terminal-rows Zero) (fnb-forced-terminal-one One))
+      (tm-tape/at L X R) -> type.
+%mode fnb-forced-terminal-build +ZeroSuffix +OneSuffix +Left +Scan +Right -Terminal.
+
+-at : fnb-forced-terminal-build Zero One L X R
+       (fnb-forced-terminal/at (tm-tick/at tm-act/stop Accept)
+         (tm-tick/at (tm-act/move Motion) Move)
+         (nat-le/s nat-le/z)
+         (tm-tick/at tm-act/stop Reject)
+         (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s OtherReject))))
+     <- fnb-uniform-terminal-lookup fnb-terminal/accept Zero X Accept
+     <- fnb-terminal-one-lookup One X Move
+     <- fnb-delayed-option-motion L X R _ _ Y _ Motion _ _
+     <- fnb-uniform-terminal-lookup fnb-terminal/reject Zero Y Reject
+     <- fnb-stop-row-look (fnb-stop-row One) Y OtherReject.
+
+%worlds () (fnb-forced-terminal-build _ _ _ _ _ _).
+%total {} (fnb-forced-terminal-build _ _ _ _ _ _).

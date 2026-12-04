@@ -1,0 +1,388 @@
+%% Polynomial clock of the complete raw native initializer
+%% Twelf development contributors
+
+%% Evaluate the ordinary input loop's polynomial at a common upper
+%% bound for input length and certificate length.
+bnf-input-loop-envelope :
+    {S:nat} pt-loop-budget W N Moves -> nat-le N S -> nat-le W Upper
+ -> red-poly-eval Initial S Upper
+ -> {Cap:nat} red-poly-eval (pt-init-loop-poly Initial) S Cap -> nat-le Moves Cap -> type.
+%mode bnf-input-loop-envelope +Size +Budget +InputFits +WidthFits +Initial -Cap -Eval -Fits.
+
+-bound : bnf-input-loop-envelope S (Loop:pt-loop-budget W N Moves) Input Width
+          (Initial:red-poly-eval P S Upper) Cap
+          (red-poly-eval/mul BigProduct PhaseValue red-poly-eval/input) Fits
+        <- nat-mul-witness N pt-block-size Missing MissingProduct
+        <- nat-mul-witness S pt-block-size MaxMissing MaxProduct
+        <- mc-le-refl pt-block-size SameBlock
+        <- red-mul-monotone Input SameBlock MissingProduct MaxProduct MissingFits
+        <- nat-add-witness W Missing _ ActualSum
+        <- nat-add-witness Upper MaxMissing Ceiling CeilingSum
+        <- graph-add-monotone Width MissingFits ActualSum CeilingSum CeilingFits
+        <- pt-phase-cost-build Ceiling S StepCap Phase
+        <- pt-phase-cost-eval Phase
+             (red-poly-eval/add CeilingSum (red-poly-eval/mul MaxProduct red-poly-eval/const red-poly-eval/input)
+               Initial)
+             red-poly-eval/input PhaseValue
+        <- pt-loop-budget-bound W N Loop Input MissingProduct ActualSum CeilingFits Phase
+             _ SmallProduct SmallFits
+        <- nat-mul-witness S StepCap Cap BigProduct
+        <- mc-le-refl StepCap SameStep
+        <- red-mul-monotone Input SameStep SmallProduct BigProduct ProductFits
+        <- graph-le-trans SmallFits ProductFits Fits.
+
+%worlds () (bnf-input-loop-envelope _ _ _ _ _ _ _ _).
+%total {} (bnf-input-loop-envelope _ _ _ _ _ _ _ _).
+
+
+%abbrev bnf-bootstrap-poly =
+    [n:red-poly] [k:red-poly]
+    red-poly/add
+      (red-poly/add
+        (red-poly/add
+          (red-poly/add (pt-succ n) (red-poly/add (pt-succ k) (pt-succ (pt-succ k))))
+          (pt-const mg-n1))
+        (pt-succ n))
+      (pt-const mg-n1).
+
+
+%% Evaluate the bootstrap cost at a chosen input/certificate length pair.
+bnf-bootstrap-clock-build :
+    {N:nat} {K:nat} {Moves:nat} bnf-bootstrap-clock N K Moves -> type.
+%mode bnf-bootstrap-clock-build +Input +Cert -Moves -Clock.
+
+-build : bnf-bootstrap-clock-build N K Moves (bnf-bootstrap-clock/at Pad A B C D)
+         <- nat-add-witness (nat/s K) (nat/s (nat/s K)) PadTime Pad
+         <- nat-add-witness (nat/s N) PadTime X A
+         <- nat-add-witness X mg-n1 Y B
+         <- nat-add-witness Y (nat/s N) Z C
+         <- nat-add-witness Z mg-n1 Moves D.
+
+%worlds () (bnf-bootstrap-clock-build _ _ _ _).
+%total {} (bnf-bootstrap-clock-build _ _ _ _).
+
+
+%% Interpret the bootstrap clock as its literal-size polynomial.
+bnf-bootstrap-clock-eval :
+    bnf-bootstrap-clock N K Moves -> red-poly-eval Input S N -> red-poly-eval Cert S K
+ -> red-poly-eval (bnf-bootstrap-poly Input Cert) S Moves -> type.
+%mode bnf-bootstrap-clock-eval +Clock +Input +Cert -Eval.
+
+-eval : bnf-bootstrap-clock-eval (bnf-bootstrap-clock/at Pad A B C D) Input Cert
+          (red-poly-eval/add D red-poly-eval/const
+           (red-poly-eval/add C NextInput
+            (red-poly-eval/add B red-poly-eval/const
+             (red-poly-eval/add A (red-poly-eval/add Pad TwiceCert NextCert) NextInput))))
+        <- pt-eval-succ Input NextInput
+        <- pt-eval-succ Cert NextCert
+        <- pt-eval-succ NextCert TwiceCert.
+
+%worlds () (bnf-bootstrap-clock-eval _ _ _ _).
+%total {} (bnf-bootstrap-clock-eval _ _ _ _).
+
+
+%% The bootstrap budget is monotone in both literal lengths.
+bnf-bootstrap-clock-widen :
+    nat-le N N' -> nat-le K K'
+ -> bnf-bootstrap-clock N K Moves -> bnf-bootstrap-clock N' K' Cap -> nat-le Moves Cap -> type.
+%mode bnf-bootstrap-clock-widen +Input +Cert +Actual +Upper -Fits.
+
+-widen : bnf-bootstrap-clock-widen Input Cert (bnf-bootstrap-clock/at P A B C D)
+          (bnf-bootstrap-clock/at P' A' B' C' D') Fits
+        <- mc-le-refl mg-n1 One
+        <- graph-add-monotone (nat-le/s Cert) (nat-le/s (nat-le/s Cert)) P P' Pad
+        <- graph-add-monotone (nat-le/s Input) Pad A A' Access
+        <- graph-add-monotone Access One B B' Read
+        <- graph-add-monotone Read (nat-le/s Input) C C' Return
+        <- graph-add-monotone Return One D D' Fits.
+
+%worlds () (bnf-bootstrap-clock-widen _ _ _ _ _).
+%total {} (bnf-bootstrap-clock-widen _ _ _ _ _).
+
+
+%abbrev bnf-handoff-poly =
+    [width:red-poly]
+    red-poly/add (red-poly/add (red-poly/add (pt-succ width) (pt-const mg-n3)) width) (pt-const red-two).
+
+
+%% Bound the exact data handoff scans using a wider measured prefix.
+bnf-handoff-envelope :
+    bnf-input-handoff-clock W Moves -> nat-le W Upper -> red-poly-eval Width S Upper
+ -> {Cap:nat} red-poly-eval (bnf-handoff-poly Width) S Cap -> nat-le Moves Cap -> type.
+%mode bnf-handoff-envelope +Clock +Width +Initial -Cap -Eval -Fits.
+
+-bound : bnf-handoff-envelope (bnf-input-handoff-clock/at A B C) WidthFits
+          (Eval:red-poly-eval P S Upper) Cap
+          (red-poly-eval/add D red-poly-eval/const
+            (red-poly-eval/add E Eval
+              (red-poly-eval/add F red-poly-eval/const Succ))) Fits
+        <- nat-add-witness (nat/s Upper) mg-n3 First F
+        <- nat-add-witness First Upper Second E
+        <- nat-add-witness Second red-two Cap D
+        <- pt-eval-succ Eval Succ
+        <- mc-le-refl mg-n3 Three
+        <- mc-le-refl red-two Two
+        <- graph-add-monotone (nat-le/s WidthFits) Three A F ToProbe
+        <- graph-add-monotone ToProbe WidthFits B E Returned
+        <- graph-add-monotone Returned Two C D Fits.
+
+%worlds () (bnf-handoff-envelope _ _ _ _ _ _).
+%total {} (bnf-handoff-envelope _ _ _ _ _ _).
+
+
+%abbrev bnf-cert-width-poly =
+    red-poly/mul (pt-succ (pt-succ (pt-succ red-poly/input))) (pt-const pt-block-size).
+
+
+%% The exact encoded certificate width fits the polynomial formed
+%% by replacing its literal length with the common size bound.
+bnf-cert-width-envelope :
+    {S:nat} nat-mul (nat/s (nat/s (nat/s K))) pt-block-size Width -> nat-le K S
+ -> {Cap:nat} red-poly-eval bnf-cert-width-poly S Cap -> nat-le Width Cap -> type.
+%mode bnf-cert-width-envelope +Size +Width +CertFits -Cap -Eval -Fits.
+
+-bound : bnf-cert-width-envelope S Actual Cert Cap
+          (red-poly-eval/mul Product red-poly-eval/const Third) Fits
+        <- nat-mul-witness (nat/s (nat/s (nat/s S))) pt-block-size Cap Product
+        <- mc-le-refl pt-block-size SameBlock
+        <- red-mul-monotone (nat-le/s (nat-le/s (nat-le/s Cert))) SameBlock Actual Product Fits
+        <- pt-eval-succ (red-poly-eval/input:red-poly-eval red-poly/input S S) First
+        <- pt-eval-succ First Second
+        <- pt-eval-succ Second Third.
+
+%worlds () (bnf-cert-width-envelope _ _ _ _ _ _).
+%total {} (bnf-cert-width-envelope _ _ _ _ _ _).
+
+
+%% A numeric equality also proves the corresponding upper bound.
+bnf-le-equal : nat-eq A B -> nat-le A B -> type.
+%mode bnf-le-equal +Equal -Bound.
+
+-le : bnf-le-equal (nat-eq/refl:nat-eq A A) Bound
+       <- mc-le-refl A Bound.
+
+%worlds () (bnf-le-equal _ _).
+%total {} (bnf-le-equal _ _).
+
+
+%abbrev bnf-emit-poly =
+    [width:nat] red-poly/add (pt-const width) (pt-const red-two).
+
+
+%% A fixed guarded prefix width determines its writer clock bound.
+bnf-emit-envelope :
+    {S:nat} nat-eq W W' -> nat-add W red-two Time
+ -> {Cap:nat} red-poly-eval (bnf-emit-poly W') S Cap -> nat-le Time Cap -> type.
+%mode bnf-emit-envelope +Size +WidthEqual +Actual -Cap -Eval -Fits.
+
+-bound : bnf-emit-envelope S (Equal:nat-eq W W') Count Cap
+         (red-poly-eval/add Sum red-poly-eval/const red-poly-eval/const) Fits
+        <- nat-add-witness W' red-two Cap Sum
+        <- bnf-le-equal Equal Width
+        <- mc-le-refl red-two Two
+        <- graph-add-monotone Width Two Count Sum Fits.
+
+%worlds () (bnf-emit-envelope _ _ _ _ _ _).
+%total {} (bnf-emit-envelope _ _ _ _ _ _).
+
+
+%abbrev bnf-cert-poly =
+    [width:nat] red-poly/add
+      (red-poly/add (bnf-bootstrap-poly red-poly/input red-poly/input) (bnf-emit-poly width))
+      (bnf-loop-poly (pt-const width)).
+
+
+%% Bound the entire certificate stage using its fixed seed width.
+bnf-cert-envelope :
+    {S:nat} bnf-cert-stage-clock N K Moves -> nat-le N S -> nat-le K S
+ -> {W:nat} nat-mul mg-n3 pt-block-size W
+ -> {Cap:nat} red-poly-eval (bnf-cert-poly W) S Cap -> nat-le Moves Cap -> type.
+%mode bnf-cert-envelope +Size +Budget +Input +Cert +Width +Product -Cap -Eval -Fits.
+
+-bound : bnf-cert-envelope S (bnf-cert-stage-clock/at Boot Size Emit ActualWidth Loop A B)
+          Input Cert W Seed Cap (red-poly-eval/add FinalSum LoopEval (red-poly-eval/add StartSum EmitEval BootEval)) Fits
+        <- bnf-bootstrap-clock-build S S BootCap CapBoot
+        <- bnf-bootstrap-clock-widen Input Cert Boot CapBoot BootFits
+        <- bnf-bootstrap-clock-eval CapBoot (red-poly-eval/input:red-poly-eval red-poly/input S S)
+             (red-poly-eval/input:red-poly-eval red-poly/input S S) BootEval
+        <- nat-mul-unique ActualWidth Seed WidthEq
+        <- bnf-emit-envelope S WidthEq Emit EmitCap EmitEval EmitFits
+        <- bnf-le-equal WidthEq WidthFits
+        <- bnf-loop-envelope S Loop Input Cert WidthFits (red-poly-eval/const:red-poly-eval (pt-const W) S W)
+             LoopCap LoopEval LoopFits
+        <- nat-add-witness BootCap EmitCap StartCap StartSum
+        <- graph-add-monotone BootFits EmitFits A StartSum StartFits
+        <- nat-add-witness StartCap LoopCap Cap FinalSum
+        <- graph-add-monotone StartFits LoopFits B FinalSum Fits.
+
+%worlds () (bnf-cert-envelope _ _ _ _ _ _ _ _ _).
+%total {} (bnf-cert-envelope _ _ _ _ _ _ _ _ _).
+
+
+%abbrev bnf-marker-body-poly =
+    [initial:red-poly] [final:nat]
+    red-poly/add (red-poly/add (red-poly/add (pt-init-loop-poly initial) (pt-const pt-init-n16))
+      (pt-const pt-init-n16)) (pt-const final).
+
+
+%% Account for the ordinary input loop, both isolated marker blocks,
+%% and fixed root/guard finalizer including its stop tick.
+bnf-marker-body-envelope :
+    {S:nat} bnf-marker-body-clock W N Moves -> nat-le N S
+ -> nat-le W Upper -> red-poly-eval Initial S Upper
+ -> {F:nat} pt-finalize-clock F
+ -> {Cap:nat} red-poly-eval (bnf-marker-body-poly Initial F) S Cap -> nat-le Moves Cap -> type.
+%mode bnf-marker-body-envelope +Size +Clock +Input +Width +Initial +Final +FinalClock -Cap -Eval -Fits.
+
+-bound : bnf-marker-body-envelope S (bnf-marker-body-clock/at Loop Final A B C)
+          Input Width Initial F CapFinal Cap
+          (red-poly-eval/add FinalSum red-poly-eval/const
+           (red-poly-eval/add HeadSum red-poly-eval/const
+            (red-poly-eval/add SepSum red-poly-eval/const LoopEval))) Fits
+        <- bnf-input-loop-envelope S Loop Input Width Initial LoopCap LoopEval LoopFits
+        <- mc-le-refl pt-init-n16 SameBlock
+        <- nat-add-witness LoopCap pt-init-n16 SepCap SepSum
+        <- graph-add-monotone LoopFits SameBlock A SepSum SepFits
+        <- nat-add-witness SepCap pt-init-n16 HeadCap HeadSum
+        <- graph-add-monotone SepFits SameBlock B HeadSum HeadFits
+        <- pt-finalize-clock-unique Final CapFinal Equal
+        <- bnf-le-equal Equal FinalFits
+        <- nat-add-witness HeadCap F Cap FinalSum
+        <- graph-add-monotone HeadFits FinalFits C FinalSum Fits.
+
+%worlds () (bnf-marker-body-envelope _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-marker-body-envelope _ _ _ _ _ _ _ _ _ _).
+
+
+%abbrev bnf-data-poly =
+    [width:nat] [final:nat]
+    red-poly/add (red-poly/add (bnf-handoff-poly bnf-cert-width-poly) (bnf-emit-poly width))
+      (bnf-marker-body-poly (red-poly/add (pt-const width) bnf-cert-width-poly) final).
+
+
+%% Bound the full data stage from the checked incoming certificate
+%% width and the fixed two-block input bootstrap.
+bnf-data-envelope :
+    {S:nat} bnf-data-stage-clock W N Moves -> nat-le N S
+ -> nat-le W Upper -> red-poly-eval bnf-cert-width-poly S Upper
+ -> {I:nat} nat-mul red-two pt-block-size I
+ -> {F:nat} pt-finalize-clock F
+ -> {Cap:nat} red-poly-eval (bnf-data-poly I F) S Cap -> nat-le Moves Cap -> type.
+%mode bnf-data-envelope +Size +Clock +Input +Width +WidthEval +SeedWidth +SeedProduct +Final +FinalClock
+                         -Cap -Eval -Fits.
+
+-bound : bnf-data-envelope S (bnf-data-stage-clock/at Handoff Size Emit ActualWidth WidthSum Body A B)
+          Input Width (WidthEval:red-poly-eval bnf-cert-width-poly S Upper) I Seed F Final Cap
+          (red-poly-eval/add FinalSum BodyEval (red-poly-eval/add SetupSum EmitEval InspectEval)) Fits
+        <- bnf-handoff-envelope Handoff Width WidthEval InspectCap InspectEval InspectFits
+        <- nat-mul-unique ActualWidth Seed WidthEq
+        <- bnf-emit-envelope S WidthEq Emit EmitCap EmitEval EmitFits
+        <- bnf-le-equal WidthEq SeedFits
+        <- nat-add-witness I Upper MaxWidth MaxSum
+        <- graph-add-monotone SeedFits Width WidthSum MaxSum WidthFits
+        <- bnf-marker-body-envelope S Body Input WidthFits
+             (red-poly-eval/add MaxSum WidthEval red-poly-eval/const) F Final BodyCap BodyEval BodyFits
+        <- nat-add-witness InspectCap EmitCap SetupCap SetupSum
+        <- graph-add-monotone InspectFits EmitFits A SetupSum SetupFits
+        <- nat-add-witness SetupCap BodyCap Cap FinalSum
+        <- graph-add-monotone SetupFits BodyFits B FinalSum Fits.
+
+%worlds () (bnf-data-envelope _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-data-envelope _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+bnf-clock-parameters : nat -> nat -> nat -> type.
+
+bnf-clock-parameters/at :
+    nat-mul mg-n3 pt-block-size CW -> nat-mul red-two pt-block-size IW -> pt-finalize-clock Final
+ -> bnf-clock-parameters CW IW Final.
+
+
+%% Compute the three fixed constants in the raw initializer bound.
+bnf-clock-parameters-build :
+    {CW:nat} {IW:nat} {Final:nat} bnf-clock-parameters CW IW Final -> type.
+%mode bnf-clock-parameters-build -CertificatePrefix -InputPrefix -Finalizer -Parameters.
+
+-build : bnf-clock-parameters-build CW IW (nat/s F)
+          (bnf-clock-parameters/at Cert Input (pt-finalize-clock/at Both Final))
+         <- nat-mul-witness mg-n3 pt-block-size CW Cert
+         <- nat-mul-witness red-two pt-block-size IW Input
+         <- nat-add-witness pt-block-size pt-block-size B Both
+         <- nat-add-witness B pt-init-n15 F Final.
+
+%worlds () (bnf-clock-parameters-build _ _ _ _).
+%total {} (bnf-clock-parameters-build _ _ _ _).
+
+
+%abbrev bnf-initializer-poly =
+    [cert:nat] [input:nat] [final:nat] red-poly/add (bnf-cert-poly cert) (bnf-data-poly input final).
+
+
+%% Bound the entire counted raw initializer by a fixed polynomial
+%% in any common upper bound on the two literal word lengths.
+bnf-initializer-envelope :
+    {S:nat} bnf-clock-parameters CW IW F -> bnf-initializer-clock N K Moves
+ -> nat-le N S -> nat-le K S
+ -> {Cap:nat} red-poly-eval (bnf-initializer-poly CW IW F) S Cap -> nat-le Moves Cap -> type.
+%mode bnf-initializer-envelope +Size +Parameters +Clock +Input +Cert -Cap -Eval -Fits.
+
+-bound : bnf-initializer-envelope S
+          ((bnf-clock-parameters/at CertSeed InputSeed Final):bnf-clock-parameters CW IW F)
+          (bnf-initializer-clock/at Certificate CertWidth Data Sum) Input Cert Cap
+          (red-poly-eval/add Combined DataEval CertEval) Fits
+        <- bnf-cert-envelope S Certificate Input Cert CW CertSeed CertCap CertEval CertFits
+        <- bnf-cert-width-envelope S CertWidth Cert _ WidthEval WidthFits
+        <- bnf-data-envelope S Data Input WidthFits WidthEval IW InputSeed F Final DataCap DataEval DataFits
+        <- nat-add-witness CertCap DataCap Cap Combined
+        <- graph-add-monotone CertFits DataFits Sum Combined Fits.
+
+%worlds () (bnf-initializer-envelope _ _ _ _ _ _ _ _).
+%total {} (bnf-initializer-envelope _ _ _ _ _ _ _ _).
+
+
+%abbrev bnf-common-policy-size =
+    [policy:red-poly] red-poly/add red-poly/input (pt-succ policy).
+
+bnf-policy-bound : red-poly -> red-poly -> type.
+
+bnf-policy-bound/at :
+    bnf-clock-parameters CW IW F
+ -> red-poly-subst (bnf-initializer-poly CW IW F) (bnf-common-policy-size Policy) Bound
+ -> bnf-policy-bound Policy Bound.
+
+
+%% Produce a fixed initializer polynomial in the original data
+%% length when the allowed certificate length is bounded by a policy.
+bnf-policy-bound-build :
+    {Policy:red-poly} {Bound:red-poly} bnf-policy-bound Policy Bound -> type.
+%mode bnf-policy-bound-build +Policy -Bound -Parameters.
+
+-build : bnf-policy-bound-build Policy Bound (bnf-policy-bound/at Params Subst)
+          <- bnf-clock-parameters-build CW IW F Params
+          <- red-poly-subst-build (bnf-initializer-poly CW IW F) (bnf-common-policy-size Policy) Bound Subst.
+
+%worlds () (bnf-policy-bound-build _ _ _).
+%total {} (bnf-policy-bound-build _ _ _).
+
+
+%% Evaluate the policy-specific clock bound and compare it to the
+%% exact initialization run on any certificate within that policy.
+bnf-policy-envelope :
+    bnf-policy-bound Policy Bound -> red-poly-eval Policy N Budget -> nat-le K (nat/s Budget)
+ -> bnf-initializer-clock N K Moves
+ -> {Cap:nat} red-poly-eval Bound N Cap -> nat-le Moves Cap -> type.
+%mode bnf-policy-envelope +Static +Policy +Certificate +Clock -Cap -Eval -Fits.
+
+-bound : bnf-policy-envelope (bnf-policy-bound/at Params Subst)
+          (Budget:red-poly-eval Policy N B) Within Clock Cap Eval Fits
+        <- pt-eval-succ Budget WithEnd
+        <- nat-add-witness N (nat/s B) S CommonSum
+        <- graph-le-add CommonSum Input
+        <- nat-add-comm CommonSum Swapped
+        <- graph-le-add Swapped CertCap
+        <- graph-le-trans Within CertCap Cert
+        <- bnf-initializer-envelope S Params Clock Input Cert Cap CommonEval Fits
+        <- red-poly-subst-eval Subst (red-poly-eval/add CommonSum WithEnd red-poly-eval/input) CommonEval Eval.
+
+%worlds () (bnf-policy-envelope _ _ _ _ _ _ _).
+%total {} (bnf-policy-envelope _ _ _ _ _ _ _).

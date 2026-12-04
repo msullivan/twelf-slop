@@ -1,0 +1,246 @@
+%% Vertex lists and their topological-order certificates
+%% Twelf development contributors
+
+
+ts-vertices : type.
+
+ts-vertices/nil  : ts-vertices.
+ts-vertices/cons : nat -> ts-vertices -> ts-vertices.
+
+
+ts-member : nat -> ts-vertices -> type.
+
+ts-member/here : ts-member X (ts-vertices/cons X V).
+
+ts-member/skip : ts-member X (ts-vertices/cons Y V)
+                  <- ts-member X V.
+
+
+ts-absent : nat -> ts-vertices -> type.
+
+ts-absent/nil : ts-absent X ts-vertices/nil.
+
+ts-absent/cons : ts-absent X (ts-vertices/cons Y V)
+                  <- graph-neq X Y
+                  <- ts-absent X V.
+
+
+ts-find-result : nat -> ts-vertices -> type.
+
+ts-find-result/member : ts-find-result X V <- ts-member X V.
+
+ts-find-result/absent : ts-find-result X V <- ts-absent X V.
+
+
+%% A head comparison and tail membership decision determine
+%% membership in the extended vertex list.
+ts-find-cons : graph-compare-result X Y -> ts-find-result X V
+                -> ts-find-result X (ts-vertices/cons Y V) -> type.
+%mode ts-find-cons +Compare +Tail -Result.
+
+-equal : ts-find-cons graph-compare-result/equal _
+          (ts-find-result/member ts-member/here).
+
+-member : ts-find-cons (graph-compare-result/different _) (ts-find-result/member M)
+           (ts-find-result/member (ts-member/skip M)).
+
+-absent : ts-find-cons (graph-compare-result/different D) (ts-find-result/absent M)
+           (ts-find-result/absent (ts-absent/cons M D)).
+
+%worlds () (ts-find-cons _ _ _).
+%total {} (ts-find-cons _ _ _).
+
+
+%% For any label and vertex list find an occurrence or certify
+%% its absence.
+ts-find : {x : nat} {v : ts-vertices} ts-find-result x v -> type.
+%mode ts-find +Label +Vertices -Result.
+
+-nil : ts-find X ts-vertices/nil (ts-find-result/absent ts-absent/nil).
+
+-cons : ts-find X (ts-vertices/cons Y V) Result
+         <- graph-compare X Y Comparison
+         <- ts-find X V Tail
+         <- ts-find-cons Comparison Tail Result.
+
+%worlds () (ts-find _ _ _).
+%total V (ts-find _ V _).
+
+
+%% Vertex disequality is symmetric.
+ts-neq-sym : graph-neq X Y -> graph-neq Y X -> type.
+%mode ts-neq-sym +Different -Reverse.
+
+-z : ts-neq-sym graph-neq/z-s graph-neq/s-z.
+
+-s : ts-neq-sym graph-neq/s-z graph-neq/z-s.
+
+-step : ts-neq-sym (graph-neq/s-s D) (graph-neq/s-s E)
+         <- ts-neq-sym D E.
+
+%worlds () (ts-neq-sym _ _).
+%total D (ts-neq-sym D _).
+
+
+%% A vertex's disequality with itself gives a contradiction.
+ts-neq-irreflexive : graph-neq X X -> graph-impossible -> type.
+%mode ts-neq-irreflexive +Different -Contradiction.
+
+-step : ts-neq-irreflexive (graph-neq/s-s D) F
+         <- ts-neq-irreflexive D F.
+
+%worlds () (ts-neq-irreflexive _ _).
+%total D (ts-neq-irreflexive D _).
+
+
+%% Later vertices cannot reach earlier vertices. These certificates can
+%% be obtained from search, composed paths, or a refuted cycle.
+
+ts-no-path : graph-edges -> nat -> nat -> type.
+
+ts-no-path/search : ts-no-path G X Y
+                     <- graph-edge-count G B
+                     <- graph-history G X (nat/s B) Y.
+
+ts-no-path/via : ts-no-path G X Y
+                  <- ts-no-path G X Z
+                  <- graph-path G Y N Z.
+
+ts-no-path/against : ts-no-path G X Y
+                     <- ts-no-return G G
+                     <- graph-neq Y X
+                     <- graph-path G Y N X.
+
+
+%% In an acyclic graph, paths in both directions between two
+%% distinct vertices give a contradiction.
+ts-opposite-absurd : ts-no-return G G -> graph-neq Y X
+                      -> graph-path G Y N X -> graph-path G X M Y
+                      -> graph-impossible -> type.
+%mode ts-opposite-absurd +Acyclic +Different +Forward +Return -Contradiction.
+
+-zero : ts-opposite-absurd _ D graph-path/zero _ F
+         <- ts-neq-irreflexive D F.
+
+-snoc : ts-opposite-absurd A _ (graph-path/snoc P E) Q F
+         <- graph-path-append Q P Addition Combined
+         <- ts-acyclic-sound A (ts-cycle/intro (graph-path/snoc Combined E)) F.
+
+%worlds () (ts-opposite-absurd _ _ _ _ _).
+%total {} (ts-opposite-absurd _ _ _ _ _).
+
+
+%% An unreachability certificate contradicts any path between
+%% its endpoints.
+ts-no-path-sound : ts-no-path G X Y -> graph-path G X N Y -> graph-impossible -> type.
+%mode ts-no-path-sound +Negative +Path -Contradiction.
+
+-search : ts-no-path-sound (ts-no-path/search H C) P F
+           <- graph-linear-miss-sound C H P F.
+
+-via : ts-no-path-sound (ts-no-path/via P D) Q F
+        <- graph-path-append Q P Addition Combined
+        <- ts-no-path-sound D Combined F.
+
+-against : ts-no-path-sound (ts-no-path/against P D A) Q F
+            <- ts-opposite-absurd A D P Q F.
+
+%worlds () (ts-no-path-sound _ _ _).
+%total D (ts-no-path-sound D _ _).
+
+
+ts-block : graph-edges -> ts-vertices -> nat -> type.
+
+ts-block/nil : ts-block G ts-vertices/nil X.
+
+ts-block/cons : ts-block G (ts-vertices/cons Y V) X
+                 <- ts-no-path G Y X
+                 <- ts-block G V X.
+
+
+%% The block certificate supplies unreachability from any
+%% listed vertex to the blocked target.
+ts-block-get : ts-block G V X -> ts-member Y V -> ts-no-path G Y X -> type.
+%mode ts-block-get +Blocked +Member -Negative.
+
+-here : ts-block-get (ts-block/cons _ D) ts-member/here D.
+
+-skip : ts-block-get (ts-block/cons B _) (ts-member/skip M) D
+         <- ts-block-get B M D.
+
+%worlds () (ts-block-get _ _ _).
+%total D (ts-block-get _ D _).
+
+
+%% If no listed vertex reaches X and Y reaches X, no listed
+%% vertex reaches Y.
+ts-block-via : ts-block G V X -> graph-path G Y N X -> ts-block G V Y -> type.
+%mode ts-block-via +Blocked +Path -Result.
+
+-nil : ts-block-via ts-block/nil P ts-block/nil.
+
+-cons : ts-block-via (ts-block/cons B D) P
+         (ts-block/cons New (ts-no-path/via P D))
+         <- ts-block-via B P New.
+
+%worlds () (ts-block-via _ _ _).
+%total D (ts-block-via D _ _).
+
+
+ts-ordered : graph-edges -> ts-vertices -> type.
+
+ts-ordered/nil : ts-ordered G ts-vertices/nil.
+
+ts-ordered/cons : ts-ordered G (ts-vertices/cons X V)
+                   <- ts-ordered G V
+                   <- ts-absent X V
+                   <- ts-block G V X.
+
+
+%% Before requires distinct positions and supplies the later occurrence.
+
+ts-before : nat -> nat -> ts-vertices -> type.
+
+ts-before/here : ts-before X Y (ts-vertices/cons X V)
+                  <- ts-member Y V.
+
+ts-before/skip : ts-before X Y (ts-vertices/cons Z V)
+                  <- ts-before X Y V.
+
+
+%% A contradiction gives an ordering witness for any supplied
+%% labels and vertex list.
+ts-before-absurd : graph-impossible -> {x : nat} {y : nat} {v : ts-vertices}
+                    ts-before x y v -> type.
+%mode ts-before-absurd +Contradiction +X +Y +Vertices -Before.
+
+%worlds () (ts-before-absurd _ _ _ _ _).
+%total {} (ts-before-absurd _ _ _ _ _).
+
+
+%% In an acyclic graph with a certified order, the source of any
+%% edge between listed vertices precedes its target.
+ts-order-edge : ts-ordered G V -> ts-no-return G G -> graph-edge G X Y
+                  -> ts-member X V -> ts-member Y V -> ts-before X Y V -> type.
+%mode ts-order-edge +Order +Acyclic +Edge +Source +Target -Before.
+
+-self : ts-order-edge (ts-ordered/cons _ _ _ : ts-ordered G (ts-vertices/cons X V))
+         A E ts-member/here ts-member/here B
+         <- ts-acyclic-sound A (ts-cycle/intro (graph-path/snoc graph-path/zero E)) F
+         <- ts-before-absurd F X X (ts-vertices/cons X V) B.
+
+-forward : ts-order-edge (ts-ordered/cons _ _ _) A E ts-member/here (ts-member/skip T)
+            (ts-before/here T).
+
+-backward : ts-order-edge (ts-ordered/cons Block _ _ : ts-ordered G (ts-vertices/cons Y V))
+             A (E : graph-edge G X Y) (ts-member/skip S) ts-member/here B
+             <- ts-block-get Block S D
+             <- ts-no-path-sound D (graph-path/snoc graph-path/zero E) F
+             <- ts-before-absurd F X Y (ts-vertices/cons Y V) B.
+
+-tail : ts-order-edge (ts-ordered/cons _ _ Order)
+         A E (ts-member/skip S) (ts-member/skip T) (ts-before/skip B)
+         <- ts-order-edge Order A E S T B.
+
+%worlds () (ts-order-edge _ _ _ _ _ _).
+%total D (ts-order-edge D _ _ _ _ _).

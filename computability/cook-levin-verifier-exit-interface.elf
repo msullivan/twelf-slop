@@ -1,0 +1,292 @@
+%% Cook--Levin for a native verifier with a distinguished accepting state
+%% Twelf development contributors
+
+%% Compute the address comparison and retain its derivation for compilation.
+cl-exit-test-build : {Q:nat} {Accept:nat} {B:sat-bit} cl-exit-test Q Accept B -> type.
+%mode cl-exit-test-build +State +Accept -Bit -Test.
+
+-zero : cl-exit-test-build nat/z nat/z sat-bit/true cl-exit-test/zero.
+
+-left : cl-exit-test-build nat/z (nat/s Accept) sat-bit/false cl-exit-test/left.
+
+-right : cl-exit-test-build (nat/s Q) nat/z sat-bit/false cl-exit-test/right.
+
+-next : cl-exit-test-build (nat/s Q) (nat/s Accept) B (cl-exit-test/next Test)
+         <- cl-exit-test-build Q Accept B Test.
+
+%worlds () (cl-exit-test-build _ _ _ _).
+%total Q (cl-exit-test-build Q _ _ _).
+
+
+%% Rewrite a native action using the address comparison and retain the
+%% witness that explains the chosen move, stop, or sink jump.
+cl-exit-action-build :
+    {K:nat} {X:tm-symbol} {B:sat-bit} {A:tm-action} {New:tm-action}
+    cl-exit-action K X B A New -> type.
+%mode cl-exit-action-build +Sink +Symbol +Compare +Old -New -Action.
+
+-move : cl-exit-action-build K X B (tm-action/move Q W Dir) (tm-action/move Q W Dir) cl-exit-action/move.
+
+-accept : cl-exit-action-build K X sat-bit/true tm-action/stop tm-action/stop cl-exit-action/accept.
+
+-reject : cl-exit-action-build K X sat-bit/false tm-action/stop (tm-action/move K X tm-dir/right) cl-exit-action/reject.
+
+%worlds () (cl-exit-action-build _ _ _ _ _ _).
+%total {} (cl-exit-action-build _ _ _ _ _ _).
+
+
+%% Recover the actions and tail of one row, materializing implicit stops
+%% when the source table has no explicit row.
+cl-exit-row-build :
+    {Table:tm-table} {A:tm-action} {B:tm-action} {C:tm-action} {Tail:tm-table}
+    cl-exit-row Table A B C Tail -> type.
+%mode cl-exit-row-build +Table -Blank -Zero -One -Tail -Row.
+
+-nil : cl-exit-row-build tm-table/nil tm-action/stop tm-action/stop tm-action/stop tm-table/nil cl-exit-row/implicit.
+
+-row : cl-exit-row-build (tm-table/row A B C T) A B C T cl-exit-row/explicit.
+
+%worlds () (cl-exit-row-build _ _ _ _ _ _).
+%total {} (cl-exit-row-build _ _ _ _ _ _).
+
+
+%% Generate a table with a fresh sink following its original rows,
+%% retaining the derivation of the whole transformation.
+cl-exit-table-build :
+    {Sink:nat} {Current:nat} {Count:nat} {Accept:nat} {T:tm-table} {U:tm-table}
+    cl-exit-table Sink Current Count Accept T U -> type.
+%mode cl-exit-table-build +Sink +Current +Count +Accept +Original -New -Transformation.
+
+-sink : cl-exit-table-build K Q nat/z Accept T (cl-exit-sink K) cl-exit-table/sink.
+
+-table : cl-exit-table-build K Q (nat/s N) Accept T (tm-table/row NewBlank NewZero NewOne Rest)
+          (cl-exit-table/row Tail One Zero Blank Row Test)
+         <- cl-exit-test-build Q Accept Flag Test
+         <- cl-exit-row-build T OldBlank OldZero OldOne OldTail Row
+         <- cl-exit-action-build K tm-symbol/blank Flag OldBlank NewBlank Blank
+         <- cl-exit-action-build K tm-symbol/zero Flag OldZero NewZero Zero
+         <- cl-exit-action-build K tm-symbol/one Flag OldOne NewOne One
+         <- cl-exit-table-build K (nat/s Q) N Accept OldTail Rest Tail.
+
+%worlds () (cl-exit-table-build _ _ _ _ _ _ _).
+%total Count (cl-exit-table-build _ _ Count _ _ _ _).
+
+
+cl-exit-compile : tm-table -> nat -> nat -> tm-table -> type.
+
+cl-exit-compile/at :
+    {K:nat} nat-lt Q K -> cl-table-fits K T
+ -> cl-exit-table K nat/z K Accept T U -> cl-exit-compile T Q Accept U.
+
+
+%% Compile a source verifier to a machine that halts only at accepting
+%% stops. The chosen bound covers its entry state and all move targets.
+cl-exit-compile-build :
+    {T:tm-table} {Q:nat} {Accept:nat} {U:tm-table} cl-exit-compile T Q Accept U -> type.
+%mode cl-exit-compile-build +Table +Start +Accept -Compiled -Evidence.
+
+-build : cl-exit-compile-build T Q Accept U (cl-exit-compile/at K Start Bound Compile)
+          <- cl-control-width T Q K Bound Start
+          <- cl-exit-table-build K nat/z K Accept T U Compile.
+
+%worlds () (cl-exit-compile-build _ _ _ _ _).
+%total {} (cl-exit-compile-build _ _ _ _ _).
+
+
+cl-exit-verifier-accepts : tm-table -> nat -> nat -> tm-stack -> nat -> nat -> type.
+
+cl-exit-verifier-accepts/at :
+    {Cert:tm-stack} {C:tm-config} {Run:tm-halts T C (tm-config/at Accept Tape)}
+    cl-certificate CertLen Cert -> cl-verifier-input Q Input Cert C
+ -> cl-moving-count Run Moves -> nat-le Moves Time
+ -> cl-exit-verifier-accepts T Q Accept Input CertLen Time.
+
+
+%% For a verifier input whose entry state's address fits, its complete
+%% initial configuration also fits that state bound.
+cl-exit-input-fit :
+    nat-lt Q K -> cl-verifier-input Q Input Cert C -> cl-exit-config-fit K C -> type.
+%mode cl-exit-input-fit +StateBound +InputLayout -StartBound.
+
+-fit : cl-exit-input-fit Bound (cl-verifier-input/at Layout) (cl-exit-config-fit/at Bound).
+
+%worlds () (cl-exit-input-fit _ _ _).
+%total {} (cl-exit-input-fit _ _ _).
+
+
+%% A certificate that halts at the original accepting exit halts in
+%% the converted machine under the same certificate and tick bounds.
+cl-exit-verifier-forward :
+    cl-exit-compile T Q Accept U -> cl-exit-verifier-accepts T Q Accept Input CertLen Time
+ -> cl-verifier-accepts U Q Input CertLen Time -> type.
+%mode cl-exit-verifier-forward +Compile +OriginalAccept -CompiledAccept.
+
+-forward : cl-exit-verifier-forward (cl-exit-compile/at K Start Bound Compile)
+            (cl-exit-verifier-accepts/at Cert C Run Code Layout Count Time)
+            (cl-verifier-accepts/intro Cert C New Code Layout NewCount Time)
+           <- cl-exit-input-fit Start Layout Fits
+           <- cl-exit-forward-run Compile Bound Fits Run Count New NewCount.
+
+%worlds () (cl-exit-verifier-forward _ _ _).
+%total {} (cl-exit-verifier-forward _ _ _).
+
+
+%% Reuse the original certificate and its bounds with the recovered
+%% halting derivation at the designated accepting state.
+cl-exit-verifier-witness :
+    cl-exit-recovered T C Final Accept Moves -> cl-certificate CertLen Cert
+ -> cl-verifier-input Q Input Cert C -> nat-le Moves Time
+ -> cl-exit-verifier-accepts T Q Accept Input CertLen Time -> type.
+%mode cl-exit-verifier-witness +Run +Certificate +Layout +TimeBound -Acceptance.
+
+-witness : cl-exit-verifier-witness (cl-exit-recovered/at Run Count) Code Layout Time
+            (cl-exit-verifier-accepts/at _ _ Run Code Layout Count Time).
+
+%worlds () (cl-exit-verifier-witness _ _ _ _ _).
+%total {} (cl-exit-verifier-witness _ _ _ _ _).
+
+
+%% A halt of the compiled verifier recovers an original certificate
+%% that reaches the designated accepting exit under the same bounds.
+cl-exit-verifier-back :
+    cl-exit-compile T Q Accept U -> cl-verifier-accepts U Q Input CertLen Time
+ -> cl-exit-verifier-accepts T Q Accept Input CertLen Time -> type.
+%mode cl-exit-verifier-back +Compile +CompiledAccept -OriginalAccept.
+
+-back : cl-exit-verifier-back (cl-exit-compile/at K Start Bound Compile)
+         (cl-verifier-accepts/intro Cert C Run Code Layout Count Time) Accept
+        <- cl-exit-input-fit Start Layout Fits
+        <- cl-exit-back-run Compile Bound Fits Run Count Recovered
+        <- cl-exit-verifier-witness Recovered Code Layout Time Accept.
+
+%worlds () (cl-exit-verifier-back _ _ _).
+%total {} (cl-exit-verifier-back _ _ _).
+
+
+cl-exit-poly-accepts : tm-table -> nat -> nat -> red-poly -> red-poly -> tm-stack -> type.
+
+cl-exit-poly-accepts/at :
+    cl-stack-length Input N -> red-poly-eval P N CertLen -> red-poly-eval B N Time
+ -> cl-exit-verifier-accepts T Q Accept Input CertLen Time -> cl-exit-poly-accepts T Q Accept P B Input.
+
+
+%% Preserve source accepting-exit witnesses under the given polynomial policies.
+cl-exit-poly-forward :
+    cl-exit-compile T Q Accept U -> cl-exit-poly-accepts T Q Accept P B Input
+ -> cl-poly-verifier-accepts U Q P B Input -> type.
+%mode cl-exit-poly-forward +Compile +OriginalAccept -CompiledAccept.
+
+-poly-forward : cl-exit-poly-forward Compile (cl-exit-poly-accepts/at Len Cert Time Accept)
+                 (cl-poly-verifier-accepts/intro Len Cert Time Native)
+                <- cl-exit-verifier-forward Compile Accept Native.
+
+%worlds () (cl-exit-poly-forward _ _ _).
+%total {} (cl-exit-poly-forward _ _ _).
+
+
+%% Reflect a compiled halt back to an original accepting-exit witness
+%% under the same polynomial policies.
+cl-exit-poly-back :
+    cl-exit-compile T Q Accept U -> cl-poly-verifier-accepts U Q P B Input
+ -> cl-exit-poly-accepts T Q Accept P B Input -> type.
+%mode cl-exit-poly-back +Compile +CompiledAccept -OriginalAccept.
+
+-poly-back : cl-exit-poly-back Compile (cl-poly-verifier-accepts/intro Len Cert Time Native)
+              (cl-exit-poly-accepts/at Len Cert Time Accept)
+             <- cl-exit-verifier-back Compile Native Accept.
+
+%worlds () (cl-exit-poly-back _ _ _).
+%total {} (cl-exit-poly-back _ _ _).
+
+
+cl-exit-sat-reduce : tm-table -> nat -> nat -> red-poly -> red-poly -> tm-stack -> tab-bits -> type.
+
+cl-exit-sat-reduce/at :
+    cl-exit-compile T Q Accept U -> cl-poly-verifier-reduce U Q P B Input W
+ -> cl-exit-sat-reduce T Q Accept P B Input W.
+
+
+%% Compile a source verifier with distinct accepting and rejecting
+%% exits to a standalone SAT word and return its output-size bound.
+cl-exit-sat-build :
+    {T:tm-table} {Q:nat} {Accept:nat} {P:red-poly} {B:red-poly} {Input:tm-stack} {W:tab-bits}
+    cl-exit-sat-reduce T Q Accept P B Input W -> cl-poly-verifier-word-budget P B Input W -> type.
+%mode cl-exit-sat-build +Source +Start +Accept +CertificatePolicy +ClockPolicy +Input -Packed -Reduction -Budget.
+
+-sat-build : cl-exit-sat-build T Q Accept P B Input W (cl-exit-sat-reduce/at Exits Lowered) Budget
+              <- cl-exit-compile-build T Q Accept U Exits
+              <- cl-native-sat-build U Q P B Input W Lowered Budget.
+
+%worlds () (cl-exit-sat-build _ _ _ _ _ _ _ _ _).
+%total {} (cl-exit-sat-build _ _ _ _ _ _ _ _ _).
+
+
+%% If a source certificate reaches the accepting exit, the generated
+%% packed word has a bounded accepting run of the native SAT verifier.
+cl-exit-sat-forward :
+    {Q:nat} cl-exit-sat-reduce T Q Accept P B Input W -> cl-exit-poly-accepts T Q Accept P B Input
+ -> {G:tab-bits} sv-native-clock-accept W G -> type.
+%mode cl-exit-sat-forward +Start +Reduce +SourceAcceptance -SATGuess -NativeAcceptance.
+
+-sat-forward : cl-exit-sat-forward Q
+                (cl-exit-sat-reduce/at (Exits:cl-exit-compile T Q A U) Lowered) Source G Native
+               <- cl-exit-poly-forward Exits Source Accept
+               <- cl-native-sat-forward U Q Lowered Accept G Native.
+
+%worlds () (cl-exit-sat-forward _ _ _ _ _).
+%total {} (cl-exit-sat-forward _ _ _ _ _).
+
+
+%% Any bounded native SAT acceptance for the generated word recovers
+%% a certificate reaching the original source accepting exit.
+cl-exit-sat-back :
+    {Q:nat} cl-exit-sat-reduce T Q Accept P B Input W -> sv-native-clock-accept W G
+ -> cl-exit-poly-accepts T Q Accept P B Input -> type.
+%mode cl-exit-sat-back +Start +Reduce +NativeAcceptance -SourceAcceptance.
+
+-sat-back : cl-exit-sat-back Q (cl-exit-sat-reduce/at Exits Lowered) Native Source
+             <- cl-native-sat-back Q Lowered Native Accept
+             <- cl-exit-poly-back Exits Accept Source.
+
+%worlds () (cl-exit-sat-back _ _ _ _).
+%total {} (cl-exit-sat-back _ _ _ _).
+
+
+%% An accepting result of executable native SAT checking on any
+%% raw guess gives a certificate reaching the source accepting exit.
+cl-exit-sat-check-back :
+    {Q:nat} cl-exit-sat-reduce T Q Accept P B Input W
+ -> sv-native-check W G (mt-clock-result/halt (mt-conf/at sv-cq27 Tapes))
+ -> cl-exit-poly-accepts T Q Accept P B Input -> type.
+%mode cl-exit-sat-check-back +Start +Reduce +NativeCheck -SourceAcceptance.
+
+-check-back : cl-exit-sat-check-back Q (cl-exit-sat-reduce/at Exits Lowered) Native Source
+               <- cl-native-sat-check-back Q Lowered Native Accept
+               <- cl-exit-poly-back Exits Accept Source.
+
+%worlds () (cl-exit-sat-check-back _ _ _ _).
+%total {} (cl-exit-sat-check-back _ _ _ _).
+
+
+cl-exit-test-table : tm-table =
+    tm-table/row tm-action/stop (tm-action/move (nat/s nat/z) tm-symbol/zero tm-dir/right) tm-action/stop
+      (tm-table/row tm-action/stop tm-action/stop tm-action/stop tm-table/nil).
+
+cl-exit-test-acceptance : type.
+
+-accepting-example : cl-exit-test-acceptance
+                     <- cl-exit-compile-build cl-exit-test-table nat/z (nat/s nat/z) U _
+                     <- tm-run (nat/s (nat/s nat/z)) U
+                          (tm-config/at nat/z (tm-tape/at tm-stack/nil tm-symbol/zero tm-stack/nil))
+                          (tm-result/halted (tm-config/at (nat/s nat/z) Tape)).
+
+cl-exit-test-rejection : type.
+
+-rejecting-example : cl-exit-test-rejection
+                     <- cl-exit-compile-build cl-exit-test-table nat/z (nat/s nat/z) U _
+                     <- tm-run (nat/s (nat/s (nat/s nat/z))) U
+                          (tm-config/at nat/z (tm-tape/at tm-stack/nil tm-symbol/blank tm-stack/nil))
+                          tm-result/timeout.
+
+%query 1 1 cl-exit-test-acceptance.
+%query 1 1 cl-exit-test-rejection.

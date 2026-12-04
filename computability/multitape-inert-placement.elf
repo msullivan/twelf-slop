@@ -1,0 +1,149 @@
+%% Compose inert tape insertions for arbitrary ordered active lanes
+%% Twelf development contributors
+
+mi-plan : nat -> nat -> type.
+
+mi-plan/same : mi-plan N N.
+
+mi-plan/insert : mi-slot N -> mi-plan (nat/s N) M -> mi-plan N M.
+
+
+mi-program : mi-plan N M -> mt-table N -> mt-table M -> type.
+
+mi-program/same : mi-program mi-plan/same T T.
+
+mi-program/insert :
+    mi-table Slot Source Intermediate -> mi-program Rest Intermediate Target
+ -> mi-program (mi-plan/insert Slot Rest) Source Target.
+
+
+%% Compile any sequence of explicit insertion positions to one native
+%% table over the larger arity without using the inert tape contents.
+mi-program-build :
+    {Plan:mi-plan N M} {Source:mt-table N} {Target:mt-table M} mi-program Plan Source Target -> type.
+%mode mi-program-build +Plan +Source -Target -Compilation.
+
+-same : mi-program-build mi-plan/same T T mi-program/same.
+
+-insert : mi-program-build (mi-plan/insert Slot Rest) Source Target (mi-program/insert First More)
+           <- mi-table-build Slot Source Intermediate First
+           <- mi-program-build Rest Intermediate Target More.
+
+%worlds () (mi-program-build _ _ _ _).
+%total Plan (mi-program-build Plan _ _ _).
+
+
+mi-extra : mi-plan N M -> type.
+
+mi-extra/same : mi-extra mi-plan/same.
+
+mi-extra/insert : tm-tape -> mi-extra Rest -> mi-extra (mi-plan/insert Slot Rest).
+
+
+mi-placement : {Plan:mi-plan N M} mi-extra Plan -> mt-conf N -> mt-conf M -> type.
+
+mi-placement/same : mi-placement mi-plan/same mi-extra/same C C.
+
+mi-placement/insert :
+    mi-config Slot Tape C Intermediate -> mi-placement Rest Extras Intermediate D
+ -> mi-placement (mi-plan/insert Slot Rest) (mi-extra/insert Tape Extras) C D.
+
+
+%% Insert one supplied whole tape, preserving both the original control
+%% state and all preexisting tape contents.
+mi-config-build :
+    {Slot:mi-slot N} {Tape:tm-tape} {C:mt-conf N} {D:mt-conf (nat/s N)}
+    mi-config Slot Tape C D -> type.
+%mode mi-config-build +Slot +InertTape +Config -Lifted -Placement.
+
+-at : mi-config-build Slot Tape (mt-conf/at Q T) (mt-conf/at Q U) (mi-config/at Place)
+       <- mi-tapes-build Slot Tape T U Place.
+
+%worlds () (mi-config-build _ _ _ _ _).
+%total {} (mi-config-build _ _ _ _ _).
+
+
+%% Form an enlarged configuration by placing the supplied inert tapes
+%% in their designated positions in plan order.
+mi-placement-build :
+    {Plan:mi-plan N M} {Extras:mi-extra Plan} {C:mt-conf N} {D:mt-conf M}
+    mi-placement Plan Extras C D -> type.
+%mode mi-placement-build +Plan +ExtraTapes +Config -Lifted -Placement.
+
+-same-config : mi-placement-build mi-plan/same mi-extra/same C C mi-placement/same.
+
+-insert-config : mi-placement-build (mi-plan/insert Slot Rest) (mi-extra/insert Tape Extras) C D
+                  (mi-placement/insert First More)
+                 <- mi-config-build Slot Tape C Mid First
+                 <- mi-placement-build Rest Extras Mid D More.
+
+%worlds () (mi-placement-build _ _ _ _ _).
+%total Plan (mi-placement-build Plan _ _ _ _).
+
+
+%% A native halt under any ordered placement of active tapes has the
+%% same tick count and unchanged inert tape contents throughout.
+mi-program-halt :
+    mi-program Plan T U -> mi-placement Plan Extras Start Entry
+ -> {Run:mt-halts T Start Final} mc-halt-moves Run Steps
+ -> {Exit:mt-conf M} mi-placement Plan Extras Final Exit
+ -> {Halt:mt-halts U Entry Exit} mc-halt-moves Halt Steps -> type.
+%mode mi-program-halt +Compile +Placement +Halt +Count -Exit -FinalPlacement -LiftedHalt -LiftedCount.
+
+-same-halt : mi-program-halt mi-program/same mi-placement/same Run Count _ mi-placement/same Run Count.
+
+-insert-halt : mi-program-halt (mi-program/insert First More) (mi-placement/insert Input Rest) Run Count
+                Exit (mi-placement/insert Out Final) Halt Total
+               <- mi-halt-lift First Input Run Count _ Out Mid MidCost
+               <- mi-program-halt More Rest Mid MidCost Exit Final Halt Total.
+
+%worlds () (mi-program-halt _ _ _ _ _ _ _ _).
+%total D (mi-program-halt D _ _ _ _ _ _ _).
+
+
+mi-example-source : mt-table (nat/s nat/z) =
+    mt-table/row (mt-row/branch
+      (mt-row/leaf mt-action/stop)
+      (mt-row/leaf (mt-action/go (nat/s nat/z)
+        (mt-edits/cons tm-symbol/one (mt-motion/shift tm-dir/right) mt-edits/nil)))
+      (mt-row/leaf mt-action/stop)) mt-table/nil.
+
+mi-example-in : tm-tape = tm-tape/at tm-stack/nil tm-symbol/zero tm-stack/nil.
+mi-example-out : tm-tape =
+    tm-tape/at (tm-stack/cons tm-symbol/one tm-stack/nil) tm-symbol/blank tm-stack/nil.
+
+mi-example-left : tm-tape =
+    tm-tape/at (tm-stack/cons tm-symbol/zero tm-stack/nil) tm-symbol/one tm-stack/nil.
+
+mi-example-right : tm-tape =
+    tm-tape/at tm-stack/nil tm-symbol/zero (tm-stack/cons tm-symbol/blank tm-stack/nil).
+
+mi-example-plan : mi-plan (nat/s nat/z) (nat/s (nat/s (nat/s nat/z))) =
+    mi-plan/insert mi-slot/here (mi-plan/insert (mi-slot/next (mi-slot/next mi-slot/here)) mi-plan/same).
+
+mi-example-extras : mi-extra mi-example-plan =
+    mi-extra/insert mi-example-left (mi-extra/insert mi-example-right mi-extra/same).
+
+mi-example-run : mt-halts mi-example-source
+    (mt-conf/at nat/z (mt-tapes/cons mi-example-in mt-tapes/nil))
+    (mt-conf/at (nat/s nat/z) (mt-tapes/cons mi-example-out mt-tapes/nil))
+ = mt-halts/next
+     (mt-halts/stop (mt-tick/at mt-act/stop (mt-lookup/s mt-lookup/nil) (mt-scan/cons mt-scan/nil)))
+     (mt-tick/at (mt-act/go (mt-edit/cons mt-edit/nil (mt-move/shift (tm-shift/right tm-pop/nil))))
+       (mt-lookup/z (mt-select/zero mt-select/leaf)) (mt-scan/cons mt-scan/nil)).
+
+
+%% A one-tape move surrounded by two nonblank inert tapes finishes
+%% in the same number of ticks with both added tapes identical.
+mi-placement-example : type.
+
+-example : mi-placement-example
+            <- mi-program-build mi-example-plan mi-example-source _ Compile
+            <- mi-placement-build mi-example-plan mi-example-extras
+                 (mt-conf/at nat/z (mt-tapes/cons mi-example-in mt-tapes/nil)) _ Initial
+            <- mi-program-halt Compile Initial mi-example-run (mc-halt-moves/next mc-halt-moves/stop)
+                 (mt-conf/at (nat/s nat/z)
+                   (mt-tapes/cons mi-example-left (mt-tapes/cons mi-example-out (mt-tapes/cons mi-example-right mt-tapes/nil))))
+                 _ _ _.
+
+%query 1 1 mi-placement-example.

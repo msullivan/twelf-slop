@@ -1,0 +1,117 @@
+%% Exact input/output and native clocks for the ternary pair expander
+%% Twelf development contributors
+
+sx-expander-cost : nat -> nat -> type.
+sx-expander-cost/at :
+  sx-expansion-cost nat/z nat/z N E Body
+  -> nat-add Body (nat/s (nat/s (nat/s E))) Tail
+  -> nat-add (nat/s (nat/s (nat/s N))) Tail Time -> sx-expander-cost N Time.
+
+
+%% Once no input remains, the next process entry is the separator on the right of the encoded output.
+sx-output-separator :
+  cl-stack-append tm-stack/nil (tm-stack/cons tm-symbol/blank EncodedLeft) Whole
+  -> tm-pop Whole X Left -> {Blanks : tm-stack}
+  cn-path sx-table Start (tm-config/at sx-process (tm-tape/at Left X Blanks)) N
+  -> cn-path sx-table Start (tm-config/at sx-process (tm-tape/at EncodedLeft tm-symbol/blank Blanks)) N -> type.
+%mode sx-output-separator +EmptyPrefix +Pop +Blanks +Path -Aligned.
+
+- : sx-output-separator cl-stack-append/nil tm-pop/cons Blanks Path Path.
+
+%worlds () (sx-output-separator _ _ _ _ _).
+%total {} (sx-output-separator _ _ _ _ _).
+
+
+%% The explicit final state stops on every scanned symbol.
+sx-stop-tape : {T : tm-tape} tm-tick sx-table (tm-config/at sx-stop T) tm-outcome/stop -> type.
+%mode sx-stop-tape +Tape -Stop.
+
+- : sx-stop-tape (tm-tape/at L X R) (tm-tick/at tm-act/stop Lookup)
+    <- sx-final-stop X Lookup.
+
+%worlds () (sx-stop-tape _ _).
+%total {} (sx-stop-tape _ _).
+
+
+%% Prefix a native halt by a counted moving path and retain the full tick clock.
+sx-path-before-halt :
+  cn-path T C Mid N -> {Tail : tm-halts T Mid End} tm-halt-time Tail K
+  -> {M : nat} nat-add N K M -> {Run : tm-halts T C End} tm-halt-time Run M -> type.
+%mode sx-path-before-halt +Prefix +TailHalt +TailClock -Ticks -ClockSum -FullHalt -FullClock.
+
+-nil : sx-path-before-halt cn-path/done Tail (Clock : tm-halt-time Tail K) K nat-add/z Tail Clock.
+
+-next : sx-path-before-halt (cn-path/step Tick Rest) Tail Clock (nat/s M) (nat-add/s Sum)
+          (tm-halts/next Run Tick) (tm-halt-time/next Full)
+        <- sx-path-before-halt Rest Tail Clock M Sum Run Full.
+
+%worlds () (sx-path-before-halt _ _ _ _ _ _ _).
+%total D (sx-path-before-halt D _ _ _ _ _ _).
+
+
+%% An equal tick count transports a native clock proof unchanged.
+sx-halt-clock-align : nat-eq X Y -> tm-halt-time Run X -> tm-halt-time Run Y -> type.
+%mode sx-halt-clock-align +Equality +Clock -Aligned.
+
+- : sx-halt-clock-align nat-eq/refl Clock Clock.
+
+%worlds () (sx-halt-clock-align _ _ _).
+%total {} (sx-halt-clock-align _ _ _).
+
+%% A one-tick suffix makes the clock one larger than the moving prefix.
+sx-halt-clock-successor :
+  nat-add N (nat/s nat/z) Total -> tm-halt-time Run Total -> tm-halt-time Run (nat/s N) -> type.
+%mode sx-halt-clock-successor +Sum +Clock -Incremented.
+
+- : sx-halt-clock-successor Sum Clock Incremented
+    <- cn-sum-one Sum Eq
+    <- sx-halt-clock-align Eq Clock Incremented.
+
+%worlds () (sx-halt-clock-successor _ _ _).
+%total {} (sx-halt-clock-successor _ _ _).
+
+%% Accumulating the last stop tick adds one to the exact number of finish moves.
+sx-finish-halt :
+  {T : tm-tape} cn-path sx-table Start (tm-config/at sx-stop T) (nat/s (nat/s E)) ->
+  {Run : tm-halts sx-table Start (tm-config/at sx-stop T)} tm-halt-time Run (nat/s (nat/s (nat/s E))) -> type.
+%mode sx-finish-halt +Tape +FinishPath -Run -Clock.
+
+- : sx-finish-halt T Path Run Clock
+    <- sx-stop-tape T Stop
+    <- sx-path-before-halt Path (tm-halts/stop Stop) tm-halt-time/stop _ Sum Run Time
+    <- sx-halt-clock-successor Sum Time Clock.
+
+%worlds () (sx-finish-halt _ _ _ _).
+%total {} (sx-finish-halt _ _ _ _).
+
+
+%% Starting from a canonical ternary literal, the fixed fourteen-row controller
+%% produces the exact paired payload with exterior blank padding and an exact native clock.
+sx-run :
+  {W : re-word} {Start : tm-tape} red-tape-word W Start
+  -> {Encoded : re-word} bna-paired-payload W Encoded
+  -> {Canonical : tm-tape} red-tape-word Encoded Canonical -> {Final : tm-tape} cn-tape-pad Canonical Final
+  -> {N : nat} red-length W N -> {Time : nat}
+     {Run : tm-halts sx-table (tm-config/at nat/z Start) (tm-config/at sx-stop Final)}
+  tm-halt-time Run Time -> sx-expander-cost N Time -> type.
+%mode sx-run +Input +InitialTape +InitialLiteral -Encoded -Pairing -Canonical -CanonicalLiteral
+  -FinalTape -Padding -Length -InputLength -Ticks -Halt -Time -Cost.
+
+- : sx-run W (tm-tape/at tm-stack/nil X Right) (red-tape-word/at Term) Encoded Pairing Canonical CanonicalWord
+      Final Pad N Length Time Run Clock (sx-expander-cost/at BodyCost TailSum TotalSum)
+    <- sx-literal-open Term Bits N Source Layout
+    <- sx-literal-fields Source Binary Length
+    <- sx-launch Source Layout (tm-pop/cons : tm-pop (tm-stack/cons X Right) X Right)
+         Full Reversed Last Left InitialPop StartPath
+    <- sx-process-suffix Source Reversed cl-certificate/nil cl-stack-append/nil sx-literal/nil cn-reversed/nil
+         InitialPop (cn-stack-pad/blank cn-stack-pad/nil) Encoded Expands OutBits E Literal OutLeft OutRev
+         EndLeft EndLayout Read FinalLeft EndPop Blanks BlankPad BodyTicks BodyCost BodyPath
+    <- sx-pair-prefix-empty Expands Pairing
+    <- sx-output-separator EndLayout EndPop Blanks BodyPath Aligned
+    <- sx-finish Literal OutRev BlankPad Final Canonical CanonicalWord Pad Finish
+    <- sx-finish-halt Final Finish Stopped StoppedClock
+    <- sx-path-before-halt Aligned Stopped StoppedClock TailTime TailSum TailRun TailClock
+    <- sx-path-before-halt StartPath TailRun TailClock Time TotalSum Run Clock.
+
+%worlds () (sx-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sx-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

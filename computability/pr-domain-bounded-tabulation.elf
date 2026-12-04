@@ -1,0 +1,179 @@
+%% Exact finite graph tabulation with supplied local termination decisions
+%% Authors: misc-slop contributors
+
+pr-domain-observation : pr-fn tm-pr-one -> nat -> type.
+pr-domain-observation/value : pr-eval F (tm-pr-a1 X) V -> pr-domain-observation F X.
+pr-domain-observation/undefined :
+    ({v : nat} pr-eval F (tm-pr-a1 X) v -> halting-false) -> pr-domain-observation F X.
+
+pr-domain-below-decided : pr-fn tm-pr-one -> nat -> type.
+pr-domain-below-decided/at :
+    ({x : nat} nat-le x B -> pr-domain-observation F x) -> pr-domain-below-decided F B.
+
+pr-domain-tabulation : pr-fn tm-pr-one -> nat -> pr-finite-graph -> type.
+pr-domain-tabulation/start : pr-domain-tabulation F nat/z pr-finite-graph/nil.
+pr-domain-tabulation/value :
+    pr-domain-tabulation F N G -> pr-eval F (tm-pr-a1 N) V
+ -> pr-domain-tabulation F (nat/s N) (pr-finite-graph/cons N V G).
+pr-domain-tabulation/undefined :
+    pr-domain-tabulation F N G -> ({v : nat} pr-eval F (tm-pr-a1 N) v -> halting-false)
+ -> pr-domain-tabulation F (nat/s N) G.
+
+
+%% Append the current evaluation to the table, or record that
+%% the corresponding input has no evaluation.
+pr-domain-tabulation-step :
+    pr-domain-tabulation F N G -> pr-domain-observation F N
+ -> {H : pr-finite-graph} pr-domain-tabulation F (nat/s N) H -> type.
+%mode pr-domain-tabulation-step +Prefix +Observation -Graph -Table.
+
+-value : pr-domain-tabulation-step Prior (pr-domain-observation/value Eval) _
+          (pr-domain-tabulation/value Prior Eval).
+
+-undefined : pr-domain-tabulation-step Prior (pr-domain-observation/undefined Refute) _
+              (pr-domain-tabulation/undefined Prior Refute).
+
+%worlds () (pr-domain-tabulation-step _ _ _ _).
+%total {} (pr-domain-tabulation-step _ _ _ _).
+
+
+%% Locally deciding every input below the certified bound
+%% builds a table for every subrange starting at zero.
+pr-domain-tabulate :
+    pr-domain-below-decided F B -> {N : nat} nat-le N (nat/s B)
+ -> {G : pr-finite-graph} pr-domain-tabulation F N G -> type.
+%mode pr-domain-tabulate +Decisions +Count +Bound -Graph -Table.
+
+-zero : pr-domain-tabulate _ nat/z _ pr-finite-graph/nil pr-domain-tabulation/start.
+
+-next : pr-domain-tabulate (pr-domain-below-decided/at Decide) (nat/s N) (nat-le/s Bound) G Table
+         <- pr-code-le-weaken Bound Earlier
+         <- pr-domain-tabulate (pr-domain-below-decided/at Decide) N Earlier _ Prior
+         <- pr-domain-tabulation-step Prior (Decide N Bound) G Table.
+
+%worlds () (pr-domain-tabulate _ _ _ _ _).
+%total N (pr-domain-tabulate _ N _ _ _).
+
+
+%% Every recorded value in the tabulation is an actual program evaluation.
+pr-domain-tabulation-contained :
+    pr-domain-tabulation F N G -> pr-graph-contains F G -> type.
+%mode pr-domain-tabulation-contained +Table -Contains.
+
+-zero : pr-domain-tabulation-contained pr-domain-tabulation/start pr-graph-contains/nil.
+
+-value : pr-domain-tabulation-contained (pr-domain-tabulation/value Prior Eval)
+          (pr-graph-contains/cons Eval Tail)
+          <- pr-domain-tabulation-contained Prior Tail.
+
+-undefined : pr-domain-tabulation-contained (pr-domain-tabulation/undefined Prior _) Tail
+              <- pr-domain-tabulation-contained Prior Tail.
+
+%worlds () (pr-domain-tabulation-contained _ _).
+%total T (pr-domain-tabulation-contained T _).
+
+
+%% A contradiction eliminates to membership of an exact pair.
+pr-domain-listed-impossible :
+    halting-false -> {G : pr-finite-graph} {X : nat} {V : nat} pr-rs-listed G X V -> type.
+%mode pr-domain-listed-impossible +Impossible +Graph +Input +Output -Listed.
+
+%worlds () (pr-domain-listed-impossible _ _ _ _ _).
+%total {} (pr-domain-listed-impossible _ _ _ _ _).
+
+
+%% Each evaluation at an input below the tabulated count occurs
+%% at its exact input and output in the table's finite graph.
+pr-domain-tabulation-find :
+    nat-add D (nat/s X) N -> pr-domain-tabulation F N G
+ -> pr-eval F (tm-pr-a1 X) V -> pr-rs-listed G X V -> type.
+%mode pr-domain-tabulation-find +Offset +Table +Eval -Listed.
+
+-final-value : pr-domain-tabulation-find nat-add/z (pr-domain-tabulation/value Prior Stored)
+                (Eval : pr-eval F (tm-pr-a1 X) V) Listed
+                <- pr-eval-unique Eval Stored Same
+                <- pr-rs-list-head-align Same X _ Listed.
+
+-final-undefined : pr-domain-tabulation-find nat-add/z
+                    (pr-domain-tabulation/undefined Prior Refute : pr-domain-tabulation F (nat/s X) G)
+                    (Eval : pr-eval F (tm-pr-a1 X) V) Listed
+                    <- pr-domain-listed-impossible (Refute V Eval) G X V Listed.
+
+-earlier-value : pr-domain-tabulation-find (nat-add/s Offset) (pr-domain-tabulation/value Prior _)
+                  Eval (pr-rs-listed/tail Listed)
+                  <- pr-domain-tabulation-find Offset Prior Eval Listed.
+
+-earlier-undefined : pr-domain-tabulation-find (nat-add/s Offset) (pr-domain-tabulation/undefined Prior _)
+                      Eval Listed
+                      <- pr-domain-tabulation-find Offset Prior Eval Listed.
+
+%worlds () (pr-domain-tabulation-find _ _ _ _).
+%total D (pr-domain-tabulation-find D _ _ _).
+
+
+pr-domain-exact-tabulation : pr-fn tm-pr-one -> pr-finite-graph -> type.
+pr-domain-exact-tabulation/at :
+    pr-domain-no-far F B -> pr-domain-tabulation F (nat/s B) G -> pr-domain-exact-tabulation F G.
+
+
+%% From an upper bound and supplied decisions at every input
+%% through that bound, compute an exact finite graph.
+pr-domain-exact-tabulate :
+    {B : nat} pr-domain-no-far F B -> pr-domain-below-decided F B
+ -> {G : pr-finite-graph} pr-domain-exact-tabulation F G -> type.
+%mode pr-domain-exact-tabulate +Upper +Bound +Decisions -Graph -Exact.
+
+-at : pr-domain-exact-tabulate B Bound Decided G (pr-domain-exact-tabulation/at Bound Table)
+       <- pr-code-le-refl (nat/s B) Limit
+       <- pr-domain-tabulate Decided (nat/s B) Limit G Table.
+
+%worlds () (pr-domain-exact-tabulate _ _ _ _ _).
+%total {} (pr-domain-exact-tabulate _ _ _ _ _).
+
+
+%% Every pair in the output graph has its exact evaluation.
+pr-domain-exact-tabulation-contained :
+    pr-domain-exact-tabulation F G -> pr-graph-contains F G -> type.
+%mode pr-domain-exact-tabulation-contained +Exact -Contains.
+
+-at : pr-domain-exact-tabulation-contained (pr-domain-exact-tabulation/at _ Table) Contains
+       <- pr-domain-tabulation-contained Table Contains.
+
+%worlds () (pr-domain-exact-tabulation-contained _ _).
+%total {} (pr-domain-exact-tabulation-contained _ _).
+
+
+%% An evaluation either lies in the bounded table or contradicts
+%% the supplied upper bound. In either case its pair is present.
+pr-domain-exact-tabulation-order :
+    pr-domain-no-far F B -> pr-domain-tabulation F (nat/s B) G -> pr-rs-bound-order X B
+ -> pr-eval F (tm-pr-a1 X) V -> pr-rs-listed G X V -> type.
+%mode pr-domain-exact-tabulation-order +Bound +Table +Order +Eval -Listed.
+
+-in-range : pr-domain-exact-tabulation-order (Bound : pr-domain-no-far F B) Table
+             (pr-rs-bound-order/weak Within) Eval Listed
+             <- pr-bounded-gap (nat/s B) (nat-le/s Within) _ Difference
+             <- pr-domain-tabulation-find Difference Table Eval Listed.
+
+-impossible : pr-domain-exact-tabulation-order Bound (Table : pr-domain-tabulation F (nat/s B) G)
+               (pr-rs-bound-order/strict Above) (Eval : pr-eval F (tm-pr-a1 X) V) Listed
+               <- pr-domain-no-far-refute Bound (pr-domain-far/at X V Above Eval) Impossible
+               <- pr-domain-listed-impossible Impossible G X V Listed.
+
+%worlds () (pr-domain-exact-tabulation-order _ _ _ _ _).
+%total {} (pr-domain-exact-tabulation-order _ _ _ _ _).
+
+
+%% Every actual evaluation appears in the exact finite table.
+pr-domain-exact-tabulation-back :
+    pr-domain-exact-tabulation F G -> pr-eval F (tm-pr-a1 X) V -> pr-rs-listed G X V -> type.
+%mode pr-domain-exact-tabulation-back +Exact +Eval -Listed.
+
+-at : pr-domain-exact-tabulation-back
+       (pr-domain-exact-tabulation/at (Bound : pr-domain-no-far F B) Table)
+       (Eval : pr-eval F (tm-pr-a1 X) V) Listed
+       <- pr-rs-bound-compare X B Order
+       <- pr-domain-exact-tabulation-order Bound Table Order Eval Listed.
+
+%worlds () (pr-domain-exact-tabulation-back _ _ _).
+%total {} (pr-domain-exact-tabulation-back _ _ _).

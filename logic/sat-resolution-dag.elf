@@ -1,0 +1,157 @@
+%% Verifying shared-node resolution scripts
+%% Twelf development contributors
+
+
+sat-dag-script : sat-cnf N -> type.
+
+sat-dag-script/nil  : sat-dag-script F.
+sat-dag-script/snoc : sat-dag-script F -> sat-dag-op F -> sat-dag-script F.
+
+
+sat-dag-trace : sat-dag-script (F : sat-cnf N) -> sat-cnf N -> type.
+
+sat-dag-trace/nil : sat-dag-trace sat-dag-script/nil sat-cnf/nil.
+
+sat-dag-trace/snoc : sat-dag-trace S Env -> sat-dag-valid-op Op Env C
+                      -> sat-dag-trace (sat-dag-script/snoc S Op) (sat-cnf/cons C Env).
+
+
+sat-dag-invalid : sat-dag-script F -> type.
+
+sat-dag-invalid/prior : {Op : sat-dag-op F} sat-dag-invalid S
+                         -> sat-dag-invalid (sat-dag-script/snoc S Op).
+
+sat-dag-invalid/node : sat-dag-trace S Env -> sat-dag-invalid-op Op Env
+                        -> sat-dag-invalid (sat-dag-script/snoc S Op).
+
+
+sat-dag-result : sat-dag-script F -> type.
+
+sat-dag-result/valid : sat-dag-trace S Env -> sat-dag-result S.
+sat-dag-result/invalid : sat-dag-invalid S -> sat-dag-result S.
+
+
+%% Extending a valid prefix checks the new node or records its failure.
+
+sat-dag-extend : sat-dag-trace S Env -> sat-dag-op-result Op Env
+                   -> sat-dag-result (sat-dag-script/snoc S Op) -> type.
+%mode sat-dag-extend +Prefix +NodeResult -Result.
+
+-valid : sat-dag-extend Prefix (sat-dag-op-result/valid D)
+          (sat-dag-result/valid (sat-dag-trace/snoc Prefix D)).
+
+-invalid : sat-dag-extend Prefix (sat-dag-op-result/invalid E)
+            (sat-dag-result/invalid (sat-dag-invalid/node Prefix E)).
+
+%worlds () (sat-dag-extend _ _ _).
+%total {} (sat-dag-extend _ _ _).
+
+
+%% A new node propagates failure of its prefix or is checked against the prefix clauses.
+
+sat-dag-check-next : {Op : sat-dag-op F} sat-dag-result S
+                       -> sat-dag-result (sat-dag-script/snoc S Op) -> type.
+%mode sat-dag-check-next +Node +PrefixResult -Result.
+
+-valid-prefix : sat-dag-check-next Op (sat-dag-result/valid (Prefix : sat-dag-trace S Env)) R
+                 <- sat-dag-check-op Op Env D
+                 <- sat-dag-extend Prefix D R.
+
+-invalid-prefix : sat-dag-check-next Op (sat-dag-result/invalid E)
+                   (sat-dag-result/invalid (sat-dag-invalid/prior Op E)).
+
+%worlds () (sat-dag-check-next _ _ _).
+%total {} (sat-dag-check-next _ _ _).
+
+
+%% Every script receives a verified trace or a rejection at its first invalid node.
+
+sat-dag-check : {S : sat-dag-script F} sat-dag-result S -> type.
+%mode sat-dag-check +Script -Result.
+
+-empty : sat-dag-check sat-dag-script/nil (sat-dag-result/valid sat-dag-trace/nil).
+
+-next : sat-dag-check (sat-dag-script/snoc S Op) R
+         <- sat-dag-check S Prefix
+         <- sat-dag-check-next Op Prefix R.
+
+%worlds () (sat-dag-check _ _).
+%total S (sat-dag-check S _).
+
+
+
+sat-dag-env-eq : sat-cnf N -> sat-cnf N -> type.
+
+sat-dag-env-eq/refl : sat-dag-env-eq Env Env.
+
+
+%% Equal new clauses extend equal clause environments.
+
+sat-dag-env-eq-cons : sat-dag-clause-eq C D -> sat-dag-env-eq Env Other
+                        -> sat-dag-env-eq (sat-cnf/cons C Env) (sat-cnf/cons D Other) -> type.
+%mode sat-dag-env-eq-cons +HeadEquality +TailEquality -Equality.
+
+-refl : sat-dag-env-eq-cons sat-dag-clause-eq/refl sat-dag-env-eq/refl sat-dag-env-eq/refl.
+
+%worlds () (sat-dag-env-eq-cons _ _ _).
+%total {} (sat-dag-env-eq-cons _ _ _).
+
+
+%% A valid node has the same conclusion over equal environments.
+
+sat-dag-op-unique-aligned : sat-dag-env-eq Env Other
+                              -> sat-dag-valid-op Op Env C -> sat-dag-valid-op Op Other D
+                              -> sat-dag-clause-eq C D -> type.
+%mode sat-dag-op-unique-aligned +EnvironmentEquality +FirstNode +SecondNode -ClauseEquality.
+
+-refl : sat-dag-op-unique-aligned sat-dag-env-eq/refl L R Eq
+         <- sat-dag-op-unique L R Eq.
+
+%worlds () (sat-dag-op-unique-aligned _ _ _ _).
+%total {} (sat-dag-op-unique-aligned _ _ _ _).
+
+
+%% Two valid traces of the same script produce the same clause environment.
+
+sat-dag-trace-unique : sat-dag-trace S Env -> sat-dag-trace S Other -> sat-dag-env-eq Env Other -> type.
+%mode sat-dag-trace-unique +Left +Right -Equality.
+
+-nil : sat-dag-trace-unique sat-dag-trace/nil sat-dag-trace/nil sat-dag-env-eq/refl.
+
+-snoc : sat-dag-trace-unique (sat-dag-trace/snoc T L) (sat-dag-trace/snoc U R) Eq
+         <- sat-dag-trace-unique T U Tail
+         <- sat-dag-op-unique-aligned Tail L R Head
+         <- sat-dag-env-eq-cons Head Tail Eq.
+
+%worlds () (sat-dag-trace-unique _ _ _).
+%total T (sat-dag-trace-unique T _ _).
+
+
+%% A node's validity and rejection are incompatible over equal environments.
+
+sat-dag-op-conflict-aligned : sat-dag-env-eq Env Other
+                                -> sat-dag-valid-op Op Env C -> sat-dag-invalid-op Op Other
+                                -> sat-contradiction -> type.
+%mode sat-dag-op-conflict-aligned +EnvironmentEquality +Valid +Invalid -Impossible.
+
+-refl : sat-dag-op-conflict-aligned sat-dag-env-eq/refl Valid Invalid Absurd
+         <- sat-dag-op-conflict Valid Invalid Absurd.
+
+%worlds () (sat-dag-op-conflict-aligned _ _ _ _).
+%total {} (sat-dag-op-conflict-aligned _ _ _ _).
+
+
+%% A script that has a valid trace cannot be rejected.
+
+sat-dag-check-conflict : sat-dag-trace S Env -> sat-dag-invalid S -> sat-contradiction -> type.
+%mode sat-dag-check-conflict +Trace +Rejection -Impossible.
+
+-prior : sat-dag-check-conflict (sat-dag-trace/snoc Prefix _) (sat-dag-invalid/prior _ Bad) Absurd
+          <- sat-dag-check-conflict Prefix Bad Absurd.
+
+-last : sat-dag-check-conflict (sat-dag-trace/snoc Prefix V) (sat-dag-invalid/node Other E) Absurd
+         <- sat-dag-trace-unique Prefix Other Eq
+         <- sat-dag-op-conflict-aligned Eq V E Absurd.
+
+%worlds () (sat-dag-check-conflict _ _ _).
+%total D (sat-dag-check-conflict D _ _).

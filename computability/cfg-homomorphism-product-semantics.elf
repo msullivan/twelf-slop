@@ -1,0 +1,101 @@
+%% Exact abstract CFG product with the binary homomorphism transducer
+%% Twelf development contributors
+
+%% Product items remember the beginning and ending transducer states.
+ih-cfg-product : re-word -> re-word -> cfg-grammar N N -> dfa-index N ->
+    re-word -> re-word -> re-word -> type.
+ih-production-product : re-word -> re-word -> cfg-grammar N N -> cfg-production N ->
+    re-word -> re-word -> re-word -> type.
+
+ih-cfg-product/rule : cfg-lookup G I Row -> cfg-member P Row ->
+    ih-production-product Zero One G P Start End W -> ih-cfg-product Zero One G I Start End W.
+ih-production-product/terminal : ih-run Zero One Start End W (re-word/cons C re-word/nil) ->
+    ih-production-product Zero One G (cfg-production/terminal C) Start End W.
+ih-production-product/binary : ih-cfg-product Zero One G I Start Mid A ->
+    ih-cfg-product Zero One G J Mid End B -> re-append A B W ->
+    ih-production-product Zero One G (cfg-production/binary I J) Start End W.
+
+
+%% Each abstract product derivation yields an actual source derivation and an exact transducer run.
+ih-cfg-product-sound : ih-cfg-product Zero One G I Start End W ->
+    {V : cfg-word} cfg-derive G I V -> {C : re-symbol} {T : re-word} cfg-nonempty C T V ->
+    ih-run Zero One Start End W (re-word/cons C T) -> type.
+%mode ih-cfg-product-sound +Product -Yield -SourceDerivation -Head -Tail -Spelling -Run.
+
+%% Interpret a terminal product rule or glue both runs of a binary product rule.
+ih-production-product-sound : ih-production-product Zero One G P Start End W ->
+    {V : cfg-word} cfg-produce G P V -> {C : re-symbol} {T : re-word} cfg-nonempty C T V ->
+    ih-run Zero One Start End W (re-word/cons C T) -> type.
+%mode ih-production-product-sound +Product -Yield -SourceDerivation -Head -Tail -Spelling -Run.
+
+-rule : ih-cfg-product-sound (ih-cfg-product/rule Look M Prod) V (cfg-derive/production Look M D) C T Spell Run
+         <- ih-production-product-sound Prod V D C T Spell Run.
+
+-terminal : ih-production-product-sound
+              (ih-production-product/terminal (Run : ih-run Zero One Start End W (re-word/cons C re-word/nil)))
+              (cfg-word/one C) cfg-produce/terminal C re-word/nil cfg-nonempty/one Run.
+-binary : ih-production-product-sound (ih-production-product/binary L R Input) V
+           (cfg-produce/binary Split DL DR) C Tail Whole Run
+          <- ih-cfg-product-sound L LL DL C _ Left LR
+          <- ih-cfg-product-sound R RR DR _ _ Right RRRun
+          <- cs-split-build LL RR V Split
+          <- cs-split-spell Split Left Right Tail Whole Output
+          <- ih-run-append LR RRRun Input (re-append/cons Output) Run.
+
+%worlds () (ih-cfg-product-sound _ _ _ _ _ _ _) (ih-production-product-sound _ _ _ _ _ _ _).
+%total (D E) (ih-cfg-product-sound D _ _ _ _ _ _) (ih-production-product-sound E _ _ _ _ _ _).
+
+
+%% A spelling of a split nonempty word gives spellings for its two components.
+ih-split-spelling : cfg-split L R W -> cfg-nonempty C T W ->
+    {LT : re-word} cfg-nonempty C LT L -> {RC : re-symbol} {RT : re-word} cfg-nonempty RC RT R ->
+    re-append LT (re-word/cons RC RT) T -> type.
+%mode ih-split-spelling +Split +FullSpelling -LeftTail -LeftSpelling -RightHead -RightTail -RightSpelling -AppendTail.
+
+-one : ih-split-spelling cfg-split/one (cfg-nonempty/cons (D : cfg-nonempty RC RT R))
+         re-word/nil cfg-nonempty/one RC RT D re-append/nil.
+-cons : ih-split-spelling (cfg-split/cons Split) (cfg-nonempty/cons (D : cfg-nonempty C T W))
+          (re-word/cons C LT) (cfg-nonempty/cons LSpell) RC RT RSpell (re-append/cons Append)
+         <- ih-split-spelling Split D LT LSpell RC RT RSpell Append.
+
+%worlds () (ih-split-spelling _ _ _ _ _ _ _ _).
+%total D (ih-split-spelling D _ _ _ _ _ _ _).
+
+
+%% Expose the intermediate state, input split and the two runs of an output cut.
+ih-cut-view : ih-cut Zero One Start End W U V -> {Mid : re-word} {A : re-word} {B : re-word}
+    ih-run Zero One Start Mid A U -> ih-run Zero One Mid End B V -> re-append A B W -> type.
+%mode ih-cut-view +Cut -State -LeftInput -RightInput -LeftRun -RightRun -InputSplit.
+
+-at : ih-cut-view
+        (ih-cut/at (L : ih-run Zero One Start Mid A U) (R : ih-run Zero One Mid End B V) Append)
+        Mid A B L R Append.
+
+%worlds () (ih-cut-view _ _ _ _ _ _ _).
+%total {} (ih-cut-view _ _ _ _ _ _ _).
+
+
+%% Lift an original parse and an exact transducer run of its yield to the product.
+ih-cfg-product-complete : cfg-derive G I V -> cfg-nonempty C T V ->
+    ih-run Zero One Start End W (re-word/cons C T) -> ih-cfg-product Zero One G I Start End W -> type.
+%mode ih-cfg-product-complete +Source +Spelling +Run -Product.
+
+%% Lift a production derivation, splitting a binary output run at the true child boundary.
+ih-production-product-complete : cfg-produce G P V -> cfg-nonempty C T V ->
+    ih-run Zero One Start End W (re-word/cons C T) -> ih-production-product Zero One G P Start End W -> type.
+%mode ih-production-product-complete +Source +Spelling +Run -Product.
+
+-rule : ih-cfg-product-complete (cfg-derive/production Look M D) Spell Run (ih-cfg-product/rule Look M Prod)
+         <- ih-production-product-complete D Spell Run Prod.
+
+-terminal : ih-production-product-complete cfg-produce/terminal cfg-nonempty/one Run (ih-production-product/terminal Run).
+-binary : ih-production-product-complete (cfg-produce/binary Split L R) Spell Run
+           (ih-production-product/binary PL PR Input)
+          <- ih-split-spelling Split Spell _ Left _ _ Right Output
+          <- ih-run-cut Run (re-append/cons Output) Cut
+          <- ih-cut-view Cut _ _ _ LR RR Input
+          <- ih-cfg-product-complete L Left LR PL
+          <- ih-cfg-product-complete R Right RR PR.
+
+%worlds () (ih-cfg-product-complete _ _ _ _) (ih-production-product-complete _ _ _ _).
+%total (D E) (ih-cfg-product-complete D _ _ _) (ih-production-product-complete E _ _ _).

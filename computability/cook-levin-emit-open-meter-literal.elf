@@ -1,0 +1,167 @@
+%% Linear tick budget of the unary literal writer
+%% Twelf development contributors
+
+%{ Copying the current index drains and restores its unary
+   register. Both loops execute one atomic edit per one.
+   The open row writer's offset register is zero. }%
+
+
+ce-open-atomic-count :
+    rl-run (rl-code/while Head (rl-code/atom Edits)) S T -> nat -> type.
+
+ce-open-atomic-count/exit : ce-open-atomic-count (rl-run/exit Test) nat/z.
+
+ce-open-atomic-count/again :
+    ce-open-atomic-count Rest I
+ -> ce-open-atomic-count (rl-run/again Rest (rl-run/atom Step) Test) (nat/s I).
+
+
+%% The drain loop executes precisely one atomic edit per one
+%% in its input local-index register.
+ce-open-drain-count :
+    rl-reg I Base Index -> {Run : rl-run ce-drain-index (ce-store Out Index Offset Scratch) End}
+    ce-open-atomic-count Run I -> type.
+%mode ce-open-drain-count +Index +Run -Count.
+
+-z : ce-open-drain-count rl-reg/z (rl-run/exit (ce-index-test rl-one/blank))
+      ce-open-atomic-count/exit.
+
+-s : ce-open-drain-count (rl-reg/s Reg)
+      (rl-run/again Rest (ce-atom-run rl-edit-run/push rl-edit-run/keep rl-edit-run/pop rl-edit-run/push)
+        (ce-index-test rl-one/one))
+      (ce-open-atomic-count/again Count)
+      <- ce-open-drain-count Reg Rest Count.
+
+%worlds () (ce-open-drain-count _ _ _).
+%total Index (ce-open-drain-count Index _ _).
+
+
+%% The restore loop executes precisely one atomic edit per
+%% one in its initially unary scratch stack.
+ce-open-restore-count :
+    rl-ones I tm-stack/nil Scratch
+ -> {Run : rl-run ce-restore-index (ce-store Out Index Offset Scratch) End}
+    ce-open-atomic-count Run I -> type.
+%mode ce-open-restore-count +Scratch +Run -Count.
+
+-z : ce-open-restore-count rl-ones/z (rl-run/exit (ce-scratch-test rl-one/nil))
+      ce-open-atomic-count/exit.
+
+-s : ce-open-restore-count (rl-ones/s Ones)
+      (rl-run/again Rest (ce-atom-run rl-edit-run/pop rl-edit-run/keep rl-edit-run/push rl-edit-run/keep)
+        (ce-scratch-test rl-one/one))
+      (ce-open-atomic-count/again Count)
+      <- ce-open-restore-count Ones Rest Count.
+
+%worlds () (ce-open-restore-count _ _ _).
+%total Scratch (ce-open-restore-count Scratch _ _).
+
+
+%abbrev ce-open-add-3 = nat-add/s (nat-add/s (nat-add/s nat-add/z)).
+%abbrev ce-open-add-5 = nat-add/s (nat-add/s ce-open-add-3).
+%abbrev ce-open-add-11 = nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s ce-open-add-5))))).
+%abbrev ce-open-literal-units = nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s nat/z)))))))))))))))))))))))).
+
+
+%% An atomic loop with I iterations has 2I+1 structured nodes
+%% and 5I+2 multitape ticks.
+ce-open-atomic-exact :
+    ce-open-atomic-count Run I -> {S : nat} {T : nat} nat-mul I (nat/s (nat/s nat/z)) S
+ -> nat-mul I ce-open-five T -> rg-structured-cost Run (nat/s S) (nat/s (nat/s T)) -> type.
+%mode ce-open-atomic-exact +Iterations -StepsProduct -TicksProduct -Steps -Ticks -Cost.
+
+-z : ce-open-atomic-exact ce-open-atomic-count/exit nat/z nat/z nat-mul/z nat-mul/z
+      rg-structured-cost/exit.
+
+-s : ce-open-atomic-exact (ce-open-atomic-count/again Prior)
+      (nat/s (nat/s S)) (nat/s (nat/s (nat/s (nat/s (nat/s T)))))
+      (nat-mul/s rg-add-two Steps) (nat-mul/s ce-open-add-5 Ticks)
+      (rg-structured-cost/again rg-structured-cost/atom Cost rg-add-one ce-open-add-3)
+      <- ce-open-atomic-exact Prior S T Steps Ticks Cost.
+
+%worlds () (ce-open-atomic-exact _ _ _ _ _ _).
+%total Iterations (ce-open-atomic-exact Iterations _ _ _ _ _).
+
+
+%% At most N iterations fit into five units of size N+1,
+%% including the exiting test.
+ce-open-meter-atomic-loop :
+    ce-open-atomic-count Run I -> {N : nat} nat-le I N -> ce-open-meter N ce-open-five Run -> type.
+%mode ce-open-meter-atomic-loop +Iterations +Ceiling +Bound -Meter.
+
+-at : ce-open-meter-atomic-loop Count N Bound (ce-open-meter/at Cost Budget Upper)
+       <- ce-open-atomic-exact Count S T Steps Ticks Cost
+       <- graph-le-refl (nat/s (nat/s T)) Refl
+       <- graph-le-raise Refl A
+       <- graph-le-raise A B
+       <- graph-le-raise B Low
+       <- nat-mul-witness (nat/s N) ce-open-five _ Ceiling
+       <- ce-open-mul-monotone (nat-le/s Bound) (nat-mul/s ce-open-add-5 Ticks) Ceiling Order
+       <- graph-le-trans Low Order Upper
+       <- nat-mul-comm Ceiling Budget.
+
+%worlds () (ce-open-meter-atomic-loop _ _ _ _).
+%total {} (ce-open-meter-atomic-loop _ _ _ _).
+
+
+%abbrev ce-open-cost-push = [s : tm-symbol] [raw : tm-stack] [index : tm-stack]
+    (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push
+      : rl-run (ce-emit-sign s) (ce-store raw index ce-blank-bank tm-stack/nil)
+          (ce-store (tm-stack/cons s raw) index ce-blank-bank tm-stack/nil)).
+
+%abbrev ce-open-cost-offset-drain = [raw : tm-stack] [index : tm-stack]
+    (rl-run/exit (ce-offset-test rl-one/blank)
+      : rl-run ce-drain-offset (ce-store raw index ce-blank-bank tm-stack/nil)
+          (ce-store raw index ce-blank-bank tm-stack/nil)).
+
+%abbrev ce-open-cost-offset-restore = [raw : tm-stack] [index : tm-stack]
+    (rl-run/exit (ce-scratch-test rl-one/nil)
+      : rl-run ce-restore-offset (ce-store raw index ce-blank-bank tm-stack/nil)
+          (ce-store raw index ce-blank-bank tm-stack/nil)).
+
+
+%% The literal program with zero offset prepends exactly the
+%% given signed unary index and its terminator. If the index
+%% is at most N, this run fits in 25 units of size N+1.
+ce-open-metered-literal :
+    {Sign : tm-symbol} {Raw : tm-stack} {N : nat} nat-le I N
+ -> rl-reg I tm-stack/nil Index
+ -> {Bits : tm-stack} rl-ones I (tm-stack/cons tm-symbol/zero Raw) Bits
+ -> {Run : rl-run (ce-literal Sign) (ce-store Raw Index ce-blank-bank tm-stack/nil)
+      (ce-store (tm-stack/cons Sign Bits) Index ce-blank-bank tm-stack/nil)}
+    ce-open-meter N ce-open-literal-units Run -> type.
+%mode ce-open-metered-literal +Sign +Output +Ceiling +Bound +Index -Bits -Unary -Run -Meter.
+
+-at : ce-open-metered-literal Sign Raw N Bound (Reg : rl-reg I tm-stack/nil Index) Bits Unary
+       (rl-run/seq (rl-run/seq (rl-run/seq (ce-open-cost-push Sign Bits Index)
+         (rl-run/seq (ce-open-cost-offset-restore Bits Index) (ce-open-cost-offset-drain Bits Index)))
+         (rl-run/seq Restore Drain)) (ce-open-cost-push tm-symbol/zero Raw Index)) Meter
+       <- ce-ones-build I (tm-stack/cons tm-symbol/zero Raw) Bits Unary
+       <- ce-ones-build I tm-stack/nil Tmp Scratch
+       <- ce-drain-index-run ce-blank-bank Reg Unary Scratch Drain
+       <- rl-reg-ones Reg Count
+       <- ce-restore-index-run Bits ce-blank-bank Scratch Count Restore
+       <- ce-open-drain-count Reg Drain DrainCount
+       <- ce-open-restore-count Scratch Restore RestoreCount
+       <- ce-open-meter-atomic-loop DrainCount N Bound DrainMeter
+       <- ce-open-meter-atomic-loop RestoreCount N Bound RestoreMeter
+       <- ce-open-meter-seq DrainMeter RestoreMeter ce-open-add-5 CopyMeter
+       <- ce-open-meter-exit N
+            (ce-atom (rl-edit/push tm-symbol/one) rl-edit/keep (rl-edit/pop tm-symbol/one) (rl-edit/push tm-symbol/one))
+            (ce-offset-test rl-one/blank : rl-head-one ce-offset-head
+               (ce-store Bits Index ce-blank-bank tm-stack/nil) rl-bit/no)
+            DrainOffset
+       <- ce-open-meter-exit N
+            (ce-atom rl-edit/keep rl-edit/keep (rl-edit/push tm-symbol/one) (rl-edit/pop tm-symbol/one))
+            (ce-scratch-test rl-one/nil : rl-head-one ce-scratch-head
+               (ce-store Bits Index ce-blank-bank tm-stack/nil) rl-bit/no)
+            RestoreOffset
+       <- ce-open-meter-seq DrainOffset RestoreOffset rg-add-two OffsetMeter
+       <- ce-open-meter-atom N (ce-open-cost-push Sign Bits Index) SignMeter
+       <- ce-open-meter-atom N (ce-open-cost-push tm-symbol/zero Raw Index) ZeroMeter
+       <- ce-open-meter-seq OffsetMeter SignMeter ce-open-add-5 TailMeter
+       <- ce-open-meter-seq CopyMeter TailMeter ce-open-add-11 BodyMeter
+       <- ce-open-meter-seq ZeroMeter BodyMeter ce-open-add-3 Meter.
+
+%worlds () (ce-open-metered-literal _ _ _ _ _ _ _ _ _).
+%total {} (ce-open-metered-literal _ _ _ _ _ _ _ _ _).

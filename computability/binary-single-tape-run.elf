@@ -1,0 +1,84 @@
+%% Whole-run correctness and exact binary tick accounting
+
+b2-config-code : tm-config -> b2-config -> type.
+b2-config-code/at :
+  b2-address nat/z Q Entry -> b2-tape-code Source Physical
+  -> b2-config-code (tm-config/at Q Source) (b2-config/at Entry Physical).
+
+b2-final-code : tm-config -> b2-config -> type.
+b2-final-code/missing :
+  b2-address nat/z Q Entry -> b2-tape-code Source Physical
+  -> b2-final-code (tm-config/at Q Source) (b2-config/at Entry Physical).
+b2-final-code/explicit :
+  b2-address nat/z Q Entry -> b2-tape-code Source Physical
+  -> b2-final-code (tm-config/at Q Source) (b2-config/at (b2-plus9 Entry) Physical).
+
+%% Construct the block-aligned entry configuration for any source configuration.
+b2-config-build : {Source : tm-config} {Physical : b2-config} b2-config-code Source Physical -> type.
+%mode b2-config-build +Source -Physical -Encoding.
+
+- : b2-config-build (tm-config/at Q Tape) (b2-config/at Entry Bits) (b2-config-code/at Address Code)
+    <- b2-address-build nat/z Q Entry Address
+    <- b2-tape-build Tape Bits Code.
+
+%worlds () (b2-config-build _ _ _).
+%total {} (b2-config-build _ _ _).
+
+
+b2-stop-time : nat -> type.
+b2-stop-time/missing : b2-stop-time b2-n1.
+b2-stop-time/explicit : b2-stop-time b2-n3.
+
+b2-simulation : b2-table -> tm-config -> b2-config -> tm-outcome -> type.
+b2-simulation/next :
+  b2-path T Start End b2-n4 -> b2-config-code Next End
+  -> b2-simulation T Source Start (tm-outcome/next Next).
+b2-simulation/stop :
+  {Run : b2-halts T Start End} b2-halt-time Run K -> b2-stop-time K -> b2-final-code Source End
+  -> b2-simulation T Source Start tm-outcome/stop.
+
+
+%% Execute a linked handler and preserve the appropriate aligned representation.
+b2-action-forward :
+  tm-act A (tm-tape/at L X R) O -> b2-address nat/z Q Entry
+  -> b2-left L EL -> b2-code X F B -> b2-right R ER -> b2-pop PhysicalRight B ER
+  -> b2-handler T Entry X A
+  -> b2-simulation T (tm-config/at Q (tm-tape/at L X R))
+       (b2-config/at Entry (b2-tape/at EL F PhysicalRight)) O -> type.
+%mode b2-action-forward +Act +Address +Left +Block +Right +Pop +Handler -Simulation.
+
+-missing : b2-action-forward tm-act/stop Addr Left Block Right Pop (b2-handler/missing Code Stop)
+             (b2-simulation/stop (b2-halts/stop (b2-tick/at b2-act/stop Stop))
+               b2-halt-time/stop b2-stop-time/missing
+               (b2-final-code/missing Addr (b2-tape-code/at Left Block Right Pop))).
+-stop : b2-action-forward tm-act/stop Addr Left Block Right Pop (b2-handler/stop Code Root Decode Stop)
+          (b2-simulation/stop
+            (b2-halts/next (b2-halts/next (b2-halts/stop (b2-tick/at b2-act/stop Stop))
+             (b2-tick/at (b2-act/move (b2-shift/left b2-pop/cons)) Decode))
+             (b2-tick/at (b2-act/move (b2-shift/right Pop)) Root))
+            (b2-halt-time/next (b2-halt-time/next b2-halt-time/stop)) b2-stop-time/explicit
+            (b2-final-code/explicit Addr (b2-tape-code/at Left Block Right b2-pop/cons))).
+-move : b2-action-forward (tm-act/move (Move : tm-shift Dir (tm-tape/at L X R) W Out))
+          (Addr : b2-address nat/z Q Entry) (Left : b2-left L EL) (Block : b2-code X F B)
+          (Right : b2-right R ER) (Pop : b2-pop PhysicalRight B ER)
+          (Handler : b2-handler T Entry X (tm-action/move Next W Dir))
+          (b2-simulation/next Path (b2-config-code/at TargetAddr Code))
+        <- b2-move-simulate Next (tm-tape/at L X R) W Dir Out Move X L R EL F B ER PhysicalRight
+             Left Block Right Pop T Entry Handler b2-source-tape/at _ Physical TargetAddr Code Path.
+
+%worlds () (b2-action-forward _ _ _ _ _ _ _ _).
+%total {} (b2-action-forward _ _ _ _ _ _ _ _).
+
+%% Realize one source tick as a four-move block or a final halt of one or three binary ticks.
+b2-tick-forward :
+  b2-compile Source Target -> tm-tick Source C O -> b2-config-code C Start
+  -> b2-simulation Target C Start O -> type.
+%mode b2-tick-forward +Compile +Tick +Encoding -Simulation.
+
+- : b2-tick-forward Compile (tm-tick/at Act Lookup)
+      (b2-config-code/at Address (b2-tape-code/at Left (Block : b2-code X A B) Right Pop)) Sim
+    <- b2-handler-build Compile Address X Lookup Block Handler
+    <- b2-action-forward Act Address Left Block Right Pop Handler Sim.
+
+%worlds () (b2-tick-forward _ _ _ _).
+%total {} (b2-tick-forward _ _ _ _).

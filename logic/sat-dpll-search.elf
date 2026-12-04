@@ -1,0 +1,226 @@
+%% Complete CNF search by unit propagation and splitting.
+%% Twelf development contributors.
+
+
+dpll-pivot : sat-cnf N -> type.
+
+dpll-pivot/conflict : sat-member-clause sat-clause/nil F -> dpll-pivot F.
+
+dpll-pivot/unit : sat-member-clause (sat-clause/cons L sat-clause/nil) F -> dpll-pivot F.
+
+dpll-pivot/open : dpll-pivot F.
+
+
+%% Transport a tail pivot to the formula formed by prepending a clause.
+dpll-prefix-pivot : {C : sat-clause N} dpll-pivot F -> dpll-pivot (sat-cnf/cons C F) -> type.
+%mode dpll-prefix-pivot +Clause +Tail -Action.
+
+-conflict : dpll-prefix-pivot C (dpll-pivot/conflict P)
+             (dpll-pivot/conflict (sat-member-clause/next P)).
+
+-unit : dpll-prefix-pivot C (dpll-pivot/unit P) (dpll-pivot/unit (sat-member-clause/next P)).
+
+-open : dpll-prefix-pivot C dpll-pivot/open dpll-pivot/open.
+
+%worlds () (dpll-prefix-pivot _ _ _).
+%total {} (dpll-prefix-pivot _ _ _).
+
+
+dpll-scan : {F : sat-cnf N} dpll-pivot F -> type.
+%mode dpll-scan +Formula -Action.
+
+-nil : dpll-scan sat-cnf/nil dpll-pivot/open.
+
+-empty : dpll-scan (sat-cnf/cons sat-clause/nil F) (dpll-pivot/conflict sat-member-clause/first).
+
+-unit : dpll-scan (sat-cnf/cons (sat-clause/cons L sat-clause/nil) F)
+         (dpll-pivot/unit sat-member-clause/first).
+
+-open : dpll-scan (sat-cnf/cons (sat-clause/cons L (sat-clause/cons K R)) F) Out
+         <- dpll-scan F Tail
+         <- dpll-prefix-pivot (sat-clause/cons L (sat-clause/cons K R)) Tail Out.
+
+%worlds () (dpll-scan _ _).
+%total F (dpll-scan F _).
+
+
+
+dpll-decision : sat-cnf N -> type.
+
+dpll-decision/model : {A : sat-assignment N} sat-true F A -> dpll-decision F.
+
+dpll-decision/refute : dpll-refutation F -> dpll-decision F.
+
+
+%% Construct the all-false assignment of the given arity.
+dpll-default : {N : nat} sat-assignment N -> type.
+%mode dpll-default +Arity -Assignment.
+
+-nil : dpll-default nat/z sat-assignment/nil.
+
+-cons : dpll-default (nat/s N) (sat-assignment/cons sat-bit/false A)
+         <- dpll-default N A.
+
+%worlds () (dpll-default _ _).
+%total N (dpll-default N _).
+
+
+dpll-ground-result : sat-eval F sat-assignment/nil B -> dpll-decision F -> type.
+%mode dpll-ground-result +Evaluation -Decision.
+
+-true : dpll-ground-result (E : sat-eval F sat-assignment/nil sat-bit/true)
+         (dpll-decision/model sat-assignment/nil Model)
+         <- sat-eval-sound E Model.
+
+-false : dpll-ground-result (E : sat-eval F sat-assignment/nil sat-bit/false)
+          (dpll-decision/refute (dpll-refutation/ground E)).
+
+%worlds () (dpll-ground-result _ _).
+%total {} (dpll-ground-result _ _).
+
+
+dpll-unit-result :
+    sat-member-clause (sat-clause/cons L sat-clause/nil) F -> dpll-forced L I X
+ -> dpll-formula-restrict I X F R -> dpll-decision R -> dpll-decision F -> type.
+%mode dpll-unit-result +Member +Forced +Restriction +Decision -OriginalDecision.
+
+-model : dpll-unit-result M (Forced : dpll-forced L I X) D (dpll-decision/model S Proof)
+          (dpll-decision/model A Model)
+          <- dpll-build-insert I X S A Insert
+          <- dpll-model-back D Insert Proof Model.
+
+-refute : dpll-unit-result M Forced D (dpll-decision/refute R)
+           (dpll-decision/refute (dpll-refutation/unit M Forced D R)).
+
+%worlds () (dpll-unit-result _ _ _ _ _).
+%total {} (dpll-unit-result _ _ _ _ _).
+
+
+dpll-right-result :
+    dpll-formula-restrict sat-var/first sat-bit/false F L -> dpll-refutation L
+ -> dpll-formula-restrict sat-var/first sat-bit/true F R -> dpll-decision R
+ -> dpll-decision F -> type.
+%mode dpll-right-result +LeftRestriction +LeftRefutation +RightRestriction +RightDecision -Out.
+
+-model : dpll-right-result L No R (dpll-decision/model S Proof)
+          (dpll-decision/model (sat-assignment/cons sat-bit/true S) Model)
+          <- dpll-model-back R dpll-insert/first Proof Model.
+
+-refute : dpll-right-result L NoL R (dpll-decision/refute NoR)
+           (dpll-decision/refute (dpll-refutation/split L NoL R NoR)).
+
+%worlds () (dpll-right-result _ _ _ _ _).
+%total {} (dpll-right-result _ _ _ _ _).
+
+
+
+%% The phase witnesses make the same-arity continuation order clear
+%% to the termination checker. Every unit or split reduces arity.
+
+dpll-search-phase : nat -> type.
+dpll-search-phase/at : dpll-search-phase nat/z.
+
+dpll-right-phase : nat -> type.
+dpll-right-phase/at : dpll-right-phase (nat/s nat/z).
+
+dpll-step-phase : nat -> type.
+dpll-step-phase/at : dpll-step-phase (nat/s (nat/s nat/z)).
+
+
+%% The mutually recursive search phases decide satisfiability by
+%% propagating units and branching on an unassigned variable.
+dpll-search : {N : nat} {P : nat} dpll-search-phase P -> {F : sat-cnf N} dpll-decision F -> type.
+%mode dpll-search +Arity +Phase +Witness +Formula -Decision.
+
+dpll-step : {N : nat} {P : nat} dpll-step-phase P -> {F : sat-cnf (nat/s N)}
+              dpll-pivot F -> dpll-decision F -> type.
+%mode dpll-step +Remaining +Phase +Witness +Formula +Action -Decision.
+
+dpll-try-right : {N : nat} {P : nat} dpll-right-phase P -> {F : sat-cnf (nat/s N)}
+                   {L : sat-cnf N}                    dpll-formula-restrict sat-var/first sat-bit/false F L
+                   -> dpll-decision L -> dpll-decision F -> type.
+%mode dpll-try-right +Remaining +Phase +Witness +Formula +Left +LeftRestriction +LeftDecision -Out.
+
+
+dpll-search/empty : dpll-search N nat/z dpll-search-phase/at sat-cnf/nil
+                     (dpll-decision/model A sat-true/nil)
+                     <- dpll-default N A.
+
+dpll-search/ground : dpll-search nat/z nat/z dpll-search-phase/at (sat-cnf/cons C F) D
+                      <- sat-eval-build (sat-cnf/cons C F) sat-assignment/nil _ E
+                      <- dpll-ground-result E D.
+
+dpll-search/step : dpll-search (nat/s N) nat/z dpll-search-phase/at (sat-cnf/cons C F) D
+                    <- dpll-scan (sat-cnf/cons C F) Action
+                    <- dpll-step N (nat/s (nat/s nat/z)) dpll-step-phase/at (sat-cnf/cons C F) Action D.
+
+
+dpll-step/conflict : dpll-step N (nat/s (nat/s nat/z)) dpll-step-phase/at F
+                      (dpll-pivot/conflict M) (dpll-decision/refute (dpll-refutation/conflict M)).
+
+dpll-step/unit : dpll-step N (nat/s (nat/s nat/z)) dpll-step-phase/at F
+                   (dpll-pivot/unit (M : sat-member-clause (sat-clause/cons L sat-clause/nil) F)) Out
+                   <- dpll-force-literal L I X Forced
+                   <- dpll-restrict-formula I X F Rest R
+                   <- dpll-search N nat/z dpll-search-phase/at Rest Decision
+                   <- dpll-unit-result M Forced R Decision Out.
+
+dpll-step/split : dpll-step N (nat/s (nat/s nat/z)) dpll-step-phase/at F dpll-pivot/open Out
+                    <- dpll-restrict-formula sat-var/first sat-bit/false F L Restriction
+                    <- dpll-search N nat/z dpll-search-phase/at L Left
+                    <- dpll-try-right N (nat/s nat/z) dpll-right-phase/at F L Restriction Left Out.
+
+
+dpll-try-right/skip : dpll-try-right N (nat/s nat/z) dpll-right-phase/at F _ L (dpll-decision/model S Proof)
+                       (dpll-decision/model (sat-assignment/cons sat-bit/false S) Model)
+                       <- dpll-model-back L dpll-insert/first Proof Model.
+
+dpll-try-right/try : dpll-try-right N (nat/s nat/z) dpll-right-phase/at F _ L (dpll-decision/refute NoL) Out
+                      <- dpll-restrict-formula sat-var/first sat-bit/true F R Restriction
+                      <- dpll-search N nat/z dpll-search-phase/at R Right
+                      <- dpll-right-result L NoL Restriction Right Out.
+
+%worlds () (dpll-search _ _ _ _ _) (dpll-step _ _ _ _ _ _) (dpll-try-right _ _ _ _ _ _ _ _).
+%total {(N S U) (P Q R)}
+  (dpll-search N P _ _ _) (dpll-step S Q _ _ _ _) (dpll-try-right U R _ _ _ _ _ _).
+
+
+%% Given a finite CNF, return a satisfying assignment or a DPLL refutation.
+sat-dpll : {N : nat} {F : sat-cnf N} dpll-decision F -> type.
+%mode sat-dpll +Arity +Formula -Decision.
+
+-search : sat-dpll N F D
+           <- dpll-search N nat/z dpll-search-phase/at F D.
+
+%worlds () (sat-dpll _ _ _).
+%total {} (sat-dpll _ _ _).
+
+
+%% Unit propagation at the second variable, before any decision.
+
+%abbrev dpll-example-second =
+  sat-cnf/cons (sat-clause/cons (sat-literal/positive (sat-var/next sat-var/first))
+                               sat-clause/nil) sat-cnf/nil.
+
+%query 1 1 sat-dpll (nat/s (nat/s nat/z)) dpll-example-second
+   (dpll-decision/model (sat-assignment/cons sat-bit/false
+     (sat-assignment/cons sat-bit/true sat-assignment/nil)) Model).
+
+
+%% This formula requires a decision. Under either first value, it
+%% reduces to two incompatible unit clauses.
+
+%abbrev dpll-example-split =
+  sat-cnf/cons (sat-clause/cons (sat-literal/positive sat-var/first)
+    (sat-clause/cons (sat-literal/positive (sat-var/next sat-var/first)) sat-clause/nil))
+  (sat-cnf/cons (sat-clause/cons (sat-literal/positive sat-var/first)
+    (sat-clause/cons (sat-literal/negative (sat-var/next sat-var/first)) sat-clause/nil))
+  (sat-cnf/cons (sat-clause/cons (sat-literal/negative sat-var/first)
+    (sat-clause/cons (sat-literal/positive (sat-var/next sat-var/first)) sat-clause/nil))
+  (sat-cnf/cons (sat-clause/cons (sat-literal/negative sat-var/first)
+    (sat-clause/cons (sat-literal/negative (sat-var/next sat-var/first)) sat-clause/nil))
+    sat-cnf/nil))).
+
+%query 1 1 sat-dpll (nat/s (nat/s nat/z)) dpll-example-split
+   (dpll-decision/refute (dpll-refutation/split DL (dpll-refutation/unit ML FL EL RL)
+     DR (dpll-refutation/unit MR FR ER RR))).

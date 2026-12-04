@@ -1,0 +1,572 @@
+%% Single-tape positioning for the combined verifier launch
+%% Twelf development contributors
+
+%abbrev bnf-separator = nat/s nat/z.
+%abbrev bnf-choice = nat/s bnf-separator.
+
+bnf-table : tm-table =
+    tm-table/row (tm-action/move bnf-separator tm-symbol/blank tm-dir/right)
+      tm-action/stop tm-action/stop
+    (tm-table/row (tm-action/move bnf-choice tm-symbol/blank tm-dir/right)
+      (tm-action/move bnf-separator tm-symbol/zero tm-dir/right)
+      (tm-action/move bnf-separator tm-symbol/one tm-dir/right)
+    (tm-table/row tm-action/stop
+      (tm-action/move bnf-choice tm-symbol/zero tm-dir/right)
+      (tm-action/move bnf-choice tm-symbol/one tm-dir/right)
+    tm-table/nil)).
+
+bnf-separator-sweep : cn-binary-sweep bnf-table bnf-separator tm-dir/right =
+    cn-binary-sweep/at (tm-lookup/s tm-lookup/zero) (tm-lookup/s tm-lookup/one).
+
+bnf-choice-sweep : cn-binary-sweep bnf-table bnf-choice tm-dir/right =
+    cn-binary-sweep/at (tm-lookup/s (tm-lookup/s tm-lookup/zero))
+      (tm-lookup/s (tm-lookup/s tm-lookup/one)).
+
+
+%% Position the head at the separator of a canonical combined launch.
+%% The untouched certificate is on the right, and the reversed input
+%% and original leading blank are on the left. The exact clock is n+1.
+bnf-find-separator :
+    cl-verifier-input nat/z Input Cert Start -> cl-certificate N Input
+ -> {Left:tm-stack} cn-reversed Input (tm-stack/cons tm-symbol/blank tm-stack/nil) Left
+ -> cn-path bnf-table Start
+      (tm-config/at bnf-separator (tm-tape/at Left tm-symbol/blank Cert))
+      (nat/s N) -> type.
+%mode bnf-find-separator +Launch +Binary -Left -Reverse -Path.
+
+-find : bnf-find-separator
+         (cl-verifier-input/at (App:cl-stack-append Input (tm-stack/cons tm-symbol/blank Cert) Whole))
+         InputBinary Left Rev
+         (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right Pop)) tm-lookup/blank) Scan)
+        <- cn-pop-build Whole _ _ Pop
+        <- cn-scan-right bnf-separator-sweep InputBinary App Pop tm-pop/cons
+             (tm-stack/cons tm-symbol/blank tm-stack/nil) Left Rev Scan.
+
+%worlds () (bnf-find-separator _ _ _ _ _).
+%total {} (bnf-find-separator _ _ _ _ _).
+
+
+%% From the separator, scan right across the untouched certificate.
+%% The exact clock is k+1 and the head finishes on its implicit blank
+%% delimiter. The returned reversal preserves the separator and input.
+bnf-find-choice-edge :
+    cl-certificate K Cert -> {Left:tm-stack}
+    {EndLeft:tm-stack} cn-reversed Cert (tm-stack/cons tm-symbol/blank Left) EndLeft
+ -> cn-path bnf-table
+      (tm-config/at bnf-separator (tm-tape/at Left tm-symbol/blank Cert))
+      (tm-config/at bnf-choice (tm-tape/at EndLeft tm-symbol/blank tm-stack/nil))
+      (nat/s K) -> type.
+%mode bnf-find-choice-edge +Binary +Left -EndLeft -Reverse -Path.
+
+-find : bnf-find-choice-edge (Binary:cl-certificate K Cert) Left EndLeft Rev
+         (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right Pop))
+           (tm-lookup/s tm-lookup/blank)) Scan)
+        <- cn-binary-append-nil Binary App
+        <- cn-pop-build Cert _ _ Pop
+        <- cn-scan-right bnf-choice-sweep Binary App Pop tm-pop/nil
+             (tm-stack/cons tm-symbol/blank Left) EndLeft Rev Scan.
+
+%worlds () (bnf-find-choice-edge _ _ _ _ _).
+%total {} (bnf-find-choice-edge _ _ _ _ _).
+
+
+%% Reach the right boundary of the raw combined launch with every
+%% original cell intact. The returned path takes (n+1)+(k+1) moves.
+bnf-find-edge :
+    cl-verifier-input nat/z Input Cert Start -> cl-certificate N Input -> cl-certificate K Cert
+ -> {Left:tm-stack} cn-reversed Input (tm-stack/cons tm-symbol/blank tm-stack/nil) Left
+ -> {EndLeft:tm-stack} cn-reversed Cert (tm-stack/cons tm-symbol/blank Left) EndLeft
+ -> {Moves:nat} nat-add (nat/s N) (nat/s K) Moves
+ -> cn-path bnf-table Start
+      (tm-config/at bnf-choice (tm-tape/at EndLeft tm-symbol/blank tm-stack/nil)) Moves -> type.
+%mode bnf-find-edge +Launch +Input +Certificate -Left -InputReversal -EndLeft -CertificateReversal
+                    -Moves -Sum -Run.
+
+-find : bnf-find-edge Launch Input Cert Left InputRev EndLeft CertRev Moves Sum Run
+        <- bnf-find-separator Launch Input Left InputRev First
+        <- bnf-find-choice-edge Cert Left EndLeft CertRev Second
+        <- cn-path-append First Second Moves Sum Run.
+
+%worlds () (bnf-find-edge _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-find-edge _ _ _ _ _ _ _ _ _ _).
+
+
+bnf-erased : nat -> tm-stack -> tm-stack -> type.
+
+bnf-erased/done : bnf-erased nat/z Tail Tail.
+
+bnf-erased/more :
+    bnf-erased N (tm-stack/cons tm-symbol/blank Tail) Erased
+ -> bnf-erased (nat/s N) Tail Erased.
+
+
+%% Starting at the boundary of an existing encoded prefix, the native
+%% loop consumes the remaining raw word and reaches its continuation.
+%% The final encoded context is followed by two blanks and the erased
+%% buffer. The arbitrary suffix beyond the original delimiter stays intact.
+bnf-framed-loop-with-context :
+    {Code:pt-round-code Table} pt-round-writers Code Finish Finalizer
+ -> {F:tm-stack -> tm-stack} {Width:nat} pt-tape-context F Width
+ -> pt-relative-code Payload F -> pt-marked-progress Word Payload Wanted
+ -> {N:nat} red-length Word N -> pt-loop-entry Word Finish Entry
+ -> {Raw:tm-stack} pt-raw-stack Word (tm-stack/cons tm-symbol/blank Pad) Raw
+ -> {L:tm-stack} gat-pad L
+ -> {L':tm-stack} gat-pad L'
+ -> {G:tm-stack -> tm-stack} {FinalWidth:nat} pt-tape-context G FinalWidth
+ -> pt-relative-code Wanted G
+ -> {Erased:tm-stack} bnf-erased N Pad Erased
+ -> {Path:tm-sweep-path Table (tm-sweep-at Entry L tm-symbol/blank
+                                (F (tm-stack/cons tm-symbol/blank Raw)))
+                              (tm-sweep-at Finish L' tm-symbol/blank
+                                (G (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Erased))))}
+    {T:nat} pt-loop-budget Width N T -> mc-tm-path-time Path T -> type.
+%mode bnf-framed-loop-with-context +Code +Writers +Context +Width +Binary +Payload +Prediction +Length +LengthProof +Entry
+                  +Raw +RawProof +Left +LeftPad -FinalLeft -FinalPad -FinalContext -FinalWidth -FinalBinary -Encoding -Erased -Erasure
+                  -Path -Ticks -Budget -Time.
+
+-done : bnf-framed-loop-with-context Code Writers F Width Ctx Payload pt-marked-progress/done
+         nat/z red-length/nil pt-loop-entry/done (tm-stack/cons tm-symbol/blank Pad)
+         pt-raw-stack/nil L Left L Left F Width Ctx Payload Pad bnf-erased/done
+         tm-sweep-path/refl nat/z pt-loop-budget/done mc-tm-path-time/refl.
+
+-more : bnf-framed-loop-with-context Code Writers F Width Ctx Payload (pt-marked-progress/more Expected)
+         (nat/s N) ((red-length/cons Prior):red-length (re-word/cons H W) (nat/s N)) pt-loop-entry/more
+         Raw RawProof L Left L' Left' FinalContext FinalWidth FinalBinary Enc Erased (bnf-erased/more Erasure) Path T
+         (pt-loop-budget/more RoundBudget PhaseSum WidthSum RestBudget Sum) Time
+        <- pt-raw-step Code Writers F Width Ctx Payload H W (nat/s N) (red-length/cons Prior)
+             Raw RawProof L Left
+             Prefix B Snoc Short ShortProof Kind Classify _
+             Symbol _ Continue G NextWidth Binary NextPayload WidthSum Mid MidPad _
+             _ RoundBudget _ PhaseSum Phase
+        <- pt-snoc-length Snoc (red-length/cons Prior) Len
+        <- pt-loop-next-entry Classify Continue Entry
+        <- pt-gat-marked-peel Snoc Classify Symbol Expected Progress
+        <- bnf-framed-loop-with-context Code Writers G NextWidth Binary NextPayload Progress N Len Entry
+             Short ShortProof Mid MidPad L' Left' FinalContext FinalWidth FinalBinary Enc Erased Erasure _
+             _ RestBudget Rest
+        <- pt-path-join Phase Rest T Sum Path Time.
+
+%worlds () (bnf-framed-loop-with-context _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total N (bnf-framed-loop-with-context _ _ _ _ _ _ _ N _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Starting at the boundary of an existing encoded prefix, the native
+%% loop consumes the remaining raw word and reaches its continuation.
+%% The final encoded context is followed by two blanks and the erased
+%% buffer. The arbitrary suffix beyond the original delimiter stays intact.
+bnf-framed-loop :
+    {Code:pt-round-code Table} pt-round-writers Code Finish Finalizer
+ -> {F:tm-stack -> tm-stack} {Width:nat} pt-tape-context F Width
+ -> pt-relative-code Payload F -> pt-marked-progress Word Payload Wanted
+ -> {N:nat} red-length Word N -> pt-loop-entry Word Finish Entry
+ -> {Raw:tm-stack} pt-raw-stack Word (tm-stack/cons tm-symbol/blank Pad) Raw
+ -> {L:tm-stack} gat-pad L
+ -> {L':tm-stack} gat-pad L'
+ -> {G:tm-stack -> tm-stack} pt-relative-code Wanted G
+ -> {Erased:tm-stack} bnf-erased N Pad Erased
+ -> {Path:tm-sweep-path Table (tm-sweep-at Entry L tm-symbol/blank
+                                (F (tm-stack/cons tm-symbol/blank Raw)))
+                              (tm-sweep-at Finish L' tm-symbol/blank
+                                (G (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Erased))))}
+    {T:nat} pt-loop-budget Width N T -> mc-tm-path-time Path T -> type.
+%mode bnf-framed-loop +Code +Writers +Context +Width +Binary +Payload +Prediction +Length +LengthProof +Entry
+                  +Raw +RawProof +Left +LeftPad -FinalLeft -FinalPad -FinalContext -Encoding -Erased -Erasure
+                  -Path -Ticks -Budget -Time.
+
+-loop : bnf-framed-loop Code Writers F Width Binary Payload Prediction N Length Entry Raw RawProof L Pad
+          L' Pad' G Encoding Erased Erasure Path T Budget Time
+       <- bnf-framed-loop-with-context Code Writers F Width Binary Payload Prediction N Length Entry Raw RawProof L Pad
+            L' Pad' G _ _ Encoding Erased Erasure Path T Budget Time.
+
+%worlds () (bnf-framed-loop _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-framed-loop _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Enter an immutable binary segment at its left delimiter, cross it,
+%% and arrive at the right delimiter. Both delimiters and all bits are
+%% preserved, and the exact movement count is one plus the bit length.
+bnf-cross-east :
+    tm-lookup T Start tm-symbol/blank (tm-action/move East tm-symbol/blank tm-dir/right)
+ -> cn-binary-sweep T East tm-dir/right
+ -> cl-certificate N Input -> cl-stack-append Input (tm-stack/cons tm-symbol/blank NR) Whole
+ -> {Left:tm-stack}
+    {OutLeft:tm-stack} cn-reversed Input (tm-stack/cons tm-symbol/blank Left) OutLeft
+ -> cn-path T (tm-config/at Start (tm-tape/at Left tm-symbol/blank Whole))
+               (tm-config/at East (tm-tape/at OutLeft tm-symbol/blank NR)) (nat/s N) -> type.
+%mode bnf-cross-east +Enter +Sweep +Input +Append +Left -OutLeft -Reverse -Path.
+
+-cross : bnf-cross-east Enter Sweep Input
+          (App:cl-stack-append _ (tm-stack/cons tm-symbol/blank NR) Whole) Left OutLeft Rev
+          (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right Pop)) Enter) Scan)
+         <- cn-pop-build Whole _ _ Pop
+         <- cn-scan-right Sweep Input App Pop tm-pop/cons
+              (tm-stack/cons tm-symbol/blank Left) OutLeft Rev Scan.
+
+%worlds () (bnf-cross-east _ _ _ _ _ _ _ _).
+%total {} (bnf-cross-east _ _ _ _ _ _ _ _).
+
+
+%% Exposing the explicit left delimiter gives the known blank tape head.
+bnf-west-delimiter :
+    tm-pop (tm-stack/cons tm-symbol/blank Left) X Rest
+ -> cn-path T A (tm-config/at Q (tm-tape/at Rest X Right)) N
+ -> cn-path T A (tm-config/at Q (tm-tape/at Left tm-symbol/blank Right)) N -> type.
+%mode bnf-west-delimiter +Pop +Path -Aligned.
+
+-delimiter : bnf-west-delimiter tm-pop/cons Path Path.
+
+%worlds () (bnf-west-delimiter _ _ _).
+%total {} (bnf-west-delimiter _ _ _).
+
+
+%% Enter the same immutable segment from its right delimiter and
+%% cross it leftward. Exactly one plus the bit length moves restore
+%% the original input order and expose the segment's left delimiter.
+bnf-cross-west :
+    tm-lookup T Start tm-symbol/blank (tm-action/move West tm-symbol/blank tm-dir/left)
+ -> cn-binary-sweep T West tm-dir/left
+ -> cl-certificate N Input
+ -> cn-reversed Input (tm-stack/cons tm-symbol/blank Left) OutLeft
+ -> {NR:tm-stack}
+    {Whole:tm-stack} cl-stack-append Input (tm-stack/cons tm-symbol/blank NR) Whole
+ -> cn-path T (tm-config/at Start (tm-tape/at OutLeft tm-symbol/blank NR))
+               (tm-config/at West (tm-tape/at Left tm-symbol/blank Whole)) (nat/s N) -> type.
+%mode bnf-cross-west +Enter +Sweep +Input +Reverse +Right -Whole -Append -Path.
+
+-cross : bnf-cross-west Enter Sweep (Binary:cl-certificate N Input) (Rev:cn-reversed Input (tm-stack/cons tm-symbol/blank Left) OutLeft)
+          NR Whole App
+          (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left Pop)) Enter) Scan)
+         <- cn-pop-build OutLeft _ _ Pop
+         <- cn-scan-left Sweep Binary Rev Pop (tm-stack/cons tm-symbol/blank NR)
+              _ _ Delimiter Whole App Rewind
+         <- bnf-west-delimiter Delimiter Rewind Scan.
+
+%worlds () (bnf-cross-west _ _ _ _ _ _ _ _).
+%total {} (bnf-cross-west _ _ _ _ _ _ _ _).
+
+
+%% Translate a counted moving path into the initializer's native
+%% sweep judgment, preserving the table, endpoints, and exact clock.
+bnf-sweep-path :
+    cn-path T A B N -> {Path:tm-sweep-path T A B} mc-tm-path-time Path N -> type.
+%mode bnf-sweep-path +Path -Sweep -Count.
+
+-done : bnf-sweep-path cn-path/done tm-sweep-path/refl mc-tm-path-time/refl.
+
+-step : bnf-sweep-path (cn-path/step Tick Rest) (tm-sweep-path/step Tick Path)
+          (mc-tm-path-time/step Count)
+         <- bnf-sweep-path Rest Path Count.
+
+%worlds () (bnf-sweep-path _ _ _).
+%total D (bnf-sweep-path D _ _).
+
+
+bnf-west-row : nat -> nat -> tm-table -> tm-table =
+    [scan] [resume] [tail]
+    pt-keep-bits-row scan tm-dir/left (pt-keep-action resume tm-dir/left tm-symbol/blank) tail.
+
+bnf-west-rows : nat -> tm-table -> tm-table =
+    [scan] [tail]
+    bnf-west-row scan mg-n11
+      (bnf-west-row (nat/s scan) mg-n12
+        (bnf-west-row (nat/s (nat/s scan)) mg-n13
+          (bnf-west-row (nat/s (nat/s (nat/s scan))) mg-n14 tail))).
+
+bnf-cross-rows : nat -> tm-table -> tm-table =
+    [east] [tail]
+    pt-keep-bits-row east tm-dir/right (pt-keep-action mg-n1 tm-dir/right tm-symbol/blank)
+      (bnf-west-rows (nat/s east) tail).
+
+
+%% For a placed sweep block, the east row crosses unchanged input
+%% bits and enters the ordinary trim at the next blank delimiter.
+bnf-east-lookup :
+    tm-link-append Prefix (bnf-cross-rows East Tail) East T
+ -> cn-binary-sweep T East tm-dir/right
+ -> tm-lookup T East tm-symbol/blank (pt-keep-action mg-n1 tm-dir/right tm-symbol/blank)
+ -> type.
+%mode bnf-east-lookup +Cursor -Sweep -Exit.
+
+-lookup : bnf-east-lookup Cursor (cn-binary-sweep/at Z O) Exit
+         <- gat-cursor-look Cursor tm-lookup/zero Z
+         <- gat-cursor-look Cursor tm-lookup/one O
+         <- gat-cursor-look Cursor tm-lookup/blank Exit.
+
+%worlds () (bnf-east-lookup _ _ _).
+%total {} (bnf-east-lookup _ _ _).
+
+
+%% For a placed westward row, both input bits pass unchanged and
+%% a blank delimiter resumes the corresponding ordinary return lane.
+bnf-west-lookup :
+    tm-link-append Prefix (bnf-west-row Scan Resume Tail) Scan T
+ -> cn-binary-sweep T Scan tm-dir/left
+ -> tm-lookup T Scan tm-symbol/blank (pt-keep-action Resume tm-dir/left tm-symbol/blank)
+ -> type.
+%mode bnf-west-lookup +Cursor -Sweep -Exit.
+
+-lookup : bnf-west-lookup Cursor (cn-binary-sweep/at Z O) Exit
+         <- gat-cursor-look Cursor tm-lookup/zero Z
+         <- gat-cursor-look Cursor tm-lookup/one O
+         <- gat-cursor-look Cursor tm-lookup/blank Exit.
+
+%worlds () (bnf-west-lookup _ _ _).
+%total {} (bnf-west-lookup _ _ _).
+
+
+%% The framed round inserts the extra sweeps at the exits from the
+%% encoded prefix and the raw-bit probe. Trim, emitters and ordinary
+%% prefix scan retain their original control addresses.
+%abbrev bnf-framed-table =
+    [D0:nat] [D1:nat] [H0:nat] [H1:nat] [East:nat] [Tail:tm-table]
+    pt-trim-prefix (pt-keep-action mg-n5 tm-dir/right tm-symbol/blank)
+      (pt-keep-action mg-n6 tm-dir/right tm-symbol/blank)
+      (pt-round-tail-via D0 D1 H0 H1 East (nat/s East) (nat/s (nat/s East))
+        (nat/s (nat/s (nat/s East))) (nat/s (nat/s (nat/s (nat/s East)))) Tail).
+
+
+%% Enter the reusable native trim from any row jumping right to its
+%% first moving state. The new entry tick wires in the preceding sweep
+%% and gives exactly the original trim count and resulting tape.
+bnf-trim-at :
+    pt-trim-bit Bit End
+ -> tm-lookup (pt-trim-prefix A B Tail) Q tm-symbol/blank
+      (pt-keep-action mg-n1 tm-dir/right tm-symbol/blank)
+ -> mc-tm-path-time
+      (Original:tm-sweep-path pt-trim-table (tm-sweep-at nat/z L tm-symbol/blank R)
+                     (tm-sweep-at End L tm-symbol/blank Short)) N
+ -> {Path:tm-sweep-path (pt-trim-prefix A B Tail) (tm-sweep-at Q L tm-symbol/blank R)
+                      (tm-sweep-at End L tm-symbol/blank Short)}
+    mc-tm-path-time Path N -> type.
+%mode bnf-trim-at +Bit +Enter +Trim -Path -Time.
+
+-enter : bnf-trim-at Bit
+           (Lookup:tm-lookup (pt-trim-prefix A B Tail) Q tm-symbol/blank _)
+           (mc-tm-path-time/step Rest:
+             mc-tm-path-time
+               (tm-sweep-path/step (tm-tick/at (tm-act/move Move) tm-lookup/blank) _) _)
+           (tm-sweep-path/step (tm-tick/at (tm-act/move Move) Lookup) Lifted)
+           (mc-tm-path-time/step Time)
+          <- pt-trim-lift-path Rest A B Tail Lifted Time.
+
+%worlds () (bnf-trim-at _ _ _ _ _).
+%total {} (bnf-trim-at _ _ _ _ _).
+
+
+%% Cross the immutable input segment and trim the last bit of a
+%% nonempty raw certificate. The input reversal is retained at the
+%% separator; the certificate is shorter by one bit and gains a blank.
+%% The move count is (input length + 1) + (2 * certificate length + 2).
+bnf-cross-and-trim :
+    {A:tm-action} {B:tm-action} {Body:tm-table}
+    tm-lookup (pt-trim-prefix A B Body) Start tm-symbol/blank (pt-keep-action East tm-dir/right tm-symbol/blank)
+ -> tm-link-append P (bnf-cross-rows East Tail) East (pt-trim-prefix A B Body)
+ -> cl-certificate N Input
+ -> cl-stack-append Input (tm-stack/cons tm-symbol/blank Raw) Whole
+ -> {Left:tm-stack} {H:re-symbol} {W:re-word} {K:nat} red-length (re-word/cons H W) K
+ -> pt-raw-stack (re-word/cons H W) (tm-stack/cons tm-symbol/blank Pad) Raw
+ -> {Crossed:tm-stack} cn-reversed Input (tm-stack/cons tm-symbol/blank Left) Crossed
+ -> {Pfx:re-word} {Bit:re-symbol} pt-word-snoc Pfx Bit (re-word/cons H W)
+ -> {Short:tm-stack} pt-raw-stack Pfx (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Pad)) Short
+ -> {End:nat} pt-trim-bit Bit End
+ -> {Path:tm-sweep-path (pt-trim-prefix A B Body) (tm-sweep-at Start Left tm-symbol/blank Whole)
+                           (tm-sweep-at End Crossed tm-symbol/blank Short)}
+    {D:nat} nat-add K K D -> {C:nat} nat-add D red-two C
+ -> {Moves:nat} nat-add (nat/s N) C Moves -> mc-tm-path-time Path Moves -> type.
+%mode bnf-cross-and-trim +ReturnZero +ReturnOne +Body +Enter +Cursor +Input +Append +Left +Head +Word +Length +LengthProof +Buffer
+                        -Crossed -Reverse -Prefix -Bit -Snoc -Short -Survivor -End -Remembered
+                        -Path -Double -DoubleProof -Trim -TrimProof -Moves -Sum -Count.
+
+-run : bnf-cross-and-trim A B Body Enter Cursor Input App Left H W K Length Buffer
+          Crossed Reversed Pfx Bit Snoc Short Survivor End Remembered Path D Double C Trim Moves Sum Time
+       <- bnf-east-lookup Cursor Sweep Exit
+       <- bnf-cross-east Enter Sweep Input App Left Crossed Reversed Walk
+       <- bnf-sweep-path Walk _ WalkTime
+       <- pt-buffer-trim H W K Length Buffer Crossed Pfx Bit Snoc Short Survivor End Remembered
+            _ D Double C Trim TrimTime
+       <- bnf-trim-at Remembered Exit TrimTime _ NativeTrim
+       <- pt-path-join WalkTime NativeTrim Moves Sum Path Time.
+
+%worlds () (bnf-cross-and-trim _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-cross-and-trim _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Once the certificate probe has stepped left into the saved input,
+%% restore its original order in front of the updated certificate.
+%% The return crosses exactly one cell per original input bit.
+bnf-restore-after-probe :
+    cn-binary-sweep T West tm-dir/left -> cl-certificate N Input
+ -> cn-reversed Input (tm-stack/cons tm-symbol/blank Left) Above
+ -> tm-pop Above Head Before -> {Short:tm-stack}
+    {Restored:tm-stack} cl-stack-append Input (tm-stack/cons tm-symbol/blank Short) Restored
+ -> {Path:tm-sweep-path T (tm-sweep-at West Before Head (tm-stack/cons tm-symbol/blank Short))
+                           (tm-sweep-at West Left tm-symbol/blank Restored)}
+    mc-tm-path-time Path N -> type.
+%mode bnf-restore-after-probe +Sweep +Input +Reversed +Pop +Short -Restored -Append -Path -Time.
+
+-restore : bnf-restore-after-probe Sweep Input Reversed Pop Short Restored App Path Time
+          <- cn-scan-left Sweep Input Reversed Pop (tm-stack/cons tm-symbol/blank Short)
+               _ _ Delimiter Restored App Scan
+          <- bnf-west-delimiter Delimiter Scan Aligned
+          <- bnf-sweep-path Aligned Path Time.
+
+%worlds () (bnf-restore-after-probe _ _ _ _ _ _ _ _ _).
+%total {} (bnf-restore-after-probe _ _ _ _ _ _ _ _ _).
+
+
+bnf-west-lane : nat -> pt-round-kind -> nat -> nat -> type.
+
+bnf-west-lane/data-zero :
+    bnf-west-lane East pt-round-kind/data-zero (nat/s East) mg-n11.
+
+bnf-west-lane/data-one :
+    bnf-west-lane East pt-round-kind/data-one (nat/s (nat/s East)) mg-n12.
+
+bnf-west-lane/head-zero :
+    bnf-west-lane East pt-round-kind/head-zero (nat/s (nat/s (nat/s East))) mg-n13.
+
+bnf-west-lane/head-one :
+    bnf-west-lane East pt-round-kind/head-one (nat/s (nat/s (nat/s (nat/s East)))) mg-n14.
+
+
+%% Probe the shortened certificate and select the return row for its
+%% last removed bit. A remaining bit selects a data block. An empty
+%% buffer selects the marked head block of the corresponding digit.
+bnf-framed-probe :
+    {D0:nat} {D1:nat} {H0:nat} {H1:nat} {East:nat} {Tail:tm-table}
+    pt-trim-bit B Q -> pt-raw-stack P (tm-stack/cons tm-symbol/blank Pad) Raw
+ -> {Y:tm-symbol} {R:tm-stack} tm-pop Raw Y R
+ -> {Kind:pt-round-kind} pt-round-classify P B Kind
+ -> {At:nat} {Check:nat} {West:nat}
+    {Resume:nat} bnf-west-lane East Kind West Resume
+ -> tm-lookup (bnf-framed-table D0 D1 H0 H1 East Tail) Q tm-symbol/blank
+      (pt-keep-action At tm-dir/right tm-symbol/blank)
+ -> tm-lookup (bnf-framed-table D0 D1 H0 H1 East Tail) At Y (pt-keep-action Check tm-dir/left Y)
+ -> tm-lookup (bnf-framed-table D0 D1 H0 H1 East Tail) Check tm-symbol/blank
+      (pt-keep-action West tm-dir/left tm-symbol/blank) -> type.
+%mode bnf-framed-probe +DataZero +DataOne +HeadZero +HeadOne +East +Tail +Remembered +Buffer
+                       -Read -Rest -Pop -Kind -Classification -Probe -Check -West -Resume -Lane -Enter -ReadRow -Exit.
+
+-zero-blank : bnf-framed-probe D0 D1 H0 H1 East Tail pt-trim-bit/zero
+    pt-raw-stack/nil tm-symbol/blank _ tm-pop/cons
+    pt-round-kind/head-zero pt-round-classify/head-zero
+    mg-n5 mg-n9 (nat/s (nat/s (nat/s East))) mg-n13 bnf-west-lane/head-zero
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank)))
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank)))))
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank))))))))).
+
+-zero-zero : bnf-framed-probe D0 D1 H0 H1 East Tail pt-trim-bit/zero
+    (pt-raw-stack/cons red-symbol/zero _) tm-symbol/zero _ tm-pop/cons
+    pt-round-kind/data-zero pt-round-classify/data-zero
+    mg-n5 mg-n7 (nat/s East) mg-n11 bnf-west-lane/data-zero
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank)))
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero)))))
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank))))))).
+
+-zero-one : bnf-framed-probe D0 D1 H0 H1 East Tail pt-trim-bit/zero
+    (pt-raw-stack/cons red-symbol/one _) tm-symbol/one _ tm-pop/cons
+    pt-round-kind/data-zero pt-round-classify/data-zero
+    mg-n5 mg-n7 (nat/s East) mg-n11 bnf-west-lane/data-zero
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank)))
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/one)))))
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank))))))).
+
+-one-blank : bnf-framed-probe D0 D1 H0 H1 East Tail pt-trim-bit/one
+    pt-raw-stack/nil tm-symbol/blank _ tm-pop/cons
+    pt-round-kind/head-one pt-round-classify/head-one
+    mg-n6 mg-n10 (nat/s (nat/s (nat/s (nat/s East)))) mg-n14 bnf-west-lane/head-one
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank))))
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank))))))
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank)))))))))).
+
+-one-zero : bnf-framed-probe D0 D1 H0 H1 East Tail pt-trim-bit/one
+    (pt-raw-stack/cons red-symbol/zero _) tm-symbol/zero _ tm-pop/cons
+    pt-round-kind/data-one pt-round-classify/data-one
+    mg-n6 mg-n8 (nat/s (nat/s East)) mg-n12 bnf-west-lane/data-one
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank))))
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero))))))
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank)))))))).
+
+-one-one : bnf-framed-probe D0 D1 H0 H1 East Tail pt-trim-bit/one
+    (pt-raw-stack/cons red-symbol/one _) tm-symbol/one _ tm-pop/cons
+    pt-round-kind/data-one pt-round-classify/data-one
+    mg-n6 mg-n8 (nat/s (nat/s East)) mg-n12 bnf-west-lane/data-one
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank))))
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/one))))))
+    (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank)))))))).
+
+%worlds () (bnf-framed-probe _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-framed-probe _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Select the framed westward sweep for a digit/head case. It
+%% crosses the saved input and resumes the corresponding prefix scan.
+bnf-select-west :
+    bnf-west-lane East Kind West Resume
+ -> tm-link-append Prefix (bnf-cross-rows East Tail) East T
+ -> cn-binary-sweep T West tm-dir/left
+ -> tm-lookup T West tm-symbol/blank (pt-keep-action Resume tm-dir/left tm-symbol/blank)
+ -> type.
+%mode bnf-select-west +Lane +Cursor -Sweep -Exit.
+
+-data-zero : bnf-select-west bnf-west-lane/data-zero Start Sweep Exit
+         <- gat-cursor-peel Start _ Row1
+         <- bnf-west-lookup Row1 Sweep Exit.
+
+-data-one : bnf-select-west bnf-west-lane/data-one Start Sweep Exit
+         <- gat-cursor-peel Start _ Row1
+         <- gat-cursor-peel Row1 _ Row2
+         <- bnf-west-lookup Row2 Sweep Exit.
+
+-head-zero : bnf-select-west bnf-west-lane/head-zero Start Sweep Exit
+         <- gat-cursor-peel Start _ Row1
+         <- gat-cursor-peel Row1 _ Row2
+         <- gat-cursor-peel Row2 _ Row3
+         <- bnf-west-lookup Row3 Sweep Exit.
+
+-head-one : bnf-select-west bnf-west-lane/head-one Start Sweep Exit
+         <- gat-cursor-peel Start _ Row1
+         <- gat-cursor-peel Row1 _ Row2
+         <- gat-cursor-peel Row2 _ Row3
+         <- gat-cursor-peel Row3 _ Row4
+         <- bnf-west-lookup Row4 Sweep Exit.
+
+%worlds () (bnf-select-west _ _ _ _).
+%total {} (bnf-select-west _ _ _ _).
+
+
+%% The native probe selects the marked head or data block, crosses
+%% left over the unchanged input, and reenters the prefix scan.
+%% The original input order is restored around the shortened buffer.
+%% This phase uses three probe moves and input length plus one return moves.
+bnf-probe-and-restore :
+    {D0:nat} {D1:nat} {H0:nat} {H1:nat} {East:nat} {Tail:tm-table}
+    tm-link-append Prefix (bnf-cross-rows East After) East (bnf-framed-table D0 D1 H0 H1 East Tail)
+ -> pt-trim-bit Bit Q
+ -> pt-raw-stack P (tm-stack/cons tm-symbol/blank Pad) Raw
+ -> cl-certificate N Input -> cn-reversed Input (tm-stack/cons tm-symbol/blank Left) Above
+ -> tm-pop Left Head Before
+ -> {Kind:pt-round-kind} pt-round-classify P Bit Kind
+ -> {West:nat} {Resume:nat} bnf-west-lane East Kind West Resume
+ -> {Restored:tm-stack} cl-stack-append Input (tm-stack/cons tm-symbol/blank Raw) Restored
+ -> {Path:tm-sweep-path (bnf-framed-table D0 D1 H0 H1 East Tail)
+                         (tm-sweep-at Q Above tm-symbol/blank Raw)
+                         (tm-sweep-at Resume Before Head (tm-stack/cons tm-symbol/blank Restored))}
+    {Moves:nat} nat-add mg-n3 (nat/s N) Moves -> mc-tm-path-time Path Moves -> type.
+%mode bnf-probe-and-restore +D0 +D1 +H0 +H1 +East +Tail +Cursor +Bit +Raw +Input +Reversed +Pop
+                           -Kind -Classify -West -Resume -Lane -Restored -Append -Path -Moves -Sum -Time.
+
+-run : bnf-probe-and-restore D0 D1 H0 H1 East Tail Cursor Bit Raw Binary
+           (Reversed:cn-reversed Input (tm-stack/cons tm-symbol/blank Left) Above) Pop
+           Kind Classify West Resume Lane Restored App Path Moves Sum Time
+       <- bnf-framed-probe D0 D1 H0 H1 East Tail Bit Raw _ _ RawHead Kind Classify
+            _ _ West Resume Lane Enter Read Exit
+       <- cn-pop-build Above _ _ ProbePop
+       <- pt-round-probe-path Enter Raw RawHead Read Exit ProbePop _ Probe
+       <- bnf-select-west Lane Cursor Sweep Return
+       <- bnf-restore-after-probe Sweep Binary Reversed ProbePop _ Restored App _ Cross
+       <- pt-path-snoc Cross (tm-tick/at (tm-act/move (tm-shift/left Pop)) Return) _ Rejoined
+       <- pt-path-join Probe Rejoined Moves Sum Path Time.
+
+%worlds () (bnf-probe-and-restore _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-probe-and-restore _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

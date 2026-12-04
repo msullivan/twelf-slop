@@ -1,0 +1,197 @@
+%% Exact native terminal routes for the uniform controller
+%% Twelf development contributors
+
+%abbrev fnb-uniform-last-terminal-row =
+    [tail:tm-table]
+    pt-keep-bits-row fnb-accept-bounce tm-dir/right
+      (pt-keep-action fnb-accept-bounce tm-dir/right tm-symbol/blank) tail.
+
+
+%% The reserved missing-acceptance row performs the same
+%% preserving right move as a selected source accepting stop.
+fnb-uniform-default-accept-lookup :
+    {Tail:tm-table} {X:tm-symbol}
+    tm-lookup (fnb-uniform-terminal-rows Tail) fnb-uniform-missing-accept X
+      (pt-keep-action fnb-accept-bounce tm-dir/right X) -> type.
+%mode fnb-uniform-default-accept-lookup +Suffix +Scan -Lookup.
+
+-blank : fnb-uniform-default-accept-lookup Tail tm-symbol/blank
+          (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank))).
+
+-zero : fnb-uniform-default-accept-lookup Tail tm-symbol/zero
+         (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero))).
+
+-one : fnb-uniform-default-accept-lookup Tail tm-symbol/one
+        (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/one))).
+
+%worlds () (fnb-uniform-default-accept-lookup _ _ _).
+%total {} (fnb-uniform-default-accept-lookup _ _ _).
+
+
+%% The common accept bounce moves back to the accepting row.
+fnb-uniform-accept-bounce-lookup :
+    {Tail:tm-table} {X:tm-symbol}
+    tm-lookup (fnb-uniform-terminal-rows Tail) fnb-accept-bounce X
+      (pt-keep-action fnb-accept-state tm-dir/left X) -> type.
+%mode fnb-uniform-accept-bounce-lookup +Suffix +Scan -Lookup.
+
+-at : fnb-uniform-accept-bounce-lookup Tail X (tm-lookup/s Local)
+     <- fnb-local-bounce-lookup fnb-accept-state (fnb-stop-row (fnb-uniform-last-terminal-row Tail)) X Local.
+
+%worlds () (fnb-uniform-accept-bounce-lookup _ _ _).
+%total {} (fnb-uniform-accept-bounce-lookup _ _ _).
+
+
+%% The reserved accepting and rejecting terminals stop in both
+%% arms, regardless of the symbol at the head.
+fnb-uniform-terminal-lookup :
+    fnb-terminal State Bounce -> {Tail:tm-table} {X:tm-symbol}
+    tm-lookup (fnb-uniform-terminal-rows Tail) State X tm-action/stop -> type.
+%mode fnb-uniform-terminal-lookup +Terminal +Suffix +Scan -Lookup.
+
+-accept : fnb-uniform-terminal-lookup fnb-terminal/accept Tail X Look
+         <- fnb-stop-row-look
+              (fnb-local-bounce fnb-accept-state (fnb-stop-row (fnb-uniform-last-terminal-row Tail))) X Look.
+
+-reject : fnb-uniform-terminal-lookup fnb-terminal/reject Tail X (tm-lookup/s (tm-lookup/s Look))
+         <- fnb-stop-row-look (fnb-uniform-last-terminal-row Tail) X Look.
+
+%worlds () (fnb-uniform-terminal-lookup _ _ _ _).
+%total {} (fnb-uniform-terminal-lookup _ _ _ _).
+
+
+%% A native run at either uniform terminal stops without moving.
+fnb-uniform-terminal-stop :
+    fnb-uniform-controller-code T Accept Width M -> fnb-terminal Q Bounce
+ -> bn-halts M (tm-sweep-at Q L X R) End Moves
+ -> fnb-stop-case (tm-sweep-at Q L X R) End Moves -> type.
+%mode fnb-uniform-terminal-stop +Code +Terminal +Run -StopCase.
+
+-at : fnb-uniform-terminal-stop
+       (Code:fnb-uniform-controller-code T Accept Width
+         (bn-machine/at (fnb-uniform-terminal-rows Zero) (fnb-uniform-terminal-rows One)))
+       Term (Run:bn-halts _ (tm-sweep-at Q L X R) End Moves) Case
+     <- fnb-uniform-terminal-lookup Term Zero X ZLook
+     <- fnb-uniform-terminal-lookup Term One X OLook
+     <- fnb-stop-run (tm-tick/at tm-act/stop ZLook) (tm-tick/at tm-act/stop OLook) Run Case.
+
+%worlds () (fnb-uniform-terminal-stop _ _ _ _).
+%total {} (fnb-uniform-terminal-stop _ _ _ _).
+
+
+%% Construct both synchronized accepting-route ticks in each arm.
+%% The return restores the original tape up to an exterior blank.
+fnb-uniform-accept-ticks :
+    fnb-uniform-controller-code T Accept Width (bn-machine/at Zero One)
+ -> tm-lookup Zero Q X (pt-keep-action fnb-accept-bounce tm-dir/right X)
+ -> tm-lookup One Q X (pt-keep-action fnb-accept-bounce tm-dir/right X)
+ -> {L:tm-stack} {R:tm-stack} {R':tm-stack}
+    cn-tape-pad (tm-tape/at L X R) (tm-tape/at L X R')
+ -> {Mid:tm-config}
+    tm-tick Zero (tm-sweep-at Q L X R) (tm-outcome/next Mid)
+ -> tm-tick One (tm-sweep-at Q L X R) (tm-outcome/next Mid)
+ -> tm-tick Zero Mid (tm-outcome/next (tm-sweep-at fnb-accept-state L X R'))
+ -> tm-tick One Mid (tm-outcome/next (tm-sweep-at fnb-accept-state L X R'))
+ -> type.
+%mode fnb-uniform-accept-ticks +Code +ZeroLookup +OneLookup +Left +Right -NewRight -Padding -Middle
+  -FirstZero -FirstOne -BackZero -BackOne.
+
+-at : fnb-uniform-accept-ticks
+       (Code:fnb-uniform-controller-code T Accept Width
+         (bn-machine/at (fnb-uniform-terminal-rows Zero) (fnb-uniform-terminal-rows One)))
+       (ZLook:tm-lookup (fnb-uniform-terminal-rows Zero) Q X
+         (pt-keep-action fnb-accept-bounce tm-dir/right X))
+       OLook L R R' Pad _
+       (tm-tick/at (tm-act/move Right) ZLook) (tm-tick/at (tm-act/move Right) OLook)
+       (tm-tick/at (tm-act/move Left) ZReturn) (tm-tick/at (tm-act/move Left) OReturn)
+     <- fnb-delayed-option-motion L X R R' _ Y _ Right Left Pad
+     <- fnb-uniform-accept-bounce-lookup Zero Y ZReturn
+     <- fnb-uniform-accept-bounce-lookup One Y OReturn.
+
+%worlds () (fnb-uniform-accept-ticks _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (fnb-uniform-accept-ticks _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Follow the accepting option's preserving route, then stop at
+%% the accepting row after exactly two moving ticks.
+fnb-uniform-accept-forward :
+    fnb-uniform-controller-code T Accept Width (bn-machine/at Zero One)
+ -> tm-lookup Zero Q X (pt-keep-action fnb-accept-bounce tm-dir/right X)
+ -> tm-lookup One Q X (pt-keep-action fnb-accept-bounce tm-dir/right X)
+ -> {L:tm-stack} {R:tm-stack} {R':tm-stack}
+    cn-tape-pad (tm-tape/at L X R) (tm-tape/at L X R')
+ -> bn-halts (bn-machine/at Zero One) (tm-sweep-at Q L X R)
+      (tm-sweep-at fnb-accept-state L X R') red-two -> type.
+%mode fnb-uniform-accept-forward +Code +Zero +One +Left +Right -FinalRight -Padding -Run.
+
+-at : fnb-uniform-accept-forward
+       (Code:fnb-uniform-controller-code T Accept Width
+         (bn-machine/at (fnb-uniform-terminal-rows Zero) (fnb-uniform-terminal-rows One)))
+       (ZLook:tm-lookup (fnb-uniform-terminal-rows Zero) Q X
+         (pt-keep-action fnb-accept-bounce tm-dir/right X))
+       OLook L R R' Pad
+       (bn-halts/next (bn-select/zero First)
+         (bn-halts/next (bn-select/zero Back) (bn-halts/stop (bn-select/zero (tm-tick/at tm-act/stop Stop)))))
+     <- fnb-uniform-accept-ticks Code ZLook OLook L R R' Pad _ First _ Back _
+     <- fnb-uniform-terminal-lookup fnb-terminal/accept Zero X Stop.
+
+%worlds () (fnb-uniform-accept-forward _ _ _ _ _ _ _ _).
+%total {} (fnb-uniform-accept-forward _ _ _ _ _ _ _ _).
+
+
+%% An immediate stop contributes zero moving ticks.
+fnb-stop-case-zero : fnb-stop-case Start End Moves -> nat-eq nat/z Moves -> type.
+%mode fnb-stop-case-zero +StopCase -Clock.
+
+-at : fnb-stop-case-zero fnb-stop-case/at nat-eq/refl.
+
+%worlds () (fnb-stop-case-zero _ _).
+%total {} (fnb-stop-case-zero _ _).
+
+
+%% Any halt after entering the synchronized accepting route has
+%% exactly two moving ticks. Both binary choices are accounted for.
+fnb-uniform-accept-back :
+    fnb-uniform-controller-code T Accept Width (bn-machine/at Zero One)
+ -> tm-lookup Zero Q X (pt-keep-action fnb-accept-bounce tm-dir/right X)
+ -> tm-lookup One Q X (pt-keep-action fnb-accept-bounce tm-dir/right X)
+ -> bn-halts (bn-machine/at Zero One) (tm-sweep-at Q L X R) End Moves
+ -> nat-eq red-two Moves -> type.
+%mode fnb-uniform-accept-back +Code +Zero +One +Run -Clock.
+
+-at : fnb-uniform-accept-back Code ZLook OLook
+       (Run:bn-halts _ (tm-sweep-at Q L X R) End Moves) Count
+     <- fnb-uniform-accept-ticks Code ZLook OLook L R _ _ _ ZA OA ZB OB
+     <- fnb-run-tail-both ZA OA Run FirstTail
+     <- fnb-run-tail-project FirstTail _ AtBounce FirstCount
+     <- fnb-run-tail-both ZB OB AtBounce SecondTail
+     <- fnb-run-tail-project SecondTail _ AtTerminal SecondCount
+     <- fnb-uniform-terminal-stop Code fnb-terminal/accept AtTerminal Stop
+     <- fnb-stop-case-zero Stop ZeroCount
+     <- nat-eq-succ ZeroCount One
+     <- nat-eq-succ One Two
+     <- nat-eq-succ SecondCount BothCounts
+     <- pt-nat-eq-chain Two BothCounts FirstCount Count.
+
+%worlds () (fnb-uniform-accept-back _ _ _ _ _).
+%total {} (fnb-uniform-accept-back _ _ _ _ _).
+
+
+%% Expose the matching accept-transfer lookups at the shared
+%% missing-state entry in both compiled tables.
+fnb-uniform-default-accept-actions :
+    fnb-uniform-controller-code T Accept Width (bn-machine/at Zero One) -> {X:tm-symbol}
+    tm-lookup Zero fnb-uniform-missing-accept X (pt-keep-action fnb-accept-bounce tm-dir/right X)
+ -> tm-lookup One fnb-uniform-missing-accept X (pt-keep-action fnb-accept-bounce tm-dir/right X)
+ -> type.
+%mode fnb-uniform-default-accept-actions +Code +Scan -Zero -One.
+
+-at : fnb-uniform-default-accept-actions
+       (Code:fnb-uniform-controller-code T Accept Width
+         (bn-machine/at (fnb-uniform-terminal-rows Zero) (fnb-uniform-terminal-rows One)))
+       X ZLook OLook
+     <- fnb-uniform-default-accept-lookup Zero X ZLook
+     <- fnb-uniform-default-accept-lookup One X OLook.
+
+%worlds () (fnb-uniform-default-accept-actions _ _ _ _).
+%total {} (fnb-uniform-default-accept-actions _ _ _ _).

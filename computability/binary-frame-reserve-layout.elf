@@ -1,0 +1,121 @@
+%% Length arithmetic and physical layout of the exposed zero reserve
+%% Twelf development contributors
+
+bmr-unreserved : nat -> nat -> nat -> nat -> nat -> tab-bits -> tab-bits -> b2-stack -> type.
+bmr-unreserved/at :
+  bfp-data A (First : bfi-list NA) -> bfp-data B (Second : bfi-list NB)
+  -> nat-add NA G N -> nat-add NB H N
+  -> bfi-append First (bfi-list/cons bfp-separator Second) Prefix
+  -> b2-pad Tail -> bfi-cells Prefix Tail (b2-stack/cons X Right)
+  -> bmr-unreserved NA NB G H N A B (b2-stack/cons X Right).
+
+
+%% Count exactly two physical cells per pair, followed by an extra length.
+bmr-chunks : nat -> nat -> nat -> type.
+bmr-chunks/z : bmr-chunks nat/z N N.
+bmr-chunks/s : bmr-chunks K E M -> bmr-chunks (nat/s K) E (nat/s (nat/s M)).
+
+
+%% Compute the exact number of cells before an extra suffix.
+bmr-chunks-build :
+  {K : nat} {E : nat} {N : nat} bmr-chunks K E N -> type.
+%mode bmr-chunks-build +Pairs +Extra -Cells -Count.
+-z : bmr-chunks-build nat/z E E bmr-chunks/z.
+-s : bmr-chunks-build (nat/s K) E (nat/s (nat/s N)) (bmr-chunks/s Count)
+     <- bmr-chunks-build K E N Count.
+%worlds () (bmr-chunks-build _ _ _ _).
+%total K (bmr-chunks-build K _ _ _).
+
+
+bmr-distance : nat -> nat -> nat -> nat -> nat -> type.
+bmr-distance/at :
+  nat-add NA NB Data -> nat-add G (nat/s H) Reserve
+  -> bmr-chunks Reserve nat/z Extra -> bmr-chunks Data Extra D
+  -> bmr-distance NA NB G H D.
+
+
+%% Compute the outgoing distance from both word lengths and padding gaps.
+%% The bounce accounts for the last needed cell and the head is already explicit.
+bmr-distance-build :
+  {NA : nat} {NB : nat} {G : nat} {H : nat} {D : nat} bmr-distance NA NB G H D -> type.
+%mode bmr-distance-build +FirstWidth +SecondWidth +FirstGap +SecondGap -Distance -Geometry.
+- : bmr-distance-build NA NB G H D (bmr-distance/at Data Reserve ReserveBits Traverse)
+    <- bfr-sum NA NB Width Data
+    <- bfr-sum G (nat/s H) K Reserve
+    <- bmr-chunks-build K nat/z Extra ReserveBits
+    <- bmr-chunks-build Width Extra D Traverse.
+%worlds () (bmr-distance-build _ _ _ _ _ _).
+%total {} (bmr-distance-build _ _ _ _ _ _).
+
+
+%% The raw prefix contains a first delimiter in addition to both data widths.
+bmr-prefix-size :
+  nat-add NA NB Data -> nat-add NA (nat/s NB) P -> nat-eq P (nat/s Data) -> type.
+%mode bmr-prefix-size +Data +Prefix -Exact.
+- : bmr-prefix-size Data Prefix Eq
+    <- nat-add-right-succ Data Raised
+    <- nat-add-unique Prefix Raised Eq.
+%worlds () (bmr-prefix-size _ _ _).
+%total {} (bmr-prefix-size _ _ _).
+
+
+%% Transport a physical cell-count witness along equality of the pair counts.
+bmr-chunks-align :
+  nat-eq A B -> bmr-chunks B E M -> bmr-chunks A E M -> type.
+%mode bmr-chunks-align +Equal +Count -Aligned.
+- : bmr-chunks-align nat-eq/refl Count Count.
+%worlds () (bmr-chunks-align _ _ _).
+%total {} (bmr-chunks-align _ _ _).
+
+
+%% Exposing all data-pair cells preserves that prefix and exposes the remaining suffix.
+bmr-expose-split :
+  bfi-cells (Pairs : bfi-list N) Tail Stack -> bmr-chunks N E M -> bmr-expose M Stack Exposed
+  -> {After : b2-stack} bmr-expose E Tail After -> bfi-cells Pairs After Exposed -> type.
+%mode bmr-expose-split +Prefix +Count +Exposure -ExpandedTail -TailExposure -ExpandedPrefix.
+-z : bmr-expose-split bfi-cells/nil bmr-chunks/z (Expose : bmr-expose E Tail After)
+       After Expose bfi-cells/nil.
+-s : bmr-expose-split (bfi-cells/cons Cells) (bmr-chunks/s Count)
+       (bmr-expose/s b2-pop/cons (bmr-expose/s b2-pop/cons Exposure))
+       After End (bfi-cells/cons Prefix)
+     <- bmr-expose-split Cells Count Exposure After End Prefix.
+%worlds () (bmr-expose-split _ _ _ _ _ _).
+%total D (bmr-expose-split D _ _ _ _ _).
+
+
+%% From K exposed blank pairs obtain K explicit zero pairs and an unchanged zero exterior.
+bmr-stock :
+  bmr-chunks K nat/z M -> b2-pad Before -> bmr-expose M Before Stack
+  -> {Reserve : bfi-list K} bfu-zeros K bfi-list/nil Reserve
+  -> {Tail : b2-stack} b2-pad Tail -> bfi-cells Reserve Tail Stack -> type.
+%mode bmr-stock +Count +Padding +Exposure -Reserve -Zeros -Tail -TailPad -Cells.
+-z : bmr-stock bmr-chunks/z (Pad : b2-pad Tail) bmr-expose/z
+       bfi-list/nil bfu-zeros/z Tail Pad bfi-cells/nil.
+-s-none : bmr-stock (bmr-chunks/s Count) b2-pad/nil
+            (bmr-expose/s b2-pop/nil (bmr-expose/s b2-pop/nil Rest))
+            (bfi-list/cons bfp-separator Reserve) (bfu-zeros/s Zeros) Tail Pad (bfi-cells/cons Cells)
+          <- bmr-stock Count b2-pad/nil Rest Reserve Zeros Tail Pad Cells.
+-s-one : bmr-stock (bmr-chunks/s Count) (b2-pad/zero b2-pad/nil)
+           (bmr-expose/s b2-pop/cons (bmr-expose/s b2-pop/nil Rest))
+           (bfi-list/cons bfp-separator Reserve) (bfu-zeros/s Zeros) Tail Pad (bfi-cells/cons Cells)
+         <- bmr-stock Count b2-pad/nil Rest Reserve Zeros Tail Pad Cells.
+-s-two : bmr-stock (bmr-chunks/s Count) (b2-pad/zero (b2-pad/zero TailPad))
+           (bmr-expose/s b2-pop/cons (bmr-expose/s b2-pop/cons Rest))
+           (bfi-list/cons bfp-separator Reserve) (bfu-zeros/s Zeros) Tail Pad (bfi-cells/cons Cells)
+         <- bmr-stock Count TailPad Rest Reserve Zeros Tail Pad Cells.
+%worlds () (bmr-stock _ _ _ _ _ _ _ _).
+%total D (bmr-stock D _ _ _ _ _ _ _).
+
+
+%% Split the reserve into the first gap, the second delimiter, and the second gap.
+bmr-stock-split :
+  nat-add G (nat/s H) K -> bfu-zeros K bfi-list/nil Reserve
+  -> {Size : nat} {Right : bfi-list Size} bfu-zeros H bfi-list/nil Right
+  -> bfu-zeros G (bfi-list/cons bfp-separator Right) Reserve -> type.
+%mode bmr-stock-split +Count +Reserve -Size -Right -RightZeros -FirstZeros.
+-z : bmr-stock-split nat-add/z (bfu-zeros/s (Zeros : bfu-zeros H bfi-list/nil (Right : bfi-list Size)))
+       Size Right Zeros bfu-zeros/z.
+-s : bmr-stock-split (nat-add/s Add) (bfu-zeros/s Zeros) Size Right RightZeros (bfu-zeros/s FirstZeros)
+     <- bmr-stock-split Add Zeros Size Right RightZeros FirstZeros.
+%worlds () (bmr-stock-split _ _ _ _ _ _).
+%total D (bmr-stock-split D _ _ _ _ _).

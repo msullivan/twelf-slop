@@ -1,0 +1,142 @@
+%% Equivalence between Horn-rule models and ordinary CNF models
+%% Twelf development contributors
+
+%% Convert ordinary clause truth to truth of its decoded Horn rule.
+horn-clause-model-forward :
+   horn-clause-view C R -> horn-assignment A S -> sat-clause-true C A -> horn-true R S -> type.
+%mode horn-clause-model-forward +ClauseView +Assignment +ClauseTruth -RuleTruth.
+
+-pos-head : horn-clause-model-forward (horn-clause-view/positive V Rest) Store
+              (sat-clause-true/head (sat-lit-eval/positive Lookup)) (horn-true/reached On)
+              <- horn-lookup-forward Store V Lookup fi-bit/on horn-bit/on On.
+-pos-tail : horn-clause-model-forward (horn-clause-view/positive V Rest) Store
+              (sat-clause-true/tail Proof) (horn-true/blocked Missing)
+              <- horn-clause-model-forward Rest Store Proof (horn-true/blocked Missing).
+-neg-head : horn-clause-model-forward (horn-clause-view/negative V Rest Add) Store
+              (sat-clause-true/head (sat-lit-eval/negative sat-not/false Lookup))
+              (horn-true/blocked (fi-subset-counterexample/by In Off))
+              <- horn-antecedent-member Add In
+              <- horn-lookup-forward Store V Lookup fi-bit/off horn-bit/off Off.
+-neg-tail : horn-clause-model-forward (horn-clause-view/negative V Rest Add) Store
+              (sat-clause-true/tail Proof) Truth
+              <- horn-clause-model-forward Rest Store Proof Prior
+              <- horn-antecedent-widen-true Add Prior Truth.
+
+%worlds () (horn-clause-model-forward _ _ _ _).
+%total D (horn-clause-model-forward D _ _ _).
+
+
+%% A selected positive head makes the corresponding ordinary clause true.
+horn-clause-positive-true :
+   horn-clause-view C (horn-rule/if Premise (horn-head/var I)) -> horn-assignment A S
+   -> fi-index-bit I S fi-bit/on -> sat-clause-true C A -> type.
+%mode horn-clause-positive-true +ClauseView +Assignment +Head -ClauseTruth.
+
+-head : horn-clause-positive-true (horn-clause-view/positive V Rest) Store On
+          (sat-clause-true/head (sat-lit-eval/positive Lookup))
+          <- horn-lookup-backward Store V On sat-bit/true horn-bit/on Lookup.
+-tail : horn-clause-positive-true (horn-clause-view/negative V Rest Add) Store On (sat-clause-true/tail Clause)
+          <- horn-clause-positive-true Rest Store On Clause.
+
+%worlds () (horn-clause-positive-true _ _ _ _).
+%total D (horn-clause-positive-true D _ _ _).
+
+
+%% Eliminate an impossible claim that the empty antecedent has a member.
+horn-absurd-clause :
+   fi-impossible -> {C : sat-clause N} {A : sat-assignment N} sat-clause-true C A -> type.
+%mode horn-absurd-clause +Impossible +Clause +Assignment -Truth.
+
+%worlds () (horn-absurd-clause _ _ _ _).
+%total {} (horn-absurd-clause _ _ _ _).
+
+
+horn-neg-phase : nat -> type.
+horn-neg-phase/trace : horn-neg-phase nat/z.
+
+horn-neg-origin-phase : nat -> type.
+horn-neg-origin-phase/at : horn-neg-origin-phase (nat/s nat/z).
+
+
+%% A missing antecedent variable selects a true negative literal.
+horn-clause-negative-true :
+   {P : nat} horn-neg-phase P -> horn-clause-view C (horn-rule/if Premise H)
+   -> horn-assignment A S -> fi-index-bit I Premise fi-bit/on -> fi-index-bit I S fi-bit/off
+   -> sat-clause-true C A -> type.
+%mode horn-clause-negative-true +Phase +Witness +ClauseView +Assignment +Antecedent +Unselected -ClauseTruth.
+
+
+%% Inspect whether the missing variable came from the new literal
+%% or from a negative literal already present in the tail.
+horn-clause-negative-origin :
+   {P : nat} horn-neg-origin-phase P -> horn-clause-view C (horn-rule/if Old H)
+   -> horn-variable V J -> horn-assignment A S -> horn-antecedent-origin Old J I -> fi-index-bit I S fi-bit/off
+   -> sat-clause-true (sat-clause/cons (sat-literal/negative V) C) A -> type.
+%mode horn-clause-negative-origin +Phase +Witness +TailView +Variable +Assignment +Origin +Unselected -ClauseTruth.
+
+-pos : horn-clause-negative-true nat/z horn-neg-phase/trace (horn-clause-view/positive V Rest) Store In Off
+         (sat-clause-true/tail Truth)
+         <- horn-clause-negative-true nat/z horn-neg-phase/trace Rest Store In Off Truth.
+-neg : horn-clause-negative-true nat/z horn-neg-phase/trace (horn-clause-view/negative V Rest Add)
+         Store In Off Truth
+         <- horn-antecedent-source Add In Origin
+         <- horn-clause-negative-origin (nat/s nat/z) horn-neg-origin-phase/at Rest V Store Origin Off Truth.
+-nil : horn-clause-negative-true nat/z horn-neg-phase/trace
+         (horn-clause-view/empty Empty) (Store : horn-assignment A S) In Off Truth
+         <- fi-empty-no-member Empty In Bad
+         <- horn-absurd-clause Bad sat-clause/nil A Truth.
+
+-new : horn-clause-negative-origin (nat/s nat/z) horn-neg-origin-phase/at Rest V Store horn-antecedent-origin/new Off
+         (sat-clause-true/head (sat-lit-eval/negative sat-not/false Lookup))
+         <- horn-lookup-backward Store V Off sat-bit/false horn-bit/off Lookup.
+-old : horn-clause-negative-origin (nat/s nat/z) horn-neg-origin-phase/at Rest V Store (horn-antecedent-origin/prior In) Off
+         (sat-clause-true/tail Truth)
+         <- horn-clause-negative-true nat/z horn-neg-phase/trace Rest Store In Off Truth.
+
+%worlds () (horn-clause-negative-true _ _ _ _ _ _ _) (horn-clause-negative-origin _ _ _ _ _ _ _ _).
+%total {(D E) (P Q)}
+   (horn-clause-negative-true P _ D _ _ _ _)
+   (horn-clause-negative-origin Q _ E _ _ _ _ _).
+
+
+%% Convert truth of a Horn rule into truth of the corresponding SAT clause.
+horn-clause-model-backward :
+   horn-clause-view C R -> horn-assignment A S -> horn-true R S -> sat-clause-true C A -> type.
+%mode horn-clause-model-backward +ClauseView +Assignment +RuleTruth -ClauseTruth.
+
+-reached : horn-clause-model-backward View Store (horn-true/reached Head) Truth
+             <- horn-clause-positive-true View Store Head Truth.
+-blocked : horn-clause-model-backward View Store (horn-true/blocked (fi-subset-counterexample/by In Off)) Truth
+             <- horn-clause-negative-true nat/z horn-neg-phase/trace View Store In Off Truth.
+
+%worlds () (horn-clause-model-backward _ _ _ _).
+%total {} (horn-clause-model-backward _ _ _ _).
+
+
+%% Every satisfying ordinary assignment yields a model of the whole decoded theory.
+horn-cnf-model-forward :
+   horn-cnf-view F T -> horn-assignment A S -> sat-true F A -> horn-model T S -> type.
+%mode horn-cnf-model-forward +TheoryView +Assignment +CNFTruth -HornModel.
+
+-nil : horn-cnf-model-forward horn-cnf-view/nil Store sat-true/nil horn-model/nil.
+-cons : horn-cnf-model-forward (horn-cnf-view/cons C F) Store (sat-true/cons Head Rest) (horn-model/cons Rule Model)
+          <- horn-clause-model-forward C Store Head Rule
+          <- horn-cnf-model-forward F Store Rest Model.
+
+%worlds () (horn-cnf-model-forward _ _ _ _).
+%total D (horn-cnf-model-forward D _ _ _).
+
+
+%% Every model of the decoded theory yields a satisfying ordinary assignment.
+horn-cnf-model-backward :
+   horn-cnf-view F T -> horn-assignment A S -> horn-model T S -> sat-true F A -> type.
+%mode horn-cnf-model-backward +TheoryView +Assignment +HornModel -CNFTruth.
+
+-nil : horn-cnf-model-backward horn-cnf-view/nil Store horn-model/nil sat-true/nil.
+-cons : horn-cnf-model-backward (horn-cnf-view/cons C F) Store (horn-model/cons Rule Model)
+          (sat-true/cons Head Rest)
+          <- horn-clause-model-backward C Store Rule Head
+          <- horn-cnf-model-backward F Store Model Rest.
+
+%worlds () (horn-cnf-model-backward _ _ _ _).
+%total D (horn-cnf-model-backward D _ _ _).

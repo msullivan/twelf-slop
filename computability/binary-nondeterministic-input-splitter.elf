@@ -1,0 +1,546 @@
+%% Split the Cook--Levin combined launch across two native tapes
+%% Twelf development contributors
+
+%abbrev bsp-q2 = nat/s bn-one.
+%abbrev bsp-q3 = nat/s bsp-q2.
+%abbrev bsp-q4 = nat/s bsp-q3.
+%abbrev bsp-q5 = nat/s bsp-q4.
+%abbrev bsp-q6 = nat/s bsp-q5.
+%abbrev bsp-q7 = nat/s bsp-q6.
+
+bsp-blank-choice : mt-action bn-two -> mt-row bn-two bn-one =
+    [move] mt-row/branch (mt-row/leaf move) (mt-row/leaf mt-action/stop) (mt-row/leaf mt-action/stop).
+
+bsp-data-move : nat -> tm-symbol -> tm-dir -> mt-action bn-two =
+    [q] [x] [d] mt-action/go q (bn-edit-pair x (mt-motion/shift d) tm-symbol/blank mt-motion/stay).
+
+bsp-data-cells : nat -> tm-symbol -> tm-dir -> mt-row bn-two bn-one =
+    [q] [x] [d] bsp-blank-choice (bsp-data-move q x d).
+
+bsp-copy-cell : tm-symbol -> mt-row bn-two bn-one =
+    [x] bsp-blank-choice (mt-action/go bsp-q2
+      (bn-edit-pair tm-symbol/blank (mt-motion/shift tm-dir/right) x (mt-motion/shift tm-dir/right))).
+
+bsp-choice-move : nat -> tm-symbol -> tm-symbol -> tm-dir -> mt-action bn-two =
+    [q] [x] [y] [d] mt-action/go q (bn-edit-pair x mt-motion/stay y (mt-motion/shift d)).
+
+bsp-choice-launch : tm-symbol -> mt-row bn-two bn-one =
+    [x] bsp-blank-choice (bsp-choice-move bsp-q6 x tm-symbol/blank tm-dir/left).
+
+bsp-choice-rewind : tm-symbol -> mt-row bn-two bn-one =
+    [x] mt-row/branch
+      (mt-row/leaf (bsp-choice-move bsp-q7 x tm-symbol/blank tm-dir/right))
+      (mt-row/leaf (bsp-choice-move bsp-q6 x tm-symbol/zero tm-dir/left))
+      (mt-row/leaf (bsp-choice-move bsp-q6 x tm-symbol/one tm-dir/left)).
+
+bsp-table : mt-table bn-two =
+    mt-table/row
+      (mt-row/branch (bsp-data-cells bn-one tm-symbol/blank tm-dir/right) bn-stop-cells bn-stop-cells)
+    (mt-table/row
+      (mt-row/branch (bsp-data-cells bsp-q2 tm-symbol/one tm-dir/right)
+        (bsp-data-cells bn-one tm-symbol/zero tm-dir/right) (bsp-data-cells bn-one tm-symbol/one tm-dir/right))
+    (mt-table/row
+      (mt-row/branch (bsp-data-cells bsp-q3 tm-symbol/blank tm-dir/left)
+         (bsp-copy-cell tm-symbol/zero) (bsp-copy-cell tm-symbol/one))
+    (mt-table/row
+      (mt-row/branch (bsp-data-cells bsp-q3 tm-symbol/blank tm-dir/left)
+        bn-stop-cells (bsp-data-cells bsp-q4 tm-symbol/blank tm-dir/left))
+    (mt-table/row
+      (mt-row/branch (bsp-data-cells bsp-q5 tm-symbol/blank tm-dir/right)
+        (bsp-data-cells bsp-q4 tm-symbol/zero tm-dir/left) (bsp-data-cells bsp-q4 tm-symbol/one tm-dir/left))
+    (mt-table/row
+      (mt-row/branch (bsp-choice-launch tm-symbol/blank) (bsp-choice-launch tm-symbol/zero) (bsp-choice-launch tm-symbol/one))
+    (mt-table/row
+      (mt-row/branch (bsp-choice-rewind tm-symbol/blank) (bsp-choice-rewind tm-symbol/zero) (bsp-choice-rewind tm-symbol/one))
+    (mt-table/row bn-stop-row mt-table/nil))))))).
+
+bsp-blank-tape : tm-tape = tm-tape/at tm-stack/nil tm-symbol/blank tm-stack/nil.
+
+bsp-sweep-table : tm-dir -> tm-table =
+    [dir] tm-table/row tm-action/stop (tm-action/move nat/z tm-symbol/zero dir)
+      (tm-action/move nat/z tm-symbol/one dir) tm-table/nil.
+
+bsp-sweep-proof : {Dir:tm-dir} cn-binary-sweep (bsp-sweep-table Dir) nat/z Dir =
+    [d] cn-binary-sweep/at tm-lookup/zero tm-lookup/one.
+
+
+bsp-sweep : tm-dir -> (tm-tape -> mt-conf bn-two) -> type.
+
+bsp-sweep/first :
+    {Q:nat} {L:tm-stack} {Y:tm-symbol} {R:tm-stack}
+    mt-lookup bsp-table Q (bn-heads tm-symbol/zero Y)
+      (mt-action/go Q (bn-edit-pair tm-symbol/zero (mt-motion/shift Dir) Y mt-motion/stay))
+ -> mt-lookup bsp-table Q (bn-heads tm-symbol/one Y)
+      (mt-action/go Q (bn-edit-pair tm-symbol/one (mt-motion/shift Dir) Y mt-motion/stay))
+ -> bsp-sweep Dir ([t] sv-pair-config Q t (tm-tape/at L Y R)).
+
+bsp-sweep/second :
+    {Q:nat} {L:tm-stack} {X:tm-symbol} {R:tm-stack}
+    mt-lookup bsp-table Q (bn-heads X tm-symbol/zero)
+      (mt-action/go Q (bn-edit-pair X mt-motion/stay tm-symbol/zero (mt-motion/shift Dir)))
+ -> mt-lookup bsp-table Q (bn-heads X tm-symbol/one)
+      (mt-action/go Q (bn-edit-pair X mt-motion/stay tm-symbol/one (mt-motion/shift Dir)))
+ -> bsp-sweep Dir ([t] sv-pair-config Q (tm-tape/at L X R) t).
+
+
+%% Execute one two-tape transition with the supplied actual writes
+%% and moves rather than requiring both symbols to remain unchanged.
+bsp-tick :
+    mt-lookup bsp-table Q (bn-heads X Y) (mt-action/go Dest (bn-edit-pair A D B E))
+ -> mt-move D A (tm-tape/at LA X RA) First -> mt-move E B (tm-tape/at LB Y RB) Second
+ -> mt-tick bsp-table (sv-pair-config Q (tm-tape/at LA X RA) (tm-tape/at LB Y RB))
+      (mt-outcome/next (sv-pair-config Dest First Second)) -> type.
+%mode bsp-tick +Lookup +FirstMove +SecondMove -Tick.
+
+-tick : bsp-tick Lookup First Second
+        (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons mt-edit/nil Second) First))
+          Lookup (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+%worlds () (bsp-tick _ _ _ _).
+%total {} (bsp-tick _ _ _ _).
+
+
+%% A symbol-preserving binary sweep tick on either tape leaves
+%% the other tape untouched.
+bsp-sweep-step :
+    bsp-sweep Dir F -> cn-binary X
+ -> tm-shift Dir (tm-tape/at L X R) X After
+ -> mt-tick bsp-table (F (tm-tape/at L X R)) (mt-outcome/next (F After)) -> type.
+%mode bsp-sweep-step +Sweep +Read +Shift -Tick.
+
+-first-zero : bsp-sweep-step (bsp-sweep/first _ _ _ _ Zero _) cn-binary/zero Shift Tick
+              <- bsp-tick Zero (mt-move/shift Shift) mt-move/stay Tick.
+
+-first-one : bsp-sweep-step (bsp-sweep/first _ _ _ _ _ One) cn-binary/one Shift Tick
+             <- bsp-tick One (mt-move/shift Shift) mt-move/stay Tick.
+
+-second-zero : bsp-sweep-step (bsp-sweep/second _ _ _ _ Zero _) cn-binary/zero Shift Tick
+               <- bsp-tick Zero mt-move/stay (mt-move/shift Shift) Tick.
+
+-second-one : bsp-sweep-step (bsp-sweep/second _ _ _ _ _ One) cn-binary/one Shift Tick
+              <- bsp-tick One mt-move/stay (mt-move/shift Shift) Tick.
+
+%worlds () (bsp-sweep-step _ _ _ _).
+%total {} (bsp-sweep-step _ _ _ _).
+
+
+%% The measured binary sweep on one tape lifts to the split-launch
+%% machine with exactly the same count.
+bsp-sweep-lift :
+    bsp-sweep Dir F
+ -> cn-path (bsp-sweep-table Dir) (tm-config/at nat/z Start) (tm-config/at nat/z End) Moves
+ -> sv-native-path bsp-table (F Start) (F End) Moves -> type.
+%mode bsp-sweep-lift +Sweep +Path -Lifted.
+
+-done : bsp-sweep-lift _ cn-path/done sv-native-path/empty.
+
+-zero : bsp-sweep-lift Sweep (cn-path/step (tm-tick/at (tm-act/move Shift) tm-lookup/zero) Rest)
+        (sv-native-path/step Tick Later)
+        <- bsp-sweep-step Sweep cn-binary/zero Shift Tick
+        <- bsp-sweep-lift Sweep Rest Later.
+
+-one : bsp-sweep-lift Sweep (cn-path/step (tm-tick/at (tm-act/move Shift) tm-lookup/one) Rest)
+       (sv-native-path/step Tick Later)
+       <- bsp-sweep-step Sweep cn-binary/one Shift Tick
+       <- bsp-sweep-lift Sweep Rest Later.
+
+%worlds () (bsp-sweep-lift _ _ _).
+%total D (bsp-sweep-lift _ D _).
+
+
+bsp-raw-forward : bsp-sweep tm-dir/right ([t] sv-pair-config bn-one t bsp-blank-tape) =
+    bsp-sweep/first bn-one tm-stack/nil tm-symbol/blank tm-stack/nil
+      (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))))
+      (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf)))).
+
+
+%% Walk to the input separator, replace it by a temporary one, and
+%% scan the first certificate cell. The fresh choice tape stays blank.
+bsp-input-scan :
+    cl-certificate N Input -> cl-verifier-input nat/z Input Cert (tm-config/at nat/z InputTape)
+ -> {Left:tm-stack} cn-reversed Input (tm-stack/cons tm-symbol/blank tm-stack/nil) Left
+ -> {X:tm-symbol} {Right:tm-stack} tm-pop Cert X Right
+ -> sv-native-path bsp-table (sv-pair-config nat/z InputTape bsp-blank-tape)
+      (sv-pair-config bsp-q2 (tm-tape/at (tm-stack/cons tm-symbol/one Left) X Right) bsp-blank-tape)
+      (nat/s (nat/s N)) -> type.
+%mode bsp-input-scan +Input +Launch -InputLeft -Reversal -CertificateHead -CertificateRight -Pop -Path.
+
+-scan : bsp-input-scan Input
+        (cl-verifier-input/at (Layout:cl-stack-append Raw (tm-stack/cons tm-symbol/blank Cert) Combined))
+        Left Reversal X Right FirstCertificate (sv-native-path/step First ThroughDelimiter)
+        <- cn-pop-build Combined _ _ Open
+        <- cn-scan-right (bsp-sweep-proof tm-dir/right) Input Layout Open tm-pop/cons
+             (tm-stack/cons tm-symbol/blank tm-stack/nil) Left Reversal RawScan
+        <- bsp-sweep-lift bsp-raw-forward RawScan Scan
+        <- cn-pop-build Cert X Right FirstCertificate
+        <- bsp-tick (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf)))
+             (mt-move/shift (tm-shift/right Open)) mt-move/stay First
+        <- bsp-tick (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf))))
+             (mt-move/shift (tm-shift/right FirstCertificate)) mt-move/stay Delimiter
+        <- sv-native-path-snoc Scan Delimiter ThroughDelimiter.
+
+%worlds () (bsp-input-scan _ _ _ _ _ _ _ _).
+%total {} (bsp-input-scan _ _ _ _ _ _ _ _).
+
+
+bsp-blanks : nat -> tm-stack -> tm-stack -> type.
+
+bsp-blanks/nil : bsp-blanks nat/z Base Base.
+
+bsp-blanks/cons :
+    bsp-blanks N Base Rest -> bsp-blanks (nat/s N) Base (tm-stack/cons tm-symbol/blank Rest).
+
+
+%% Lift the blank from the base to the front of a blank prefix.
+bsp-blanks-seed :
+    bsp-blanks N (tm-stack/cons tm-symbol/blank Base) End -> bsp-blanks (nat/s N) Base End -> type.
+%mode bsp-blanks-seed +Prefix -Extended.
+
+-nil : bsp-blanks-seed bsp-blanks/nil (bsp-blanks/cons bsp-blanks/nil).
+
+-more : bsp-blanks-seed (bsp-blanks/cons Prefix) (bsp-blanks/cons Extended)
+        <- bsp-blanks-seed Prefix Extended.
+
+%worlds () (bsp-blanks-seed _ _).
+%total D (bsp-blanks-seed D _).
+
+
+%% Copy each certificate bit onto the fresh choice tape and erase it
+%% from the data lane in the same tick. The two left stacks record
+%% the resulting blanks and the reversed copy.
+bsp-copy :
+    cl-certificate K Cert -> tm-pop Cert X Right -> {DataLeft:tm-stack} {ChoiceLeft:tm-stack}
+    {Erased:tm-stack} {Copied:tm-stack}
+    bsp-blanks K DataLeft Erased -> cn-reversed Cert ChoiceLeft Copied
+ -> sv-native-path bsp-table
+      (sv-pair-config bsp-q2 (tm-tape/at DataLeft X Right) (tm-tape/at ChoiceLeft tm-symbol/blank tm-stack/nil))
+      (sv-pair-config bsp-q2 (tm-tape/at Erased tm-symbol/blank tm-stack/nil)
+        (tm-tape/at Copied tm-symbol/blank tm-stack/nil)) K -> type.
+%mode bsp-copy +Certificate +Head +DataLeft +ChoiceLeft -Erased -Copied -Blanks -Reversed -Run.
+
+-nil : bsp-copy cl-certificate/nil tm-pop/nil DataLeft ChoiceLeft DataLeft ChoiceLeft
+       bsp-blanks/nil cn-reversed/nil sv-native-path/empty.
+
+-zero : bsp-copy (cl-certificate/zero (D:cl-certificate K Tail)) tm-pop/cons DataLeft ChoiceLeft
+        Erased Copied Blanks (cn-reversed/cons Rev) (sv-native-path/step Tick Run)
+        <- cn-pop-build Tail _ _ Pop
+        <- bsp-tick (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))))
+             (mt-move/shift (tm-shift/right Pop)) (mt-move/shift (tm-shift/right tm-pop/nil)) Tick
+        <- bsp-copy D Pop (tm-stack/cons tm-symbol/blank DataLeft) (tm-stack/cons tm-symbol/zero ChoiceLeft)
+             Erased Copied Ext Rev Run
+        <- bsp-blanks-seed Ext Blanks.
+
+-one : bsp-copy (cl-certificate/one (D:cl-certificate K Tail)) tm-pop/cons DataLeft ChoiceLeft
+       Erased Copied Blanks (cn-reversed/cons Rev) (sv-native-path/step Tick Run)
+       <- cn-pop-build Tail _ _ Pop
+       <- bsp-tick (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf)))))
+            (mt-move/shift (tm-shift/right Pop)) (mt-move/shift (tm-shift/right tm-pop/nil)) Tick
+       <- bsp-copy D Pop (tm-stack/cons tm-symbol/blank DataLeft) (tm-stack/cons tm-symbol/one ChoiceLeft)
+            Erased Copied Ext Rev Run
+       <- bsp-blanks-seed Ext Blanks.
+
+%worlds () (bsp-copy _ _ _ _ _ _ _ _ _).
+%total D (bsp-copy D _ _ _ _ _ _ _ _).
+
+
+%% Rewind over the k erased cells to the temporary one marker.
+%% The certificate copy remains positioned at its trailing blank.
+bsp-erased-rewind :
+    bsp-blanks K (tm-stack/cons tm-symbol/one InputLeft) Full
+ -> tm-pop Full X Left -> cn-stack-pad tm-stack/nil DataRight -> {Copied:tm-stack}
+    {After:tm-stack} cn-stack-pad tm-stack/nil After
+ -> sv-native-path bsp-table
+      (sv-pair-config bsp-q3 (tm-tape/at Left X DataRight) (tm-tape/at Copied tm-symbol/blank tm-stack/nil))
+      (sv-pair-config bsp-q3 (tm-tape/at InputLeft tm-symbol/one After) (tm-tape/at Copied tm-symbol/blank tm-stack/nil)) K
+ -> type.
+%mode bsp-erased-rewind +Blanks +Pop +DataRight +Copied -FinalRight -BlankSuffix -Run.
+
+-nil : bsp-erased-rewind bsp-blanks/nil tm-pop/cons Pad Copied _ Pad sv-native-path/empty.
+
+-next : bsp-erased-rewind (bsp-blanks/cons (B:bsp-blanks K (tm-stack/cons tm-symbol/one InputLeft) Tail)) tm-pop/cons
+        (Pad:cn-stack-pad tm-stack/nil DataRight) Copied After Blank (sv-native-path/step Tick Rest)
+        <- cn-pop-build Tail _ _ Pop
+        <- bsp-tick (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf))))))
+             (mt-move/shift (tm-shift/left Pop)) mt-move/stay Tick
+        <- bsp-erased-rewind B Pop (cn-stack-pad/blank Pad) Copied After Blank Rest.
+
+%worlds () (bsp-erased-rewind _ _ _ _ _ _ _).
+%total D (bsp-erased-rewind D _ _ _ _ _ _).
+
+
+bsp-word : re-word -> tm-stack -> type.
+
+bsp-word/nil : bsp-word re-word/nil tm-stack/nil.
+
+bsp-word/zero : bsp-word W Tail -> bsp-word (re-word/cons re-symbol/zero W) (tm-stack/cons tm-symbol/zero Tail).
+
+bsp-word/one : bsp-word W Tail -> bsp-word (re-word/cons re-symbol/one W) (tm-stack/cons tm-symbol/one Tail).
+
+
+%% Encode a binary segment followed by exactly one blank. The word
+%% witness identifies the same input symbols, without the delimiter.
+bsp-literal-code :
+    cl-certificate N Raw -> cl-stack-append Raw (tm-stack/cons tm-symbol/blank tm-stack/nil) Whole
+ -> {Word:re-word} bsp-word Word Raw -> red-word-stack Word Whole -> red-length Word N -> type.
+%mode bsp-literal-code +Binary +Append -Literal -Word -Tape -Length.
+
+-nil : bsp-literal-code cl-certificate/nil cl-stack-append/nil re-word/nil bsp-word/nil red-word-stack/nil red-length/nil.
+
+-zero : bsp-literal-code (cl-certificate/zero D) (cl-stack-append/cons App)
+        (re-word/cons re-symbol/zero Word) (bsp-word/zero Code)
+        (red-word-stack/cons Raw red-symbol/zero) (red-length/cons Len)
+        <- bsp-literal-code D App Word Code Raw Len.
+
+-one : bsp-literal-code (cl-certificate/one D) (cl-stack-append/cons App)
+       (re-word/cons re-symbol/one Word) (bsp-word/one Code)
+       (red-word-stack/cons Raw red-symbol/one) (red-length/cons Len)
+       <- bsp-literal-code D App Word Code Raw Len.
+
+%worlds () (bsp-literal-code _ _ _ _ _ _).
+%total D (bsp-literal-code D _ _ _ _ _).
+
+
+bsp-raw-back :
+    {Copied:tm-stack} bsp-sweep tm-dir/left
+      ([data] sv-pair-config bsp-q4 data (tm-tape/at Copied tm-symbol/blank tm-stack/nil)) =
+    [copied] bsp-sweep/first bsp-q4 copied tm-symbol/blank tm-stack/nil
+      (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))))))
+      (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))))))).
+
+
+%% Restore the separator and rewind to the first data cell. The
+%% data tape differs from its canonical literal only by explicit
+%% blanks on its left and right boundaries.
+bsp-data-recover :
+    cl-certificate N Raw -> cn-reversed Raw (tm-stack/cons tm-symbol/blank tm-stack/nil) Left
+ -> cn-stack-pad tm-stack/nil Blanks -> {Copied:tm-stack}
+    {Input:re-word} bsp-word Input Raw -> {Canon:tm-tape} red-tape-word Input Canon
+ -> {Data:tm-tape} cn-tape-pad Canon Data -> red-length Input N
+ -> sv-native-path bsp-table
+      (sv-pair-config bsp-q3 (tm-tape/at Left tm-symbol/one Blanks) (tm-tape/at Copied tm-symbol/blank tm-stack/nil))
+      (sv-pair-config bsp-q5 Data (tm-tape/at Copied tm-symbol/blank tm-stack/nil)) (nat/s (nat/s N)) -> type.
+%mode bsp-data-recover +Binary +Reversed +Erased +Copied -Word -InputEncoding -CanonicalTape -CanonicalLiteral
+                       -Data -BlankPadding -Length -Path.
+
+-recover : bsp-data-recover (Input:cl-certificate N Raw)
+           (Reversed:cn-reversed Raw (tm-stack/cons tm-symbol/blank tm-stack/nil) Left)
+           (Pad:cn-stack-pad tm-stack/nil Blanks) Copied Word Code
+           (tm-tape/at tm-stack/nil X OrigRight) (red-tape-word/at Literal)
+           (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) X PaddedRight)
+           (cn-tape-pad/at (cn-stack-pad/blank cn-stack-pad/nil) RightPad) Length
+           (sv-native-path/step Restore Completed)
+          <- cn-pop-build Left _ _ PopLeft
+          <- cn-scan-left-fixed (bsp-sweep-proof tm-dir/left) Input Reversed PopLeft tm-pop/cons
+               (tm-stack/cons tm-symbol/blank Blanks) Padded Combined Swept
+          <- bsp-sweep-lift (bsp-raw-back Copied) Swept Scan
+          <- cn-binary-append Input (tm-stack/cons tm-symbol/blank tm-stack/nil) Canon Orig
+          <- bsp-literal-code Input Orig Word Code CanonWord Length
+          <- bn-word-pop CanonWord X OrigRight CanonPop Literal
+          <- cn-append-padding Orig Combined (cn-stack-pad/cons Pad) Extended
+          <- cn-pop-forward Extended CanonPop PaddedRight Open RightPad
+          <- bsp-tick (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))))))
+               (mt-move/shift (tm-shift/left PopLeft)) mt-move/stay Restore
+          <- bsp-tick (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s
+                         (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf)))))))
+               (mt-move/shift (tm-shift/right Open)) mt-move/stay First
+          <- sv-native-path-snoc Scan First Completed.
+
+%worlds () (bsp-data-recover _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bsp-data-recover _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The choice tape can rewind without altering the positioned data
+%% tape, regardless of its first data symbol.
+bsp-choice-sweep :
+    {Data:tm-tape} bsp-sweep tm-dir/left ([choice] sv-pair-config bsp-q6 Data choice) -> type.
+%mode bsp-choice-sweep +Data -Sweep.
+
+-blank : bsp-choice-sweep (tm-tape/at L tm-symbol/blank R)
+       (bsp-sweep/second bsp-q6 L tm-symbol/blank R
+         (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/zero mt-select/leaf)))))))))
+         (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/one mt-select/leaf)))))))))).
+
+-zero : bsp-choice-sweep (tm-tape/at L tm-symbol/zero R)
+       (bsp-sweep/second bsp-q6 L tm-symbol/zero R
+         (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/zero mt-select/leaf)))))))))
+         (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/one mt-select/leaf)))))))))).
+
+-one : bsp-choice-sweep (tm-tape/at L tm-symbol/one R)
+       (bsp-sweep/second bsp-q6 L tm-symbol/one R
+         (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/zero mt-select/leaf)))))))))
+         (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/one mt-select/leaf)))))))))).
+
+%worlds () (bsp-choice-sweep _ _).
+%total {} (bsp-choice-sweep _ _).
+
+
+%% The boundary moves of the choice sweep depend only on the
+%% preserved data head. The first enters rewind and the second
+%% returns right to the first literal cell.
+bsp-choice-boundaries :
+    {X:tm-symbol}
+    mt-lookup bsp-table bsp-q5 (bn-heads X tm-symbol/blank)
+      (bsp-choice-move bsp-q6 X tm-symbol/blank tm-dir/left)
+ -> mt-lookup bsp-table bsp-q6 (bn-heads X tm-symbol/blank)
+      (bsp-choice-move bsp-q7 X tm-symbol/blank tm-dir/right) -> type.
+%mode bsp-choice-boundaries +DataHead -Turn -Return.
+
+-blank : bsp-choice-boundaries tm-symbol/blank
+       (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf))))))))
+       (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf))))))))).
+
+-zero : bsp-choice-boundaries tm-symbol/zero
+       (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))))))))
+       (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))))))))).
+
+-one : bsp-choice-boundaries tm-symbol/one
+       (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))))))))
+       (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))))))))).
+
+%worlds () (bsp-choice-boundaries _ _ _).
+%total {} (bsp-choice-boundaries _ _ _).
+
+
+%% Reveal the first cell of a reversed prefix when beginning the
+%% choice-tape rewind.
+bsp-choice-recover-pop :
+    cn-reversed Cert tm-stack/nil Copied -> {X:tm-symbol} {Left:tm-stack} tm-pop Copied X Left -> type.
+%mode bsp-choice-recover-pop +Reversed -Head -Left -Pop.
+
+-pop : bsp-choice-recover-pop (Rev:cn-reversed Cert tm-stack/nil Copied) X Left Pop
+       <- cn-pop-build Copied X Left Pop.
+
+%worlds () (bsp-choice-recover-pop _ _ _ _).
+%total {} (bsp-choice-recover-pop _ _ _ _).
+
+
+%% Restore the copied certificate to literal reading order. Its
+%% first head and explicit terminator match the canonical tape,
+%% with one harmless represented blank added on the left.
+bsp-choice-recover :
+    cl-certificate K Cert -> cn-reversed Cert tm-stack/nil Copied -> {Data:tm-tape}
+    {Word:re-word} bsp-word Word Cert -> {Canon:tm-tape} red-tape-word Word Canon
+ -> {Choice:tm-tape} cn-tape-pad Canon Choice -> red-length Word K
+ -> sv-native-path bsp-table (sv-pair-config bsp-q5 Data (tm-tape/at Copied tm-symbol/blank tm-stack/nil))
+      (sv-pair-config bsp-q7 Data Choice) (nat/s (nat/s K)) -> type.
+%mode bsp-choice-recover +Certificate +Reversed +DataTape -Word -CertificateEncoding -CanonicalTape
+                         -CanonicalLiteral -ChoiceTape -Padding -Length -Path.
+
+-recover : bsp-choice-recover Cert Rev (tm-tape/at L X R)
+           Word Code (tm-tape/at tm-stack/nil Head Tail) (red-tape-word/at ExactWord)
+           (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) Head Tail)
+           (cn-tape-pad/at (cn-stack-pad/blank cn-stack-pad/nil) PadRight) Length
+           (sv-native-path/step Turn Completed)
+           <- bsp-choice-recover-pop Rev _ _ Pop
+           <- bsp-choice-sweep (tm-tape/at L X R) Sweep
+           <- cn-scan-left-fixed (bsp-sweep-proof tm-dir/left) Cert Rev Pop tm-pop/nil
+                (tm-stack/cons tm-symbol/blank tm-stack/nil) _ Restored Local
+           <- bsp-sweep-lift Sweep Local Native
+           <- bsp-literal-code Cert Restored Word Code Literal Length
+           <- bn-word-pop Literal Head Tail First ExactWord
+           <- cn-stack-pad-refl Tail PadRight
+           <- bsp-choice-boundaries X TurnCode ReturnCode
+           <- bsp-tick TurnCode mt-move/stay (mt-move/shift (tm-shift/left Pop)) Turn
+           <- bsp-tick ReturnCode mt-move/stay (mt-move/shift (tm-shift/right First)) Return
+           <- sv-native-path-snoc Native Return Completed.
+
+%worlds () (bsp-choice-recover _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bsp-choice-recover _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The split-launch state stops regardless of the first recovered
+%% data and certificate bits.
+bsp-stop :
+    {Data:tm-tape} {Choice:tm-tape}
+    mt-tick bsp-table (sv-pair-config bsp-q7 Data Choice) mt-outcome/stop -> type.
+%mode bsp-stop +Data +Choice -StopTick.
+
+-stop : bsp-stop (tm-tape/at _ X _) (tm-tape/at _ Y _)
+        (mt-tick/at mt-act/stop
+          (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s
+            (mt-lookup/z Select))))))))
+          (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+        <- bn-rejected-select X Y Select.
+
+%worlds () (bsp-stop _ _ _).
+%total {} (bsp-stop _ _ _).
+
+
+bsp-clock : nat -> nat -> nat -> type.
+
+bsp-clock/at :
+    nat-add (nat/s (nat/s N)) K Copy
+ -> nat-add (nat/s K) (nat/s (nat/s N)) Rewind
+ -> nat-add Copy Rewind Prefix
+ -> nat-add Prefix (nat/s (nat/s K)) Moves
+ -> bsp-clock N K Moves.
+
+
+bsp-result : tm-stack -> tm-stack -> nat -> nat -> mt-tapes bn-two -> type.
+
+bsp-result/at :
+    bsp-word W Raw -> red-tape-word W CanonData -> red-length W N -> cn-tape-pad CanonData Data
+ -> bsp-word V Cert -> red-tape-word V CanonCert -> red-length V K -> cn-tape-pad CanonCert Choice
+ -> bsp-result Raw Cert N K (bn-pair Data Choice).
+
+
+%% Starting on the combined Cook--Levin tape and a fresh work tape,
+%% the fixed splitter returns the original input and certificate as
+%% separate literal tapes up to represented blank padding. Its path
+%% counts each scan, copy, rewind and boundary move.
+bsp-initialize :
+    cl-certificate N Input -> cl-certificate K Cert -> cl-verifier-input nat/z Input Cert (tm-config/at nat/z Raw)
+ -> {Finish:mt-tapes bn-two} bsp-result Input Cert N K Finish
+ -> {Moves:nat}
+    {Run:mt-halts bsp-table (sv-pair-config nat/z Raw bsp-blank-tape) (mt-conf/at bsp-q7 Finish)}
+    mc-halt-moves Run Moves -> bsp-clock N K Moves -> type.
+%mode bsp-initialize +BinaryInput +BinaryCertificate +CombinedInput -Final -Split -Moves -Halt -Counting -Clock.
+
+-run : bsp-initialize Input (Cert:cl-certificate K Original) Launch _
+       (bsp-result/at InputCode DataWord DataLen DataPad ChoiceCode CertWord CertLen CertPad)
+       Moves Run Count (bsp-clock/at CopyAdd RewindAdd PrefixAdd Total)
+       <- bsp-input-scan Input Launch Left InputRev _ _ GuessPop ToGuess
+       <- bsp-copy Cert GuessPop (tm-stack/cons tm-symbol/one Left) tm-stack/nil
+            Erased Copied Blanks ChoiceRev Copy
+       <- cn-pop-build Erased _ _ TurnPop
+       <- bsp-tick (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf)))))
+            (mt-move/shift (tm-shift/left TurnPop)) mt-move/stay Turn
+       <- bsp-erased-rewind Blanks TurnPop (cn-stack-pad/blank cn-stack-pad/nil) Copied _ BlankSuffix EraseBack
+       <- bsp-data-recover Input InputRev BlankSuffix Copied _ InputCode _ DataWord Data DataPad DataLen RewindInput
+       <- bsp-choice-recover Cert ChoiceRev Data _ ChoiceCode _ CertWord Choice CertPad CertLen RewindChoice
+       <- sv-native-path-join ToGuess Copy _ CopyAdd CopiedPath
+       <- sv-native-path-join (sv-native-path/step Turn EraseBack) RewindInput _ RewindAdd RewoundInput
+       <- sv-native-path-join CopiedPath RewoundInput _ PrefixAdd Prefix
+       <- sv-native-path-join Prefix RewindChoice Moves Total Path
+       <- bsp-stop Data Choice Stop
+       <- sv-native-path-halt Path Stop Run Count.
+
+%worlds () (bsp-initialize _ _ _ _ _ _ _ _ _).
+%total {} (bsp-initialize _ _ _ _ _ _ _ _ _).
+
+
+bsp-init-poly : red-poly -> red-poly =
+    [p] red-poly/add
+      (red-poly/add (red-poly/add (pt-inc2 red-poly/input) p)
+        (red-poly/add (pt-succ p) (pt-inc2 red-poly/input)))
+      (pt-inc2 p).
+
+
+%% If the certificate length evaluates to K at input length N, the
+%% recorded splitter clock evaluates to exactly its moving count.
+%% The polynomial is 2N+3K+7 under that substitution.
+bsp-clock-eval :
+    red-poly-eval P N K -> bsp-clock N K Moves -> red-poly-eval (bsp-init-poly P) N Moves -> type.
+%mode bsp-clock-eval +CertificateLength +Clock -Evaluation.
+
+-eval : bsp-clock-eval Length (bsp-clock/at Copy Rewind Prefix Sum)
+        (red-poly-eval/add Sum ChoiceEval
+          (red-poly-eval/add Prefix
+            (red-poly-eval/add Rewind InputEval OneCert)
+            (red-poly-eval/add Copy Length InputEval)))
+        <- pt-eval-inc2 red-poly-eval/input InputEval
+        <- pt-eval-succ Length OneCert
+        <- pt-eval-inc2 Length ChoiceEval.
+
+%worlds () (bsp-clock-eval _ _ _).
+%total {} (bsp-clock-eval _ _ _).

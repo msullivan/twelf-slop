@@ -1,0 +1,209 @@
+%% Checked endpoint-comparison counts for tabulated breadth-first search.
+
+%% Scanning a frontier charges one endpoint comparison per edge.
+gxt-scan :
+   {T : nat} graph-frontier G S N E -> graph-edge-count E M
+   -> graph-scan-result G E S (nat/s N) T -> type.
+%mode gxt-scan +Target +Frontier +Cost -Answer.
+
+-nil : gxt-scan T graph-frontier/nil graph-edge-count/nil
+        (graph-scan-result/miss graph-incoming-miss/nil).
+-cons : gxt-scan T
+          (graph-frontier/cons F H : graph-frontier G S N (graph-edges/cons U V E))
+          (graph-edge-count/cons Count) R
+         <- graph-compare V T C
+         <- gxt-scan T F Count Q
+         <- graph-frontier-choice U C H Q R.
+
+%worlds () (gxt-scan _ _ _ _).
+%total D (gxt-scan _ _ D _).
+
+%% Construct the initial frontier with one endpoint comparison per edge.
+gxt-start :
+   {G : graph-edges} {S : nat} graph-edge-count E M -> graph-frontier G S nat/z E -> type.
+%mode gxt-start +Graph +Source +Cost -Frontier.
+
+-nil : gxt-start G S graph-edge-count/nil graph-frontier/nil.
+-cons : gxt-start G S (graph-edge-count/cons Tail : graph-edge-count (graph-edges/cons U V E) (nat/s M))
+          (graph-frontier/cons F H)
+         <- graph-compare S U C
+         <- graph-layer-zero G C H
+         <- gxt-start G S Tail F.
+
+%worlds () (gxt-start _ _ _ _).
+%total D (gxt-start _ _ D _).
+
+%% Advancing a row charges one full-frontier scan per new row entry.
+gxt-advance :
+   graph-edge-count E M -> graph-edge-count G B -> graph-frontier G S N G
+   -> {Cost : nat} nat-mul M B Cost -> graph-frontier G S (nat/s N) E -> type.
+%mode gxt-advance +NewSize +GraphSize +Frontier -Cost -Product -Next.
+
+-nil : gxt-advance graph-edge-count/nil Full F nat/z nat-mul/z graph-frontier/nil.
+-cons : gxt-advance
+          (graph-edge-count/cons Tail : graph-edge-count (graph-edges/cons U V E) (nat/s M))
+          (Full : graph-edge-count G B) F Cost (nat-mul/s Add Mul) (graph-frontier/cons Q H)
+         <- gxt-scan U F Full Scan
+         <- graph-layer-succ Scan H
+         <- gxt-advance Tail Full F Prev Mul Q
+         <- nat-add-witness B Prev Cost Add.
+
+%worlds () (gxt-advance _ _ _ _ _ _).
+%total D (gxt-advance D _ _ _ _ _).
+
+gxt-step : graph-edge-count G B -> graph-frontier-answer G S K T
+           -> nat -> graph-frontier-answer G S (nat/s K) T -> type.
+gxt-step/hit : gxt-step Count (graph-frontier-answer/found L Path) nat/z Out.
+gxt-step/advance :
+   nat-mul B B Square -> nat-add B Square Cost
+   -> gxt-step (Count : graph-edge-count G B) (graph-frontier-answer/miss F H) Cost Out.
+
+%% Take a bounded search step, charging a query scan and a square-sized frontier advance only after a miss.
+gxt-next :
+   {K : nat} {T : nat} {Count : graph-edge-count G B} {Prior : graph-frontier-answer G S K T}
+   {Cost : nat} {Next : graph-frontier-answer G S (nat/s K) T} gxt-step Count Prior Cost Next -> type.
+%mode gxt-next +Depth +Target +Count +Prior -Cost -Next -Trace.
+
+-hit : gxt-next K T Count (graph-frontier-answer/found L Path) nat/z
+         (graph-frontier-answer/found Raised Path) gxt-step/hit
+        <- graph-le-raise L Raised.
+
+-advance : gxt-next K T (Count : graph-edge-count G B) (graph-frontier-answer/miss Frontier History)
+             Cost Next (gxt-step/advance Product Add)
+            <- gxt-scan T Frontier Count Scan
+            <- graph-layer-succ Scan Layer
+            <- graph-bounded-next (nat/s K) History Layer Decision
+            <- gxt-advance Count Count Frontier Square Product Row
+            <- nat-add-witness B Square Cost Add
+            <- graph-frontier-wrap Row Decision Next.
+
+%worlds () (gxt-next _ _ _ _ _ _ _).
+%total {} (gxt-next _ _ _ _ _ _ _).
+
+gxt-search-trace :
+   graph-edge-count G B -> nat -> graph-frontier-answer G S K T -> type.
+gxt-search-trace/zero : gxt-search-trace (Count : graph-edge-count G B) (nat/s B)
+                         (Answer : graph-frontier-answer G S nat/z T).
+gxt-search-trace/step :
+   gxt-search-trace Count Before Old -> gxt-step Count Old Step New -> nat-add Step Before Cost
+   -> gxt-search-trace Count Cost New.
+
+%% Compute the bounded frontier search and charge its executed comparison scans, including initialization.
+gxt-bfs :
+   {S : nat} {K : nat} {T : nat} {Count : graph-edge-count G B}
+   {Cost : nat} {Answer : graph-frontier-answer G S K T} gxt-search-trace Count Cost Answer -> type.
+%mode gxt-bfs +Source +Bound +Target +Edges -Cost -Answer -Trace.
+
+-zero : gxt-bfs S nat/z T (Count : graph-edge-count G B) (nat/s B) Answer gxt-search-trace/zero
+         <- graph-compare S T C
+         <- graph-layer-zero G C Layer
+         <- graph-bounded-next nat/z graph-history/zero Layer Bounded
+         <- gxt-start G S Count F
+         <- graph-frontier-wrap F Bounded Answer.
+-succ : gxt-bfs S (nat/s K) T Count Cost Next (gxt-search-trace/step Prior Step Add)
+         <- gxt-bfs S K T Count Before Old Prior
+         <- gxt-next K T Count Old Now Next Step
+         <- nat-add-witness Now Before Cost Add.
+
+%worlds () (gxt-bfs _ _ _ _ _ _ _).
+%total K (gxt-bfs _ K _ _ _ _ _).
+
+%% Equality yields weak order between the same endpoints.
+gxt-equal-le : nat-eq X Y -> nat-le X Y -> type.
+%mode gxt-equal-le +Equal -Order.
+
+-refl : gxt-equal-le (nat-eq/refl : nat-eq N N) Le
+         <- graph-le-refl N Le.
+
+%worlds () (gxt-equal-le _ _).
+%total {} (gxt-equal-le _ _).
+%% Equal square terms give equal full-step caps and hence the desired weak inequality.
+gxt-add-bound : nat-eq X Y -> nat-add B X Cost -> nat-add B Y Max -> nat-le Cost Max -> type.
+%mode gxt-add-bound +Equality +Actual +Budget -Bound.
+
+-at : gxt-add-bound nat-eq/refl Actual Budget Bound
+       <- nat-add-unique Actual Budget Eq
+       <- gxt-equal-le Eq Bound.
+
+
+%worlds () (gxt-add-bound _ _ _ _).
+%total {} (gxt-add-bound _ _ _ _).
+
+%% The executed step has no more comparisons than a failed query and a full advance.
+gxt-step-bound :
+   gxt-step (Count : graph-edge-count G B) Old Cost New -> nat-mul B B Sq -> nat-add B Sq Max -> nat-le Cost Max -> type.
+%mode gxt-step-bound +Step +Square +Max -Bound.
+
+-hit : gxt-step-bound gxt-step/hit Square Add nat-le/z.
+-advance : gxt-step-bound (gxt-step/advance Square Add) OtherSquare OtherAdd Bound
+            <- nat-mul-unique Square OtherSquare Eq
+            <- gxt-add-bound Eq Add OtherAdd Bound.
+
+
+%worlds () (gxt-step-bound _ _ _ _).
+%total {} (gxt-step-bound _ _ _ _).
+
+gxt-budget : nat -> nat -> nat -> nat -> type.
+gxt-budget/by : nat-mul K Step Repeated -> nat-add Repeated (nat/s B) Cap -> gxt-budget B Step K Cap.
+
+%% Regroup a right-associated sum to the corresponding left-associated sum.
+gxt-group : nat-add A B C -> nat-add B D E -> nat-add A E F -> nat-add C D F -> type.
+%mode gxt-group +First +Inner +Outer -Combined.
+
+-zero : gxt-group nat-add/z Inner nat-add/z Inner.
+-next : gxt-group (nat-add/s First) Inner (nat-add/s Outer) (nat-add/s Combined)
+         <- gxt-group First Inner Outer Combined.
+
+%worlds () (gxt-group _ _ _ _).
+%total D (gxt-group D _ _ _).
+
+%% Add one full round to the model budget while preserving its closed product form.
+gxt-budget-next :
+   {Step : nat} gxt-budget B Step K Prior -> {Cap : nat} nat-add Step Prior Cap -> gxt-budget B Step (nat/s K) Cap -> type.
+%mode gxt-budget-next +Round +Previous -Cap -Sum -Budget.
+
+-next : gxt-budget-next Step (gxt-budget/by (Mul : nat-mul K Step Repeated) (Tail : nat-add Repeated (nat/s B) Prior)) Cap Total
+          (gxt-budget/by (nat-mul/s Repeat Mul) Grouped)
+         <- nat-add-witness Step Repeated _ Repeat
+         <- nat-add-witness Step Prior Cap Total
+         <- gxt-group Repeat Tail Total Grouped.
+
+%worlds () (gxt-budget-next _ _ _ _ _).
+%total {} (gxt-budget-next _ _ _ _ _).
+
+%% A search with B edges and depth K performs at most one plus B plus K times B plus B squared endpoint comparisons.
+gxt-bfs-bound :
+   gxt-search-trace (Count : graph-edge-count G B) Cost (Answer : graph-frontier-answer G S K T)
+   -> nat-mul B B Square -> nat-add B Square Step
+   -> {Cap : nat} gxt-budget B Step K Cap -> nat-le Cost Cap -> type.
+%mode gxt-bfs-bound +Trace +Square +Round -Cap -Expression -Bound.
+
+-zero : gxt-bfs-bound (gxt-search-trace/zero : gxt-search-trace (Count : graph-edge-count G B) _ _)
+          Square Round (nat/s B) (gxt-budget/by nat-mul/z nat-add/z) Le
+         <- graph-le-refl (nat/s B) Le.
+-next : gxt-bfs-bound (gxt-search-trace/step Prior Step Add) Square (Round : nat-add B Sq Max) Cap Budget Le
+         <- gxt-bfs-bound Prior Square Round Previous PrevBudget PrevLe
+         <- gxt-step-bound Step Square Round NextLe
+         <- gxt-budget-next Max PrevBudget Cap BoundAdd Budget
+         <- graph-add-monotone NextLe PrevLe Add BoundAdd Le.
+
+%worlds () (gxt-bfs-bound _ _ _ _ _ _).
+%total D (gxt-bfs-bound D _ _ _ _ _).
+
+%% Decide reachability with the edge-count horizon and return the comparison count and its cubic upper bound.
+gxt-search :
+   {G : graph-edges} {S : nat} {T : nat} {B : nat} {Count : graph-edge-count G B}
+   {Result : graph-bounded-result G S B T} {Cost : nat} {Cap : nat} {Sq : nat} {Step : nat}
+   nat-mul B B Sq -> nat-add B Sq Step -> gxt-budget B Step B Cap -> nat-le Cost Cap -> type.
+%mode gxt-search +Graph +Source +Target -Edges -Count -Result -Cost -Cap -Square -Round -SquareWitness -RoundWitness -Expression -ComparisonBound.
+
+-search : gxt-search G S T B Count Result Cost Cap Sq Step Square Round Budget Bound
+           <- graph-edge-count-witness G B Count
+           <- gxt-bfs S B T Count Cost Answer Trace
+           <- graph-frontier-finish Answer Result
+           <- nat-mul-witness B B Sq Square
+           <- nat-add-witness B Sq Step Round
+           <- gxt-bfs-bound Trace Square Round Cap Budget Bound.
+
+%worlds () (gxt-search _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (gxt-search _ _ _ _ _ _ _ _ _ _ _ _ _ _).

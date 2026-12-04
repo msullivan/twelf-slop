@@ -1,0 +1,184 @@
+%% Relate stack instructions and their emitted numeric state rows
+%% Authors: Twelf development contributors
+
+
+rg-prefix : mt-table N -> nat -> mt-table N -> type.
+
+rg-prefix/z : rg-prefix T nat/z T.
+
+rg-prefix/s : rg-prefix (mt-table/row _ R) (nat/s Q) Tail
+               <- rg-prefix R Q Tail.
+
+
+%% Advance a table-prefix witness by one row.
+rg-prefix-advance : rg-prefix T Q (mt-table/row Row Rest) -> rg-prefix T (nat/s Q) Rest -> type.
+%mode rg-prefix-advance +Start -Next.
+
+-z : rg-prefix-advance rg-prefix/z (rg-prefix/s rg-prefix/z).
+
+-s : rg-prefix-advance (rg-prefix/s D) (rg-prefix/s E)
+      <- rg-prefix-advance D E.
+
+%worlds () (rg-prefix-advance _ _).
+%total D (rg-prefix-advance D _).
+
+
+rg-prefix-lookup : rg-prefix T Q (mt-table/row Row Tail) -> mt-select Row S A
+                   -> mt-lookup T Q S A -> type.
+%mode rg-prefix-lookup +Prefix +Select -Lookup.
+
+-z : rg-prefix-lookup rg-prefix/z D (mt-lookup/z D).
+
+-s : rg-prefix-lookup (rg-prefix/s D) Select (mt-lookup/s E)
+      <- rg-prefix-lookup D Select E.
+
+%worlds () (rg-prefix-lookup _ _ _).
+%total D (rg-prefix-lookup D _ _).
+
+
+rg-emit-end : rg-emit N Source M (Layout : rg-layout Source Q E Local) Tail Rows
+               -> rg-prefix T Q Rows -> rg-prefix T E Tail -> type.
+%mode rg-emit-end +Assembly +Start -End.
+
+-empty : rg-emit-end rg-emit/empty D D.
+
+-row : rg-emit-end (rg-emit/row Left Right _ _ _ _) Start End
+        <- rg-prefix-advance Start Second
+        <- rg-prefix-advance Second Third
+        <- rg-prefix-advance Third Entry
+        <- rg-emit-end Left Entry Mid
+        <- rg-emit-end Right Mid End.
+
+%worlds () (rg-emit-end _ _ _).
+%total D (rg-emit-end D _ _).
+
+
+rg-site : rg-map -> rl-table N -> rg-map -> mt-table N -> type.
+
+rg-site/at : rg-site Global Source Local T
+              <- rg-emit N Source Global (Layout : rg-layout Source Q E Local) Tail Rows
+              <- rg-prefix T Q Rows.
+
+
+%% Locate the emitted block site for the left child table.
+rg-site-left : rg-site M S P T -> rl-children S L R -> rg-child P LM RM
+                -> rg-site M L LM T -> type.
+%mode rg-site-left +Site +Source +Map -Child.
+
+-empty : rg-site-left (rg-site/at D rg-emit/empty) rl-children/empty rg-child/empty
+          (rg-site/at D rg-emit/empty).
+
+-row : rg-site-left (rg-site/at Start (rg-emit/row L _ _ _ _ _)) rl-children/row rg-child/row
+        (rg-site/at Entry L)
+        <- rg-prefix-advance Start Second
+        <- rg-prefix-advance Second Third
+        <- rg-prefix-advance Third Entry.
+
+%worlds () (rg-site-left _ _ _ _).
+%total {} (rg-site-left _ _ _ _).
+
+
+rg-site-right : rg-site M S P T -> rl-children S L R -> rg-child P LM RM
+                 -> rg-site M R RM T -> type.
+%mode rg-site-right +Site +Source +Map -Child.
+
+-empty : rg-site-right (rg-site/at D rg-emit/empty) rl-children/empty rg-child/empty
+          (rg-site/at D rg-emit/empty).
+
+-row : rg-site-right (rg-site/at Start (rg-emit/row L R _ _ _ _)) rl-children/row rg-child/row
+        (rg-site/at Mid R)
+        <- rg-prefix-advance Start Second
+        <- rg-prefix-advance Second Third
+        <- rg-prefix-advance Third Entry
+        <- rg-emit-end L Entry Mid.
+
+%worlds () (rg-site-right _ _ _ _).
+%total {} (rg-site-right _ _ _ _).
+
+
+rg-site-path : rg-site M S P T -> rl-region S Q R -> rg-region P Q MR -> rg-site M R MR T -> type.
+%mode rg-site-path +Start +Source +Map -Site.
+
+-root : rg-site-path D rl-region/root rg-region/root D.
+
+-left : rg-site-path Start (rl-region/left S P) (rg-region/left M Q) D
+         <- rg-site-path Start P Q Parent
+         <- rg-site-left Parent S M D.
+
+-right : rg-site-path Start (rl-region/right S P) (rg-region/right M Q) D
+          <- rg-site-path Start P Q Parent
+          <- rg-site-right Parent S M D.
+
+%worlds () (rg-site-path _ _ _ _).
+%total D (rg-site-path _ D _ _).
+
+
+rg-row-at : mt-table N -> nat -> rg-command N -> type.
+
+rg-row-at/at : rg-row-at T Q Command
+                 <- rg-row-build N ([S] S) Command Row
+                 <- rg-prefix T Q (mt-table/row Row Tail).
+
+
+rg-compiled-at : rg-map -> mt-table N -> rl-instruction N -> nat -> type.
+
+rg-compiled-at/missing : rg-compiled-at M T rl-instruction/stop rg-stop
+                          <- rg-row-at T rg-stop rg-command/stop.
+
+rg-compiled-at/present : rg-compiled-at M T I Q
+                          <- rg-block N M I Q A B C
+                          <- rg-row-at T Q A
+                          <- rg-row-at T (nat/s Q) B
+                          <- rg-row-at T (nat/s (nat/s Q)) C.
+
+
+%% Locate the native block for a stack instruction at its compiled entry.
+rg-site-block : rg-site M S P T -> rl-row S I -> rg-entry P Q
+                 -> rg-row-at T rg-stop rg-command/stop -> rg-compiled-at M T I Q -> type.
+%mode rg-site-block +Site +Instruction +Entry +Stop -Block.
+
+-empty : rg-site-block (rg-site/at _ rg-emit/empty) rl-row/empty rg-entry/empty Stop
+          (rg-compiled-at/missing Stop).
+
+-row : rg-site-block (rg-site/at A (rg-emit/row _ _ Third Second First Block)) rl-row/row rg-entry/row _
+        (rg-compiled-at/present (rg-row-at/at C Third) (rg-row-at/at B Second)
+          (rg-row-at/at A First) Block)
+        <- rg-prefix-advance A B
+        <- rg-prefix-advance B C.
+
+%worlds () (rg-site-block _ _ _ _ _).
+%total {} (rg-site-block _ _ _ _ _).
+
+
+rg-compiled-lookup : rg-compile N S M T -> rl-lookup S Label I
+                      -> rg-name M Label Q -> rg-compiled-at M T I Q -> type.
+%mode rg-compiled-lookup +Compiler +Source +State -Block.
+
+-at : rg-compiled-lookup (rg-compile/at Stop _ Emit _) (rl-lookup/at I Source)
+       (rg-name/at Q' Map) Block
+       <- rg-site-path (rg-site/at (rg-prefix/s (rg-prefix/s rg-prefix/z)) Emit) Source Map Site
+       <- rg-site-block Site I Q' (rg-row-at/at (rg-prefix/s rg-prefix/z) Stop) Block.
+
+%worlds () (rg-compiled-lookup _ _ _ _).
+%total {} (rg-compiled-lookup _ _ _ _).
+
+
+rg-compiled-sink : rg-compile N S M T -> rg-row-at T rg-sink rg-command/sink -> type.
+%mode rg-compiled-sink +Compiler -Sink.
+
+-at : rg-compiled-sink (rg-compile/at _ Sink _ _) (rg-row-at/at rg-prefix/z Sink).
+
+%worlds () (rg-compiled-sink _ _).
+%total {} (rg-compiled-sink _ _).
+
+
+rg-lookup-leaf : rg-row-at T Q Command -> {S : mt-symbols N} rg-leaf Command S A
+                  -> mt-lookup T Q S A -> type.
+%mode rg-lookup-leaf +Row +Symbols -Leaf -Lookup.
+
+-at : rg-lookup-leaf (rg-row-at/at Prefix Row) Symbols Leaf Lookup
+       <- rg-pick Row Symbols Leaf Select
+       <- rg-prefix-lookup Prefix Select Lookup.
+
+%worlds () (rg-lookup-leaf _ _ _ _).
+%total {} (rg-lookup-leaf _ _ _ _).

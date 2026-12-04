@@ -1,0 +1,315 @@
+%% Seven-tape binary readout for an interleaved stack tape
+%% Twelf development contributors
+
+%{ Tape one contains the encoded stack. Tapes two through six are
+   preserved. Tape seven is the output, with a blank left sentinel.
+   The scan ignores stack-marker values, consumes one data cell at a
+   time and rewinds the finished output to its left edge. }%
+
+%abbrev ro-one = nat/s nat/z.
+%abbrev ro-two = nat/s ro-one.
+%abbrev ro-three = nat/s ro-two.
+%abbrev ro-four = nat/s ro-three.
+%abbrev ro-five = nat/s ro-four.
+%abbrev ro-six = nat/s ro-five.
+%abbrev ro-seven = nat/s ro-six.
+%abbrev ro-left = mt-motion/shift tm-dir/left.
+%abbrev ro-right = mt-motion/shift tm-dir/right.
+
+ro-symbols : tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> mt-symbols ro-seven =
+   [X] [A] [B] [C] [E] [F] [Y] mt-symbols/cons X (mt-symbols/cons A (mt-symbols/cons B (mt-symbols/cons C
+      (mt-symbols/cons E (mt-symbols/cons F (mt-symbols/cons Y mt-symbols/nil)))))).
+
+ro-config : nat -> tm-tape -> tm-tape -> tm-tape -> tm-tape -> tm-tape -> tm-tape -> tm-tape -> mt-conf ro-seven =
+   [Q] [In] [A] [B] [C] [E] [F] [Out] mt-conf/at Q
+     (mt-tapes/cons In (mt-tapes/cons A (mt-tapes/cons B (mt-tapes/cons C (mt-tapes/cons E (mt-tapes/cons F
+        (mt-tapes/cons Out mt-tapes/nil))))))).
+
+ro-edits : tm-symbol -> mt-motion -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol ->
+   tm-symbol -> mt-motion -> mt-edits ro-seven =
+   [X] [S] [A] [B] [C] [E] [F] [Y] [D] mt-edits/cons X S
+     (mt-edits/cons A mt-motion/stay (mt-edits/cons B mt-motion/stay (mt-edits/cons C mt-motion/stay
+        (mt-edits/cons E mt-motion/stay (mt-edits/cons F mt-motion/stay (mt-edits/cons Y D mt-edits/nil)))))).
+
+%abbrev ro-branch : {K : nat} (tm-symbol -> mt-row ro-seven K) -> mt-row ro-seven (nat/s K) =
+   [K] [F] mt-row/branch (F tm-symbol/blank) (F tm-symbol/zero) (F tm-symbol/one).
+
+%abbrev ro-lift-six :
+   {K : nat} (tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> mt-row ro-seven K)
+      -> mt-row ro-seven (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s K)))))) =
+   [K] [F] ro-branch (nat/s (nat/s (nat/s (nat/s (nat/s K))))) ([X : tm-symbol] ro-branch (nat/s (nat/s (nat/s
+      (nat/s K)))) ([A : tm-symbol] ro-branch (nat/s (nat/s (nat/s K))) ([B : tm-symbol] ro-branch (nat/s
+      (nat/s K)) ([C : tm-symbol] ro-branch (nat/s K) ([E : tm-symbol] ro-branch K ([G : tm-symbol] F X A B C
+      E G)))))).
+
+%abbrev ro-lift-tail :
+   (tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> mt-action ro-seven) ->
+      mt-row ro-seven ro-six =
+   [F] ro-lift-six nat/z ([A : tm-symbol] [B : tm-symbol] [C : tm-symbol] [E : tm-symbol] [G : tm-symbol] [D :
+      tm-symbol] mt-row/leaf (F A B C E G D)).
+
+ro-start-action : tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol ->
+   mt-action ro-seven =
+   [X] [A] [B] [C] [E] [F] [Y] mt-action/go ro-one (ro-edits X ro-left A B C E F Y mt-motion/stay).
+
+%abbrev ro-empty-action : tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> mt-action ro-seven =
+   [A] [B] [C] [E] [F] [Y] mt-action/go ro-two (ro-edits tm-symbol/blank mt-motion/stay A B C E F tm-symbol/blank ro-left).
+
+%abbrev ro-emit-action : tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol ->
+   tm-symbol -> mt-action ro-seven =
+   [X] [A] [B] [C] [E] [F] [Y] mt-action/go nat/z (ro-edits X ro-left A B C E F X ro-right).
+
+ro-rewind-action : tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol ->
+   mt-action ro-seven =
+   [X] [A] [B] [C] [E] [F] [Y] mt-action/go ro-two (ro-edits X mt-motion/stay A B C E F Y ro-left).
+
+ro-return-action : tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> mt-action ro-seven =
+   [X] [A] [B] [C] [E] [F] mt-action/go ro-three (ro-edits X mt-motion/stay A B C E F tm-symbol/blank ro-right).
+
+ro-rewind-bottom : tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> mt-row ro-seven ro-one =
+   [X] [A] [B] [C] [E] [F] mt-row/branch (mt-row/leaf (ro-return-action X A B C E F))
+     (mt-row/leaf (ro-rewind-action X A B C E F tm-symbol/zero))
+     (mt-row/leaf (ro-rewind-action X A B C E F tm-symbol/one)).
+
+ro-row-start : mt-row ro-seven ro-seven =
+   ro-branch ro-six ([X : tm-symbol] ro-lift-tail (ro-start-action X)).
+
+ro-row-payload : mt-row ro-seven ro-seven =
+   mt-row/branch (ro-lift-tail ro-empty-action)
+     (ro-lift-tail (ro-emit-action tm-symbol/zero)) (ro-lift-tail (ro-emit-action tm-symbol/one)).
+
+ro-row-rewind : mt-row ro-seven ro-seven = ro-lift-six ro-one ro-rewind-bottom.
+
+ro-stop-bottom : mt-row ro-seven ro-one =
+   mt-row/branch (mt-row/leaf mt-action/stop) (mt-row/leaf mt-action/stop) (mt-row/leaf mt-action/stop).
+
+ro-row-stop : mt-row ro-seven ro-seven =
+   ro-lift-six ro-one ([X : tm-symbol] [A : tm-symbol] [B : tm-symbol] [C : tm-symbol] [E : tm-symbol] [F :
+      tm-symbol] ro-stop-bottom).
+
+ro-prefix-table : mt-table ro-seven -> mt-table ro-seven =
+   [Tail] mt-table/row ro-row-start (mt-table/row ro-row-payload
+     (mt-table/row ro-row-rewind (mt-table/row ro-row-stop Tail))).
+
+ro-table : mt-table ro-seven = ro-prefix-table mt-table/nil.
+
+
+
+
+%% If a selected branch yields an action, the whole decision node selects the same action.
+ro-select-branch :
+   {K : nat} {F : tm-symbol -> mt-row ro-seven K} {X : tm-symbol} {S : mt-symbols K}
+   mt-select (F X) S A -> mt-select (ro-branch K F) (mt-symbols/cons X S) A -> type.
+%mode ro-select-branch +Depth +Branches +Symbol +Tail +Branch -Select.
+
+-blank : ro-select-branch K F tm-symbol/blank S D (mt-select/blank D).
+
+-zero : ro-select-branch K F tm-symbol/zero S D (mt-select/zero D).
+
+-one : ro-select-branch K F tm-symbol/one S D (mt-select/one D).
+
+%worlds () (ro-select-branch _ _ _ _ _ _).
+%total {} (ro-select-branch _ _ _ _ _ _).
+
+
+%% A selection at the tail extends through its six outer decision branches.
+ro-select-six :
+   {K : nat} {F : tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> mt-row ro-seven K}
+   {X : tm-symbol} {A : tm-symbol} {B : tm-symbol} {C : tm-symbol} {E : tm-symbol} {G : tm-symbol} {Tail : mt-symbols K}
+   mt-select (F X A B C E G) Tail Act
+   -> mt-select (ro-lift-six K F) (mt-symbols/cons X (mt-symbols/cons A (mt-symbols/cons B (mt-symbols/cons C
+      (mt-symbols/cons E (mt-symbols/cons G Tail)))))) Act -> type.
+%mode ro-select-six +Depth +Branches +First +Second +Third +Fourth +Fifth +Sixth +Tail +SelectTail -Select.
+
+- : ro-select-six K F X A B C E G Tail D6 D0
+     <- ro-select-branch K (F X A B C E) G Tail D6 D5
+     <- ro-select-branch (nat/s K) ([V : tm-symbol] ro-branch K ([G : tm-symbol] F X A B C V G)) E
+        (mt-symbols/cons G Tail) D5 D4
+     <- ro-select-branch (nat/s (nat/s K)) ([V : tm-symbol] ro-branch (nat/s K) ([E : tm-symbol] ro-branch K
+        ([G : tm-symbol] F X A B V E G))) C (mt-symbols/cons E (mt-symbols/cons G Tail)) D4 D3
+     <- ro-select-branch (nat/s (nat/s (nat/s K))) ([V : tm-symbol] ro-branch (nat/s (nat/s K)) ([C :
+        tm-symbol] ro-branch (nat/s K) ([E : tm-symbol] ro-branch K ([G : tm-symbol] F X A V C E G)))) B
+        (mt-symbols/cons C (mt-symbols/cons E (mt-symbols/cons G Tail))) D3 D2
+     <- ro-select-branch (nat/s (nat/s (nat/s (nat/s K)))) ([V : tm-symbol] ro-branch (nat/s (nat/s (nat/s
+        K))) ([B : tm-symbol] ro-branch (nat/s (nat/s K)) ([C : tm-symbol] ro-branch (nat/s K) ([E :
+        tm-symbol] ro-branch K ([G : tm-symbol] F X V B C E G))))) A (mt-symbols/cons B (mt-symbols/cons C
+        (mt-symbols/cons E (mt-symbols/cons G Tail)))) D2 D1
+     <- ro-select-branch (nat/s (nat/s (nat/s (nat/s (nat/s K))))) ([V : tm-symbol] ro-branch (nat/s (nat/s
+        (nat/s (nat/s K)))) ([A : tm-symbol] ro-branch (nat/s (nat/s (nat/s K))) ([B : tm-symbol] ro-branch
+        (nat/s (nat/s K)) ([C : tm-symbol] ro-branch (nat/s K) ([E : tm-symbol] ro-branch K ([G : tm-symbol] F
+        V A B C E G)))))) X (mt-symbols/cons A (mt-symbols/cons B (mt-symbols/cons C (mt-symbols/cons E
+        (mt-symbols/cons G Tail))))) D1 D0.
+
+%worlds () (ro-select-six _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ro-select-six _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A six-column action function determines selection at its six scanned symbols.
+ro-select-tail :
+   {ActFn : tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> tm-symbol -> mt-action ro-seven}
+   {A : tm-symbol} {B : tm-symbol} {C : tm-symbol} {E : tm-symbol} {F : tm-symbol} {Y : tm-symbol}
+   mt-select (ro-lift-tail ActFn) (mt-symbols/cons A (mt-symbols/cons B (mt-symbols/cons C (mt-symbols/cons E
+      (mt-symbols/cons F (mt-symbols/cons Y mt-symbols/nil))))))
+     (ActFn A B C E F Y) -> type.
+%mode ro-select-tail +Actions +First +Second +Third +Fourth +Fifth +Sixth -Select.
+
+- : ro-select-tail ActFn A B C E F Y L
+     <- ro-select-six nat/z ([X : tm-symbol] [U : tm-symbol] [V : tm-symbol] [W : tm-symbol] [P : tm-symbol]
+        [Q : tm-symbol] mt-row/leaf (ActFn X U V W P Q))
+         A B C E F Y mt-symbols/nil mt-select/leaf L.
+
+%worlds () (ro-select-tail _ _ _ _ _ _ _ _).
+%total {} (ro-select-tail _ _ _ _ _ _ _ _).
+
+
+%% The initial phase moves the source head left without changing the output cell.
+ro-lookup-start :
+   {Suffix : mt-table ro-seven}    {X : tm-symbol} {A : tm-symbol} {B : tm-symbol} {C : tm-symbol} {E :
+      tm-symbol} {F : tm-symbol} {Y : tm-symbol}
+   mt-lookup (ro-prefix-table Suffix) nat/z (ro-symbols X A B C E F Y) (ro-start-action X A B C E F Y) -> type.
+%mode ro-lookup-start +Suffix +Input +Middle1 +Middle2 +Middle3 +Middle4 +Middle5 +Output -Lookup.
+
+- : ro-lookup-start Suffix X A B C E F Y (mt-lookup/z D)
+     <- ro-select-tail (ro-start-action X) A B C E F Y Tail
+     <- ro-select-branch ro-six ([S : tm-symbol] ro-lift-tail (ro-start-action S)) X (mt-symbols/cons A
+        (mt-symbols/cons B (mt-symbols/cons C (mt-symbols/cons E (mt-symbols/cons F (mt-symbols/cons Y
+        mt-symbols/nil)))))) Tail D.
+
+%worlds () (ro-lookup-start _ _ _ _ _ _ _ _ _).
+%total {} (ro-lookup-start _ _ _ _ _ _ _ _ _).
+
+
+%% The payload phase reaching a blank terminates the copied word and begins rewind.
+ro-lookup-empty :
+   {Suffix : mt-table ro-seven}    {A : tm-symbol} {B : tm-symbol} {C : tm-symbol} {E : tm-symbol} {F :
+      tm-symbol} {Y : tm-symbol}
+   mt-lookup (ro-prefix-table Suffix) ro-one (ro-symbols tm-symbol/blank A B C E F Y) (ro-empty-action A B C E F Y) -> type.
+%mode ro-lookup-empty +Suffix +Middle1 +Middle2 +Middle3 +Middle4 +Middle5 +Output -Lookup.
+
+- : ro-lookup-empty Suffix A B C E F Y (mt-lookup/s (mt-lookup/z (mt-select/blank D)))
+     <- ro-select-tail ro-empty-action A B C E F Y D.
+
+%worlds () (ro-lookup-empty _ _ _ _ _ _ _ _).
+%total {} (ro-lookup-empty _ _ _ _ _ _ _ _).
+
+
+ro-bit : tm-symbol -> type.
+
+ro-bit/zero : ro-bit tm-symbol/zero.
+ro-bit/one  : ro-bit tm-symbol/one.
+
+
+%% The payload phase writes the scanned binary bit and advances both active heads.
+ro-lookup-emit :
+   {Suffix : mt-table ro-seven}    {A : tm-symbol} {B : tm-symbol} {C : tm-symbol} {E : tm-symbol} {F :
+      tm-symbol} {Y : tm-symbol} ro-bit X
+   -> mt-lookup (ro-prefix-table Suffix) ro-one (ro-symbols X A B C E F Y) (ro-emit-action X A B C E F Y) -> type.
+%mode ro-lookup-emit +Suffix +Middle1 +Middle2 +Middle3 +Middle4 +Middle5 +Output +Bit -Lookup.
+
+-zero : ro-lookup-emit Suffix A B C E F Y ro-bit/zero (mt-lookup/s (mt-lookup/z (mt-select/zero D)))
+         <- ro-select-tail (ro-emit-action tm-symbol/zero) A B C E F Y D.
+
+-one : ro-lookup-emit Suffix A B C E F Y ro-bit/one (mt-lookup/s (mt-lookup/z (mt-select/one D)))
+        <- ro-select-tail (ro-emit-action tm-symbol/one) A B C E F Y D.
+
+%worlds () (ro-lookup-emit _ _ _ _ _ _ _ _ _).
+%total {} (ro-lookup-emit _ _ _ _ _ _ _ _ _).
+
+
+%% Rewinding over a written bit preserves it and moves the output head left.
+ro-lookup-rewind :
+   {Suffix : mt-table ro-seven}    {X : tm-symbol} {A : tm-symbol} {B : tm-symbol} {C : tm-symbol} {E :
+      tm-symbol} {F : tm-symbol} ro-bit Y
+   -> mt-lookup (ro-prefix-table Suffix) ro-two (ro-symbols X A B C E F Y) (ro-rewind-action X A B C E F Y) -> type.
+%mode ro-lookup-rewind +Suffix +Input +Middle1 +Middle2 +Middle3 +Middle4 +Middle5 +Bit -Lookup.
+
+-zero : ro-lookup-rewind Suffix X A B C E F ro-bit/zero (mt-lookup/s (mt-lookup/s (mt-lookup/z D)))
+         <- ro-select-six ro-one ro-rewind-bottom X A B C E F (mt-symbols/cons tm-symbol/zero mt-symbols/nil)
+            (mt-select/zero mt-select/leaf) D.
+
+-one : ro-lookup-rewind Suffix X A B C E F ro-bit/one (mt-lookup/s (mt-lookup/s (mt-lookup/z D)))
+        <- ro-select-six ro-one ro-rewind-bottom X A B C E F (mt-symbols/cons tm-symbol/one mt-symbols/nil)
+           (mt-select/one mt-select/leaf) D.
+
+%worlds () (ro-lookup-rewind _ _ _ _ _ _ _ _ _).
+%total {} (ro-lookup-rewind _ _ _ _ _ _ _ _ _).
+
+
+%% The blank sentinel ends rewind and moves the output head right to its first cell.
+ro-lookup-return :
+   {Suffix : mt-table ro-seven}    {X : tm-symbol} {A : tm-symbol} {B : tm-symbol} {C : tm-symbol} {E :
+      tm-symbol} {F : tm-symbol}
+   mt-lookup (ro-prefix-table Suffix) ro-two (ro-symbols X A B C E F tm-symbol/blank) (ro-return-action X A B C E F) -> type.
+%mode ro-lookup-return +Suffix +Input +Middle1 +Middle2 +Middle3 +Middle4 +Middle5 -Lookup.
+
+- : ro-lookup-return Suffix X A B C E F (mt-lookup/s (mt-lookup/s (mt-lookup/z D)))
+     <- ro-select-six ro-one ro-rewind-bottom X A B C E F (mt-symbols/cons tm-symbol/blank mt-symbols/nil)
+        (mt-select/blank mt-select/leaf) D.
+
+%worlds () (ro-lookup-return _ _ _ _ _ _ _ _).
+%total {} (ro-lookup-return _ _ _ _ _ _ _ _).
+
+
+%% Any scanned last symbol selects stop in the readout's explicit terminal row.
+ro-select-stop-bottom :
+   {Y : tm-symbol} mt-select ro-stop-bottom (mt-symbols/cons Y mt-symbols/nil) mt-action/stop -> type.
+%mode ro-select-stop-bottom +Output -Selection.
+
+-blank : ro-select-stop-bottom tm-symbol/blank (mt-select/blank mt-select/leaf).
+
+-zero : ro-select-stop-bottom tm-symbol/zero (mt-select/zero mt-select/leaf).
+
+-one : ro-select-stop-bottom tm-symbol/one (mt-select/one mt-select/leaf).
+
+%worlds () (ro-select-stop-bottom _ _).
+%total {} (ro-select-stop-bottom _ _).
+
+
+%% The explicit decoder stop remains a stop for any table appended after it.
+ro-lookup-stop :
+   {Suffix : mt-table ro-seven} {X : tm-symbol} {A : tm-symbol} {B : tm-symbol} {C : tm-symbol} {E :
+      tm-symbol} {F : tm-symbol} {Y : tm-symbol}
+   mt-lookup (ro-prefix-table Suffix) ro-three (ro-symbols X A B C E F Y) mt-action/stop -> type.
+%mode ro-lookup-stop +Suffix +Input +Middle1 +Middle2 +Middle3 +Middle4 +Middle5 +Output -Lookup.
+
+- : ro-lookup-stop Suffix X A B C E F Y (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z Choose))))
+     <- ro-select-stop-bottom Y Bottom
+     <- ro-select-six ro-one ([S : tm-symbol] [P : tm-symbol] [Q : tm-symbol] [C : tm-symbol] [E : tm-symbol]
+        [F : tm-symbol] ro-stop-bottom)
+         X A B C E F (mt-symbols/cons Y mt-symbols/nil) Bottom Choose.
+
+%worlds () (ro-lookup-stop _ _ _ _ _ _ _ _ _).
+%total {} (ro-lookup-stop _ _ _ _ _ _ _ _ _).
+
+
+ro-scanned : tm-tape -> tm-symbol -> type.
+
+ro-scanned/at : ro-scanned (tm-tape/at L X R) X.
+
+
+%% Given the lookup and the two active tape edits, construct a real seven-tape move.
+ro-tick :
+   {T : mt-table ro-seven}    {In : tm-tape} {Mid1 : tm-tape} {Mid2 : tm-tape} {Mid3 : tm-tape} {Mid4 :
+      tm-tape} {Mid5 : tm-tape} {Out : tm-tape}
+   {X : tm-symbol} {A : tm-symbol} {B : tm-symbol} {C : tm-symbol} {E : tm-symbol} {F : tm-symbol} {Y : tm-symbol}
+   ro-scanned In X -> ro-scanned Mid1 A -> ro-scanned Mid2 B -> ro-scanned Mid3 C -> ro-scanned Mid4 E ->
+      ro-scanned Mid5 F -> ro-scanned Out Y
+   -> mt-lookup T Q (ro-symbols X A B C E F Y) (mt-action/go Next (ro-edits W S A B C E F V D))
+   -> mt-move S W In In' -> mt-move D V Out Out'
+   -> mt-tick T (ro-config Q In Mid1 Mid2 Mid3 Mid4 Mid5 Out) (mt-outcome/next (ro-config Next In' Mid1 Mid2
+      Mid3 Mid4 Mid5 Out')) -> type.
+%mode ro-tick +Table +Input +Middle1 +Middle2 +Middle3 +Middle4 +Middle5 +Output +InputRead +Read1 +Read2
+   +Read3 +Read4 +Read5 +OutputRead
+               +InputSymbol +Middle1Symbol +Middle2Symbol +Middle3Symbol +Middle4Symbol +Middle5Symbol
+                  +OutputSymbol +Lookup +InputMove +OutputMove -Tick.
+
+- : ro-tick T _ _ _ _ _ _ _ _ _ _ _ _ _ _ ro-scanned/at ro-scanned/at ro-scanned/at ro-scanned/at
+   ro-scanned/at ro-scanned/at ro-scanned/at Lookup From To
+     (mt-tick/at (mt-act/go (mt-edit/cons
+       (mt-edit/cons (mt-edit/cons (mt-edit/cons (mt-edit/cons (mt-edit/cons (mt-edit/cons mt-edit/nil To)
+          mt-move/stay) mt-move/stay) mt-move/stay) mt-move/stay) mt-move/stay) From))
+       Lookup (mt-scan/cons (mt-scan/cons (mt-scan/cons (mt-scan/cons (mt-scan/cons (mt-scan/cons
+          (mt-scan/cons mt-scan/nil)))))))).
+
+%worlds () (ro-tick _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ro-tick _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

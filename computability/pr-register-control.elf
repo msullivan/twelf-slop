@@ -1,0 +1,164 @@
+%% Explicit stack machine for structured register programs
+%% Authors: Twelf development contributors
+
+%{ The control of a fixed program is finite. Evaluation refers to a
+   subprogram of that program and pushes a frame recording the pending
+   work. Frames carry saved natural numbers or register banks. }%
+
+
+rr-kont : nat -> nat -> type.
+
+rr-kont/halt   : rr-kont N N.
+rr-kont/seq    : rr-code N M -> rr-kont M L -> rr-kont N L.
+rr-kont/dip    : nat -> rr-kont (nat/s N) L -> rr-kont N L.
+rr-kont/local  : pr-args N -> rr-kont (nat/s N) L -> rr-kont (nat/s nat/z) L.
+rr-kont/repeat : nat -> rr-code (nat/s N) N -> rr-kont N L -> rr-kont N L.
+rr-kont/test   : pr-args N -> rr-code N (nat/s nat/z) -> rr-code N N
+                  -> rr-kont N L -> rr-kont (nat/s nat/z) L.
+rr-kont/until  : rr-code N (nat/s nat/z) -> rr-code N N -> rr-kont N L -> rr-kont N L.
+
+
+rr-state : nat -> type.
+
+rr-state/eval : rr-code N M -> pr-args N -> rr-kont M L -> rr-state L.
+rr-state/ret  : pr-args N -> rr-kont N L -> rr-state L.
+
+
+%% An instruction dispatches one command or finishes one pending frame.
+
+rr-step : rr-state L -> rr-state L -> type.
+
+rr-step/empty : rr-step (rr-state/eval rr-code/empty A K)
+                        (rr-state/ret pr-args/nil K).
+
+rr-step/clear : rr-step (rr-state/eval rr-code/clear A K)
+                        (rr-state/ret (pr-args/cons nat/z A) K).
+
+rr-step/copy  : rr-step (rr-state/eval (rr-code/copy I) A K)
+                        (rr-state/ret (pr-args/cons X A) K)
+                 <- pr-get I A X.
+
+rr-step/drop  : rr-step (rr-state/eval rr-code/drop (pr-args/cons _ A) K)
+                        (rr-state/ret A K).
+
+rr-step/inc   : rr-step (rr-state/eval rr-code/inc (pr-args/cons X A) K)
+                        (rr-state/ret (pr-args/cons (nat/s X) A) K).
+
+rr-step/seq   : rr-step (rr-state/eval (rr-code/seq P Q) A K)
+                        (rr-state/eval P A (rr-kont/seq Q K)).
+
+rr-step/seq-return : rr-step (rr-state/ret A (rr-kont/seq P K))
+                             (rr-state/eval P A K).
+
+rr-step/dip : rr-step (rr-state/eval (rr-code/dip P) (pr-args/cons X A) K)
+                      (rr-state/eval P A (rr-kont/dip X K)).
+
+rr-step/dip-return : rr-step (rr-state/ret A (rr-kont/dip X K))
+                             (rr-state/ret (pr-args/cons X A) K).
+
+rr-step/local : rr-step (rr-state/eval (rr-code/local P) A K)
+                        (rr-state/eval P A (rr-kont/local A K)).
+
+rr-step/local-return : rr-step (rr-state/ret (pr-args/cons X pr-args/nil) (rr-kont/local A K))
+                               (rr-state/ret (pr-args/cons X A) K).
+
+rr-step/repeat-z : rr-step (rr-state/eval (rr-code/repeat P) (pr-args/cons nat/z A) K)
+                           (rr-state/ret A K).
+
+rr-step/repeat-s : rr-step (rr-state/eval (rr-code/repeat P) (pr-args/cons (nat/s I) A) K)
+                           (rr-state/eval (rr-code/repeat P) (pr-args/cons I A)
+                             (rr-kont/repeat I P K)).
+
+rr-step/repeat-return : rr-step (rr-state/ret A (rr-kont/repeat I P K))
+                                (rr-state/eval P (pr-args/cons I A) K).
+
+rr-step/until : rr-step (rr-state/eval (rr-code/until P Q) A K)
+                        (rr-state/eval P A (rr-kont/test A P Q K)).
+
+rr-step/test-z : rr-step (rr-state/ret (pr-args/cons nat/z pr-args/nil) (rr-kont/test A P Q K))
+                         (rr-state/ret A K).
+
+rr-step/test-s : rr-step (rr-state/ret (pr-args/cons (nat/s X) pr-args/nil) (rr-kont/test A P Q K))
+                         (rr-state/eval Q A (rr-kont/until P Q K)).
+
+rr-step/until-return : rr-step (rr-state/ret A (rr-kont/until P Q K))
+                               (rr-state/eval (rr-code/until P Q) A K).
+
+
+rr-path : rr-state L -> rr-state L -> type.
+
+rr-path/refl : rr-path A A.
+
+rr-path/cons : rr-path A C
+                <- rr-step A B
+                <- rr-path B C.
+
+
+%% Compose register-machine paths at a shared intermediate state.
+rr-path-append : rr-path A B -> rr-path B C -> rr-path A C -> type.
+%mode rr-path-append +First +Second -Result.
+
+-refl : rr-path-append rr-path/refl D D.
+
+-cons : rr-path-append (rr-path/cons P S) D (rr-path/cons E S)
+         <- rr-path-append P D E.
+
+%worlds () (rr-path-append _ _ _).
+%total D (rr-path-append D _ _).
+
+
+%% Realize a register derivation without popping any of the caller's stack.
+
+rr-run-path : rr-run P A B -> {k : rr-kont M L}
+               rr-path (rr-state/eval P A k) (rr-state/ret B k) -> type.
+%mode rr-run-path +Run +Continuation -Path.
+
+-empty : rr-run-path rr-run/empty _ (rr-path/cons rr-path/refl rr-step/empty).
+
+-clear : rr-run-path rr-run/clear _ (rr-path/cons rr-path/refl rr-step/clear).
+
+-copy  : rr-run-path (rr-run/copy D) _ (rr-path/cons rr-path/refl (rr-step/copy D)).
+
+-drop  : rr-run-path rr-run/drop _ (rr-path/cons rr-path/refl rr-step/drop).
+
+-inc   : rr-run-path rr-run/inc _ (rr-path/cons rr-path/refl rr-step/inc).
+
+-seq   : rr-run-path (rr-run/seq DQ DP : rr-run (rr-code/seq P Q) _ _) K
+                      (rr-path/cons Path rr-step/seq)
+          <- rr-run-path DP (rr-kont/seq Q K) Left
+          <- rr-run-path DQ K Right
+          <- rr-path-append Left (rr-path/cons Right rr-step/seq-return) Path.
+
+-dip   : rr-run-path (rr-run/dip D : rr-run _ (pr-args/cons X _) _) K
+                      (rr-path/cons Path rr-step/dip)
+          <- rr-run-path D (rr-kont/dip X K) Body
+          <- rr-path-append Body (rr-path/cons rr-path/refl rr-step/dip-return) Path.
+
+-local : rr-run-path (rr-run/local D : rr-run _ A _) K (rr-path/cons Path rr-step/local)
+          <- rr-run-path D (rr-kont/local A K) Body
+          <- rr-path-append Body (rr-path/cons rr-path/refl rr-step/local-return) Path.
+
+-repeat-z : rr-run-path rr-run/repeat-z _ (rr-path/cons rr-path/refl rr-step/repeat-z).
+
+-repeat-s : rr-run-path (rr-run/repeat-s DB DL :
+                          rr-run (rr-code/repeat P) (pr-args/cons (nat/s I) A) _) K
+                         (rr-path/cons Path rr-step/repeat-s)
+             <- rr-run-path DL (rr-kont/repeat I P K) Loop
+             <- rr-run-path DB K Body
+             <- rr-path-append Loop (rr-path/cons Body rr-step/repeat-return) Path.
+
+-until-z  : rr-run-path (rr-run/until-z DT : rr-run (rr-code/until P Q) A _) K
+                         (rr-path/cons Path rr-step/until)
+             <- rr-run-path DT (rr-kont/test A P Q K) Test
+             <- rr-path-append Test (rr-path/cons rr-path/refl rr-step/test-z) Path.
+
+-until-s  : rr-run-path (rr-run/until-s DL DB DT : rr-run (rr-code/until P Q) A _) K
+                         (rr-path/cons Path rr-step/until)
+             <- rr-run-path DT (rr-kont/test A P Q K) Test
+             <- rr-run-path DB (rr-kont/until P Q K) Body
+             <- rr-run-path DL K Loop
+             <- rr-path-append Body (rr-path/cons Loop rr-step/until-return) Tail
+             <- rr-path-append Test (rr-path/cons Tail rr-step/test-s) Path.
+
+%worlds () (rr-run-path _ _ _).
+%total D (rr-run-path D _ _).

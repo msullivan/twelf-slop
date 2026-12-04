@@ -1,0 +1,154 @@
+%% Synchronous product runs preserve the exact logical stack trace
+%% Twelf development contributors
+
+
+%% A paired zero-read cell executes the original stack change at the packed pair of targets.
+rp-step-zero :
+   rp-cell Product (rt-cell/at Q X R Y End) (dfa-row/define Bit J0 J1) J Cell
+   -> rt-selected Target Code In Cell -> rt-change X In Out
+   -> {Next : dfa-index C} ap-index (Product : nat-mul P D C) Q J0 Next
+   -> rt-step Target Code In re-symbol/zero Next Out -> type.
+%mode rp-step-zero +Cell +Selection +StackChange -Target -Code -Step.
+
+-zero : rp-step-zero (rp-cell/at (D : ap-index Product Q J0 Next) One End) At Change
+         Next D (rt-step/at At rt-read/zero Change).
+
+%worlds () (rp-step-zero _ _ _ _ _ _).
+%total {} (rp-step-zero _ _ _ _ _ _).
+
+
+%% A paired one-read cell executes the original stack change at the packed pair of targets.
+rp-step-one :
+   rp-cell Product (rt-cell/at Q X R Y End) (dfa-row/define Bit J0 J1) J Cell
+   -> rt-selected Target Code In Cell -> rt-change Y In Out
+   -> {Next : dfa-index C} ap-index (Product : nat-mul P D C) R J1 Next
+   -> rt-step Target Code In re-symbol/one Next Out -> type.
+%mode rp-step-one +Cell +Selection +StackChange -Target -Code -Step.
+
+-one : rp-step-one (rp-cell/at Zero (D : ap-index Product R J1 Next) End) At Change
+         Next D (rt-step/at At rt-read/one Change).
+
+%worlds () (rp-step-one _ _ _ _ _ _).
+%total {} (rp-step-one _ _ _ _ _ _).
+
+
+%% Each synchronized bit step advances both controls and performs exactly the pushdown component's stack update.
+rp-step-forward :
+   rp-table (Product : nat-mul P D C) Source DFA Target -> ap-index Product S J Code
+   -> rt-step Source S In Cbit Q Out -> dfa-step DFA J Cbit K
+   -> {Next : dfa-index C} ap-index Product Q K Next -> rt-step Target Code In Cbit Next Out -> type.
+%mode rp-step-forward +Table +Code +PushdownStep +DfaStep -Next -NextCode -ProductStep.
+
+-zero : rp-step-forward Table Code (rt-step/at Source rt-read/zero Change)
+          (dfa-step/zero Look) Next Pack Step
+         <- rp-select-forward Table Code Source Look _ At Cell
+         <- rp-step-zero Cell At Change Next Pack Step.
+-one : rp-step-forward Table Code (rt-step/at Source rt-read/one Change)
+         (dfa-step/one Look) Next Pack Step
+        <- rp-select-forward Table Code Source Look _ At Cell
+        <- rp-step-one Cell At Change Next Pack Step.
+
+%worlds () (rp-step-forward _ _ _ _ _ _ _).
+%total {} (rp-step-forward _ _ _ _ _ _ _).
+
+
+%% The packed end move leaves the DFA control at the state reached after the ordinary bits.
+rp-end-cell :
+   rp-cell Product (rt-cell/at Q X R Y End) Row J Cell -> rt-selected Target Code Stack Cell
+   -> {Final : dfa-index C} ap-index (Product : nat-mul P D C) End J Final -> rt-finish Target Code Stack Final -> type.
+%mode rp-end-cell +Cell +Selection -Final -Code -EndMove.
+
+-end : rp-end-cell (rp-cell/at Zero One (D : ap-index Product End J Final)) At
+        Final D (rt-finish/at At rt-end/at).
+
+%worlds () (rp-end-cell _ _ _ _ _).
+%total {} (rp-end-cell _ _ _ _ _).
+
+
+%% At the end marker only the pushdown component moves and the final pair retains the current DFA state.
+rp-finish-forward :
+   rp-table (Product : nat-mul P D C) Source DFA Target -> ap-index Product S J Code -> rt-finish Source S Stack End
+   -> {Final : dfa-index C} ap-index Product End J Final -> rt-finish Target Code Stack Final -> type.
+%mode rp-finish-forward +Table +Code +SourceEnd -Final -FinalCode -ProductEnd.
+
+-end : rp-finish-forward (Table : rp-table Product Source DFA Target) (Code : ap-index Product S J K)
+        (rt-finish/at SourceCell rt-end/at) Final Pack End
+        <- dfa-lookup-proof DFA J _ Look
+        <- rp-select-forward Table Code SourceCell Look _ At Cell
+        <- rp-end-cell Cell At Final Pack End.
+
+%worlds () (rp-finish-forward _ _ _ _ _ _).
+%total {} (rp-finish-forward _ _ _ _ _ _).
+
+
+rp-synchronized :
+   ap-index (Product : nat-mul P D C) S J Code -> ap-index Product F K Final
+   -> rt-run (Source : rt-table N P) S In W F Out -> dfa-path (DFA : dfa-table D D) J W K
+   -> rt-run (Target : rt-table N C) Code In W Final Out -> type.
+rp-synchronized/end :
+   rp-synchronized (Start : ap-index Product S J Code) (Final : ap-index Product F J End)
+     (rt-run/end SourceEnd) dfa-path/nil (rt-run/end ProductEnd).
+rp-synchronized/read :
+   rp-synchronized (Next : ap-index Product Q I MidCode) Final Tail Path CombinedTail
+   -> rp-synchronized (Start : ap-index Product S J Code) Final
+        (rt-run/read (SourceStep : rt-step Source S In C Q Mid) Tail)
+        (dfa-path/cons Path (DfaStep : dfa-step DFA J C I))
+        (rt-run/read (ProductStep : rt-step Combined Code In C MidCode Mid) CombinedTail).
+
+
+%% The product run synchronizes the two component runs at every control pair and exact stack.
+rp-run-forward :
+   rp-table (Product : nat-mul P D C) Source DFA Target -> {Start : ap-index Product S J Code}
+   {Run : rt-run Source S In W F Out} {Path : dfa-path DFA J W K}
+   {Final : dfa-index C} {End : ap-index Product F K Final} {Combined : rt-run Target Code In W Final Out}
+   rp-synchronized Start End Run Path Combined -> type.
+%mode rp-run-forward +Table +Code +PushdownRun +DfaPath -Final -FinalCode -ProductRun -Synchronization.
+
+-end : rp-run-forward Table Code (rt-run/end End) dfa-path/nil Final Pack
+        (rt-run/end Last) rp-synchronized/end
+        <- rp-finish-forward Table Code End Final Pack Last.
+-read : rp-run-forward Table Code (rt-run/read Step Rest) (dfa-path/cons Path Next)
+         Final Pack (rt-run/read ProductStep ProductRest) (rp-synchronized/read Sync)
+        <- rp-step-forward Table Code Step Next _ Mid ProductStep
+        <- rp-run-forward Table Mid Rest Path Final Pack ProductRest Sync.
+
+%worlds () (rp-run-forward _ _ _ _ _ _ _ _).
+%total D (rp-run-forward _ _ D _ _ _ _ _).
+
+
+rp-projection :
+   rt-table N P -> dfa-table D D -> ap-index (Product : nat-mul P D C) S J Code
+   -> rt-run (Target : rt-table N C) Code In W End Out -> type.
+rp-projection/at :
+   rp-synchronized Start Final (Run : rt-run Source S In W F Out) (Path : dfa-path DFA J W K) Combined
+   -> rp-projection Source DFA Start Combined.
+
+
+%% Exact run equality transports the full synchronized projections to the supplied product run.
+rp-projection-align :
+   rt-run-eq (D : rt-run Target Code In W Final Out) (E : rt-run Target Code In W End Other)
+   -> rp-projection Source DFA Start D -> rp-projection Source DFA Start E -> type.
+%mode rp-projection-align +RunEquality +Original -Aligned.
+
+-refl : rp-projection-align rt-run-eq/refl D D.
+
+%worlds () (rp-projection-align _ _ _).
+%total {} (rp-projection-align _ _ _).
+
+
+%% Every product run projects to synchronized component executions at each step through its final control and stack.
+rp-run-project :
+   rp-table (Product : nat-mul P D C) Source DFA Target -> {Start : ap-index Product S J Code}
+   {Run : rt-run Target Code In W End Out} rp-projection Source DFA Start Run -> type.
+%mode rp-run-project +Compiled +Code +ProductRun -Projection.
+
+-project : rp-run-project (Table : rp-table Product Source DFA Target) (Code : ap-index Product S J C)
+            (Run : rt-run Target C In W End Out) Projected
+           <- rt-run-build Source S In W _ _ Pushdown
+           <- dfa-path-proof DFA J W _ Path
+           <- rp-run-forward Table Code Pushdown Path _ Final Computed Sync
+           <- rt-run-unique Computed Run Equal
+           <- rp-projection-align Equal (rp-projection/at Sync) Projected.
+
+%worlds () (rp-run-project _ _ _ _).
+%total {} (rp-run-project _ _ _ _).

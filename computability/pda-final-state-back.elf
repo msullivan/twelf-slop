@@ -1,0 +1,131 @@
+%% Native empty-stack acceptance reflects to original final-control acceptance
+%% Twelf development contributors
+
+
+%% A complete drain suffix contributes no input.
+pm-drain-empty :
+   pm-map (Source : pa-table N N P) Bits Initial Start Native
+   -> pa-run Native (pm-drain P) Stack F Out W -> dc-word-eq W re-word/nil -> type.
+%mode pm-drain-empty +Compiler +DrainRun -Empty.
+
+%% The certified drain command preserves the drain phase and adds no symbol to its suffix.
+pm-drain-empty-step :
+   pm-map (Source : pa-table N N P) Bits Initial Start Native
+   -> pd-rule-eq (pa-rule/at (pm-drain P) Tok Q W) (pm-drain-rule N P)
+   -> pa-run Native Q Stack F Out Rest -> pa-front Tok Rest Full -> dc-word-eq Full re-word/nil -> type.
+%mode pm-drain-empty-step +Compiler +Command +Tail +Front -Empty.
+
+-stop : pm-drain-empty Map pa-run/nil dc-word-eq/refl.
+-step : pm-drain-empty Map (pa-run/step Command Edit Rest Front) Empty
+         <- pm-drain-back Map Command Equal
+         <- pm-drain-empty-step Map Equal Rest Front Empty.
+-pop : pm-drain-empty-step Map pd-rule-eq/refl Rest pa-front/quiet Empty
+        <- pm-drain-empty Map Rest Empty.
+
+%worlds () (pm-drain-empty _ _ _) (pm-drain-empty-step _ _ _ _ _).
+%total (D E) (pm-drain-empty _ D _) (pm-drain-empty-step _ _ E _ _).
+
+
+pm-accepted : pa-table N N P -> rt-bits P -> dfa-index P -> pa-stack N -> re-word -> type.
+pm-accepted/at :
+   pa-run Source S Stack F Out W -> rt-marked Bits F re-bool/yes -> pm-accepted Source Bits S Stack W.
+
+
+%% An accepting source control can finish the input immediately when the remaining word is empty.
+pm-accepted-stop :
+   dc-word-eq W re-word/nil -> rt-marked Bits S re-bool/yes
+   -> {Source : pa-table N N P} {Stack : pa-stack N} pm-accepted Source Bits S Stack W -> type.
+%mode pm-accepted-stop +Empty +Accepting +Source +Stack -Accepted.
+
+-stop : pm-accepted-stop dc-word-eq/refl Yes Source Stack (pm-accepted/at pa-run/nil Yes).
+
+%worlds () (pm-accepted-stop _ _ _ _ _).
+%total {} (pm-accepted-stop _ _ _ _ _).
+
+
+%% An exact original step prepends to a reflected accepting source suffix.
+pm-accepted-prepend :
+   pa-transition Source S A Tok Q W -> pa-stack-edit W Tail Next
+   -> pa-front Tok Rest Full -> pm-accepted Source Bits Q Next Rest
+   -> pm-accepted Source Bits S (pa-stack/cons A Tail) Full -> type.
+%mode pm-accepted-prepend +Transition +Edit +Front +Tail -Accepted.
+
+-step : pm-accepted-prepend Transition Edit Front (pm-accepted/at Rest Yes)
+         (pm-accepted/at (pa-run/step Transition Edit Rest Front) Yes).
+
+%worlds () (pm-accepted-prepend _ _ _ _ _).
+%total {} (pm-accepted-prepend _ _ _ _ _).
+
+
+%% Every complete native run from a source phase reflects to an original final-state accepting run.
+pm-run-back :
+   pm-map (Source : pa-table N N P) Bits Initial Start Native -> rb-stack Stack Enc
+   -> pa-run Native (pm-control S) Enc (pm-drain P) pa-stack/nil W -> pm-accepted Source Bits S Stack W -> type.
+%mode pm-run-back +Compiler +Stack +NativeRun -Accepted.
+
+%% Reflect one native source phase action as a genuine source transition or an accepting end.
+pm-run-back-step :
+   pm-map (Source : pa-table N N P) Bits Initial Start Native
+   -> pm-simulation Source Bits S Stack Enc Tok Q W -> pa-stack-edit W Enc NativeOut
+   -> pa-front Tok Rest Full -> pa-run Native Q NativeOut (pm-drain P) pa-stack/nil Rest
+   -> pm-accepted Source Bits S Stack Full -> type.
+%mode pm-run-back-step +Compiler +Simulation +NativeEdit +Front +NativeTail -Accepted.
+
+-step : pm-run-back Map Stack (pa-run/step Transition Edit Rest Front) Out
+         <- pm-simulation-back Map Stack Transition Action
+         <- pm-run-back-step Map Action Edit Front Rest Out.
+-source : pm-run-back-step Map (pm-simulation/source Step Write Tail) Edit Front Rest Out
+           <- pm-edit-back Write Tail Edit _ NativeEdit End
+           <- pm-run-back Map End Rest Back
+           <- pm-accepted-prepend Step NativeEdit Front Back Out.
+-finish : pm-run-back-step
+           (Map : pm-map (Source : pa-table N N P) Bits Initial Start Native)
+           ((pm-simulation/end Yes) : pm-simulation Source Bits S Stack Enc pa-token/quiet (pm-drain P) pa-write/pop)
+           pa-stack-edit/pop pa-front/quiet Rest Out
+          <- pm-drain-empty Map Rest Empty
+          <- pm-accepted-stop Empty Yes Source Stack Out.
+
+%worlds () (pm-run-back _ _ _ _) (pm-run-back-step _ _ _ _ _ _).
+%total (D E) (pm-run-back _ _ D _) (pm-run-back-step _ _ _ _ E _).
+
+
+%% An accepting run from the original singleton initial stack gives a source language member.
+pm-accepted-language :
+   pm-accepted Source Bits S (pa-stack/cons A pa-stack/nil) W -> pm-language (pm-machine/at Source S A Bits) W -> type.
+%mode pm-accepted-language +AcceptedRun -Membership.
+
+-member : pm-accepted-language (pm-accepted/at Run Yes) (pm-language/by Run Yes).
+
+%worlds () (pm-accepted-language _ _).
+%total {} (pm-accepted-language _ _).
+
+
+%% The unique native bootstrap exposes the initial shifted source singleton and its protected bottom.
+pm-language-boot :
+   pm-map (Source : pa-table N N P) Bits Initial Start Native
+   -> pd-rule-eq (pa-rule/at (pm-boot P) Tok Q W) (pm-boot-rule Start Initial)
+   -> pa-stack-edit W pa-stack/nil Enc -> pa-front Tok Rest Full
+   -> pa-run Native Q Enc (pm-drain P) pa-stack/nil Rest
+   -> pm-language (pm-machine/at Source Initial Start Bits) Full -> type.
+%mode pm-language-boot +Compiler +Bootstrap +Edit +Front +Run -SourceAcceptance.
+
+-boot : pm-language-boot Map pd-rule-eq/refl pa-stack-edit/two pa-front/quiet Rest Out
+         <- pm-run-back Map (rb-stack/symbol rb-stack/bottom) Rest Source
+         <- pm-accepted-language Source Out.
+
+%worlds () (pm-language-boot _ _ _ _ _ _).
+%total {} (pm-language-boot _ _ _ _ _ _).
+
+
+%% A normalized native PDA acceptance reflects to final-control acceptance of the source PDA.
+pm-language-reflect :
+   pm-normalize Source Native -> pa-language Native W -> pm-language Source W -> type.
+%mode pm-language-reflect +Compiler +NativeAcceptance -SourceAcceptance.
+
+-reflect : pm-language-reflect (pm-normalize/at Common Rows)
+            (pa-language/at pa-entry/start (pa-run/step Boot Edit Rest Front)) Accepted
+           <- pm-boot-back (pm-map/at Common Rows) Boot Equal
+           <- pm-language-boot (pm-map/at Common Rows) Equal Edit Front Rest Accepted.
+
+%worlds () (pm-language-reflect _ _ _).
+%total {} (pm-language-reflect _ _ _).

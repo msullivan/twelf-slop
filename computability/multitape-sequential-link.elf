@@ -1,0 +1,435 @@
+%% Sequential linking of finite multitape controllers
+%% Twelf development contributors
+
+%{ The downstream controller occupies the first state slots. The upstream
+   controller is relocated after it. Explicit upstream stop rows transfer
+   to the downstream entry in one tick without changing any tape. }%
+
+
+ml-row : nat -> nat -> (mt-edits K -> mt-edits N)
+          -> mt-row N K -> mt-row N K -> type.
+%mode ml-row +Offset +Entry +Scanned +Source -Patched.
+
+ml-row/stop : ml-row Off Entry F (mt-row/leaf mt-action/stop)
+               (mt-row/leaf (mt-action/go Entry (F mt-edits/nil))).
+
+ml-row/go : ml-row Off Entry F (mt-row/leaf (mt-action/go Q E))
+             (mt-row/leaf (mt-action/go R E))
+             <- nat-add Off Q R.
+
+ml-row/branch :
+   ml-row Off Entry F (mt-row/branch B Z O) (mt-row/branch B' Z' O')
+   <- ml-row Off Entry ([E] F (mt-edits/cons tm-symbol/blank mt-motion/stay E)) B B'
+   <- ml-row Off Entry ([E] F (mt-edits/cons tm-symbol/zero mt-motion/stay E)) Z Z'
+   <- ml-row Off Entry ([E] F (mt-edits/cons tm-symbol/one mt-motion/stay E)) O O'.
+
+%worlds () (ml-row _ _ _ _ _).
+%total D (ml-row _ _ _ D _).
+
+
+%% Given an offset, entry, scanned edit prefix, and row, construct the
+%% patched decision tree and its relocation witness.
+ml-row-build : {Off : nat} {Entry : nat} {F : mt-edits K -> mt-edits N}
+               {Row : mt-row N K} {Patched : mt-row N K}
+               ml-row Off Entry F Row Patched -> type.
+%mode ml-row-build +Offset +Entry +Scanned +Source -Patched -Patch.
+
+-stop : ml-row-build Off Entry F (mt-row/leaf mt-action/stop)
+         (mt-row/leaf (mt-action/go Entry (F mt-edits/nil))) ml-row/stop.
+
+-go : ml-row-build Off Entry F (mt-row/leaf (mt-action/go Q E))
+       (mt-row/leaf (mt-action/go R E)) (ml-row/go Add)
+       <- nat-add-witness Off Q R Add.
+
+-branch : ml-row-build Off Entry F (mt-row/branch B Z O) (mt-row/branch B' Z' O')
+           (ml-row/branch PO PZ PB)
+           <- ml-row-build Off Entry ([E] F (mt-edits/cons tm-symbol/blank mt-motion/stay E)) B B' PB
+           <- ml-row-build Off Entry ([E] F (mt-edits/cons tm-symbol/zero mt-motion/stay E)) Z Z' PZ
+           <- ml-row-build Off Entry ([E] F (mt-edits/cons tm-symbol/one mt-motion/stay E)) O O' PO.
+
+%worlds () (ml-row-build _ _ _ _ _ _).
+%total D (ml-row-build _ _ _ D _ _).
+
+
+ml-patched : nat -> nat -> mt-table N -> mt-table N -> type.
+%mode ml-patched +Offset +Entry +Source -Patched.
+
+ml-patched/nil : ml-patched Off Entry mt-table/nil mt-table/nil.
+
+ml-patched/cons : ml-patched Off Entry (mt-table/row R T) (mt-table/row S U)
+                   <- ml-row Off Entry ([E] E) R S
+                   <- ml-patched Off Entry T U.
+
+%worlds () (ml-patched _ _ _ _).
+%total D (ml-patched _ _ D _).
+
+
+%% Patch every explicit upstream row for the given offset and downstream entry.
+ml-patched-build : {Off : nat} {Entry : nat} {Up : mt-table N} {Patched : mt-table N}
+                   ml-patched Off Entry Up Patched -> type.
+%mode ml-patched-build +Offset +Entry +Upstream -Patched -Patch.
+
+-nil : ml-patched-build Off Entry mt-table/nil mt-table/nil ml-patched/nil.
+
+-cons : ml-patched-build Off Entry (mt-table/row R T) (mt-table/row S U) (ml-patched/cons P D)
+         <- ml-row-build Off Entry ([E] E) R S D
+         <- ml-patched-build Off Entry T U P.
+
+%worlds () (ml-patched-build _ _ _ _ _).
+%total D (ml-patched-build _ _ D _ _).
+
+
+ml-append : mt-table N -> mt-table N -> mt-table N -> nat -> type.
+%mode ml-append +First +Second -Joined -Offset.
+
+ml-append/nil : ml-append mt-table/nil T T nat/z.
+
+ml-append/cons : ml-append (mt-table/row R T) U (mt-table/row R V) (nat/s Off)
+                  <- ml-append T U V Off.
+
+%worlds () (ml-append _ _ _ _).
+%total D (ml-append D _ _ _).
+
+
+ml-size : mt-table N -> nat -> type.
+
+ml-size/nil : ml-size mt-table/nil nat/z.
+
+ml-size/cons : ml-size (mt-table/row R T) (nat/s Off) <- ml-size T Off.
+
+
+%% The offset of an appended table is the row count of the first table.
+ml-size-build : {T : mt-table N} {Off : nat} ml-size T Off -> type.
+%mode ml-size-build +Table -Offset -Count.
+
+-nil : ml-size-build mt-table/nil nat/z ml-size/nil.
+
+-cons : ml-size-build (mt-table/row R T) (nat/s Off) (ml-size/cons D)
+         <- ml-size-build T Off D.
+
+%worlds () (ml-size-build _ _ _).
+%total D (ml-size-build D _ _).
+
+
+%% A downstream row count and an upstream table determine the appended table.
+ml-append-build :
+   ml-size T Off -> {U : mt-table N} {V : mt-table N} ml-append T U V Off -> type.
+%mode ml-append-build +Count +Second -Joined -Append.
+
+-nil : ml-append-build ml-size/nil U U ml-append/nil.
+
+-cons : ml-append-build (ml-size/cons D : ml-size (mt-table/row R T) (nat/s Off)) U
+         (mt-table/row R V) (ml-append/cons A)
+         <- ml-append-build D U V A.
+
+%worlds () (ml-append-build _ _ _ _).
+%total D (ml-append-build D _ _ _).
+
+
+ml-link : mt-table N -> mt-table N -> nat -> mt-table N -> nat -> type.
+
+ml-link/intro : ml-patched Off Entry Up Patched -> ml-append Down Patched Combined Off
+                 -> ml-link Up Down Entry Combined Off.
+
+
+%% Given upstream and downstream tables and a downstream entry label,
+%% build the combined table and return the upstream state offset.
+ml-link-build :
+   {Up : mt-table N} {Down : mt-table N} {Entry : nat} {Combined : mt-table N}
+   {Off : nat} ml-link Up Down Entry Combined Off -> type.
+%mode ml-link-build +Upstream +Downstream +Entry -Combined -Offset -Link.
+
+- : ml-link-build Up Down Entry Combined Off (ml-link/intro Patch Append)
+     <- ml-size-build Down Off Count
+     <- ml-patched-build Off Entry Up Patched Patch
+     <- ml-append-build Count Patched Combined Append.
+
+%worlds () (ml-link-build _ _ _ _ _ _).
+%total {} (ml-link-build _ _ _ _ _ _).
+
+
+%% An upstream row's selected move keeps its edits and shifts its target.
+ml-row-select-go :
+   ml-row Off Entry F R S -> mt-select R Symbols (mt-action/go Q E)
+   -> {Next : nat} nat-add Off Q Next -> mt-select S Symbols (mt-action/go Next E) -> type.
+%mode ml-row-select-go +Patch +Select -Target -Shift -NewSelect.
+
+-leaf : ml-row-select-go (ml-row/go (Add : nat-add Off Q Next)) mt-select/leaf Next Add mt-select/leaf.
+
+-blank : ml-row-select-go (ml-row/branch O Z B) (mt-select/blank D) Next Add (mt-select/blank E)
+          <- ml-row-select-go B D Next Add E.
+
+-zero : ml-row-select-go (ml-row/branch O Z B) (mt-select/zero D) Next Add (mt-select/zero E)
+         <- ml-row-select-go Z D Next Add E.
+
+-one : ml-row-select-go (ml-row/branch O Z B) (mt-select/one D) Next Add (mt-select/one E)
+        <- ml-row-select-go O D Next Add E.
+
+%worlds () (ml-row-select-go _ _ _ _ _).
+%total D (ml-row-select-go _ D _ _ _).
+
+
+%% A stopping selection becomes the handoff. Its edits preserve the
+%% scanned tapes when applied after the already accumulated prefix.
+ml-row-select-stop :
+   {F : mt-edits K -> mt-edits N}
+   ml-row Off Entry F R S -> mt-select R Symbols mt-action/stop -> mt-scan Tapes Symbols
+   -> {E : mt-edits K} mt-edit E Tapes Tapes
+   -> mt-select S Symbols (mt-action/go Entry (F E)) -> type.
+%mode ml-row-select-stop +Scanned +Patch +Select +TapeScan -Edits -Preserve -NewSelect.
+
+-leaf : ml-row-select-stop F ml-row/stop mt-select/leaf mt-scan/nil
+         mt-edits/nil mt-edit/nil mt-select/leaf.
+
+-blank : ml-row-select-stop F (ml-row/branch O Z B) (mt-select/blank D) (mt-scan/cons Scan)
+          (mt-edits/cons tm-symbol/blank mt-motion/stay E) (mt-edit/cons Keep mt-move/stay) (mt-select/blank Choose)
+          <- ml-row-select-stop ([Rest] F (mt-edits/cons tm-symbol/blank mt-motion/stay Rest)) B D Scan E Keep Choose.
+
+-zero : ml-row-select-stop F (ml-row/branch O Z B) (mt-select/zero D) (mt-scan/cons Scan)
+         (mt-edits/cons tm-symbol/zero mt-motion/stay E) (mt-edit/cons Keep mt-move/stay) (mt-select/zero Choose)
+         <- ml-row-select-stop ([Rest] F (mt-edits/cons tm-symbol/zero mt-motion/stay Rest)) Z D Scan E Keep Choose.
+
+-one : ml-row-select-stop F (ml-row/branch O Z B) (mt-select/one D) (mt-scan/cons Scan)
+        (mt-edits/cons tm-symbol/one mt-motion/stay E) (mt-edit/cons Keep mt-move/stay) (mt-select/one Choose)
+        <- ml-row-select-stop ([Rest] F (mt-edits/cons tm-symbol/one mt-motion/stay Rest)) O D Scan E Keep Choose.
+
+%worlds () (ml-row-select-stop _ _ _ _ _ _ _).
+%total D (ml-row-select-stop _ _ D _ _ _ _).
+
+
+%% A moving lookup in the original upstream table selects the
+%% corresponding action with a relocated target in its patched table.
+ml-patched-go :
+   ml-patched Off Entry Up Patch -> mt-lookup Up Q Symbols (mt-action/go R E)
+   -> {Next : nat} nat-add Off R Next -> mt-lookup Patch Q Symbols (mt-action/go Next E) -> type.
+%mode ml-patched-go +Patch +Lookup -Target -Shift -NewLookup.
+
+-zero : ml-patched-go (ml-patched/cons Rest Row) (mt-lookup/z D) Next Add (mt-lookup/z Choose)
+         <- ml-row-select-go Row D Next Add Choose.
+
+-succ : ml-patched-go (ml-patched/cons Rest Row) (mt-lookup/s D) Next Add (mt-lookup/s Choose)
+         <- ml-patched-go Rest D Next Add Choose.
+
+%worlds () (ml-patched-go _ _ _ _ _).
+%total D (ml-patched-go _ D _ _ _).
+
+
+%% At an explicit upstream stop row, the patched table selects the
+%% downstream entry and writes each scanned symbol back in place.
+ml-patched-stop :
+   ml-patched Off Entry Up Patch -> rg-prefix Up Q (mt-table/row R Tail)
+   -> mt-lookup Up Q Symbols mt-action/stop -> mt-scan Tapes Symbols
+   -> {E : mt-edits N} mt-edit E Tapes Tapes
+   -> mt-lookup Patch Q Symbols (mt-action/go Entry E) -> type.
+%mode ml-patched-stop +Patch +Explicit +Lookup +Scan -Edits -Preserve -NewLookup.
+
+-zero : ml-patched-stop (ml-patched/cons Rest Row) rg-prefix/z (mt-lookup/z D) Scan E Keep (mt-lookup/z Choose)
+         <- ml-row-select-stop ([X] X) Row D Scan E Keep Choose.
+
+-succ : ml-patched-stop (ml-patched/cons Rest Row) (rg-prefix/s Present) (mt-lookup/s D)
+         Scan E Keep (mt-lookup/s Choose)
+         <- ml-patched-stop Rest Present D Scan E Keep Choose.
+
+%worlds () (ml-patched-stop _ _ _ _ _ _ _).
+%total D (ml-patched-stop _ D _ _ _ _ _).
+
+
+%% A lookup in the appended upstream table is valid at its shifted state.
+ml-append-tail-lookup :
+   ml-append Down Patched Combined Off -> mt-lookup Patched Q Symbols A
+   -> {Shift : nat} nat-add Off Q Shift -> mt-lookup Combined Shift Symbols A -> type.
+%mode ml-append-tail-lookup +Append +Lookup -State -Shift -LinkedLookup.
+
+-nil : ml-append-tail-lookup ml-append/nil (D : mt-lookup Patched Q Symbols A) Q nat-add/z D.
+
+-cons : ml-append-tail-lookup (ml-append/cons Append) D (nat/s Shift) (nat-add/s Add) (mt-lookup/s E)
+         <- ml-append-tail-lookup Append D Shift Add E.
+
+%worlds () (ml-append-tail-lookup _ _ _ _ _).
+%total D (ml-append-tail-lookup D _ _ _ _).
+
+
+%% A downstream lookup at an explicit row is unaffected by appending any tail.
+ml-append-head-lookup :
+   ml-append Down Patched Combined Off -> rg-prefix Down Q (mt-table/row Row Tail)
+   -> mt-lookup Down Q Symbols A -> mt-lookup Combined Q Symbols A -> type.
+%mode ml-append-head-lookup +Append +ExplicitRow +Lookup -LinkedLookup.
+
+-zero : ml-append-head-lookup (ml-append/cons Append) rg-prefix/z (mt-lookup/z D) (mt-lookup/z D).
+
+-succ : ml-append-head-lookup (ml-append/cons Append) (rg-prefix/s P) (mt-lookup/s D) (mt-lookup/s E)
+         <- ml-append-head-lookup Append P D E.
+
+%worlds () (ml-append-head-lookup _ _ _ _).
+%total D (ml-append-head-lookup _ D _ _).
+
+
+%% A downstream moving lookup always comes from a row already present
+%% in the downstream table, so adding an upstream tail preserves it.
+ml-append-head-go :
+   ml-append Down Patched Combined Off -> mt-lookup Down Q Symbols (mt-action/go R E)
+   -> mt-lookup Combined Q Symbols (mt-action/go R E) -> type.
+%mode ml-append-head-go +Append +Lookup -LinkedLookup.
+
+-zero : ml-append-head-go (ml-append/cons Append) (mt-lookup/z D) (mt-lookup/z D).
+
+-succ : ml-append-head-go (ml-append/cons Append) (mt-lookup/s D) (mt-lookup/s E)
+         <- ml-append-head-go Append D E.
+
+%worlds () (ml-append-head-go _ _ _).
+%total D (ml-append-head-go _ D _).
+
+
+%% A proved equality of state labels transports a lookup witness.
+ml-lookup-align-eq : nat-eq U V -> mt-lookup T U S A -> mt-lookup T V S A -> type.
+%mode ml-lookup-align-eq +Equality +Lookup -Aligned.
+
+- : ml-lookup-align-eq nat-eq/refl D D.
+
+%worlds () (ml-lookup-align-eq _ _ _).
+%total {} (ml-lookup-align-eq _ _ _).
+
+
+%% If two proofs shift the same label by the same offset, the first
+%% lookup at that shifted label can use the index of the second.
+ml-lookup-align :
+   nat-add Off Q U -> nat-add Off Q V -> mt-lookup T U S A -> mt-lookup T V S A -> type.
+%mode ml-lookup-align +FirstShift +SecondShift +Lookup -Aligned.
+
+- : ml-lookup-align Add Other D E
+     <- nat-add-unique Add Other Eq
+     <- ml-lookup-align-eq Eq D E.
+
+%worlds () (ml-lookup-align _ _ _ _).
+%total {} (ml-lookup-align _ _ _ _).
+
+
+%% A linked upstream moving tick uses the relocated labels and the
+%% exact original tape transformation.
+ml-upstream-go :
+   ml-link Up Down Entry Combined Off -> nat-add Off Q Shift
+   -> mt-tick Up (mt-conf/at Q Tapes) (mt-outcome/next (mt-conf/at Next Tapes'))
+   -> {New : nat} nat-add Off Next New
+   -> mt-tick Combined (mt-conf/at Shift Tapes) (mt-outcome/next (mt-conf/at New Tapes')) -> type.
+%mode ml-upstream-go +Link +Shift +Tick -Target -TargetShift -LinkedTick.
+
+- : ml-upstream-go (ml-link/intro Patch Append) Shift
+     (mt-tick/at (mt-act/go Edit) Lookup Scan) New Add
+     (mt-tick/at (mt-act/go Edit) InCombined Scan)
+     <- ml-patched-go Patch Lookup New Add InPatch
+     <- ml-append-tail-lookup Append InPatch Q' Shift' AtQ'
+     <- ml-lookup-align Shift' Shift AtQ' InCombined.
+
+%worlds () (ml-upstream-go _ _ _ _ _ _).
+%total {} (ml-upstream-go _ _ _ _ _ _).
+
+
+%% A linked explicit upstream stop transfers to the downstream entry
+%% without modifying the scanned cells or either side of any tape.
+ml-upstream-stop :
+   ml-link Up Down Entry Combined Off -> nat-add Off Q Shift
+   -> rg-prefix Up Q (mt-table/row Row Tail)
+   -> mt-tick Up (mt-conf/at Q Tapes) mt-outcome/stop
+   -> mt-tick Combined (mt-conf/at Shift Tapes) (mt-outcome/next (mt-conf/at Entry Tapes)) -> type.
+%mode ml-upstream-stop +Link +Shift +Explicit +Stop -Handoff.
+
+- : ml-upstream-stop (ml-link/intro Patch Append) Shift Present (mt-tick/at mt-act/stop Lookup Scan)
+     (mt-tick/at (mt-act/go Keep) InCombined Scan)
+     <- ml-patched-stop Patch Present Lookup Scan E Keep InPatch
+     <- ml-append-tail-lookup Append InPatch Q' Shift' AtQ'
+     <- ml-lookup-align Shift' Shift AtQ' InCombined.
+
+%worlds () (ml-upstream-stop _ _ _ _ _).
+%total {} (ml-upstream-stop _ _ _ _ _).
+
+
+%% An upstream run ending at an explicit stop becomes a counted path
+%% into the downstream controller, with exactly one additional move.
+ml-upstream-path :
+   ml-link Up Down Entry Combined Off -> nat-add Off Q Shift
+   -> {Run : mt-halts Up (mt-conf/at Q Initial) (mt-conf/at Stop Tapes)}
+   mc-halt-moves Run Moves -> rg-prefix Up Stop (mt-table/row Row Tail)
+   -> {Path : rg-path Combined (mt-conf/at Shift Initial) (mt-conf/at Entry Tapes)}
+   rg-path-moves Path (nat/s Moves) -> type.
+%mode ml-upstream-path +Link +Shift +Run +Moves +StopRow -Path -PathMoves.
+
+-stop : ml-upstream-path Link Shift (mt-halts/stop Stop) mc-halt-moves/stop Row
+         (rg-path/next rg-path/nil Tick) (rg-path-moves/next rg-path-moves/nil)
+         <- ml-upstream-stop Link Shift Row Stop Tick.
+
+-next : ml-upstream-path Link Shift (mt-halts/next Rest Tick) (mc-halt-moves/next Count) Row
+         (rg-path/next Tail Move) (rg-path-moves/next Moves)
+         <- ml-upstream-go Link Shift Tick Mid MidShift Move
+         <- ml-upstream-path Link MidShift Rest Count Row Tail Moves.
+
+%worlds () (ml-upstream-path _ _ _ _ _ _ _).
+%total D (ml-upstream-path _ _ D _ _ _ _).
+
+
+%% A downstream run ending at an explicit row still runs in the
+%% combined table. Its states, tapes, and moving count are unchanged.
+ml-downstream-halt :
+   ml-append Down Patched Combined Off
+   -> {Run : mt-halts Down Start (mt-conf/at Stop Tapes)} mc-halt-moves Run Moves
+   -> rg-prefix Down Stop (mt-table/row Row Tail)
+   -> {Linked : mt-halts Combined Start (mt-conf/at Stop Tapes)} mc-halt-moves Linked Moves -> type.
+%mode ml-downstream-halt +Append +Run +Moves +StopRow -LinkedRun -LinkedMoves.
+
+-stop : ml-downstream-halt Append (mt-halts/stop (mt-tick/at mt-act/stop Lookup Scan)) mc-halt-moves/stop Present
+         (mt-halts/stop (mt-tick/at mt-act/stop Linked Scan)) mc-halt-moves/stop
+         <- ml-append-head-lookup Append Present Lookup Linked.
+
+-next : ml-downstream-halt Append (mt-halts/next Rest (mt-tick/at (mt-act/go Edit) Lookup Scan))
+         (mc-halt-moves/next Count) Present
+         (mt-halts/next Tail (mt-tick/at (mt-act/go Edit) Linked Scan)) (mc-halt-moves/next Cost)
+         <- ml-append-head-go Append Lookup Linked
+         <- ml-downstream-halt Append Rest Count Present Tail Cost.
+
+%worlds () (ml-downstream-halt _ _ _ _ _ _).
+%total D (ml-downstream-halt _ D _ _ _ _).
+
+
+%% Two runs on the same arity with matching handoff tapes and explicit
+%% stops compose into a single native run. Its move count is the sum
+%% of both runs' moving counts plus the identity handoff tick.
+ml-link-halts :
+   ml-link Up Down Entry Combined Off
+   -> {Init : mt-halts Up (mt-conf/at Q Start) (mt-conf/at A Middle)}
+   mc-halt-moves Init X -> rg-prefix Up A (mt-table/row AR AT)
+   -> {Finish : mt-halts Down (mt-conf/at Entry Middle) (mt-conf/at B End)}
+   mc-halt-moves Finish Y -> rg-prefix Down B (mt-table/row BR BT)
+   -> {Shift : nat} nat-add Off Q Shift
+   -> {Run : mt-halts Combined (mt-conf/at Shift Start) (mt-conf/at B End)}
+   {Moves : nat} nat-add (nat/s X) Y Moves -> mc-halt-moves Run Moves -> type.
+%mode ml-link-halts +Link +Initializer +InitMoves +InitStop +Finisher +FinishMoves +FinishStop
+                     -Shift -ShiftProof -NativeRun -Moves -Sum -MoveProof.
+
+- : ml-link-halts (ml-link/intro Patch Append : ml-link Up Down Entry Combined Off)
+     (I : mt-halts Up (mt-conf/at Q Start) (mt-conf/at A Middle)) (Init : mc-halt-moves I X) ARow
+     (F : mt-halts Down (mt-conf/at Entry Middle) (mt-conf/at B End)) (Finish : mc-halt-moves F Y) BRow
+     Shift Add Run Moves Sum Count
+     <- nat-add-witness Off Q Shift Add
+     <- ml-upstream-path (ml-link/intro Patch Append) Add I Init ARow Path Before
+     <- ml-downstream-halt Append F Finish BRow Tail After
+     <- nat-add-witness (nat/s X) Y Moves Sum
+     <- rg-continue-counted Path Tail Before After Sum Run Count.
+
+%worlds () (ml-link-halts _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ml-link-halts _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Every explicit downstream row stays present at the same state in
+%% the combined table. Its following suffix may now contain upstream rows.
+ml-append-stop-row :
+   ml-append Down Patched Combined Off -> rg-prefix Down Q (mt-table/row Row Tail)
+   -> {NewTail : mt-table N} rg-prefix Combined Q (mt-table/row Row NewTail) -> type.
+%mode ml-append-stop-row +Link +Explicit -NewTail -CombinedExplicit.
+
+-zero : ml-append-stop-row (ml-append/cons (Rest : ml-append T U V Off)) rg-prefix/z V rg-prefix/z.
+
+-succ : ml-append-stop-row (ml-append/cons Rest) (rg-prefix/s Present) NewTail
+         (rg-prefix/s Result)
+         <- ml-append-stop-row Rest Present NewTail Result.
+
+%worlds () (ml-append-stop-row _ _ _ _).
+%total D (ml-append-stop-row _ D _ _).

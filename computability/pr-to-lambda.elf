@@ -1,0 +1,535 @@
+%% Compilation of partial recursive function codes into untyped lambda terms
+%% misc-slop contributors
+%{
+A unary target function receives a Church pair encoding of its whole
+input tuple. Naturals use Scott numerals with a thunk in the zero branch
+for call-by-value case analysis. Primitive recursion and minimization
+use a call-by-value fixed point. Every operator below expands into
+pure lambda terms.
+}%
+
+
+%% Target representations.
+
+pr-lam-unit : ul-term = ul-term/lam ([x] x).
+
+pr-lam-zero : ul-term =
+  ul-term/lam ([z] ul-term/lam ([s] ul-term/app z pr-lam-unit)).
+
+pr-lam-succ : ul-term -> ul-term =
+  [n] ul-term/lam ([z] ul-term/lam ([s] ul-term/app s n)).
+
+pr-lam-pair : ul-term -> ul-term -> ul-term =
+  [x] [y] ul-term/lam ([k] ul-term/app (ul-term/app k x) y).
+
+pr-lam-cons : ul-term -> ul-term -> ul-term =
+  [x] [y] ul-term/app
+            (ul-term/app (ul-term/lam ([a] ul-term/lam ([b] pr-lam-pair a b))) x) y.
+
+pr-lam-first : ul-term -> ul-term =
+  [p] ul-term/app p (ul-term/lam ([a] ul-term/lam ([b] a))).
+
+pr-lam-rest : ul-term -> ul-term =
+  [p] ul-term/app p (ul-term/lam ([a] ul-term/lam ([b] b))).
+
+
+
+%% Call-by-value case analysis and delayed self-application.
+
+pr-lam-test : ul-term -> (ul-term -> ul-term) -> (ul-term -> ul-term)
+              -> ul-term =
+  [n] [z] [s] ul-term/app (ul-term/app n (ul-term/lam z)) (ul-term/lam s).
+
+pr-lam-unroll : (ul-term -> ul-term -> ul-term) -> ul-term =
+  [g] ul-term/lam
+       ([x] ul-term/app (ul-term/lam ([r] ul-term/lam ([a] g r a)))
+                         (ul-term/lam ([a] ul-term/app (ul-term/app x x) a))).
+
+pr-lam-fix : (ul-term -> ul-term -> ul-term) -> ul-term =
+  [g] ul-term/app (pr-lam-unroll g) (pr-lam-unroll g).
+
+pr-lam-self : (ul-term -> ul-term -> ul-term) -> ul-term =
+  [g] ul-term/lam ([a] ul-term/app (pr-lam-fix g) a).
+
+
+%% The two search and recursion loops receive a pair of counter and arguments.
+
+%abbrev pr-lam-rec-visit : (ul-term -> ul-term) -> (ul-term -> ul-term) -> ul-term
+                   -> ul-term -> ul-term -> ul-term =
+  [e] [g] [r] [k] [a]
+  pr-lam-test k
+    ([u] e a)
+    ([p] ul-term/app
+           (ul-term/lam ([y] g (pr-lam-pair p (pr-lam-pair y a))))
+           (ul-term/app r (pr-lam-pair p a))).
+
+%abbrev pr-lam-rec-body : (ul-term -> ul-term) -> (ul-term -> ul-term) -> ul-term
+                   -> ul-term -> ul-term =
+  [e] [g] [r] [p] ul-term/app p
+    (ul-term/lam ([k] ul-term/lam (pr-lam-rec-visit e g r k))).
+
+%abbrev pr-lam-mu-visit : (ul-term -> ul-term) -> ul-term
+                  -> ul-term -> ul-term -> ul-term =
+  [e] [r] [k] [a]
+  pr-lam-test (e (pr-lam-pair k a))
+    ([u] k)
+    ([p] ul-term/app r (pr-lam-pair (pr-lam-succ k) a)).
+
+%abbrev pr-lam-mu-body : (ul-term -> ul-term) -> ul-term -> ul-term -> ul-term =
+  [e] [r] [p] ul-term/app p
+    (ul-term/lam ([k] ul-term/lam (pr-lam-mu-visit e r k))).
+
+
+
+
+%% Relate source data to canonical target values.
+
+pr-encode-nat : nat -> ul-term -> type.
+%mode pr-encode-nat +N -X.
+
+pr-encode-nat/z : pr-encode-nat nat/z pr-lam-zero.
+
+pr-encode-nat/s : pr-encode-nat (nat/s N) (pr-lam-succ X)
+                   <- pr-encode-nat N X.
+
+
+%worlds () (pr-encode-nat _ _).
+%total N (pr-encode-nat N _).
+
+
+pr-encode-args : pr-args N -> ul-term -> type.
+%mode pr-encode-args +A -X.
+
+pr-encode-args/nil : pr-encode-args pr-args/nil pr-lam-unit.
+
+pr-encode-args/cons : pr-encode-args (pr-args/cons N A) (pr-lam-pair X Y)
+                       <- pr-encode-nat N X
+                       <- pr-encode-args A Y.
+
+
+
+
+%worlds () (pr-encode-args _ _).
+%total A (pr-encode-args A _).
+
+
+
+
+%% Compile projections by traversing the pair chain.
+
+pr-compile-index : pr-index N -> (ul-term -> ul-term) -> type.
+%mode pr-compile-index +I -E.
+
+pr-compile-index/first : pr-compile-index pr-index/first pr-lam-first.
+
+pr-compile-index/next : pr-compile-index (pr-index/next I) ([a] E (pr-lam-rest a))
+                         <- pr-compile-index I E.
+
+%worlds () (pr-compile-index _ _).
+%total I (pr-compile-index I _).
+
+
+%% Compile each expression as a target body under a single tuple parameter.
+
+pr-compile : pr-fn N -> (ul-term -> ul-term) -> type.
+
+%% Compile a vector of partial-recursive programs to a lambda tuple function.
+pr-compile-fns : pr-fns N M -> (ul-term -> ul-term) -> type.
+%mode pr-compile +F -E.
+%mode pr-compile-fns +F -E.
+
+pr-compile/zero : pr-compile pr-fn/zero ([a] pr-lam-zero).
+
+pr-compile/succ : pr-compile pr-fn/succ
+                   ([a] ul-term/app (ul-term/lam pr-lam-succ) (pr-lam-first a)).
+
+pr-compile/proj : pr-compile (pr-fn/proj I) E
+                   <- pr-compile-index I E.
+
+pr-compile/comp : pr-compile (pr-fn/comp F G)
+                   ([a] ul-term/app (ul-term/lam E) (B a))
+                   <- pr-compile F E
+                   <- pr-compile-fns G B.
+
+
+pr-compile/rec : pr-compile (pr-fn/rec F G)
+                  ([a] ul-term/app (pr-lam-fix (pr-lam-rec-body E B)) a)
+                  <- pr-compile F E
+                  <- pr-compile G B.
+
+pr-compile/mu : pr-compile (pr-fn/mu F)
+                 ([a] ul-term/app (pr-lam-fix (pr-lam-mu-body E))
+                                  (pr-lam-pair pr-lam-zero a))
+                 <- pr-compile F E.
+
+
+pr-compile-fns/nil : pr-compile-fns pr-fns/nil ([a] pr-lam-unit).
+
+pr-compile-fns/cons : pr-compile-fns (pr-fns/cons F G)
+                       ([a] pr-lam-cons (E a) (B a))
+                       <- pr-compile F E
+                       <- pr-compile-fns G B.
+
+
+
+
+%worlds () (pr-compile _ _) (pr-compile-fns _ _).
+%total (F G) (pr-compile F _) (pr-compile-fns G _).
+
+
+
+
+%% Closed encoded data evaluates to itself.
+
+pr-encode-nat-eval : pr-encode-nat N X -> ul-eval X X -> type.
+%mode pr-encode-nat-eval +C -D.
+
+- : pr-encode-nat-eval pr-encode-nat/z ul-eval/lam.
+
+- : pr-encode-nat-eval (pr-encode-nat/s _) ul-eval/lam.
+
+%worlds () (pr-encode-nat-eval _ _).
+%total {} (pr-encode-nat-eval _ _).
+
+
+pr-encode-args-eval : pr-encode-args A X -> ul-eval X X -> type.
+%mode pr-encode-args-eval +C -D.
+
+- : pr-encode-args-eval pr-encode-args/nil ul-eval/lam.
+
+- : pr-encode-args-eval (pr-encode-args/cons _ _) ul-eval/lam.
+
+%worlds () (pr-encode-args-eval _ _).
+%total {} (pr-encode-args-eval _ _).
+
+
+
+%% Fix the operator body explicitly when assembling evaluation derivations.
+pr-lam-use : {e : ul-term -> ul-term} ul-eval (e V) W -> ul-eval A V
+              -> ul-eval F (ul-term/lam e) -> ul-eval (ul-term/app F A) W =
+  [e] [D] [DA] [DF] ul-eval/app D DA DF.
+
+
+%% Evaluate a projection on a computed tuple.
+
+pr-lam-first-eval : pr-encode-nat N X -> pr-encode-args A Y
+                     -> ul-eval P (pr-lam-pair X Y)
+                     -> ul-eval (pr-lam-first P) X -> type.
+%mode pr-lam-first-eval +X +Y +D -E.
+
+- : pr-lam-first-eval CX CY D
+     (pr-lam-use ([k] ul-term/app (ul-term/app k X) Y)
+                  (pr-lam-use ([b] X) DX DY
+                    (pr-lam-use ([a] ul-term/lam ([b] a)) ul-eval/lam DX ul-eval/lam))
+                  ul-eval/lam D)
+     <- pr-encode-nat-eval CX DX
+     <- pr-encode-args-eval CY DY.
+
+%worlds () (pr-lam-first-eval _ _ _ _).
+%total {} (pr-lam-first-eval _ _ _ _).
+
+
+pr-lam-rest-eval : pr-encode-nat N X -> pr-encode-args A Y
+                    -> ul-eval P (pr-lam-pair X Y)
+                    -> ul-eval (pr-lam-rest P) Y -> type.
+%mode pr-lam-rest-eval +X +Y +D -E.
+
+- : pr-lam-rest-eval CX CY D
+     (pr-lam-use ([k] ul-term/app (ul-term/app k X) Y)
+                  (pr-lam-use ([b] b) DY DY
+                    (pr-lam-use ([a] ul-term/lam ([b] b)) ul-eval/lam DX ul-eval/lam))
+                  ul-eval/lam D)
+     <- pr-encode-nat-eval CX DX
+     <- pr-encode-args-eval CY DY.
+
+%worlds () (pr-lam-rest-eval _ _ _ _).
+%total {} (pr-lam-rest-eval _ _ _ _).
+
+
+pr-compile-index-sound : pr-compile-index I E -> pr-get I A N
+                          -> pr-encode-args A V -> ul-eval P V
+                          -> {X : ul-term} pr-encode-nat N X
+                          -> ul-eval (E P) X -> type.
+%mode pr-compile-index-sound +C +D +A +P -X -N -R.
+
+- : pr-compile-index-sound pr-compile-index/first pr-get/first
+     (pr-encode-args/cons CY CX) DP X CX R
+     <- pr-lam-first-eval CX CY DP R.
+
+- : pr-compile-index-sound (pr-compile-index/next C) (pr-get/next D)
+     (pr-encode-args/cons CY CX) DP X CN R
+     <- pr-lam-rest-eval CX CY DP DY
+     <- pr-compile-index-sound C D CY DY X CN R.
+
+%worlds () (pr-compile-index-sound _ _ _ _ _ _ _).
+%total D (pr-compile-index-sound _ D _ _ _ _ _).
+
+
+
+
+%% Eliminating canonical pairs and Scott numbers.
+
+pr-lam-pair-elim : pr-encode-nat K X -> pr-encode-args A Y
+                   -> {e : ul-term -> ul-term -> ul-term} ul-eval (e X Y) R
+                   -> ul-eval (ul-term/app (pr-lam-pair X Y)
+                                (ul-term/lam ([x] ul-term/lam (e x)))) R -> type.
+%mode pr-lam-pair-elim +K +A +E +D -R.
+
+- : pr-lam-pair-elim CX CY E D
+     (pr-lam-use ([k] ul-term/app (ul-term/app k X) Y)
+       (pr-lam-use (E X) D DY
+         (pr-lam-use ([x] ul-term/lam (E x)) ul-eval/lam DX ul-eval/lam))
+       ul-eval/lam ul-eval/lam)
+     <- pr-encode-nat-eval CX DX
+     <- pr-encode-args-eval CY DY.
+
+%worlds () (pr-lam-pair-elim _ _ _ _ _).
+%total {} (pr-lam-pair-elim _ _ _ _ _).
+
+
+pr-lam-test-z : {z : ul-term -> ul-term} {s : ul-term -> ul-term}
+                 ul-eval P pr-lam-zero -> ul-eval (z pr-lam-unit) R
+                 -> ul-eval (pr-lam-test P z s) R -> type.
+%mode pr-lam-test-z +Z +S +D +B -R.
+
+- : pr-lam-test-z Z S D B
+     (pr-lam-use ([s] ul-term/app (ul-term/lam Z) pr-lam-unit)
+       (pr-lam-use Z B ul-eval/lam ul-eval/lam) ul-eval/lam
+       (pr-lam-use ([z] ul-term/lam ([s] ul-term/app z pr-lam-unit))
+                    ul-eval/lam ul-eval/lam D)).
+
+%worlds () (pr-lam-test-z _ _ _ _ _).
+%total {} (pr-lam-test-z _ _ _ _ _).
+
+
+pr-lam-test-s : {z : ul-term -> ul-term} {s : ul-term -> ul-term}
+                 ul-eval P (pr-lam-succ K) -> ul-eval K K -> ul-eval (s K) R
+                 -> ul-eval (pr-lam-test P z s) R -> type.
+%mode pr-lam-test-s +Z +S +D +K +B -R.
+
+- : pr-lam-test-s Z S D DK B
+     (pr-lam-use ([s] ul-term/app s K)
+       (pr-lam-use S B DK ul-eval/lam) ul-eval/lam
+       (pr-lam-use ([z] ul-term/lam ([s] ul-term/app s K))
+                    ul-eval/lam ul-eval/lam D)).
+
+%worlds () (pr-lam-test-s _ _ _ _ _ _).
+%total {} (pr-lam-test-s _ _ _ _ _ _).
+
+
+
+
+%% Applying the fixed point runs the body with a delayed recursive reference.
+
+pr-lam-fix-eval : {g : ul-term -> ul-term -> ul-term}
+                   ul-eval (pr-lam-fix g)
+                     (ul-term/lam (g (pr-lam-self g))) =
+  [g] pr-lam-use
+       ([x] ul-term/app (ul-term/lam ([r] ul-term/lam (g r)))
+                         (ul-term/lam ([a] ul-term/app (ul-term/app x x) a)))
+       (pr-lam-use ([r] ul-term/lam (g r)) ul-eval/lam ul-eval/lam ul-eval/lam)
+       ul-eval/lam ul-eval/lam.
+
+pr-lam-fix-call : {g : ul-term -> ul-term -> ul-term}
+                   ul-eval A A -> ul-eval (g (pr-lam-self g) A) V
+                   -> ul-eval (ul-term/app (pr-lam-fix g) A) V =
+  [g] [DA] [D] pr-lam-use (g (pr-lam-self g)) D DA (pr-lam-fix-eval g).
+
+pr-lam-self-call : {g : ul-term -> ul-term -> ul-term}
+                    ul-eval A A -> ul-eval (g (pr-lam-self g) A) V
+                    -> ul-eval (ul-term/app (pr-lam-self g) A) V =
+  [g] [DA] [D] pr-lam-use ([a] ul-term/app (pr-lam-fix g) a)
+                 (pr-lam-fix-call g DA D) DA ul-eval/lam.
+
+
+
+
+%% Delaying a call adds one beta step before the ordinary fixed-point call.
+
+pr-lam-delay : {g : ul-term -> ul-term -> ul-term} ul-eval A A
+                -> ul-eval (ul-term/app (pr-lam-fix g) A) V
+                -> ul-eval (ul-term/app (pr-lam-self g) A) V =
+  [g] [DA] [D] pr-lam-use ([a] ul-term/app (pr-lam-fix g) a)
+                 D DA ul-eval/lam.
+
+
+
+%% One iteration of primitive recursion.
+
+pr-lam-rec-z-eval : {e : ul-term -> ul-term} {g : ul-term -> ul-term}
+                    pr-encode-args A Y -> ul-eval (e Y) R
+                    -> ul-eval
+                         (ul-term/app (pr-lam-fix (pr-lam-rec-body e g))
+                           (pr-lam-pair pr-lam-zero Y)) R -> type.
+%mode pr-lam-rec-z-eval +E +G +A +D -R.
+
+- : pr-lam-rec-z-eval E G CY D
+     (pr-lam-fix-call (pr-lam-rec-body E G) ul-eval/lam DB)
+     <- pr-lam-test-z ([u] E Y)
+          ([p] ul-term/app
+                 (ul-term/lam ([v] G (pr-lam-pair p (pr-lam-pair v Y))))
+                 (ul-term/app (pr-lam-self (pr-lam-rec-body E G))
+                   (pr-lam-pair p Y)))
+          ul-eval/lam D DT
+     <- pr-lam-pair-elim pr-encode-nat/z CY
+          (pr-lam-rec-visit E G (pr-lam-self (pr-lam-rec-body E G))) DT DB.
+
+%worlds () (pr-lam-rec-z-eval _ _ _ _ _).
+%total {} (pr-lam-rec-z-eval _ _ _ _ _).
+
+
+pr-lam-rec-s-eval : {e : ul-term -> ul-term} {g : ul-term -> ul-term}
+                    pr-encode-nat K X -> pr-encode-args A Y
+                    -> ul-eval (ul-term/app (pr-lam-fix (pr-lam-rec-body e g))
+                                 (pr-lam-pair X Y)) V
+                    -> ul-eval (g (pr-lam-pair X (pr-lam-pair V Y))) R
+                    -> ul-eval (ul-term/app (pr-lam-fix (pr-lam-rec-body e g))
+                                 (pr-lam-pair (pr-lam-succ X) Y)) R -> type.
+%mode pr-lam-rec-s-eval +E +G +K +A +P +D -R.
+
+- : pr-lam-rec-s-eval E G CX CY DP D
+     (pr-lam-fix-call (pr-lam-rec-body E G) ul-eval/lam DB)
+     <- pr-encode-nat-eval CX DX
+     <- pr-lam-test-s ([u] E Y)
+          ([p] ul-term/app
+                 (ul-term/lam ([v] G (pr-lam-pair p (pr-lam-pair v Y))))
+                 (ul-term/app (pr-lam-self (pr-lam-rec-body E G))
+                   (pr-lam-pair p Y)))
+          ul-eval/lam DX
+          (pr-lam-use ([v] G (pr-lam-pair X (pr-lam-pair v Y)))
+             D (pr-lam-delay (pr-lam-rec-body E G) ul-eval/lam DP) ul-eval/lam) DT
+     <- pr-lam-pair-elim (pr-encode-nat/s CX) CY
+          (pr-lam-rec-visit E G (pr-lam-self (pr-lam-rec-body E G))) DT DB.
+
+%worlds () (pr-lam-rec-s-eval _ _ _ _ _ _ _).
+%total {} (pr-lam-rec-s-eval _ _ _ _ _ _ _).
+
+
+
+
+%% One iteration of unbounded minimization.
+
+pr-lam-mu-found : {e : ul-term -> ul-term} pr-encode-nat K X -> pr-encode-args A Y
+                  -> pr-encode-nat nat/z Z -> ul-eval (e (pr-lam-pair X Y)) Z
+                  -> ul-eval (ul-term/app (pr-lam-fix (pr-lam-mu-body e))
+                               (pr-lam-pair X Y)) X -> type.
+%mode pr-lam-mu-found +E +K +A +Z +D -R.
+
+- : pr-lam-mu-found E CX CY pr-encode-nat/z D
+     (pr-lam-fix-call (pr-lam-mu-body E) ul-eval/lam DB)
+     <- pr-encode-nat-eval CX DX
+     <- pr-lam-test-z ([u] X)
+          ([p] ul-term/app (pr-lam-self (pr-lam-mu-body E))
+                 (pr-lam-pair (pr-lam-succ X) Y))
+          D DX DT
+     <- pr-lam-pair-elim CX CY
+          (pr-lam-mu-visit E (pr-lam-self (pr-lam-mu-body E))) DT DB.
+
+%worlds () (pr-lam-mu-found _ _ _ _ _ _).
+%total {} (pr-lam-mu-found _ _ _ _ _ _).
+
+
+pr-lam-mu-skip : {e : ul-term -> ul-term} pr-encode-nat K X -> pr-encode-args A Y
+                 -> pr-encode-nat (nat/s N) Z -> ul-eval (e (pr-lam-pair X Y)) Z
+                 -> ul-eval (ul-term/app (pr-lam-fix (pr-lam-mu-body e))
+                              (pr-lam-pair (pr-lam-succ X) Y)) R
+                 -> ul-eval (ul-term/app (pr-lam-fix (pr-lam-mu-body e))
+                              (pr-lam-pair X Y)) R -> type.
+%mode pr-lam-mu-skip +E +K +A +Z +D +T -R.
+
+- : pr-lam-mu-skip E CX CY (pr-encode-nat/s CZ) D DR
+     (pr-lam-fix-call (pr-lam-mu-body E) ul-eval/lam DB)
+     <- pr-encode-nat-eval CZ DZ
+     <- pr-lam-test-s ([u] X)
+          ([p] ul-term/app (pr-lam-self (pr-lam-mu-body E))
+                 (pr-lam-pair (pr-lam-succ X) Y))
+          D DZ (pr-lam-delay (pr-lam-mu-body E) ul-eval/lam DR) DT
+     <- pr-lam-pair-elim CX CY
+          (pr-lam-mu-visit E (pr-lam-self (pr-lam-mu-body E))) DT DB.
+
+%worlds () (pr-lam-mu-skip _ _ _ _ _ _ _).
+%total {} (pr-lam-mu-skip _ _ _ _ _ _ _).
+
+
+
+
+%% A terminating source evaluation yields a terminating target evaluation.
+
+pr-compile-sound : pr-compile F E -> pr-eval F A N -> pr-encode-args A V
+                    -> {X : ul-term} pr-encode-nat N X -> ul-eval (E V) X -> type.
+
+%% A source vector evaluation yields the corresponding encoded
+%% result from the compiled lambda tuple function.
+pr-compile-fns-sound : pr-compile-fns F E -> pr-eval-fns F A B
+                        -> pr-encode-args A V
+                        -> {X : ul-term} pr-encode-args B X -> ul-eval (E V) X -> type.
+%% A successful source minimization yields the same encoded
+%% result from the compiled lambda search.
+pr-compile-search-sound : pr-compile F E -> pr-search F A K N
+                           -> pr-encode-nat K P -> pr-encode-args A V
+                           -> {X : ul-term} pr-encode-nat N X
+                           -> ul-eval (ul-term/app (pr-lam-fix (pr-lam-mu-body E))
+                                        (pr-lam-pair P V)) X -> type.
+%mode pr-compile-sound +C +D +A -X -N -R.
+%mode pr-compile-fns-sound +C +D +A -X -B -R.
+%mode pr-compile-search-sound +C +D +K +A -X -N -R.
+
+- : pr-compile-sound pr-compile/zero pr-eval/zero _
+     pr-lam-zero pr-encode-nat/z ul-eval/lam.
+
+- : pr-compile-sound pr-compile/succ pr-eval/succ
+     (pr-encode-args/cons CY CX) (pr-lam-succ X) (pr-encode-nat/s CX)
+     (ul-eval/app ul-eval/lam D ul-eval/lam)
+     <- pr-lam-first-eval CX CY ul-eval/lam D.
+
+- : pr-compile-sound (pr-compile/proj C) (pr-eval/proj D) CA X CX R
+     <- pr-encode-args-eval CA DA
+     <- pr-compile-index-sound C D CA DA X CX R.
+
+- : pr-compile-sound (pr-compile/comp CB CE) (pr-eval/comp D DB) CA
+     X CX (ul-eval/app RE RB ul-eval/lam)
+     <- pr-compile-fns-sound CB DB CA B CArgs RB
+     <- pr-compile-sound CE D CArgs X CX RE.
+
+- : pr-compile-sound
+     (pr-compile/rec (CG : pr-compile G B) (CE : pr-compile F E))
+     (pr-eval/rec-z D) (pr-encode-args/cons CA pr-encode-nat/z) X CX R
+     <- pr-compile-sound CE D CA X CX DB
+     <- pr-lam-rec-z-eval E B CA DB R.
+
+- : pr-compile-sound
+     (pr-compile/rec (CG : pr-compile G B) (CE : pr-compile F E))
+     (pr-eval/rec-s D DP) (pr-encode-args/cons CA (pr-encode-nat/s CK)) X CX R
+     <- pr-compile-sound (pr-compile/rec CG CE) DP (pr-encode-args/cons CA CK)
+          V CV RP
+     <- pr-compile-sound CG D (pr-encode-args/cons (pr-encode-args/cons CA CV) CK)
+          X CX DB
+     <- pr-lam-rec-s-eval E B CK CA RP DB R.
+
+- : pr-compile-sound (pr-compile/mu C) (pr-eval/mu D) CA X CX R
+     <- pr-compile-search-sound C D pr-encode-nat/z CA X CX R.
+
+- : pr-compile-fns-sound pr-compile-fns/nil pr-eval-fns/nil _
+     pr-lam-unit pr-encode-args/nil ul-eval/lam.
+
+- : pr-compile-fns-sound (pr-compile-fns/cons CT CH) (pr-eval-fns/cons DT DH) CA
+     (pr-lam-pair X Y) (pr-encode-args/cons CY CX)
+     (ul-eval/app ul-eval/lam RT (ul-eval/app ul-eval/lam RH ul-eval/lam))
+     <- pr-compile-sound CH DH CA X CX RH
+     <- pr-compile-fns-sound CT DT CA Y CY RT.
+
+- : pr-compile-search-sound (C : pr-compile F E)
+     (pr-search/zero D) CK CA X CK R
+     <- pr-compile-sound C D (pr-encode-args/cons CA CK) Z CZ RD
+     <- pr-lam-mu-found E CK CA CZ RD R.
+
+- : pr-compile-search-sound (C : pr-compile F E)
+     (pr-search/next DS D) CK CA X CX R
+     <- pr-compile-sound C D (pr-encode-args/cons CA CK) Z CZ RD
+     <- pr-compile-search-sound C DS (pr-encode-nat/s CK) CA X CX RS
+     <- pr-lam-mu-skip E CK CA CZ RD RS R.
+
+%worlds () (pr-compile-sound _ _ _ _ _ _) (pr-compile-fns-sound _ _ _ _ _ _)
+           (pr-compile-search-sound _ _ _ _ _ _ _).
+%total (D E S) (pr-compile-sound _ D _ _ _ _) (pr-compile-fns-sound _ E _ _ _ _)
+               (pr-compile-search-sound _ S _ _ _ _ _).

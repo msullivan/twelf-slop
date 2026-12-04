@@ -1,0 +1,168 @@
+%% Finite catalogs of nonempty stack segments and their suffixes
+%% Twelf development contributors
+
+
+pl-catalog : nat -> nat -> type.
+pl-catalog/nil : pl-catalog N nat/z.
+pl-catalog/cons : dfa-index N -> pa-stack N -> pl-catalog N C -> pl-catalog N (nat/s C).
+
+pl-code : pl-catalog N C -> dfa-index C -> pa-stack N -> type.
+pl-code/first : pl-code (pl-catalog/cons A Tail Rest) dfa-index/first (pa-stack/cons A Tail).
+pl-code/next : pl-code Cat I W -> pl-code (pl-catalog/cons A Tail Cat) (dfa-index/next I) W.
+
+
+pl-available : pl-catalog N C -> pa-stack N -> type.
+pl-available/nil : pl-available Cat pa-stack/nil.
+pl-available/segment : pl-code Cat I (pa-stack/cons A Tail) -> pl-available Cat (pa-stack/cons A Tail).
+
+
+pl-cat-append : pl-catalog N L -> pl-catalog N R -> pl-catalog N C -> type.
+pl-cat-append/nil : pl-cat-append pl-catalog/nil R R.
+pl-cat-append/cons : pl-cat-append L R Cat
+   -> pl-cat-append (pl-catalog/cons A W L) R (pl-catalog/cons A W Cat).
+
+
+%% Concatenate finite segment catalogs while retaining the exact offset relation.
+pl-cat-append-build :
+   {L : pl-catalog N A} {R : pl-catalog N B} {C : nat} {Out : pl-catalog N C}
+   pl-cat-append L R Out -> type.
+%mode pl-cat-append-build +Left +Right -Count -Catalog -Append.
+
+-nil : pl-cat-append-build pl-catalog/nil (R : pl-catalog N B) B R pl-cat-append/nil.
+-cons : pl-cat-append-build (pl-catalog/cons A W L) R (nat/s C) (pl-catalog/cons A W Out) (pl-cat-append/cons D)
+         <- pl-cat-append-build L R C Out D.
+
+%worlds () (pl-cat-append-build _ _ _ _ _).
+%total D (pl-cat-append-build D _ _ _ _).
+
+
+%% An available segment remains available under a prepended catalog slot.
+pl-available-next :
+   {A : dfa-index N} {Tail : pa-stack N} pl-available Cat W -> pl-available (pl-catalog/cons A Tail Cat) W -> type.
+%mode pl-available-next +Head +Tail +Before -After.
+
+-empty : pl-available-next A Tail pl-available/nil pl-available/nil.
+-segment : pl-available-next A Tail (pl-available/segment Lookup) (pl-available/segment (pl-code/next Lookup)).
+
+%worlds () (pl-available-next _ _ _ _).
+%total {} (pl-available-next _ _ _ _).
+
+
+%% A left catalog lookup survives concatenation at the same local position.
+pl-cat-append-lookup-left :
+   pl-cat-append L R Cat -> pl-code L I W -> {J : dfa-index C} pl-code (Cat : pl-catalog N C) J W -> type.
+%mode pl-cat-append-lookup-left +Append +Lookup -Code -Available.
+
+-head : pl-cat-append-lookup-left (pl-cat-append/cons D) pl-code/first dfa-index/first pl-code/first.
+-tail : pl-cat-append-lookup-left (pl-cat-append/cons D) (pl-code/next Lookup) (dfa-index/next J) (pl-code/next Out)
+         <- pl-cat-append-lookup-left D Lookup J Out.
+
+%worlds () (pl-cat-append-lookup-left _ _ _ _).
+%total D (pl-cat-append-lookup-left _ D _ _).
+
+
+%% A left catalog's segment remains at its corresponding position in the concatenation.
+pl-cat-append-left :
+   pl-cat-append L R Cat -> pl-available L W -> pl-available Cat W -> type.
+%mode pl-cat-append-left +Append +Left -Available.
+
+-empty : pl-cat-append-left Append pl-available/nil pl-available/nil.
+-segment : pl-cat-append-left Append (pl-available/segment Lookup) (pl-available/segment Out)
+            <- pl-cat-append-lookup-left Append Lookup _ Out.
+
+%worlds () (pl-cat-append-left _ _ _).
+%total {} (pl-cat-append-left _ _ _).
+
+
+%% A right catalog's segment remains available at its shifted position in the concatenation.
+pl-cat-append-right :
+   pl-cat-append L R Cat -> pl-available R W -> pl-available Cat W -> type.
+%mode pl-cat-append-right +Append +Right -Available.
+
+-nil : pl-cat-append-right pl-cat-append/nil D D.
+-next : pl-cat-append-right
+          ((pl-cat-append/cons D) : pl-cat-append (pl-catalog/cons A Tail L) R (pl-catalog/cons A Tail C))
+          Before Out
+         <- pl-cat-append-right D Before Rest
+         <- pl-available-next A Tail Rest Out.
+
+%worlds () (pl-cat-append-right _ _ _).
+%total D (pl-cat-append-right D _ _).
+
+
+pl-closed : pl-catalog N C -> pl-catalog N K -> type.
+pl-closed/nil : pl-closed pl-catalog/nil Full.
+pl-closed/cons : pl-available Full Tail -> pl-closed Rest Full -> pl-closed (pl-catalog/cons A Tail Rest) Full.
+
+
+%% Every indexed segment of a suffix-closed catalog has an available tail in the full catalog.
+pl-closed-tail :
+   pl-closed Local Full -> pl-code Local I (pa-stack/cons A Tail) -> pl-available Full Tail -> type.
+%mode pl-closed-tail +ClosedCatalog +Code -TailSegment.
+
+-first : pl-closed-tail (pl-closed/cons Tail Rest) pl-code/first Tail.
+-next : pl-closed-tail (pl-closed/cons Tail Rest) (pl-code/next Lookup) Out
+         <- pl-closed-tail Rest Lookup Out.
+
+%worlds () (pl-closed-tail _ _ _).
+%total D (pl-closed-tail _ D _).
+
+
+%% Extending the full catalog on the left keeps a certified closure for all local slots.
+pl-closed-next :
+   {A : dfa-index N} {Tail : pa-stack N} pl-closed Local Full
+   -> pl-closed Local (pl-catalog/cons A Tail Full) -> type.
+%mode pl-closed-next +Head +Tail +Closed -Shifted.
+
+-nil : pl-closed-next A Tail pl-closed/nil pl-closed/nil.
+-cons : pl-closed-next A Tail (pl-closed/cons W R) (pl-closed/cons Encode Rest)
+         <- pl-available-next A Tail W Encode
+         <- pl-closed-next A Tail R Rest.
+
+%worlds () (pl-closed-next _ _ _ _).
+%total D (pl-closed-next _ _ D _).
+
+
+pl-block : pa-stack N -> pl-catalog N K -> type.
+pl-block/nil : pl-block pa-stack/nil pl-catalog/nil.
+pl-block/cons : pl-block W Tail -> pl-block (pa-stack/cons A W) (pl-catalog/cons A W Tail).
+
+
+%% Collect every nonempty suffix of the given finite replacement stack in its own block.
+pl-block-build : {W : pa-stack N} {K : nat} {Cat : pl-catalog N K} pl-block W Cat -> type.
+%mode pl-block-build +Stack -Count -Catalog -Certificate.
+
+-nil : pl-block-build pa-stack/nil nat/z pl-catalog/nil pl-block/nil.
+-cons : pl-block-build (pa-stack/cons A W) (nat/s K) (pl-catalog/cons A W Cat) (pl-block/cons D)
+         <- pl-block-build W K Cat D.
+
+%worlds () (pl-block-build _ _ _ _).
+%total D (pl-block-build D _ _ _).
+
+
+%% A suffix block contains the entire replacement word if it is nonempty.
+pl-block-head : pl-block W Cat -> pl-available Cat W -> type.
+%mode pl-block-head +Block -Available.
+
+-empty : pl-block-head pl-block/nil pl-available/nil.
+-head : pl-block-head (pl-block/cons Rest) (pl-available/segment pl-code/first).
+
+%worlds () (pl-block-head _ _).
+%total {} (pl-block-head _ _).
+
+
+%% Each suffix block is closed under dropping its head.
+pl-block-closed : pl-block W Cat -> pl-closed Cat Cat -> type.
+%mode pl-block-closed +Block -Closed.
+
+-nil : pl-block-closed pl-block/nil pl-closed/nil.
+-cons : pl-block-closed
+         ((pl-block/cons D) : pl-block (pa-stack/cons A W) (pl-catalog/cons A W Cat))
+         (pl-closed/cons Head Tail)
+        <- pl-block-head D Child
+        <- pl-available-next A W Child Head
+        <- pl-block-closed D Rest
+        <- pl-closed-next A W Rest Tail.
+
+%worlds () (pl-block-closed _ _).
+%total D (pl-block-closed D _).

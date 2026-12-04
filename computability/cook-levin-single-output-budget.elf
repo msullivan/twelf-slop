@@ -1,0 +1,211 @@
+%% Polynomial native time for literal packed output
+%% Twelf development contributors
+
+%% A positive number of repetitions contains at least one copy.
+cl-single-product-contains :
+   nat-mul (nat/s N) A P -> nat-le A P -> type.
+%mode cl-single-product-contains +Product -Bound.
+
+- : cl-single-product-contains (nat-mul/s Add _) Bound
+     <- graph-le-add Add Bound.
+
+%worlds () (cl-single-product-contains _ _).
+%total {} (cl-single-product-contains _ _).
+
+
+%% The occupied left and right spans and the number of copied bits
+%% are all bounded by the complete physical marked footprint.
+cl-single-compact-size :
+   cl-single-output-blocks W (gat-stack/cons mg-g2 Prefix) Left Terminal
+   -> cls-sel-footprint Cells Left Right
+   -> cl-single-compact-inputs (gat-stack/cons mg-g2 Prefix) Terminal Right G A
+   -> tab-length W B
+   -> {Extent : nat} nat-mul (nat/s (nat/s Cells)) cl-single-block-size Extent
+   -> nat-le G Extent -> nat-le A Extent -> nat-le B Extent -> type.
+%mode cl-single-compact-size +Blocks +Layout +NativeSpans +Bits
+   -Extent -Product -InitialGap -UnreadPrefix -BitsBound.
+
+- : cl-single-compact-size Blocks (cls-sel-footprint/at LeftCount RightCount Off)
+     (cl-single-compact-inputs/at (LeftCode : gat-left (gat-stack/cons mg-g2 Prefix) L) LeftPad LeftStrip
+       RightCode RightPad RightStrip)
+     Bits Extent Product GapFits SpanFits BitsFits
+     <- cls-sel-size-build (gat-stack/cons mg-g2 Prefix) _ BaseCount
+     <- cl-single-word-footprint Blocks BaseCount LeftCount _ Count LeftSum
+     <- nat-add-right-succ Off All
+     <- graph-le-add All InitialLeft
+     <- nat-add-comm All Other
+     <- graph-le-add Other InitialRight
+     <- nat-add-comm LeftSum LeftBeforeBits
+     <- graph-le-add LeftBeforeBits BaseLeft
+     <- graph-le-trans BaseLeft InitialLeft BaseTotal
+     <- cl-single-left-footprint LeftCode BaseCount _ _ ExpectedLeftPad ExpectedLeft LeftProduct
+     <- cl-single-right-footprint RightCode (cls-sel-size/cons RightCount) _ _
+          ExpectedRightPad ExpectedRight RightProduct
+     <- cl-single-strip-length-unique ExpectedLeft ExpectedLeftPad LeftStrip LeftPad SameLeft
+     <- cl-single-strip-length-unique ExpectedRight ExpectedRightPad RightStrip RightPad SameRight
+     <- nat-mul-witness _ cl-single-block-size Extent Product
+     <- mc-le-refl cl-single-block-size Width
+     <- red-mul-monotone BaseTotal Width LeftProduct Product ActualLeft
+     <- red-mul-monotone InitialRight Width RightProduct Product ActualRight
+     <- mc-le-align-left SameLeft ActualLeft SpanFits
+     <- mc-le-align-left SameRight ActualRight GapFits
+     <- graph-le-add LeftSum BitLeft
+     <- graph-le-trans BitLeft InitialLeft BitTotal
+     <- nat-mul-comm Product Commuted
+     <- cl-single-product-contains Commuted LogicalFits
+     <- graph-le-trans BitTotal LogicalFits AllBits
+     <- cl-runtime-length-align Count Bits AllBits BitsFits.
+
+%worlds () (cl-single-compact-size _ _ _ _ _ _ _ _ _).
+%total {} (cl-single-compact-size _ _ _ _ _ _ _ _ _).
+
+
+cl-single-span-poly : red-poly -> red-poly =
+   [Cells] red-poly/mul (cl-rp-next (cl-rp-next Cells)) (red-poly/const cl-single-block-size).
+
+cl-single-gap-poly : red-poly -> red-poly =
+   [Span] red-poly/mul (red-poly/const cl-single-block-size) Span.
+
+cl-single-copy-bit-poly : red-poly -> red-poly =
+   [Span] red-poly/add (red-poly/const cl-single-block-size)
+     (cl-rp-next (red-poly/add (cl-rp-next (cl-single-gap-poly Span))
+       (cl-rp-next (cl-rp-next (cl-single-gap-poly Span))))).
+
+cl-single-clean-five-poly : red-poly -> red-poly =
+   [P] cl-rp-next (cl-rp-next (cl-rp-next (cl-rp-next (cl-rp-next P)))).
+
+cl-single-cleanup-poly : red-poly -> red-poly =
+   [Span] red-poly/add Span
+     (red-poly/add (cl-rp-next (red-poly/add Span (cl-single-gap-poly Span)))
+       (cl-single-clean-five-poly (red-poly/add Span Span))).
+
+cl-single-compact-poly : red-poly -> red-poly =
+   [Span] red-poly/add (red-poly/add Span (cl-rp-next Span))
+     (red-poly/add (red-poly/mul Span (cl-single-copy-bit-poly Span)) (cl-single-cleanup-poly Span)).
+
+
+%% A ceiling on the marked cell count gives a ceiling on the
+%% physical binary spans and the number of decoded output bits.
+cl-single-span-budget :
+   red-poly-eval CellsPolicy N CellsCap -> nat-le Cells CellsCap
+   -> nat-mul (nat/s (nat/s Cells)) cl-single-block-size Extent
+   -> {Cap : nat} red-poly-eval (cl-single-span-poly CellsPolicy) N Cap -> nat-le Extent Cap -> type.
+%mode cl-single-span-budget +CellBudget +Cells +ActualExtent -Cap -Evaluation -Bound.
+
+- : cl-single-span-budget Eval Fits Product Cap
+     (red-poly-eval/mul Ceiling red-poly-eval/const Twice) Bound
+     <- cl-rp-eval-next Eval Next
+     <- cl-rp-eval-next Next Twice
+     <- nat-mul-witness _ cl-single-block-size Cap Ceiling
+     <- mc-le-refl cl-single-block-size Width
+     <- red-mul-monotone (nat-le/s (nat-le/s Fits)) Width Product Ceiling Bound.
+
+%worlds () (cl-single-span-budget _ _ _ _ _ _).
+%total {} (cl-single-span-budget _ _ _ _ _ _).
+
+
+%% The final blank gap is at most fourteen times the complete span.
+%% At most thirteen blank cells are added for every copied bit.
+cl-single-gap-budget :
+   {S : nat} cl-single-transfer-cost B G F T
+   -> nat-le G S -> nat-le B S
+   -> {Cap : nat} nat-mul cl-single-block-size S Cap -> nat-le F Cap -> type.
+%mode cl-single-gap-budget +Extent +Copy +InitialGap +Bits -Cap -Product -Bound.
+
+- : cl-single-gap-budget S Cost G B Cap (nat-mul/s Ceiling ConstAdvance) Bound
+     <- cl-single-transfer-growth Cost _ Growth Sum
+     <- nat-mul-witness S (nat/s mg-size) Advance AdvanceProduct
+     <- nat-mul-comm AdvanceProduct ConstAdvance
+     <- mc-le-refl (nat/s mg-size) Fixed
+     <- red-mul-monotone B Fixed Growth AdvanceProduct AdvanceBound
+     <- nat-add-comm Sum Actual
+     <- nat-add-witness S Advance Cap Ceiling
+     <- graph-add-monotone G AdvanceBound Actual Ceiling Bound.
+
+%worlds () (cl-single-gap-budget _ _ _ _ _ _ _).
+%total {} (cl-single-gap-budget _ _ _ _ _ _ _).
+
+
+%% Applying five constant successor increments evaluates the shifted
+%% cleanup polynomial at the same input length.
+cl-single-cleanup-five-eval :
+   red-poly-eval P N X -> red-poly-eval (cl-single-clean-five-poly P) N (cl-clean-five X) -> type.
+%mode cl-single-cleanup-five-eval +Value -Shifted.
+
+- : cl-single-cleanup-five-eval Eval Shifted
+     <- cl-rp-eval-next Eval One
+     <- cl-rp-eval-next One Two
+     <- cl-rp-eval-next Two Three
+     <- cl-rp-eval-next Three Four
+     <- cl-rp-eval-next Four Shifted.
+
+%worlds () (cl-single-cleanup-five-eval _ _).
+%total {} (cl-single-cleanup-five-eval _ _).
+
+
+%% Evaluate the per-bit ceiling from the span and gap ceilings.
+cl-single-bit-poly-eval :
+   red-poly-eval (cl-single-gap-poly P) N Gap -> cl-single-one-bit-cap Gap Cap
+   -> red-poly-eval (cl-single-copy-bit-poly P) N Cap -> type.
+%mode cl-single-bit-poly-eval +GapValue +Formula -BitValue.
+
+- : cl-single-bit-poly-eval Gap (cl-single-one-bit-cap/at Both PlusBlock)
+     (red-poly-eval/add PlusBlock LoopNext red-poly-eval/const)
+     <- cl-rp-eval-next Gap One
+     <- cl-rp-eval-next One Two
+     <- cl-rp-eval-next (red-poly-eval/add Both Two One) LoopNext.
+
+%worlds () (cl-single-bit-poly-eval _ _ _).
+%total {} (cl-single-bit-poly-eval _ _ _).
+
+
+%% Evaluate the cleanup bound for the shared physical span ceiling
+%% and the obtained final-gap ceiling.
+cl-single-cleanup-poly-eval :
+   red-poly-eval P N S -> red-poly-eval (cl-single-gap-poly P) N Gap
+   -> cl-single-cleanup-cost S Gap S Cap -> red-poly-eval (cl-single-cleanup-poly P) N Cap -> type.
+%mode cl-single-cleanup-poly-eval +SpanValue +GapValue +Formula -CleanupValue.
+
+- : cl-single-cleanup-poly-eval Span Gap (cl-single-cleanup-cost/at GapSum Both Word Erase)
+     (red-poly-eval/add Erase (red-poly-eval/add Word Twice Next) Span)
+     <- cl-rp-eval-next (red-poly-eval/add GapSum Gap Span) Next
+     <- cl-single-cleanup-five-eval (red-poly-eval/add Both Span Span) Twice.
+
+%worlds () (cl-single-cleanup-poly-eval _ _ _ _).
+%total {} (cl-single-cleanup-poly-eval _ _ _ _).
+
+
+%% Given a polynomial cap on the physical span, the complete native
+%% compaction cost is bounded by an explicit quadratic in that cap.
+cl-single-compact-budget :
+   {Extent : nat} red-poly-eval P N Extent -> nat-le G Extent -> nat-le A Extent -> nat-le B Extent
+   -> cl-single-compact-cost G A B T
+   -> {Cap : nat} red-poly-eval (cl-single-compact-poly P) N Cap -> nat-le T Cap -> type.
+%mode cl-single-compact-budget +Extent +ExtentEval +Gap +Prefix +Bits +Execution -Cap -Value -Bound.
+
+- : cl-single-compact-budget Extent Span G A B
+     (cl-single-compact-cost/at Prep Copy Clean Tail Total) Cap
+     (red-poly-eval/add Combined (red-poly-eval/add Joined CleanEval (red-poly-eval/mul CopyProduct BitEval Span))
+       (red-poly-eval/add PrepCap Next Span)) Bound
+     <- cl-single-gap-budget Extent Copy G B Max GapProduct FinalGapFits
+     <- cl-single-one-bit-cap-build Max PerBit OneBit
+     <- cl-single-transfer-bound Copy OneBit FinalGapFits _ ActualCopy CopyFits
+     <- nat-mul-witness Extent PerBit CopyCap CopyProduct
+     <- mc-le-refl PerBit BitFits
+     <- red-mul-monotone B BitFits ActualCopy CopyProduct LargerCopy
+     <- graph-le-trans CopyFits LargerCopy CopyBound
+     <- cl-single-cleanup-cost-build Extent Max Extent CleanCap CleanupCap
+     <- cl-single-cleanup-cost-monotone Clean CleanupCap A FinalGapFits B CleanBound
+     <- nat-add-witness Extent (nat/s Extent) PrepLimit PrepCap
+     <- graph-add-monotone G (nat-le/s G) Prep PrepCap PrepBound
+     <- nat-add-witness CopyCap CleanCap Rest Joined
+     <- graph-add-monotone CopyBound CleanBound Tail Joined Suffix
+     <- nat-add-witness PrepLimit Rest Cap Combined
+     <- graph-add-monotone PrepBound Suffix Total Combined Bound
+     <- cl-rp-eval-next Span Next
+     <- cl-single-bit-poly-eval (red-poly-eval/mul GapProduct Span red-poly-eval/const) OneBit BitEval
+     <- cl-single-cleanup-poly-eval Span (red-poly-eval/mul GapProduct Span red-poly-eval/const)
+          CleanupCap CleanEval.
+
+%worlds () (cl-single-compact-budget _ _ _ _ _ _ _ _ _).
+%total {} (cl-single-compact-budget _ _ _ _ _ _ _ _ _).

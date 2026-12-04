@@ -1,0 +1,67 @@
+%% Runtime guarded blocks for the Cook–Levin acceptance emitter
+%% Twelf development contributors
+
+ce-guarded-block-plan : ce-signs -> sat-cnf M -> rl-code ce-seven -> type.
+
+ce-guarded-block-plan/nil : ce-guarded-block-plan Signs sat-cnf/nil rl-code/nop.
+
+ce-guarded-block-plan/cons :
+   ce-clause-program C P -> ce-pad7 P Body -> ce-guard-plan Signs Emit Restore
+   -> ce-guarded-block-plan Signs F Rest
+   -> ce-guarded-block-plan Signs (sat-cnf/cons C F)
+        (rl-code/seq Rest (ce-guarded-clause Body Emit Restore)).
+
+
+%% A fixed local CNF and guard sign pattern give one guarded block program.
+ce-guarded-block-build : {Signs : ce-signs} {F : sat-cnf M} {P : rl-code ce-seven}
+                          ce-guarded-block-plan Signs F P -> type.
+%mode ce-guarded-block-build +Signs +F -P -D.
+
+-nil : ce-guarded-block-build Signs sat-cnf/nil rl-code/nop ce-guarded-block-plan/nil.
+
+-cons : ce-guarded-block-build Signs (sat-cnf/cons C F)
+          (rl-code/seq Rest (ce-guarded-clause Body Emit Restore))
+          (ce-guarded-block-plan/cons Clause Pad Plan Tail)
+          <- ce-clause-program-build C P Clause
+          <- ce-pad7-build P Body Pad
+          <- ce-guard-plan-build Signs Emit Restore Plan
+          <- ce-guarded-block-build Signs F Rest Tail.
+
+%worlds () (ce-guarded-block-build _ _ _ _).
+%total F (ce-guarded-block-build _ F _ _).
+
+
+%% With unary offset and prepared guards, the program prepends exactly the
+%% shifted, guarded clauses and produces their exact packed bit count.
+ce-guarded-block-run :
+   ce-guarded-block-plan Signs F P -> ce-shift-form (S : tab-shape K M N) F Shifted
+   -> ce-guards-reverse G Signs Base Guards -> {Offset : tm-stack} rl-reg K KB Offset
+   -> {Width : tm-stack} {Raw : tm-stack} sv-native-word Tail Raw
+   -> {Guarded : sat-cnf N} tab-guard-compile G Shifted Guarded
+   -> {Bits : tab-bits} {Cost : nat} ce-block-code Guarded Tail Bits Cost
+   -> {Out : tm-stack} sv-native-word Bits Out
+   -> rl-run P (ce-store7 Raw ce-blank-bank Offset tm-stack/nil Width Guards tm-stack/nil)
+        (ce-store7 Out ce-blank-bank Offset tm-stack/nil Width Guards tm-stack/nil) -> type.
+%mode ce-guarded-block-run +Plan +Shift +Guards +Offset +Counter +Width +Raw +Suffix
+                           -Guarded -Compile -Bits -Cost -Block -Out -Native -Run.
+
+-nil : ce-guarded-block-run ce-guarded-block-plan/nil ce-shift-form/nil
+         Guards Offset Counter Width Raw Suffix sat-cnf/nil tab-guard-compile/nil
+         _ nat/z ce-block-code/nil Raw Suffix rl-run/nop.
+
+-cons : ce-guarded-block-run (ce-guarded-block-plan/cons Clause Pad Plan Rest)
+          (ce-shift-form/cons Shift Shifts) (Guards : ce-guards-reverse G Signs Base GuardBank)
+          Offset Counter Width Raw Suffix (sat-cnf/cons Whole More) (tab-guard-compile/cons Join GuardRest)
+          Bits Cost Block Out Encoded (rl-run/seq (rl-run/seq RunHead Prefix) RunRest)
+          <- ce-guarded-block-run Rest Shifts Guards Offset Counter Width Raw Suffix
+               More GuardRest _ K CodeRest Mid NativeRest RunRest
+          <- ce-clause-program-run Clause Shift Offset Counter Mid NativeRest
+               _ _ ClauseCode BodyOut BodyNative BodyRun
+          <- ce-pad7-run Pad BodyRun Width GuardBank tm-stack/nil Prefix
+          <- ce-postguard-run Plan Guards BodyOut ce-blank-bank Offset tm-stack/nil Width
+               ClauseCode BodyNative Whole Join Bits J CodeHead Out Encoded RunHead
+          <- nat-add-witness J K Cost Add
+          <- ce-block-append (sat-append/cons sat-append/nil) CodeHead CodeRest Add Block.
+
+%worlds () (ce-guarded-block-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total Plan (ce-guarded-block-run Plan _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

@@ -1,0 +1,104 @@
+%% Exact literal recovery and native clock for valid ternary paired inputs
+%% Twelf development contributors
+
+sd-native-cost : nat -> nat -> type.
+sd-native-cost/at :
+  nat-add N N Pairs -> nat-eq Input Pairs -> nat-eq Output N
+  -> sd-decoding-cost nat/z nat/z N Output Body
+  -> nat-add Body (nat/s (nat/s (nat/s Output))) Tail
+  -> nat-add (nat/s (nat/s (nat/s Input))) Tail Time -> sd-native-cost N Time.
+
+
+%% An appended empty output changes no decoded literal.
+sd-literal-append-empty :
+  re-append W re-word/nil Out -> sx-literal Out Bits N -> sx-literal W Bits N -> type.
+%mode sd-literal-append-empty +Append +Decoded -Literal.
+
+-nil : sd-literal-append-empty re-append/nil sx-literal/nil sx-literal/nil.
+
+-zero : sd-literal-append-empty (re-append/cons Append) (sx-literal/zero Literal) (sx-literal/zero Clean)
+        <- sd-literal-append-empty Append Literal Clean.
+
+-one : sd-literal-append-empty (re-append/cons Append) (sx-literal/one Literal) (sx-literal/one Clean)
+       <- sd-literal-append-empty Append Literal Clean.
+
+%worlds () (sd-literal-append-empty _ _ _).
+%total D (sd-literal-append-empty D _ _).
+
+
+%% When no input remains, the separator is immediately to the right of the decoded region.
+sd-output-separator :
+  cl-stack-append tm-stack/nil (tm-stack/cons tm-symbol/blank DecodedLeft) Whole
+  -> tm-pop Whole X Left -> {Blanks : tm-stack}
+  cn-path sd-table Start (tm-config/at sd-process (tm-tape/at Left X Blanks)) N
+  -> cn-path sd-table Start (tm-config/at sd-process (tm-tape/at DecodedLeft tm-symbol/blank Blanks)) N
+  -> type.
+%mode sd-output-separator +EmptyPrefix +Pop +Blanks +Path -Aligned.
+
+- : sd-output-separator cl-stack-append/nil tm-pop/cons Blanks Path Path.
+
+%worlds () (sd-output-separator _ _ _ _ _).
+%total {} (sd-output-separator _ _ _ _ _).
+
+
+%% The decoder accepts decoded output at its dedicated final state for all head symbols.
+sd-stop-tape : {T : tm-tape} tm-tick sd-table (tm-config/at sd-stop T) tm-outcome/stop -> type.
+%mode sd-stop-tape +Tape -Stop.
+
+- : sd-stop-tape (tm-tape/at L X R) (tm-tick/at tm-act/stop Lookup)
+    <- sd-final-stop X Lookup.
+
+%worlds () (sd-stop-tape _ _).
+%total {} (sd-stop-tape _ _).
+
+
+%% The last stop adds one tick to the finishing sweep.
+sd-finish-halt :
+  {T : tm-tape} cn-path sd-table Start (tm-config/at sd-stop T) (nat/s (nat/s N))
+  -> {Run : tm-halts sd-table Start (tm-config/at sd-stop T)} tm-halt-time Run (nat/s (nat/s (nat/s N)))
+  -> type.
+%mode sd-finish-halt +Tape +FinishPath -Run -Clock.
+
+- : sd-finish-halt T Path Run Clock
+    <- sd-stop-tape T Stop
+    <- sx-path-before-halt Path (tm-halts/stop Stop) tm-halt-time/stop _ Sum Run Time
+    <- sx-halt-clock-successor Sum Time Clock.
+
+%worlds () (sd-finish-halt _ _ _ _).
+%total {} (sd-finish-halt _ _ _ _).
+
+
+%% Decode any canonical paired input. The native halt tape holds the original
+%% literal word with only exterior blank padding, and the returned clock counts all ticks.
+sd-run :
+  bna-paired-payload W Paired -> {Start : tm-tape} red-tape-word Paired Start
+  -> {Canonical : tm-tape} red-tape-word W Canonical -> {Final : tm-tape} cn-tape-pad Canonical Final
+  -> {N : nat} red-length W N -> {Time : nat}
+  {Run : tm-halts sd-table (tm-config/at nat/z Start) (tm-config/at sd-stop Final)}
+  tm-halt-time Run Time -> sd-native-cost N Time -> type.
+%mode sd-run +Pairing +InitialTape +InitialLiteral -Canonical -CanonicalLiteral
+  -FinalTape -Padding -Length -InputLength -Ticks -Halt -Clock -ExactCost.
+
+- : sd-run Pairing (tm-tape/at tm-stack/nil X Right) (red-tape-word/at Term) Canonical Word Final Pad
+      N Length Time Run Clock (sd-native-cost/at Double InputWidth OutputWidth BodyCost TailSum TotalSum)
+    <- sx-literal-open Term Bits M Source Layout
+    <- sx-literal-fields Source Binary PairedLength
+    <- sd-launch Source Layout (tm-pop/cons : tm-pop (tm-stack/cons X Right) X Right)
+         Full Reversed Last Left InitialPop StartPath
+    <- sd-paired-stack-build Pairing Source PairedStack
+    <- sd-process-suffix PairedStack Reversed cl-certificate/nil cl-stack-append/nil sx-literal/nil cn-reversed/nil
+         InitialPop (cn-stack-pad/blank cn-stack-pad/nil) Recovered Append OutBits L Literal OutLeft OutRev
+         EndLeft EndLayout Read FinalLeft EndPop Blanks BlankPad N Length BodyTicks BodyCost BodyPath
+    <- sd-literal-append-empty Append Literal CanonicalLiteral
+    <- bna-paired-length Pairing Length P Expected Double
+    <- red-length-unique PairedLength Expected InputWidth
+    <- sx-literal-fields CanonicalLiteral OutBinary RecoveredLength
+    <- red-length-unique RecoveredLength Length OutputWidth
+    <- sd-output-separator EndLayout EndPop Blanks BodyPath Aligned
+    <- sd-finish CanonicalLiteral OutRev BlankPad Final Canonical Word Pad Finish
+    <- sd-finish-halt Final Finish Stopped StoppedClock
+    <- sx-path-before-halt Aligned Stopped StoppedClock TailTime TailSum TailRun TailClock
+    <- sx-path-before-halt StartPath TailRun TailClock Time TotalSum Run Clock.
+
+%worlds () (sd-run _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sd-run _ _ _ _ _ _ _ _ _ _ _ _ _).

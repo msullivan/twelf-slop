@@ -1,0 +1,150 @@
+%% Literal certificates for bounded binary nondeterministic acceptance
+%% Twelf development contributors
+
+bn-trace : bn-halts Machine A B Moves -> re-word -> type.
+
+bn-trace/stop :
+    {Selected:bn-select Machine A Bit tm-outcome/stop}
+    bn-trace (bn-halts/stop Selected) (re-word/cons Bit re-word/nil).
+
+bn-trace/next :
+    {Selected:bn-select Machine A Bit (tm-outcome/next D)}
+    {Rest:bn-halts Machine D End Moves}
+    bn-trace Rest Tail -> bn-trace (bn-halts/next Selected Rest) (re-word/cons Bit Tail).
+
+
+%% Read the literal branch word from a nondeterministic halting run.
+%% Its last bit selects the actual stopping action.
+bn-trace-build :
+    {Run:bn-halts Machine A B Moves} {Choices:re-word} bn-trace Run Choices -> type.
+%mode bn-trace-build +Run -Choices -Trace.
+
+-stop : bn-trace-build (bn-halts/stop Selected) _ (bn-trace/stop Selected).
+
+-next : bn-trace-build (bn-halts/next Selected Rest) _ (bn-trace/next Selected Rest Trace)
+        <- bn-trace-build Rest _ Trace.
+
+%worlds () (bn-trace-build _ _ _).
+%total R (bn-trace-build R _ _).
+
+
+%% A branch word recording a halting run has exactly one bit per
+%% move and one additional bit for its stop.
+bn-trace-length :
+    bn-trace (Run:bn-halts Machine A B Moves) W -> red-length W (nat/s Moves) -> type.
+%mode bn-trace-length +Trace -Length.
+
+-stop : bn-trace-length (bn-trace/stop Selected) (red-length/cons red-length/nil).
+
+-next : bn-trace-length (bn-trace/next Selected Run Trace) (red-length/cons Length)
+        <- bn-trace-length Trace Length.
+
+%worlds () (bn-trace-length _ _).
+%total D (bn-trace-length D _).
+
+
+%% Replaying a trace of a halting run reproduces that halt with no
+%% choices left unconsumed.
+bn-trace-replay :
+    bn-trace (Run:bn-halts Machine A End Moves) W -> bn-replay Machine A W (bn-result/halt End) -> type.
+%mode bn-trace-replay +Trace -Replay.
+
+-stop : bn-trace-replay (bn-trace/stop Tick) (bn-replay/cons Tick bn-resume/stop).
+
+-next : bn-trace-replay (bn-trace/next Tick Rest Trace) (bn-replay/cons Tick (bn-resume/move Replay))
+        <- bn-trace-replay Trace Replay.
+
+%worlds () (bn-trace-replay _ _).
+%total D (bn-trace-replay D _).
+
+
+%% A replay ending in an exact halt constructs a nondeterministic
+%% computation whose trace contains exactly the replayed choices.
+bn-replay-halt :
+    bn-replay Machine Start Choices (bn-result/halt End)
+ -> {Moves:nat} {Run:bn-halts Machine Start End Moves} bn-trace Run Choices -> type.
+%mode bn-replay-halt +Replay -Moves -Run -ExactTrace.
+
+%% Use the chosen first transition of a successful replay to construct
+%% the corresponding halt and retain this bit in the trace.
+bn-resume-halt :
+    bn-select Machine Start Bit O -> bn-resume Machine Start O Tail (bn-result/halt End)
+ -> {Moves:nat} {Run:bn-halts Machine Start End Moves} bn-trace Run (re-word/cons Bit Tail) -> type.
+%mode bn-resume-halt +Selected +Continuation -Moves -Run -ExactTrace.
+
+-cons : bn-replay-halt (bn-replay/cons Selected Continued) Moves Run Trace
+        <- bn-resume-halt Selected Continued Moves Run Trace.
+
+-stop : bn-resume-halt Selected bn-resume/stop nat/z (bn-halts/stop Selected) (bn-trace/stop Selected).
+
+-next : bn-resume-halt Selected (bn-resume/move Rest) (nat/s Moves)
+        (bn-halts/next Selected Run) (bn-trace/next Selected Run Trace)
+        <- bn-replay-halt Rest Moves Run Trace.
+
+%worlds () (bn-replay-halt _ _ _ _) (bn-resume-halt _ _ _ _ _).
+%total (R S) (bn-replay-halt R _ _ _) (bn-resume-halt _ S _ _ _).
+
+
+bn-accepts : bn-machine -> nat -> nat -> red-poly -> re-word -> type.
+
+bn-accepts/at :
+    red-tape-word Input Tape -> red-length Input N -> red-poly-eval B N Cap
+ -> bn-halts Machine (tm-config/at Q Tape) (tm-config/at Accept End) Moves
+ -> nat-le Moves Cap -> bn-accepts Machine Q Accept B Input.
+
+
+bn-certified : bn-machine -> nat -> nat -> red-poly -> re-word -> type.
+
+bn-certified/at :
+    red-tape-word Input Tape -> red-length Input N -> red-poly-eval B N Cap
+ -> {Choices:re-word} {Literal:tm-tape} red-tape-word Choices Literal
+ -> red-length Choices Length -> nat-le Length (nat/s Cap)
+ -> bn-replay Machine (tm-config/at Q Tape) Choices (bn-result/halt (tm-config/at Accept End))
+ -> bn-certified Machine Q Accept B Input.
+
+
+%% Every bounded accepting run yields a canonical literal certificate
+%% of at most B(n)+1 bits and a complete replay to the same accepting state.
+bn-accepts-certificate :
+    bn-accepts Machine Q Accept B Input -> bn-certified Machine Q Accept B Input -> type.
+%mode bn-accepts-certificate +Acceptance -Certificate.
+
+-encode : bn-accepts-certificate (bn-accepts/at Input Length Clock Run Fits)
+          (bn-certified/at Input Length Clock Choices Literal Encoded ChoiceLength (nat-le/s Fits) Replayed)
+          <- bn-trace-build Run Choices Trace
+          <- red-tape-word-build Choices Literal Encoded
+          <- bn-trace-length Trace ChoiceLength
+          <- bn-trace-replay Trace Replayed.
+
+%worlds () (bn-accepts-certificate _ _).
+%total {} (bn-accepts-certificate _ _).
+
+
+%% Transport an inequality from one measurement of a word's length
+%% to the other, and cancel the extra bit for the stopping transition.
+bn-certificate-bound :
+    nat-eq Length (nat/s Moves) -> nat-le Length (nat/s Cap) -> nat-le Moves Cap -> type.
+%mode bn-certificate-bound +SameLength +ChoiceBound -MovingBound.
+
+-bound : bn-certificate-bound nat-eq/refl (nat-le/s Fits) Fits.
+
+%worlds () (bn-certificate-bound _ _ _).
+%total {} (bn-certificate-bound _ _ _).
+
+
+%% A literal certificate accepted by exact replay yields an actual
+%% nondeterministic accepting run within the original moving clock.
+bn-certificate-accepts :
+    bn-certified Machine Q Accept B Input -> bn-accepts Machine Q Accept B Input -> type.
+%mode bn-certificate-accepts +Certificate -Acceptance.
+
+-decode : bn-certificate-accepts
+          (bn-certified/at Input Length Clock Choices Literal Encoded ChoiceLength Fits Replayed)
+          (bn-accepts/at Input Length Clock Run MovingBound)
+          <- bn-replay-halt Replayed _ Run Trace
+          <- bn-trace-length Trace ExactLength
+          <- red-length-unique ChoiceLength ExactLength Same
+          <- bn-certificate-bound Same Fits MovingBound.
+
+%worlds () (bn-certificate-accepts _ _).
+%total {} (bn-certificate-accepts _ _).

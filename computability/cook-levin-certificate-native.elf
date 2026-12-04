@@ -1,0 +1,372 @@
+%% Native certificate scanning and rewind
+%% Twelf development contributors
+
+%% Append an arbitrary suffix to a binary input, preserving its order.
+cn-binary-append :
+    cl-certificate N Prefix -> {Suffix:tm-stack} {Whole:tm-stack}
+    cl-stack-append Prefix Suffix Whole -> type.
+%mode cn-binary-append +Binary +Suffix -Stack -Append.
+
+-nil : cn-binary-append cl-certificate/nil Tail Tail cl-stack-append/nil.
+
+-zero : cn-binary-append (cl-certificate/zero C) Tail (tm-stack/cons tm-symbol/zero Whole) (cl-stack-append/cons App)
+        <- cn-binary-append C Tail Whole App.
+
+-one : cn-binary-append (cl-certificate/one C) Tail (tm-stack/cons tm-symbol/one Whole) (cl-stack-append/cons App)
+       <- cn-binary-append C Tail Whole App.
+
+%worlds () (cn-binary-append _ _ _ _).
+%total D (cn-binary-append D _ _ _).
+
+
+%% Appending an empty suffix preserves exactly the original binary stack.
+cn-binary-append-nil :
+    cl-certificate N Stack -> cl-stack-append Stack tm-stack/nil Stack -> type.
+%mode cn-binary-append-nil +Binary -Unchanged.
+
+-nil : cn-binary-append-nil cl-certificate/nil cl-stack-append/nil.
+
+-zero : cn-binary-append-nil (cl-certificate/zero D) (cl-stack-append/cons App)
+        <- cn-binary-append-nil D App.
+
+-one : cn-binary-append-nil (cl-certificate/one D) (cl-stack-append/cons App)
+       <- cn-binary-append-nil D App.
+
+%worlds () (cn-binary-append-nil _ _).
+%total D (cn-binary-append-nil D _).
+
+
+%% Binary literal input decoding gives the same binary stack and length
+%% required by the native scans.
+cn-input-binary :
+    cp-binary-input Bits Input -> {N:nat} cl-certificate N Input -> cl-stack-length Input N -> type.
+%mode cn-input-binary +Literal -Length -Binary -Count.
+
+-nil : cn-input-binary cp-binary-input/nil nat/z cl-certificate/nil cl-stack-length/nil.
+
+-zero : cn-input-binary (cp-binary-input/zero Input) (nat/s N)
+        (cl-certificate/zero Binary) (cl-stack-length/cons Count)
+        <- cn-input-binary Input N Binary Count.
+
+-one : cn-input-binary (cp-binary-input/one Input) (nat/s N)
+       (cl-certificate/one Binary) (cl-stack-length/cons Count)
+       <- cn-input-binary Input N Binary Count.
+
+%worlds () (cn-input-binary _ _ _ _).
+%total D (cn-input-binary D _ _ _).
+
+
+cn-sweep-input : {Entry:nat} cn-binary-sweep (cn-prelude Entry) cn-q1 tm-dir/right =
+    [entry] cn-binary-sweep/at (tm-lookup/s tm-lookup/zero) (tm-lookup/s tm-lookup/one).
+
+cn-sweep-encoded : {Entry:nat} cn-binary-sweep (cn-prelude Entry) cn-q2 tm-dir/right =
+    [entry] cn-binary-sweep/at (tm-lookup/s (tm-lookup/s tm-lookup/zero))
+      (tm-lookup/s (tm-lookup/s tm-lookup/one)).
+
+cn-sweep-source : {Entry:nat} cn-binary-sweep (cn-prelude Entry) cn-q4 tm-dir/left =
+    [entry] cn-binary-sweep/at
+      (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero))))
+      (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/one)))).
+
+cn-sweep-rewind : {Entry:nat} cn-binary-sweep (cn-prelude Entry) cn-q5 tm-dir/left =
+    [entry] cn-binary-sweep/at
+      (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero)))))
+      (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/one))))).
+
+
+%% Move two successors from the right summand to the left
+%% while preserving the sum.
+cn-scan-count :
+    nat-add N (nat/s (nat/s E)) M -> nat-add (nat/s (nat/s N)) E M -> type.
+%mode cn-scan-count +Sum -SameCount.
+
+-z : cn-scan-count nat-add/z (nat-add/s (nat-add/s nat-add/z)).
+
+-s : cn-scan-count (nat-add/s D) (nat-add/s E)
+     <- cn-scan-count D E.
+
+%worlds () (cn-scan-count _ _).
+%total D (cn-scan-count D _).
+
+
+%% Scan the original input and padded certificate, then turn left at
+%% the rightmost blank. Record both reversed binary prefixes and count
+%% exactly one move per bit plus three boundary moves.
+cn-prelude-scan :
+    {Entry:nat} cl-certificate N Input -> cl-certificate E Enc
+ -> cl-verifier-input nat/z Input Enc Start
+ -> {InputLeft:tm-stack} cn-reversed Input (tm-stack/cons tm-symbol/blank tm-stack/nil) InputLeft
+ -> {Full:tm-stack} cn-reversed Enc (tm-stack/cons tm-symbol/blank InputLeft) Full
+ -> {Read:tm-symbol} {Left:tm-stack} tm-pop Full Read Left
+ -> {Moves:nat} nat-add (nat/s (nat/s (nat/s N))) E Moves
+ -> cn-path (cn-prelude Entry) Start
+      (tm-config/at cn-q3 (tm-tape/at Left Read (tm-stack/cons tm-symbol/blank tm-stack/nil))) Moves -> type.
+%mode cn-prelude-scan +Entry +Input +Encoded +Launch -InputLeft -InputReversal -Full -FullReversal
+                      -Read -Left -Pop -Moves -Count -Run.
+
+-scan : cn-prelude-scan Entry (Input:cl-certificate N Raw) (Cert:cl-certificate E Enc)
+         (cl-verifier-input/at (Layout:cl-stack-append Raw (tm-stack/cons tm-symbol/blank Enc) Right))
+         InputLeft Reversed Full FullReversed Read Left EndPop (nat/s Count) (nat-add/s Sum)
+         (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right Open)) tm-lookup/blank) Path)
+        <- cn-pop-build Right _ _ Open
+        <- cn-scan-right (cn-sweep-input Entry) Input Layout Open tm-pop/cons
+             (tm-stack/cons tm-symbol/blank tm-stack/nil) InputLeft Reversed ScanInput
+        <- cn-pop-build Enc _ _ CertPop
+        <- cn-binary-append-nil Cert CertAppend
+        <- cn-scan-right (cn-sweep-encoded Entry) Cert CertAppend CertPop tm-pop/nil
+             (tm-stack/cons tm-symbol/blank InputLeft) Full FullReversed ScanCert
+        <- cn-pop-build Full Read Left EndPop
+        <- cn-path-append ScanCert
+             (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left EndPop))
+                 (tm-lookup/s (tm-lookup/s tm-lookup/blank))) cn-path/done)
+             _ CertSum ToEnd
+        <- cn-scan-left-count CertSum ToEnd Turn
+        <- cn-path-append ScanInput
+             (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right CertPop))
+                 (tm-lookup/s tm-lookup/blank)) Turn)
+             Count PreSum Path
+        <- cn-scan-count PreSum Sum.
+
+%worlds () (cn-prelude-scan _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cn-prelude-scan _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Matching two pops of one stack transports the end of a left sweep
+%% to the expected scanned symbol and residual left stack.
+cn-left-pop-align :
+    tm-pop Stack X Left -> tm-pop Stack Y Other
+ -> cn-path Table Start (tm-config/at Q (tm-tape/at Left X Right)) N
+ -> cn-path Table Start (tm-config/at Q (tm-tape/at Other Y Right)) N -> type.
+%mode cn-left-pop-align +Observed +Expected +Path -Aligned.
+
+-nil : cn-left-pop-align tm-pop/nil tm-pop/nil Path Path.
+
+-cons : cn-left-pop-align tm-pop/cons tm-pop/cons Path Path.
+
+%worlds () (cn-left-pop-align _ _ _ _).
+%total {} (cn-left-pop-align _ _ _ _).
+
+
+%% Rewind to a selected known symbol, rebuilding the binary segment
+%% in its original order on the right.
+cn-scan-left-fixed :
+    cn-binary-sweep Table Q tm-dir/left
+ -> cl-certificate N Prefix -> cn-reversed Prefix Left Whole
+ -> tm-pop Whole X StartLeft -> tm-pop Left Scan FinalLeft -> {StartRight:tm-stack}
+    {FinalRight:tm-stack} cl-stack-append Prefix StartRight FinalRight
+ -> cn-path Table (tm-config/at Q (tm-tape/at StartLeft X StartRight))
+      (tm-config/at Q (tm-tape/at FinalLeft Scan FinalRight)) N -> type.
+%mode cn-scan-left-fixed +Sweep +Binary +Reversed +Start +Destination +Right -FinalRight -Restored -Run.
+
+-scan : cn-scan-left-fixed Sweep Binary Rev Start End Right Final App Path
+        <- cn-scan-left Sweep Binary Rev Start Right _ _ Actual Final App Unaligned
+        <- cn-left-pop-align Actual End Unaligned Path.
+
+%worlds () (cn-scan-left-fixed _ _ _ _ _ _ _ _ _).
+%total {} (cn-scan-left-fixed _ _ _ _ _ _ _ _ _).
+
+
+%% The second half of the entry bounce writes the scanned symbol
+%% unchanged and enters the source state.
+cn-reentry-lookup :
+    {Entry:nat} {X:tm-symbol} tm-lookup (cn-prelude Entry) cn-q6 X
+      (tm-action/move Entry X tm-dir/left) -> type.
+%mode cn-reentry-lookup +Entry +Symbol -Lookup.
+
+-blank : cn-reentry-lookup _ tm-symbol/blank
+         (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank)))))).
+
+-zero : cn-reentry-lookup _ tm-symbol/zero
+        (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero)))))).
+
+-one : cn-reentry-lookup _ tm-symbol/one
+       (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/one)))))).
+
+%worlds () (cn-reentry-lookup _ _ _).
+%total {} (cn-reentry-lookup _ _ _).
+
+
+%% A right then left bounce at the leading blank preserves the
+%% complete tape and enters the selected state in two moves.
+cn-reentry :
+    {Entry:nat} {X:tm-symbol} {Rest:tm-stack}
+    cn-path (cn-prelude Entry) (tm-config/at cn-q5 (tm-tape/at tm-stack/nil tm-symbol/blank (tm-stack/cons X Rest)))
+      (tm-config/at Entry (tm-tape/at tm-stack/nil tm-symbol/blank (tm-stack/cons X Rest))) cn-q2 -> type.
+%mode cn-reentry +Entry +Head +Tail -Moves.
+
+-bounce : cn-reentry Entry X _
+          (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons))
+             (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank))))))
+             (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) Lookup) cn-path/done))
+          <- cn-reentry-lookup Entry X Lookup.
+
+%worlds () (cn-reentry _ _ _ _).
+%total {} (cn-reentry _ _ _ _).
+
+
+%% An input followed by a delimiter has a nonempty right stack and
+%% permits the tape-preserving entry bounce.
+cn-reentry-input :
+    {Entry:nat} cl-stack-append Input (tm-stack/cons tm-symbol/blank Tail) Right
+ -> cn-path (cn-prelude Entry) (tm-config/at cn-q5 (tm-tape/at tm-stack/nil tm-symbol/blank Right))
+      (tm-config/at Entry (tm-tape/at tm-stack/nil tm-symbol/blank Right)) cn-q2 -> type.
+%mode cn-reentry-input +Entry +Input -Moves.
+
+-empty : cn-reentry-input Entry (cl-stack-append/nil : cl-stack-append tm-stack/nil (tm-stack/cons tm-symbol/blank Tail) _)
+         Run
+         <- cn-reentry Entry tm-symbol/blank Tail Run.
+
+-cons : cn-reentry-input Entry (cl-stack-append/cons App : cl-stack-append (tm-stack/cons X Input) _ (tm-stack/cons X Tail))
+        Run
+        <- cn-reentry Entry X Tail Run.
+
+%worlds () (cn-reentry-input _ _ _).
+%total {} (cn-reentry-input _ _ _).
+
+
+%% The two-move entry bounce increments the rewind length twice.
+cn-rewind-count :
+    nat-add N cn-q2 Total -> cn-path Table A B Total -> cn-path Table A B (nat/s (nat/s N)) -> type.
+%mode cn-rewind-count +Sum +Path -Reindexed.
+
+-align : cn-rewind-count (Sum:nat-add N cn-q2 Total) Path Aligned
+         <- cn-scan-count Sum Same
+         <- nat-add-right-zero N Zero
+         <- nat-add-unique Same (nat-add/s (nat-add/s Zero)) Eq
+         <- cn-path-count-align Eq Path Aligned.
+
+%worlds () (cn-rewind-count _ _ _).
+%total {} (cn-rewind-count _ _ _).
+
+
+%% Rewind over the recovered certificate and the input, then bounce
+%% into the source state. This uses one move per original bit and
+%% three boundary moves.
+cn-prelude-rewind :
+    {Entry:nat} cl-certificate N Input
+ -> cn-reversed Input (tm-stack/cons tm-symbol/blank tm-stack/nil) ILeft
+ -> cl-certificate K Cert -> cn-reversed Cert (tm-stack/cons tm-symbol/blank ILeft) CLeft
+ -> tm-pop CLeft Head Left -> {Blanks:tm-stack}
+    {CertRight:tm-stack} cl-stack-append Cert Blanks CertRight
+ -> {Right:tm-stack} cl-stack-append Input (tm-stack/cons tm-symbol/blank CertRight) Right
+ -> {Moves:nat} nat-add K (nat/s (nat/s (nat/s N))) Moves
+ -> cn-path (cn-prelude Entry) (tm-config/at cn-q4 (tm-tape/at Left Head Blanks))
+      (tm-config/at Entry (tm-tape/at tm-stack/nil tm-symbol/blank Right)) Moves -> type.
+%mode cn-prelude-rewind +Entry +Input +InputReversal +Certificate +CertificateReversal +Head +Blanks
+                        -CertRight -CertAppend -Right -InputAppend -Moves -Count -Path.
+
+-rewind : cn-prelude-rewind Entry Input (Reversed:cn-reversed _ _ ILeft) Cert CRev Pop Blanks CertRight CertApp
+          Right RawApp Moves Sum Path
+          <- cn-scan-left-fixed (cn-sweep-source Entry) Cert CRev Pop tm-pop/cons Blanks CertRight CertApp LeftCert
+          <- cn-pop-build ILeft _ _ InputPop
+          <- cn-scan-left-fixed (cn-sweep-rewind Entry) Input Reversed InputPop tm-pop/cons
+               (tm-stack/cons tm-symbol/blank CertRight) Right RawApp LeftInput
+          <- cn-reentry-input Entry RawApp Bounce
+          <- cn-path-append LeftInput Bounce _ SuffixSum FromInput
+          <- cn-rewind-count SuffixSum FromInput Short
+          <- cn-path-append LeftCert
+               (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left InputPop))
+                  (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank))))) Short)
+               Moves Sum Path.
+
+%worlds () (cn-prelude-rewind _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cn-prelude-rewind _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Appending the same prefix preserves a trailing blank padding relation.
+cn-append-padding :
+    cl-stack-append Prefix A X -> cl-stack-append Prefix B Y
+ -> cn-stack-pad A B -> cn-stack-pad X Y -> type.
+%mode cn-append-padding +Original +Padded +Tail -FullPadding.
+
+-nil : cn-append-padding cl-stack-append/nil cl-stack-append/nil Pad Pad.
+
+-cons : cn-append-padding (cl-stack-append/cons X) (cl-stack-append/cons Y) Pad (cn-stack-pad/cons Full)
+        <- cn-append-padding X Y Pad Full.
+
+%worlds () (cn-append-padding _ _ _ _).
+%total D (cn-append-padding D _ _ _).
+
+
+cn-prelude-cost : nat -> nat -> nat -> type.
+
+cn-prelude-cost/at :
+    nat-add (nat/s (nat/s (nat/s N))) (nat/s P) Scanned
+ -> nat-add K Z P -> nat-add K (nat/s (nat/s (nat/s N))) Rewind
+ -> nat-add (nat/s Z) Rewind Finishing -> nat-add Scanned Finishing Moves
+ -> cn-prelude-cost N P Moves.
+
+
+%% A valid binary encoding starts the original verifier on the
+%% decoded certificate. The native path ends at its selected entry
+%% with only trailing explicit blanks added to the ordinary input tape.
+%% The cost witness accounts for every scan, erased symbol and rewind.
+cn-prelude-valid :
+    {Entry:nat} {SourceState:nat} cl-certificate N Input
+ -> cn-code P K Cert Enc -> cl-verifier-input nat/z Input Enc Start
+ -> {Original:tm-stack} {Padded:tm-stack}
+    cl-verifier-input SourceState Input Cert (tm-config/at SourceState (tm-tape/at tm-stack/nil tm-symbol/blank Original))
+ -> cn-stack-pad Original Padded -> {Moves:nat}
+    cn-path (cn-prelude Entry) Start
+      (tm-config/at Entry (tm-tape/at tm-stack/nil tm-symbol/blank Padded)) Moves
+ -> cn-prelude-cost N P Moves -> type.
+%mode cn-prelude-valid +Entry +SourceState +Input +Coding +Launch -SourceRight -PaddedRight
+                       -SourceLaunch -Padding -Moves -Path -Cost.
+
+-run : cn-prelude-valid Entry State Input (Code:cn-code P K Data Encoded) Start Original Padded (cl-verifier-input/at SourceApp)
+       Pad Moves Path (cn-prelude-cost/at ScanSum Budget RewindSum FinishSum Total)
+       <- cn-code-correct Code Cert Enc _
+       <- cn-prelude-scan Entry Input Enc Start _ InputRev _ FullRev _ _ AtEnd _ ScanSum First
+       <- cn-reverse-code Code FullRev _ CertRev _ Budget Erase
+       <- cn-erase-code Entry Erase AtEnd (cn-stack-pad/blank cn-stack-pad/nil)
+            _ _ EndOfCert Blanks TailPadding Erased
+       <- cn-prelude-rewind Entry Input InputRev Cert CertRev EndOfCert Blanks
+            _ CertApp Padded PaddedApp _ RewindSum Rewound
+       <- cn-path-append Erased Rewound _ FinishSum Finish
+       <- cn-path-append First Finish Moves Total Path
+       <- cn-binary-append-nil Cert SourceCert
+       <- cn-append-padding SourceCert CertApp TailPadding CertPadding
+       <- cn-binary-append Input (tm-stack/cons tm-symbol/blank Data) Original SourceApp
+       <- cn-append-padding SourceApp PaddedApp (cn-stack-pad/cons CertPadding) Pad.
+
+%worlds () (cn-prelude-valid _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cn-prelude-valid _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Joining a finite moving prefix to a halt adds its moving ticks,
+%% without counting the final stop as a move.
+cn-path-halt :
+    cn-path Table A B First -> {Run:tm-halts Table B End} cl-moving-count Run Rest
+ -> {Moves:nat} nat-add First Rest Moves
+ -> {Joined:tm-halts Table A End} cl-moving-count Joined Moves -> type.
+%mode cn-path-halt +Prefix +Suffix +Count -Moves -Sum -Halt -MovingCount.
+
+-end : cn-path-halt cn-path/done Run Count _ nat-add/z Run Count.
+
+-step : cn-path-halt (cn-path/step Tick Rest) Run Count (nat/s Moves) (nat-add/s Sum)
+        (tm-halts/next Joined Tick) (cl-moving-count/next _ Tick Joined Exact)
+        <- cn-path-halt Rest Run Count Moves Sum Joined Exact.
+
+%worlds () (cn-path-halt _ _ _ _ _ _ _).
+%total P (cn-path-halt P _ _ _ _ _ _).
+
+
+%% An all-zero padded guess makes this decoder halt at its rejecting
+%% state. No guessed prefix is passed to the source verifier.
+cn-prelude-invalid :
+    {Entry:nat} cl-certificate N Input -> cn-zero-block E Enc
+ -> cl-verifier-input nat/z Input Enc Start
+ -> {Left:tm-stack} {Right:tm-stack} {Moves:nat}
+    {Run:tm-halts (cn-prelude Entry) Start (tm-config/at cn-q3 (tm-tape/at Left tm-symbol/blank Right))}
+    cl-moving-count Run Moves -> type.
+%mode cn-prelude-invalid +Entry +Input +AllZero +Launch -Left -Right -Moves -Halt -Count.
+
+-reject : cn-prelude-invalid Entry Input Zero Launch Left Right Moves Run Count
+          <- cn-zero-block-binary Zero Enc
+          <- cn-prelude-scan Entry Input Enc Launch _ _ _ Reversed _ _ Head _ _ Scanned
+          <- cn-reverse-zeros Zero Reversed Pile
+          <- cn-erase-reject Entry Pile Head (tm-stack/cons tm-symbol/blank tm-stack/nil) Left Right Erased EraseCount
+          <- cn-path-halt Scanned Erased EraseCount Moves _ Run Count.
+
+%worlds () (cn-prelude-invalid _ _ _ _ _ _ _ _ _).
+%total {} (cn-prelude-invalid _ _ _ _ _ _ _ _ _).

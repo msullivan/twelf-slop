@@ -1,0 +1,110 @@
+%% Construct general CFG union with disjoint operand embeddings
+%% Twelf development contributors
+
+%abbrev cu-start-row = [L] [R] cfg-full-row/cons
+    (cfg-full-rhs/one (cfg-full-atom/nonterminal L))
+    (cfg-full-row/cons (cfg-full-rhs/one (cfg-full-atom/nonterminal R)) cfg-full-row/nil).
+
+cu-compiler : cfg-full-machine -> cfg-full-machine -> cfg-full-machine -> type.
+cu-compiler/at : cx-index (cx-range/left Sum) I L -> cx-index (cx-range/right Sum) J R ->
+    cx-embedding (cx-range/left Sum) G Seeds (cfg-full-grammar/cons (cu-start-row L R) Table) All ->
+    cx-embedding (cx-range/right Sum) H Other (cfg-full-grammar/cons (cu-start-row L R) Table) All ->
+    cu-compiler (cfg-full-machine/define G Seeds I) (cfg-full-machine/define H Other J)
+        (cfg-full-machine/define (cfg-full-grammar/cons (cu-start-row L R) Table) All dfa-index/first).
+
+
+%% Compile two operands into disjoint ranges below a start with one unit rule per operand.
+cu-compile : {Left : cfg-full-machine} {Right : cfg-full-machine} {Out : cfg-full-machine}
+    cu-compiler Left Right Out -> type.
+%mode cu-compile +Left +Right -Union -Evidence.
+
+-compile : cu-compile (cfg-full-machine/define (G : cfg-full-grammar N N) A I)
+             (cfg-full-machine/define (H : cfg-full-grammar M M) B J)
+             (cfg-full-machine/define (cfg-full-grammar/cons (cu-start-row L R) Table) All dfa-index/first)
+             (cu-compiler/at LI RI (cx-embedding/left GL SL SR Rows Join) (cx-embedding/right HR SL SR Rows Join))
+            <- nat-add-witness N M _ Sum
+            <- cx-index-build (cx-range/left Sum) I L LI
+            <- cx-index-build (cx-range/right Sum) J R RI
+            <- cx-grammar-build (cx-range/left Sum) G LTable GL
+            <- cx-grammar-build (cx-range/right Sum) H RTable HR
+            <- cx-table-build Sum LTable RTable Table Rows
+            <- cx-seeds-build (cx-range/left Sum) A LA SL
+            <- cx-seeds-build (cx-range/right Sum) B RB SR
+            <- cx-seed-table-build LA RB _ All Join.
+
+%worlds () (cu-compile _ _ _ _).
+%total {} (cu-compile _ _ _ _).
+
+
+cu-yield : cfg-full-machine -> cfg-full-machine -> cfg-eps-yield -> type.
+cu-yield/left : cfg-full-derive G Seeds I Y -> cu-yield (cfg-full-machine/define G Seeds I) B Y.
+cu-yield/right : cfg-full-derive H Other J Y -> cu-yield A (cfg-full-machine/define H Other J) Y.
+
+
+%% Either original source derivation becomes a generated derivation via its start rule.
+cu-yield-forward : cu-compiler A B (cfg-full-machine/define G All dfa-index/first) ->
+    cu-yield A B Y -> cfg-full-derive G All dfa-index/first Y -> type.
+%mode cu-yield-forward +Compiler +OperandDerivation -CombinedDerivation.
+
+-left : cu-yield-forward (cu-compiler/at I J L R) (cu-yield/left D)
+          (cfg-full-derive/rule cfg-full-lookup/first cfg-full-member/head
+            (cfg-full-rhs-derive/one (cfg-full-atom-derive/nonterminal Combined)))
+         <- cx-derive-forward L I D Combined.
+-right : cu-yield-forward (cu-compiler/at I J L R) (cu-yield/right D)
+           (cfg-full-derive/rule cfg-full-lookup/first (cfg-full-member/tail cfg-full-member/head)
+             (cfg-full-rhs-derive/one (cfg-full-atom-derive/nonterminal Combined)))
+          <- cx-derive-forward R J D Combined.
+
+%worlds () (cu-yield-forward _ _ _).
+%total {} (cu-yield-forward _ _ _).
+
+
+%% There is no direct epsilon slot for the fresh start of the union grammar.
+cu-no-fresh-seed : cu-compiler A B (cfg-full-machine/define G All dfa-index/first) ->
+    cfg-unit-position All P dfa-index/first -> cfg-contradiction -> type.
+%mode cu-no-fresh-seed +Compiler +Occurrence -Impossible.
+
+-no : cu-no-fresh-seed (cu-compiler/at I J (cx-embedding/left Gram L R Table Seeds) Right) D X
+       <- cx-seed-table-split Seeds D Side
+       <- cx-fresh-side-impossible L R Side X.
+
+%worlds () (cu-no-fresh-seed _ _ _).
+%total {} (cu-no-fresh-seed _ _ _).
+
+
+%% A contradiction entails the desired operand choice.
+cu-yield-impossible : {A : cfg-full-machine} {B : cfg-full-machine} {Y : cfg-eps-yield}
+    cfg-contradiction -> cu-yield A B Y -> type.
+%mode cu-yield-impossible +Left +Right +Yield +Impossible -Operand.
+
+%worlds () (cu-yield-impossible _ _ _ _ _).
+%total {} (cu-yield-impossible _ _ _ _ _).
+
+
+%% A fresh-start derivation identifies the selected operand and an actual original derivation.
+cu-yield-back : cu-compiler A B (cfg-full-machine/define G All dfa-index/first) ->
+    cfg-full-derive G All dfa-index/first Y -> cu-yield A B Y -> type.
+%mode cu-yield-back +Compiler +CombinedDerivation -OperandDerivation.
+
+-eps : cu-yield-back (C : cu-compiler A B (cfg-full-machine/define G All dfa-index/first))
+         (cfg-full-derive/epsilon Slot) Out
+        <- cu-no-fresh-seed C Slot X
+        <- cu-yield-impossible A B cfg-eps-yield/empty X Out.
+-absent : cu-yield-back (cu-compiler/at I J L R)
+            (cfg-full-derive/rule cfg-full-lookup/first (cfg-full-member/tail (cfg-full-member/tail M))
+              (D : cfg-full-rhs-derive _ _ RHS Y)) Out
+           <- cs-empty-row-impossible M X
+           <- cu-yield-impossible _ _ Y X Out.
+-left : cu-yield-back (cu-compiler/at I J L R)
+          (cfg-full-derive/rule cfg-full-lookup/first cfg-full-member/head
+            (cfg-full-rhs-derive/one (cfg-full-atom-derive/nonterminal D)))
+          (cu-yield/left Source)
+         <- cx-derive-back L I D Source.
+-right : cu-yield-back (cu-compiler/at I J L R)
+           (cfg-full-derive/rule cfg-full-lookup/first (cfg-full-member/tail cfg-full-member/head)
+             (cfg-full-rhs-derive/one (cfg-full-atom-derive/nonterminal D)))
+           (cu-yield/right Source)
+          <- cx-derive-back R J D Source.
+
+%worlds () (cu-yield-back _ _ _).
+%total {} (cu-yield-back _ _ _).

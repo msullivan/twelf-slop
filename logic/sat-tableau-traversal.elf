@@ -1,0 +1,239 @@
+%% Syntax traversal costs of the CNF tableau compiler
+%% Twelf development contributors
+
+%{ Costs count calls on the persistent syntax trees. A literal lift
+   adds one new index constructor and shares the previous index. }%
+
+tab-lift-clause-visits : sat-lift-clause C D -> nat -> type.
+
+tab-lift-clause-visits/nil : tab-lift-clause-visits sat-lift-clause/nil (nat/s nat/z).
+
+tab-lift-clause-visits/cons : tab-lift-clause-visits D N
+                              -> tab-lift-clause-visits (sat-lift-clause/cons L D) (nat/s (nat/s N)).
+
+
+tab-lift-visits : sat-lift F G -> nat -> type.
+
+tab-lift-visits/nil : tab-lift-visits sat-lift/nil (nat/s nat/z).
+
+tab-lift-visits/cons : tab-lift-clause-visits D C -> tab-lift-visits Tail T
+                       -> nat-add C T S -> tab-lift-visits (sat-lift/cons D Tail) (nat/s S).
+
+
+%% Given a clause lift and its doubled literal count, certify one plus that count in traversal
+%% visits.
+tab-lift-clause-exact : {D : sat-lift-clause C E} tab-clause-weight C L
+                         -> nat-mul L (nat/s (nat/s nat/z)) Double
+                         -> tab-lift-clause-visits D (nat/s Double) -> type.
+%mode tab-lift-clause-exact +Derivation +Weight +Double -Cost.
+
+-nil : tab-lift-clause-exact sat-lift-clause/nil tab-clause-weight/nil nat-mul/z tab-lift-clause-visits/nil.
+
+-cons : tab-lift-clause-exact (sat-lift-clause/cons L D) (tab-clause-weight/cons W)
+         (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) P) (tab-lift-clause-visits/cons Out)
+         <- tab-lift-clause-exact D W P Out.
+
+%worlds () (tab-lift-clause-exact _ _ _ _).
+%total D (tab-lift-clause-exact D _ _ _).
+
+
+%% Given a CNF lift and its doubled weight, certify one plus that weight in traversal visits.
+tab-lift-exact : {D : sat-lift F G} tab-weight F W
+                  -> nat-mul W (nat/s (nat/s nat/z)) Double
+                  -> tab-lift-visits D (nat/s Double) -> type.
+%mode tab-lift-exact +Derivation +Weight +Double -Cost.
+
+-nil : tab-lift-exact sat-lift/nil tab-weight/nil nat-mul/z tab-lift-visits/nil.
+
+-cons : tab-lift-exact (sat-lift/cons Head Tail)
+         (tab-weight/cons (Add : nat-add L R W) K C)
+         (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) P)
+         (tab-lift-visits/cons CostC CostF (nat-add/s Sum))
+         <- tab-bit-budget-split (nat/s (nat/s nat/z)) L R Add P X Y DX DY DP
+         <- tab-lift-clause-exact Head C DX CostC
+         <- tab-lift-exact Tail K DY CostF
+         <- nat-add-right-succ DP Sum.
+
+%worlds () (tab-lift-exact _ _ _ _).
+%total D (tab-lift-exact D _ _ _).
+
+
+tab-shift-visits : tab-shift S F G -> nat -> type.
+
+tab-shift-visits/zero : tab-shift-visits tab-shift/zero (nat/s nat/z).
+
+tab-shift-visits/succ : tab-lift-visits L H -> tab-shift-visits D R
+                        -> nat-add H R C -> tab-shift-visits (tab-shift/succ L D) (nat/s C).
+
+
+%% Given a row shift and the product budget, certify exactly one plus K times the cost of each
+%% lift and shift frame.
+tab-shift-exact : {D : tab-shift (S : tab-shape K N M) F G} tab-weight F W
+                   -> nat-mul W (nat/s (nat/s nat/z)) Double
+                   -> nat-mul K (nat/s (nat/s Double)) Cap -> tab-shift-visits D (nat/s Cap) -> type.
+%mode tab-shift-exact +Derivation +Weight +Double +Budget -Cost.
+
+-zero : tab-shift-exact tab-shift/zero W Double nat-mul/z tab-shift-visits/zero.
+
+-succ : tab-shift-exact (tab-shift/succ L D) W Double (nat-mul/s (nat-add/s (nat-add/s Add)) P)
+         (tab-shift-visits/succ CostL CostD (nat-add/s Join))
+         <- tab-shift-exact D W Double P CostD
+         <- tab-shift-weight D W Mid
+         <- tab-lift-exact L Mid Double CostL
+         <- nat-add-right-succ Add Join.
+
+%worlds () (tab-shift-exact _ _ _ _ _).
+%total D (tab-shift-exact D _ _ _ _).
+
+
+tab-append-visits : sat-append F G H -> nat -> type.
+
+tab-append-visits/nil  : tab-append-visits sat-append/nil (nat/s nat/z).
+
+tab-append-visits/cons : tab-append-visits D C
+                         -> tab-append-visits (sat-append/cons D) (nat/s C).
+
+
+%% Given a concatenation and its left weight, count the visits and certify a bound of that
+%% weight plus one.
+tab-append-visit-bound : {D : sat-append F G H} tab-weight F W
+                           -> {C : nat} tab-append-visits D C -> nat-le C (nat/s W) -> type.
+%mode tab-append-visit-bound +Append +Weight -Cost -Visits -Bound.
+
+-nil : tab-append-visit-bound sat-append/nil tab-weight/nil (nat/s nat/z)
+        tab-append-visits/nil (nat-le/s nat-le/z).
+
+-cons : tab-append-visit-bound (sat-append/cons D) (tab-weight/cons Add W Head) (nat/s C)
+         (tab-append-visits/cons Visit) (nat-le/s Bound)
+         <- tab-append-visit-bound D W C Visit Prior
+         <- nat-add-comm Add Comm
+         <- graph-le-add Comm Bigger
+         <- graph-le-trans Prior (nat-le/s Bigger) Bound.
+
+%worlds () (tab-append-visit-bound _ _ _ _ _).
+%total D (tab-append-visit-bound D _ _ _ _).
+
+
+
+%% Widening examines each variable index to validate the prefix embedding.
+
+tab-wide-var-visits : tab-wide-var S I J -> nat -> type.
+
+tab-wide-var-visits/first : tab-wide-var-visits tab-wide-var/first (nat/s nat/z).
+
+tab-wide-var-visits/next : tab-wide-var-visits D C
+                           -> tab-wide-var-visits (tab-wide-var/next D) (nat/s C).
+
+
+tab-wide-lit-visits : tab-wide-lit S L K -> nat -> type.
+
+tab-wide-lit-visits/positive : tab-wide-var-visits D C
+                               -> tab-wide-lit-visits (tab-wide-lit/positive D) (nat/s C).
+
+tab-wide-lit-visits/negative : tab-wide-var-visits D C
+                               -> tab-wide-lit-visits (tab-wide-lit/negative D) (nat/s C).
+
+
+tab-wide-clause-visits : tab-wide-clause S C D -> nat -> type.
+
+tab-wide-clause-visits/nil : tab-wide-clause-visits tab-wide-clause/nil (nat/s nat/z).
+
+tab-wide-clause-visits/cons : tab-wide-lit-visits Lit LC -> tab-wide-clause-visits Rest RC
+                              -> nat-add LC RC Both
+                              -> tab-wide-clause-visits (tab-wide-clause/cons Rest Lit) (nat/s Both).
+
+
+tab-wide-visits : tab-wide S F G -> nat -> type.
+
+tab-wide-visits/nil : tab-wide-visits tab-wide/nil (nat/s nat/z).
+
+tab-wide-visits/cons : tab-wide-clause-visits Clause CC -> tab-wide-visits Rest RC
+                       -> nat-add CC RC Both
+                       -> tab-wide-visits (tab-wide/cons Rest Clause) (nat/s Both).
+
+
+
+
+%{ Encoding the unchanged source positions has the same recursive shape,
+   so the already verified bit accounting bounds the widening traversal. }%
+
+%% Given variable widening and an encoding of the source index, certify that the traversal
+%% visits equal the encoded bits.
+tab-wide-var-exact : {D : tab-wide-var S I J} tab-code-var I Tail Out Cost
+                      -> tab-wide-var-visits D Cost -> type.
+%mode tab-wide-var-exact +Widen +Code -Cost.
+
+-first : tab-wide-var-exact tab-wide-var/first tab-code-var/first tab-wide-var-visits/first.
+
+-next : tab-wide-var-exact (tab-wide-var/next D) (tab-code-var/next Code) (tab-wide-var-visits/next Visit)
+         <- tab-wide-var-exact D Code Visit.
+
+%worlds () (tab-wide-var-exact _ _ _).
+%total D (tab-wide-var-exact D _ _).
+
+
+%% Given literal widening and its source encoding, certify that the traversal visits equal the
+%% encoded bits.
+tab-wide-lit-exact : {D : tab-wide-lit S L K} tab-code-lit L Tail Out Cost
+                      -> tab-wide-lit-visits D Cost -> type.
+%mode tab-wide-lit-exact +Widen +Code -Cost.
+
+-positive : tab-wide-lit-exact (tab-wide-lit/positive D) (tab-code-lit/positive Code)
+             (tab-wide-lit-visits/positive Visit)
+             <- tab-wide-var-exact D Code Visit.
+
+-negative : tab-wide-lit-exact (tab-wide-lit/negative D) (tab-code-lit/negative Code)
+             (tab-wide-lit-visits/negative Visit)
+             <- tab-wide-var-exact D Code Visit.
+
+%worlds () (tab-wide-lit-exact _ _ _).
+%total {} (tab-wide-lit-exact _ _ _).
+
+
+%% Given clause widening and its source encoding, certify that the traversal visits equal the
+%% encoded bits.
+tab-wide-clause-exact : {D : tab-wide-clause S C E} tab-code-clause C Tail Out Cost
+                         -> tab-wide-clause-visits D Cost -> type.
+%mode tab-wide-clause-exact +Widen +Code -Cost.
+
+-nil : tab-wide-clause-exact tab-wide-clause/nil tab-code-clause/nil tab-wide-clause-visits/nil.
+
+-cons : tab-wide-clause-exact (tab-wide-clause/cons Tail Lit) (tab-code-clause/cons Add L D)
+         (tab-wide-clause-visits/cons Head Rest Add)
+         <- tab-wide-lit-exact Lit L Head
+         <- tab-wide-clause-exact Tail D Rest.
+
+%worlds () (tab-wide-clause-exact _ _ _).
+%total D (tab-wide-clause-exact D _ _).
+
+
+%% Given CNF widening and its source encoding, certify that the traversal visits equal the
+%% encoded bits.
+tab-wide-exact : {D : tab-wide S F G} tab-code F Tail Out Cost -> tab-wide-visits D Cost -> type.
+%mode tab-wide-exact +Widen +Code -Cost.
+
+-nil : tab-wide-exact tab-wide/nil tab-code/nil tab-wide-visits/nil.
+
+-cons : tab-wide-exact (tab-wide/cons Tail Head) (tab-code/cons Add C D)
+         (tab-wide-visits/cons Clause More Add)
+         <- tab-wide-clause-exact Head C Clause
+         <- tab-wide-exact Tail D More.
+
+%worlds () (tab-wide-exact _ _ _).
+%total D (tab-wide-exact D _ _).
+
+
+%% Given CNF widening, weight and a product budget, count the visits and bound them by the
+%% encoding budget.
+tab-wide-visit-bound : {F : sat-cnf M} {D : tab-wide S F G} tab-weight F W
+                        -> nat-mul W (nat/s (nat/s M)) P -> {C : nat}
+                        tab-wide-visits D C -> nat-le C (nat/s P) -> type.
+%mode tab-wide-visit-bound +Input +Widen +Weight +Budget -Cost -Visits -Bound.
+
+- : tab-wide-visit-bound F D W P C V Bound
+     <- tab-code-build F tab-bits/nil Out C Code
+     <- tab-wide-exact D Code V
+     <- tab-code-bit-bound Code W P Bound.
+
+%worlds () (tab-wide-visit-bound _ _ _ _ _ _ _).
+%total {} (tab-wide-visit-bound _ _ _ _ _ _ _).

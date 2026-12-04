@@ -1,0 +1,260 @@
+%% A stack-machine emitter for runtime open initial rows
+%% Twelf development contributors
+
+%{ The input template is stored rightmost packet first. Running
+   the marker loop moves the unary index countdown from the end
+   of the row to the beginning. Each emitted formula fragment
+   precedes the earlier suffix in the exact packed CNF order. }%
+
+
+ce-open-template : tab-open J -> tm-stack -> tm-stack -> type.
+
+ce-open-template/nil : ce-open-template tab-open/nil Tail Tail.
+
+ce-open-template/positive :
+    ce-open-template T (ce-open-positive-packet Tail) Tape
+ -> ce-open-template (tab-open/pin sat-bit/true T) Tail Tape.
+
+ce-open-template/negative :
+    ce-open-template T (ce-open-negative-packet Tail) Tape
+ -> ce-open-template (tab-open/pin sat-bit/false T) Tail Tape.
+
+ce-open-template/slot :
+    ce-open-template T (ce-open-slot-packet Tail) Tape
+ -> ce-open-template (tab-open/slot T) Tail Tape.
+
+
+ce-open-trace : rl-code ce-open-five -> rl-store ce-open-five -> rl-store ce-open-five -> type.
+
+ce-open-trace/nil : ce-open-trace Body S S.
+
+ce-open-trace/cons :
+    rl-head-one ce-open-head S rl-bit/yes -> rl-run Body S T -> ce-open-trace Body T U
+ -> ce-open-trace Body S U.
+
+
+%% Append one enabled packet execution to a finite prefix of
+%% the stream loop.
+ce-open-trace-snoc :
+    ce-open-trace Body S T -> rl-head-one ce-open-head T rl-bit/yes -> rl-run Body T U
+ -> ce-open-trace Body S U -> type.
+%mode ce-open-trace-snoc +Prefix +Head +Step -Extended.
+
+-nil : ce-open-trace-snoc ce-open-trace/nil Head Step
+        (ce-open-trace/cons Head Step ce-open-trace/nil).
+
+-cons : ce-open-trace-snoc (ce-open-trace/cons Head Step Trace) Test Run
+         (ce-open-trace/cons Head Step Extended)
+         <- ce-open-trace-snoc Trace Test Run Extended.
+
+%worlds () (ce-open-trace-snoc _ _ _ _).
+%total Prefix (ce-open-trace-snoc Prefix _ _ _).
+
+
+%% Close the finite prefix into an actual loop run when the
+%% next packet marker is absent.
+ce-open-trace-close :
+    ce-open-trace Body S T -> rl-head-one ce-open-head T rl-bit/no
+ -> rl-run (rl-code/while ce-open-head Body) S T -> type.
+%mode ce-open-trace-close +Trace +Stop -Run.
+
+-nil : ce-open-trace-close ce-open-trace/nil Stop (rl-run/exit Stop).
+
+-cons : ce-open-trace-close (ce-open-trace/cons Head Step Trace) Stop
+         (rl-run/again Run Step Head)
+         <- ce-open-trace-close Trace Stop Run.
+
+%worlds () (ce-open-trace-close _ _ _).
+%total Trace (ce-open-trace-close Trace _ _).
+
+
+%% Equal countdown stacks stay equal after pushing a one.
+ce-open-stack-successor :
+    rl-stack-eq S T -> rl-stack-eq (tm-stack/cons tm-symbol/one S) (tm-stack/cons tm-symbol/one T) -> type.
+%mode ce-open-stack-successor +Equality -Raised.
+
+-at : ce-open-stack-successor rl-stack-eq/refl rl-stack-eq/refl.
+
+%worlds () (ce-open-stack-successor _ _).
+%total {} (ce-open-stack-successor _ _).
+
+%% A unary numeral with a fixed blank delimiter determines
+%% its countdown stack uniquely.
+ce-open-register-unique :
+    rl-reg K tm-stack/nil S -> rl-reg K tm-stack/nil T -> rl-stack-eq S T -> type.
+%mode ce-open-register-unique +Left +Right -Equality.
+
+-z : ce-open-register-unique rl-reg/z rl-reg/z rl-stack-eq/refl.
+
+-s : ce-open-register-unique (rl-reg/s Left) (rl-reg/s Right) Equality
+       <- ce-open-register-unique Left Right Inner
+       <- ce-open-stack-successor Inner Equality.
+
+
+%worlds () (ce-open-register-unique _ _ _).
+%total Left (ce-open-register-unique Left _ _).
+
+
+%% Equality of countdown numerals permits comparison of their
+%% blank-terminated registers.
+ce-open-count-zero-align :
+    nat-eq N K -> rl-reg N tm-stack/nil High -> rl-reg K tm-stack/nil Low -> rl-stack-eq High Low -> type.
+%mode ce-open-count-zero-align +Equality +High +Low -Stacks.
+
+-at : ce-open-count-zero-align nat-eq/refl High Low Eq
+       <- ce-open-register-unique High Low Eq.
+
+%worlds () (ce-open-count-zero-align _ _ _ _).
+%total {} (ce-open-count-zero-align _ _ _ _).
+
+%% An empty row consumes no countdown positions. Its initial
+%% and final register witnesses denote the same stack.
+ce-open-count-zero :
+    {K : nat} nat-add K nat/z N -> rl-reg N tm-stack/nil High -> rl-reg K tm-stack/nil Low
+ -> rl-stack-eq High Low -> type.
+%mode ce-open-count-zero +Offset +Sum +High +Low -Equality.
+
+-at : ce-open-count-zero K Sum High Low Eq
+       <- nat-add-right-zero K Expected
+       <- nat-add-unique Sum Expected Same
+       <- ce-open-count-zero-align Same High Low Eq.
+
+
+%worlds () (ce-open-count-zero _ _ _ _ _).
+%total {} (ce-open-count-zero _ _ _ _ _).
+
+
+%% The empty trace preserves the output and stream banks along
+%% an equality of countdown stacks.
+ce-open-empty-trace :
+    {Body : rl-code ce-open-five} {Raw : tm-stack} {Tail : tm-stack} rl-stack-eq High Low
+ -> ce-open-trace Body (ce-open-store Raw High Tail) (ce-open-store Raw Low Tail) -> type.
+%mode ce-open-empty-trace +Body +Output +Tail +Equality -Trace.
+
+-at : ce-open-empty-trace Body Raw Tail rl-stack-eq/refl ce-open-trace/nil.
+
+%worlds () (ce-open-empty-trace _ _ _ _ _).
+%total {} (ce-open-empty-trace _ _ _ _ _).
+
+
+%% Concatenation of encoded formula blocks agrees with typed
+%% formula append and with prepending to the same packed suffix.
+ce-open-block-append :
+    sat-append A B C -> ce-block-code A Mid Bits First -> ce-block-code B Tail Mid Rest
+ -> {Cost : nat} ce-block-code C Tail Bits Cost -> type.
+%mode ce-open-block-append +Append +Prefix +Tail -Cost -Block.
+
+-nil : ce-open-block-append sat-append/nil ce-block-code/nil
+        (Tail : ce-block-code B Base Mid Rest) Rest Tail.
+
+-cons : ce-open-block-append (sat-append/cons Append)
+         (ce-block-code/cons Prefix (Clause : tab-code-clause C Mid B Just) _) Tail
+         (nat/s Count) (ce-block-code/cons Combined Clause Sum)
+         <- ce-open-block-append Append Prefix Tail Rest Combined
+         <- nat-add-witness Just Rest Count Sum.
+
+%worlds () (ce-open-block-append _ _ _ _ _).
+%total Append (ce-open-block-append Append _ _ _ _).
+
+
+%% Starting at the upper end of the row's index interval, the
+%% runtime packet trace emits the exact numbered open formula
+%% and leaves the lower index and the packet suffix.
+ce-open-prefix-run :
+    {Yes : rl-code ce-open-five} {No : rl-code ce-open-five} {Slot : rl-code ce-open-five}
+    ce-open-actions Yes No Slot -> {K : nat} ce-open-plan K (T : tab-open J) F
+ -> nat-add K J N -> {Low : tm-stack} rl-reg K tm-stack/nil Low
+ -> {High : tm-stack} rl-reg N tm-stack/nil High
+ -> {Tail : tm-stack} {Tape : tm-stack} ce-open-template T Tail Tape
+ -> {Raw : tm-stack} sv-native-word Suffix Raw
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code F Suffix Bits Cost
+ -> {Out : tm-stack} sv-native-word Bits Out
+ -> ce-open-trace (ce-open-row-body Yes No Slot)
+      (ce-open-store Raw High Tape) (ce-open-store Out Low Tail) -> type.
+%mode ce-open-prefix-run +Yes +No +Slot +Actions +Offset +Plan +Sum +Low +LowCount
+      +High +HighCount +Tail +Tape +Template +Output +Suffix -Bits -Cost -Encoding
+      -Result -Native -Trace.
+
+-nil : ce-open-prefix-run Yes No Slot Actions K ce-open-plan/nil Sum Low LowReg High HighReg
+        Tail Tail ce-open-template/nil Raw (Native : sv-native-word Bits Raw)
+        Bits nat/z ce-block-code/nil Raw Native Trace
+        <- ce-open-count-zero K Sum HighReg LowReg Eq
+        <- ce-open-empty-trace (ce-open-row-body Yes No Slot) Raw Tail Eq Trace.
+
+-positive : ce-open-prefix-run Yes No Slot (ce-open-actions/at YesPad NoPad SlotPad)
+             K (ce-open-plan/positive Lit Plan) Sum Low LowReg High HighReg Tail Tape
+             (ce-open-template/positive Template) Raw Native Bits Cost Block Out Output Trace
+             <- tm-pr-add-transfer Sum Moved
+             <- ce-open-prefix-run Yes No Slot (ce-open-actions/at YesPad NoPad SlotPad)
+                  (nat/s K) Plan Moved (tm-stack/cons tm-symbol/one Low) (rl-reg/s LowReg)
+                  High HighReg (ce-open-positive-packet Tail) Tape Template Raw Native
+                  Mid TailCost TailCode Middle MiddleNative Prefix
+             <- ce-open-unit-run Lit Low LowReg Middle MiddleNative Bits UnitCost Unit Out Output Emit
+             <- ce-open-pad-packet-run YesPad Emit
+                  (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/zero Tail)) Padded
+             <- ce-open-body-positive (ce-open-actions/at YesPad NoPad SlotPad) Tail Padded Body
+             <- ce-open-trace-snoc Prefix (ce-open-tape-test rl-one/one) Body Trace
+             <- ce-open-block-prepend Unit TailCode Cost Block.
+
+-negative : ce-open-prefix-run Yes No Slot (ce-open-actions/at YesPad NoPad SlotPad)
+             K (ce-open-plan/negative Lit Plan) Sum Low LowReg High HighReg Tail Tape
+             (ce-open-template/negative Template) Raw Native Bits Cost Block Out Output Trace
+             <- tm-pr-add-transfer Sum Moved
+             <- ce-open-prefix-run Yes No Slot (ce-open-actions/at YesPad NoPad SlotPad)
+                  (nat/s K) Plan Moved (tm-stack/cons tm-symbol/one Low) (rl-reg/s LowReg)
+                  High HighReg (ce-open-negative-packet Tail) Tape Template Raw Native
+                  Mid TailCost TailCode Middle MiddleNative Prefix
+             <- ce-open-unit-run Lit Low LowReg Middle MiddleNative Bits UnitCost Unit Out Output Emit
+             <- ce-open-pad-packet-run NoPad Emit (tm-stack/cons tm-symbol/zero Tail) Padded
+             <- ce-open-body-negative (ce-open-actions/at YesPad NoPad SlotPad) Tail Padded Body
+             <- ce-open-trace-snoc Prefix (ce-open-tape-test rl-one/one) Body Trace
+             <- ce-open-block-prepend Unit TailCode Cost Block.
+
+-slot : ce-open-prefix-run Yes No Slot (ce-open-actions/at YesPad NoPad SlotPad)
+         K (ce-open-plan/slot P Q U V Plan) Sum Low LowReg High HighReg Tail Tape
+         (ce-open-template/slot Template) Raw Native Bits Cost Block Out Output Trace
+         <- tm-pr-add-transfer Sum FirstMove
+         <- tm-pr-add-transfer FirstMove Moved
+         <- ce-open-prefix-run Yes No Slot (ce-open-actions/at YesPad NoPad SlotPad)
+              (nat/s (nat/s K)) Plan Moved
+              (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one Low)) (rl-reg/s (rl-reg/s LowReg))
+              High HighReg (ce-open-slot-packet Tail) Tape Template Raw Native
+              Mid TailCost TailCode Middle MiddleNative Prefix
+         <- ce-open-slot-run P Q U V Low LowReg Middle MiddleNative Bits SlotCost XOR Out Output Emit
+         <- ce-open-pad-packet-run SlotPad Emit Tail Padded
+         <- ce-open-body-slot (ce-open-actions/at YesPad NoPad SlotPad) Tail Padded Body
+         <- ce-open-trace-snoc Prefix (ce-open-tape-test rl-one/one) Body Trace
+         <- ce-open-block-append (sat-append/cons (sat-append/cons sat-append/nil)) XOR TailCode Cost Block.
+
+%worlds () (ce-open-prefix-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total Plan (ce-open-prefix-run _ _ _ _ _ Plan _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The actual stack loop emits the shifted open-row formula
+%% against any packed suffix, with the exact requested start
+%% and end of the countdown interval.
+ce-open-row-run :
+    {Yes : rl-code ce-open-five} {No : rl-code ce-open-five} {Slot : rl-code ce-open-five}
+    ce-open-actions Yes No Slot -> {K : nat} {S : tab-shape K J N}
+    tab-open-cnf (T : tab-open J) F -> ce-shift-form S F G
+ -> {Low : tm-stack} rl-reg K tm-stack/nil Low -> {High : tm-stack} rl-reg N tm-stack/nil High
+ -> {Tail : tm-stack} rl-one Tail rl-bit/no -> {Tape : tm-stack} ce-open-template T Tail Tape
+ -> {Raw : tm-stack} sv-native-word Suffix Raw
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code G Suffix Bits Cost
+ -> {Out : tm-stack} sv-native-word Bits Out
+ -> rl-run (ce-open-loop Yes No Slot) (ce-open-store Raw High Tape) (ce-open-store Out Low Tail)
+ -> type.
+%mode ce-open-row-run +Yes +No +Slot +Actions +Offset +Shape +OpenFormula +Shift
+      +Low +LowCount +High +HighCount +Tail +Stop +Tape +Template +Output +Suffix
+      -Bits -Cost -Encoding -Result -Native -Run.
+
+-at : ce-open-row-run Yes No Slot Actions K Shape Open Shift Low LowReg High HighReg
+       Tail Stop Tape Template Raw Native Bits Cost Encoded Out Output Run
+       <- tab-shape-add Shape Sum
+       <- ce-open-plan-build K Shape Open Shift Plan
+       <- ce-open-prefix-run Yes No Slot Actions K Plan Sum Low LowReg High HighReg
+            Tail Tape Template Raw Native Bits Cost Encoded Out Output Trace
+       <- ce-open-trace-close Trace (ce-open-tape-test Stop) Run.
+
+%worlds () (ce-open-row-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-open-row-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

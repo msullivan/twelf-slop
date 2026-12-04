@@ -1,0 +1,167 @@
+%% Exact finite tries for bounded context-free languages
+%% Twelf development contributors
+
+cj-grammar-bit : cfg-machine -> re-word -> re-bool -> type.
+cj-grammar-bit/yes : cfg-language M W -> cj-grammar-bit M W re-bool/yes.
+cj-grammar-bit/no : cfg-language-reject M W -> cj-grammar-bit M W re-bool/no.
+
+
+%% Convert a grammar decision into its acceptance bit and corresponding proof.
+cj-grammar-bit-build :
+   cfg-language-result M W -> {B : re-bool} cj-grammar-bit M W B -> type.
+%mode cj-grammar-bit-build +Decision -Bit -Evidence.
+
+-yes : cj-grammar-bit-build (cfg-language-result/yes D) re-bool/yes (cj-grammar-bit/yes D).
+-no : cj-grammar-bit-build (cfg-language-result/no D) re-bool/no (cj-grammar-bit/no D).
+
+%worlds () (cj-grammar-bit-build _ _ _).
+%total {} (cj-grammar-bit-build _ _ _).
+
+
+cj-prefix-trie : cfg-machine -> re-word -> nat -> af-trie -> type.
+cj-prefix-trie/z : cj-prefix-trie M P nat/z af-trie/empty.
+cj-prefix-trie/s :
+   cj-grammar-bit M P B -> de-word-push P re-symbol/zero PZ -> cj-prefix-trie M PZ K Zero
+   -> de-word-push P re-symbol/one PO -> cj-prefix-trie M PO K One
+   -> cj-prefix-trie M P (nat/s K) (af-trie/node B Zero One).
+
+
+%% Scan the grammar at every binary extension of a prefix whose additional length is below the cutoff.
+cj-prefix-trie-build :
+   {M : cfg-machine} {P : re-word} {K : nat} {T : af-trie} cj-prefix-trie M P K T -> type.
+%mode cj-prefix-trie-build +Grammar +Prefix +Cutoff -Trie -Evidence.
+
+-z : cj-prefix-trie-build M P nat/z af-trie/empty cj-prefix-trie/z.
+-s : cj-prefix-trie-build M P (nat/s K) (af-trie/node B Zero One)
+      (cj-prefix-trie/s Here PZ Left PO Right)
+      <- cfg-language-parse M P Choice
+      <- cj-grammar-bit-build Choice B Here
+      <- de-word-push-build P re-symbol/zero Z PZ
+      <- cj-prefix-trie-build M Z K Zero Left
+      <- de-word-push-build P re-symbol/one O PO
+      <- cj-prefix-trie-build M O K One Right.
+
+%worlds () (cj-prefix-trie-build _ _ _ _ _).
+%total K (cj-prefix-trie-build _ _ K _ _).
+
+
+%% A trie word added to its prefix belongs to the source grammar.
+cj-prefix-trie-sound :
+   cj-prefix-trie M P K T -> af-trie-member T W -> re-append P W V -> cfg-language M V -> type.
+%mode cj-prefix-trie-sound +Trie +Member +Append -Accepted.
+
+-here : cj-prefix-trie-sound (cj-prefix-trie/s (cj-grammar-bit/yes Here) PZ Z PO O)
+         af-trie-member/here Append Member
+         <- mn-append-empty-eq Append Equal
+         <- ub-member-align Equal Here Member.
+-zero : cj-prefix-trie-sound (cj-prefix-trie/s Here Push Left Other Right) (af-trie-member/zero D)
+         Append Member
+         <- mn-prefix-absorb Push Append Shifted
+         <- cj-prefix-trie-sound Left D Shifted Member.
+-one : cj-prefix-trie-sound (cj-prefix-trie/s Here Other Left Push Right) (af-trie-member/one D)
+        Append Member
+        <- mn-prefix-absorb Push Append Shifted
+        <- cj-prefix-trie-sound Right D Shifted Member.
+
+%worlds () (cj-prefix-trie-sound _ _ _ _).
+%total D (cj-prefix-trie-sound D _ _ _).
+
+
+%% Grammar membership can be transported backward along a word equality.
+cj-member-align-back : dc-word-eq P V -> cfg-language M V -> cfg-language M P -> type.
+%mode cj-member-align-back +Equal +Membership -Aligned.
+
+- : cj-member-align-back dc-word-eq/refl D D.
+
+%worlds () (cj-member-align-back _ _ _).
+%total {} (cj-member-align-back _ _ _).
+
+
+%% A contradictory grammar decision gives membership of the empty word in the supplied trie.
+cj-trie-absurd : cfg-contradiction -> {T : af-trie} af-trie-member T re-word/nil -> type.
+%mode cj-trie-absurd +Impossible +Trie -Member.
+
+%worlds () (cj-trie-absurd _ _ _).
+%total {} (cj-trie-absurd _ _ _).
+
+
+%% The root of a prefix trie includes its empty extension whenever the prefix has a parse.
+cj-prefix-trie-here :
+   cj-grammar-bit M P B -> cfg-language M P -> {Zero : af-trie} {One : af-trie}
+   af-trie-member (af-trie/node B Zero One) re-word/nil -> type.
+%mode cj-prefix-trie-here +Recorded +Accepted +Zero +One -Member.
+
+-yes : cj-prefix-trie-here (cj-grammar-bit/yes Recorded) D Zero One af-trie-member/here.
+-no : cj-prefix-trie-here (cj-grammar-bit/no Rejected) D Zero One Member
+       <- cfg-language-conflict Rejected D Impossible
+       <- cj-trie-absurd Impossible (af-trie/node re-bool/no Zero One) Member.
+
+%worlds () (cj-prefix-trie-here _ _ _ _ _).
+%total {} (cj-prefix-trie-here _ _ _ _ _).
+
+
+%% Any accepted extension shorter than the supplied cutoff occurs in its prefix trie.
+cj-prefix-trie-complete :
+   cj-prefix-trie M P K T -> de-length W L -> nat-lt L K
+   -> re-append P W V -> cfg-language M V -> af-trie-member T W -> type.
+%mode cj-prefix-trie-complete +Trie +Length +Short +Append +Accepted -Member.
+
+-here : cj-prefix-trie-complete
+         (cj-prefix-trie/s Here PushZ (Z : cj-prefix-trie M PZ K Zero) PushO (O : cj-prefix-trie M PO K One))
+         de-length/nil nat-lt/z Append Member HereMember
+         <- mn-append-empty-eq Append Equal
+         <- cj-member-align-back Equal Member Accepted
+         <- cj-prefix-trie-here Here Accepted Zero One HereMember.
+-zero : cj-prefix-trie-complete (cj-prefix-trie/s Here Push Left Other Right)
+         ((de-length/cons D) : de-length (re-word/cons re-symbol/zero W) (nat/s L))
+         (nat-lt/s Before) Append Member (af-trie-member/zero Result)
+         <- mn-prefix-absorb Push Append NewAppend
+         <- cj-prefix-trie-complete Left D Before NewAppend Member Result.
+-one : cj-prefix-trie-complete (cj-prefix-trie/s Here Other Left Push Right)
+        ((de-length/cons D) : de-length (re-word/cons re-symbol/one W) (nat/s L))
+        (nat-lt/s Before) Append Member (af-trie-member/one Result)
+        <- mn-prefix-absorb Push Append NewAppend
+        <- cj-prefix-trie-complete Right D Before NewAppend Member Result.
+
+%worlds () (cj-prefix-trie-complete _ _ _ _ _ _).
+%total D (cj-prefix-trie-complete D _ _ _ _ _).
+
+
+cj-finite-trie : cfg-machine -> af-trie -> type.
+cj-finite-trie/by : cj-finite M Cut -> cj-prefix-trie M re-word/nil Cut T -> cj-finite-trie M T.
+
+
+%% Every grammar certified finite has a finite trie with its own cutoff.
+cj-finite-trie-build :
+   cj-finite M Cut -> {T : af-trie} cj-finite-trie M T -> type.
+%mode cj-finite-trie-build +Finite -Trie -Evidence.
+
+- : cj-finite-trie-build (Fin : cj-finite M Cut) T (cj-finite-trie/by Fin Trie)
+     <- cj-prefix-trie-build M re-word/nil Cut T Trie.
+
+%worlds () (cj-finite-trie-build _ _ _).
+%total {} (cj-finite-trie-build _ _ _).
+
+
+%% Each word in the finite trie has a parse in the source grammar.
+cj-finite-trie-sound : cj-finite-trie M T -> af-trie-member T W -> cfg-language M W -> type.
+%mode cj-finite-trie-sound +Trie +Member -Accepted.
+
+- : cj-finite-trie-sound (cj-finite-trie/by Fin Trie) D Member
+     <- cj-prefix-trie-sound Trie D re-append/nil Member.
+
+%worlds () (cj-finite-trie-sound _ _ _).
+%total {} (cj-finite-trie-sound _ _ _).
+
+
+%% Each word accepted by the certified finite grammar occurs in the finite trie.
+cj-finite-trie-complete : cj-finite-trie M T -> cfg-language M W -> af-trie-member T W -> type.
+%mode cj-finite-trie-complete +Trie +Accepted -Member.
+
+- : cj-finite-trie-complete (cj-finite-trie/by Fin Trie) (D : cfg-language M W) Member
+     <- de-length-build W L Length
+     <- cj-finite-bound Fin D Length Bound
+     <- cj-prefix-trie-complete Trie Length Bound re-append/nil D Member.
+
+%worlds () (cj-finite-trie-complete _ _ _).
+%total {} (cj-finite-trie-complete _ _ _).

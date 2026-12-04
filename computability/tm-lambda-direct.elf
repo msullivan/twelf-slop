@@ -1,0 +1,165 @@
+%% Direct compilation of single-tape Turing machines to pure CBV lambda calculus
+%% misc-slop contributors
+
+%{ A tape configuration is a Church tuple. The two stacks and the state
+   use Scott encodings. A finite table is compiled to a nested selector
+   term. An action chooses a delayed stop, left, or right branch. }%
+
+
+%% Lambda values and checked elimination of administrative beta steps.
+
+%abbrev tl-lam = ul-term/lam.
+%abbrev tl-app = ul-term/app.
+%abbrev tl-unit = tl-lam ([x] x).
+
+%reduces B = D (ul-eval-beta-transport _ _ D B).
+
+tl-admin : ul-term -> ul-term -> type.
+
+tl-admin/refl : tl-admin M M.
+
+tl-admin/beta : tl-admin (tl-app F X) R
+                 <- ul-eval F (tl-lam E)
+                 <- ul-eval X V
+                 <- tl-admin (E V) R.
+
+
+%% Prepending administrative reductions preserves the evaluation result.
+tl-admin-sound : tl-admin E B -> ul-eval B V -> ul-eval E V -> type.
+%mode tl-admin-sound +A +D -E.
+
+-refl : tl-admin-sound tl-admin/refl D D.
+
+-beta : tl-admin-sound (tl-admin/beta P X F) D (ul-eval/app B X F)
+         <- tl-admin-sound P D B.
+
+%worlds () (tl-admin-sound _ _ _).
+%total A (tl-admin-sound A _ _).
+
+
+%% Removing an administrative reduction prefix preserves the evaluation result.
+tl-admin-reflect : tl-admin E B -> ul-eval E V -> ul-eval B V -> type.
+%mode tl-admin-reflect +A +D -E.
+
+-refl : tl-admin-reflect tl-admin/refl D D.
+
+-beta : tl-admin-reflect (tl-admin/beta P X F) (ul-eval/app B X' F') D
+         <- ul-eval-unique F F' FE
+         <- ul-eval-unique X X' XE
+         <- ul-eval-beta-transport FE XE B C
+         <- tl-admin-reflect P C D.
+
+%worlds () (tl-admin-reflect _ _ _).
+%total A (tl-admin-reflect A _ _).
+%reduces D <= E (tl-admin-reflect _ E D).
+
+
+%% Scott values and their eliminators.
+
+%abbrev tl-zero = tl-lam ([z] tl-lam ([s] tl-app z tl-unit)).
+%abbrev tl-suc = [p] tl-lam ([z] tl-lam ([s] tl-app s p)).
+%abbrev tl-blank = tl-lam ([b] tl-lam ([z] tl-lam ([o] tl-app b tl-unit))).
+%abbrev tl-bit0 = tl-lam ([b] tl-lam ([z] tl-lam ([o] tl-app z tl-unit))).
+%abbrev tl-bit1 = tl-lam ([b] tl-lam ([z] tl-lam ([o] tl-app o tl-unit))).
+%abbrev tl-nil = tl-lam ([e] tl-lam ([c] tl-app e tl-unit)).
+%abbrev tl-cons = [x] [r] tl-lam ([e] tl-lam ([c] tl-app (tl-app c x) r)).
+%abbrev tl-stop = tl-lam ([h] tl-lam ([l] tl-lam ([r] tl-app h tl-unit))).
+%abbrev tl-left = [q] [x] tl-lam ([h] tl-lam ([l] tl-lam ([r] tl-app (tl-app l q) x))).
+%abbrev tl-right = [q] [x] tl-lam ([h] tl-lam ([l] tl-lam ([r] tl-app (tl-app r q) x))).
+%abbrev tl-config = [q] [l] [x] [r]
+  tl-lam ([k] tl-app (tl-app (tl-app (tl-app k q) l) x) r).
+
+%abbrev tl-case2 = [x] [b] [c] tl-app (tl-app x (tl-lam b)) (tl-lam c).
+%abbrev tl-case3 = [x] [a] [b] [c] tl-app (tl-app (tl-app x (tl-lam a)) (tl-lam b)) (tl-lam c).
+
+
+%% Compile input data.
+
+tl-nat : nat -> ul-term -> type.
+%mode tl-nat +N -E.
+
+tl-nat/z : tl-nat nat/z tl-zero.
+
+tl-nat/s : tl-nat (nat/s N) (tl-suc P)
+            <- tl-nat N P.
+
+%worlds () (tl-nat _ _).
+%total N (tl-nat N _).
+
+
+%% Encode the scanned ternary symbol as a lambda value.
+tl-symbol : tm-symbol -> ul-term -> type.
+%mode tl-symbol +S -E.
+
+tl-symbol/blank : tl-symbol tm-symbol/blank tl-blank.
+tl-symbol/zero  : tl-symbol tm-symbol/zero tl-bit0.
+tl-symbol/one   : tl-symbol tm-symbol/one tl-bit1.
+
+%worlds () (tl-symbol _ _).
+%total {} (tl-symbol _ _).
+
+
+%% Encode the native tape stack as a lambda list.
+tl-stack : tm-stack -> ul-term -> type.
+%mode tl-stack +S -E.
+
+tl-stack/nil : tl-stack tm-stack/nil tl-nil.
+
+tl-stack/cons : tl-stack (tm-stack/cons X S) (tl-cons Y E)
+                 <- tl-symbol X Y
+                 <- tl-stack S E.
+
+%worlds () (tl-stack _ _).
+%total S (tl-stack S _).
+
+
+%% Encode the native transition action as a lambda value.
+tl-action : tm-action -> ul-term -> type.
+%mode tl-action +A -E.
+
+tl-action/stop : tl-action tm-action/stop tl-stop.
+
+tl-action/left : tl-action (tm-action/move Q S tm-dir/left) (tl-left P X)
+                  <- tl-nat Q P
+                  <- tl-symbol S X.
+
+tl-action/right : tl-action (tm-action/move Q S tm-dir/right) (tl-right P X)
+                   <- tl-nat Q P
+                   <- tl-symbol S X.
+
+%worlds () (tl-action _ _).
+%total {} (tl-action _ _).
+
+
+%% Encode the state, scanned symbol and two tape stacks as a lambda value.
+tl-input : tm-config -> ul-term -> type.
+%mode tl-input +C -E.
+
+tl-input/at : tl-input (tm-config/at Q (tm-tape/at L S R)) (tl-config P A X B)
+               <- tl-nat Q P
+               <- tl-stack L A
+               <- tl-symbol S X
+               <- tl-stack R B.
+
+%worlds () (tl-input _ _).
+%total {} (tl-input _ _).
+
+
+%% Compile one nested selector per source table row.
+
+tl-table : tm-table -> (ul-term -> ul-term -> ul-term) -> type.
+%mode tl-table +T -Code.
+
+tl-table/nil : tl-table tm-table/nil ([q] [x] tl-stop).
+
+tl-table/row : tl-table (tm-table/row B Z O T)
+                ([q] [x] tl-case2 q
+                   ([u] tl-case3 x ([v] CB) ([v] CZ) ([v] CO))
+                   ([p] F p x))
+                <- tl-action B CB
+                <- tl-action Z CZ
+                <- tl-action O CO
+                <- tl-table T F.
+
+%worlds () (tl-table _ _).
+%total T (tl-table T _).

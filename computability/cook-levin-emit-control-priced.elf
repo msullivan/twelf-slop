@@ -1,0 +1,128 @@
+%% Actual costs of guarded control-mask updates
+%% Twelf development contributors
+
+
+%% Set the two control bases by three nondestructive copies.
+%% The meter bounds the exact run by 32(M+1) ticks.
+ce-control-endpoints-metered :
+   {O : tm-stack} {W : tm-stack} {G : tm-stack} {P : tm-stack} {N : tm-stack}
+   {H : tm-stack} {R : tm-stack} {C : tm-stack} {Z : tm-stack}
+   rl-reg Width JB J -> rl-reg Offset DB D
+ -> {M : nat} nat-le Width M -> nat-le Offset M
+ -> {SE : nat} {IBank : tm-stack} {SBank : tm-stack} nat-add Width Offset SE
+ -> rl-reg Offset tm-stack/nil IBank -> rl-reg SE tm-stack/nil SBank
+ -> {Run : rl-run ce-control-endpoints
+      (ce-controller-store O ce-blank-bank ce-blank-bank tm-stack/nil W G P N H J D R C Z)
+      (ce-controller-store O IBank SBank tm-stack/nil W G P N H J D R C Z)}
+    ce-open-meter M ce-motion-triple-factor Run -> type.
+%mode ce-control-endpoints-metered +O +W +G +P +N +H +R +C +Z +Width +Offset +Ceiling +StrideBound +OffsetBound
+                               -Source -DestBank -SourceBank -SourceSum -DestReg -SourceReg -Run -Meter.
+
+- : ce-control-endpoints-metered O W G P N H R C Z (Stride : rl-reg Width JB J) (Off : rl-reg Offset DB D) M StrideBound OffsetBound
+     SE IBank SBank Sum IReg SReg (rl-run/seq (rl-run/seq CopyS CopyDest) CopyOff) Meter
+     <- uc-copy-costed
+          (ce-motion-offset-dest-layout : uc-layout uc-one uc-one uc-one
+            ([s] [d] [t] ce-controller-store O d ce-blank-bank t W G P N H J s R C Z)
+            ce-motion-offset-dest-edits)
+          ce-motion-offset-dest-test ce-motion-dest-scratch ce-blank-bank Off
+          IBank OffBits CopyOff _ _ CopyOffCost CopyOffFormula
+     <- ce-prelude-copy-reg OffBits IReg
+     <- uc-copy-costed
+          (ce-motion-dest-source-layout : uc-layout uc-one uc-one uc-one
+            ([s] [d] [t] ce-controller-store O s d t W G P N H J D R C Z)
+            ce-motion-dest-source-edits)
+          ce-motion-dest-source-test ce-motion-copy-scratch ce-blank-bank IReg
+          S0 DestBits CopyDest _ _ CopyDestCost CopyDestFormula
+     <- ce-prelude-copy-reg DestBits S0Reg
+     <- uc-copy-costed
+          (ce-motion-stride-source-layout : uc-layout uc-one uc-one uc-one
+            ([s] [d] [t] ce-controller-store O IBank d t W G P N H s D R C Z)
+            ce-motion-stride-source-edits)
+          ce-motion-stride-source-test ce-motion-source-scratch S0 Stride
+          SBank SBits CopyS _ _ CopySCost CopySFormula
+     <- uc-ones-counter SBits S0Reg SE Sum SReg
+     <- ce-motion-copy-meter CopyOffFormula CopyOffCost M OffsetBound MeasuredOff
+     <- ce-motion-copy-meter CopyDestFormula CopyDestCost M OffsetBound MeasuredDest
+     <- ce-motion-copy-meter CopySFormula CopySCost M StrideBound MeasuredSource
+     <- ce-open-meter-seq MeasuredDest MeasuredSource ce-motion-add-ten Tail
+     <- ce-open-meter-seq MeasuredOff Tail ce-motion-add-ten Meter.
+
+%worlds () (ce-control-endpoints-metered _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-control-endpoints-metered _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+ce-budget-control : red-poly -> red-poly -> red-poly -> red-poly =
+    [Arity] [Stride] [Packet]
+    cp-sequence-cost (ce-budget-affine ce-motion-triple-factor Arity)
+      (cp-sequence-cost (ce-budget-local Stride Packet)
+        (cp-sequence-cost (ce-budget-affine ce-open-five Arity) (ce-budget-affine ce-open-five Arity))).
+
+
+%% A control update prices the exact code using the fixed arity,
+%% stride, and per-column cap polynomials. Its static mask length
+%% only needs to fit the row stride.
+ce-control-window-priced :
+    ce-local-mask-plan (Mask : tab-mask K) Signs Code -> ce-controller-lift Code Wide
+ -> ce-guards-reverse (Guard : sat-clause M) Signs GB G
+ -> ce-guard-budget Signs EU RU -> ce-guarded-copy-budget M EU RU PacketCap
+ -> red-poly-eval Arity RawLength M -> red-poly-eval StridePoly RawLength Width
+ -> red-poly-eval PacketPoly RawLength PacketCap
+ -> nat-le K Width -> nat-le SourceBase M
+ -> {SView : tab-vars K M} {DView : tab-vars K M}
+    ce-vars-indexed SView SourceBase -> ce-vars-indexed DView Offset
+ -> nat-add Width Offset SourceBase
+ -> {P : tm-stack} {N : tm-stack} {R : tm-stack} {C : tm-stack} {Z : tm-stack}
+    rl-reg Width JB J -> rl-reg Offset DB D
+ -> {Raw : tm-stack} sv-native-word Tail Raw
+ -> {Local : sat-cnf M} tab-mask-compile Mask SView DView Local
+ -> {F : sat-cnf M} tab-guard-compile Guard Local F
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code F Tail Bits Cost
+ -> {Out : tm-stack} sv-native-word Bits Out
+ -> {Run : rl-run (ce-control-window Wide)
+      (ce-controller-store Raw ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank G P N tm-stack/nil J D R C Z)
+      (ce-controller-store Out ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank G P N tm-stack/nil J D R C Z)}
+    {Limit : nat} red-poly-eval (ce-budget-control Arity StridePoly PacketPoly) RawLength Limit
+ -> ce-controller-cap Run Limit -> type.
+%mode ce-control-window-priced +Plan +Lift +Guard +StaticBudget +PacketBudget +Arity +StrideValue +PacketValue
+      +MaskBound +SourceBound +Source +Dest +SrcView +DstView +Base
+      +Marker +Count +Time +Cells +Scratch +Stride +Offset +Raw +Native
+      -Local -Compile -F -Guarded -Bits -Size -Code -Stack -NativeOut -Run -Bound -Polynomial -Cost.
+
+-at : ce-control-window-priced Plan Lift
+       (Guard : ce-guards-reverse (GuardClause : sat-clause M) Signs GB Packed)
+       Budget PacketBudget Arity (StrideValue : red-poly-eval JP RawLength Width)
+       (PacketValue : red-poly-eval BP RawLength PacketCap) MaskBound SourceBound
+       SView DView SI DI Base P N R C Z (Stride : rl-reg Width JB J) (Offset : rl-reg Addr DB D)
+       Raw Native Local Compile F Guarded Bits Size Code Out NativeOut
+       (rl-run/seq (rl-run/seq (rl-run/seq ClearSource ClearDest) Emit) Ends)
+       Limit Poly Cost
+       <- graph-le-add Base StrideLow
+       <- graph-le-trans StrideLow SourceBound StrideBound
+       <- nat-add-comm Base Reverse
+       <- graph-le-add Reverse OffsetLow
+       <- graph-le-trans OffsetLow SourceBound OffsetBound
+       <- ce-control-endpoints-metered Raw ce-blank-bank Packed P N tm-stack/nil R C Z Stride Offset
+            M StrideBound OffsetBound _ _ SBank Sum IReg SR Ends EndsCost
+       <- nat-add-unique Sum Base Eq
+       <- ce-motion-counter-cast Eq SR SReg
+       <- ce-local-mask-metered Plan Guard Budget PacketBudget SView DView SI DI SReg IReg ce-blank-bank Native
+            Local Compile F Guarded Bits Size Code Out NativeOut Narrow MaskPrices
+       <- ce-local-mask-cost PacketCap MaskPrices _ ExactProduct MaskCost
+       <- nat-mul-witness Width (ce-window-plus-nine PacketCap) _ TargetProduct
+       <- ce-open-mul-monotone MaskBound ExactProduct TargetProduct Target
+       <- ce-window-cap-raise MaskCost (nat-le/s (nat-le/s (nat-le/s Target))) Raised
+       <- ce-controller-lift-cap Lift P N J D R C Z Raised Emit EmitCost
+       <- ce-budget-local-value StrideValue PacketValue TargetProduct EmitPoly
+       <- ce-motion-clear-prefix-run Out SBank ce-blank-bank Packed P N tm-stack/nil J D R C Z IReg ClearDest
+       <- ce-motion-clear-suffix-run Out ce-blank-bank ce-blank-bank Packed P N tm-stack/nil J D R C Z SReg ClearSource
+       <- ce-motion-prefix-clear-meter IReg M OffsetBound ClearDest DestCost
+       <- ce-motion-suffix-clear-meter SReg M SourceBound ClearSource SourceCost
+       <- ce-budget-meter-value ce-motion-triple-factor Arity EndsCost _ EndPoly EndCost
+       <- ce-budget-meter-value ce-open-five Arity DestCost _ DestPoly DestCap
+       <- ce-budget-meter-value ce-open-five Arity SourceCost _ SourcePoly SourceCap
+       <- ce-budget-sequence-value DestPoly DestCap SourcePoly SourceCap _ ClearPoly ClearCap
+       <- ce-budget-sequence-value EmitPoly EmitCost ClearPoly ClearCap _ TailPoly TailCap
+       <- ce-budget-sequence-value EndPoly EndCost TailPoly TailCap Limit Poly Cost.
+
+%worlds () (ce-control-window-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-control-window-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

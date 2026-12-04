@@ -1,0 +1,136 @@
+%% Insert an inert tape at an arbitrary native machine tape position
+%% Twelf development contributors
+
+mi-slot : nat -> type.
+
+mi-slot/here : mi-slot N.
+mi-slot/next : mi-slot N -> mi-slot (nat/s N).
+
+
+mi-edit : mi-slot N -> tm-symbol -> mt-edits N -> mt-edits (nat/s N) -> type.
+
+mi-edit/here : mi-edit mi-slot/here X Edits (mt-edits/cons X mt-motion/stay Edits).
+
+mi-edit/next : mi-edit Slot X E F
+                -> mi-edit (mi-slot/next Slot) X (mt-edits/cons Y D E) (mt-edits/cons Y D F).
+
+
+%% Insert a write of the inert tape's current symbol with stay motion,
+%% retaining a witness that all original edits remain in order.
+mi-edit-build :
+    {Slot:mi-slot N} {X:tm-symbol} {Edits:mt-edits N} {Out:mt-edits (nat/s N)} mi-edit Slot X Edits Out -> type.
+%mode mi-edit-build +Slot +Symbol +Edits -Lifted -Witness.
+
+-here-edit : mi-edit-build mi-slot/here X E (mt-edits/cons X mt-motion/stay E) mi-edit/here.
+
+-next-edit : mi-edit-build (mi-slot/next Slot) X (mt-edits/cons Y D E) (mt-edits/cons Y D F) (mi-edit/next More)
+              <- mi-edit-build Slot X E F More.
+
+%worlds () (mi-edit-build _ _ _ _ _).
+%total Slot (mi-edit-build Slot _ _ _ _).
+
+
+mi-action : mi-slot N -> tm-symbol -> mt-action N -> mt-action (nat/s N) -> type.
+
+mi-action/stop : mi-action Slot X mt-action/stop mt-action/stop.
+
+mi-action/go : mi-edit Slot X E F -> mi-action Slot X (mt-action/go Q E) (mt-action/go Q F).
+
+
+%% Lift a selected action at a known inert symbol by preserving stop
+%% and leaving the state and original edits unchanged.
+mi-action-build :
+    {Slot:mi-slot N} {X:tm-symbol} {Act:mt-action N} {New:mt-action (nat/s N)} mi-action Slot X Act New -> type.
+%mode mi-action-build +Slot +Symbol +Action -Lifted -Witness.
+
+-stop-action : mi-action-build Slot X mt-action/stop mt-action/stop mi-action/stop.
+
+-go-action : mi-action-build Slot X (mt-action/go Q E) (mt-action/go Q F) (mi-action/go D)
+              <- mi-edit-build Slot X E F D.
+
+%worlds () (mi-action-build _ _ _ _ _).
+%total {} (mi-action-build _ _ _ _ _).
+
+
+mi-row-map : mi-slot N -> tm-symbol -> mt-row N K -> mt-row (nat/s N) K -> type.
+
+mi-row-map/leaf : mi-action Slot X A B -> mi-row-map Slot X (mt-row/leaf A) (mt-row/leaf B).
+
+mi-row-map/branch : mi-row-map Slot X B NB -> mi-row-map Slot X Z NZ -> mi-row-map Slot X O NO
+                     -> mi-row-map Slot X (mt-row/branch B Z O) (mt-row/branch NB NZ NO).
+
+
+%% Lift the action at each leaf of a row after the inert symbol has
+%% been fixed. The original scanning branches remain in order.
+mi-row-map-build :
+    {Slot:mi-slot N} {X:tm-symbol} {Row:mt-row N K} {Out:mt-row (nat/s N) K}
+    mi-row-map Slot X Row Out -> type.
+%mode mi-row-map-build +Slot +Symbol +Row -Lifted -Witness.
+
+-leaf : mi-row-map-build Slot X (mt-row/leaf A) (mt-row/leaf B) (mi-row-map/leaf D)
+         <- mi-action-build Slot X A B D.
+
+-branch : mi-row-map-build Slot X (mt-row/branch B Z O) (mt-row/branch NB NZ NO) (mi-row-map/branch DB DZ DO)
+           <- mi-row-map-build Slot X B NB DB
+           <- mi-row-map-build Slot X Z NZ DZ
+           <- mi-row-map-build Slot X O NO DO.
+
+%worlds () (mi-row-map-build _ _ _ _ _).
+%total Row (mi-row-map-build _ _ Row _ _).
+
+
+mi-row : mi-slot N -> mi-slot K -> mt-row N K -> mt-row (nat/s N) (nat/s K) -> type.
+
+mi-row/here :
+    mi-row-map Slot tm-symbol/blank R B -> mi-row-map Slot tm-symbol/zero R Z -> mi-row-map Slot tm-symbol/one R O
+ -> mi-row Slot mi-slot/here R (mt-row/branch B Z O).
+
+mi-row/next :
+    mi-row Slot Place B NB -> mi-row Slot Place Z NZ -> mi-row Slot Place O NO
+ -> mi-row Slot (mi-slot/next Place) (mt-row/branch B Z O) (mt-row/branch NB NZ NO).
+
+
+%% Add a scanning branch at the designated tape position, selecting
+%% the appropriate lifted action map for the actual extra symbol.
+mi-row-build :
+    {Slot:mi-slot N} {Place:mi-slot K} {Row:mt-row N K} {Out:mt-row (nat/s N) (nat/s K)}
+    mi-row Slot Place Row Out -> type.
+%mode mi-row-build +EditSlot +ScanSlot +Original -Lifted -Witness.
+
+-here-row : mi-row-build Slot mi-slot/here R (mt-row/branch B Z O) (mi-row/here DB DZ DO)
+             <- mi-row-map-build Slot tm-symbol/blank R B DB
+             <- mi-row-map-build Slot tm-symbol/zero R Z DZ
+             <- mi-row-map-build Slot tm-symbol/one R O DO.
+
+-next-row : mi-row-build Slot (mi-slot/next Place) (mt-row/branch B Z O) (mt-row/branch NB NZ NO) (mi-row/next DB DZ DO)
+             <- mi-row-build Slot Place B NB DB
+             <- mi-row-build Slot Place Z NZ DZ
+             <- mi-row-build Slot Place O NO DO.
+
+%worlds () (mi-row-build _ _ _ _ _).
+%total Place (mi-row-build _ Place _ _ _).
+
+
+mi-table : mi-slot N -> mt-table N -> mt-table (nat/s N) -> type.
+
+mi-table/nil : mi-table Slot mt-table/nil mt-table/nil.
+
+mi-table/row :
+    mi-row Slot Slot R Row -> mi-table Slot T Tail
+ -> mi-table Slot (mt-table/row R T) (mt-table/row Row Tail).
+
+
+%% Lift every row of a native table to the new arity while retaining
+%% its existing numeric control addresses.
+mi-table-build :
+    {Slot:mi-slot N} {Table:mt-table N} {Lifted:mt-table (nat/s N)} mi-table Slot Table Lifted -> type.
+%mode mi-table-build +Slot +Table -Lifted -Witness.
+
+-empty : mi-table-build Slot mt-table/nil mt-table/nil mi-table/nil.
+
+-row : mi-table-build Slot (mt-table/row R T) (mt-table/row Row Tail) (mi-table/row DR DT)
+        <- mi-row-build Slot Slot R Row DR
+        <- mi-table-build Slot T Tail DT.
+
+%worlds () (mi-table-build _ _ _ _).
+%total T (mi-table-build _ T _ _).

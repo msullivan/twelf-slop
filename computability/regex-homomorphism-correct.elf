@@ -1,0 +1,206 @@
+%% Exact regular language images, including erasing substitutions
+%% Twelf development contributors
+
+%% Reassociate the two concatenations and return the new middle word.
+rh-append-assoc :
+   re-append A B C -> re-append C D E
+ -> {Tail : re-word} re-append B D Tail -> re-append A Tail E -> type.
+%mode rh-append-assoc +First +Second -Tail -TailAppend -Append.
+
+-nil : rh-append-assoc re-append/nil (D : re-append B C E) E D re-append/nil.
+
+-cons : rh-append-assoc (re-append/cons A) (re-append/cons B) T D (re-append/cons R)
+         <- rh-append-assoc A B T D R.
+
+%worlds () (rh-append-assoc _ _ _ _ _).
+%total D (rh-append-assoc D _ _ _ _).
+
+
+%% A concatenation's image is the concatenation of the two images.
+rh-word-join :
+   re-append A B C -> rh-word Zero One A X -> rh-word Zero One B Y
+ -> re-append X Y Z -> rh-word Zero One C Z -> type.
+%mode rh-word-join +Source +Left +Right +Target -Image.
+
+-nil : rh-word-join re-append/nil rh-word/nil D re-append/nil D.
+
+-cons : rh-word-join (re-append/cons Src) (rh-word/cons Letter Inner Front) R Concatenate (rh-word/cons Letter Tail Join)
+         <- rh-append-assoc Front Concatenate _ Remainder Join
+         <- rh-word-join Src Inner R Remainder Tail.
+
+%worlds () (rh-word-join _ _ _ _ _).
+%total D (rh-word-join D _ _ _ _).
+
+
+%% Every singleton expression matches its word.
+rh-singleton-forward : rh-singleton W A -> re-match A W -> type.
+%mode rh-singleton-forward +Compile -Accept.
+
+-nil : rh-singleton-forward rh-singleton/nil re-match/epsilon.
+
+-cons : rh-singleton-forward (rh-singleton/cons D) (re-match/cat (re-append/cons re-append/nil) Match re-match/lit)
+         <- rh-singleton-forward D Match.
+
+%worlds () (rh-singleton-forward _ _).
+%total D (rh-singleton-forward D _).
+
+
+%% Equal words stay equal after adding the same first letter.
+rh-word-eq-cons : {C : re-symbol} dc-word-eq W X -> dc-word-eq (re-word/cons C W) (re-word/cons C X) -> type.
+%mode rh-word-eq-cons +Letter +Equal -Result.
+
+- : rh-word-eq-cons C dc-word-eq/refl dc-word-eq/refl.
+
+%worlds () (rh-word-eq-cons _ _ _).
+%total {} (rh-word-eq-cons _ _ _).
+
+
+%% The singleton expression can only match its one word.
+rh-singleton-back : rh-singleton W A -> re-match A X -> dc-word-eq W X -> type.
+%mode rh-singleton-back +Compile +Accept -Equal.
+
+-nil : rh-singleton-back rh-singleton/nil re-match/epsilon dc-word-eq/refl.
+
+-cons : rh-singleton-back (rh-singleton/cons D : rh-singleton (re-word/cons C W) (re-form/cat (re-form/lit C) A))
+         (re-match/cat (re-append/cons re-append/nil) Match re-match/lit) Eq
+         <- rh-singleton-back D Match Tail
+         <- rh-word-eq-cons C Tail Eq.
+
+%worlds () (rh-singleton-back _ _ _).
+%total D (rh-singleton-back D _ _).
+
+
+%% A single letter has exactly the supplied letter image.
+rh-word-single :
+   rh-letter Zero One C W -> rh-word Zero One (re-word/cons C re-word/nil) W -> type.
+%mode rh-word-single +Letter -Image.
+
+- : rh-word-single (L : rh-letter Zero One C W) (rh-word/cons L rh-word/nil A)
+     <- th-append-right-nil W A.
+
+%worlds () (rh-word-single _ _).
+%total {} (rh-word-single _ _).
+
+
+%% One matched chunk followed by a star match is again a star match.
+%% If the image of the chunk is empty, reuse the remainder.
+rh-star-chunk :
+   re-match A W -> re-match (re-form/star A) V -> re-append W V U
+ -> re-match (re-form/star A) U -> type.
+%mode rh-star-chunk +Head +Tail +Join -Match.
+
+-empty : rh-star-chunk Head Tail re-append/nil Tail.
+
+-chunk : rh-star-chunk Head Tail (re-append/cons Join) (re-match/star+ Join Tail Head).
+
+%worlds () (rh-star-chunk _ _ _ _).
+%total D (rh-star-chunk _ _ D _).
+
+
+%% Every word of the source expression maps to a word of the compiled
+%% expression, including any star iteration whose image is empty.
+rh-match-forward :
+   rh-form Zero One A B -> re-match A W
+ -> {Image : re-word} rh-word Zero One W Image -> re-match B Image -> type.
+%mode rh-match-forward +Compile +Accept -Image -WordMap -ImageAccept.
+
+-epsilon : rh-match-forward rh-form/epsilon re-match/epsilon re-word/nil rh-word/nil re-match/epsilon.
+
+-lit : rh-match-forward (rh-form/lit (L : rh-letter Zero One C W) Single)
+        re-match/lit W Map Match
+        <- rh-word-single L Map
+        <- rh-singleton-forward Single Match.
+
+-left : rh-match-forward (rh-form/or D E) (re-match/left A) W Map (re-match/left B)
+         <- rh-match-forward D A W Map B.
+
+-right : rh-match-forward (rh-form/or D E) (re-match/right A) W Map (re-match/right B)
+          <- rh-match-forward E A W Map B.
+
+-cat : rh-match-forward (rh-form/cat D E) (re-match/cat Join Right Left)
+        W Map (re-match/cat ImageJoin RI LI)
+        <- rh-match-forward D Left X LX LI
+        <- rh-match-forward E Right Y RY RI
+        <- dm-append-build X Y W ImageJoin
+        <- rh-word-join Join LX RY ImageJoin Map.
+
+-star0 : rh-match-forward (rh-form/star D) re-match/star0 re-word/nil rh-word/nil re-match/star0.
+
+-star-next : rh-match-forward (rh-form/star D) (re-match/star+ Join Right Left)
+             W Map Match
+             <- rh-match-forward D Left X LX LI
+             <- rh-match-forward (rh-form/star D) Right Y RY RI
+             <- dm-append-build X Y W ImageJoin
+             <- rh-word-join (re-append/cons Join) LX RY ImageJoin Map
+             <- rh-star-chunk LI RI ImageJoin Match.
+
+%worlds () (rh-match-forward _ _ _ _ _).
+%total D (rh-match-forward _ D _ _ _).
+
+
+%% Equal image words preserve a homomorphism witness.
+rh-image-cast : dc-word-eq X Y -> rh-word Zero One W X -> rh-word Zero One W Y -> type.
+%mode rh-image-cast +Equality +Image -Result.
+
+- : rh-image-cast dc-word-eq/refl D D.
+
+%worlds () (rh-image-cast _ _ _).
+%total {} (rh-image-cast _ _ _).
+
+
+%% A chunk with a nonempty image has a nonempty source, so its source
+%% match can extend a star match.
+rh-star-preimage :
+   rh-word Zero One X (re-word/cons C V) -> re-match A X -> re-match (re-form/star A) Y
+ -> re-append X Y Z -> re-match (re-form/star A) Z -> type.
+%mode rh-star-preimage +NonemptyImage +Chunk +Tail +Join -Match.
+
+- : rh-star-preimage (rh-word/cons _ _ _) Head Tail (re-append/cons Join)
+     (re-match/star+ Join Tail Head).
+
+%worlds () (rh-star-preimage _ _ _ _ _).
+%total D (rh-star-preimage D _ _ _ _).
+
+
+%% Every word accepted by the substituted expression has a source
+%% preimage matched by the original expression. The witness need not
+%% use erased iterations, and the empty target word has the empty
+%% preimage whenever its matching rule is the empty star iteration.
+rh-match-back :
+   rh-form Zero One A B -> re-match B Image
+ -> {Source : re-word} rh-word Zero One Source Image -> re-match A Source -> type.
+%mode rh-match-back +Compile +ImageAccept -Source -WordMap -SourceAccept.
+
+-epsilon : rh-match-back rh-form/epsilon re-match/epsilon re-word/nil rh-word/nil re-match/epsilon.
+
+-lit : rh-match-back (rh-form/lit (L : rh-letter Zero One C W) Single) Match
+        (re-word/cons C re-word/nil) Map re-match/lit
+        <- rh-singleton-back Single Match Equal
+        <- rh-word-single L Base
+        <- rh-image-cast Equal Base Map.
+
+-left : rh-match-back (rh-form/or D E) (re-match/left A) W Map (re-match/left B)
+         <- rh-match-back D A W Map B.
+
+-right : rh-match-back (rh-form/or D E) (re-match/right A) W Map (re-match/right B)
+          <- rh-match-back E A W Map B.
+
+-cat : rh-match-back (rh-form/cat D E) (re-match/cat Join Right Left)
+        W Map (re-match/cat SourceJoin SR SL)
+        <- rh-match-back D Left X LX SL
+        <- rh-match-back E Right Y RY SR
+        <- dm-append-build X Y W SourceJoin
+        <- rh-word-join SourceJoin LX RY Join Map.
+
+-star0 : rh-match-back (rh-form/star D) re-match/star0 re-word/nil rh-word/nil re-match/star0.
+
+-star-next : rh-match-back (rh-form/star D) (re-match/star+ Join Right Left)
+             W Map Match
+             <- rh-match-back D Left X LX SL
+             <- rh-match-back (rh-form/star D) Right Y RY SR
+             <- dm-append-build X Y W SourceJoin
+             <- rh-word-join SourceJoin LX RY (re-append/cons Join) Map
+             <- rh-star-preimage LX SL SR SourceJoin Match.
+
+%worlds () (rh-match-back _ _ _ _ _).
+%total D (rh-match-back _ D _ _ _).

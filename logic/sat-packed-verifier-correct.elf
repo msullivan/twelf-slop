@@ -1,0 +1,203 @@
+%% Correctness of the packed CNF streaming verifier
+%% Twelf development contributors
+
+%% A parsed header yields valid arity and assignment encoding proofs.
+sv-header-sound :
+    sv-header W G (A:sat-assignment M) B T -> tab-header M B W -> sv-guess A G -> type.
+%mode sv-header-sound +Run -Header -Assignment.
+
+-end : sv-header-sound sv-header/end tab-header/zero sv-guess/nil.
+
+-zero : sv-header-sound (sv-header/zero D) (tab-header/succ H) (sv-guess/zero A)
+         <- sv-header-sound D H A.
+
+-one : sv-header-sound (sv-header/one D) (tab-header/succ H) (sv-guess/one A)
+        <- sv-header-sound D H A.
+
+%worlds () (sv-header-sound _ _ _).
+%total D (sv-header-sound D _ _).
+
+
+%% Given a packed header and its size-matched certificate, run the header scan.
+sv-header-complete :
+    tab-header M B W -> sv-guess (A:sat-assignment M) G
+ -> {T:nat} sv-header W G A B T -> type.
+%mode sv-header-complete +Header +Assignment -Time -Run.
+
+-end : sv-header-complete tab-header/zero sv-guess/nil sv-one sv-header/end.
+
+-zero : sv-header-complete (tab-header/succ H) (sv-guess/zero A)
+         (nat/s (nat/s T)) (sv-header/zero D)
+        <- sv-header-complete H A T D.
+
+-one : sv-header-complete (tab-header/succ H) (sv-guess/one A)
+        (nat/s (nat/s T)) (sv-header/one D)
+       <- sv-header-complete H A T D.
+
+%worlds () (sv-header-complete _ _ _ _).
+%total D (sv-header-complete D _ _ _).
+
+
+%% A variable scan proves both the prefix code and the assignment lookup.
+sv-var-sound :
+    sv-var A W I Rest V T -> {Bits:nat} tab-code-var I Rest W Bits
+ -> sat-lookup I A V -> type.
+%mode sv-var-sound +Run -Bits -Code -Lookup.
+
+-first : sv-var-sound sv-var/first sv-one tab-code-var/first sat-lookup/first.
+
+-next : sv-var-sound (sv-var/next D) (nat/s L) (tab-code-var/next Code) (sat-lookup/next Lookup)
+         <- sv-var-sound D L Code Lookup.
+
+%worlds () (sv-var-sound _ _ _ _).
+%total D (sv-var-sound D _ _ _).
+
+
+%% A valid unary variable and its assignment lookup give a variable scan.
+sv-var-complete :
+    tab-code-var I Rest W Bits -> sat-lookup I A V -> {T:nat} sv-var A W I Rest V T -> type.
+%mode sv-var-complete +Code +Lookup -Time -Run.
+
+-first : sv-var-complete tab-code-var/first sat-lookup/first sv-one sv-var/first.
+
+-next : sv-var-complete (tab-code-var/next C) (sat-lookup/next A) (nat/s (nat/s T)) (sv-var/next D)
+         <- sv-var-complete C A T D.
+
+%worlds () (sv-var-complete _ _ _ _).
+%total D (sv-var-complete D _ _ _).
+
+
+%% A literal scan proves its code and Boolean evaluation.
+sv-literal-sound :
+    sv-literal A W I Rest V T -> {Bits:nat} tab-code-lit I Rest W Bits
+ -> sat-lit-eval I A V -> type.
+%mode sv-literal-sound +Run -Bits -Code -Value.
+
+-pos : sv-literal-sound (sv-literal/pos D) (nat/s L) (tab-code-lit/positive Code)
+        (sat-lit-eval/positive Lookup)
+       <- sv-var-sound D L Code Lookup.
+
+-neg : sv-literal-sound (sv-literal/neg Not D) (nat/s L) (tab-code-lit/negative Code)
+        (sat-lit-eval/negative Not Lookup)
+       <- sv-var-sound D L Code Lookup.
+
+%worlds () (sv-literal-sound _ _ _ _).
+%total {} (sv-literal-sound _ _ _ _).
+
+
+%% A valid literal code and Boolean evaluation yield its streaming run.
+sv-literal-complete :
+    tab-code-lit I Rest W Bits -> sat-lit-eval I A V -> {T:nat} sv-literal A W I Rest V T -> type.
+%mode sv-literal-complete +Code +Value -Time -Run.
+
+-pos : sv-literal-complete (tab-code-lit/positive C) (sat-lit-eval/positive A)
+        (nat/s T) (sv-literal/pos D)
+       <- sv-var-complete C A T D.
+
+-neg : sv-literal-complete (tab-code-lit/negative C) (sat-lit-eval/negative Not A)
+        (nat/s T) (sv-literal/neg Not D)
+       <- sv-var-complete C A T D.
+
+%worlds () (sv-literal-complete _ _ _ _).
+%total {} (sv-literal-complete _ _ _ _).
+
+
+%% A clause scan proves its serialized syntax and Boolean evaluation.
+sv-clause-sound :
+    sv-clause A W C Rest V T -> {Bits:nat} tab-code-clause C Rest W Bits
+ -> sat-clause-eval C A V -> type.
+%mode sv-clause-sound +Run -Bits -Code -Value.
+
+-nil : sv-clause-sound sv-clause/nil sv-one tab-code-clause/nil sat-clause-eval/nil.
+
+-cons : sv-clause-sound (sv-clause/cons _ Or More First) (nat/s L) (tab-code-clause/cons Sum Lit Clause)
+         (sat-clause-eval/cons Or RestEval HeadEval)
+        <- sv-literal-sound First I Lit HeadEval
+        <- sv-clause-sound More J Clause RestEval
+        <- nat-add-witness I J L Sum.
+
+%worlds () (sv-clause-sound _ _ _ _).
+%total D (sv-clause-sound D _ _ _).
+
+
+%% Given a clause encoding and Boolean evaluation, construct its complete streaming run.
+sv-clause-complete :
+    tab-code-clause C Rest W Bits -> sat-clause-eval C A V -> {T:nat} sv-clause A W C Rest V T -> type.
+%mode sv-clause-complete +Code +Value -Time -Run.
+
+-nil : sv-clause-complete tab-code-clause/nil sat-clause-eval/nil sv-one sv-clause/nil.
+
+-cons : sv-clause-complete (tab-code-clause/cons _ Lit Clause) (sat-clause-eval/cons Or More First)
+         (nat/s T) (sv-clause/cons Sum Or Tail Head)
+        <- sv-literal-complete Lit First A Head
+        <- sv-clause-complete Clause More B Tail
+        <- nat-add-witness A B T Sum.
+
+%worlds () (sv-clause-complete _ _ _ _).
+%total D (sv-clause-complete D _ _ _).
+
+
+%% A formula scan proves its serialized syntax and Boolean evaluation.
+sv-formula-sound :
+    sv-formula A W F Rest V T -> {Bits:nat} tab-code F Rest W Bits -> sat-eval F A V -> type.
+%mode sv-formula-sound +Run -Bits -Code -Value.
+
+-nil : sv-formula-sound sv-formula/nil sv-one tab-code/nil sat-eval/nil.
+
+-cons : sv-formula-sound (sv-formula/cons _ And More First) (nat/s L) (tab-code/cons Sum Clause Formula)
+         (sat-eval/cons And RestEval HeadEval)
+        <- sv-clause-sound First I Clause HeadEval
+        <- sv-formula-sound More J Formula RestEval
+        <- nat-add-witness I J L Sum.
+
+%worlds () (sv-formula-sound _ _ _ _).
+%total D (sv-formula-sound D _ _ _).
+
+
+%% Given a formula encoding and Boolean evaluation, construct its entire streaming run.
+sv-formula-complete :
+    tab-code F Rest W Bits -> sat-eval F A V -> {T:nat} sv-formula A W F Rest V T -> type.
+%mode sv-formula-complete +Code +Value -Time -Run.
+
+-nil : sv-formula-complete tab-code/nil sat-eval/nil sv-one sv-formula/nil.
+
+-cons : sv-formula-complete (tab-code/cons _ Clause Formula) (sat-eval/cons And More First)
+         (nat/s T) (sv-formula/cons Sum And Tail Head)
+        <- sv-clause-complete Clause First A Head
+        <- sv-formula-complete Formula More B Tail
+        <- nat-add-witness A B T Sum.
+
+%worlds () (sv-formula-complete _ _ _ _).
+%total D (sv-formula-complete D _ _ _).
+
+
+%% A successful raw verifier run exhibits a model of the standalone packed word.
+sv-verification-sound :
+    sv-verification W Guess sat-bit/true T -> tab-packed-sat W -> type.
+%mode sv-verification-sound +Run -SAT.
+
+-verified : sv-verification-sound (sv-verification/at _ Eval Head)
+             (tab-packed-sat/model Header (tab-bit-sat/model F A Code Model))
+            <- sv-header-sound Head Header _
+            <- sv-formula-sound Eval _ (Code:tab-code F tab-bits/nil _ _) (Truth:sat-eval F A sat-bit/true)
+            <- sat-eval-sound Truth Model.
+
+%worlds () (sv-verification-sound _ _).
+%total {} (sv-verification-sound _ _).
+
+
+%% A model of the packed word produces an accepting bit certificate and raw verifier run.
+sv-verification-complete :
+    tab-packed-sat W -> {Guess:tab-bits} {T:nat} sv-verification W Guess sat-bit/true T -> type.
+%mode sv-verification-complete +SAT -Guess -Time -Run.
+
+-model : sv-verification-complete (tab-packed-sat/model Header (tab-bit-sat/model F A Code Model))
+          Guess T (sv-verification/at Sum Eval Head)
+         <- sv-guess-build A Guess LA
+         <- sv-header-complete Header LA X Head
+         <- sat-eval-complete F A Model Value
+         <- sv-formula-complete Code Value Y Eval
+         <- nat-add-witness X Y T Sum.
+
+%worlds () (sv-verification-complete _ _ _ _).
+%total {} (sv-verification-complete _ _ _ _).

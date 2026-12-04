@@ -1,0 +1,181 @@
+%% Runtime packets for initial-row pins and Boolean certificate slots
+%% Twelf development contributors
+
+%{ Bank one contains a live unary countdown. A unit clause
+   consumes one variable position and a Boolean certificate slot
+   consumes two. The packets preserve the zero offset, restore
+   scratch, and prepend precisely the packed clause fragment. }%
+
+
+ce-open-dec = ce-atom rl-edit/keep (rl-edit/pop tm-symbol/one) rl-edit/keep rl-edit/keep.
+
+ce-open-marked-lit : tm-symbol -> rl-code ce-four =
+    [Sign] rl-code/seq (ce-literal Sign) ce-emit-one.
+
+ce-open-unit : tm-symbol -> rl-code ce-four =
+    [Sign] rl-code/seq ce-open-dec
+      (rl-code/seq ce-emit-zero (rl-code/seq (ce-open-marked-lit Sign) ce-emit-one)).
+
+ce-open-binary : tm-symbol -> rl-code ce-four =
+    [Sign] rl-code/seq ce-emit-zero
+      (rl-code/seq ce-open-dec
+        (rl-code/seq (ce-open-marked-lit Sign)
+          (rl-code/seq ce-open-dec (rl-code/seq (ce-open-marked-lit Sign) ce-emit-one)))).
+
+ce-open-slot = rl-code/seq (ce-open-binary tm-symbol/one)
+    (rl-code/seq ce-index-inc (rl-code/seq ce-index-inc (ce-open-binary tm-symbol/zero))).
+
+
+%abbrev ce-open-out-zero =
+    ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push.
+
+%abbrev ce-open-out-one = ce-open-out-zero.
+
+%abbrev ce-open-index-dec =
+    ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep.
+
+%abbrev ce-open-index-inc =
+    ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/push rl-edit-run/keep.
+
+
+%% The marked-literal packet emits a literal at the live unary
+%% index and adds the packed clause-cons marker.
+ce-open-marked-lit-run :
+    ce-lit-number L Sign I -> {Index : tm-stack} rl-reg I tm-stack/nil Index
+ -> {Raw : tm-stack} sv-native-word Tail Raw
+ -> {Bits : tab-bits} tab-code-lit L Tail Bits (nat/s (nat/s I))
+ -> {Stack : tm-stack} sv-native-word (tab-bits/one Bits) Stack
+ -> rl-run (ce-open-marked-lit Sign) (ce-store Raw Index ce-blank-bank tm-stack/nil)
+      (ce-store Stack Index ce-blank-bank tm-stack/nil) -> type.
+%mode ce-open-marked-lit-run +Literal +Index +Register +Output +Suffix
+      -Bits -Encoding -Stack -Native -Run.
+
+-at : ce-open-marked-lit-run (Number : ce-lit-number L Sign I) Index Reg Raw Tail Bits Encoding
+       (tm-stack/cons tm-symbol/one (tm-stack/cons Sign Body)) (sv-native-word/one Native)
+       (rl-run/seq ce-open-out-one Emit)
+       <- ce-literal-run Sign Raw Reg rl-reg/z _ Actual Body Unary Emit
+       <- nat-add-unique Actual nat-add/z Equal
+       <- ce-ones-cast Equal Unary Adjusted
+       <- ce-lit-packing Number Tail Adjusted Bits Encoding Native.
+
+%worlds () (ce-open-marked-lit-run _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-open-marked-lit-run _ _ _ _ _ _ _ _ _ _).
+
+
+%% A unit packet decrements the countdown, emits the chosen
+%% literal at its resulting index, and prefixes the encoded
+%% unit clause to the current formula suffix.
+ce-open-unit-run :
+    ce-lit-number L Sign I -> {Lower : tm-stack} rl-reg I tm-stack/nil Lower
+ -> {Raw : tm-stack} sv-native-word Tail Raw
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code (sat-cnf/cons (sat-clause/cons L sat-clause/nil) sat-cnf/nil)
+      Tail Bits Cost
+ -> {Stack : tm-stack} sv-native-word Bits Stack
+ -> rl-run (ce-open-unit Sign) (ce-store Raw (tm-stack/cons tm-symbol/one Lower) ce-blank-bank tm-stack/nil)
+      (ce-store Stack Lower ce-blank-bank tm-stack/nil) -> type.
+%mode ce-open-unit-run +Literal +Index +Register +Output +Suffix
+      -Bits -Cost -Encoding -Stack -Native -Run.
+
+-at : ce-open-unit-run (Number : ce-lit-number L Sign I) LowerBank Lower Raw Tail
+       (tab-bits/one (tab-bits/one Body)) (nat/s (nat/s S))
+       (ce-block-code/cons ce-block-code/nil (tab-code-clause/cons Add Lit tab-code-clause/nil) Sum)
+       (tm-stack/cons tm-symbol/one Marked) (sv-native-word/one Native)
+       (rl-run/seq (rl-run/seq (rl-run/seq ce-open-out-one Emit) ce-open-out-zero) ce-open-index-dec)
+       <- ce-open-marked-lit-run Number LowerBank Lower _
+            (sv-native-word/zero Tail) Body Lit Marked Native Emit
+       <- nat-add-witness (nat/s (nat/s I)) (nat/s nat/z) S Add
+       <- nat-add-right-zero (nat/s S) Sum.
+
+%worlds () (ce-open-unit-run _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-open-unit-run _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A binary packet decrements the countdown twice and emits a
+%% clause over the two adjacent positions, with the same sign
+%% for both literals.
+ce-open-binary-run :
+    ce-lit-number L Sign I -> ce-lit-number H Sign (nat/s I)
+ -> {Lower : tm-stack} rl-reg I tm-stack/nil Lower
+ -> {Raw : tm-stack} sv-native-word Tail Raw
+ -> {Bits : tab-bits} {Cost : nat}
+    ce-block-code (sat-cnf/cons (sat-clause/cons L (sat-clause/cons H sat-clause/nil)) sat-cnf/nil)
+      Tail Bits Cost
+ -> {Stack : tm-stack} sv-native-word Bits Stack
+ -> rl-run (ce-open-binary Sign) (ce-store Raw (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one Lower))
+         ce-blank-bank tm-stack/nil)
+      (ce-store Stack Lower ce-blank-bank tm-stack/nil) -> type.
+%mode ce-open-binary-run +Left +Right +Index +Register +Output +Suffix
+      -Bits -Cost -Encoding -Stack -Native -Run.
+
+-at : ce-open-binary-run (Left : ce-lit-number L Sign I) Right LowerBank Lower Raw Tail
+       (tab-bits/one (tab-bits/one First)) (nat/s (nat/s Total))
+       (ce-block-code/cons ce-block-code/nil
+          (tab-code-clause/cons AddLeft LitLeft (tab-code-clause/cons AddRight LitRight tab-code-clause/nil))
+          Sum)
+       (tm-stack/cons tm-symbol/one New) (sv-native-word/one Native)
+       (rl-run/seq
+         (rl-run/seq
+           (rl-run/seq (rl-run/seq (rl-run/seq ce-open-out-one EmitLeft) ce-open-index-dec) EmitRight)
+           ce-open-index-dec)
+         ce-open-out-zero)
+       <- ce-open-marked-lit-run Right _ (rl-reg/s Lower) _ (sv-native-word/zero Tail)
+            Second LitRight Middle MiddleWord EmitRight
+       <- ce-open-marked-lit-run Left LowerBank Lower Middle MiddleWord
+            First LitLeft New Native EmitLeft
+       <- nat-add-witness (nat/s (nat/s (nat/s I))) (nat/s nat/z) RightCost AddRight
+       <- nat-add-witness (nat/s (nat/s I)) (nat/s RightCost) Total AddLeft
+       <- nat-add-right-zero (nat/s Total) Sum.
+
+%worlds () (ce-open-binary-run _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-open-binary-run _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Append the cost of an encoded tail block to the clause cost.
+ce-open-block-prepend :
+    ce-block-code (sat-cnf/cons C sat-cnf/nil) Mid Bits Single
+ -> ce-block-code F Tail Mid Rest -> {Cost : nat}
+    ce-block-code (sat-cnf/cons C F) Tail Bits Cost -> type.
+%mode ce-open-block-prepend +Single +Tail -Cost -Block.
+
+-at : ce-open-block-prepend
+       (ce-block-code/cons ce-block-code/nil (Clause : tab-code-clause C Mid B N) _)
+       (Tail : ce-block-code F TailBits Mid Rest)
+       (nat/s Cost) (ce-block-code/cons Tail Clause Add)
+       <- nat-add-witness N Rest Cost Add.
+
+%worlds () (ce-open-block-prepend _ _ _ _).
+%total {} (ce-open-block-prepend _ _ _ _).
+
+
+%% The certificate slot emits the positive and negative binary
+%% clauses in formula order, encoding exactly one true bit.
+ce-open-slot-run :
+    ce-lit-number (L : sat-literal N) tm-symbol/zero I
+ -> ce-lit-number (H : sat-literal N) tm-symbol/zero (nat/s I)
+ -> ce-lit-number (L' : sat-literal N) tm-symbol/one I
+ -> ce-lit-number (H' : sat-literal N) tm-symbol/one (nat/s I)
+ -> {Lower : tm-stack} rl-reg I tm-stack/nil Lower
+ -> {Raw : tm-stack} sv-native-word Tail Raw
+ -> {Bits : tab-bits} {Cost : nat}
+    ce-block-code (sat-cnf/cons
+      (sat-clause/cons L (sat-clause/cons H sat-clause/nil))
+      (sat-cnf/cons
+        (sat-clause/cons L' (sat-clause/cons H' sat-clause/nil))
+        sat-cnf/nil)) Tail Bits Cost
+ -> {Stack : tm-stack} sv-native-word Bits Stack
+ -> rl-run ce-open-slot (ce-store Raw (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one Lower))
+         ce-blank-bank tm-stack/nil)
+      (ce-store Stack Lower ce-blank-bank tm-stack/nil) -> type.
+%mode ce-open-slot-run +PosLeft +PosRight +NegLeft +NegRight +Index +Register +Output +Suffix
+      -Bits -Cost -Encoding -Stack -Native -Run.
+
+-at : ce-open-slot-run Left Right NegLeft NegRight Lower LowerReg Raw Tail Bits Cost Block Stack Native
+       (rl-run/seq (rl-run/seq (rl-run/seq Positive ce-open-index-inc) ce-open-index-inc) Negative)
+       <- ce-open-binary-run NegLeft NegRight
+            Lower LowerReg Raw Tail Mid NC Neg Middle MidNative Negative
+       <- ce-open-binary-run Left Right
+            Lower LowerReg Middle MidNative Bits PC Pos Stack Native Positive
+       <- ce-open-block-prepend Pos Neg Cost Block.
+
+%worlds () (ce-open-slot-run _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-open-slot-run _ _ _ _ _ _ _ _ _ _ _ _ _ _).

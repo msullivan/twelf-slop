@@ -1,0 +1,379 @@
+%% Generic multitape ticks for the emitted stack-machine rows
+%% Authors: Twelf development contributors
+
+
+%% Any two scans of the same tape vector yield equal symbol vectors.
+rg-scan-unique : mt-scan T S -> mt-scan T S' -> mw-symbols-eq S S' -> type.
+%mode rg-scan-unique +First +Second -Equality.
+
+-nil : rg-scan-unique mt-scan/nil mt-scan/nil mw-symbols-eq/refl.
+
+-cons : rg-scan-unique (mt-scan/cons A) (mt-scan/cons B) Eq
+         <- rg-scan-unique A B Rest
+         <- mw-symbols-cong mw-symbol-eq/refl Rest Eq.
+
+%worlds () (rg-scan-unique _ _ _).
+%total D (rg-scan-unique D _ _).
+
+
+rg-outcome-eq : mt-outcome N -> mt-outcome N -> type.
+
+rg-outcome-eq/refl : rg-outcome-eq A A.
+
+
+%% Equal tape vectors at the same next state give equal move outcomes.
+rg-outcome-cong : {Q : nat} mt-one-tapes-eq A B
+                   -> rg-outcome-eq (mt-outcome/next (mt-conf/at Q A)) (mt-outcome/next (mt-conf/at Q B))
+                   -> type.
+%mode rg-outcome-cong +State +Tapes -Equality.
+
+-refl : rg-outcome-cong _ mt-one-tapes-eq/refl rg-outcome-eq/refl.
+
+%worlds () (rg-outcome-cong _ _ _).
+%total {} (rg-outcome-cong _ _ _).
+
+
+%% Applying equal actions to the same tapes gives equal outcomes.
+rg-act-unique : mt-one-action-eq A B -> mt-act A W X -> mt-act B W Y -> rg-outcome-eq X Y -> type.
+%mode rg-act-unique +Action +First +Second -Equality.
+
+-stop : rg-act-unique mt-one-action-eq/refl mt-act/stop mt-act/stop rg-outcome-eq/refl.
+
+-go : rg-act-unique (mt-one-action-eq/refl : mt-one-action-eq (mt-action/go Q _) _)
+       (mt-act/go A) (mt-act/go B) Eq
+       <- mt-one-edit-unique A B Tapes
+       <- rg-outcome-cong Q Tapes Eq.
+
+%worlds () (rg-act-unique _ _ _ _).
+%total {} (rg-act-unique _ _ _ _).
+
+
+%% Looking up equal symbol vectors in the same table and state
+%% gives equal actions.
+rg-lookup-unique : mw-symbols-eq S S' -> mt-lookup T Q S A -> mt-lookup T Q S' B
+                   -> mt-one-action-eq A B -> type.
+%mode rg-lookup-unique +Symbols +First +Second -Equality.
+
+-refl : rg-lookup-unique mw-symbols-eq/refl A B Eq
+         <- mt-one-lookup-unique A B Eq.
+
+%worlds () (rg-lookup-unique _ _ _ _).
+%total {} (rg-lookup-unique _ _ _ _).
+
+
+%% Any two ticks of the same machine from the same configuration
+%% yield equal outcomes.
+rg-tick-unique : mt-tick T C X -> mt-tick T C Y -> rg-outcome-eq X Y -> type.
+%mode rg-tick-unique +First +Second -Equality.
+
+-at : rg-tick-unique (mt-tick/at AA LA SA) (mt-tick/at AB LB SB) Eq
+       <- rg-scan-unique SA SB Symbols
+       <- rg-lookup-unique Symbols LA LB Action
+       <- rg-act-unique Action AA AB Eq.
+
+%worlds () (rg-tick-unique _ _ _).
+%total {} (rg-tick-unique _ _ _).
+
+
+rg-config-eq : mt-conf N -> mt-conf N -> type.
+
+rg-config-eq/refl : rg-config-eq A A.
+
+
+%% Equality of a move and stop implies equality of any supplied
+%% start and final configurations.
+rg-finish-from : rg-outcome-eq (mt-outcome/next D) mt-outcome/stop
+                  -> {C : mt-conf N} {End : mt-conf N} rg-config-eq End C -> type.
+%mode rg-finish-from +Impossible +Config +End -Final.
+%worlds () (rg-finish-from _ _ _ _).
+%total {} (rg-finish-from _ _ _ _).
+
+%% If a known tick stops, a halting run from its source ends at
+%% that source configuration.
+rg-finish : mt-tick T C mt-outcome/stop -> mt-halts T C End -> rg-config-eq End C -> type.
+%mode rg-finish +Stop +Run -Final.
+
+-stop : rg-finish _ (mt-halts/stop _) rg-config-eq/refl.
+
+-next : rg-finish (Tick : mt-tick _ C _) (mt-halts/next (Tail : mt-halts _ _ End) Actual) Eq
+         <- rg-tick-unique Actual Tick False
+         <- rg-finish-from False C End Eq.
+
+%worlds () (rg-finish _ _ _).
+%total {} (rg-finish _ _ _).
+
+
+%% Equality of a stop and move yields a halting suffix from the
+%% supplied move target.
+rg-open-impossible : rg-outcome-eq mt-outcome/stop (mt-outcome/next D)
+                      -> {Run : mt-halts T C End} mt-halts T D End -> type.
+%mode rg-open-impossible +Impossible +Run -Tail.
+%worlds () (rg-open-impossible _ _ _).
+%total {} (rg-open-impossible _ _ _).
+%reduces Tail < D (rg-open-impossible _ D Tail).
+
+
+%% Equal move outcomes allow a halting derivation with one
+%% successor configuration to be used at the other.
+rg-open-align : rg-outcome-eq (mt-outcome/next A) (mt-outcome/next B)
+                 -> mt-halts T A End -> mt-halts T B End -> type.
+%mode rg-open-align +Equality +First -Aligned.
+
+-refl : rg-open-align rg-outcome-eq/refl D D.
+
+%worlds () (rg-open-align _ _ _).
+%total {} (rg-open-align _ _ _).
+%reduces Tail = D (rg-open-align _ D Tail).
+
+
+%% A known first move can be removed from a halting run to give
+%% a halting suffix with the same final configuration.
+rg-open : mt-tick T C (mt-outcome/next D) -> mt-halts T C End -> mt-halts T D End -> type.
+%mode rg-open +Tick +Run -Tail.
+
+-next : rg-open Tick (mt-halts/next Tail Actual) Rest
+         <- rg-tick-unique Actual Tick Eq
+         <- rg-open-align Eq Tail Rest.
+
+-stop : rg-open Tick (mt-halts/stop Actual) Tail
+         <- rg-tick-unique Actual Tick Impossible
+         <- rg-open-impossible Impossible (mt-halts/stop Actual) Tail.
+
+%worlds () (rg-open _ _ _).
+%total {} (rg-open _ _ _).
+%reduces Tail < D (rg-open _ D Tail).
+
+
+%% A compiled stop row gives a stopping tick for every tape vector.
+rg-stop-tick : rg-row-at T Q rg-command/stop -> {W : mt-tapes N}
+                mt-tick T (mt-conf/at Q W) mt-outcome/stop -> type.
+%mode rg-stop-tick +Row +Tapes -Tick.
+
+-at : rg-stop-tick Row W (mt-tick/at mt-act/stop Lookup Scan)
+       <- mt-scan-proof W (Scan : mt-scan W Symbols)
+       <- rg-lookup-leaf Row Symbols rg-leaf/stop Lookup.
+
+%worlds () (rg-stop-tick _ _ _).
+%total {} (rg-stop-tick _ _ _).
+
+
+%% An edit selected to retain the scanned symbols preserves the
+%% tape vector.
+rg-keep-edit : rg-keep S E -> mt-scan T S -> mt-edit E T T -> type.
+%mode rg-keep-edit +Keep +Scan -Edits.
+
+-nil : rg-keep-edit rg-keep/nil mt-scan/nil mt-edit/nil.
+
+-cons : rg-keep-edit (rg-keep/cons Keep) (mt-scan/cons Scan) (mt-edit/cons E mt-move/stay)
+         <- rg-keep-edit Keep Scan E.
+
+%worlds () (rg-keep-edit _ _ _).
+%total D (rg-keep-edit D _ _).
+
+
+%% The selected sink action returns to the sink with the same tapes.
+rg-sink-act : rg-leaf rg-command/sink S Action -> mt-scan W S
+               -> mt-act Action W (mt-outcome/next (mt-conf/at rg-sink W)) -> type.
+%mode rg-sink-act +Leaf +Scan -Act.
+
+-at : rg-sink-act (rg-leaf/sink Keep) Scan (mt-act/go Edits)
+       <- rg-keep-edit Keep Scan Edits.
+
+%worlds () (rg-sink-act _ _ _).
+%total {} (rg-sink-act _ _ _).
+
+
+%% A compiled sink row takes a self-loop at every tape vector.
+rg-sink-tick : rg-row-at T rg-sink rg-command/sink -> {W : mt-tapes N}
+                mt-tick T (mt-conf/at rg-sink W) (mt-outcome/next (mt-conf/at rg-sink W)) -> type.
+%mode rg-sink-tick +Row +Tapes -Tick.
+
+-at : rg-sink-tick Row W (mt-tick/at Act Lookup Scan)
+       <- mt-scan-proof W (Scan : mt-scan W Symbols)
+       <- rg-lookup-leaf Row Symbols Leaf Lookup
+       <- rg-sink-act Leaf Scan Act.
+
+%worlds () (rg-sink-tick _ _ _).
+%total {} (rg-sink-tick _ _ _).
+
+
+rg-stuck : type.
+
+
+%% A halting run from the compiled sink yields a contradiction.
+rg-sink-no-halt : rg-row-at T rg-sink rg-command/sink -> mt-halts T (mt-conf/at rg-sink W) End
+                   -> rg-stuck -> type.
+%mode rg-sink-no-halt +Sink +Run -Impossible.
+
+-at : rg-sink-no-halt Sink (Run : mt-halts _ (mt-conf/at _ W) _) Impossible
+       <- rg-sink-tick Sink W Tick
+       <- rg-open Tick Run Tail
+       <- rg-sink-no-halt Sink Tail Impossible.
+
+%worlds () (rg-sink-no-halt _ _ _).
+%total D (rg-sink-no-halt _ D _).
+
+
+rg-option-eq : rg-option -> rg-option -> type.
+
+rg-option-eq/refl : rg-option-eq A A.
+
+
+%% Applying the same cell policy to the same symbol gives equal options.
+rg-case-unique : rg-case P X A -> rg-case P X B -> rg-option-eq A B -> type.
+%mode rg-case-unique +First +Second -Equality.
+
+-blank : rg-case-unique rg-case/blank rg-case/blank rg-option-eq/refl.
+-zero  : rg-case-unique rg-case/zero rg-case/zero rg-option-eq/refl.
+-one   : rg-case-unique rg-case/one rg-case/one rg-option-eq/refl.
+
+%worlds () (rg-case-unique _ _ _).
+%total {} (rg-case-unique _ _ _).
+
+
+rg-effect-eq : rg-effect N -> rg-effect N -> type.
+
+rg-effect-eq/refl : rg-effect-eq E E.
+
+
+%% Joining a permitted cell write with permitted tail edits gives
+%% permission for the combined edits.
+rg-effect-join : rg-option-eq A (rg-option/write X D) -> rg-effect-eq E (rg-effect/allow Edits)
+                  -> rg-effect-cons A E Out
+                  -> rg-effect-eq Out (rg-effect/allow (mt-edits/cons X D Edits)) -> type.
+%mode rg-effect-join +Head +Tail +Join -Equality.
+
+-allow : rg-effect-join rg-option-eq/refl rg-effect-eq/refl rg-effect-cons/allow rg-effect-eq/refl.
+
+%worlds () (rg-effect-join _ _ _ _).
+%total {} (rg-effect-join _ _ _ _).
+
+
+%% Allowed moves for the scanned tapes force the policy vector
+%% to return a permitted edit vector that performs those moves.
+rg-effects-allow : rg-effects P S Out -> mt-scan T S -> rg-allowed-tapes P T U
+                    -> rg-effect-eq Out (rg-effect/allow Edits) -> mt-edit Edits T U -> type.
+%mode rg-effects-allow +Effects +Scan +Allowed -Equality -Edits.
+
+-nil : rg-effects-allow rg-effects/nil mt-scan/nil rg-allowed-tapes/nil rg-effect-eq/refl mt-edit/nil.
+
+-cons : rg-effects-allow (rg-effects/cons Join Rest Opt) (mt-scan/cons Scan)
+         (rg-allowed-tapes/cons Moves (rg-allowed/at Move Case)) Eq (mt-edit/cons Edits Move)
+         <- rg-case-unique Opt Case Head
+         <- rg-effects-allow Rest Scan Moves Tail Edits
+         <- rg-effect-join Head Tail Join Eq.
+
+%worlds () (rg-effects-allow _ _ _ _ _).
+%total D (rg-effects-allow D _ _ _ _).
+
+
+%% An action that implements a permitted edit vector leads to
+%% the specified state and edited tapes.
+rg-effect-use : rg-effect-eq Out (rg-effect/allow Edits) -> rg-effect-action Out S Q A
+                 -> mt-edit Edits T U -> mt-act A T (mt-outcome/next (mt-conf/at Q U)) -> type.
+%mode rg-effect-use +Equality +Action +Edits -Act.
+
+-allow : rg-effect-use rg-effect-eq/refl rg-effect-action/allow D (mt-act/go D).
+
+%worlds () (rg-effect-use _ _ _ _).
+%total {} (rg-effect-use _ _ _ _).
+
+
+%% A selected edit action with allowed moves leads to its target
+%% state and edited tapes.
+rg-edit-act : rg-leaf (rg-command/edit P Target) S A -> mt-scan T S -> rg-allowed-tapes P T U
+               -> mt-act A T (mt-outcome/next (mt-conf/at Target U)) -> type.
+%mode rg-edit-act +Leaf +Scan +Allowed -Act.
+
+-at : rg-edit-act (rg-leaf/edit Result Effects) Scan Allowed Act
+       <- rg-effects-allow Effects Scan Allowed Eq Edits
+       <- rg-effect-use Eq Result Edits Act.
+
+%worlds () (rg-edit-act _ _ _ _).
+%total {} (rg-edit-act _ _ _ _).
+
+
+%% A compiled edit row and allowed moves produce a tick leading
+%% to the target state with the edited tapes.
+rg-edit-forward : rg-row-at T Q (rg-command/edit P Target) -> rg-allowed-tapes P W U
+                   -> mt-tick T (mt-conf/at Q W) (mt-outcome/next (mt-conf/at Target U)) -> type.
+%mode rg-edit-forward +Row +Allowed -Tick.
+
+-at : rg-edit-forward Row (Allowed : rg-allowed-tapes _ W _) (mt-tick/at Act Lookup Scan)
+       <- mt-scan-proof W (Scan : mt-scan W Symbols)
+       <- rg-lookup-leaf Row Symbols Leaf Lookup
+       <- rg-edit-act Leaf Scan Allowed Act.
+
+%worlds () (rg-edit-forward _ _ _).
+%total {} (rg-edit-forward _ _ _).
+
+
+%% A permitted effect for the scanned symbols gives allowed
+%% moves and the corresponding edit derivation.
+rg-effects-moves : rg-effects P S (rg-effect/allow Edits) -> mt-scan W S
+                    -> rg-allowed-tapes P W U -> mt-edit Edits W U -> type.
+%mode rg-effects-moves +Effects +Scan -Allowed -Edits.
+
+-nil : rg-effects-moves rg-effects/nil mt-scan/nil rg-allowed-tapes/nil mt-edit/nil.
+
+-cons : rg-effects-moves
+         (rg-effects/cons rg-effect-cons/allow Rest (Case : rg-case P X (rg-option/write Y D)))
+         (mt-scan/cons Scan : mt-scan (mt-tapes/cons (tm-tape/at L X R) W) _)
+         (rg-allowed-tapes/cons Allowed (rg-allowed/at Move Case)) (mt-edit/cons Edits Move)
+         <- mt-move-proof D Y (tm-tape/at L X R) Move
+         <- rg-effects-moves Rest Scan Allowed Edits.
+
+%worlds () (rg-effects-moves _ _ _ _).
+%total D (rg-effects-moves D _ _ _).
+
+
+%% From a contradiction, derive allowed moves and a halting
+%% suffix at the target state.
+rg-pop-impossible : rg-stuck -> {P : rg-policies N} {Target : nat}
+                     {Run : mt-halts T (mt-conf/at Q W) End}
+                     rg-allowed-tapes P W U -> mt-halts T (mt-conf/at Target U) End -> type.
+%mode rg-pop-impossible +Impossible +Policies +Target +Run -Allowed -Tail.
+%worlds () (rg-pop-impossible _ _ _ _ _ _).
+%total {} (rg-pop-impossible _ _ _ _ _ _).
+%reduces Tail < D (rg-pop-impossible _ _ _ D _ Tail).
+
+
+%% A halting run after dispatching a compiled edit gives allowed
+%% moves and a halting suffix at the edit target.
+rg-edit-cancel : rg-effects P S Result -> rg-effect-action Result S Target Action
+                  -> mt-lookup T Q S Action -> mt-scan W S -> rg-row-at T rg-sink rg-command/sink
+                  -> mt-halts T (mt-conf/at Q W) End -> rg-allowed-tapes P W U
+                  -> mt-halts T (mt-conf/at Target U) End -> type.
+%mode rg-edit-cancel +Effects +Action +Lookup +Scan +Sink +Run -Allowed -Tail.
+
+-deny : rg-edit-cancel (Effects : rg-effects P _ _) (rg-effect-action/deny Keep : rg-effect-action _ _ Target _)
+         Lookup Scan Sink Run Allowed Tail
+         <- rg-keep-edit Keep Scan Edits
+         <- rg-open (mt-tick/at (mt-act/go Edits) Lookup Scan) Run AtSink
+         <- rg-sink-no-halt Sink AtSink Impossible
+         <- rg-pop-impossible Impossible P Target Run Allowed Tail.
+
+-allow : rg-edit-cancel Effects rg-effect-action/allow Lookup Scan _ Run Allowed Tail
+          <- rg-effects-moves Effects Scan Allowed Edits
+          <- rg-open (mt-tick/at (mt-act/go Edits) Lookup Scan) Run Tail.
+
+%worlds () (rg-edit-cancel _ _ _ _ _ _ _ _).
+%total {} (rg-edit-cancel _ _ _ _ _ _ _ _).
+%reduces Tail < D (rg-edit-cancel _ _ _ _ _ D _ Tail).
+
+
+%% If a run halts from a compiled edit row with a verified sink,
+%% the edit is allowed and the run has a suffix at its target.
+rg-edit-reflect : rg-row-at T Q (rg-command/edit P Target) -> rg-row-at T rg-sink rg-command/sink
+                   -> mt-halts T (mt-conf/at Q W) End -> rg-allowed-tapes P W U
+                   -> mt-halts T (mt-conf/at Target U) End -> type.
+%mode rg-edit-reflect +Row +Sink +Run -Allowed -Tail.
+
+-at : rg-edit-reflect Row Sink (Run : mt-halts _ (mt-conf/at _ W) _) Allowed Tail
+       <- mt-scan-proof W (Scan : mt-scan W Symbols)
+       <- rg-lookup-leaf Row Symbols (rg-leaf/edit Result Effects) Lookup
+       <- rg-edit-cancel Effects Result Lookup Scan Sink Run Allowed Tail.
+
+%worlds () (rg-edit-reflect _ _ _ _ _).
+%total {} (rg-edit-reflect _ _ _ _ _).
+%reduces Tail < D (rg-edit-reflect _ _ D _ Tail).

@@ -1,0 +1,139 @@
+%% Certified shortest-first access words for reachable binary DFA states
+%% Twelf development contributors
+
+dc-before-miss : dfa-table N N -> dfa-index N -> nat -> dfa-index N -> type.
+
+dc-before-miss/zero : dc-before-miss T I nat/z J.
+
+dc-before-miss/next : dc-before-miss T I L J -> dc-layer-miss T I L J
+                      -> dc-before-miss T I (nat/s L) J.
+
+
+dc-first : dfa-table N N -> dfa-index N -> dfa-index N -> re-word -> type.
+
+dc-first/by : dc-before-miss T I L J -> dc-layer-first T I L J W -> dc-first T I J W.
+
+
+dc-bounded-access : dfa-table N N -> dfa-index N -> nat -> dfa-index N -> type.
+
+dc-bounded-access/found : {W : re-word} dc-first T I J W -> dc-bounded-access T I B J.
+
+dc-bounded-access/miss : dc-before-miss T I (nat/s B) J -> dc-bounded-access T I B J.
+
+
+%% A first successful layer or miss extends the rejected shorter layers.
+dc-bounded-finish : dc-before-miss T I B J -> dc-layer-result T I B J
+                     -> dc-bounded-access T I B J -> type.
+%mode dc-bounded-finish +Before +Layer -R.
+
+-hit : dc-bounded-finish Before (dc-layer-result/found W Found)
+        (dc-bounded-access/found W (dc-first/by Before Found)).
+
+-miss : dc-bounded-finish Before (dc-layer-result/miss M)
+         (dc-bounded-access/miss (dc-before-miss/next Before M)).
+
+%worlds () (dc-bounded-finish _ _ _).
+%total {} (dc-bounded-finish _ _ _).
+
+
+%% If no earlier layer succeeds, search the next length.
+dc-bounded-extend : {T : dfa-table N N} {I : dfa-index N} {J : dfa-index N}
+                     {B : nat} dc-bounded-access T I B J
+                     -> dc-bounded-access T I (nat/s B) J -> type.
+%mode dc-bounded-extend +T +I +J +B +Earlier -R.
+
+-hit : dc-bounded-extend T I J B (dc-bounded-access/found W D) (dc-bounded-access/found W D).
+
+-miss : dc-bounded-extend T I J B (dc-bounded-access/miss M) R
+         <- dc-find-layer T I J (nat/s B) Layer
+         <- dc-bounded-finish M Layer R.
+
+%worlds () (dc-bounded-extend _ _ _ _ _ _).
+%total {} (dc-bounded-extend _ _ _ _ _ _).
+
+
+%% Search all lengths through a supplied bound, with the shortest successful layer taking precedence.
+dc-find-bounded : {T : dfa-table N N} {I : dfa-index N} {J : dfa-index N}
+                   {B : nat} dc-bounded-access T I B J -> type.
+%mode dc-find-bounded +T +I +J +B -R.
+
+-zero : dc-find-bounded T I J nat/z R
+         <- dc-find-layer T I J nat/z Layer
+         <- dc-bounded-finish dc-before-miss/zero Layer R.
+
+-next : dc-find-bounded T I J (nat/s B) R
+         <- dc-find-bounded T I J B Earlier
+         <- dc-bounded-extend T I J B Earlier R.
+
+%worlds () (dc-find-bounded _ _ _ _ _).
+%total B (dc-find-bounded _ _ _ B _).
+
+
+%% Extract the claimed missing layer below the given bound.
+dc-before-layer : dc-before-miss T I B J -> nat-lt N B -> dc-layer-miss T I N J -> type.
+%mode dc-before-layer +Before +Lt -D.
+
+%% Resolve whether the requested length is the final certified layer or an earlier one.
+dc-before-layer-use : dc-before-miss T I B J -> dc-layer-miss T I B J
+                       -> graph-lt-boundary N B -> dc-layer-miss T I N J -> type.
+%mode dc-before-layer-use +Before +Last +Choice -D.
+
+-next : dc-before-layer (dc-before-miss/next Before Last) Lt D
+         <- graph-lt-split Lt Choice
+         <- dc-before-layer-use Before Last Choice D.
+
+-last : dc-before-layer-use Before Last graph-lt-boundary/equal Last.
+
+-earlier : dc-before-layer-use Before Last (graph-lt-boundary/less Lt) D
+            <- dc-before-layer Before Lt D.
+
+%worlds () (dc-before-layer _ _ _) (dc-before-layer-use _ _ _ _).
+%total (D E) (dc-before-layer D _ _) (dc-before-layer-use E _ _ _).
+
+
+%% Contradiction yields an access certificate for a specified state and word.
+dc-first-absurd : graph-impossible -> {T : dfa-table N N} {I : dfa-index N}
+                   {J : dfa-index N} {W : re-word} dc-first T I J W -> type.
+%mode dc-first-absurd +False +T +I +J +W -D.
+
+%worlds () (dc-first-absurd _ _ _ _ _ _).
+%total {} (dc-first-absurd _ _ _ _ _ _).
+
+
+%% A known path within the bound rules out failure of the bounded search.
+dc-access-use : dc-bounded-access T I B J -> dfa-path T I W J -> de-length W B
+                 -> {V : re-word} dc-first T I J V -> type.
+%mode dc-access-use +R +P +Length -V -D.
+
+-hit : dc-access-use (dc-bounded-access/found V D) P L V D.
+
+-miss : dc-access-use (dc-bounded-access/miss (dc-before-miss/next _ Layer)) (P : dfa-path T I W J) L re-word/nil D
+         <- dc-layer-miss-sound Layer P L F
+         <- dc-first-absurd F T I J re-word/nil D.
+
+%worlds () (dc-access-use _ _ _ _ _).
+%total {} (dc-access-use _ _ _ _ _).
+
+
+%% Every reachable DFA state has a shortest-first lexicographic access certificate.
+dc-access : dm-reachable T I J -> {W : re-word} dc-first T I J W -> type.
+%mode dc-access +Reach -W -D.
+
+- : dc-access (dm-reachable/by W (P : dfa-path T I W J)) V D
+     <- de-length-build W B L
+     <- dc-find-bounded T I J B R
+     <- dc-access-use R P L V D.
+
+%worlds () (dc-access _ _ _).
+%total {} (dc-access _ _ _).
+
+
+%% A first-access certificate produces a path labeled by that access word.
+dc-first-path : dc-first T I J W -> dfa-path T I W J -> type.
+%mode dc-first-path +D -P.
+
+- : dc-first-path (dc-first/by _ D) P
+     <- dc-layer-found-path D P _.
+
+%worlds () (dc-first-path _ _).
+%total {} (dc-first-path _ _).

@@ -1,0 +1,223 @@
+%% Composing binarization, epsilon elimination, unit elimination, and parsing
+%% Twelf development contributors
+
+
+cfg-lex-machine : type.
+
+cfg-lex-machine/define : cfg-long-grammar N N -> cfg-unit-indices K N -> dfa-index N -> cfg-lex-machine.
+
+
+cfg-lex-language : cfg-lex-machine -> re-word -> type.
+
+cfg-lex-language/empty :
+    cfg-lex-derive G Seeds I cfg-eps-yield/empty -> cfg-lex-language (cfg-lex-machine/define G Seeds I) re-word/nil.
+
+cfg-lex-language/nonempty :
+    cfg-nonempty Head Tail W -> cfg-lex-derive G Seeds I (cfg-eps-yield/nonempty W)
+ -> cfg-lex-language (cfg-lex-machine/define G Seeds I) (re-word/cons Head Tail).
+
+
+cfg-lex-language-binary : cfg-lex-machine -> cfg-eps-machine -> type.
+
+cfg-lex-language-binary/at :
+    cfg-lex-binary G Seeds Labels H TargetSeeds -> cfg-bin-label-at Labels J (cfg-bin-label/base I)
+ -> cfg-lex-language-binary (cfg-lex-machine/define G Seeds I) (cfg-eps-machine/define H TargetSeeds J).
+
+
+%% Binary compilation supplies an original start label's target position.
+
+cfg-lex-binary-start :
+    cfg-lex-binary (G : cfg-long-grammar N N) Seeds (Labels : cfg-bin-labels K N) H TargetSeeds
+ -> {I : dfa-index N} {J : dfa-index K} cfg-bin-label-at Labels J (cfg-bin-label/base I) -> type.
+%mode cfg-lex-binary-start +Compilation +SourceStart -TargetStart -Position.
+
+-start : cfg-lex-binary-start (cfg-lex-binary/at C _) I J P
+          <- cfg-bin-compiled-base C I J P.
+
+%worlds () (cfg-lex-binary-start _ _ _ _).
+%total {} (cfg-lex-binary-start _ _ _ _).
+
+
+%% A long epsilon machine compiles to a binary epsilon machine.
+
+cfg-lex-language-binarize :
+    {Source : cfg-lex-machine} {Target : cfg-eps-machine} cfg-lex-language-binary Source Target -> type.
+%mode cfg-lex-language-binarize +Source -BinaryMachine -Compilation.
+
+-binarize : cfg-lex-language-binarize (cfg-lex-machine/define (G : cfg-long-grammar N N) Seeds I)
+             (cfg-eps-machine/define H TargetSeeds J) (cfg-lex-language-binary/at C P)
+             <- cfg-lex-binarize N G Seeds _ _ H _ TargetSeeds C
+             <- cfg-lex-binary-start C I J P.
+
+%worlds () (cfg-lex-language-binarize _ _ _).
+%total {} (cfg-lex-language-binarize _ _ _).
+
+
+%% Each source word is preserved in the binary epsilon machine.
+
+cfg-lex-language-bin-preserve :
+    cfg-lex-language-binary Source Target -> cfg-lex-language Source W -> cfg-eps-language Target W -> type.
+%mode cfg-lex-language-bin-preserve +Compilation +SourceMembership -BinaryMembership.
+
+-empty : cfg-lex-language-bin-preserve (cfg-lex-language-binary/at C P) (cfg-lex-language/empty D)
+          (cfg-eps-language/empty R)
+          <- cfg-lex-binarize-preserve C P D R.
+
+-nonempty : cfg-lex-language-bin-preserve (cfg-lex-language-binary/at C P) (cfg-lex-language/nonempty E D)
+             (cfg-eps-language/nonempty E R)
+             <- cfg-lex-binarize-preserve C P D R.
+
+%worlds () (cfg-lex-language-bin-preserve _ _ _).
+%total {} (cfg-lex-language-bin-preserve _ _ _).
+
+
+%% Each word of the binary epsilon machine reflects to the source.
+
+cfg-lex-language-bin-reflect :
+    cfg-lex-language-binary Source Target -> cfg-eps-language Target W -> cfg-lex-language Source W -> type.
+%mode cfg-lex-language-bin-reflect +Compilation +BinaryMembership -SourceMembership.
+
+-empty : cfg-lex-language-bin-reflect (cfg-lex-language-binary/at C P) (cfg-eps-language/empty D)
+          (cfg-lex-language/empty R)
+          <- cfg-lex-binarize-reflect C P D R.
+
+-nonempty : cfg-lex-language-bin-reflect (cfg-lex-language-binary/at C P) (cfg-eps-language/nonempty E D)
+             (cfg-lex-language/nonempty E R)
+             <- cfg-lex-binarize-reflect C P D R.
+
+%worlds () (cfg-lex-language-bin-reflect _ _ _).
+%total {} (cfg-lex-language-bin-reflect _ _ _).
+
+
+
+cfg-lex-cnf : cfg-lex-machine -> cfg-machine -> type.
+
+cfg-lex-cnf/compose : cfg-lex-language-binary Source Binary -> cfg-eps-cnf Binary Target
+                       -> cfg-lex-cnf Source Target.
+
+
+%% The three checked normalization stages produce a CNF machine.
+
+cfg-lex-cnf-build : {Source : cfg-lex-machine} {Target : cfg-machine} cfg-lex-cnf Source Target -> type.
+%mode cfg-lex-cnf-build +Source -CNF -Compilation.
+
+-compile : cfg-lex-cnf-build Source Target (cfg-lex-cnf/compose B E)
+            <- cfg-lex-language-binarize Source Binary B
+            <- cfg-eps-cnf-build Binary Target E.
+
+%worlds () (cfg-lex-cnf-build _ _ _).
+%total {} (cfg-lex-cnf-build _ _ _).
+
+
+%% A source derivation is preserved through the complete normalization pipeline.
+
+cfg-lex-cnf-preserve : cfg-lex-cnf Source Target -> cfg-lex-language Source W -> cfg-language Target W -> type.
+%mode cfg-lex-cnf-preserve +Compilation +SourceMembership -TargetMembership.
+
+-preserve : cfg-lex-cnf-preserve (cfg-lex-cnf/compose B E) D Out
+             <- cfg-lex-language-bin-preserve B D Middle
+             <- cfg-eps-cnf-preserve E Middle Out.
+
+%worlds () (cfg-lex-cnf-preserve _ _ _).
+%total {} (cfg-lex-cnf-preserve _ _ _).
+
+
+%% Every CNF derivation reconstructs a source derivation through the complete pipeline.
+
+cfg-lex-cnf-reflect : cfg-lex-cnf Source Target -> cfg-language Target W -> cfg-lex-language Source W -> type.
+%mode cfg-lex-cnf-reflect +Compilation +TargetMembership -SourceMembership.
+
+-reflect : cfg-lex-cnf-reflect (cfg-lex-cnf/compose B E) D Out
+            <- cfg-eps-cnf-reflect E D Middle
+            <- cfg-lex-language-bin-reflect B Middle Out.
+
+%worlds () (cfg-lex-cnf-reflect _ _ _).
+%total {} (cfg-lex-cnf-reflect _ _ _).
+
+
+
+cfg-lex-result : cfg-lex-machine -> re-word -> type.
+
+cfg-lex-result/yes : cfg-lex-language Source W -> cfg-lex-result Source W.
+
+cfg-lex-result/no : cfg-lex-cnf Source Target -> cfg-language-reject Target W -> cfg-lex-result Source W.
+
+
+%% A compiled parser result gives a source derivation or certified rejection.
+
+cfg-lex-result-reflect : cfg-lex-cnf Source Target -> cfg-language-result Target W -> cfg-lex-result Source W -> type.
+%mode cfg-lex-result-reflect +Compilation +TargetResult -SourceResult.
+
+-yes : cfg-lex-result-reflect C (cfg-language-result/yes D) (cfg-lex-result/yes R)
+        <- cfg-lex-cnf-reflect C D R.
+
+-no : cfg-lex-result-reflect C (cfg-language-result/no N) (cfg-lex-result/no C N).
+
+%worlds () (cfg-lex-result-reflect _ _ _).
+%total {} (cfg-lex-result-reflect _ _ _).
+
+
+%% Normalization followed by a verified CNF chart decides words in the long epsilon grammar.
+
+cfg-lex-parse : {M : cfg-lex-machine} {W : re-word} cfg-lex-result M W -> type.
+%mode cfg-lex-parse +Machine +Word -Result.
+
+-parse : cfg-lex-parse M W Out
+          <- cfg-lex-cnf-build M Target C
+          <- cfg-chart-language-parse Target W D
+          <- cfg-lex-result-reflect C D Out.
+
+%worlds () (cfg-lex-parse _ _ _).
+%total {} (cfg-lex-parse _ _ _).
+
+
+%% A source derivation contradicts a rejection from its compiled chart.
+
+cfg-lex-result-conflict :
+    cfg-lex-cnf Source Target -> cfg-language-reject Target W -> cfg-lex-language Source W -> cfg-contradiction
+ -> type.
+%mode cfg-lex-result-conflict +Compilation +TargetRejection +SourceMembership -Impossible.
+
+-conflict : cfg-lex-result-conflict C No Yes Absurd
+             <- cfg-lex-cnf-preserve C Yes D
+             <- cfg-language-conflict No D Absurd.
+
+%worlds () (cfg-lex-result-conflict _ _ _ _).
+%total {} (cfg-lex-result-conflict _ _ _ _).
+
+
+
+%% A -> BCB, B -> 0 | epsilon, C -> 1. Omitting both B operands
+%% derives 1. A second machine gives A its own epsilon rule.
+
+%abbrev cfg-lex-example-grammar = cfg-long-grammar/cons
+  (cfg-long-row/cons (cfg-long-production/sequence
+    (cfg-long-rhs/more cfg-bin-example-b (cfg-long-rhs/two cfg-bin-example-c cfg-bin-example-b))) cfg-long-row/nil)
+  (cfg-long-grammar/cons
+    (cfg-long-row/cons (cfg-long-production/terminal re-symbol/zero) cfg-long-row/nil)
+    (cfg-long-grammar/cons (cfg-long-row/cons (cfg-long-production/terminal re-symbol/one) cfg-long-row/nil)
+      cfg-long-grammar/nil)).
+
+cfg-lex-example-machine : cfg-lex-machine =
+  cfg-lex-machine/define cfg-lex-example-grammar
+    (cfg-unit-indices/cons cfg-bin-example-b cfg-unit-indices/nil) dfa-index/first.
+
+cfg-lex-example-nullable-machine : cfg-lex-machine =
+  cfg-lex-machine/define cfg-lex-example-grammar
+    (cfg-unit-indices/cons dfa-index/first (cfg-unit-indices/cons cfg-bin-example-b cfg-unit-indices/nil))
+    dfa-index/first.
+
+%query 1 1 cfg-lex-parse cfg-lex-example-machine (re-word/cons re-symbol/one re-word/nil)
+  (cfg-lex-result/yes (cfg-lex-language/nonempty Encoding
+    (cfg-lex-derive/rule At M (cfg-lex-produce/sequence
+      (cfg-lex-rhs-derive/more cfg-eps-join/left-empty (cfg-lex-derive/empty Seed)
+        (cfg-lex-rhs-derive/two cfg-eps-join/right-empty C (cfg-lex-derive/empty Seed'))))))).
+
+%query 1 1 cfg-lex-parse cfg-lex-example-machine (re-word/cons re-symbol/zero re-word/nil)
+  (cfg-lex-result/no Compilation Rejection).
+
+%query 1 1 cfg-lex-parse cfg-lex-example-machine re-word/nil
+  (cfg-lex-result/no Compilation cfg-language-reject/empty).
+
+%query 1 1 cfg-lex-parse cfg-lex-example-nullable-machine re-word/nil
+  (cfg-lex-result/yes (cfg-lex-language/empty (cfg-lex-derive/empty Seed))).

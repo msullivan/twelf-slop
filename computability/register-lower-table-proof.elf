@@ -1,0 +1,415 @@
+%% Correctness of the finite stack table compiler
+%% Authors: Twelf development contributors
+
+
+%% A source execution in a compiled region followed by a halting
+%% continuation at its exit gives a halting run from its entry.
+rl-table-forward : rl-table-build Code Entry Exit Module -> rl-region Table Entry Module
+                    -> rl-run Code S U -> rl-halts Table (rl-conf/at Exit U) End
+                    -> rl-halts Table (rl-conf/at Entry S) End -> type.
+%mode rl-table-forward +Build +Region +Run +Continuation -Execution.
+
+-nop : rl-table-forward rl-table-build/nop Region rl-run/nop Tail
+        (rl-halts/next Tail (rl-tick/at rl-action/jump (rl-lookup/at rl-row/row Region))).
+
+-atom : rl-table-forward rl-table-build/atom Region (rl-run/atom Edits) Tail
+         (rl-halts/next Tail (rl-tick/at (rl-action/edit Edits) (rl-lookup/at rl-row/row Region))).
+
+-seq : rl-table-forward (rl-table-build/seq Right Left) Region (rl-run/seq Q P) Tail
+        (rl-halts/next More (rl-tick/at rl-action/jump (rl-lookup/at rl-row/row Region)))
+        <- rl-table-forward Right (rl-region/right rl-children/row Region) Q Tail Last
+        <- rl-table-forward Left (rl-region/left rl-children/row Region) P Last More.
+
+-exit : rl-table-forward (rl-table-build/while _) Region (rl-run/exit Test) Tail
+         (rl-halts/next Tail (rl-tick/at (rl-action/no Test) (rl-lookup/at rl-row/row Region))).
+
+-again : rl-table-forward (rl-table-build/while Build) Region (rl-run/again Loop Body Test)
+          Tail (rl-halts/next More (rl-tick/at (rl-action/yes Test) (rl-lookup/at rl-row/row Region)))
+          <- rl-table-forward (rl-table-build/while Build) Region Loop Tail Last
+          <- rl-table-forward Build (rl-region/left rl-children/row Region) Body Last More.
+
+%worlds () (rl-table-forward _ _ _ _ _).
+%total D (rl-table-forward _ _ D _ _).
+
+
+%% A source execution yields a halting compiled run from root
+%% to exit with the same stores.
+rl-machine-forward : rl-machine-build Code T -> rl-run Code S U
+                      -> rl-halts T (rl-conf/at rl-label/root S) (rl-conf/at rl-exit U)
+                      -> type.
+%mode rl-machine-forward +Build +Run -Execution.
+
+-run : rl-machine-forward (rl-machine-build/run Build) Run
+        (rl-halts/next Path (rl-tick/at rl-action/jump (rl-lookup/at rl-row/row rl-region/root)))
+        <- rl-table-forward Build (rl-region/left rl-children/row rl-region/root) Run
+             (rl-halts/stop (rl-lookup/at rl-row/empty (rl-region/right rl-children/row rl-region/root)))
+             Path.
+
+%worlds () (rl-machine-forward _ _ _).
+%total {} (rl-machine-forward _ _ _).
+
+
+%% A non-stopping row must have an outgoing action in a halting run.
+
+rl-live : rl-instruction K -> type.
+
+rl-live/jump : rl-live (rl-instruction/jump Q).
+rl-live/edit : rl-live (rl-instruction/edit Edits Q).
+rl-live/test : rl-live (rl-instruction/test H N Y).
+
+
+%% An action derivation transports across equal instructions.
+rl-action-cast : rl-instruction-eq I J -> rl-action I S Next -> rl-action J S Next -> type.
+%mode rl-action-cast +InstructionEq +Action -Action'.
+
+-refl : rl-action-cast rl-instruction-eq/refl A A.
+
+%worlds () (rl-action-cast _ _ _).
+%total {} (rl-action-cast _ _ _).
+
+
+%% A live witness for a stop gives an action and a strictly
+%% smaller halting suffix under the supplied run.
+rl-halt-impossible : rl-live rl-instruction/stop -> {I : rl-instruction K}
+                     {D : rl-halts T (rl-conf/at Q S) End}
+                     rl-action I S Next -> rl-halts T Next End -> type.
+%mode rl-halt-impossible +Contradiction +Operation +Path -Successor -Suffix.
+%worlds () (rl-halt-impossible _ _ _ _ _).
+%total {} (rl-halt-impossible _ _ _ _ _).
+%reduces Tail < D (rl-halt-impossible _ _ D _ Tail).
+
+
+%% Equality of a live instruction with stop yields a live witness
+%% for stop.
+rl-live-stop : rl-instruction-eq I rl-instruction/stop -> rl-live I
+                -> rl-live rl-instruction/stop -> type.
+%mode rl-live-stop +Equality +Live -Contradiction.
+
+-refl : rl-live-stop rl-instruction-eq/refl D D.
+
+%worlds () (rl-live-stop _ _ _).
+%total {} (rl-live-stop _ _ _).
+
+
+%% A halting run at a known live instruction yields its first
+%% action and the remaining halting suffix.
+rl-halt-open : rl-lookup T Q I -> rl-live I -> rl-halts T (rl-conf/at Q S) End
+                -> rl-action I S Next -> rl-halts T Next End -> type.
+%mode rl-halt-open +Lookup +Live +Path -Action -Suffix.
+
+-next : rl-halt-open Look _ (rl-halts/next Tail (rl-tick/at Actual ActualLook)) Action Tail
+         <- rl-lookup-unique ActualLook Look Eq
+         <- rl-action-cast Eq Actual Action.
+
+-stop : rl-halt-open (Look : rl-lookup _ _ I) Live
+         (rl-halts/stop ActualLook) Action Tail
+         <- rl-lookup-unique Look ActualLook Eq
+         <- rl-live-stop Eq Live Impossible
+         <- rl-halt-impossible Impossible I (rl-halts/stop ActualLook) Action Tail.
+
+%worlds () (rl-halt-open _ _ _ _ _).
+%total {} (rl-halt-open _ _ _ _ _).
+%reduces Tail < D (rl-halt-open _ _ D _ Tail).
+
+
+%% Equal stores at a common label give equal configurations.
+rl-conf-cong : rl-store-eq S T -> {Q : rl-label}
+                rl-conf-eq (rl-conf/at Q S) (rl-conf/at Q T) -> type.
+%mode rl-conf-cong +StoreEq +State -Equality.
+
+-refl : rl-conf-cong rl-store-eq/refl _ rl-conf-eq/refl.
+
+%worlds () (rl-conf-cong _ _ _).
+%total {} (rl-conf-cong _ _ _).
+
+
+%% Equality of no and yes implies equality of any supplied
+%% configurations.
+rl-conf-contradiction : rl-bit-eq rl-bit/no rl-bit/yes -> {A : rl-conf K} {B : rl-conf K}
+                         rl-conf-eq A B -> type.
+%mode rl-conf-contradiction +Impossible +Left +Right -Equality.
+%worlds () (rl-conf-contradiction _ _ _ _).
+%total {} (rl-conf-contradiction _ _ _ _).
+
+
+%% Two actions of the same instruction and store give equal
+%% successors.
+rl-action-unique : rl-action I S A -> rl-action I S B -> rl-conf-eq A B -> type.
+%mode rl-action-unique +First +Second -Equality.
+
+-jump : rl-action-unique rl-action/jump rl-action/jump rl-conf-eq/refl.
+
+-edit : rl-action-unique (rl-action/edit D : rl-action (rl-instruction/edit _ Q) _ _)
+         (rl-action/edit E) Eq
+         <- rl-edits-unique D E Store
+         <- rl-conf-cong Store Q Eq.
+
+-no : rl-action-unique (rl-action/no _) (rl-action/no _) rl-conf-eq/refl.
+
+-yes : rl-action-unique (rl-action/yes _) (rl-action/yes _) rl-conf-eq/refl.
+
+-no-yes : rl-action-unique (rl-action/no N : rl-action (rl-instruction/test H QN QY) S (rl-conf/at QN S))
+           (rl-action/yes Y : rl-action (rl-instruction/test H QN QY) S (rl-conf/at QY S)) Eq
+           <- rl-head-one-unique N Y Impossible
+           <- rl-conf-contradiction Impossible (rl-conf/at QN S) (rl-conf/at QY S) Eq.
+
+-yes-no : rl-action-unique (rl-action/yes Y : rl-action (rl-instruction/test H QN QY) S (rl-conf/at QY S))
+           (rl-action/no N : rl-action (rl-instruction/test H QN QY) S (rl-conf/at QN S)) Eq
+           <- rl-head-one-unique N Y Impossible
+           <- rl-conf-contradiction Impossible (rl-conf/at QY S) (rl-conf/at QN S) Eq.
+
+%worlds () (rl-action-unique _ _ _).
+%total {} (rl-action-unique _ _ _).
+
+
+%% Two ticks of the same table from the same configuration give
+%% equal successors.
+rl-tick-unique : rl-tick T From A -> rl-tick T From B -> rl-conf-eq A B -> type.
+%mode rl-tick-unique +First +Second -Equality.
+
+-at : rl-tick-unique (rl-tick/at A L) (rl-tick/at B R) Eq
+       <- rl-lookup-unique L R SameInstruction
+       <- rl-action-cast SameInstruction A A'
+       <- rl-action-unique A' B Eq.
+
+%worlds () (rl-tick-unique _ _ _).
+%total {} (rl-tick-unique _ _ _).
+
+
+%% A halting run transports across equal starts.
+rl-halts-cast : rl-conf-eq A B -> rl-halts T A End -> rl-halts T B End -> type.
+%mode rl-halts-cast +ConfigEq +Path -Moved.
+
+-refl : rl-halts-cast rl-conf-eq/refl D D.
+
+%worlds () (rl-halts-cast _ _ _).
+%total {} (rl-halts-cast _ _ _).
+%reduces D' = D (rl-halts-cast _ D D').
+
+
+%% A valid first action of a live row can be stripped from any
+%% halting run from that row.
+rl-halt-after : rl-lookup T Q I -> rl-live I -> rl-action I S Next
+                 -> rl-halts T (rl-conf/at Q S) End
+                 -> rl-halts T Next End -> type.
+%mode rl-halt-after +Lookup +Live +Action +Path -Suffix.
+
+-after : rl-halt-after Look Live Expected Run Tail
+          <- rl-halt-open Look Live Run Actual Tail'
+          <- rl-action-unique Actual Expected Eq
+          <- rl-halts-cast Eq Tail' Tail.
+
+%worlds () (rl-halt-after _ _ _ _ _).
+%total {} (rl-halt-after _ _ _ _ _).
+%reduces Tail < D (rl-halt-after _ _ _ D Tail).
+
+
+%% The action of an edit row gives the corresponding atomic
+%% source execution and a halting suffix at the edit target.
+rl-edit-after : rl-action (rl-instruction/edit Edits Q) S Next
+                 -> rl-halts T Next End -> rl-run (rl-code/atom Edits) S U
+                 -> rl-halts T (rl-conf/at Q U) End -> type.
+%mode rl-edit-after +Action +Path -Run -Suffix.
+
+-edit : rl-edit-after (rl-action/edit Edits) Tail (rl-run/atom Edits) Tail.
+
+%worlds () (rl-edit-after _ _ _ _).
+%total {} (rl-edit-after _ _ _ _).
+%reduces Tail = D (rl-edit-after _ D _ Tail).
+
+
+%% Decide whether a stack has one at its top.
+rl-one-proof : {S : tm-stack} rl-one S Bit -> type.
+%mode rl-one-proof +Stack -Proof.
+
+-nil   : rl-one-proof tm-stack/nil rl-one/nil.
+-blank : rl-one-proof (tm-stack/cons tm-symbol/blank _) rl-one/blank.
+-zero  : rl-one-proof (tm-stack/cons tm-symbol/zero _) rl-one/zero.
+-one   : rl-one-proof (tm-stack/cons tm-symbol/one _) rl-one/one.
+
+%worlds () (rl-one-proof _ _).
+%total {} (rl-one-proof _ _).
+
+
+%% Decide whether the selected stack in a store has one at its top.
+rl-head-one-proof : {H : rl-head K} {S : rl-store K} rl-head-one H S Bit -> type.
+%mode rl-head-one-proof +Head +Store -Proof.
+
+-here : rl-head-one-proof rl-head/here (rl-store/cons S _) (rl-head-one/here D)
+         <- rl-one-proof S D.
+
+-next : rl-head-one-proof (rl-head/next H) (rl-store/cons _ Ss) (rl-head-one/next D)
+         <- rl-head-one-proof H Ss D.
+
+%worlds () (rl-head-one-proof _ _ _).
+%total H (rl-head-one-proof H _ _).
+
+
+rl-ready : rl-code K -> rl-store K -> type.
+
+rl-ready/nop   : rl-ready rl-code/nop S.
+rl-ready/atom  : rl-ready (rl-code/atom Edits) S.
+rl-ready/seq   : rl-ready (rl-code/seq P Q) S.
+rl-ready/no    : rl-ready (rl-code/while H P) S <- rl-head-one H S rl-bit/no.
+rl-ready/yes   : rl-ready (rl-code/while H P) S <- rl-head-one H S rl-bit/yes.
+
+
+%% A test result at the selected stack supplies readiness for
+%% the while instruction.
+rl-ready-while : {P : rl-code K} {Bit : rl-bit} rl-head-one H S Bit
+                   -> rl-ready (rl-code/while H P) S -> type.
+%mode rl-ready-while +Code +Bit +Test -Ready.
+
+-no  : rl-ready-while _ rl-bit/no D (rl-ready/no D).
+
+-yes : rl-ready-while _ rl-bit/yes D (rl-ready/yes D).
+
+%worlds () (rl-ready-while _ _ _ _).
+%total {} (rl-ready-while _ _ _ _).
+
+
+%% Construct the applicable readiness witness for any code and store.
+rl-ready-build : {P : rl-code K} {S : rl-store K} rl-ready P S -> type.
+%mode rl-ready-build +Code +Store -Ready.
+
+-nop   : rl-ready-build rl-code/nop _ rl-ready/nop.
+
+-atom  : rl-ready-build (rl-code/atom _) _ rl-ready/atom.
+
+-seq   : rl-ready-build (rl-code/seq _ _) _ rl-ready/seq.
+
+-while : rl-ready-build (rl-code/while H P) S D
+          <- rl-head-one-proof H S (Test : rl-head-one H S Bit)
+          <- rl-ready-while P Bit Test D.
+
+%worlds () (rl-ready-build _ _ _).
+%total {} (rl-ready-build _ _ _).
+
+
+%% Each invocation consumes at least its entry row. The remaining path
+%% is a proper subderivation, including when a while body returns to
+%% its own test and the compiler proof does not become smaller.
+
+%% A halting run through a compiled region yields a source
+%% execution and a strictly smaller halting continuation from
+%% the exit with the source result store.
+rl-table-reflect : rl-table-build Code Entry Exit Module -> rl-region T Entry Module
+                    -> rl-ready Code S -> rl-halts T (rl-conf/at Entry S) End
+                    -> rl-run Code S U -> rl-halts T (rl-conf/at Exit U) End -> type.
+%mode rl-table-reflect +Build +Region +Ready +Execution -Run -Continuation.
+
+-nop : rl-table-reflect rl-table-build/nop Region rl-ready/nop Run rl-run/nop Tail
+        <- rl-halt-after (rl-lookup/at rl-row/row Region) rl-live/jump rl-action/jump Run Tail.
+
+-atom : rl-table-reflect rl-table-build/atom Region rl-ready/atom Run D Tail
+         <- rl-halt-open (rl-lookup/at rl-row/row Region) rl-live/edit Run Action Rest
+         <- rl-edit-after Action Rest D Tail.
+
+-seq : rl-table-reflect
+        (rl-table-build/seq Right (Left : rl-table-build P _ _ _)
+          : rl-table-build (rl-code/seq P Q) _ _ _)
+        Region (rl-ready/seq : rl-ready _ S) Run (rl-run/seq R L) Tail
+        <- rl-halt-after (rl-lookup/at rl-row/row Region) rl-live/jump rl-action/jump Run First
+        <- rl-ready-build P S ReadyLeft
+        <- rl-table-reflect Left (rl-region/left rl-children/row Region) ReadyLeft First
+             (L : rl-run P S Mid) Second
+        <- rl-ready-build Q Mid ReadyRight
+        <- rl-table-reflect Right (rl-region/right rl-children/row Region) ReadyRight Second R Tail.
+
+-no : rl-table-reflect (rl-table-build/while _) Region (rl-ready/no Test) Run (rl-run/exit Test) Tail
+       <- rl-halt-after (rl-lookup/at rl-row/row Region) rl-live/test (rl-action/no Test) Run Tail.
+
+-yes : rl-table-reflect
+        (rl-table-build/while Build : rl-table-build (rl-code/while H Body) _ _ _)
+        Region (rl-ready/yes Test : rl-ready _ S) Run (rl-run/again Loop Step Test) Tail
+        <- rl-halt-after (rl-lookup/at rl-row/row Region) rl-live/test (rl-action/yes Test) Run First
+        <- rl-ready-build Body S ReadyBody
+        <- rl-table-reflect Build (rl-region/left rl-children/row Region) ReadyBody First
+             (Step : rl-run Body S Mid) Second
+        <- rl-ready-build (rl-code/while H Body) Mid ReadyLoop
+        <- rl-table-reflect (rl-table-build/while Build) Region ReadyLoop Second Loop Tail.
+
+%worlds () (rl-table-reflect _ _ _ _ _ _).
+%reduces Tail < D (rl-table-reflect _ _ _ D _ Tail).
+%total D (rl-table-reflect _ _ _ D _ _).
+
+
+%% An action derivation for a stop implies equality of any
+%% supplied configurations.
+rl-stop-action-impossible : rl-action rl-instruction/stop S Next
+                             -> {C : rl-conf K} {End : rl-conf K} rl-conf-eq End C -> type.
+%mode rl-stop-action-impossible +Action +From +End -Equality.
+%worlds () (rl-stop-action-impossible _ _ _ _).
+%total {} (rl-stop-action-impossible _ _ _ _).
+
+
+%% A halting run from a stopping row ends at its starting
+%% configuration.
+rl-finish : rl-lookup T Q rl-instruction/stop -> rl-halts T (rl-conf/at Q S) End
+             -> rl-conf-eq End (rl-conf/at Q S) -> type.
+%mode rl-finish +Lookup +Run -Equality.
+
+-stop : rl-finish _ (rl-halts/stop _) rl-conf-eq/refl.
+
+-next : rl-finish Look
+         (rl-halts/next _ (rl-tick/at A L) : rl-halts _ (rl-conf/at Q S) End) Eq
+         <- rl-lookup-unique L Look Same
+         <- rl-action-cast Same A Impossible
+         <- rl-stop-action-impossible Impossible (rl-conf/at Q S) End Eq.
+
+%worlds () (rl-finish _ _ _).
+%total {} (rl-finish _ _ _).
+
+
+%% A compiled machine's halting run gives a source execution
+%% and ends at the designated exit with its source result store.
+rl-machine-reflect : rl-machine-build Code T -> rl-halts T (rl-conf/at rl-label/root S) End
+                      -> rl-run Code S U -> rl-conf-eq End (rl-conf/at rl-exit U) -> type.
+%mode rl-machine-reflect +Build +Path -Run -End.
+
+-run : rl-machine-reflect (rl-machine-build/run Build : rl-machine-build Code _)
+        (Path : rl-halts _ (rl-conf/at rl-label/root S) _) Run End
+        <- rl-halt-after (rl-lookup/at rl-row/row rl-region/root)
+             rl-live/jump rl-action/jump Path First
+        <- rl-ready-build Code S Ready
+        <- rl-table-reflect Build (rl-region/left rl-children/row rl-region/root) Ready First Run Last
+        <- rl-finish (rl-lookup/at rl-row/empty (rl-region/right rl-children/row rl-region/root))
+             Last End.
+
+%worlds () (rl-machine-reflect _ _ _ _).
+%total {} (rl-machine-reflect _ _ _ _).
+
+
+%% Check compilation and reflection at arities zero and four.
+
+rl-machine-round-trip : rl-run Code S U -> rl-run Code S U -> type.
+
+rl-machine-round-trip/run : rl-machine-round-trip (Run : rl-run Code S U) Reflected
+                             <- rl-machine-forward (Build : rl-machine-build Code T) Run Path
+                             <- rl-machine-reflect Build Path Reflected rl-conf-eq/refl.
+
+%query 1 1 rl-machine-round-trip (rl-run/atom rl-edits-run/nil) Reflected.
+
+
+%abbrev rl-drain-fourth-head : rl-head (nat/s (nat/s (nat/s (nat/s nat/z)))) =
+  rl-head/next (rl-head/next (rl-head/next rl-head/here)).
+
+%abbrev rl-drain-fourth-store = [last : tm-stack]
+  rl-store/cons tm-stack/nil (rl-store/cons tm-stack/nil
+    (rl-store/cons tm-stack/nil (rl-store/cons last rl-store/nil))).
+
+%abbrev rl-drain-fourth-code = rl-code/while rl-drain-fourth-head
+  (rl-code/atom (rl-edits/cons rl-edit/keep (rl-edits/cons rl-edit/keep
+    (rl-edits/cons rl-edit/keep (rl-edits/cons (rl-edit/pop tm-symbol/one) rl-edits/nil))))).
+
+rl-drain-fourth-run : rl-run rl-drain-fourth-code
+                        (rl-drain-fourth-store (tm-stack/cons tm-symbol/one tm-stack/nil))
+                        (rl-drain-fourth-store tm-stack/nil) =
+  rl-run/again
+    (rl-run/exit (rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/here rl-one/nil)))))
+    (rl-run/atom (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons
+      (rl-edits-run/cons rl-edits-run/nil rl-edit-run/pop) rl-edit-run/keep)
+      rl-edit-run/keep) rl-edit-run/keep))
+    (rl-head-one/next (rl-head-one/next (rl-head-one/next (rl-head-one/here rl-one/one)))).
+
+%query 1 1 rl-machine-round-trip rl-drain-fourth-run Reflected.

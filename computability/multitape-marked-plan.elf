@@ -1,0 +1,135 @@
+%% Allocate finite control for a marked-word one-tape simulator
+%% Authors: Twelf development contributors
+
+%{ Program addresses count from the oldest instruction in the list.
+   A source-state destination is resolved through the entry map after
+   all rows have been allocated. Entries absent from that map stop. }%
+
+
+mp-target : type.
+
+mp-target/unit : nat -> mp-target.
+mp-target/source : nat -> mp-target.
+
+
+mp-unit : type.
+
+mp-unit/halt : mp-unit.
+mp-unit/enter : mp-target -> mp-unit.
+mp-unit/read : mp-target -> mp-target -> mp-target -> mp-unit.
+mp-unit/edit : mt-motion -> tm-symbol -> mp-target -> mp-unit.
+mp-unit/rewind : mp-target -> mp-unit.
+
+
+mp-units : nat -> type.
+
+mp-units/nil : mp-units nat/z.
+mp-units/add : mp-units K -> mp-unit -> mp-units (nat/s K).
+
+
+mp-entry-map : type.
+
+mp-entry-map/nil : mp-entry-map.
+mp-entry-map/cons : nat -> mp-entry-map -> mp-entry-map.
+
+
+%% Look up a source state's planned entry unit, defaulting to zero.
+mp-source-entry : mp-entry-map -> nat -> nat -> type.
+%mode mp-source-entry +Map +State -Unit.
+
+mp-source-entry/nil : mp-source-entry mp-entry-map/nil _ nat/z.
+mp-source-entry/z : mp-source-entry (mp-entry-map/cons Entry _) nat/z Entry.
+mp-source-entry/s : mp-source-entry (mp-entry-map/cons _ Rest) (nat/s Q) Entry
+                     <- mp-source-entry Rest Q Entry.
+
+%worlds () (mp-source-entry _ _ _).
+%total D (mp-source-entry D _ _).
+
+
+mp-resolve : mp-entry-map -> mp-target -> nat -> type.
+%mode mp-resolve +Map +Target -Unit.
+
+mp-resolve/unit : mp-resolve _ (mp-target/unit Q) Q.
+
+mp-resolve/source : mp-resolve Map (mp-target/source Q) Entry
+                     <- mp-source-entry Map Q Entry.
+
+%worlds () (mp-resolve _ _ _).
+%total {} (mp-resolve _ _ _).
+
+
+mp-lookup : mp-units K -> nat -> mp-unit -> type.
+
+mp-lookup/new : mp-lookup (mp-units/add (P : mp-units K) I) K I.
+
+mp-lookup/old : mp-lookup (mp-units/add P _) Q I
+                 <- mp-lookup P Q I.
+
+
+%% Append the edit and rewind units and return their entry index.
+mp-plan-edit : mt-edits N -> mp-target -> {K : nat} mp-units K
+                 -> {L : nat} mp-units L -> nat -> type.
+%mode mp-plan-edit +Edits +Destination +BeforeSize +Before -AfterSize -After -Entry.
+
+mp-plan-edit/nil : mp-plan-edit mt-edits/nil Next K P
+                     (nat/s K) (mp-units/add P (mp-unit/rewind Next)) K.
+
+mp-plan-edit/cons : mp-plan-edit (mt-edits/cons W D E) Next K P
+                      (nat/s L) (mp-units/add Rest (mp-unit/edit D W (mp-target/unit Entry))) L
+                     <- mp-plan-edit E Next K P L Rest Entry.
+
+%worlds () (mp-plan-edit _ _ _ _ _ _ _).
+%total E (mp-plan-edit E _ _ _ _ _ _).
+
+
+mp-plan-row : mt-row N K -> {Before : nat} mp-units Before
+                -> {After : nat} mp-units After -> nat -> type.
+%mode mp-plan-row +Row +BeforeSize +Before -AfterSize -After -Entry.
+
+mp-plan-row/stop : mp-plan-row (mt-row/leaf mt-action/stop) K P
+                     (nat/s K) (mp-units/add P (mp-unit/rewind (mp-target/unit nat/z))) K.
+
+mp-plan-row/go : mp-plan-row (mt-row/leaf (mt-action/go Q Edits)) K P
+                   (nat/s (nat/s L))
+                   (mp-units/add (mp-units/add Body (mp-unit/enter (mp-target/unit Start)))
+                     (mp-unit/rewind (mp-target/unit L)))
+                   (nat/s L)
+                  <- mp-plan-edit Edits (mp-target/source Q) K P L Body Start.
+
+mp-plan-row/branch : mp-plan-row (mt-row/branch B Z O) K P
+                       (nat/s L)
+                       (mp-units/add Some (mp-unit/read (mp-target/unit BEntry)
+                         (mp-target/unit ZEntry) (mp-target/unit OEntry))) L
+                      <- mp-plan-row B K P BK BP BEntry
+                      <- mp-plan-row Z BK BP ZK ZP ZEntry
+                      <- mp-plan-row O ZK ZP L Some OEntry.
+
+%worlds () (mp-plan-row _ _ _ _ _ _).
+%total D (mp-plan-row D _ _ _ _ _).
+
+
+mp-plan-table : mt-table N -> {K : nat} mp-units K
+                  -> {L : nat} mp-units L -> mp-entry-map -> type.
+%mode mp-plan-table +Table +BeforeSize +Before -AfterSize -After -Entries.
+
+mp-plan-table/nil : mp-plan-table mt-table/nil K P K P mp-entry-map/nil.
+
+mp-plan-table/row : mp-plan-table (mt-table/row Row Rest) K P L Whole
+                     (mp-entry-map/cons K' Entries)
+                    <- mp-plan-row Row K P K' Body Entry
+                    <- mp-plan-table Rest (nat/s K')
+                         (mp-units/add Body (mp-unit/enter (mp-target/unit Entry))) L Whole Entries.
+
+%worlds () (mp-plan-table _ _ _ _ _ _).
+%total D (mp-plan-table D _ _ _ _ _).
+
+
+mp-plan : mt-table N -> {K : nat} mp-units K -> mp-entry-map -> type.
+%mode mp-plan +Table -Size -Units -Entries.
+
+mp-plan/build : mp-plan T K P Entries
+                  <- mp-plan-table T (nat/s nat/z) (mp-units/add mp-units/nil mp-unit/halt)
+                       K P Entries.
+
+%worlds () (mp-plan _ _ _ _).
+%total {} (mp-plan _ _ _ _).

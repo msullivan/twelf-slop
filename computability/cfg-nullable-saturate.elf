@@ -1,0 +1,126 @@
+%% Finite work-list saturation for CFG nullability
+%% Twelf development contributors
+
+
+cfg-null-pending-blocked : cfg-null-cache (G : cfg-grammar N N) Seeds -> cfg-unit-indices K N -> type.
+
+cfg-null-pending-blocked/nil : cfg-null-pending-blocked Cache cfg-unit-indices/nil.
+
+cfg-null-pending-blocked/cons : cfg-null-blocked Cache I -> cfg-null-pending-blocked Cache Rest
+                                 -> cfg-null-pending-blocked Cache (cfg-unit-indices/cons I Rest).
+
+
+cfg-null-delete : dfa-index N -> cfg-unit-indices (nat/s K) N -> cfg-unit-indices K N -> type.
+
+cfg-null-delete/head : cfg-null-delete I (cfg-unit-indices/cons I Rest) Rest.
+
+cfg-null-delete/tail : cfg-null-delete I Rest Out
+                         -> cfg-null-delete I (cfg-unit-indices/cons H Rest) (cfg-unit-indices/cons H Out).
+
+
+cfg-null-scan-result : cfg-null-cache (G : cfg-grammar N N) Seeds -> cfg-unit-indices K N -> type.
+
+cfg-null-scan-result/stuck : cfg-null-pending-blocked Cache Pending -> cfg-null-scan-result Cache Pending.
+
+cfg-null-scan-result/move :
+    {I : dfa-index N} cfg-null G Seeds I -> cfg-null-delete I Pending Out
+ -> cfg-null-scan-result (Cache : cfg-null-cache G Seeds) Pending.
+
+
+%% A head nullable witness or a successful tail scan determines a move; otherwise the whole list is blocked.
+
+cfg-null-scan-prefix :
+    cfg-null-candidate-result Cache I -> cfg-null-scan-result Cache Rest
+ -> cfg-null-scan-result Cache (cfg-unit-indices/cons I Rest) -> type.
+%mode cfg-null-scan-prefix +HeadResult +TailResult -ScanResult.
+
+-head : cfg-null-scan-prefix (cfg-null-candidate-result/yes (D : cfg-null G Seeds I)) _
+         (cfg-null-scan-result/move I D cfg-null-delete/head).
+
+-tail : cfg-null-scan-prefix (cfg-null-candidate-result/no _) (cfg-null-scan-result/move I D E)
+         (cfg-null-scan-result/move I D (cfg-null-delete/tail E)).
+
+-stuck : cfg-null-scan-prefix (cfg-null-candidate-result/no D) (cfg-null-scan-result/stuck T)
+          (cfg-null-scan-result/stuck (cfg-null-pending-blocked/cons D T)).
+
+%worlds () (cfg-null-scan-prefix _ _ _).
+%total {} (cfg-null-scan-prefix _ _ _).
+
+
+%% Scanning a pending list either justifies one index and removes it, or blocks all indices.
+
+cfg-null-scan :
+    {Cache : cfg-null-cache (G : cfg-grammar N N) Seeds} {Pending : cfg-unit-indices K N}
+    cfg-null-scan-result Cache Pending -> type.
+%mode cfg-null-scan +Cache +Pending -Result.
+
+-nil : cfg-null-scan Cache cfg-unit-indices/nil
+        (cfg-null-scan-result/stuck cfg-null-pending-blocked/nil).
+
+-cons : cfg-null-scan Cache (cfg-unit-indices/cons I Rest) Out
+         <- cfg-null-candidate-check Cache I Head
+         <- cfg-null-scan Cache Rest Tail
+         <- cfg-null-scan-prefix Head Tail Out.
+
+%worlds () (cfg-null-scan _ _ _).
+%total P (cfg-null-scan _ P _).
+
+
+
+cfg-null-steps :
+    cfg-null-cache (G : cfg-grammar N N) Seeds -> cfg-unit-indices K N
+ -> cfg-null-cache G Seeds -> cfg-unit-indices J N -> type.
+
+cfg-null-steps/stop : cfg-null-pending-blocked Cache Pending -> cfg-null-steps Cache Pending Cache Pending.
+
+cfg-null-steps/move :
+    {I : dfa-index N} {D : cfg-null G Seeds I} cfg-null-delete I Pending Rest
+ -> cfg-null-steps (cfg-null-cache/cons I D Cache) Rest Final Remaining
+ -> cfg-null-steps Cache Pending Final Remaining.
+
+
+cfg-null-loop-phase : nat -> type.
+cfg-null-loop-phase/at : cfg-null-loop-phase (nat/s nat/z).
+
+cfg-null-move-phase : nat -> type.
+cfg-null-move-phase/at : cfg-null-move-phase nat/z.
+
+
+%% Starting with a finite pending list and cache gives a completed saturation trace.
+
+cfg-null-saturate :
+    {K : nat} {Phase : nat} cfg-null-loop-phase Phase ->
+    {Cache : cfg-null-cache (G : cfg-grammar N N) Seeds} {Pending : cfg-unit-indices K N}
+    {Final : cfg-null-cache G Seeds} {J : nat} {Remaining : cfg-unit-indices J N}
+    cfg-null-steps Cache Pending Final Remaining -> type.
+%mode cfg-null-saturate +Length +Phase +PhaseWitness +Cache +Pending -FinalCache -RemainingLength -Remaining -Trace.
+
+
+%% Scanning either stops saturation or removes one pending entry and continues.
+
+cfg-null-saturate-next :
+    {K : nat} {Phase : nat} cfg-null-move-phase Phase ->
+    {Cache : cfg-null-cache (G : cfg-grammar N N) Seeds} {Pending : cfg-unit-indices K N}
+    cfg-null-scan-result Cache Pending ->
+    {Final : cfg-null-cache G Seeds} {J : nat} {Remaining : cfg-unit-indices J N}
+    cfg-null-steps Cache Pending Final Remaining -> type.
+%mode cfg-null-saturate-next +Length +Phase +PhaseWitness +Cache +Pending +Scan -FinalCache
+  -RemainingLength -Remaining -Trace.
+
+-loop : cfg-null-saturate K (nat/s nat/z) cfg-null-loop-phase/at Cache Pending Final J Remaining Trace
+         <- cfg-null-scan Cache Pending Scan
+         <- cfg-null-saturate-next K nat/z cfg-null-move-phase/at Cache Pending Scan Final J Remaining Trace.
+
+
+-stop : cfg-null-saturate-next K nat/z cfg-null-move-phase/at Cache Pending
+         (cfg-null-scan-result/stuck D) Cache K Pending (cfg-null-steps/stop D).
+
+-move : cfg-null-saturate-next (nat/s K) nat/z cfg-null-move-phase/at Cache Pending
+         (cfg-null-scan-result/move I D (Del : cfg-null-delete I Pending (Rest : cfg-unit-indices K N)))
+         Final J Remaining (cfg-null-steps/move I D Del Trace)
+         <- cfg-null-saturate K (nat/s nat/z) cfg-null-loop-phase/at (cfg-null-cache/cons I D Cache) Rest
+                              Final J Remaining Trace.
+
+%worlds () (cfg-null-saturate _ _ _ _ _ _ _ _ _) (cfg-null-saturate-next _ _ _ _ _ _ _ _ _ _).
+%total {(K L) (P Q)} (cfg-null-saturate K P _ _ _ _ _ _ _)
+  (cfg-null-saturate-next L Q _ _ _ _ _ _ _ _).

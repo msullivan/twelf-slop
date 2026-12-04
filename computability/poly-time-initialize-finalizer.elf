@@ -1,0 +1,366 @@
+%% Add the root and left guard, then place the native head on the root
+%% Twelf development contributors
+
+pt-block-writer : gat-symbol mg-size -> nat -> nat -> tm-table -> tm-table -> type.
+
+pt-block-writer/at :
+    pt-guarded-stream I Stream -> pt-emit-left Stream Start End Tail Body
+ -> pt-block-writer I Start End Tail Body.
+
+
+%% Compile a single guarded symbol at its assigned address.
+pt-block-writer-build :
+    {I:gat-symbol mg-size} {Start:nat} {Tail:tm-table} {End:nat}
+    nat-add pt-block-size Start End -> {Body:tm-table} pt-block-writer I Start End Tail Body -> type.
+%mode pt-block-writer-build +Symbol +Start +Tail +End +Address -Body -Writer.
+
+-build : pt-block-writer-build I Start Tail End Address Body (pt-block-writer/at Symbols Writer)
+          <- pt-guarded-stream-build I Stream Symbols
+          <- pt-guarded-stream-width Symbols Width
+          <- pt-emit-left-build Stream Start Tail _ Body Old
+          <- pt-writer-end-index Old Width Computed
+          <- nat-add-unique Computed Address Equal
+          <- pt-emit-end-align Equal Old Writer.
+
+%worlds () (pt-block-writer-build _ _ _ _ _ _ _).
+%total {} (pt-block-writer-build _ _ _ _ _ _ _).
+
+
+pt-advance-row : nat -> tm-table -> tm-table =
+    [Q] [Tail] pt-keep-bits-row Q tm-dir/right
+                (pt-keep-action Q tm-dir/right tm-symbol/blank) Tail.
+
+pt-advance-code : nat -> nat -> nat -> tm-table -> tm-table -> type.
+
+pt-advance-code/done : pt-advance-code nat/z Start Start Tail Tail.
+
+pt-advance-code/step :
+    pt-advance-code N (nat/s Start) End Tail Rest
+ -> pt-advance-code (nat/s N) Start End Tail (pt-advance-row (nat/s Start) Rest).
+
+
+%% Compile a fixed number of symbol-preserving right moves.
+pt-advance-build :
+    {N:nat} {Start:nat} {Tail:tm-table} {End:nat} {Body:tm-table} pt-advance-code N Start End Tail Body
+ -> type.
+%mode pt-advance-build +Length +Start +Tail -End -Body -Code.
+
+-done : pt-advance-build nat/z Start Tail Start Tail pt-advance-code/done.
+
+-step : pt-advance-build (nat/s N) Start Tail End (pt-advance-row (nat/s Start) Rest)
+         (pt-advance-code/step D)
+        <- pt-advance-build N (nat/s Start) Tail End Rest D.
+
+%worlds () (pt-advance-build _ _ _ _ _ _).
+%total N (pt-advance-build N _ _ _ _ _).
+
+
+pt-advance-shape : nat -> tm-tape -> tm-tape -> type.
+
+pt-advance-shape/done : pt-advance-shape nat/z Tape Tape.
+
+pt-advance-shape/step :
+    tm-pop R Y Rest -> pt-advance-shape N (tm-tape/at (tm-stack/cons X L) Y Rest) Final
+ -> pt-advance-shape (nat/s N) (tm-tape/at L X R) Final.
+
+
+%% A right-walk row preserves all three possible scanned symbols.
+pt-advance-look :
+    {Q:nat} {Tail:tm-table} {X:tm-symbol}
+    tm-lookup (pt-advance-row Q Tail) nat/z X (pt-keep-action Q tm-dir/right X) -> type.
+%mode pt-advance-look +Dest +Tail +Symbol -Lookup.
+
+-blank : pt-advance-look Q Tail tm-symbol/blank tm-lookup/blank.
+
+-zero : pt-advance-look Q Tail tm-symbol/zero tm-lookup/zero.
+
+-one : pt-advance-look Q Tail tm-symbol/one tm-lookup/one.
+
+%worlds () (pt-advance-look _ _ _ _).
+%total {} (pt-advance-look _ _ _ _).
+
+
+%% Execute the fixed walk, preserving the specified tape cells and counting every move.
+pt-advance-run :
+    pt-advance-code N Start End Tail Body -> tm-link-append Prefix Body Start Table
+ -> pt-advance-shape N Tape Output
+ -> {Path:tm-sweep-path Table (tm-config/at Start Tape) (tm-config/at End Output)}
+    mc-tm-path-time Path N -> type.
+%mode pt-advance-run +Plan +Cursor +Shape -Path -Time.
+
+-done : pt-advance-run pt-advance-code/done _ pt-advance-shape/done
+         tm-sweep-path/refl mc-tm-path-time/refl.
+
+-step : pt-advance-run (pt-advance-code/step (Rest:pt-advance-code N (nat/s Start) End Tail More))
+         Cursor (pt-advance-shape/step Pop (Shape:pt-advance-shape N (tm-tape/at (tm-stack/cons X L) Y R) Out))
+         (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/right Pop)) Look) Path)
+         (mc-tm-path-time/step Count)
+        <- pt-advance-look (nat/s Start) More X Local
+        <- gat-cursor-look Cursor Local Look
+        <- gat-cursor-peel Cursor _ Next
+        <- pt-advance-run Rest Next Shape Path Count.
+
+%worlds () (pt-advance-run _ _ _ _ _).
+%total D (pt-advance-run D _ _ _ _).
+
+
+%% Crossing a finite-alphabet bit word from the right stack constructs
+%% its reverse code on the left stack and reaches its unchanged suffix.
+pt-advance-bits :
+    gat-word (Bits:gat-bits N) Tail Word -> tm-pop Word X R -> tm-pop Tail Y Rest -> {L:tm-stack}
+    {L':tm-stack} gat-back Bits L L'
+ -> pt-advance-shape N (tm-tape/at L X R) (tm-tape/at L' Y Rest) -> type.
+%mode pt-advance-bits +Word +Start +End +Left -NewLeft -Back -Walk.
+
+-nil : pt-advance-bits gat-word/nil tm-pop/nil tm-pop/nil L L gat-back/nil pt-advance-shape/done.
+
+-empty : pt-advance-bits gat-word/nil tm-pop/cons tm-pop/cons L L gat-back/nil pt-advance-shape/done.
+
+-cons : pt-advance-bits ((gat-word/cons (Bits:gat-word _ _ More)):gat-word (gat-bits/cons X _ _) _ _) tm-pop/cons End L L' (gat-back/cons Back)
+         (pt-advance-shape/step Pop Walk)
+        <- tm-sweep-pop More _ _ Pop
+        <- pt-advance-bits Bits Pop End (tm-stack/cons X L) L' Back Walk.
+
+%worlds () (pt-advance-bits _ _ _ _ _ _ _).
+%total D (pt-advance-bits D _ _ _ _ _ _).
+
+
+pt-finalize-code : nat -> nat -> tm-table -> type.
+
+pt-finalize-code/at :
+    pt-block-writer mg-root Start Mid GuardBody Body
+ -> pt-block-writer (pr-index/first:gat-symbol mg-size) Mid Walk WalkBody GuardBody
+ -> pt-advance-code pt-init-n15 Walk End tm-table/nil WalkBody
+ -> pt-finalize-code Start End Body.
+
+
+%% Build two guarded writers and the right walk that places the head on the root.
+pt-finalize-build :
+    {Start:nat} {End:nat} {Body:tm-table} pt-finalize-code Start End Body -> type.
+%mode pt-finalize-build +Start -End -Body -Code.
+
+-build : pt-finalize-build Start End Body (pt-finalize-code/at Root Guard Advance)
+         <- nat-add-witness pt-block-size Start Mid RootAddress
+         <- nat-add-witness pt-block-size Mid Walk GuardAddress
+         <- pt-advance-build pt-init-n15 Walk tm-table/nil End WalkBody Advance
+         <- pt-block-writer-build (pr-index/first:gat-symbol mg-size) Mid WalkBody Walk GuardAddress GuardBody Guard
+         <- pt-block-writer-build mg-root Start GuardBody Mid RootAddress Body Root.
+
+%worlds () (pt-finalize-build _ _ _ _).
+%total {} (pt-finalize-build _ _ _ _).
+
+
+%% Recover the first cell of a written bit vector with a fixed suffix.
+pt-position-pop :
+    gat-word Bits Tail Word -> {X:tm-symbol} {R:tm-stack} tm-pop Word X R -> type.
+%mode pt-position-pop +Code -Head -Tail -Pop.
+
+-pop : pt-position-pop (D:gat-word Bits Tail Word) X R Pop
+        <- tm-sweep-pop Word X R Pop.
+
+%worlds () (pt-position-pop _ _ _ _).
+%total {} (pt-position-pop _ _ _ _).
+
+
+%% Walk from the blank boundary across the written left-guard block,
+%% creating its exact left-stack encoding and stopping over the root guard.
+pt-position-root :
+    gat-symbol-code (pr-index/first:gat-symbol mg-size) Bits
+ -> gat-word Bits (tm-stack/cons tm-symbol/zero RootWord) GuardWord
+ -> {L:tm-stack} gat-pad L -> {Left:tm-stack} gat-left mg-guard-left Left
+ -> pt-advance-shape pt-init-n15 (tm-tape/at L tm-symbol/blank (tm-stack/cons tm-symbol/zero GuardWord))
+                                (tm-tape/at Left tm-symbol/zero RootWord) -> type.
+%mode pt-position-root +Symbol +Bits +Left +Pad -FinalLeft -Codec -Walk.
+
+-position : pt-position-root Code Word L Pad Left
+             (gat-left/cons Code (gat-left/nil (gat-pad/cons Pad)) Back)
+             (pt-advance-shape/step tm-pop/cons (pt-advance-shape/step Pop Walk))
+            <- pt-position-pop Word _ _ Pop
+            <- pt-advance-bits Word Pop tm-pop/cons
+                 (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/blank L)) Left Back Walk.
+
+%worlds () (pt-position-root _ _ _ _ _ _ _).
+%total {} (pt-position-root _ _ _ _ _ _ _).
+
+
+%% Finish a guarded write with the exact initial guard cell made explicit.
+pt-block-writer-run :
+    pt-block-writer I Start End Tail Body -> tm-link-append Prefix Body Start Table
+ -> {L:tm-stack} gat-pad L -> {R:tm-stack}
+    {L':tm-stack} gat-pad L' -> {Word:tm-stack}
+    {Path:tm-sweep-path Table (tm-sweep-at Start L tm-symbol/blank R)
+                               (tm-sweep-at End L' tm-symbol/blank (tm-stack/cons tm-symbol/zero Word))}
+    mc-tm-path-time Path pt-block-size
+ -> {Bits:gat-bits mg-n13} gat-symbol-code I Bits -> gat-word Bits R Word
+ -> {P:tm-table} tm-link-append P Tail End Table -> type.
+%mode pt-block-writer-run +Writer +Cursor +Left +Pad +Right -FinalLeft -FinalPad -Word
+                           -Path -Time -Bits -Symbol -Codec -EndPrefix -EndCursor.
+
+-write : pt-block-writer-run (pt-block-writer/at Stream Code) Cursor L Blank R L' Pad Word
+          Path Time Bits Symbol Codec P End
+         <- pt-guarded-write Stream Code Cursor L Blank R L' Pad _ _ Raw Bits Symbol Word Codec Equal
+         <- pt-context-path-align Equal Raw Path Time
+         <- pt-writer-end-cursor Code Cursor P End.
+
+%worlds () (pt-block-writer-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-block-writer-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Locate the table cursor after the compiled right walk.
+pt-advance-end :
+    pt-advance-code N Start End Tail Body -> tm-link-append P Body Start Table
+ -> {Rest:tm-table} tm-link-append Rest Tail End Table -> type.
+%mode pt-advance-end +Advance +Start -Prefix -End.
+
+-empty : pt-advance-end pt-advance-code/done Cursor _ Cursor.
+
+-step : pt-advance-end (pt-advance-code/step Rest) Cursor End Final
+         <- gat-cursor-peel Cursor _ Next
+         <- pt-advance-end Rest Next End Final.
+
+%worlds () (pt-advance-end _ _ _ _).
+%total D (pt-advance-end D _ _ _).
+
+
+pt-finalize-clock : nat -> type.
+
+pt-finalize-clock/at :
+    nat-add pt-block-size pt-block-size Both -> nat-add Both pt-init-n15 All
+ -> pt-finalize-clock (nat/s All).
+
+
+%% A path that reaches an explicit stopping tick produces a timed halting run.
+pt-finalize-stop :
+    mc-tm-path-time (Path:tm-sweep-path T Start (tm-sweep-at End L X R)) Count
+ -> tm-lookup T End X tm-action/stop
+ -> {Run:tm-halts T Start (tm-sweep-at End L X R)} tm-halt-time Run (nat/s Count) -> type.
+%mode pt-finalize-stop +Path +Stop -Halt -Time.
+
+-stop : pt-finalize-stop mc-tm-path-time/refl Look (tm-halts/stop (tm-tick/at tm-act/stop Look))
+          tm-halt-time/stop.
+
+-step : pt-finalize-stop
+         (mc-tm-path-time/step Rest:mc-tm-path-time (tm-sweep-path/step Tick _) _)
+         Look (tm-halts/next Run Tick) (tm-halt-time/next Time)
+        <- pt-finalize-stop Rest Look Run Time.
+
+%worlds () (pt-finalize-stop _ _ _ _).
+%total D (pt-finalize-stop D _ _ _).
+
+
+%% From the completed payload at a blank boundary, write the root and left
+%% guard. Halting on the root produces exactly the simulator's tape code.
+pt-finalize-run :
+    pt-finalize-code Start End Body -> tm-link-append Prefix Body Start Table
+ -> {L:tm-stack} gat-pad L -> {Payload:gat-stack mg-size} {R:tm-stack} gat-right Payload R
+ -> {Out:tm-tape} gat-tape-code (gat-tape/at mg-guard-left mg-root Payload) Out
+ -> {Run:tm-halts Table (tm-sweep-at Start L tm-symbol/blank R) (tm-config/at End Out)}
+    {Count:nat} pt-finalize-clock Count -> tm-halt-time Run Count -> type.
+%mode pt-finalize-run +Plan +Cursor +Left +Pad +Payload +Right +Code -Tape -Codec -Halt -Count -Clock -Time.
+
+-finish : pt-finalize-run (pt-finalize-code/at Root Guard Advance) Cursor L Pad Payload R Encoded
+           (tm-tape/at Left tm-symbol/zero RootWord) (gat-tape-code/at GuardLeft RootBits Encoded RootCode)
+           Run (nat/s Count) (pt-finalize-clock/at Both Sum) Time
+          <- pt-block-writer-run Root Cursor L Pad R L1 Pad1 RootWord _ RootTime _ RootBits RootCode _ Next
+          <- pt-block-writer-run Guard Next L1 Pad1 (tm-stack/cons tm-symbol/zero RootWord)
+               L2 Pad2 GuardWord _ GuardTime _ GuardBits GuardCode _ Now
+          <- pt-position-root GuardBits GuardCode L2 Pad2 Left GuardLeft Walk
+          <- pt-advance-run Advance Now Walk _ MoveTime
+          <- pt-advance-end Advance Now _ After
+          <- gat-cursor-look After tm-lookup/nil Stop
+          <- pt-path-join RootTime GuardTime _ Both _ Written
+          <- pt-path-join Written MoveTime Count Sum _ Moves
+          <- pt-finalize-stop Moves Stop Run Time.
+
+%worlds () (pt-finalize-run _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-finalize-run _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Replace the final table attached to a module, keeping all its addresses.
+pt-guarded-module-retail :
+    pt-write-module I Start Target Next Tail Body -> {Tail':tm-table} {Body':tm-table}
+    pt-write-module I Start Target Next Tail' Body' -> type.
+%mode pt-guarded-module-retail +Writer +Suffix -Table -Writer'.
+
+-retail : pt-guarded-module-retail
+           (pt-write-module/at Stream (Writer:pt-emit-left _ Start End (pt-emit-return End Target Tail) Body))
+           Tail' New (pt-write-module/at Stream Plan)
+          <- pt-writer-retail Writer (pt-emit-return End Target Tail') New Plan.
+
+%worlds () (pt-guarded-module-retail _ _ _ _).
+%total {} (pt-guarded-module-retail _ _ _ _).
+
+
+%% Replace a compiled round's finalizer without changing any phase addresses.
+pt-round-retail :
+    pt-round-writers (Code:pt-round-code Table) Finish Tail -> {Tail':tm-table}
+    {New:tm-table} {Code':pt-round-code New} pt-round-writers Code' Finish Tail' -> type.
+%mode pt-round-retail +Writers +Suffix -Table -Code -Writers'.
+
+-retail : pt-round-retail
+           ((pt-round-writers/at A B C D):pt-round-writers (pt-round-code/at pt-init-n21 D1 H0 H1 _) Finish Tail)
+           Tail' (pt-round-table pt-init-n21 D1 H0 H1 Body) (pt-round-code/at pt-init-n21 D1 H0 H1 Body)
+           (pt-round-writers/at A' B' C' D')
+          <- pt-guarded-module-retail D Tail' Fourth D'
+          <- pt-guarded-module-retail C Fourth Third C'
+          <- pt-guarded-module-retail B Third Second B'
+          <- pt-guarded-module-retail A Second Body A'.
+
+%worlds () (pt-round-retail _ _ _ _ _).
+%total {} (pt-round-retail _ _ _ _ _).
+
+
+pt-encoder-body : nat -> nat -> tm-table -> type.
+
+pt-encoder-body/at :
+    pt-round-writers (Code:pt-round-code Table) Finish Tail -> pt-finalize-code Finish End Tail
+ -> pt-encoder-body Finish End Table.
+
+
+%% Build the raw-input loop and append its fixed root/guard finalizer.
+pt-encoder-body-build : {Finish:nat} {End:nat} {Table:tm-table} pt-encoder-body Finish End Table -> type.
+%mode pt-encoder-body-build -Finalizer -Exit -Table -Proof.
+
+-build : pt-encoder-body-build Address End T (pt-encoder-body/at Writers Finish)
+         <- pt-round-writers-build tm-table/nil _ _ Address Cycle
+         <- pt-finalize-build Address End Finalizer Finish
+         <- pt-round-retail Cycle Finalizer T _ Writers.
+
+%worlds () (pt-encoder-body-build _ _ _ _).
+%total {} (pt-encoder-body-build _ _ _ _).
+
+
+pt-encoder-body-clock : nat -> nat -> nat -> type.
+
+pt-encoder-body-clock/at :
+    pt-loop-budget Width N Loop -> pt-finalize-clock Final -> nat-add Loop Final Time
+ -> pt-encoder-body-clock Width N Time.
+
+
+%% From an established raw buffer and encoded prefix, run the remaining
+%% loop and finalize the native compiler input, accounting for every tick.
+pt-encoder-body-run :
+    pt-encoder-body Finish End Table -> {F:tm-stack -> tm-stack} {Width:nat} pt-tape-context F Width
+ -> pt-relative-code Payload F -> pt-marked-progress Word Payload Wanted
+ -> {N:nat} red-length Word N -> pt-loop-entry Word Finish Entry
+ -> {Raw:tm-stack} pt-raw-stack Word (tm-stack/cons tm-symbol/blank Pad) Raw -> gat-pad Pad
+ -> {L:tm-stack} gat-pad L
+ -> {Output:tm-tape} gat-tape-code (gat-tape/at mg-guard-left mg-root Wanted) Output
+ -> {Run:tm-halts Table (tm-sweep-at Entry L tm-symbol/blank (F (tm-stack/cons tm-symbol/blank Raw)))
+                         (tm-config/at End Output)}
+    {Time:nat} pt-encoder-body-clock Width N Time -> tm-halt-time Run Time -> type.
+%mode pt-encoder-body-run +Program +Context +Width +Binary +Payload +Prediction +Length +LengthProof
+                          +Entry +Raw +RawProof +Blank +Left +Pad
+                          -Tape -Encoding -Run -Time -Budget -Count.
+
+-run : pt-encoder-body-run (pt-encoder-body/at (Writers:pt-round-writers Code Finish Tail) Finalizer)
+        F Width Ctx Payload Prediction N Len Entry Raw RawProof Blank L Pad
+        Output Result Run Time (pt-encoder-body-clock/at LoopBudget FinalBudget Sum) Count
+       <- pt-raw-loop Code Writers F Width Ctx Payload Prediction N Len Entry Raw RawProof Blank L Pad
+            Mid MidPad Right Marked _ _ LoopBudget LoopTime
+       <- pt-round-finish-cursor Writers _ AtFinalizer
+       <- pt-finalize-run Finalizer AtFinalizer Mid MidPad _ Right Marked Output Result _ _ FinalBudget FinalTime
+       <- mc-tm-path-halts LoopTime FinalTime Time Sum Count.
+
+%worlds () (pt-encoder-body-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-encoder-body-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

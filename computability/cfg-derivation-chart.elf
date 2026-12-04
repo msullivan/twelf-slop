@@ -1,0 +1,153 @@
+%% Building a complete bottom-up chart for context-free derivation counting
+%% Twelf development contributors
+
+
+%% Initialize every nonempty span as pending at length bound zero.
+cv-chart-empty :
+    {G : cfg-grammar N N} {Spans : cfg-span-list Root} cv-chart-layer G nat/z Spans -> type.
+%mode cv-chart-empty +Grammar +Spans -Layer.
+
+-nil : cv-chart-empty G cfg-span-list/nil cv-chart-layer/nil.
+
+-cons : cv-chart-empty G (cfg-span-list/cons W S Rest)
+         (cv-chart-layer/cons (cv-chart-entry/wait cfg-over/zero) Tail)
+         <- cv-chart-empty G Rest Tail.
+
+%worlds () (cv-chart-empty _ _ _).
+%total T (cv-chart-empty _ T _).
+
+
+%% Fill a newly fitting span from the previous layer, or keep it pending.
+cv-chart-refresh :
+    {G : cfg-grammar N N} {W : cfg-word} {F : nat}
+    cfg-spans-from (cfg-suffix/here : cfg-suffix Root Root) Spans
+ -> cv-chart-layer G F Spans -> cfg-span W Root -> cfg-fit-status W (nat/s F)
+ -> cv-chart-entry G W (nat/s F) -> type.
+%mode cv-chart-refresh +Grammar +Word +Fuel +Enumeration +Layer +Span +FitStatus -Entry.
+
+-wait : cv-chart-refresh G W F E Layer Span (cfg-fit-status/no D) (cv-chart-entry/wait D).
+
+-fill : cv-chart-refresh G W F E Layer Span (cfg-fit-status/yes D) (cv-chart-entry/ready D V)
+         <- cv-chart-fill G W F E Layer Span D G V.
+
+%worlds () (cv-chart-refresh _ _ _ _ _ _ _ _).
+%total {} (cv-chart-refresh _ _ _ _ _ _ _ _).
+
+
+%% Retain ready vectors, and fill pending spans that now fit the bound.
+cv-chart-promote :
+    {G : cfg-grammar N N} {W : cfg-word} {F : nat}
+    cfg-spans-from (cfg-suffix/here : cfg-suffix Root Root) Spans
+ -> cv-chart-layer G F Spans -> cfg-span W Root -> cv-chart-entry G W F
+ -> cv-chart-entry G W (nat/s F) -> type.
+%mode cv-chart-promote +Grammar +Word +Fuel +Enumeration +Layer +Span +Entry -Promoted.
+
+-ready : cv-chart-promote G W F E Layer Span (cv-chart-entry/ready D V) (cv-chart-entry/ready D' V)
+          <- cfg-fit-weaken D D'.
+
+-wait : cv-chart-promote G W F E Layer Span (cv-chart-entry/wait _) Next
+         <- cfg-fit-decide W (nat/s F) Status
+         <- cv-chart-refresh G W F E Layer Span Status Next.
+
+%worlds () (cv-chart-promote _ _ _ _ _ _ _ _).
+%total {} (cv-chart-promote _ _ _ _ _ _ _ _).
+
+
+%% Every cell in the next layer sees the entire previous layer.
+
+cv-chart-refine :
+    {G : cfg-grammar N N} {F : nat} cfg-spans-from (cfg-suffix/here : cfg-suffix Root Root) Spans
+ -> cv-chart-layer G F Spans -> cv-chart-layer G F (Pending : cfg-span-list Root) -> cv-chart-layer G (nat/s F) Pending
+ -> type.
+%mode cv-chart-refine +Grammar +Fuel +Enumeration +Previous +Pending -Next.
+
+-nil : cv-chart-refine G F E Layer cv-chart-layer/nil cv-chart-layer/nil.
+
+-cons : cv-chart-refine G F E Layer
+         (cv-chart-layer/cons H T : cv-chart-layer G F (cfg-span-list/cons W Span Rest))
+         (cv-chart-layer/cons H' T')
+         <- cv-chart-promote G W F E Layer Span H H'
+         <- cv-chart-refine G F E Layer T T'.
+
+%worlds () (cv-chart-refine _ _ _ _ _ _).
+%total T (cv-chart-refine _ _ _ _ T _).
+
+
+%% Build all layers up to the desired length bound.
+cv-chart-layers :
+    {G : cfg-grammar N N} {F : nat} {Spans : cfg-span-list Root}
+    cfg-spans-from (cfg-suffix/here : cfg-suffix Root Root) Spans
+ -> cv-chart-layer G F Spans -> type.
+%mode cv-chart-layers +Grammar +Fuel +Spans +Enumeration -Layer.
+
+-zero : cv-chart-layers G nat/z Spans E Layer
+         <- cv-chart-empty G Spans Layer.
+
+-succ : cv-chart-layers G (nat/s F) Spans E Next
+         <- cv-chart-layers G F Spans E Layer
+         <- cv-chart-refine G F E Layer Layer Next.
+
+%worlds () (cv-chart-layers _ _ _ _ _).
+%total F (cv-chart-layers _ F _ _ _).
+
+
+
+%% All spans fit the final bound, which is the length of the root.
+
+cv-chart : cfg-grammar N N -> cfg-word -> type.
+
+cv-chart/complete :
+    cfg-fit Root F -> cfg-spans-from (cfg-suffix/here : cfg-suffix Root Root) Spans
+ -> cv-chart-layer G F Spans -> cv-chart G Root.
+
+
+%% Build the complete chart for the given grammar and nonempty word.
+cv-chart-build : {G : cfg-grammar N N} {Root : cfg-word} cv-chart G Root -> type.
+%mode cv-chart-build +Grammar +Word -Chart.
+
+-build : cv-chart-build G Root (cv-chart/complete Bound E Layer)
+          <- cfg-fit-word Root F Bound
+          <- cfg-spans-build Root cfg-suffix/here Spans E
+          <- cv-chart-layers G F Spans E Layer.
+
+%worlds () (cv-chart-build _ _ _).
+%total {} (cv-chart-build _ _ _).
+
+
+%% Retrieve the exact count certificate for a span from the completed chart.
+cv-chart-lookup :
+    {I : dfa-index N} cfg-span W Root -> cv-chart (G : cfg-grammar N N) Root -> {Count : nat} cv-count G I W Count -> type.
+%mode cv-chart-lookup +Nonterminal +Span +Chart -Count -Result.
+
+-lookup : cv-chart-lookup I Span (cv-chart/complete D E Layer : cv-chart G Root) Count R
+           <- cfg-fit-span Span D Fit
+           <- cfg-lookup-build G I _ Lookup
+           <- cv-chart-get E Layer Span Fit Lookup Count R.
+
+%worlds () (cv-chart-lookup _ _ _ _ _).
+%total {} (cv-chart-lookup _ _ _ _ _).
+
+
+%% Count derivations at a requested span of the input word.
+cv-chart-parse-span :
+    {G : cfg-grammar N N} {Root : cfg-word} {I : dfa-index N} cfg-span W Root -> {Count : nat} cv-count G I W Count -> type.
+%mode cv-chart-parse-span +Grammar +Word +Nonterminal +Span -Count -Result.
+
+-span : cv-chart-parse-span G Root I Span Count R
+         <- cv-chart-build G Root Chart
+         <- cv-chart-lookup I Span Chart Count R.
+
+%worlds () (cv-chart-parse-span _ _ _ _ _ _).
+%total {} (cv-chart-parse-span _ _ _ _ _ _).
+
+
+%% Count derivations at the whole input word using bottom-up memoization.
+cv-chart-parse : {G : cfg-grammar N N} {I : dfa-index N} {W : cfg-word} {Count : nat} cv-count G I W Count -> type.
+%mode cv-chart-parse +Grammar +Nonterminal +Word -Count -Result.
+
+-parse : cv-chart-parse G I W Count R
+          <- cfg-prefix-refl W Full
+          <- cv-chart-parse-span G W I (cfg-span/at cfg-suffix/here Full) Count R.
+
+%worlds () (cv-chart-parse _ _ _ _ _).
+%total {} (cv-chart-parse _ _ _ _ _).

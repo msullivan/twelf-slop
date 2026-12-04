@@ -1,0 +1,405 @@
+%% Uniform moving cost for every valid option of a guarded native menu
+%% Twelf development contributors
+
+fnb-delay-span : nat -> nat -> nat -> type.
+
+fnb-delay-span/nil : fnb-delay-span nat/z Start Start.
+
+fnb-delay-span/cons :
+    fnb-delay-span K (fnb-next-dispatch Start) End
+ -> fnb-delay-span (nat/s K) Start End.
+
+
+%% Compute the final physical address of K delay blocks before
+%% any suffix rows have been generated.
+fnb-delay-span-build :
+    {K:nat} {Start:nat} {End:nat} fnb-delay-span K Start End -> type.
+%mode fnb-delay-span-build +Count +Start -End -Span.
+
+-nil : fnb-delay-span-build nat/z Start Start fnb-delay-span/nil.
+
+-cons : fnb-delay-span-build (nat/s K) Start End (fnb-delay-span/cons Span)
+       <- fnb-delay-span-build K (fnb-next-dispatch Start) End Span.
+
+%worlds () (fnb-delay-span-build _ _ _ _).
+%total D (fnb-delay-span-build D _ _ _).
+
+
+%% A precomputed delay span generates the precise two native
+%% bodies once their suffixes are supplied.
+fnb-delay-span-code :
+    fnb-delay-span K Start End -> {TL:tm-table} {TR:tm-table} {L:tm-table} {R:tm-table}
+    fnb-delay-code K Start End TL TR L R -> type.
+%mode fnb-delay-span-code +Span +ZeroSuffix +OneSuffix -ZeroRows -OneRows -Code.
+
+-nil : fnb-delay-span-code fnb-delay-span/nil TL TR TL TR fnb-delay-code/nil.
+
+-cons : fnb-delay-span-code
+         (fnb-delay-span/cons Rest:fnb-delay-span (nat/s K) Start End) TL TR
+         (fnb-dispatch-rows Start (fnb-next-dispatch Start) (fnb-next-dispatch Start) (fnb-next-dispatch Start) L)
+         (fnb-dispatch-rows Start (fnb-next-dispatch Start) (fnb-next-dispatch Start) (fnb-next-dispatch Start) R)
+         (fnb-delay-code/cons Delay)
+       <- fnb-delay-span-code Rest TL TR L R Delay.
+
+%worlds () (fnb-delay-span-code _ _ _ _ _ _).
+%total D (fnb-delay-span-code D _ _ _ _ _).
+
+
+fnb-uniform-options :
+    tm-symbol -> fnb-menu N -> fnb-menu N -> nat -> nat -> nat
+ -> tm-table -> tm-table -> tm-table -> tm-table -> type.
+
+fnb-uniform-options/nil :
+    fnb-uniform-options X fnb-menu/nil fnb-menu/nil Width Entry Entry TL TR TL TR.
+
+fnb-uniform-options/cons :
+    fnb-delayed-option K Entry Actual A NextL NextR L R
+ -> fnb-uniform-options X Rest Routed K (nat/s Actual) End TL TR NextL NextR
+ -> fnb-uniform-options X (fnb-menu/cons A Rest)
+      (fnb-menu/cons (pt-keep-action Entry tm-dir/right X) Routed)
+      (nat/s K) Entry End TL TR L R.
+
+
+%% Route each option through private padding. The first option
+%% uses one transfer pair plus Width-1 delay pairs. Each later
+%% option uses one fewer private pair, compensating for its extra skip.
+fnb-uniform-options-build :
+    {X:tm-symbol} {Menu:fnb-menu N} {Width:nat} nat-le N Width
+ -> {Start:nat} {TL:tm-table} {TR:tm-table}
+    {Routed:fnb-menu N} {End:nat} {L:tm-table} {R:tm-table}
+    fnb-uniform-options X Menu Routed Width Start End TL TR L R -> type.
+%mode fnb-uniform-options-build +Scan +Menu +Width +MenuBound +Entry +ZeroSuffix +OneSuffix
+  -Routed -Exit -ZeroBody -OneBody -Plan.
+
+-nil : fnb-uniform-options-build X fnb-menu/nil Width nat-le/z Start TL TR
+        fnb-menu/nil Start TL TR fnb-uniform-options/nil.
+
+-cons : fnb-uniform-options-build X (fnb-menu/cons A Rest) (nat/s K) (nat-le/s Fits)
+         Here TL TR (fnb-menu/cons (pt-keep-action Here tm-dir/right X) Routed) End
+         (fnb-local-bounce (nat/s Here) L) (fnb-local-bounce (nat/s Here) R)
+         (fnb-uniform-options/cons (fnb-delayed-option/at Delay) Tail)
+       <- fnb-delay-span-build K (nat/s Here) Actual Span
+       <- fnb-uniform-options-build X Rest K Fits (nat/s Actual) TL TR
+            Routed End NextL NextR Tail
+       <- fnb-delay-span-code Span (fnb-action-row A NextL) (fnb-action-row A NextR)
+            L R Delay.
+
+%worlds () (fnb-uniform-options-build _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (fnb-uniform-options-build _ D _ _ _ _ _ _ _ _ _ _).
+
+
+%% The paired linked suffixes follow all private action routes.
+fnb-uniform-options-end :
+    fnb-uniform-options X Menu Routed Width Start End TL TR L R
+ -> tm-link-append PL L Start Zero -> tm-link-append PR R Start One
+ -> tm-link-append QL TL End Zero -> tm-link-append QR TR End One -> type.
+%mode fnb-uniform-options-end +Code +Zero +One -ZeroAfter -OneAfter.
+
+-nil : fnb-uniform-options-end fnb-uniform-options/nil Zero One Zero One.
+
+-cons : fnb-uniform-options-end (fnb-uniform-options/cons Route Rest) Zero One EndZero EndOne
+       <- fnb-delayed-option-end Route Zero One NextZero NextOne
+       <- fnb-uniform-options-end Rest NextZero NextOne EndZero EndOne.
+
+%worlds () (fnb-uniform-options-end _ _ _ _ _).
+%total D (fnb-uniform-options-end D _ _ _ _).
+
+
+%% Every listed choice reaches its original action in exactly
+%% 2*Width moving steps. The private delay compensates for all
+%% earlier skips and both physical action arms agree at the exit.
+fnb-uniform-option-select :
+    fnb-uniform-options X Menu Routed Width PStart PEnd TL TR PL PR
+ -> tm-link-append LP PL PStart Zero -> tm-link-append RP PR PStart One
+ -> fnb-local-code Routed Start EndL EndR SL SR
+ -> tm-link-append LS SL Start Zero -> tm-link-append RS SR Start One
+ -> fnb-choice Menu A
+ -> {L:tm-stack} {R:tm-stack} {Q:nat} {R':tm-stack} {Moves:nat}
+    nat-mul Width red-two Moves
+ -> cn-tape-pad (tm-tape/at L X R) (tm-tape/at L X R')
+ -> fnb-native-path (bn-machine/at Zero One)
+      (tm-sweep-at Start L X R) (tm-sweep-at Q L X R') Moves
+ -> tm-lookup Zero Q X A -> tm-lookup One Q X A -> type.
+%mode fnb-uniform-option-select +Plan +PrivateZero +PrivateOne +Selector +Zero +One +Choice
+  +Left +Right -ActionRow -ExitRight -Moves -Product -Padding -Path -ActionZero -ActionOne.
+
+-first : fnb-uniform-option-select
+          (fnb-uniform-options/cons
+            (Route:fnb-delayed-option K PStart ActionAddr A TL TR PL PR) Rest)
+          PrivateZero PrivateOne (fnb-local-code/cons SelectorRest)
+          (Zero:tm-link-append LS (fnb-local-zero (pt-keep-action PStart tm-dir/right X) Start Tail) Start MZ)
+          One fnb-choice/first Left Right ActionAddr R' Moves Product Pad Path ZAction OAction
+        <- fnb-local-action-lookup (pt-keep-action PStart tm-dir/right X) Start Tail X Local
+        <- gat-cursor-look Zero Local Transfer
+        <- fnb-delayed-option-forward Route PrivateZero PrivateOne Transfer Left Right
+             R' Moves Product Pad Path ZAction OAction.
+
+-next : fnb-uniform-option-select (fnb-uniform-options/cons Route Rest)
+         PrivateZero PrivateOne (fnb-local-code/cons SelectorRest)
+         Zero One (fnb-choice/next Choice) Left Right Q R' (nat/s (nat/s Moves))
+         (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Pad Path ZAction OAction
+       <- fnb-local-skip Zero One Left X Right Mid FirstPad First
+       <- gat-cursor-peel Zero _ ZBounce
+       <- gat-cursor-peel ZBounce _ NextZero
+       <- gat-cursor-peel One _ OBounce
+       <- gat-cursor-peel OBounce _ NextOne
+       <- fnb-delayed-option-end Route PrivateZero PrivateOne NextPrivateZero NextPrivateOne
+       <- fnb-uniform-option-select Rest NextPrivateZero NextPrivateOne SelectorRest
+            NextZero NextOne Choice Left Mid Q R' Moves Product RestPad Tail ZAction OAction
+       <- pt-tape-padding-compose FirstPad RestPad Pad
+       <- fnb-native-path-prepend-skip First Tail Path.
+
+%worlds () (fnb-uniform-option-select _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (fnb-uniform-option-select D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+fnb-uniform-menu-code :
+    tm-symbol -> fnb-menu N -> nat -> nat -> nat -> nat
+ -> tm-table -> tm-table -> tm-table -> tm-table -> type.
+
+fnb-uniform-menu-code/at :
+    fnb-guarded-span Menu Start Exhaust Private
+ -> fnb-uniform-options X Menu Routed Width Private End TL TR PL PR
+ -> fnb-local-code Routed Start (fnb-stop-row PL) (fnb-stop-row PR) L R
+ -> fnb-uniform-menu-code X Menu Width Start Exhaust End TL TR L R.
+
+
+%% Link each guarded selector to its contiguous region of private
+%% option routes, retaining the exit address of the whole block.
+fnb-uniform-menu-build :
+    {X:tm-symbol} {Menu:fnb-menu N} {Width:nat} nat-le N Width
+ -> {Start:nat} nat-le red-one Start -> {TL:tm-table} {TR:tm-table}
+    {Exhaust:nat} {End:nat} {L:tm-table} {R:tm-table}
+    fnb-uniform-menu-code X Menu Width Start Exhaust End TL TR L R -> type.
+%mode fnb-uniform-menu-build +Scan +Menu +Width +MenuBound +Start +Positive
+  +ZeroSuffix +OneSuffix -Guard -Exit -ZeroRows -OneRows -Code.
+
+-at : fnb-uniform-menu-build X Menu Width Fits Start Positive TL TR Exhaust End L R
+       (fnb-uniform-menu-code/at Span Options Selector)
+     <- fnb-guarded-span-build Menu Start Positive Exhaust Private Span
+     <- fnb-uniform-options-build X Menu Width Fits Private TL TR Routed End PL PR Options
+     <- fnb-local-build Routed Start (fnb-stop-row PL) (fnb-stop-row PR) L R Selector.
+
+%worlds () (fnb-uniform-menu-build _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (fnb-uniform-menu-build _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A full uniform menu's linked exhaustion row leads to its
+%% private option region after the explicit guard.
+fnb-uniform-menu-private :
+    fnb-local-code (Routed:fnb-menu N) Start (fnb-stop-row PL) (fnb-stop-row PR) L R
+ -> fnb-guarded-span (Menu:fnb-menu N) Start Exhaust Private
+ -> tm-link-append ZP L Start Zero -> tm-link-append OP R Start One
+ -> tm-link-append ZPP PL Private Zero -> tm-link-append OPP PR Private One -> type.
+%mode fnb-uniform-menu-private +Selector +Span +Zero +One -PrivateZero -PrivateOne.
+
+-at : fnb-uniform-menu-private (Selector:fnb-local-code (Routed:fnb-menu N) Start
+         (fnb-stop-row PL) (fnb-stop-row PR) L R)
+       (fnb-guarded-span/at Product Sum Positive:fnb-guarded-span (Menu:fnb-menu N) Start Exhaust (nat/s Exhaust))
+       Zero One ZPrivate OPrivate
+     <- fnb-local-code-end Selector Product Sum Zero One ZStop OStop
+     <- gat-cursor-peel ZStop _ ZPrivate
+     <- gat-cursor-peel OStop _ OPrivate.
+
+%worlds () (fnb-uniform-menu-private _ _ _ _ _ _).
+%total {} (fnb-uniform-menu-private _ _ _ _ _ _).
+
+
+%% Complete linked uniform menu bodies end at the paired supplied
+%% suffixes, including the selector, guard, and all private routes.
+fnb-uniform-menu-end :
+    fnb-uniform-menu-code X Menu Width Start Exhaust End TL TR L R
+ -> tm-link-append ZP L Start Zero -> tm-link-append OP R Start One
+ -> tm-link-append ZQ TL End Zero -> tm-link-append OQ TR End One -> type.
+%mode fnb-uniform-menu-end +Code +Zero +One -AfterZero -AfterOne.
+
+-at : fnb-uniform-menu-end (fnb-uniform-menu-code/at Span Options Selector) Zero One EndZero EndOne
+     <- fnb-uniform-menu-private Selector Span Zero One PrivateZero PrivateOne
+     <- fnb-uniform-options-end Options PrivateZero PrivateOne EndZero EndOne.
+
+%worlds () (fnb-uniform-menu-end _ _ _ _ _).
+%total {} (fnb-uniform-menu-end _ _ _ _ _).
+
+
+%% In the linked uniform menu, every valid selector reaches the
+%% advertised action in exactly twice the common width and both
+%% arms agree at the resulting padded action tape.
+fnb-uniform-menu-forward :
+    fnb-uniform-menu-code X Menu Width Start Exhaust End TL TR L R
+ -> tm-link-append ZP L Start Zero -> tm-link-append OP R Start One
+ -> fnb-choice Menu A
+ -> {Left:tm-stack} {Right:tm-stack} {Q:nat} {R':tm-stack} {Moves:nat}
+    nat-mul Width red-two Moves
+ -> cn-tape-pad (tm-tape/at Left X Right) (tm-tape/at Left X R')
+ -> fnb-native-path (bn-machine/at Zero One)
+      (tm-sweep-at Start Left X Right) (tm-sweep-at Q Left X R') Moves
+ -> tm-lookup Zero Q X A -> tm-lookup One Q X A -> type.
+%mode fnb-uniform-menu-forward +Code +Zero +One +Choice +Left +Right
+  -ActionAddr -NewRight -Moves -Product -Padding -Path -ActionZero -ActionOne.
+
+-at : fnb-uniform-menu-forward (fnb-uniform-menu-code/at Span Options Selector)
+       Zero One Choice Left Right Q R' Moves Product Pad Path ZAction OAction
+     <- fnb-uniform-menu-private Selector Span Zero One PrivateZero PrivateOne
+     <- fnb-uniform-option-select Options PrivateZero PrivateOne Selector Zero One Choice Left Right
+          Q R' Moves Product Pad Path ZAction OAction.
+
+%worlds () (fnb-uniform-menu-forward _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (fnb-uniform-menu-forward _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+fnb-uniform-action-run :
+    tm-symbol -> fnb-menu N -> nat -> bn-machine -> tm-tape -> tm-config -> nat -> type.
+
+fnb-uniform-action-run/at :
+    fnb-choice Menu A -> cn-tape-pad Tape (tm-tape/at L X R) -> nat-le red-one Addr
+ -> tm-lookup Zero Addr X A -> tm-lookup One Addr X A
+ -> bn-halts (bn-machine/at Zero One) (tm-sweep-at Addr L X R) Final Remaining
+ -> nat-mul Width red-two Cost -> nat-add Cost Remaining Moves
+ -> fnb-uniform-action-run X Menu Width (bn-machine/at Zero One) Tape Final Moves.
+
+
+%% An impossible accepting path discharges its requested native
+%% action continuation and clock certificate.
+fnb-uniform-choice-impossible :
+    collection-false -> {X:tm-symbol} {Menu:fnb-menu N} {Width:nat}
+    {M:bn-machine} {Tape:tm-tape} {Final:tm-config} {Moves:nat}
+    fnb-uniform-action-run X Menu Width M Tape Final Moves -> type.
+%mode fnb-uniform-choice-impossible +Impossible +Scan +Menu +Width +Machine
+  +Tape +Final +Moves -ActionRun.
+
+%worlds () (fnb-uniform-choice-impossible _ _ _ _ _ _ _ _ _).
+%total {} (fnb-uniform-choice-impossible _ _ _ _ _ _ _ _ _).
+
+
+%% A routed selector is a moving action and cannot itself halt.
+fnb-uniform-transfer-stop-impossible :
+    tm-act (pt-keep-action Addr tm-dir/right X) Tape tm-outcome/stop
+ -> collection-false -> type.
+%mode fnb-uniform-transfer-stop-impossible +Action -Impossible.
+
+%worlds () (fnb-uniform-transfer-stop-impossible _ _).
+%total {} (fnb-uniform-transfer-stop-impossible _ _).
+
+
+%% A skipped option contributes one pair of moving ticks while
+%% decreasing the remaining private delay by one pair.
+fnb-uniform-raise-choice :
+    cn-tape-pad Original Padded -> nat-eq (nat/s TailMoves) AfterRight
+ -> fnb-uniform-action-run X Rest Width M Padded Final TailMoves
+ -> {A:tm-action} fnb-uniform-action-run X (fnb-menu/cons A Rest) (nat/s Width)
+      M Original Final (nat/s AfterRight) -> type.
+%mode fnb-uniform-raise-choice +Padding +Cost +Tail +Skipped -ActionRun.
+
+-at : fnb-uniform-raise-choice Before Cost
+       (fnb-uniform-action-run/at Choice After Positive ZAction OAction Run Product Sum)
+       A (fnb-uniform-action-run/at (fnb-choice/next Choice) Pad Positive ZAction OAction Run
+           (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Increased)
+     <- pt-tape-padding-compose Before After Pad
+     <- nat-eq-succ Cost Shift
+     <- fnb-delay-count-align Shift (nat-add/s (nat-add/s Sum)) Increased.
+
+%worlds () (fnb-uniform-raise-choice _ _ _ _ _).
+%total {} (fnb-uniform-raise-choice _ _ _ _ _).
+
+
+%% An accepting run through a guarded uniform selector reaches
+%% an original action after exactly 2*Width moving ticks.
+%% Exhaustion cannot accept, and selection preserves the actual
+%% remaining native run and the matching original option.
+fnb-uniform-option-reflect :
+    fnb-uniform-options X Menu Routed Width Private End TL TR PL PR
+ -> tm-link-append ZP PL Private Zero -> tm-link-append OP PR Private One
+ -> nat-le red-one Start
+ -> fnb-local-break Routed (fnb-stop-row GuardL) (fnb-stop-row GuardR)
+      (bn-machine/at Zero One) (tm-sweep-at Start L X R)
+      (tm-config/at fnb-accept-state Final) Moves
+ -> fnb-uniform-action-run X Menu Width (bn-machine/at Zero One)
+      (tm-tape/at L X R) (tm-config/at fnb-accept-state Final) Moves -> type.
+%mode fnb-uniform-option-reflect +Plan +PrivateZero +PrivateOne +Positive +Break -ActionRun.
+
+-exhausted : fnb-uniform-option-reflect
+              (fnb-uniform-options/nil:fnb-uniform-options X fnb-menu/nil fnb-menu/nil
+                Width Private Private TL TR TL TR)
+              PrivateZero PrivateOne Positive
+              (fnb-local-break/exhausted ZGuard OGuard
+                (Run:bn-halts (bn-machine/at Zero One)
+                  (tm-sweep-at Start L X R) (tm-config/at fnb-accept-state Final) Moves))
+              Result
+            <- fnb-guard-run ZGuard OGuard Run Stop
+            <- fnb-positive-stop-reject Positive Stop Impossible
+            <- fnb-uniform-choice-impossible Impossible X fnb-menu/nil Width (bn-machine/at Zero One)
+                 (tm-tape/at L X R) (tm-config/at fnb-accept-state Final) Moves Result.
+
+-stop : fnb-uniform-option-reflect
+         (fnb-uniform-options/cons
+           (Route:fnb-delayed-option K Addr Actual A TL' TR' D L')
+           (Rest:fnb-uniform-options X Menu Routed K (nat/s Actual) End TL TR TL' TR'))
+         (PrivateZero:tm-link-append ZP D Addr Zero) (PrivateOne:tm-link-append OP L' Addr One)
+         Positive
+         (fnb-local-break/stop
+           (Act:tm-act (pt-keep-action Addr tm-dir/right X) (tm-tape/at L X R) tm-outcome/stop)
+            : fnb-local-break (fnb-menu/cons (pt-keep-action Addr tm-dir/right X) Routed)
+                (fnb-stop-row GuardL) (fnb-stop-row GuardR) (bn-machine/at Zero One)
+                (tm-sweep-at fnb-accept-state L X R) (tm-sweep-at fnb-accept-state L X R) nat/z)
+         Result
+       <- fnb-uniform-transfer-stop-impossible Act Impossible
+       <- fnb-uniform-choice-impossible Impossible X (fnb-menu/cons A Menu) (nat/s K) (bn-machine/at Zero One)
+            (tm-tape/at L X R) (tm-sweep-at fnb-accept-state L X R) nat/z Result.
+
+-move : fnb-uniform-option-reflect (fnb-uniform-options/cons Route Rest)
+         PrivateZero PrivateOne Positive
+         (fnb-local-break/move Act Run)
+         (fnb-uniform-action-run/at fnb-choice/first Pad ActionPositive ZAction OAction Tail
+           (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) (nat-add/s Sum))
+       <- fnb-delayed-option-reflect Route PrivateZero PrivateOne Act Run
+            _ _ _ Product Sum Pad Tail ZAction OAction
+       <- fnb-delayed-action-positive Route ActionPositive.
+
+-skip : fnb-uniform-option-reflect
+         (fnb-uniform-options/cons (Route:fnb-delayed-option K Addr Actual A TL' TR' DL DR) Rest)
+         PrivateZero PrivateOne Positive
+         (fnb-local-break/skip
+           (cn-tape-pad/at LeftPad RightPad) Break Cost)
+         Result
+       <- fnb-positive-skip Positive NextPositive
+       <- fnb-delayed-option-end Route PrivateZero PrivateOne NextZero NextOne
+       <- fnb-uniform-option-reflect Rest NextZero NextOne NextPositive Break Tail
+       <- fnb-uniform-raise-choice (cn-tape-pad/at LeftPad RightPad) Cost Tail A Result.
+
+%worlds () (fnb-uniform-option-reflect _ _ _ _ _ _).
+%total D (fnb-uniform-option-reflect D _ _ _ _ _).
+
+
+%% A guarded menu span retains the proof that its entry is positive.
+fnb-uniform-span-positive :
+    fnb-guarded-span Menu Start Exhaust Private -> nat-le red-one Start -> type.
+%mode fnb-uniform-span-positive +Span -Positive.
+
+-at : fnb-uniform-span-positive (fnb-guarded-span/at Product Address Positive) Positive.
+
+%worlds () (fnb-uniform-span-positive _ _).
+%total {} (fnb-uniform-span-positive _ _).
+
+
+%% Reflect native acceptance from the linked uniform menu. Its
+%% remainder begins at the chosen action in both arms after
+%% the exact common selector delay, with exterior blank padding.
+fnb-uniform-menu-reflect :
+    fnb-uniform-menu-code X Menu Width Start Exhaust End TL TR L R
+ -> tm-link-append ZP L Start Zero -> tm-link-append OP R Start One
+ -> bn-halts (bn-machine/at Zero One) (tm-sweep-at Start Left X Right)
+      (tm-config/at fnb-accept-state Final) Moves
+ -> fnb-uniform-action-run X Menu Width (bn-machine/at Zero One)
+      (tm-tape/at Left X Right) (tm-config/at fnb-accept-state Final) Moves -> type.
+%mode fnb-uniform-menu-reflect +Code +Zero +One +Run -ActionRun.
+
+-at : fnb-uniform-menu-reflect
+       (fnb-uniform-menu-code/at Span Options Selector)
+       Zero One Run Result
+     <- fnb-uniform-span-positive Span Positive
+     <- fnb-uniform-menu-private Selector Span Zero One PrivateZero PrivateOne
+     <- fnb-local-reflect Selector Zero One Run Break
+     <- fnb-uniform-option-reflect Options PrivateZero PrivateOne Positive Break Result.
+
+%worlds () (fnb-uniform-menu-reflect _ _ _ _ _).
+%total {} (fnb-uniform-menu-reflect _ _ _ _ _).

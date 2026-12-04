@@ -1,0 +1,145 @@
+%% Transfer one reversed code block into the ordinary packed word
+%% Twelf development contributors
+
+%% A symbol recognized as binary by the codec is an ordinary bit.
+cl-single-binary-ordinary : gat-binary X -> ro-bit X -> type.
+%mode cl-single-binary-ordinary +CodeBit -OrdinaryBit.
+
+-zero : cl-single-binary-ordinary gat-binary/zero ro-bit/zero.
+
+-one : cl-single-binary-ordinary gat-binary/one ro-bit/one.
+
+%worlds () (cl-single-binary-ordinary _ _).
+%total {} (cl-single-binary-ordinary _ _).
+
+
+%% Reversing a bit vector onto a binary-headed stack leaves the
+%% resulting stack binary-headed.
+cl-single-back-edge :
+   gat-back Bits (tm-stack/cons X Tail) Full -> ro-bit X -> tm-pop Full Head Rest
+   -> ro-bit Head -> type.
+%mode cl-single-back-edge +Reversed +OriginalBit +Pop -Edge.
+
+-nil : cl-single-back-edge gat-back/nil Bit tm-pop/cons Bit.
+
+-next : cl-single-back-edge
+         (gat-back/cons (R : gat-back B (tm-stack/cons Symbol (tm-stack/cons X Tail)) Full) :
+           gat-back (gat-bits/cons Symbol Proof B) (tm-stack/cons X Tail) Full)
+         _ Pop Edge
+         <- cl-single-binary-ordinary Proof Bit
+         <- cl-single-back-edge R Bit Pop Edge.
+
+%worlds () (cl-single-back-edge _ _ _ _).
+%total D (cl-single-back-edge D _ _ _).
+
+
+%% A nonempty logical left stack ends in a binary physical cell.
+cl-single-coded-edge :
+   gat-left (gat-stack/cons A Base) Encoded -> tm-pop Encoded X Tail -> ro-bit X -> type.
+%mode cl-single-coded-edge +Encoding +Pop -Edge.
+
+- : cl-single-coded-edge (gat-left/cons _ _ Block) Pop Bit
+     <- cl-single-back-edge Block ro-bit/zero Pop Bit.
+
+%worlds () (cl-single-coded-edge _ _ _).
+%total {} (cl-single-coded-edge _ _ _).
+
+
+%% Concatenating two finite blank strips adds their lengths.
+cl-single-gap-add :
+   tm-sweep-block tm-symbol/blank A Mid Full -> tm-sweep-block tm-symbol/blank B Base Mid
+   -> {N : nat} nat-add A B N -> tm-sweep-block tm-symbol/blank N Base Full -> type.
+%mode cl-single-gap-add +Near +Far -Count -Sum -Blanks.
+
+-nil : cl-single-gap-add tm-sweep-block/z (D : tm-sweep-block tm-symbol/blank N Base Full)
+        N nat-add/z D.
+
+-cons : cl-single-gap-add (tm-sweep-block/s D) E (nat/s N) (nat-add/s Sum) (tm-sweep-block/s F)
+         <- cl-single-gap-add D E N Sum F.
+
+%worlds () (cl-single-gap-add _ _ _ _ _).
+%total D (cl-single-gap-add D _ _ _ _).
+
+
+%% The specified bit at the unread edge determines the preserving
+%% move that turns right into the blank strip.
+cl-single-turn-right-bit :
+   cl-single-turn-right T Q Next -> ro-bit X
+   -> tm-lookup T Q X (tm-action/move Next X tm-dir/right) -> type.
+%mode cl-single-turn-right-bit +Code +Edge -Action.
+
+-zero : cl-single-turn-right-bit (cl-single-turn-right/at Zero _) ro-bit/zero Zero.
+
+-one : cl-single-turn-right-bit (cl-single-turn-right/at _ One) ro-bit/one One.
+
+%worlds () (cl-single-turn-right-bit _ _ _).
+%total {} (cl-single-turn-right-bit _ _ _).
+
+
+%% Turn into the erased block, copy one bit to the ordinary output,
+%% and return to the same unread cell. The residual strip is exactly
+%% the old strip plus thirteen blank cells.
+cl-single-prepend-after-erase :
+   cl-single-turn-right T Turn Right -> cl-single-gap-code T Right Write Left Bit
+   -> {NativeLeft : tm-stack} {Last : tm-symbol} ro-bit Last
+   -> {First : tm-symbol} {Tail : tm-stack} ro-bit First
+   -> tm-sweep-block tm-symbol/blank Gap (tm-stack/cons First Tail) Before
+   -> tm-sweep-block tm-symbol/blank cl-single-block-size Before Erased
+   -> {NewGap : nat} nat-add (nat/s mg-size) Gap NewGap
+   -> {Result : tm-stack}
+   tm-sweep-block tm-symbol/blank NewGap (tm-stack/cons Bit (tm-stack/cons First Tail)) Result
+   -> {Path : tm-sweep-path T (tm-sweep-at Turn NativeLeft Last Erased)
+                               (tm-sweep-at Left NativeLeft Last Result)}
+   {Moves : nat} nat-add (nat/s NewGap) (nat/s (nat/s NewGap)) Moves
+   -> mc-tm-path-time Path (nat/s Moves) -> type.
+%mode cl-single-prepend-after-erase +Turn +GapCode +NativeLeft +SourceEdge +SourceBit
+   +First +Tail +FirstBit +OldGap +ErasedBlock -NewGap -Growth -Result -ResultGap
+   -Path -Moves -Sum -Cost.
+
+- : cl-single-prepend-after-erase Turn Code NativeLeft Last Edge First Tail Word Before
+     (tm-sweep-block/s Block) NewGap Growth Result Striped
+     (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) Action) Moved)
+     Moves Sum (mc-tm-path-time/step Cost)
+     <- cl-single-turn-right-bit Turn Edge Action
+     <- cl-single-gap-add Block Before NewGap Growth Gap
+     <- cl-single-gap-run Code NativeLeft Last First Tail Word Gap
+          Result Striped Moved Moves Sum Cost.
+
+%worlds () (cl-single-prepend-after-erase _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-single-prepend-after-erase _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Decode, erase, and prepend the selected bit. The decoded word and
+%% every unreached source cell are preserved, except for the one
+%% newly prepended bit. The run count includes the full erased block.
+cl-single-transfer-bit :
+   cl-single-block-erase T Entry Turn I -> cl-single-turn-right T Turn Right
+   -> cl-single-gap-code T Right Write Left Bit
+   -> gat-left (gat-stack/cons I (gat-stack/cons BaseHead BaseTail)) Encoded
+   -> tm-pop Encoded X InputLeft
+   -> {First : tm-symbol} {Tail : tm-stack} ro-bit First
+   -> tm-sweep-block tm-symbol/blank Gap (tm-stack/cons First Tail) Before
+   -> {Base : tm-stack} gat-left (gat-stack/cons BaseHead BaseTail) Base
+   -> {Last : tm-symbol} {NativeLeft : tm-stack} tm-pop Base Last NativeLeft
+   -> {NewGap : nat} nat-add (nat/s mg-size) Gap NewGap
+   -> {Result : tm-stack}
+   tm-sweep-block tm-symbol/blank NewGap (tm-stack/cons Bit (tm-stack/cons First Tail)) Result
+   -> {Path : tm-sweep-path T (tm-sweep-at Entry InputLeft X Before) (tm-sweep-at Left NativeLeft Last Result)}
+   {GapMoves : nat} nat-add (nat/s NewGap) (nat/s (nat/s NewGap)) GapMoves
+   -> {Moves : nat} nat-add cl-single-block-size (nat/s GapMoves) Moves -> mc-tm-path-time Path Moves -> type.
+%mode cl-single-transfer-bit +Decoder +Turn +GapCode +Encoded +Start +First +Tail +FirstBit +Gap
+   -Base -BaseEncoding -Last -NativeLeft -BasePop -NewGap -Growth -Result -ResultGap
+   -Path -GapMoves -GapSum -Moves -Total -Cost.
+
+- : cl-single-transfer-bit Decode Turn Code Encoded Pop First Tail Word Before
+     Base Remaining Last NativeLeft EndPop NewGap Growth Result Striped
+     Path GapMoves GapSum Moves Total Cost
+     <- cl-single-block-erase-run Decode Encoded Pop _ Base Remaining Last NativeLeft EndPop
+          _ Erased Prefix PrefixCount
+     <- cl-single-coded-edge Remaining EndPop Edge
+     <- cl-single-prepend-after-erase Turn Code NativeLeft Last Edge First Tail Word Before
+          Erased NewGap Growth Result Striped Suffix GapMoves GapSum SuffixCount
+     <- cl-single-path-join Prefix PrefixCount Suffix SuffixCount Path Moves Total Cost.
+
+%worlds () (cl-single-transfer-bit _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-single-transfer-bit _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

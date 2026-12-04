@@ -1,0 +1,221 @@
+%% Bounded native ternary halting reduced to CNF satisfiability
+%% Twelf development contributors
+
+%% The bit encoding of an ordinary strip uses three bits for each cell.
+cl-strip-triples : cl-strip-bits Strip (A : sat-assignment M)
+                     -> {Cells : nat} nat-mul Cells cl-three M -> type.
+%mode cl-strip-triples +TapeCode -Cells -Width.
+
+-nil : cl-strip-triples cl-strip-bits/nil nat/z nat-mul/z.
+
+-cons : cl-strip-triples (cl-strip-bits/cons Code Bits) (nat/s N) (nat-mul/s cl-plus-three D)
+         <- cl-strip-triples Bits N D.
+
+%worlds () (cl-strip-triples _ _ _).
+%total D (cl-strip-triples D _ _).
+
+
+%% A valid encoded Boolean tape is sized in triples.
+cl-row-triples : cl-row-bits Row (A : sat-assignment M)
+                   -> {Cells : nat} nat-mul Cells cl-three M -> type.
+%mode cl-row-triples +TapeCode -Cells -Width.
+
+-head : cl-row-triples (cl-row-bits/head Code Bits) (nat/s N) (nat-mul/s cl-plus-three D)
+         <- cl-strip-triples Bits N D.
+
+-cell : cl-row-triples (cl-row-bits/cell Code Bits) (nat/s N) (nat-mul/s cl-plus-three D)
+         <- cl-row-triples Bits N D.
+
+%worlds () (cl-row-triples _ _ _).
+%total D (cl-row-triples D _ _).
+
+
+%% An initial Boolean configuration includes the table bound and a tape exactly sized in triples.
+cl-start-width :
+   cl-boolean-start T N C (S : tab-shape K M J) L R W A
+   -> cl-table-fits K T -> {Cells : nat} nat-mul Cells cl-three M -> type.
+%mode cl-start-width +Start -TableFits -Cells -TapeWidth.
+
+- : cl-start-width (cl-boolean-start/intro Fits Pad LM RM (cl-window-frame/at Q Tape Linear Bits Frame))
+     Fits Cells Width
+     <- cl-row-triples Bits Cells Width.
+
+%worlds () (cl-start-width _ _ _ _).
+%total {} (cl-start-width _ _ _ _).
+
+
+
+
+%% Assemble the initial, transition and acceptance formulas and unroll them.
+
+cl-machine-cnf : tm-table -> nat -> tm-config -> sat-cnf M -> type.
+
+cl-machine-cnf/intro :
+   {K : nat} {Shape : tab-shape K W J} {Pair : tab-shape J J Z} {Width : nat-mul Cells cl-three W}
+   {L : nat} {R : nat} {Window : tm-config} {Initial : sat-assignment J} {S : tab-shape J I M}
+   cl-boolean-start T N C Shape L R Window Initial
+   -> tab-pin Initial Init -> cl-transition-cnf T Shape Pair Width Step -> cl-accept-compile T Shape Width Accept
+   -> tab-reduction Pair Init Step Accept N S F -> cl-machine-cnf T N C F.
+
+
+%% Given a native machine, input configuration and moving-tick bound,
+%% construct a CNF and a witness of the complete reduction.
+cl-machine-cnf-build :
+   {T : tm-table} {N : nat} {C : tm-config} {M : nat} {F : sat-cnf M} cl-machine-cnf T N C F -> type.
+%mode cl-machine-cnf-build +Machine +Time +Input -Arity -Formula -Compile.
+
+- : cl-machine-cnf-build T N C M F
+     (cl-machine-cnf/intro K Shape Pair Width L R Window Initial S Start Pin Transition Accept Reduce)
+     <- cl-boolean-start-build T N C K W J Shape L R Window Initial Start
+     <- cl-start-width Start Fits Cells Width
+     <- tab-shape-build J J Z Pair
+     <- tab-pin-build Initial Init Pin
+     <- cl-transition-build T K W J Shape Pair Width Fits Step Transition
+     <- cl-accept-build T K W Shape Width Goal Accept
+     <- tab-reduce J N Pair Init Step Goal I M S F Reduce.
+
+%worlds () (cl-machine-cnf-build _ _ _ _ _ _).
+%total {} (cl-machine-cnf-build _ _ _ _ _ _).
+
+
+%% For the chosen initial configuration, turn an accepting full Boolean
+%% trace into an accepting history for the three compiled predicates.
+cl-boolean-to-tableau :
+   {T : tm-table} {N : nat} {K : nat} {Shape : tab-shape K M J} {Pair : tab-shape J J Z}
+   {Width : nat-mul Cells cl-three M} {L : nat} {R : nat} {Window : tm-config}
+   {Initial : sat-assignment J} {Last : sat-assignment J}
+   cl-boolean-start T N C Shape L R Window Initial
+   -> tab-pin Initial Init -> cl-transition-cnf T Shape Pair Width Step
+   -> cl-accept-compile T Shape Width Accept
+   -> cl-frame-path T Shape N Initial Last -> cl-frame-accept T Shape Last
+   -> tab-accept Pair Init Step Accept N -> type.
+%mode cl-boolean-to-tableau +Table +Time +ControlWidth +Layout +Pair +Triples +Left +Right +Window
+                             +Initial +Last +Start +Pin +Transition +Acceptance +Path +Halt -Tableau.
+
+- : cl-boolean-to-tableau T N K Shape Pair Width L R Window Initial Last
+     (cl-boolean-start/intro Fits Pad LB RB Frame) Pin Transition Accept Path Halt
+     (tab-accept/intro Last History FinalTruth)
+     <- tab-pin-forward Pin InitialTruth
+     <- nat-add-right-zero N Add
+     <- cl-path-extend-history Shape Pair Width L R Window Initial Transition Frame
+         (tab-run/zero InitialTruth) Path Add L' R' Window' End History
+     <- cl-accept-cnf-forward Accept End Halt FinalTruth.
+
+%worlds () (cl-boolean-to-tableau _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-boolean-to-tableau _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The chosen initial Boolean frame represents its padded native window.
+cl-start-frame : cl-boolean-start T N C Shape L R Window Initial
+                   -> cl-window-frame Shape L R Window Initial -> type.
+%mode cl-start-frame +Start -Frame.
+
+- : cl-start-frame (cl-boolean-start/intro Fits Pad LM RM Frame) Frame.
+
+%worlds () (cl-start-frame _ _).
+%total {} (cl-start-frame _ _).
+
+
+%% An accepting tableau for the compiled predicates reconstructs
+%% a bounded native halting derivation from the given initial configuration.
+cl-tableau-to-native :
+   {N : nat} {C : tm-config} {Shape : tab-shape K M J} {L : nat} {R : nat}
+   {Window : tm-config} {Initial : sat-assignment J}
+   cl-boolean-start T N C Shape L R Window Initial
+   -> tab-pin Initial Init -> cl-transition-cnf T Shape Pair Width Step
+   -> cl-accept-compile T Shape Width Accept -> tab-accept Pair Init Step Accept N
+   -> {H : tm-config} {Run : tm-halts T C H} {Moves : nat}
+   cl-moving-count Run Moves -> nat-le Moves N -> type.
+%mode cl-tableau-to-native +Time +Input +Layout +Left +Right +Window +Initial
+                            +Start +Pin +Transition +Acceptance +Tableau
+                            -HaltConfig -Halts -Moves -Count -Bound.
+
+- : cl-tableau-to-native N C Shape L R Window Initial
+     (Start : cl-boolean-start T N C Shape L R Window Initial)
+     Pin Transition Accept (tab-accept/intro Last History Truth)
+     H Run Moves Count Bound
+     <- cl-start-frame Start Frame
+     <- cl-history-path Shape Initial Last L R Window Pin Transition Frame History
+         L' R' Window' End Path
+     <- cl-accept-cnf-back Accept End Truth Halt
+     <- cl-halt-from-boolean N C L R Window Start Path Halt H Run Moves Count Bound.
+
+%worlds () (cl-tableau-to-native _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-tableau-to-native _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+
+
+%% The end-to-end equivalence exposes bound witnesses in both directions.
+
+%% A native halt within the bound has a satisfying assignment for the emitted CNF.
+cl-machine-to-sat :
+   {T : tm-table} {N : nat} {C : tm-config} cl-machine-cnf T N C (F : sat-cnf M)
+   -> {Run : tm-halts T C H} cl-moving-count Run Moves -> nat-le Moves N
+   -> {Assignment : sat-assignment M} sat-true F Assignment -> type.
+%mode cl-machine-to-sat +Machine +Bound +Input +Compile +Halts +Count +Within -Assignment -Model.
+
+- : cl-machine-to-sat T N C
+     (cl-machine-cnf/intro K Shape Pair Width L R Window Init S Start Pin Transition Accept Reduce)
+     Run Count Bound Assignment Truth
+     <- cl-halt-to-boolean T N C K Shape L R Window Start Run Count Bound Last Path Halt
+     <- cl-boolean-to-tableau T N K Shape Pair Width L R Window Init Last Start Pin Transition
+         Accept Path Halt Tableau
+     <- tab-to-model S Reduce Tableau Assignment Truth.
+
+%worlds () (cl-machine-to-sat _ _ _ _ _ _ _ _ _).
+%total {} (cl-machine-to-sat _ _ _ _ _ _ _ _ _).
+
+
+%% A satisfying assignment for the emitted CNF reconstructs a native halt
+%% whose number of moving ticks is at most the original bound.
+cl-machine-from-sat :
+   {N : nat} {C : tm-config} {F : sat-cnf M} {A : sat-assignment M} cl-machine-cnf T N C F
+   -> sat-true F A -> {H : tm-config} {Run : tm-halts T C H} {Moves : nat}
+   cl-moving-count Run Moves -> nat-le Moves N -> type.
+%mode cl-machine-from-sat +Time +Input +Formula +Assignment +Compile +Model
+                           -HaltConfig -Halts -Moves -Count -Bound.
+
+- : cl-machine-from-sat N C F A
+     (cl-machine-cnf/intro K Shape Pair Width L R Window Init S Start Pin Transition Accept Reduce)
+     Truth H Run Moves Count Bound
+     <- tab-from-model Pair S F A Reduce Truth Tableau
+     <- cl-tableau-to-native N C Shape L R Window Init Start Pin Transition Accept Tableau
+         H Run Moves Count Bound.
+
+%worlds () (cl-machine-from-sat _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-machine-from-sat _ _ _ _ _ _ _ _ _ _ _).
+
+
+
+
+%% Zero-step tests compare an immediate halt with a machine that must move.
+
+cl-test-table : tm-table =
+  tm-table/row (tm-action/move (nat/s nat/z) tm-symbol/one tm-dir/right)
+    tm-action/stop tm-action/stop tm-table/nil.
+
+cl-test-input : tm-config =
+  tm-config/at nat/z (tm-tape/at tm-stack/nil tm-symbol/blank tm-stack/nil).
+
+cl-test-empty-halt : tm-halts tm-table/nil cl-test-input cl-test-input =
+  tm-halts/stop (tm-tick/at tm-act/stop tm-lookup/nil).
+
+
+cl-test-sat : type.
+
+- : cl-test-sat
+     <- cl-machine-cnf-build tm-table/nil nat/z cl-test-input M F D
+     <- cl-machine-to-sat tm-table/nil nat/z cl-test-input D cl-test-empty-halt
+         (cl-moving-count/stop (tm-tick/at tm-act/stop tm-lookup/nil)) nat-le/z A Truth
+     <- cl-machine-from-sat nat/z cl-test-input F A D Truth cl-test-input Run nat/z Returned nat-le/z.
+
+
+cl-test-unsat : type.
+
+- : cl-test-unsat
+     <- cl-machine-cnf-build cl-test-table nat/z cl-test-input M F D
+     <- sat-decide M F (sat-decision/refute Refutation).
+
+%query 1 1 cl-test-sat.
+%query 1 1 cl-test-unsat.

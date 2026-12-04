@@ -1,0 +1,136 @@
+%% Execute every control case at a single row-polynomial cap
+%% Twelf development contributors
+
+
+ce-budget-row : nat -> red-poly -> red-poly =
+    [K] [State] ce-budget-loop (nat/s nat/z) (nat/s nat/z) (red-poly/const K) State.
+
+
+%% The exact state series at cap State fits K*(State+1)+1 at the
+%% same raw length. K is fixed at the verifier's control width.
+ce-transition-series-poly :
+    {K : nat} red-poly-eval State Raw S -> ce-controller-series Run K S
+ -> {Cap : nat} red-poly-eval (ce-budget-row K State) Raw Cap
+ -> ce-controller-cap Run Cap -> type.
+%mode ce-transition-series-poly +Width +State +Series -Cap -Value -Cost.
+
+-at : ce-transition-series-poly K (State : red-poly-eval SP Raw S)
+       Series (nat/s Work)
+       (red-poly-eval/add rg-add-one
+         (red-poly-eval/mul Product (red-poly-eval/add rg-add-one State red-poly-eval/const)
+           red-poly-eval/const)
+         red-poly-eval/const)
+       (ce-controller-cap/at Exact Bound)
+       <- ce-controller-series-cost S Series Work Product _ _ Exact Bound.
+
+%worlds () (ce-transition-series-poly _ _ _ _ _ _).
+%total {} (ce-transition-series-poly _ _ _ _ _ _).
+
+
+%% Execute the fixed range of control cases in reverse while writing
+%% their clauses in increasing state order. Every case restores the
+%% workspace and preserves runtime geometry. All cases use the same
+%% fixed cap, evaluated at the raw input length.
+ce-transition-slice-priced :
+   ce-transition-fixed-plan K Table Q N Program
+ -> {W : nat} {Triples : nat-mul (nat/s (nat/s Interior)) cl-three W}
+    {SC : tab-vars K V} {ST : tab-vars W V} {DC : tab-vars K V} {DT : tab-vars W V}
+    ce-action-geometry (cl-case-views/at SC ST DC DT) JWidth Offset OldRow EndOld
+ -> ce-vars-indexed ST Base -> nat-add W Base EndOld
+ -> {States : tab-vars N V} ce-vars-indexed States Current -> nat-add Q OldRow Current
+ -> ce-guard-budget ce-four-guard-template EU RU -> ce-guarded-copy-budget V EU RU PacketCap
+ -> {GuardSum : nat} nat-add EU RU GuardSum
+ -> red-poly-eval AP RawLength V -> red-poly-eval JP RawLength JWidth -> red-poly-eval BP RawLength PacketCap
+ -> red-poly-eval CP RawLength (nat/s (nat/s Interior))
+ -> red-poly-eval (ce-budget-state AP CP (ce-budget-head AP (ce-budget-action GuardSum AP JP BP))) RawLength StateCap
+ -> nat-le W JWidth -> nat-le K JWidth -> nat-le (nat/s (nat/s Interior)) V -> nat-le EndOld V
+ -> rl-reg JWidth tm-stack/nil J -> rl-reg Offset tm-stack/nil D
+ -> rl-reg (nat/s (nat/s Interior)) tm-stack/nil C
+ -> {R : tm-stack} {Z : tm-stack} {Raw : tm-stack} sv-native-word Tail Raw
+ -> {F : sat-cnf V} cl-step-control Table Q Triples (cl-case-views/at SC ST DC DT) States F
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code F Tail Bits Cost
+ -> {Out : tm-stack} sv-native-word Bits Out
+ -> {Run : rl-run Program
+      (ce-controller-store Raw ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank tm-stack/nil
+        ce-blank-bank ce-blank-bank tm-stack/nil J D R C Z)
+      (ce-controller-store Out ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank tm-stack/nil
+        ce-blank-bank ce-blank-bank tm-stack/nil J D R C Z)}
+    ce-controller-series Run N StateCap -> type.
+%mode ce-transition-slice-priced +Plan +TapeWidth +Triples +SC +ST +DC +DT +Geometry +TapeIndex +TapeEnd
+                              +States +Indices +Address +GuardBudget +CopyBudget +GuardSum +GuardSumProof +Arity +StrideValue +PacketValue
+                              +CellsValue +StateValue +TapeBound +ControlBound +CellsBound +EndBound +Stride +Offset +Cells +Time +Scratch +Raw +Tail
+                              -Formula -Compile -Bits -Cost -Code -Out -Native -Run -Prices.
+
+-zero : ce-transition-slice-priced ce-transition-fixed-plan/nil W Triples SC ST DC DT Geo TI TE
+         tab-vars/nil ce-vars-indexed/nil Addr Budget CopyBudget GuardSum SumProof Arity StrideValue PacketValue CellsValue
+         StateValue TapeBound ControlBound CellsBound EndBound Stride Offset Cells R Z Raw (N : sv-native-word Bits Raw)
+         sat-cnf/nil cl-step-control/nil Bits nat/z ce-block-code/nil Raw N rl-run/nop ce-controller-series/nil.
+
+-next : ce-transition-slice-priced (ce-transition-fixed-plan/cons State Rest) W Triples SC ST DC DT Geo TI TE
+         (tab-vars/cons Ctrl Tail) (ce-vars-indexed/cons CI Indices) Addr Budget CopyBudget GuardSum SumProof Arity StrideValue PacketValue CellsValue
+         StateValue TapeBound ControlBound CellsBound EndBound Stride Offset Cells R Z Raw Native
+         F (cl-step-control/cons Case Guard Comp Append) Bits Cost Code Out Word (rl-run/seq Current More) (ce-controller-series/cons Prices Exact Bound)
+         <- ce-transition-slice-priced Rest W Triples SC ST DC DT Geo TI TE Tail Indices (nat-add/s Addr)
+              Budget CopyBudget GuardSum SumProof Arity StrideValue PacketValue CellsValue
+              StateValue TapeBound ControlBound CellsBound EndBound Stride Offset Cells R Z Raw Native RestFormula Comp _ RestCost RestCode Mid MidWord More Prices
+         <- ce-state-fixed-priced State W Triples (cl-case-views/at SC ST DC DT) Geo ST TI TE Ctrl CI Addr
+              Budget CopyBudget GuardSum SumProof Arity StrideValue PacketValue CellsValue TapeBound ControlBound CellsBound EndBound
+              Stride Offset Cells R Z Mid MidWord _ Case First Guard Bits FirstCost FirstCode Out Word Current _ ActualValue StatePrice
+         <- cl-poly-eval-unique ActualValue StateValue Equal
+         <- ce-body-cap-cast Equal StatePrice (ce-controller-cap/at Exact Bound)
+         <- sat-append-build First RestFormula F Append
+         <- nat-add-witness FirstCost RestCost Cost Sum
+         <- ce-block-append Append FirstCode RestCode Sum Code.
+
+%worlds () (ce-transition-slice-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (ce-transition-slice-priced D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Execute the complete fixed transition packet and return the
+%% expected polynomial cap on its exact run at this row offset.
+ce-transition-runtime-priced :
+   ce-transition-fixed-plan K Table nat/z K Program
+ -> {W : nat} {Triples : nat-mul (nat/s (nat/s Interior)) cl-three W}
+    {SC : tab-vars K V} {ST : tab-vars W V} {DC : tab-vars K V} {DT : tab-vars W V}
+    ce-action-geometry (cl-case-views/at SC ST DC DT) JWidth Offset OldRow EndOld
+ -> ce-guard-budget ce-four-guard-template EU RU -> ce-guarded-copy-budget V EU RU PacketCap
+ -> {GuardSum : nat} nat-add EU RU GuardSum
+ -> red-poly-eval AP RawLength V -> red-poly-eval JP RawLength JWidth -> red-poly-eval BP RawLength PacketCap
+ -> red-poly-eval CP RawLength (nat/s (nat/s Interior))
+ -> nat-le W JWidth -> nat-le K JWidth -> nat-le (nat/s (nat/s Interior)) V -> nat-le EndOld V
+ -> rl-reg JWidth tm-stack/nil J -> rl-reg Offset tm-stack/nil D
+ -> rl-reg (nat/s (nat/s Interior)) tm-stack/nil C
+ -> {R : tm-stack} {Z : tm-stack} {Raw : tm-stack} sv-native-word Tail Raw
+ -> {F : sat-cnf V} cl-step-control Table nat/z Triples (cl-case-views/at SC ST DC DT) SC F
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code F Tail Bits Cost
+ -> {Out : tm-stack} sv-native-word Bits Out
+ -> {Run : rl-run Program
+      (ce-controller-store Raw ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank tm-stack/nil
+        ce-blank-bank ce-blank-bank tm-stack/nil J D R C Z)
+      (ce-controller-store Out ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank tm-stack/nil
+        ce-blank-bank ce-blank-bank tm-stack/nil J D R C Z)}
+    {Cap : nat}
+    red-poly-eval (ce-budget-row K (ce-budget-state AP CP (ce-budget-head AP (ce-budget-action GuardSum AP JP BP))))
+      RawLength Cap
+ -> ce-controller-cap Run Cap -> type.
+%mode ce-transition-runtime-priced +Plan +Width +Triples +SC +ST +DC +DT +Geometry +GuardBudget +CopyBudget +GuardSum +GuardSumProof +Arity +StrideValue +PacketValue
+                              +CellsValue +TapeBound +ControlBound +CellsBound +EndBound +Stride +Offset +Cells
+                                +Time +Scratch +Raw +Tail -F -Compile -Bits -Cost -Code -Out -Native -Run -Cap -Value -Price.
+
+- : ce-transition-runtime-priced Plan W Triples SC ST DC DT
+     (ce-action-geometry/by Old End TE DE SCI DCI STI DTI) Budget CopyBudget GuardSum SumProof
+     (Arity : red-poly-eval AP RawLength V) (StrideValue : red-poly-eval JP RawLength JWidth)
+     (PacketValue : red-poly-eval BP RawLength PacketCap)
+     (CellsValue : red-poly-eval CP RawLength (nat/s (nat/s Interior))) TapeBound ControlBound CellsBound EndBound
+     Stride Offset Cells R Z Raw Native
+     F Comp Bits Cost Code Out Word Run Cap Value Price
+     <- red-poly-value (ce-budget-state AP CP (ce-budget-head AP (ce-budget-action GuardSum AP JP BP)))
+          RawLength _ StateValue
+     <- ce-transition-slice-priced Plan W Triples SC ST DC DT (ce-action-geometry/by Old End TE DE SCI DCI STI DTI)
+          STI TE SC SCI nat-add/z Budget CopyBudget GuardSum SumProof Arity StrideValue PacketValue CellsValue
+          StateValue TapeBound ControlBound CellsBound EndBound
+          Stride Offset Cells R Z Raw Native F Comp Bits Cost Code Out Word Run Series
+     <- ce-transition-series-poly _ StateValue Series Cap Value Price.
+
+%worlds () (ce-transition-runtime-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-transition-runtime-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

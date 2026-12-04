@@ -1,0 +1,224 @@
+%% Relocate absolute labels when placing a stack table inside another table
+%% Twelf development contributors
+
+% Put a local label below a selected global table address.
+rnl-label : rl-label -> rl-label -> rl-label -> type.
+rnl-label/root : rnl-label rl-label/root Base Base.
+rnl-label/left : rnl-label Q Base Out -> rnl-label (rl-label/left Q) Base (rl-label/left Out).
+rnl-label/right : rnl-label Q Base Out -> rnl-label (rl-label/right Q) Base (rl-label/right Out).
+
+rnl-label-build : {label : rl-label} {base : rl-label} {out : rl-label} rnl-label label base out -> type.
+%mode rnl-label-build +Label +Base -Relocated -Proof.
+-root : rnl-label-build rl-label/root Base Base rnl-label/root.
+-left : rnl-label-build (rl-label/left Q) Base (rl-label/left R) (rnl-label/left D)
+        <- rnl-label-build Q Base R D.
+-right : rnl-label-build (rl-label/right Q) Base (rl-label/right R) (rnl-label/right D)
+         <- rnl-label-build Q Base R D.
+%worlds () (rnl-label-build _ _ _ _).
+%total Q (rnl-label-build Q _ _ _).
+
+% Rename branches and change every explicit stopping row into a continuation jump.
+rnl-instruction : rl-label -> rl-label -> rl-instruction N -> rl-instruction N -> type.
+rnl-instruction/stop : rnl-instruction Base Exit rl-instruction/stop (rl-instruction/jump Exit).
+rnl-instruction/jump : rnl-label Q Base R
+    -> rnl-instruction Base Exit (rl-instruction/jump Q) (rl-instruction/jump R).
+rnl-instruction/edit : rnl-label Q Base R
+    -> rnl-instruction Base Exit (rl-instruction/edit E Q) (rl-instruction/edit E R).
+rnl-instruction/test : rnl-label No Base F -> rnl-label Yes Base T
+    -> rnl-instruction Base Exit (rl-instruction/test H No Yes) (rl-instruction/test H F T).
+
+rnl-instruction-build : {i : rl-instruction N} {base : rl-label} {exit : rl-label}
+    {o : rl-instruction N} rnl-instruction base exit i o -> type.
+%mode rnl-instruction-build +Instruction +Base +Exit -Relocated -Proof.
+-stop : rnl-instruction-build rl-instruction/stop Base Exit _ rnl-instruction/stop.
+-jump : rnl-instruction-build (rl-instruction/jump Q) Base Exit _ (rnl-instruction/jump D)
+        <- rnl-label-build Q Base R D.
+-edit : rnl-instruction-build (rl-instruction/edit E Q) Base Exit _ (rnl-instruction/edit D)
+        <- rnl-label-build Q Base R D.
+-test : rnl-instruction-build (rl-instruction/test H No Yes) Base Exit _ (rnl-instruction/test N Y)
+        <- rnl-label-build No Base F N
+        <- rnl-label-build Yes Base T Y.
+%worlds () (rnl-instruction-build _ _ _ _ _).
+%total {} (rnl-instruction-build _ _ _ _ _).
+
+% Internal target labels are relative to the same module root in every row.
+rnl-rebase : rl-label -> rl-label -> rl-table N -> rl-table N -> type.
+rnl-rebase/empty : rnl-rebase Base Exit rl-table/empty rl-table/empty.
+rnl-rebase/row : rnl-instruction Base Exit I J -> rnl-rebase Base Exit L L'
+    -> rnl-rebase Base Exit R R'
+    -> rnl-rebase Base Exit (rl-table/row I L R) (rl-table/row J L' R').
+
+rnl-rebase-build : {source : rl-table N} {base : rl-label} {exit : rl-label} {out : rl-table N}
+    rnl-rebase base exit source out -> type.
+%mode rnl-rebase-build +Source +Base +Exit -Relocated -Proof.
+-empty : rnl-rebase-build rl-table/empty Base Exit rl-table/empty rnl-rebase/empty.
+-row : rnl-rebase-build (rl-table/row I L R) Base Exit _ (rnl-rebase/row Row Left Right)
+       <- rnl-instruction-build I Base Exit J Row
+       <- rnl-rebase-build L Base Exit L' Left
+       <- rnl-rebase-build R Base Exit R' Right.
+%worlds () (rnl-rebase-build _ _ _ _ _).
+%total T (rnl-rebase-build T _ _ _ _).
+
+% Corresponding left child regions remain related after adjusting row targets.
+rnl-region-left : rnl-rebase Base Exit S T -> rl-children S L R
+    -> {l : rl-table N} rnl-rebase Base Exit L l -> rl-children T l R' -> type.
+%mode rnl-region-left +Tables +Children -Left -Relocated -RelocatedChildren.
+-empty : rnl-region-left rnl-rebase/empty rl-children/empty _ rnl-rebase/empty rl-children/empty.
+-row : rnl-region-left (rnl-rebase/row Row L R) rl-children/row _ L rl-children/row.
+%worlds () (rnl-region-left _ _ _ _ _).
+%total {} (rnl-region-left _ _ _ _ _).
+
+% Corresponding right child regions remain related after adjusting row targets.
+rnl-region-right : rnl-rebase Base Exit S T -> rl-children S L R
+    -> {r : rl-table N} rnl-rebase Base Exit R r -> rl-children T L' r -> type.
+%mode rnl-region-right +Tables +Children -Right -Relocated -RelocatedChildren.
+-empty : rnl-region-right rnl-rebase/empty rl-children/empty _ rnl-rebase/empty rl-children/empty.
+-row : rnl-region-right (rnl-rebase/row Row L R) rl-children/row _ R rl-children/row.
+%worlds () (rnl-region-right _ _ _ _ _).
+%total {} (rnl-region-right _ _ _ _ _).
+
+% Lookup into an embedded region reaches the translated form of the same local subtree.
+rnl-region : rnl-rebase Base Exit S U -> rl-region Whole Base U -> rl-region S Q Local
+    -> {global : rl-label} rnl-label Q Base global
+    -> {out : rl-table N} rnl-rebase Base Exit Local out -> rl-region Whole global out -> type.
+%mode rnl-region +Relocated +Placement +Local -Location -Label -Subtree -Translation -Global.
+-root : rnl-region Rebase Place rl-region/root _ rnl-label/root _ Rebase Place.
+-left : rnl-region Rebase Place (rl-region/left Children Parent) (rl-label/left P) (rnl-label/left Name)
+          Shift Subtree (rl-region/left Both Region)
+        <- rnl-region Rebase Place Parent P Name R One Region
+        <- rnl-region-left One Children Shift Subtree Both.
+-right : rnl-region Rebase Place (rl-region/right Children Parent) (rl-label/right P) (rnl-label/right Name)
+           Shift Subtree (rl-region/right Both Region)
+         <- rnl-region Rebase Place Parent P Name R One Region
+         <- rnl-region-right One Children Shift Subtree Both.
+%worlds () (rnl-region _ _ _ _ _ _ _ _).
+%total L (rnl-region _ _ L _ _ _ _ _).
+
+% The relocation of a moving action leaves its store transition unchanged.
+rnl-action : rnl-instruction Base Exit I J -> rl-action I S (rl-conf/at Q U)
+    -> {global : rl-label} rnl-label Q Base global -> rl-action J S (rl-conf/at global U) -> type.
+%mode rnl-action +Instruction +Local -Global -Target -Action.
+-jump : rnl-action (rnl-instruction/jump Name) rl-action/jump _ Name rl-action/jump.
+-edit : rnl-action (rnl-instruction/edit Name) (rl-action/edit Edits) _ Name (rl-action/edit Edits).
+-no : rnl-action (rnl-instruction/test No Yes) (rl-action/no Test) _ No (rl-action/no Test).
+-yes : rnl-action (rnl-instruction/test No Yes) (rl-action/yes Test) _ Yes (rl-action/yes Test).
+%worlds () (rnl-action _ _ _ _ _).
+%total {} (rnl-action _ _ _ _ _).
+
+% A moving action has an explicit translated row because an absent source row stops.
+rnl-row-action :
+    rnl-rebase Base Exit Local Global -> rl-row Local I -> rl-action I S (rl-conf/at Q U)
+    -> {j : rl-instruction N} rl-row Global j -> {target : rl-label} rnl-label Q Base target
+    -> rl-action j S (rl-conf/at target U) -> type.
+%mode rnl-row-action +Region +Row +Action -Instruction -GlobalRow -Target -Label -GlobalAction.
+- : rnl-row-action (rnl-rebase/row I L R) rl-row/row Action _ rl-row/row Target Name Relocated
+    <- rnl-action I Action Target Name Relocated.
+%worlds () (rnl-row-action _ _ _ _ _ _ _ _).
+%total {} (rnl-row-action _ _ _ _ _ _ _ _).
+
+% Every moving tick in an embedded stack module lifts to the larger table.
+rnl-tick : rnl-rebase Base Exit S U -> rl-region Whole Base U
+    -> rl-tick S (rl-conf/at Q From) (rl-conf/at R To)
+    -> {before : rl-label} rnl-label Q Base before
+    -> {after : rl-label} rnl-label R Base after
+    -> rl-tick Whole (rl-conf/at before From) (rl-conf/at after To) -> type.
+%mode rnl-tick +Translation +Placement +Local -Before -BeforeLabel -After -AfterLabel -Global.
+- : rnl-tick Rebase Place (rl-tick/at Action (rl-lookup/at Row Region))
+      Before Name After Target (rl-tick/at Move (rl-lookup/at Site Address))
+    <- rnl-region Rebase Place Region Before Name Sub Shift Address
+    <- rnl-row-action Shift Row Action I Site After Target Move.
+%worlds () (rnl-tick _ _ _ _ _ _ _ _).
+%total {} (rnl-tick _ _ _ _ _ _ _ _).
+
+rnl-label-eq : rl-label -> rl-label -> type.
+rnl-label-eq/refl : rnl-label-eq Q Q.
+
+% Left-child congruence for relocated labels.
+rnl-eq-left : rnl-label-eq X Y -> rnl-label-eq (rl-label/left X) (rl-label/left Y) -> type.
+%mode rnl-eq-left +Before -After.
+- : rnl-eq-left rnl-label-eq/refl rnl-label-eq/refl.
+%worlds () (rnl-eq-left _ _).
+%total {} (rnl-eq-left _ _).
+
+% Right-child congruence for relocated labels.
+rnl-eq-right : rnl-label-eq X Y -> rnl-label-eq (rl-label/right X) (rl-label/right Y) -> type.
+%mode rnl-eq-right +Before -After.
+- : rnl-eq-right rnl-label-eq/refl rnl-label-eq/refl.
+%worlds () (rnl-eq-right _ _).
+%total {} (rnl-eq-right _ _).
+
+% Relocation has a unique address for each local label and module root.
+rnl-label-unique : rnl-label Q Base A -> rnl-label Q Base B -> rnl-label-eq A B -> type.
+%mode rnl-label-unique +First +Second -Equal.
+-root : rnl-label-unique rnl-label/root rnl-label/root rnl-label-eq/refl.
+-left : rnl-label-unique (rnl-label/left A) (rnl-label/left B) Out
+        <- rnl-label-unique A B Eq
+        <- rnl-eq-left Eq Out.
+-right : rnl-label-unique (rnl-label/right A) (rnl-label/right B) Out
+         <- rnl-label-unique A B Eq
+         <- rnl-eq-right Eq Out.
+%worlds () (rnl-label-unique _ _ _).
+%total D (rnl-label-unique D _ _).
+
+% Equal labels start the same continuation at an unchanged store.
+rnl-halts-align : rnl-label-eq X Y -> rl-halts T (rl-conf/at X S) H
+    -> rl-halts T (rl-conf/at Y S) H -> type.
+%mode rnl-halts-align +Equal +Before -After.
+- : rnl-halts-align rnl-label-eq/refl Run Run.
+%worlds () (rnl-halts-align _ _ _).
+%total {} (rnl-halts-align _ _ _).
+
+% An explicit source stop is a jump to the chosen continuation after relocation.
+rnl-handoff : rnl-rebase Base Exit (S : rl-table N) U -> rl-region Whole Base U
+    -> rl-region S Stop (rl-table/row rl-instruction/stop L R) -> {store : rl-store N} {before : rl-label}
+    rnl-label Stop Base before
+    -> rl-tick Whole (rl-conf/at before store) (rl-conf/at Exit store) -> type.
+%mode rnl-handoff +Translation +Placement +LocalStop +Store -Before -BeforeLabel -GlobalTick.
+
+% The translated explicit stopping row jumps directly to the requested exit.
+rnl-stop-row : rnl-rebase Base Exit (rl-table/row rl-instruction/stop L R) Out
+    -> rl-row Out (rl-instruction/jump Exit) -> type.
+%mode rnl-stop-row +Translation -Row.
+- : rnl-stop-row (rnl-rebase/row rnl-instruction/stop L R) rl-row/row.
+%worlds () (rnl-stop-row _ _).
+%total {} (rnl-stop-row _ _).
+
+- : rnl-handoff Rebase Place Stop Store Before Name (rl-tick/at rl-action/jump (rl-lookup/at Row At))
+    <- rnl-region Rebase Place Stop Before Name Out Shift At
+    <- rnl-stop-row Shift Row.
+%worlds () (rnl-handoff _ _ _ _ _ _ _).
+%total {} (rnl-handoff _ _ _ _ _ _ _).
+
+% Run one relocated module and then a continuation, inserting one jump at the explicit stop.
+rnl-halts-link : rnl-rebase Base Exit Source Translated -> rl-region Whole Base Translated
+    -> rl-halts Source (rl-conf/at Q Start) (rl-conf/at Stop Final)
+    -> rl-region Source Stop (rl-table/row rl-instruction/stop L R)
+    -> rl-halts Whole (rl-conf/at Exit Final) End
+    -> {before : rl-label} rnl-label Q Base before -> rl-halts Whole (rl-conf/at before Start) End -> type.
+%mode rnl-halts-link +Translation +Placement +LocalRun +ExplicitStop +Continuation
+    -GlobalEntry -EntryLabel -LinkedRun.
+-stop : rnl-halts-link Rebase Place (rl-halts/stop _) Stop Rest Before Name (rl-halts/next Rest Jump)
+        <- rnl-handoff Rebase Place Stop Store Before Name Jump.
+-next : rnl-halts-link Rebase Place (rl-halts/next Tail Local) Stop Rest Before Name (rl-halts/next Proper Tick)
+        <- rnl-tick Rebase Place Local Before Name After Target Tick
+        <- rnl-halts-link Rebase Place Tail Stop Rest Next Actual Linked
+        <- rnl-label-unique Actual Target Equal
+        <- rnl-halts-align Equal Linked Proper.
+%worlds () (rnl-halts-link _ _ _ _ _ _ _ _).
+%total D (rnl-halts-link _ _ D _ _ _ _ _).
+
+% Give the structured assembler's standard exit an explicit stop for further linking.
+%abbrev rnl-structured-table = [body : rl-table N]
+    rl-table/row (rl-instruction/jump rl-entry) body
+      (rl-table/row rl-instruction/stop rl-table/empty rl-table/empty).
+
+% Structured runs end at the explicit exit with the usual source store.
+rnl-structured-run : rl-table-build Code rl-entry rl-exit Body -> rl-run Code S U
+    -> rl-halts (rnl-structured-table Body) (rl-conf/at rl-label/root S) (rl-conf/at rl-exit U) -> type.
+%mode rnl-structured-run +Compilation +Execution -TableExecution.
+- : rnl-structured-run Build Run
+      (rl-halts/next Rest (rl-tick/at rl-action/jump (rl-lookup/at rl-row/row rl-region/root)))
+    <- rl-table-forward Build (rl-region/left rl-children/row rl-region/root) Run
+         (rl-halts/stop (rl-lookup/at rl-row/row (rl-region/right rl-children/row rl-region/root))) Rest.
+%worlds () (rnl-structured-run _ _ _).
+%total {} (rnl-structured-run _ _ _).

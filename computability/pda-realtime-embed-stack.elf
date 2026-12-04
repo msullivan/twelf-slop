@@ -1,0 +1,96 @@
+%% Encode logical stacks above a permanent native bottom marker
+%% Twelf development contributors
+
+
+rb-stack : pa-stack N -> pa-stack (nat/s N) -> type.
+rb-stack/bottom : rb-stack (pa-stack/nil : pa-stack N) (pa-stack/cons (rb-bottom N) pa-stack/nil).
+rb-stack/symbol : rb-stack Tail Enc -> rb-stack (pa-stack/cons A Tail) (pa-stack/cons (rb-shift A) Enc).
+
+
+%% Every logical stack has its finite bottom-terminated native representation.
+rb-stack-build : {S : pa-stack N} {Encoded : pa-stack (nat/s N)} rb-stack S Encoded -> type.
+%mode rb-stack-build +Logical -Native -Encoding.
+
+-bottom : rb-stack-build (pa-stack/nil : pa-stack N) (pa-stack/cons (rb-bottom N) pa-stack/nil) rb-stack/bottom.
+-symbol : rb-stack-build (pa-stack/cons A Tail) (pa-stack/cons (rb-shift A) Enc) (rb-stack/symbol D)
+           <- rb-stack-build Tail Enc D.
+
+%worlds () (rb-stack-build _ _ _).
+%total D (rb-stack-build D _ _).
+
+
+rb-stack-eq : pa-stack N -> pa-stack N -> type.
+rb-stack-eq/refl : rb-stack-eq X X.
+
+
+%% The native encoding always has an exposed top symbol and its exact tail.
+rb-stack-top :
+   rb-stack S Native -> {A : dfa-index (nat/s N)} {Tail : pa-stack (nat/s N)}
+   rb-stack-eq Native (pa-stack/cons A Tail) -> rb-stack (S : pa-stack N) (pa-stack/cons A Tail) -> type.
+%mode rb-stack-top +Encoding -Top -Tail -SameStack -Exposed.
+
+-bottom : rb-stack-top (rb-stack/bottom : rb-stack (pa-stack/nil : pa-stack N) _)
+           (rb-bottom N) pa-stack/nil rb-stack-eq/refl rb-stack/bottom.
+-symbol : rb-stack-top (rb-stack/symbol (D : rb-stack Tail Enc) : rb-stack (pa-stack/cons A Tail) _)
+           (rb-shift A) Enc rb-stack-eq/refl (rb-stack/symbol D).
+
+%worlds () (rb-stack-top _ _ _ _ _).
+%total {} (rb-stack-top _ _ _ _ _).
+
+
+%% A logical change induces the exact translated native rewrite and resulting stack.
+rb-change-forward :
+   rb-write W NativeW -> rb-stack In (pa-stack/cons A Tail) -> rt-change W In Out
+   -> {NativeOut : pa-stack (nat/s N)} pa-stack-edit NativeW Tail NativeOut
+   -> rb-stack (Out : pa-stack N) NativeOut -> type.
+%mode rb-change-forward +Write +Input +Change -NativeOut -Rewrite -Output.
+
+-bottom : rb-change-forward
+           (rb-write/bottom : rb-write (rt-write/keep-bottom : rt-write rt-kind/bottom N) (pa-write/one (rb-bottom N)))
+           rb-stack/bottom rt-change/keep (pa-stack/cons (rb-bottom N) pa-stack/nil)
+           pa-stack-edit/one rb-stack/bottom.
+-push : rb-change-forward
+         (rb-write/push : rb-write (rt-write/push-bottom (B : dfa-index N)) (pa-write/two (rb-shift B) (rb-bottom N)))
+         rb-stack/bottom rt-change/push (pa-stack/cons (rb-shift B) (pa-stack/cons (rb-bottom N) pa-stack/nil))
+         pa-stack-edit/two (rb-stack/symbol rb-stack/bottom).
+-pop : rb-change-forward rb-write/pop (rb-stack/symbol (Enc : rb-stack Tail NativeTail))
+        (rt-change/symbol pa-stack-edit/pop) NativeTail pa-stack-edit/pop Enc.
+-one : rb-change-forward
+        (rb-write/one : rb-write (rt-write/symbol (pa-write/one B)) (pa-write/one (rb-shift B)))
+        (rb-stack/symbol (Enc : rb-stack Tail NativeTail))
+        (rt-change/symbol pa-stack-edit/one) (pa-stack/cons (rb-shift B) NativeTail)
+        pa-stack-edit/one (rb-stack/symbol Enc).
+-two : rb-change-forward
+        (rb-write/two : rb-write (rt-write/symbol (pa-write/two B C)) (pa-write/two (rb-shift B) (rb-shift C)))
+        (rb-stack/symbol (Enc : rb-stack Tail NativeTail))
+        (rt-change/symbol pa-stack-edit/two) (pa-stack/cons (rb-shift B) (pa-stack/cons (rb-shift C) NativeTail))
+        pa-stack-edit/two (rb-stack/symbol (rb-stack/symbol Enc)).
+
+%worlds () (rb-change-forward _ _ _ _ _ _).
+%total {} (rb-change-forward _ _ _ _ _ _).
+
+
+%% A translated native rewrite on a well-formed stack reflects its exact logical stack operation.
+rb-change-back :
+   rt-selected T S In (Cell : rt-cell K N P) -> rb-write (W : rt-write K N) NativeW
+   -> rb-stack In (pa-stack/cons A Tail) -> pa-stack-edit NativeW Tail NativeOut
+   -> {Out : pa-stack N} rt-change W In Out -> rb-stack Out NativeOut -> type.
+%mode rb-change-back +Selection +Write +Input +Rewrite -LogicalOut -Change -Output.
+
+-bottom : rb-change-back (rt-selected/bottom D) rb-write/bottom rb-stack/bottom pa-stack-edit/one
+           pa-stack/nil rt-change/keep rb-stack/bottom.
+-push : rb-change-back (rt-selected/bottom D)
+         (rb-write/push : rb-write (rt-write/push-bottom (B : dfa-index N)) (pa-write/two (rb-shift B) (rb-bottom N)))
+         rb-stack/bottom pa-stack-edit/two (pa-stack/cons B pa-stack/nil)
+         rt-change/push (rb-stack/symbol rb-stack/bottom).
+-pop : rb-change-back (rt-selected/symbol A D) rb-write/pop (rb-stack/symbol (Enc : rb-stack Tail NativeTail))
+        pa-stack-edit/pop Tail (rt-change/symbol pa-stack-edit/pop) Enc.
+-one : rb-change-back (rt-selected/symbol A D) (rb-write/one : rb-write (rt-write/symbol (pa-write/one B)) _)
+        (rb-stack/symbol (Enc : rb-stack Tail NativeTail)) pa-stack-edit/one (pa-stack/cons B Tail)
+        (rt-change/symbol pa-stack-edit/one) (rb-stack/symbol Enc).
+-two : rb-change-back (rt-selected/symbol A D) (rb-write/two : rb-write (rt-write/symbol (pa-write/two B C)) _)
+        (rb-stack/symbol (Enc : rb-stack Tail NativeTail)) pa-stack-edit/two (pa-stack/cons B (pa-stack/cons C Tail))
+        (rt-change/symbol pa-stack-edit/two) (rb-stack/symbol (rb-stack/symbol Enc)).
+
+%worlds () (rb-change-back _ _ _ _ _ _ _).
+%total {} (rb-change-back _ _ _ _ _ _ _).

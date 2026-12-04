@@ -1,0 +1,202 @@
+%% Integral unit-capacity selections in the middle layer of a matching network
+%% Twelf development contributors
+
+
+bf-row-flow : bm-mask R K -> nat -> vec-nat R -> vec-nat R -> type.
+
+bf-row-flow/nil : bf-row-flow bm-mask/nil nat/z vec-nat/nil vec-nat/nil.
+
+bf-row-flow/absent : bf-row-flow (bm-mask/skip Mask) Count
+                      (vec-nat/cons A Before) (vec-nat/cons A After)
+                      <- bf-row-flow Mask Count Before After.
+
+bf-row-flow/zero : bf-row-flow (bm-mask/take Mask) Count
+                    (vec-nat/cons A Before) (vec-nat/cons A After)
+                    <- bf-row-flow Mask Count Before After.
+
+bf-row-flow/unit : bf-row-flow (bm-mask/take Mask) (nat/s Count)
+                    (vec-nat/cons A Before) (vec-nat/cons (nat/s A) After)
+                    <- bf-row-flow Mask Count Before After.
+
+
+bf-selection : bm-graph L R -> nat -> vec-nat R -> type.
+
+bf-selection/nil : bf-selection (bm-graph/nil : bm-graph nat/z R) nat/z Totals
+                      <- mf-zeroes R Totals.
+
+bf-selection/skip : bf-selection (bm-graph/cons Row G) Count After
+                       <- bf-selection G Count Before
+                       <- bf-row-flow Row nat/z Before After.
+
+bf-selection/take : bf-selection (bm-graph/cons Row G) (nat/s Count) After
+                       <- bf-selection G Count Before
+                       <- bf-row-flow Row mf-one Before After.
+
+
+bf-loads : ph-map L R -> vec-nat R -> type.
+
+bf-loads/nil : bf-loads (ph-map/nil : ph-map nat/z R) Totals
+                  <- mf-zeroes R Totals.
+
+bf-loads/cons : bf-loads (ph-map/cons J F) Totals
+                   <- bf-loads F Before
+                   <- mf-credit J mf-one Before Totals.
+
+
+%% An all-zero row flow leaves the vector of right-vertex loads unchanged.
+bf-row-zero-id : bf-row-flow Row nat/z Before After -> mf-amounts-eq Before After -> type.
+%mode bf-row-zero-id +Row -Equal.
+
+-nil : bf-row-zero-id bf-row-flow/nil mf-amounts-eq/refl.
+
+-absent : bf-row-zero-id (bf-row-flow/absent Tail) Eq
+           <- bf-row-zero-id Tail TailEq
+           <- mf-amounts-cons-eq nat-eq/refl TailEq Eq.
+
+-zero : bf-row-zero-id (bf-row-flow/zero Tail) Eq
+         <- bf-row-zero-id Tail TailEq
+         <- mf-amounts-cons-eq nat-eq/refl TailEq Eq.
+
+%worlds () (bf-row-zero-id _ _).
+%total D (bf-row-zero-id D _).
+
+
+%% Every row admits an all-zero assignment of its present edges.
+bf-row-zero-build : {Row : bm-mask R K} {Before : vec-nat R}
+                      bf-row-flow Row nat/z Before Before -> type.
+%mode bf-row-zero-build +Row +Loads -ZeroFlow.
+
+-nil : bf-row-zero-build bm-mask/nil vec-nat/nil bf-row-flow/nil.
+
+-absent : bf-row-zero-build (bm-mask/skip Mask) (vec-nat/cons _ Tail) (bf-row-flow/absent Rest)
+           <- bf-row-zero-build Mask Tail Rest.
+
+-zero : bf-row-zero-build (bm-mask/take Mask) (vec-nat/cons _ Tail) (bf-row-flow/zero Rest)
+         <- bf-row-zero-build Mask Tail Rest.
+
+%worlds () (bf-row-zero-build _ _ _).
+%total D (bf-row-zero-build D _ _).
+
+
+%% Crediting a right vertex by one unit is precisely adding a successor
+%% at the first coordinate when that vertex is the first index.
+bf-row-unit-credit-first : mf-amounts-eq Before After
+                            -> {A : nat}
+                            mf-credit pr-index/first mf-one
+                              (vec-nat/cons A Before) (vec-nat/cons (nat/s A) After) -> type.
+%mode bf-row-unit-credit-first +TailEquality +Head -Credit.
+
+-refl : bf-row-unit-credit-first mf-amounts-eq/refl _ (mf-credit/first (nat-add/s nat-add/z)).
+
+%worlds () (bf-row-unit-credit-first _ _ _).
+%total {} (bf-row-unit-credit-first _ _ _).
+
+
+%% A row with one unit of middle-edge flow determines the chosen edge
+%% and credits exactly its right endpoint.
+bf-row-unit-edge : bf-row-flow Row mf-one Before After
+                     -> {J : pr-index R} bm-position (Row : bm-mask R _) I J
+                     -> mf-credit J mf-one Before After -> type.
+%mode bf-row-unit-edge +Row -Vertex -Edge -Credit.
+
+-here : bf-row-unit-edge
+         (bf-row-flow/unit Tail : bf-row-flow _ _ (vec-nat/cons A _) _)
+         pr-index/first bm-position/take Credit
+         <- bf-row-zero-id Tail Eq
+         <- bf-row-unit-credit-first Eq A Credit.
+
+-absent : bf-row-unit-edge (bf-row-flow/absent Tail) (pr-index/next J) (bm-position/skip Edge)
+           (mf-credit/next Credit)
+           <- bf-row-unit-edge Tail J Edge Credit.
+
+-zero : bf-row-unit-edge (bf-row-flow/zero Tail) (pr-index/next J) (bm-position/next Edge)
+         (mf-credit/next Credit)
+         <- bf-row-unit-edge Tail J Edge Credit.
+
+%worlds () (bf-row-unit-edge _ _ _ _).
+%total D (bf-row-unit-edge D _ _ _).
+
+
+%% Sending one unit through a chosen row edge credits its right endpoint
+%% and gives the corresponding unit row assignment.
+bf-row-unit-build : bm-position Row I J -> {Before : vec-nat R} {After : vec-nat R}
+                      bf-row-flow (Row : bm-mask R _) mf-one Before After
+                      -> mf-credit J mf-one Before After -> type.
+%mode bf-row-unit-build +Edge +Before -After -Row -Credit.
+
+-here : bf-row-unit-build (bm-position/take : bm-position (bm-mask/take Tail) _ _)
+         (vec-nat/cons A Data) (vec-nat/cons (nat/s A) Data)
+         (bf-row-flow/unit Zero) (mf-credit/first (nat-add/s nat-add/z))
+         <- bf-row-zero-build Tail Data Zero.
+
+-absent : bf-row-unit-build (bm-position/skip Edge) (vec-nat/cons A Data) (vec-nat/cons A New)
+           (bf-row-flow/absent Rest) (mf-credit/next Credit)
+           <- bf-row-unit-build Edge Data New Rest Credit.
+
+-zero : bf-row-unit-build (bm-position/next Edge) (vec-nat/cons A Data) (vec-nat/cons A New)
+         (bf-row-flow/zero Rest) (mf-credit/next Credit)
+         <- bf-row-unit-build Edge Data New Rest Credit.
+
+%worlds () (bf-row-unit-build _ _ _ _ _).
+%total D (bf-row-unit-build D _ _ _ _).
+
+
+%% Equality of load vectors transports a map's tally certificate.
+bf-load-align : mf-amounts-eq Before After -> bf-loads Map Before -> bf-loads Map After -> type.
+%mode bf-load-align +Equality +Before -After.
+
+-refl : bf-load-align mf-amounts-eq/refl Loaded Loaded.
+
+%worlds () (bf-load-align _ _ _).
+%total {} (bf-load-align _ _ _).
+
+
+%% A middle-layer assignment with at most one unit per left row gives
+%% an induced left subset and an edge map with exactly its right loads.
+bf-selection-extract :
+   bf-selection (G : bm-graph L R) Count Totals
+   -> {S : bm-mask L Count} {H : bm-graph Count R} {F : ph-map Count R}
+   bm-subgraph G S H -> bm-chosen H F -> bf-loads F Totals -> type.
+%mode bf-selection-extract +Selection -Subset -InducedGraph -Map -Subgraph -Chosen -Loads.
+
+-nil : bf-selection-extract (bf-selection/nil Zeroes) bm-mask/nil bm-graph/nil ph-map/nil
+        bm-subgraph/nil bm-chosen/nil (bf-loads/nil Zeroes).
+
+-skip : bf-selection-extract (bf-selection/skip Row Tail) (bm-mask/skip S) H F
+         (bm-subgraph/skip Subgraph) Chosen Loads
+         <- bf-selection-extract Tail S H F Subgraph Chosen Before
+         <- bf-row-zero-id Row Eq
+         <- bf-load-align Eq Before Loads.
+
+-take : bf-selection-extract (bf-selection/take Row Tail : bf-selection (bm-graph/cons Mask G) _ _)
+         (bm-mask/take S) (bm-graph/cons Mask H) (ph-map/cons J F)
+         (bm-subgraph/take Subgraph) (bm-chosen/cons Edge Chosen) (bf-loads/cons Credit Loads)
+         <- bf-selection-extract Tail S H F Subgraph Chosen Loads
+         <- bf-row-unit-edge Row J Edge Credit.
+
+%worlds () (bf-selection-extract _ _ _ _ _ _ _).
+%total D (bf-selection-extract D _ _ _ _ _ _).
+
+
+%% An edge map of an induced left subset gives the same-cardinality
+%% middle-layer unit flow and a tally of its right endpoints.
+bf-selection-embed :
+   mf-zeroes R Initial -> bm-subgraph (G : bm-graph L R) (S : bm-mask L Count) H
+   -> bm-chosen H F -> {Totals : vec-nat R} bf-selection G Count Totals -> bf-loads F Totals -> type.
+%mode bf-selection-embed +Zeroes +Subgraph +Chosen -Totals -Selection -Loads.
+
+-nil : bf-selection-embed (Zeroes : mf-zeroes R Totals) bm-subgraph/nil bm-chosen/nil Totals
+        (bf-selection/nil Zeroes) (bf-loads/nil Zeroes).
+
+-skip : bf-selection-embed Zeroes (bm-subgraph/skip Subgraph : bm-subgraph (bm-graph/cons Row G) _ _) Chosen
+         Totals (bf-selection/skip Flow Selection) Loads
+         <- bf-selection-embed Zeroes Subgraph Chosen Totals Selection Loads
+         <- bf-row-zero-build Row Totals Flow.
+
+-take : bf-selection-embed Zeroes (bm-subgraph/take Subgraph) (bm-chosen/cons Edge Chosen)
+         Totals (bf-selection/take Flow Selection) (bf-loads/cons Credit Loads)
+         <- bf-selection-embed Zeroes Subgraph Chosen Before Selection Loads
+         <- bf-row-unit-build Edge Before Totals Flow Credit.
+
+%worlds () (bf-selection-embed _ _ _ _ _ _).
+%total D (bf-selection-embed _ D _ _ _ _).

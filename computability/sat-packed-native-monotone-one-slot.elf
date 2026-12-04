@@ -1,0 +1,258 @@
+%% Native assembly of one marked complement-slot guard
+%% Twelf development contributors
+
+nsg-index : sat-var N -> nat -> type.
+nsg-index/first : nsg-index sat-var/first nat/z.
+nsg-index/next : nsg-index V I -> nsg-index (sat-var/next V) (nat/s I).
+
+nsg-same-index : sat-var A -> sat-var B -> type.
+nsg-same-index/first : nsg-same-index sat-var/first sat-var/first.
+nsg-same-index/next : nsg-same-index A B -> nsg-same-index (sat-var/next A) (sat-var/next B).
+
+
+%% The locally shifted anchors for the marked source position are
+%% exactly the primary and complement variables of the full layout.
+nsg-local-anchors :
+    em-slot Full V P Q -> nsg-index V I -> {Small:nat} {Local:em-layout I Small}
+    {A:sat-var Small} {B:sat-var Small} npa-anchor Local nat/z A
+ -> npa-anchor Local (nat/s nat/z) B -> nsg-same-index A P -> nsg-same-index B Q -> type.
+%mode nsg-local-anchors +Slot +Index -Arity -Layout -A -B -First -Second -Primary -Complement.
+
+-first : nsg-local-anchors em-slot/head nsg-index/first em-four em-layout/zero
+           em-first em-second npa-anchor/false npa-anchor/second
+           nsg-same-index/first (nsg-same-index/next nsg-same-index/first).
+
+-next : nsg-local-anchors (em-slot/tail Slot) (nsg-index/next Index) (nat/s (nat/s M)) (em-layout/next L)
+          (sat-var/next (sat-var/next A)) (sat-var/next (sat-var/next B))
+          (npa-anchor/next AP) (npa-anchor/next BP)
+          (nsg-same-index/next (nsg-same-index/next AQ)) (nsg-same-index/next (nsg-same-index/next BQ))
+        <- nsg-local-anchors Slot Index M L A B AP BP AQ BQ.
+
+%worlds () (nsg-local-anchors _ _ _ _ _ _ _ _ _ _).
+%total D (nsg-local-anchors D _ _ _ _ _ _ _ _ _).
+
+
+%% Equal numeric variable indices share the same unary wire even
+%% when their declared variable arities differ.
+nsg-variable-transfer :
+    nsg-same-index A B -> tab-code-var A Tail W C -> tab-code-var B Tail W C -> type.
+%mode nsg-variable-transfer +SameIndex +LocalCode -FullCode.
+
+-first : nsg-variable-transfer nsg-same-index/first tab-code-var/first tab-code-var/first.
+-next : nsg-variable-transfer (nsg-same-index/next Same) (tab-code-var/next Local) (tab-code-var/next Full)
+        <- nsg-variable-transfer Same Local Full.
+
+%worlds () (nsg-variable-transfer _ _ _).
+%total D (nsg-variable-transfer D _ _).
+
+
+nsg-local-result :
+    npa-controller K Table Stop -> npa-anchor Local K A -> nsg-same-index A P
+ -> npa-cursor I Word E Start -> tm-stack -> tab-bits -> tab-bits -> type.
+nsg-local-result/at :
+    npa-cursor I Word NewE Final -> npa-exterior E NewE -> {NewO:tm-stack} naf-written Out Tail O NewO
+ -> npa-sweep-clock I Scan -> nat-add Scan (nat/s (nat/s K)) Rest
+ -> ml-chain-runs (ml-phases/last Table nat/z) (sv-pair-tapes Start (npl-blank-cursor O)) Stop
+      (sv-pair-tapes Final (npl-blank-cursor NewO)) (nat/s (nat/s Rest))
+ -> nsg-local-result (Controller:npa-controller K Table Stop) (Anchor:npa-anchor Local K A)
+      (Same:nsg-same-index A P) (Cursor:npa-cursor I Word E Start) O Tail Out.
+
+
+%% Emit the selected local occurrence using the existing native
+%% anchor table and align the resulting unary wire with the exact
+%% variable in the full paired layout.
+nsg-local-emit :
+    {Controller:npa-controller K Table Stop} {Anchor:npa-anchor (Local:em-layout I M) K A}
+    {Same:nsg-same-index A P} {Cursor:npa-cursor I Word E Start} {O:tm-stack}
+    tab-code-lit (sat-literal/positive P) Tail Out C
+ -> nsg-local-result Controller Anchor Same Cursor O Tail Out -> type.
+%mode nsg-local-emit +Controller +Anchor +Index +Cursor +OutputLeft +Expected -ActualRun.
+
+- : nsg-local-emit Controller Anchor Same Cursor O
+      (Expected:tab-code-lit (sat-literal/positive P) Tail Out C)
+      (nsg-local-result/at Final Exterior _ Written Scan Sum (ml-chain-runs/last Halt Clock Address))
+    <- npa-run Controller Anchor Cursor O Tail
+         (npa-result/at _ Final Exterior (tab-code-lit/positive Local) Raw Scan Sum Halt Clock Row)
+    <- nsg-variable-transfer Same Local Code
+    <- naa-literal-write-align Expected (tab-code-lit/positive Code) Raw Written
+    <- npa-stop-address Row _ Address.
+
+%worlds () (nsg-local-emit _ _ _ _ _ _ _).
+%total {} (nsg-local-emit _ _ _ _ _ _ _).
+
+
+%abbrev nsg-explicit-stop =
+    (rg-prefix/s (rg-prefix/s (rg-prefix/s (rg-prefix/s (rg-prefix/s (rg-prefix/s
+      (rg-prefix/s (rg-prefix/s (rg-prefix/s (rg-prefix/s (rg-prefix/s rg-prefix/z))))))))))).
+
+
+%abbrev nsg-one = naa-bit-table tm-symbol/one.
+%abbrev nsg-zero = naa-bit-table tm-symbol/zero.
+%abbrev nsg-then = [t:mt-table sv-two] [p:ml-phases sv-two] ml-phases/next t nat/z p.
+
+%abbrev nsg-guard-phases = [primary:mt-table sv-two] [secondary:mt-table sv-two]
+    nsg-then nsg-one (nsg-then nsg-one (nsg-then nsc-seek-table
+      (nsg-then primary (nsg-then nsg-one (nsg-then secondary
+        (nsg-then nsc-return-table (nsg-then nsg-one
+          (ml-phases/next nsg-marked-anchor-table nsg-entry (ml-phases/last nsg-zero nat/z))))))))).
+
+nsg-guard-controller : mt-table sv-two -> nat -> type.
+nsg-guard-controller/at :
+    npa-controller nat/z Primary PS -> npa-controller (nat/s nat/z) Secondary QS
+ -> ml-chain (nsg-guard-phases Primary Secondary) Table Entry
+ -> nsg-guard-controller Table Entry.
+
+
+%% Build the fixed ten-phase controller for one marked slot guard.
+nsg-guard-build : {Table:mt-table sv-two} {Entry:nat} nsg-guard-controller Table Entry -> type.
+%mode nsg-guard-build -Table -Entry -Controller.
+
+- : nsg-guard-build Table Entry (nsg-guard-controller/at P Q Chain)
+    <- npa-controller-build nat/z Primary _ P
+    <- npa-controller-build (nat/s nat/z) Secondary _ Q
+    <- ml-chain-build (nsg-guard-phases Primary Secondary) Table Entry Chain.
+
+%worlds () (nsg-guard-build _ _ _).
+%total {} (nsg-guard-build _ _ _).
+
+
+%% Connect one actual phase to a witnessed native suffix chain and
+%% budget its identity handoff as one moving tick.
+nsg-phase-cons :
+    ml-chain-runs (ml-phases/last T Q) Start Stop Mid A
+ -> ml-chain-runs Rest Mid Final End B
+ -> {C:nat} nat-add (nat/s A) B C
+ -> ml-chain-runs (ml-phases/next T Q Rest) Start Final End C -> type.
+%mode nsg-phase-cons +Phase +Suffix -Moves -Sum -Linked.
+
+- : nsg-phase-cons (ml-chain-runs/last Run Clock Row:ml-chain-runs (ml-phases/last T Q) Start Stop Mid A)
+      (Rest:ml-chain-runs Phases Mid Final End B) C Sum (ml-chain-runs/next Run Clock Row Rest Sum)
+    <- nat-add-witness (nat/s A) B C Sum.
+
+%worlds () (nsg-phase-cons _ _ _ _ _).
+%total {} (nsg-phase-cons _ _ _ _ _).
+
+
+nsg-guard-wire : sat-var M -> sat-var M -> sat-var M -> tab-bits -> tab-bits -> type.
+nsg-guard-wire/at :
+    tab-code-lit (sat-literal/positive P) (tab-bits/one QW) PW PC
+ -> tab-code-lit (sat-literal/positive Q) (tab-bits/one FW) QW QC
+ -> tab-code-lit (sat-literal/positive F) (tab-bits/zero Tail) FW FC
+ -> nat-add FC (nat/s nat/z) FS -> nat-add QC (nat/s FS) QS -> nat-add PC (nat/s QS) PS
+ -> tab-code-clause (em-triple P Q F) Tail (tab-bits/one PW) (nat/s PS)
+ -> nsg-guard-wire P Q F Tail (tab-bits/one (tab-bits/one PW)).
+
+
+%% The guard's packed prefix consists of the outer flag, all three
+%% positive literal fields with entry flags, and the clause zero.
+nsg-guard-wire-build :
+    {P:sat-var M} {Q:sat-var M} {F:sat-var M} {Tail:tab-bits}
+    {Wire:tab-bits} nsg-guard-wire P Q F Tail Wire -> type.
+%mode nsg-guard-wire-build +Primary +Complement +False +Suffix -Wire -Code.
+
+- : nsg-guard-wire-build P Q F Tail _ (nsg-guard-wire/at PC QC FC FS QS PS
+      (tab-code-clause/cons PS PC (tab-code-clause/cons QS QC
+        (tab-code-clause/cons FS FC tab-code-clause/nil))))
+    <- tab-code-lit-build (sat-literal/positive F) (tab-bits/zero Tail) FW FL FC
+    <- tab-code-lit-build (sat-literal/positive Q) (tab-bits/one FW) QW QL QC
+    <- tab-code-lit-build (sat-literal/positive P) (tab-bits/one QW) _ PL PC
+    <- nat-add-witness FL (nat/s nat/z) FSize FS
+    <- nat-add-witness QL (nat/s FSize) QSize QS
+    <- nat-add-witness PL (nat/s QSize) _ PS.
+
+%worlds () (nsg-guard-wire-build _ _ _ _ _ _).
+%total {} (nsg-guard-wire-build _ _ _ _ _ _).
+
+
+nsg-guard-clock : nat -> nat -> nat -> type.
+nsg-guard-clock/at :
+    nat-add J (nat/s I) N
+ -> npa-sweep-clock I A -> nat-add A (nat/s (nat/s nat/z)) P
+ -> npa-sweep-clock I B -> nat-add B (nat/s (nat/s (nat/s nat/z))) Q
+ -> npa-sweep-clock N F
+ -> nat-add (nat/s (nsg-quad-succ F)) (nat/s nat/z) Last
+ -> nat-add em-two Last After4 -> nat-add (nat/s (nat/s J)) After4 AfterReturn
+ -> nat-add (nat/s (nat/s (nat/s Q))) AfterReturn AfterQ
+ -> nat-add em-two AfterQ After3 -> nat-add (nat/s (nat/s (nat/s P))) After3 AfterP
+ -> nat-add (nsg-quad-succ J) AfterP AfterSeek
+ -> nat-add em-two AfterSeek After2 -> nat-add em-two After2 T
+ -> nsg-guard-clock N I T.
+
+
+nsg-guard-result : nsg-guard-controller Table Entry -> em-slot Layout Var P Q
+                   -> nsg-mark N I Body Exterior Start -> tm-stack -> tab-bits -> type.
+nsg-guard-result/at :
+    nsg-index Var I -> npa-anchor (Layout:em-layout N M) nat/z F -> nsg-guard-wire P Q F Tail Wire
+ -> nsg-mark N I Body EndE Final -> npa-exterior Exterior EndE
+ -> naf-written Wire Tail O NewO -> nsg-guard-clock N I T
+ -> ml-chain-runs (nsg-guard-phases PrimaryTable SecondaryTable)
+      (sv-pair-tapes Start (npl-blank-cursor O)) Stop (sv-pair-tapes Final (npl-blank-cursor NewO)) T
+ -> {Run:mt-halts Table (sv-pair-config Entry Start (npl-blank-cursor O))
+      (sv-pair-config Stop Final (npl-blank-cursor NewO))}
+    mc-halt-moves Run T -> rg-prefix Table Stop (mt-table/row Row TableTail)
+ -> nsg-guard-result (nsg-guard-controller/at (Primary:npa-controller nat/z PrimaryTable PE)
+      (Secondary:npa-controller (nat/s nat/z) SecondaryTable SE)
+      (Chain:ml-chain (nsg-guard-phases PrimaryTable SecondaryTable) Table Entry)) (Slot:em-slot Layout Var P Q)
+      (Source:nsg-mark N I Body Exterior Start) O Tail.
+
+
+%% Execute the fixed linked slot guard on the marked source. Append
+%% the exact clause on the blank output head, preserve the marker,
+%% and restore the original body cursor. The witnessed chain sums all
+%% ten exact component clocks and charges the nine handoffs.
+nsg-guard-run :
+    {Compiler:nsg-guard-controller Table Entry} {Slot:em-slot (Layout:em-layout N M) V P Q}
+    nsg-index V I -> npa-anchor Layout nat/z F
+ -> {Source:nsg-mark N I Body E Start} {O:tm-stack} {Tail:tab-bits}
+    nsg-guard-result Compiler Slot Source O Tail -> type.
+%mode nsg-guard-run +Controller +Slot +Index +FalseAnchor +Source +Output +Suffix -ActualResult.
+
+- : nsg-guard-run (nsg-guard-controller/at Primary Secondary Chain)
+      (Slot:em-slot Layout V P Q) Index (False:npa-anchor Layout nat/z F)
+      (Source:nsg-mark N I Body E Start) O Tail
+      (nsg-guard-result/at Index False
+        (nsg-guard-wire/at FirstCode SecondCode FalseCode FS QS PS Code)
+        End Exterior (naf-written/one (naf-written/one Written))
+        (nsg-guard-clock/at Sum PScan PSum QScan QSum FalseScan
+          AddLast Add4 AddReturn AddQ Add3 AddP AddSeek Add2 Add1)
+        Components Halt Clock Stop)
+    <- nsg-guard-wire-build P Q F Tail _
+         (nsg-guard-wire/at FirstCode SecondCode FalseCode FS QS PS Code)
+    <- nsg-local-anchors Slot Index _ _ _ _ PA QA PIndex QIndex
+    <- naa-bit-run Start O tm-symbol/one Flag1
+    <- naa-bit-run Start (tm-stack/cons tm-symbol/one O) tm-symbol/one Flag2
+    <- nsc-seek Source (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one O))
+         (nsc-seek-result/at Sum Route AtSlot Seek)
+    <- nsg-local-emit Primary PA PIndex AtSlot (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one O))
+         FirstCode (nsg-local-result/at (Mid:npa-cursor I W E2 MidTape) Pad1 FirstOut FirstWrite PScan PSum PRun)
+    <- naa-bit-run MidTape FirstOut tm-symbol/one Flag3
+    <- nsg-local-emit Secondary QA QIndex Mid (tm-stack/cons tm-symbol/one FirstOut)
+         SecondCode (nsg-local-result/at SecondCursor Pad2 SecondOut SecondWrite QScan QSum QRun)
+    <- nsc-return Sum Route SecondCursor SecondOut
+         (nsc-return-result/at (Returned:nsg-mark N I Body E3 ReturnTape) Return)
+    <- naa-bit-run ReturnTape SecondOut tm-symbol/one Flag4
+    <- nsg-marked-anchor-run False Returned (tm-stack/cons tm-symbol/one SecondOut)
+         (tab-bits/zero Tail)
+         (nsg-marked-result/at _ (End:nsg-mark N I Body E4 FinalTape) Pad3 Actual
+           (FalseWrite:naf-written AW (tab-bits/zero Tail) (tm-stack/cons tm-symbol/one SecondOut) ThirdOut)
+           FalseScan FRun FClock)
+    <- naa-bit-run FinalTape ThirdOut tm-symbol/zero EndFlag
+    <- naa-literal-write-align FalseCode Actual FalseWrite FalseWritten
+    <- naf-written-join FalseWritten (naf-written/zero naf-written/end) LastWritten
+    <- naf-written-join SecondWrite (naf-written/one LastWritten) MiddleWritten
+    <- naf-written-join FirstWrite (naf-written/one MiddleWritten) Written
+    <- naa-exterior-join Pad1 Pad2 Pad12
+    <- naa-exterior-join Pad12 Pad3 Exterior
+    <- nsg-phase-cons (ml-chain-runs/last FRun FClock nsg-explicit-stop) EndFlag _ AddLast Last
+    <- nsg-phase-cons Flag4 Last _ Add4 WithFlag4
+    <- nsg-phase-cons Return WithFlag4 _ AddReturn WithReturn
+    <- nsg-phase-cons QRun WithReturn _ AddQ WithQ
+    <- nsg-phase-cons Flag3 WithQ _ Add3 WithFlag3
+    <- nsg-phase-cons PRun WithFlag3 _ AddP WithP
+    <- nsg-phase-cons Seek WithP _ AddSeek WithSeek
+    <- nsg-phase-cons Flag2 WithSeek _ Add2 WithFlag2
+    <- nsg-phase-cons Flag1 WithFlag2 _ Add1 Components
+    <- ml-chain-run Chain Components Halt Clock _ _ Stop.
+
+%worlds () (nsg-guard-run _ _ _ _ _ _ _ _).
+%total {} (nsg-guard-run _ _ _ _ _ _ _ _).

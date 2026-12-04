@@ -1,0 +1,127 @@
+%% Summing independently verified membership masks against actual selections
+%% Twelf development contributors
+
+x3-mask-trace :
+    x3-mask-prefix E F Tail Mask -> x3-choice F -> x3-choice Tail -> x3-mask -> type.
+x3-mask-trace/nil : x3-mask-trace x3-mask-prefix/nil Choice Choice x3-mask/nil.
+x3-mask-trace/skip :
+    x3-mask-trace Rest Choice End Hits
+ -> x3-mask-trace (x3-mask-prefix/cons H Rest) (x3-choice/skip Choice) End (x3-mask/cons sat-bit/false Hits).
+x3-mask-trace/take :
+    x3-mask-trace Rest Choice End Hits
+ -> x3-mask-trace (x3-mask-prefix/cons (H:x3-member E T Bit) Rest) (x3-choice/take Choice) End (x3-mask/cons Bit Hits).
+
+
+%% Read the actual subset up to the mask's precise family boundary.
+%% Each recorded bit says whether its triple was selected and contains
+%% the element queried by the mask.
+x3-mask-trace-build :
+    {Prefix:x3-mask-prefix E F Tail Mask} {Choice:x3-choice F}
+    {End:x3-choice Tail} {Hits:x3-mask} x3-mask-trace Prefix Choice End Hits -> type.
+%mode x3-mask-trace-build +Mask +Selection -Suffix -Hits -Trace.
+
+-nil : x3-mask-trace-build x3-mask-prefix/nil Choice Choice x3-mask/nil x3-mask-trace/nil.
+
+-skip : x3-mask-trace-build (x3-mask-prefix/cons _ P) (x3-choice/skip Choice)
+         Tail (x3-mask/cons sat-bit/false Hits) (x3-mask-trace/skip Trace)
+       <- x3-mask-trace-build P Choice Tail Hits Trace.
+
+-take : x3-mask-trace-build (x3-mask-prefix/cons (H:x3-member E T Bit) P) (x3-choice/take Choice)
+         Tail (x3-mask/cons Bit Hits) (x3-mask-trace/take Trace)
+       <- x3-mask-trace-build P Choice Tail Hits Trace.
+
+%worlds () (x3-mask-trace-build _ _ _ _ _).
+%total D (x3-mask-trace-build D _ _ _ _).
+
+
+x3-mask-sum : x3-mask -> nat -> nat -> type.
+x3-mask-sum/nil : x3-mask-sum x3-mask/nil N N.
+x3-mask-sum/cons :
+    x3-mask-sum Rest Before Mid -> x3-add-bit Bit Mid After
+ -> x3-mask-sum (x3-mask/cons Bit Rest) Before After.
+
+
+%% The sum of a mask trace is the independently interpreted coverage
+%% of its actual selected triples plus the known suffix contribution.
+x3-mask-count :
+    x3-mask-trace (Prefix:x3-mask-prefix E F Tail Mask) Choice End Hits -> x3-hit-count End E Before
+ -> {After:nat} x3-mask-sum Hits Before After -> x3-hit-count Choice E After -> type.
+%mode x3-mask-count +Trace +SuffixCount -Count -Sum -FullCount.
+
+-nil : x3-mask-count x3-mask-trace/nil (Tail:x3-hit-count Choice E Before)
+        Before x3-mask-sum/nil Tail.
+
+-skip : x3-mask-count (x3-mask-trace/skip Rest) Tail After (x3-mask-sum/cons S x3-add-bit/false)
+         (x3-hit-count/skip Count)
+       <- x3-mask-count Rest Tail After S Count.
+
+-take : x3-mask-count
+         (x3-mask-trace/take Rest :
+           x3-mask-trace (x3-mask-prefix/cons (H:x3-member E Triple Bit) Prefix)
+             (x3-choice/take Choice) End (x3-mask/cons Bit Hits))
+         Tail After (x3-mask-sum/cons S Addition) (x3-hit-count/take H Count Addition)
+       <- x3-mask-count Rest Tail N S Count
+       <- x3-add-bit-build Bit N After Addition.
+
+%worlds () (x3-mask-count _ _ _ _ _).
+%total D (x3-mask-count D _ _ _ _).
+
+
+
+%% A single mask trace slot is the conjunction of the actual selection
+%% bit and the independently determined membership bit.
+x3-mask-trace-prepend :
+    {Head:x3-member E Triple M}
+    x3-bit-choice A (Suffix:x3-choice F) (Choice:x3-choice (x3-family/cons Triple F))
+ -> {Rest:x3-mask-prefix E F Tail Mask} x3-mask-trace Rest Suffix End Hits
+ -> {Bit:sat-bit} sat-and A M Bit
+ -> x3-mask-trace (x3-mask-prefix/cons Head Rest) Choice End (x3-mask/cons Bit Hits) -> type.
+%mode x3-mask-trace-prepend +Head +Choice +Mask +Trace -Bit -Conjunction -Result.
+
+-off : x3-mask-trace-prepend _ x3-bit-choice/off _ Trace sat-bit/false sat-and/false (x3-mask-trace/skip Trace).
+
+-on : x3-mask-trace-prepend (Head:x3-member E Triple M) x3-bit-choice/on _ Trace
+       M sat-and/true (x3-mask-trace/take Trace).
+
+%worlds () (x3-mask-trace-prepend _ _ _ _ _ _ _).
+%total {} (x3-mask-trace-prepend _ _ _ _ _ _ _).
+
+
+x3-seven-intersection : ec-cycle-word (nat/s nat/z) -> x3-mask -> x3-mask -> type.
+x3-seven-intersection/at :
+    sat-and A MA HA -> sat-and B MB HB -> sat-and C MC HC -> sat-and D MD HD
+ -> sat-and E ME HE -> sat-and I MI HI -> sat-and P MP HP
+ -> x3-seven-intersection (ec-cycle-word/cons A B C D E I P ec-cycle-word/nil)
+      (x3-mask-seven MA MB MC MD ME MI MP) (x3-mask-seven HA HB HC HD HE HI HP).
+
+
+%abbrev x3-prefix-seven = [A] [B] [C] [D] [E] [I] [P] [Tail]
+    x3-family/cons A (x3-family/cons B (x3-family/cons C (x3-family/cons D
+      (x3-family/cons E (x3-family/cons I (x3-family/cons P Tail)))))).
+
+
+%% Trace a whole seven-triple group without changing its actual suffix.
+x3-seven-mask-trace :
+    {Prefix:x3-mask-prefix Element (x3-prefix-seven TA TB TC TD TE TI TP Tail) Tail (x3-mask-seven MA MB MC MD ME MI MP)}
+    {Whole:x3-choice (x3-prefix-seven TA TB TC TD TE TI TP Tail)} {Suffix:x3-choice Tail} x3-seven A B C D E I P Suffix Whole
+ -> {Hits:x3-mask} x3-seven-intersection (ec-cycle-word/cons A B C D E I P ec-cycle-word/nil)
+       (x3-mask-seven MA MB MC MD ME MI MP) Hits
+ -> x3-mask-trace Prefix Whole Suffix Hits -> type.
+%mode x3-seven-mask-trace +Mask +Selection +Suffix +Slots -Hits -Intersection -Trace.
+
+-at : x3-seven-mask-trace
+      (x3-mask-prefix/cons MA (x3-mask-prefix/cons MB (x3-mask-prefix/cons MC (x3-mask-prefix/cons MD (x3-mask-prefix/cons ME (x3-mask-prefix/cons MI (x3-mask-prefix/cons MP x3-mask-prefix/nil)))))))
+      Whole Suffix (x3-seven/at A B C D E I P)
+      (x3-mask-seven HA HB HC HD HE HI HP)
+      (x3-seven-intersection/at XA XB XC XD XE XI XP)
+      Result
+     <- x3-mask-trace-prepend MP P x3-mask-prefix/nil x3-mask-trace/nil HP XP TraceP
+     <- x3-mask-trace-prepend MI I (x3-mask-prefix/cons MP x3-mask-prefix/nil) TraceP HI XI TraceI
+     <- x3-mask-trace-prepend ME E (x3-mask-prefix/cons MI (x3-mask-prefix/cons MP x3-mask-prefix/nil)) TraceI HE XE TraceE
+     <- x3-mask-trace-prepend MD D (x3-mask-prefix/cons ME (x3-mask-prefix/cons MI (x3-mask-prefix/cons MP x3-mask-prefix/nil))) TraceE HD XD TraceD
+     <- x3-mask-trace-prepend MC C (x3-mask-prefix/cons MD (x3-mask-prefix/cons ME (x3-mask-prefix/cons MI (x3-mask-prefix/cons MP x3-mask-prefix/nil)))) TraceD HC XC TraceC
+     <- x3-mask-trace-prepend MB B (x3-mask-prefix/cons MC (x3-mask-prefix/cons MD (x3-mask-prefix/cons ME (x3-mask-prefix/cons MI (x3-mask-prefix/cons MP x3-mask-prefix/nil))))) TraceC HB XB TraceB
+     <- x3-mask-trace-prepend MA A (x3-mask-prefix/cons MB (x3-mask-prefix/cons MC (x3-mask-prefix/cons MD (x3-mask-prefix/cons ME (x3-mask-prefix/cons MI (x3-mask-prefix/cons MP x3-mask-prefix/nil)))))) TraceB HA XA Result.
+
+%worlds () (x3-seven-mask-trace _ _ _ _ _ _ _).
+%total {} (x3-seven-mask-trace _ _ _ _ _ _ _).

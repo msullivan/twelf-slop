@@ -1,0 +1,133 @@
+%% Bounded Horn theories and forward-chaining witnesses
+%% Twelf development contributors
+
+horn-head : nat -> type.
+horn-head/var : fi-index N -> horn-head N.
+horn-head/false : horn-head N.
+
+horn-rule : nat -> type.
+horn-rule/if : fi-powerset N -> horn-head N -> horn-rule N.
+
+horn-theory : nat -> type.
+horn-theory/nil : horn-theory N.
+horn-theory/cons : horn-rule N -> horn-theory N -> horn-theory N.
+
+horn-member : horn-rule N -> horn-theory N -> type.
+horn-member/first : horn-member R (horn-theory/cons R T).
+horn-member/next : horn-member R T -> horn-member R (horn-theory/cons S T).
+
+
+%% A rule is satisfied if its antecedent fails or its head is selected.
+%% A rule with false head can only be satisfied by a missing antecedent.
+horn-true : horn-rule N -> fi-powerset N -> type.
+horn-true/blocked :
+   fi-subset-counterexample Premise A -> horn-true (horn-rule/if Premise Head) A.
+horn-true/reached :
+   fi-index-bit I A fi-bit/on -> horn-true (horn-rule/if Premise (horn-head/var I)) A.
+
+horn-model : horn-theory N -> fi-powerset N -> type.
+horn-model/nil : horn-model horn-theory/nil A.
+horn-model/cons : horn-true R A -> horn-model T A -> horn-model (horn-theory/cons R T) A.
+
+
+horn-rule-result : horn-rule N -> fi-powerset N -> type.
+horn-rule-result/true : horn-true R A -> horn-rule-result R A.
+horn-rule-result/add :
+   fi-subset Premise A -> fi-index-bit I A fi-bit/off
+   -> horn-rule-result (horn-rule/if Premise (horn-head/var I)) A.
+horn-rule-result/conflict :
+   fi-subset Premise A -> horn-rule-result (horn-rule/if Premise horn-head/false) A.
+
+
+%% A true antecedent with a variable head either is satisfied or
+%% witnesses a strict addition.
+horn-head-read :
+   fi-subset Premise A -> fi-index-bit I A V -> horn-rule-result (horn-rule/if Premise (horn-head/var I)) A -> type.
+%mode horn-head-read +Antecedent +Head -Result.
+
+-on : horn-head-read Subset (D : fi-index-bit I A fi-bit/on) (horn-rule-result/true (horn-true/reached D)).
+-off : horn-head-read Subset (D : fi-index-bit I A fi-bit/off) (horn-rule-result/add Subset D).
+
+%worlds () (horn-head-read _ _ _).
+%total {} (horn-head-read _ _ _).
+
+
+%% Inspect the head only when the antecedent is true.
+horn-rule-inspect :
+   {H : horn-head N} fi-subset-choice Premise A -> horn-rule-result (horn-rule/if Premise H) A -> type.
+%mode horn-rule-inspect +Head +Antecedent -Result.
+
+-blocked : horn-rule-inspect H (fi-subset-choice/no Missing) (horn-rule-result/true (horn-true/blocked Missing)).
+-false : horn-rule-inspect horn-head/false (fi-subset-choice/yes Trigger) (horn-rule-result/conflict Trigger).
+-var : horn-rule-inspect (horn-head/var I) (fi-subset-choice/yes (Trigger : fi-subset Premise A)) Result
+         <- fi-index-bit-build I A _ Bit
+         <- horn-head-read Trigger Bit Result.
+
+%worlds () (horn-rule-inspect _ _ _).
+%total {} (horn-rule-inspect _ _ _).
+
+
+%% Decide any Horn rule relative to a finite selected set.
+horn-rule-check :
+   {R : horn-rule N} {A : fi-powerset N} horn-rule-result R A -> type.
+%mode horn-rule-check +Rule +Selected -Result.
+
+- : horn-rule-check (horn-rule/if Premise Head) A Result
+     <- fi-subset-decide Premise A Decide
+     <- horn-rule-inspect Head Decide Result.
+
+%worlds () (horn-rule-check _ _ _).
+%total {} (horn-rule-check _ _ _).
+
+
+horn-search : horn-theory N -> fi-powerset N -> type.
+horn-search/saturated : horn-model T A -> horn-search T A.
+horn-search/add :
+   horn-member (horn-rule/if Premise (horn-head/var I)) T
+   -> fi-subset Premise A -> fi-index-bit I A fi-bit/off -> horn-search T A.
+horn-search/conflict :
+   horn-member (horn-rule/if Premise horn-head/false) T -> fi-subset Premise A -> horn-search T A.
+
+
+%% Lift the search result past one satisfied rule.
+horn-search-skip : horn-true R A -> horn-search T A -> horn-search (horn-theory/cons R T) A -> type.
+%mode horn-search-skip +Satisfied +Tail -Result.
+
+-saturated : horn-search-skip OK (horn-search/saturated Tail)
+               (horn-search/saturated (horn-model/cons OK Tail)).
+-add : horn-search-skip OK (horn-search/add M Trigger Off)
+         (horn-search/add (horn-member/next M) Trigger Off).
+-conflict : horn-search-skip OK (horn-search/conflict M Trigger)
+              (horn-search/conflict (horn-member/next M) Trigger).
+
+%worlds () (horn-search-skip _ _ _).
+%total {} (horn-search-skip _ _ _).
+
+
+%% Search every bounded rule, retaining either saturation, a strict
+%% addition site, or a triggered false head.
+horn-theory-search :
+   {T : horn-theory N} {A : fi-powerset N} horn-search T A -> type.
+%mode horn-theory-search +Theory +Selected -Result.
+
+
+%% Continue searching only when the current rule is satisfied.
+horn-theory-continue :
+   {T : horn-theory N} horn-rule-result R A -> horn-search (horn-theory/cons R T) A -> type.
+%mode horn-theory-continue +Remaining +RuleResult -Result.
+
+-nil : horn-theory-search horn-theory/nil A (horn-search/saturated horn-model/nil).
+-cons : horn-theory-search (horn-theory/cons R T) A Result
+          <- horn-rule-check R A Rule
+          <- horn-theory-continue T Rule Result.
+
+-true : horn-theory-continue T (horn-rule-result/true (OK : horn-true R A)) Result
+          <- horn-theory-search T A Tail
+          <- horn-search-skip OK Tail Result.
+-add : horn-theory-continue T (horn-rule-result/add Trigger Off)
+         (horn-search/add horn-member/first Trigger Off).
+-conflict : horn-theory-continue T (horn-rule-result/conflict Trigger)
+              (horn-search/conflict horn-member/first Trigger).
+
+%worlds () (horn-theory-search _ _ _) (horn-theory-continue _ _ _).
+%total (T U) (horn-theory-search T _ _) (horn-theory-continue U _ _).

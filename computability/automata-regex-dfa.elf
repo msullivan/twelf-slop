@@ -1,0 +1,372 @@
+%% Compiling the subset machine to a finite DFA table
+%% Twelf development contributors
+
+%% Enumerate every mask with a bounded table index.
+
+th-masks : th-states A -> nat -> type.
+
+th-masks/nil  : th-masks V nat/z.
+th-masks/cons : th-mask V -> th-masks V N -> th-masks V (nat/s N).
+
+
+th-mask-at : th-masks V N -> dfa-index N -> th-mask V -> type.
+
+th-mask-at/first : th-mask-at (th-masks/cons M L) dfa-index/first M.
+
+th-mask-at/next  : th-mask-at (th-masks/cons M L) (dfa-index/next I) P
+                    <- th-mask-at L I P.
+
+
+th-mask-prepend : {i:th-state A} re-bool -> th-masks V N
+                    -> th-masks (th-states/cons i V) K
+                    -> th-masks (th-states/cons i V) J -> type.
+
+th-mask-prepend/nil  : th-mask-prepend I B th-masks/nil T T.
+
+th-mask-prepend/cons : th-mask-prepend I B (th-masks/cons M L) T
+                        (th-masks/cons (th-mask/cons B M) P)
+                         <- th-mask-prepend I B L T P.
+
+
+
+%% Prepend the given bit to each input mask, followed by the supplied tail,
+%% and certify the result.
+th-mask-prepend-build : {i:th-state A} {b:re-bool} {l:th-masks V N}
+                          {t:th-masks (th-states/cons i V) K}
+                          {p:th-masks (th-states/cons i V) J}
+                         th-mask-prepend i b l t p -> type.
+%mode th-mask-prepend-build +I +B +L +T -P -D.
+
+-nil  : th-mask-prepend-build I B th-masks/nil T T th-mask-prepend/nil.
+
+-cons : th-mask-prepend-build I B (th-masks/cons M L) T
+                               (th-masks/cons (th-mask/cons B M) P)
+                               (th-mask-prepend/cons D)
+         <- th-mask-prepend-build I B L T P D.
+
+%worlds () (th-mask-prepend-build _ _ _ _ _ _).
+%total L (th-mask-prepend-build _ _ L _ _ _).
+
+
+%% A lookup in the input list becomes a lookup of its bit-prefixed mask in the
+%% output.
+th-mask-prefix : th-mask-prepend I B L T P -> th-mask-at L J M
+                  -> {k:dfa-index N} th-mask-at (P : th-masks (th-states/cons I V) N) k (th-mask/cons B M)
+                  -> type.
+%mode th-mask-prefix +D +P -K -Q.
+
+-first : th-mask-prefix (th-mask-prepend/cons D) th-mask-at/first
+                        dfa-index/first th-mask-at/first.
+
+-next  : th-mask-prefix (th-mask-prepend/cons D) (th-mask-at/next P)
+                        (dfa-index/next K) (th-mask-at/next Q)
+          <- th-mask-prefix D P K Q.
+
+%worlds () (th-mask-prefix _ _ _ _).
+%total D (th-mask-prefix D _ _ _).
+
+
+%% A lookup in the supplied tail remains a lookup in the appended output.
+th-mask-suffix : th-mask-prepend I B L T P -> th-mask-at T J M
+                  -> {k:dfa-index N} th-mask-at (P : th-masks (th-states/cons I V) N) k M -> type.
+%mode th-mask-suffix +D +P -K -Q.
+
+-nil  : th-mask-suffix th-mask-prepend/nil P J P.
+
+-cons : th-mask-suffix (th-mask-prepend/cons D) P (dfa-index/next K) (th-mask-at/next Q)
+         <- th-mask-suffix D P K Q.
+
+%worlds () (th-mask-suffix _ _ _ _).
+%total D (th-mask-suffix D _ _ _).
+
+
+th-mask-enumerate : {v:th-states A} th-masks v N -> type.
+
+th-mask-enumerate/nil  : th-mask-enumerate th-states/nil (th-masks/cons th-mask/nil th-masks/nil).
+
+th-mask-enumerate/cons : th-mask-enumerate (th-states/cons I V) P
+                          <- th-mask-enumerate V L
+                          <- th-mask-prepend I re-bool/yes L th-masks/nil Tail
+                          <- th-mask-prepend I re-bool/no L Tail P.
+
+
+
+%% Enumerate all masks for the given Thompson state list and give the
+%% enumeration derivation.
+th-mask-compute : {v:th-states A} {l:th-masks v N} th-mask-enumerate v l -> type.
+%mode th-mask-compute +V -L -E.
+
+-nil  : th-mask-compute th-states/nil (th-masks/cons th-mask/nil th-masks/nil)
+                         th-mask-enumerate/nil.
+
+-cons : th-mask-compute (th-states/cons I V) P (th-mask-enumerate/cons F T E)
+         <- th-mask-compute V L E
+         <- th-mask-prepend-build I re-bool/yes L th-masks/nil Tail T
+         <- th-mask-prepend-build I re-bool/no L Tail P F.
+
+%worlds () (th-mask-compute _ _ _).
+%total V (th-mask-compute V _ _).
+
+
+%% Every mask for the state list has a bounded position in the certified
+%% enumeration.
+th-mask-find : th-mask-enumerate V (L : th-masks V N)
+                -> {m:th-mask V} {i:dfa-index N} th-mask-at L i m -> type.
+%mode th-mask-find +D +M -I -P.
+
+-nil : th-mask-find th-mask-enumerate/nil th-mask/nil dfa-index/first th-mask-at/first.
+
+-no  : th-mask-find (th-mask-enumerate/cons F T L) (th-mask/cons re-bool/no M) I P
+        <- th-mask-find L M J Q
+        <- th-mask-prefix F Q I P.
+
+-yes : th-mask-find (th-mask-enumerate/cons F T L) (th-mask/cons re-bool/yes M) I P
+        <- th-mask-find L M J Q
+        <- th-mask-prefix T Q K S
+        <- th-mask-suffix F S I P.
+
+%worlds () (th-mask-find _ _ _ _).
+%total D (th-mask-find D _ _ _).
+
+
+
+%% Compile both symbol transitions and the exit-mark test at each state.
+
+%% Compile the mask into a bounded DFA row using its exit bit and the two
+%% subset transitions.
+th-dfa-row : th-edges A -> th-mask-enumerate (V : th-states A) (L : th-masks V N) -> th-mask V
+               -> dfa-row N -> type.
+%mode th-dfa-row +T +D +M -R.
+
+th-dfa-row/build : th-dfa-row T (E : th-mask-enumerate V (L : th-masks V N)) M
+                    (dfa-row/define B I J)
+                    <- th-mask-has th-state/exit M B
+                    <- th-delta T M re-symbol/zero M0
+                    <- th-delta T M re-symbol/one M1
+                    <- th-mask-find E M0 I Q0
+                    <- th-mask-find E M1 J Q1.
+
+%worlds () (th-dfa-row _ _ _ _).
+%total {} (th-dfa-row _ _ _ _).
+
+
+%% Compile all selected masks to rows with targets indexed by the full mask
+%% enumeration.
+th-dfa-table : th-edges A -> th-mask-enumerate (V : th-states A) (L : th-masks V N) -> th-masks V K
+                 -> dfa-table K N -> type.
+%mode th-dfa-table +T +A +L -R.
+
+th-dfa-table/nil  : th-dfa-table T E th-masks/nil dfa-table/nil.
+
+th-dfa-table/cons : th-dfa-table T E (th-masks/cons M L) (dfa-table/cons R Rest)
+                      <- th-dfa-row T E M R
+                      <- th-dfa-table T E L Rest.
+
+%worlds () (th-dfa-table _ _ _ _).
+%total L (th-dfa-table _ _ L _).
+
+
+%% Matching table and mask lookups at one index recover the row construction
+%% for that mask.
+th-dfa-lookup : th-dfa-table T E L Table -> th-mask-at L I M -> dfa-lookup Table I R
+                  -> th-dfa-row T E M R -> type.
+%mode th-dfa-lookup +D +M +P -R.
+
+-first : th-dfa-lookup (th-dfa-table/cons D R) th-mask-at/first dfa-lookup/first R.
+
+-next  : th-dfa-lookup (th-dfa-table/cons D R) (th-mask-at/next M) (dfa-lookup/next P) Q
+          <- th-dfa-lookup D M P Q.
+
+%worlds () (th-dfa-lookup _ _ _ _).
+%total D (th-dfa-lookup D _ _ _).
+
+
+
+%% A compiled row contains exactly the subset transitions whose
+%% targets are represented by its stored indices.
+
+%% The zero target of a compiled row indexes the mask computed by the zero
+%% subset transition.
+th-row-zero : th-dfa-row T (E : th-mask-enumerate V L) M (dfa-row/define B I J)
+               -> {n:th-mask V} th-mask-at L I n -> th-delta T M re-symbol/zero n -> type.
+%mode th-row-zero +R -N -P -D.
+
+- : th-row-zero (th-dfa-row/build Q1 (Q0 : th-mask-find E N I P) D1 D0 F) N P D0.
+
+%worlds () (th-row-zero _ _ _ _).
+%total {} (th-row-zero _ _ _ _).
+
+
+%% The one target of a compiled row indexes the mask computed by the one
+%% subset transition.
+th-row-one : th-dfa-row T (E : th-mask-enumerate V L) M (dfa-row/define B I J)
+              -> {n:th-mask V} th-mask-at L J n -> th-delta T M re-symbol/one n -> type.
+%mode th-row-one +R -N -P -D.
+
+- : th-row-one (th-dfa-row/build (Q1 : th-mask-find E N I P) Q0 D1 D0 F) N P D1.
+
+%worlds () (th-row-one _ _ _ _).
+%total {} (th-row-one _ _ _ _).
+
+
+%% The compiled row acceptance bit records membership of the Thompson exit
+%% state in its mask.
+th-row-final : th-dfa-row T E M (dfa-row/define B I J)
+                -> th-mask-has th-state/exit M B -> type.
+%mode th-row-final +R -F.
+
+- : th-row-final (th-dfa-row/build Q1 Q0 D1 D0 F) F.
+
+%worlds () (th-row-final _ _).
+%total {} (th-row-final _ _).
+
+
+%% A compiled transition from a known mask gives the successor mask, its index
+%% lookup, and a subset step.
+th-dfa-step : th-dfa-table T (E : th-mask-enumerate V L) L Table
+                -> th-mask-at L I M -> dfa-step Table I C J
+                -> {n:th-mask V} th-mask-at L J n -> th-delta T M C n -> type.
+%mode th-dfa-step +D +M +E -N -P -Q.
+
+-zero : th-dfa-step D M (dfa-step/zero L) N P Q
+         <- th-dfa-lookup D M L R
+         <- th-row-zero R N P Q.
+
+-one  : th-dfa-step D M (dfa-step/one L) N P Q
+         <- th-dfa-lookup D M L R
+         <- th-row-one R N P Q.
+
+%worlds () (th-dfa-step _ _ _ _ _ _).
+%total {} (th-dfa-step _ _ _ _ _ _).
+
+
+%% A compiled path from a known mask gives the resulting mask, its index
+%% lookup, and a subset execution.
+th-dfa-path : th-dfa-table T (E : th-mask-enumerate V L) L Table
+                -> th-mask-at L I M -> dfa-path Table I W J
+                -> {n:th-mask V} th-mask-at L J n -> th-read T M W n -> type.
+%mode th-dfa-path +D +M +E -N -P -Q.
+
+-nil  : th-dfa-path D M dfa-path/nil N M th-read/nil.
+
+-cons : th-dfa-path D M (dfa-path/cons P E) N F (th-read/cons Q R)
+         <- th-dfa-step D M E K L R
+         <- th-dfa-path D L P N F Q.
+
+%worlds () (th-dfa-path _ _ _ _ _ _).
+%total E (th-dfa-path _ _ E _ _ _).
+
+
+
+%% Compile a regex to an ordinary DFA. The totality of table execution
+%% supplies a run for any word, and every such run is a subset run.
+
+%% Compile a regular expression via Thompson subsets into a finite binary DFA.
+th-to-dfa : re-form -> dfa-machine -> type.
+%mode th-to-dfa +A -M.
+
+th-to-dfa/compile : th-to-dfa A (dfa-machine/define Table I)
+                     <- th-edge-list A T
+                     <- th-enumerate A V
+                     <- th-mask-compute V L E
+                     <- th-initial-mask T V M
+                     <- th-mask-find E M I P
+                     <- th-dfa-table T E L Table.
+
+%worlds () (th-to-dfa _ _).
+%total {} (th-to-dfa _ _).
+
+
+%% A compiled DFA evaluation gives a Thompson subset evaluation with the same
+%% bit.
+th-to-dfa-subset : th-to-dfa A M -> dfa-accept M W B -> th-subset-accept A W B -> type.
+%mode th-to-dfa-subset +D +R -Q.
+
+- : th-to-dfa-subset (th-to-dfa/compile Tab (Find : th-mask-find E Start I P)
+                                        Init (C : th-mask-compute Vs All E) V T)
+                     (dfa-accept/eval L Path)
+                     (th-subset-accept/eval F R Init V T)
+     <- th-dfa-path Tab P Path N M R
+     <- th-dfa-lookup Tab M L Row
+     <- th-row-final Row F.
+
+%worlds () (th-to-dfa-subset _ _ _).
+%total {} (th-to-dfa-subset _ _ _).
+
+
+%% A word accepted by the compiled DFA matches the original regular
+%% expression.
+th-to-dfa-sound : th-to-dfa A M -> dfa-accept M W re-bool/yes -> re-match A W -> type.
+%mode th-to-dfa-sound +D +R -M.
+
+- : th-to-dfa-sound D R M
+     <- th-to-dfa-subset D R Q
+     <- th-subset-sound Q M.
+
+%worlds () (th-to-dfa-sound _ _ _).
+%total {} (th-to-dfa-sound _ _ _).
+
+
+%% If the word matches the original expression, a compiled DFA evaluation has
+%% a positive acceptance bit.
+th-to-dfa-complete : th-to-dfa A M -> dfa-accept M W B -> re-match A W -> re-yes B -> type.
+%mode th-to-dfa-complete +D +R +M -B.
+
+- : th-to-dfa-complete D R M B
+     <- th-to-dfa-subset D R Q
+     <- th-subset-complete Q M B.
+
+%worlds () (th-to-dfa-complete _ _ _ _).
+%total {} (th-to-dfa-complete _ _ _ _).
+
+
+%% Compile the expression and run the generated DFA on the word to compute its
+%% acceptance bit.
+th-regex-dfa-accept : re-form -> re-word -> re-bool -> type.
+%mode th-regex-dfa-accept +A +W -B.
+
+- : th-regex-dfa-accept A W B
+     <- th-to-dfa A M
+     <- dfa-accept M W B.
+
+%worlds () (th-regex-dfa-accept _ _ _).
+%total {} (th-regex-dfa-accept _ _ _).
+
+
+%query 1 1 th-regex-dfa-accept (re-form/lit re-symbol/zero)
+  (re-word/cons re-symbol/zero re-word/nil) re-bool/yes.
+%query 1 1 th-regex-dfa-accept (re-form/lit re-symbol/zero)
+  (re-word/cons re-symbol/one re-word/nil) re-bool/no.
+
+
+%% The direct derivative matcher and the compiled DFA agree even for
+%% rejecting words.
+
+%% A positive witness for the negative bit yields equality of the negative and
+%% positive bits.
+dfa-bool-no-yes : re-yes re-bool/no -> dfa-bool-eq re-bool/no re-bool/yes -> type.
+%mode dfa-bool-no-yes +D -Q.
+%worlds () (dfa-bool-no-yes _ _).
+%total {} (dfa-bool-no-yes _ _).
+
+
+%% Compiled DFA evaluation and direct regular-expression evaluation on the
+%% same word have equal bits.
+th-regex-dfa-agree : {d:re-bool} {r:re-bool} th-to-dfa A M
+                      -> dfa-accept M W d -> re-accept A W r -> dfa-bool-eq d r -> type.
+%mode th-regex-dfa-agree +B +C +T +D +R -Q.
+
+-yes    : th-regex-dfa-agree re-bool/yes C T D R Q
+           <- th-to-dfa-sound T D M
+           <- re-accept-complete R M Y
+           <- dfa-regex-yes Y Q.
+
+-no-yes : th-regex-dfa-agree re-bool/no re-bool/yes T D R Q
+           <- re-accept-sound R M
+           <- th-to-dfa-complete T D M Y
+           <- dfa-bool-no-yes Y Q.
+
+-no-no  : th-regex-dfa-agree re-bool/no re-bool/no T D R dfa-bool-eq/refl.
+
+%worlds () (th-regex-dfa-agree _ _ _ _ _ _).
+%total {} (th-regex-dfa-agree _ _ _ _ _ _).

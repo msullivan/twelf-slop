@@ -1,0 +1,285 @@
+%% Fixed single-tape simulation of the branch verifier on split launches
+%% Twelf development contributors
+
+bns-program : bn-machine -> nat -> nat -> tm-table -> nat -> nat -> type.
+
+bns-program/at :
+    bn-native Machine Accept Source
+ -> cls-native-entry (Code:mp-ternary-compile Source Native) (bn-shift Q) Entry
+ -> nat-mul ac-ten (mp-up3 mg-size) Factor
+ -> bns-program Machine Q Accept Native Entry Factor.
+
+
+%% Fix the ternary simulator and its entry before seeing the input
+%% or certificate. Retain both compiler witnesses for reflection.
+bns-program-build :
+    {Machine:bn-machine} {Q:nat} {Accept:nat} {Native:tm-table} {Entry:nat} {Factor:nat}
+    bns-program Machine Q Accept Native Entry Factor -> type.
+%mode bns-program-build +Machine +SourceEntry +AcceptingExit -Native -Entry -Factor -Compilation.
+
+-build : bns-program-build Machine Q Accept Native Entry Factor (bns-program/at Source NativeEntry Scale)
+         <- bn-native-build Machine Accept Multi Source
+         <- mp-ternary-compile-build Multi Native Code
+         <- cls-native-entry-build Code (bn-shift Q) Entry NativeEntry
+         <- nat-mul-witness ac-ten (mp-up3 mg-size) Factor Scale.
+
+%worlds () (bns-program-build _ _ _ _ _ _ _).
+%total {} (bns-program-build _ _ _ _ _ _ _).
+
+
+%% Encode both ordinary native tapes without depending on their state.
+%% This is a representation theorem for arbitrary split tapes.
+bns-split-marking :
+    {Data:tm-tape} {Choice:tm-tape} {Native:tm-tape}
+    pt-native-marking (mt-conf/at nat/z (bn-pair Data Choice)) Native -> type.
+%mode bns-split-marking +DataTape +ChoiceTape -EncodedTape -Marking.
+
+-mark : bns-split-marking Data Choice Native (pt-native-marking/at Segments Word Encoded)
+        <- mw-segments-build (bn-pair Data Choice) mg-terminal Cells Segments
+        <- mg-word-build Cells (Word:mg-word Cells Marked)
+        <- gat-tape-build (gat-tape/at mg-guard-left mg-root Marked) Native Encoded.
+
+%worlds () (bns-split-marking _ _ _ _).
+%total {} (bns-split-marking _ _ _ _).
+
+
+%% The encoded split launch uses the fixed compiled entry, even
+%% though its data and certificate tapes vary between runs.
+bns-split-launch :
+    cls-native-entry (Code:mp-ternary-compile Source Table) (bn-shift Q) Entry
+ -> {Data:tm-tape} {Choice:tm-tape} {Native:tm-tape}
+    mp-ternary-encoding Code (bn-native-conf Q Data Choice) (tm-config/at Entry Native) -> type.
+%mode bns-split-launch +Entry +DataTape +ChoiceTape -EncodedTape -Encoding.
+
+-launch : bns-split-launch Entry Data Choice Native Enc
+          <- bns-split-marking Data Choice Native Marking
+          <- cls-marking-encode Entry Marking Enc.
+
+%worlds () (bns-split-launch _ _ _ _ _).
+%total {} (bns-split-launch _ _ _ _ _).
+
+
+bns-split-size : red-poly -> red-poly =
+    [p] red-poly/add (pt-source-size-poly bn-one) (pt-inc2 p).
+
+bns-split-clock : red-poly -> nat -> red-poly =
+    [p] [factor] pt-factor bn-two (bns-split-size p) (pt-succ p) (pt-const factor).
+
+
+%% A binary word tape represents its input bits plus the explicit
+%% terminator (or just the current blank when the word is empty).
+bns-data-size-eval :
+    nat-add N bn-one (nat/s N) -> red-poly-eval (pt-source-size-poly bn-one) N (nat/s N) -> type.
+%mode bns-data-size-eval +Size -Polynomial.
+
+-size : bns-data-size-eval Add (red-poly-eval/add Add red-poly-eval/const red-poly-eval/input).
+
+%worlds () (bns-data-size-eval _ _).
+%total {} (bns-data-size-eval _ _).
+
+
+%% A split binary launch has footprint (n+1)+(k+1). A choice length
+%% bounded by P(n)+1 gives a footprint bound of n+P(n)+3.
+bns-split-footprint :
+    {Q:nat} red-tape-word Input Data -> red-length Input N
+ -> red-tape-word Cert Choice -> red-length Cert K
+ -> red-poly-eval P N Budget -> nat-le K (nat/s Budget)
+ -> {S:nat} mc-config-size (bn-native-conf Q Data Choice) S
+ -> {Limit:nat} red-poly-eval (bns-split-size P) N Limit -> nat-le S Limit -> type.
+%mode bns-split-footprint +Entry +DataWord +DataLength +ChoiceWord +ChoiceLength +Budget +Bound
+                         -Footprint -Size -Cap -Polynomial -Fits.
+
+-size : bns-split-footprint Q
+        (red-tape-word/at (Data:red-word-stack Input (tm-stack/cons X R))) (Len:red-length Input N)
+        (red-tape-word/at (Cert:red-word-stack Word (tm-stack/cons Y T))) (CLen:red-length Word K)
+        (Eval:red-poly-eval P N Budget) Fits S
+        (mc-config-size/at (mc-tapes-size/cons Sum
+          (mc-tapes-size/cons ChoiceSum mc-tapes-size/nil ChoiceSize) DataSize))
+        Limit (red-poly-eval/add CapSum ChoiceEval DataEval) Bound
+        <- pt-word-tape-size Input X R Data Len DataSize
+        <- pt-word-tape-size Word Y T Cert CLen ChoiceSize
+        <- nat-add-right-zero (nat/s K) ChoiceSum
+        <- nat-add-witness (nat/s N) (nat/s K) S Sum
+        <- nat-add-right-zero N DataAddLeft
+        <- nat-add-right-succ DataAddLeft DataAdd
+        <- bns-data-size-eval DataAdd DataEval
+        <- pt-eval-inc2 Eval ChoiceEval
+        <- nat-add-witness (nat/s N) (nat/s (nat/s Budget)) Limit CapSum
+        <- mc-le-refl (nat/s N) DataFits
+        <- graph-add-monotone DataFits (nat-le/s Fits) Sum CapSum Bound.
+
+%worlds () (bns-split-footprint _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bns-split-footprint _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Run the compiled interpreter's checked reflection on an actual
+%% ternary halting proof. Return the source halt configuration and
+%% the encoding of its entire tape vector.
+bns-observe :
+    {Compiler:mp-ternary-compile Source Native}
+    {Launch:mp-ternary-encoding Compiler C Start}
+    {Run:tm-halts Native Start End}
+    {Finish:mt-conf N} {SourceHalt:mt-halts Source C Finish}
+    mp-ternary-output Finish End -> type.
+%mode bns-observe +Compiler +Launch +TernaryHalt -SourceEnd -SourceHalt -EncodedEnd.
+
+-observe : bns-observe Compiler Launch Run Finish Source Output
+           <- mp-ternary-reflect Compiler Launch Run Source Output.
+
+%worlds () (bns-observe _ _ _ _ _ _).
+%total {} (bns-observe _ _ _ _ _ _).
+
+
+%% Equal source endpoints transport the reflected run and its
+%% endpoint encoding within the same observation.
+bns-observe-align :
+    mt-config-eq Actual Expected
+ -> {Plain:mt-halts Source C Actual} mp-ternary-output Actual End
+ -> {Aligned:mt-halts Source C Expected} mp-ternary-output Expected End -> type.
+%mode bns-observe-align +SameEnd +Source +Output -AlignedHalt -AlignedOutput.
+
+-align : bns-observe-align mt-config-eq/refl Run Code Run Code.
+
+%worlds () (bns-observe-align _ _ _ _ _).
+%total {} (bns-observe-align _ _ _ _ _).
+
+
+%% If the source halts at a known endpoint, reflecting the native run
+%% reports that same endpoint by deterministic source halting.
+bns-observe-known :
+    {Compiler:mp-ternary-compile Source Native}
+    {Launch:mp-ternary-encoding Compiler C Start}
+    {Run:tm-halts Native Start End}
+    mt-halts Source C Expected
+ -> {Reflected:mt-halts Source C Expected} mp-ternary-output Expected End -> type.
+%mode bns-observe-known +Compiler +Launch +NativeHalt +ExpectedHalt -SourceHalt -EncodedEnd.
+
+-observe : bns-observe-known Compiler Launch Run Expected Reflected Output
+           <- bns-observe Compiler Launch Run _ Observed Result
+           <- mt-halts-unique Observed Expected Same
+           <- bns-observe-align Same Observed Result Reflected Output.
+
+%worlds () (bns-observe-known _ _ _ _ _ _).
+%total {} (bns-observe-known _ _ _ _ _ _).
+
+
+bns-split-accepts :
+    bns-program M Q Accept Native Entry Factor -> red-poly -> re-word -> re-word -> type.
+
+bns-split-accepts/at :
+    {Multi:bn-native M Accept Source}
+    {NativeEntry:cls-native-entry (Code:mp-ternary-compile Source Native) (bn-shift Q) Entry}
+    {Scale:nat-mul ac-ten (mp-up3 mg-size) Factor}
+    {Data:tm-tape} {Choice:tm-tape}
+    red-tape-word Input Data -> red-length Input N -> red-poly-eval B N Budget
+ -> red-tape-word Cert Choice -> red-length Cert K -> nat-le K (nat/s Budget)
+ -> {StartTape:tm-tape}
+    {Encoding:mp-ternary-encoding Code (bn-native-conf Q Data Choice) (tm-config/at Entry StartTape)}
+    {End:tm-config} {Run:tm-halts Native (tm-config/at Entry StartTape) End}
+    tm-halt-time Run Time -> red-poly-eval (bns-split-clock B Factor) N Cap -> nat-le Time Cap
+ -> {EndTapes:mt-tapes bn-two} {SourceHalt:mt-halts Source (bn-native-conf Q Data Choice) (mt-conf/at bn-one EndTapes)}
+    mp-ternary-output (mt-conf/at bn-one EndTapes) End
+ -> bns-split-accepts (bns-program/at Multi NativeEntry Scale) B Input Cert.
+
+
+bns-split-origin : bn-machine -> nat -> nat -> red-poly -> re-word -> re-word -> type.
+
+bns-split-origin/at :
+    red-tape-word Input Data -> red-length Input N -> red-poly-eval B N Budget
+ -> red-tape-word Cert Choice -> red-length Cert K -> nat-le K (nat/s Budget)
+ -> bn-replay Machine (tm-config/at Q Data) Cert (bn-result/halt (tm-config/at Accept End))
+ -> bns-split-origin Machine Q Accept B Input Cert.
+
+
+%% Specialize the established compiler envelope to the two-tape
+%% source run's exact start and end configurations.
+bns-split-envelope :
+    {Code:mp-ternary-compile (Source:mt-table bn-two) Native}
+    {Enc:mp-ternary-encoding Code C Start}
+    {SourceHalt:mt-halts Source C H} mc-halt-moves SourceHalt M -> mc-config-size C S
+ -> tm-halt-time (NativeRun:tm-halts Native Start End) T
+ -> nat-le S Limit -> nat-le M SourceCap
+ -> red-poly-eval Size N Limit -> red-poly-eval Time N SourceCap
+ -> nat-mul ac-ten (mp-up3 mg-size) Factor
+ -> {Cap:nat} red-poly-eval (pt-factor bn-two Size Time (pt-const Factor)) N Cap -> nat-le T Cap -> type.
+%mode bns-split-envelope +Code +Encoding +SourceRun +Moves +Footprint +NativeTime +SizeFits +SourceFits
+                         +SizeEvaluation +TimeEvaluation +Scale -Cap -Polynomial -Fits.
+
+-envelope : bns-split-envelope
+            Code (Enc:mp-ternary-encoding (Code:mp-ternary-compile Source Native) C Start)
+            (SourceRun:mt-halts Source C H) Moves Footprint NativeTime SizeFits TimeFits SEval TEval Scale
+            Cap Eval Fits
+            <- pt-run-envelope bn-two Source C H Code Enc SourceRun Footprint NativeTime Moves
+                 SizeFits TimeFits SEval TEval Scale Cap Eval Fits.
+
+%worlds () (bns-split-envelope _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bns-split-envelope _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Recover an actual accepting source halt and its encoding from the
+%% observed single-tape run, using the known accepting simulation.
+bns-observe-accept :
+    {Compiler:mp-ternary-compile Source Native} {Launch:mp-ternary-encoding Compiler C Start}
+    {Run:tm-halts Native Start End}
+    mt-halts Source C (mt-conf/at bn-one EndTapes)
+ -> {Final:mt-tapes bn-two} {Reflected:mt-halts Source C (mt-conf/at bn-one Final)}
+    mp-ternary-output (mt-conf/at bn-one Final) End -> type.
+%mode bns-observe-accept +Compiler +Encoding +NativeHalt +KnownHalt -SourceTapes
+                       -SourceHalt -EncodedEnd.
+
+-observe : bns-observe-accept Compiler Launch Run Known _ Reflected Output
+           <- bns-observe-known Compiler Launch Run Known Reflected Output.
+
+%worlds () (bns-observe-accept _ _ _ _ _ _ _).
+%total {} (bns-observe-accept _ _ _ _ _ _ _).
+
+
+%% From exact replay of a specified bounded certificate, construct
+%% a counted single-tape halt on both encoded literal tapes. A fixed
+%% polynomial bounds its time, and observation recovers the accepted
+%% source state on that same actual native execution.
+bns-split-forward :
+    {Program:bns-program M Q Accept Native Entry Factor} bns-split-origin M Q Accept B Input Cert
+ -> bns-split-accepts Program B Input Cert -> type.
+%mode bns-split-forward +Compiled +SourceAcceptance -NativeAcceptance.
+
+-forward : bns-split-forward (bns-program/at Multi (NativeEntry:cls-native-entry Code (bn-shift Q) Entry) Scale)
+           (bns-split-origin/at (Input:red-tape-word W Data) Len Budget
+             (red-tape-word/at (Word:red-word-stack Cert (tm-stack/cons Choice Rest))) Count Fits Replay)
+           (bns-split-accepts/at Multi NativeEntry Scale Data (tm-tape/at tm-stack/nil Choice Rest)
+             Input Len Budget (red-tape-word/at Word) Count Fits StartTape Enc End Run Time Eval Within
+             EndTapes Reflected Output)
+         <- bn-replay-halt Replay _ Chosen Trace
+         <- bn-trace-length Trace TraceLength
+         <- red-length-unique Count TraceLength Same
+         <- bn-certificate-bound Same Fits OriginalFits
+         <- bn-native-trace Multi Trace Word tm-stack/nil _ TwoTape TwoTapeCount
+         <- bns-split-launch NativeEntry Data (tm-tape/at tm-stack/nil Choice Rest) StartTape Enc
+         <- mp-ternary-preserve Code Enc TwoTape _ Run
+         <- mc-tm-halt-count Run Time
+         <- bns-split-footprint Q Input Len (red-tape-word/at Word) Count Budget Fits
+              _ Footprint _ SizeEval SizeFits
+         <- pt-eval-succ Budget SourceTime
+         <- bns-split-envelope Code Enc TwoTape TwoTapeCount Footprint Time SizeFits (nat-le/s OriginalFits)
+              SizeEval SourceTime Scale _ Eval Within
+         <- bns-observe-accept Code Enc Run TwoTape EndTapes Reflected Output.
+
+%worlds () (bns-split-forward _ _ _).
+%total {} (bns-split-forward _ _ _).
+
+
+%% From a native acceptance witness reflecting to the accepting
+%% two-tape state, recover exact replay on the same literal certificate.
+bns-split-back :
+    bns-split-accepts Program B Input Cert -> bns-split-origin M Q Accept B Input Cert -> type.
+%mode bns-split-back +NativeAcceptance -SourceAcceptance.
+
+-back : bns-split-back
+        (bns-split-accepts/at Multi NativeEntry Scale Data (tm-tape/at tm-stack/nil Choice Rest)
+          Input Len Budget (red-tape-word/at (Word:red-word-stack Cert (tm-stack/cons Choice Rest))) LenWord Fits _ _ _ _ _ _ _
+          (bn-pair End ChoiceEnd) SourceHalt _)
+        (bns-split-origin/at Input Len Budget (red-tape-word/at Word) LenWord Fits Replay)
+        <- bn-native-reflect Multi Cert Word tm-stack/nil SourceHalt Replay.
+
+%worlds () (bns-split-back _ _).
+%total {} (bns-split-back _ _).

@@ -1,0 +1,257 @@
+%% A common fixed polynomial for the three runtime action alternatives
+%% Twelf development contributors
+
+
+ce-budget-action-ready : red-poly -> red-poly -> red-poly -> red-poly =
+    [Arity] [Stride] [Packet]
+    cp-sequence-cost (ce-budget-tape ce-motion-ready-factor Arity (ce-budget-window Stride Packet))
+      (ce-budget-control Arity Stride Packet).
+
+ce-budget-action-stop : red-poly -> red-poly -> red-poly -> red-poly =
+    [Arity] [Stride] [Packet]
+    cp-sequence-cost (ce-budget-tape ce-stop-width-factor Arity (ce-budget-frame Stride Packet))
+      (ce-budget-control Arity Stride Packet).
+
+ce-budget-action : nat -> red-poly -> red-poly -> red-poly -> red-poly =
+    [GuardFactor] [Arity] [Stride] [Packet]
+    red-poly/add (red-poly/add (ce-budget-action-ready Arity Stride Packet) (ce-budget-action-stop Arity Stride Packet))
+      (ce-budget-affine (ce-window-plus-nine GuardFactor) Arity).
+
+
+%% Either side of a polynomial sum bounds a run whose cap fits
+%% that side at the given raw input length.
+ce-budget-widen-left :
+    red-poly-eval P Raw A -> red-poly-eval Q Raw B -> ce-controller-cap D A
+ -> {Cap : nat} red-poly-eval (red-poly/add P Q) Raw Cap -> ce-controller-cap D Cap -> type.
+%mode ce-budget-widen-left +Left +Right +Cost -Cap -Value -Raised.
+
+-at : ce-budget-widen-left (Left : red-poly-eval P Raw A) (Right : red-poly-eval Q Raw B) Cost
+       Cap (red-poly-eval/add Sum Right Left) Raised
+       <- nat-add-witness A B Cap Sum
+       <- graph-le-add Sum Bound
+       <- ce-window-cap-raise Cost Bound Raised.
+
+%worlds () (ce-budget-widen-left _ _ _ _ _ _).
+%total {} (ce-budget-widen-left _ _ _ _ _ _).
+
+
+%% The widening also applies when the measured cap is on the right.
+ce-budget-widen-right :
+    red-poly-eval P Raw A -> red-poly-eval Q Raw B -> ce-controller-cap D B
+ -> {Cap : nat} red-poly-eval (red-poly/add P Q) Raw Cap -> ce-controller-cap D Cap -> type.
+%mode ce-budget-widen-right +Left +Right +Cost -Cap -Value -Raised.
+
+-at : ce-budget-widen-right (Left : red-poly-eval P Raw A) (Right : red-poly-eval Q Raw B) Cost
+       Cap (red-poly-eval/add Sum Right Left) Raised
+       <- nat-add-witness A B Cap Sum
+       <- nat-add-comm Sum Reverse
+       <- graph-le-add Reverse Bound
+       <- ce-window-cap-raise Cost Bound Raised.
+
+%worlds () (ce-budget-widen-right _ _ _ _ _ _).
+%total {} (ce-budget-widen-right _ _ _ _ _ _).
+
+
+%% Equal static guard sums preserve the postguard meter factor.
+ce-blocked-post-cost-align :
+    nat-eq A B -> ce-open-meter M (ce-window-plus-five A) D
+ -> ce-open-meter M (ce-window-plus-five B) D -> type.
+%mode ce-blocked-post-cost-align +Equality +Meter -Aligned.
+
+-at : ce-blocked-post-cost-align nat-eq/refl Cost Cost.
+
+%worlds () (ce-blocked-post-cost-align _ _ _).
+%total {} (ce-blocked-post-cost-align _ _ _).
+
+
+%% The blocked action writes a zero clause body followed by its
+%% full guard prefix. Its actual run fits (guard sum + 9)(M+1).
+ce-blocked-wide-meter :
+    ce-controller-lift (ce-guarded-clause (ce-out7 tm-symbol/zero) Emit Restore) Code
+ -> ce-guard-plan Signs Emit Restore
+ -> ce-guards-reverse (G : sat-clause M) Signs Base Packed -> ce-guard-budget Signs EU RU
+ -> nat-add EU RU GuardSum
+ -> {Marker : tm-stack} {N : tm-stack} {J : tm-stack} {D : tm-stack}
+    {R : tm-stack} {C : tm-stack} {Z : tm-stack}
+    sv-native-word Tail Raw
+ -> {Run : rl-run Code (ce-controller-store Raw ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank
+      Packed Marker N tm-stack/nil J D R C Z) End}
+    ce-open-meter M (ce-window-plus-nine GuardSum) Run -> type.
+%mode ce-blocked-wide-meter +Lift +Plan +Guard +Budget +GuardSum +Marker +Count +Stride
+      +Offset +Time +Cells +Scratch +Native +Run -Meter.
+
+-at : ce-blocked-wide-meter Lift Plan (Guards : ce-guards-reverse (G : sat-clause M) Signs Base Packed)
+       Budget Expected Mark N J D R C Z (Native : sv-native-word Tail Raw) Run Meter
+       <- ce-postguard-run Plan Guards (tm-stack/cons tm-symbol/zero Raw)
+            ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank tab-code-clause/nil
+            (sv-native-word/zero Native) _ _ _ _ _ _ _ Post
+       <- ce-postguard-metered Plan Guards Budget (sv-native-word/zero Native) Post _ Actual PostCost
+       <- nat-add-unique Actual Expected Equal
+       <- ce-blocked-post-cost-align Equal PostCost Aligned
+       <- ce-open-meter-atom M
+            (ce-atom-run7 rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep
+              rl-edit-run/keep rl-edit-run/keep rl-edit-run/push
+              : rl-run (ce-out7 tm-symbol/zero)
+                (ce-store7 Raw ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank Packed tm-stack/nil) _)
+            ZeroCost
+       <- ce-open-meter-seq ZeroCost Aligned rg-add-three Narrow
+       <- ce-head-full-lift-meter Lift Mark N J D R C Z Narrow _ Wide
+       <- ce-accept-meter-transfer Wide Run Meter.
+
+%worlds () (ce-blocked-wide-meter _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-blocked-wide-meter _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Widen the actual ready action to the common verifier-action polynomial.
+ce-action-ready-upper :
+    {Guard : nat} red-poly-eval AP Raw M -> red-poly-eval JP Raw J -> red-poly-eval BP Raw B
+ -> red-poly-eval (ce-budget-action-ready AP JP BP) Raw Actual -> ce-controller-cap Run Actual
+ -> {Cap : nat} red-poly-eval (ce-budget-action Guard AP JP BP) Raw Cap
+ -> ce-controller-cap Run Cap -> type.
+%mode ce-action-ready-upper +GuardFactor +Arity +Stride +Packet +ActualValue +ActualCost -Cap -Value -Cost.
+
+-at : ce-action-ready-upper Guard (Arity : red-poly-eval AP Raw M) (Stride : red-poly-eval JP Raw J)
+       (Packet : red-poly-eval BP Raw B) Actual Cost Cap Poly Bound
+       <- red-poly-value (ce-budget-action-stop AP JP BP) Raw _ Other
+       <- ce-budget-widen-left Actual Other Cost _ Branches BranchCap
+       <- red-poly-value (ce-budget-affine (ce-window-plus-nine Guard) AP) Raw _ Blocked
+       <- ce-budget-widen-left Branches Blocked BranchCap Cap Poly Bound.
+
+%worlds () (ce-action-ready-upper _ _ _ _ _ _ _ _ _).
+%total {} (ce-action-ready-upper _ _ _ _ _ _ _ _ _).
+
+
+%% Widen the actual stop action to the common verifier-action polynomial.
+ce-action-stop-upper :
+    {Guard : nat} red-poly-eval AP Raw M -> red-poly-eval JP Raw J -> red-poly-eval BP Raw B
+ -> red-poly-eval (ce-budget-action-stop AP JP BP) Raw Actual -> ce-controller-cap Run Actual
+ -> {Cap : nat} red-poly-eval (ce-budget-action Guard AP JP BP) Raw Cap
+ -> ce-controller-cap Run Cap -> type.
+%mode ce-action-stop-upper +GuardFactor +Arity +Stride +Packet +ActualValue +ActualCost -Cap -Value -Cost.
+
+-at : ce-action-stop-upper Guard (Arity : red-poly-eval AP Raw M) (Stride : red-poly-eval JP Raw J)
+       (Packet : red-poly-eval BP Raw B) Actual Cost Cap Poly Bound
+       <- red-poly-value (ce-budget-action-ready AP JP BP) Raw _ Other
+       <- ce-budget-widen-right Other Actual Cost _ Branches BranchCap
+       <- red-poly-value (ce-budget-affine (ce-window-plus-nine Guard) AP) Raw _ Blocked
+       <- ce-budget-widen-left Branches Blocked BranchCap Cap Poly Bound.
+
+%worlds () (ce-action-stop-upper _ _ _ _ _ _ _ _ _).
+%total {} (ce-action-stop-upper _ _ _ _ _ _ _ _ _).
+
+
+%% Widen the actual blocked action to the common verifier-action polynomial.
+ce-action-blocked-upper :
+    {Guard : nat} red-poly-eval AP Raw M -> red-poly-eval JP Raw J -> red-poly-eval BP Raw B
+ -> red-poly-eval (ce-budget-affine (ce-window-plus-nine Guard) AP) Raw Actual -> ce-controller-cap Run Actual
+ -> {Cap : nat} red-poly-eval (ce-budget-action Guard AP JP BP) Raw Cap
+ -> ce-controller-cap Run Cap -> type.
+%mode ce-action-blocked-upper +GuardFactor +Arity +Stride +Packet +ActualValue +ActualCost -Cap -Value -Cost.
+
+-at : ce-action-blocked-upper Guard (Arity : red-poly-eval AP Raw M) (Stride : red-poly-eval JP Raw J)
+       (Packet : red-poly-eval BP Raw B) Actual Cost Cap Poly Bound
+       <- red-poly-value (red-poly/add (ce-budget-action-ready AP JP BP)
+            (ce-budget-action-stop AP JP BP)) Raw _ Branches
+       <- ce-budget-widen-right Branches Actual Cost Cap Poly Bound.
+
+%worlds () (ce-action-blocked-upper _ _ _ _ _ _ _ _ _).
+%total {} (ce-action-blocked-upper _ _ _ _ _ _ _ _ _).
+
+
+%% Execute the statically selected blocked, stopped, or moving action.
+%% The packet uses runtime cell count, stride, offset, candidate index and
+%% guard addresses, and produces the exact guarded standard action CNF
+%% with a common polynomial cap for every action alternative.
+ce-motion-action-priced :
+   {W : nat} {Views : cl-case-views K W M} ce-action-geometry Views JWidth Offset OldRow EndOld
+ -> ce-motion-action-plan K Site Act Signs Code
+ -> tm-lookup Table State Symbol Act -> ce-site-at Site Position Cells Remaining
+ -> {Triples : nat-mul Cells cl-three W} cl-head-guard Symbol Head First Second G
+ -> {Ctrl : sat-var M} ce-guards-reverse (sat-clause/cons (sat-literal/negative Ctrl) G) Signs Base Packed
+ -> ce-guard-budget Signs EU RU -> ce-guarded-copy-budget M EU RU PacketCap
+ -> {GuardSum : nat} nat-add EU RU GuardSum
+ -> red-poly-eval AP RawLength M -> red-poly-eval JP RawLength JWidth -> red-poly-eval BP RawLength PacketCap
+ -> nat-le W JWidth -> nat-le K JWidth
+ -> nat-le Remaining M -> nat-le Cells M -> nat-le EndOld M
+ -> {P : tm-stack} {R : tm-stack} {Z : tm-stack}
+    rl-reg Remaining NB Count -> rl-reg Cells CB C -> rl-reg JWidth JB J -> rl-reg Offset DB D
+ -> {Raw : tm-stack} sv-native-word Tail Raw
+ -> {Out : tm-stack} {Bits : tab-bits}
+    {Action : ce-wide-action Table State Symbol Position Triples Views Head First Second Ctrl
+      ([o] ce-controller-store o ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank Packed P Count tm-stack/nil J D R C Z)
+      Raw Out Tail Bits Code}
+    {Cap : nat} red-poly-eval (ce-budget-action GuardSum AP JP BP) RawLength Cap
+ -> ce-wide-action-priced Action Cap -> type.
+%mode ce-motion-action-priced +TapeWidth +Views +Geometry +Plan +Lookup +Site +Triples +Head +Ctrl +Guard +StaticBudget +CopyCap +GuardSum +SumProof
+                            +Arity +StridePolynomial +PacketPolynomial +TapeBound +ControlBound
+                            +RemainingBound +CellBound +EndpointBound
+                            +Marker +Time +Scratch +Count +Cells +Stride +Offset +Raw +Native
+                            -Out -Bits -Case -Cap -Polynomial -Priced.
+
+-block : ce-motion-action-priced W (cl-case-views/at SC ST DC DT) (ce-action-geometry/by Base End SS DS SCI DCI STI DTI)
+          (ce-motion-action-plan/blocked Route GP Lift) Lookup At Triples Head Ctrl
+          Guard Budget CopyCap GuardSum GuardSumProof Arity StridePoly PacketPoly
+          TapeBound ControlBound RemainingBound CellBound EndBound P R Z (Count : rl-reg N NB NBk) (Cells : rl-reg C CB CBk)
+          (Stride : rl-reg J JB JBk) (Offset : rl-reg D DB DBk) Raw Native Out Bits Packet Cap Poly Priced
+          <- ce-blocked-site Route At Triples Blocked
+          <- ce-wide-action-blocked Lookup (cl-action-blocked/move Blocked) (cl-case-views/at SC ST DC DT) Head Ctrl Guard GP Lift P NBk JBk DBk R CBk Z Raw Native Out Bits Packet
+          <- ce-wide-action-open Packet _ _ _ _ _ _ _ Run
+          <- ce-blocked-wide-meter Lift GP Guard Budget GuardSumProof P NBk JBk DBk R CBk Z Native Run Meter
+          <- ce-budget-meter-value (ce-window-plus-nine GuardSum) Arity Meter _ BlockPoly BlockCost
+          <- ce-action-blocked-upper GuardSum Arity StridePoly PacketPoly BlockPoly BlockCost Cap Poly Cost
+          <- ce-wide-action-cost-transfer Packet Cost Priced.
+
+-stop : ce-motion-action-priced W (cl-case-views/at SC ST DC DT) (ce-action-geometry/by Base End SS DS SCI DCI STI DTI)
+         (ce-motion-action-plan/stop Control CP CL Copy Lift) Lookup At Triples Head Ctrl
+         (Guard : ce-guards-reverse (sat-clause/cons (sat-literal/negative Ctrl) HG) Signs BaseG Packed)
+         Budget CopyCap GuardSum GuardSumProof Arity StridePoly PacketPoly
+         TapeBound ControlBound RemainingBound CellBound EndBound P R Z (Count : rl-reg N NB NBk) (Cells : rl-reg C CB CBk)
+         (Stride : rl-reg J JB JBk) (Offset : rl-reg D DB DBk) Raw Native Out Bits Packet Cap Poly Priced
+         <- cl-copy-all-build W _ Tape
+         <- ce-motion-endpoint-bounds Base End EndBound StrideBound OffsetBound DestBound
+         <- ce-stop-tape-priced Copy Lift Guard Budget CopyCap Arity StridePoly PacketPoly TapeBound CellBound EndBound Tape ST DT STI DTI SS DS Triples Base End
+              P NBk R Z Cells Stride Offset Raw Native _ TapeCNF _ TapeGuard _ _ TapeCode Mid Tapeword TapeRun _ TapePoly TapeCost
+         <- ce-control-window-priced CP CL Guard Budget CopyCap Arity StridePoly PacketPoly
+              ControlBound DestBound SC DC SCI DCI Base
+              P NBk R CBk Z Stride Offset Mid Tapeword _ ControlCNF _ ControlGuard Bits _ ControlCode Out Word ControlRun _ ControlPoly ControlCost
+         <- ce-wide-action-ready Lookup (cl-action-mask/stay Control Tape) ControlCNF TapeCNF Head Ctrl ControlGuard TapeGuard
+              TapeCode ControlCode Word
+              ([o] ce-controller-store o ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank Packed P NBk tm-stack/nil JBk DBk R CBk Z)
+              Raw Mid TapeRun ControlRun Packet
+         <- ce-budget-sequence-value TapePoly TapeCost ControlPoly ControlCost _ ActionPoly ActionCost
+         <- ce-action-stop-upper GuardSum Arity StridePoly PacketPoly ActionPoly ActionCost Cap Poly Cost
+         <- ce-wide-action-cost-transfer Packet Cost Priced.
+
+
+-move : ce-motion-action-priced TapeWidth (cl-case-views/at SC ST DC DT)
+         (ce-action-geometry/by Base End (SS : nat-add TapeWidth SB EndOld) (DS : nat-add TapeWidth DB OldRow)
+           SCI DCI STI DTI)
+         (ce-motion-action-plan/move Route Adj Target Control (Symbol : cl-symbol-code W A B) Center CP CL Copy WP Delta Lift)
+         Lookup At Triples Head Ctrl (Guard : ce-guards-reverse (sat-clause/cons (sat-literal/negative Ctrl) HG) Signs BaseG Packed)
+         Budget CopyCap GuardSum GuardSumProof Arity StridePoly PacketPoly
+         TapeBound ControlBound RemainingBound CellBound EndBound P R Z (Count : rl-reg Remaining NB NBk) (Cells : rl-reg C CB CBk)
+         (Stride : rl-reg J JB JBk) (Offset : rl-reg D TB DBk) Raw Native Out Bits Packet Cap Poly Priced
+         <- ce-ready-site Route Adj At A B Triples _ Move _ Origin Adjust
+         <- ce-motion-split Move _ _ Suffix LM MR _ _ Right Split ActualCenter _ _ ActualOrigin Span LP RP
+         <- ce-window-position-unique Origin ActualOrigin PosEq
+         <- ce-action-adjust-cast PosEq Adjust Adjust'
+         <- ce-motion-window-views-build Suffix LM MR Right Split ST DT SB DB STI DTI SS DS Windows
+         <- ce-window-center-unique ActualCenter Center CEq
+         <- ce-action-center-cast CEq Windows Aligned
+         <- ce-motion-endpoint-bounds Base End EndBound StrideBound OffsetBound DestBound
+         <- ce-motion-window-priced Adjust' Span LP RP Base End Aligned Copy WP Delta Lift Guard
+              Budget CopyCap Arity StridePoly PacketPoly TapeBound RemainingBound CellBound EndBound
+              P R Z Count Cells Stride Offset Raw Native _ TapeCNF _ TapeGuard _ _ TapeCode Mid Tapeword TapeRun _ TapePoly TapeCost
+         <- ce-control-window-priced CP CL Guard Budget CopyCap Arity StridePoly PacketPoly
+              ControlBound DestBound SC DC SCI DCI Base
+              P NBk R CBk Z Stride Offset Mid Tapeword _ ControlCNF _ ControlGuard Bits _ ControlCode Out Word ControlRun _ ControlPoly ControlCost
+         <- ce-wide-action-ready Lookup (cl-action-mask/move Target Control Symbol Move) ControlCNF TapeCNF Head Ctrl
+              ControlGuard TapeGuard TapeCode ControlCode Word
+              ([o] ce-controller-store o ce-blank-bank ce-blank-bank tm-stack/nil ce-blank-bank Packed P NBk tm-stack/nil JBk DBk R CBk Z)
+              Raw Mid TapeRun ControlRun Packet
+         <- ce-budget-sequence-value TapePoly TapeCost ControlPoly ControlCost _ ActionPoly ActionCost
+         <- ce-action-ready-upper GuardSum Arity StridePoly PacketPoly ActionPoly ActionCost Cap Poly Cost
+         <- ce-wide-action-cost-transfer Packet Cost Priced.
+
+%worlds () (ce-motion-action-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-motion-action-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

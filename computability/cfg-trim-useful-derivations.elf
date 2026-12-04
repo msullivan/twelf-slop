@@ -1,0 +1,154 @@
+%% Preserve and reflect original derivations through dependency reachability trimming
+%% Twelf development contributors
+
+
+%% An original occurrence at a reachable nonterminal receives its exact occurrence in the new table.
+ctu-occurrence-forward :
+   cfg-unit-enumerated N L -> ctu-filter G Edges Start L Table -> cfg-unit-chain Edges Start I
+   -> cfg-lookup G I Original -> cfg-member P Original
+   -> {Row : cfg-row N} cfg-lookup Table (I : dfa-index N) Row -> cfg-member P Row -> type.
+%mode ctu-occurrence-forward +Enumeration +Filter +Reach +Lookup +Occurrence -Row -NewLookup -NewOccurrence.
+
+-forward : ctu-occurrence-forward Enum Filter (Reach : cfg-unit-chain Edges Start I) At Member Row Lookup Out
+            <- cfg-unit-enumerate-position Enum I Position
+            <- ctu-filter-lookup Filter Position _ Original Row Lookup Local
+            <- cfg-lookup-unique At Original Equal
+            <- ctu-member-align Equal Member Aligned
+            <- ctu-member-forward Local Reach Aligned Out.
+
+%worlds () (ctu-occurrence-forward _ _ _ _ _ _ _ _).
+%total {} (ctu-occurrence-forward _ _ _ _ _ _ _ _).
+
+
+%% A trimmed occurrence reflects to the same production at its original nonterminal row.
+ctu-occurrence-back :
+   cfg-unit-enumerated N L -> ctu-filter G Edges Start L Table
+   -> cfg-lookup Table (I : dfa-index N) Row -> cfg-member P Row
+   -> {Original : cfg-row N} cfg-lookup G I Original -> cfg-member P Original -> type.
+%mode ctu-occurrence-back +Enumeration +Filter +TrimmedLookup +TrimmedOccurrence -OriginalRow -OriginalLookup -OriginalOccurrence.
+
+-back : ctu-occurrence-back Enum Filter (At : cfg-lookup Table I Row) Member Original Lookup Old
+         <- cfg-unit-enumerate-position Enum I Position
+         <- ctu-filter-lookup Filter Position Original Lookup _ Current Local
+         <- cfg-lookup-unique At Current Equal
+         <- ctu-member-align Equal Member Canonical
+         <- ctu-member-back Local Canonical Old Reach.
+
+%worlds () (ctu-occurrence-back _ _ _ _ _ _ _).
+%total {} (ctu-occurrence-back _ _ _ _ _ _ _).
+
+
+%% Every original derivation rooted at a reachable symbol survives with its exact yield.
+ctu-derive-forward :
+   ctu-graph G Edges -> cfg-unit-enumerated N L -> ctu-filter G Edges Start L H -> cfg-unit-chain Edges Start I
+   -> cfg-derive G I W -> cfg-derive (H : cfg-grammar N N) I W -> type.
+%mode ctu-derive-forward +Graph +Enumeration +Filter +Reach +Original -Trimmed.
+
+%% Both children of a reachable binary occurrence are reachable, so their exact derivations survive.
+ctu-produce-forward :
+   ctu-graph G Edges -> cfg-unit-enumerated N L -> ctu-filter G Edges Start L H -> cfg-unit-chain Edges Start I
+   -> cfg-lookup G I Row -> cfg-member P Row -> cfg-produce G P W -> cfg-produce (H : cfg-grammar N N) P W -> type.
+%mode ctu-produce-forward +Graph +Enumeration +Filter +Reach +Lookup +Occurrence +Original -Trimmed.
+
+-derive : ctu-derive-forward Graph Enum Filter Reach (cfg-derive/production At Occurrence Tree)
+           (cfg-derive/production Lookup Member Out)
+          <- ctu-occurrence-forward Enum Filter Reach At Occurrence _ Lookup Member
+          <- ctu-produce-forward Graph Enum Filter Reach At Occurrence Tree Out.
+-terminal : ctu-produce-forward Graph Enum Filter Reach At Occurrence cfg-produce/terminal cfg-produce/terminal.
+-binary : ctu-produce-forward Graph Enum Filter Reach At Occurrence (cfg-produce/binary Split Left Right)
+           (cfg-produce/binary Split L R)
+          <- ctu-edge-forward Graph (ctu-dependency/at At (ctu-child/left Occurrence)) E
+          <- ctu-edge-forward Graph (ctu-dependency/at At (ctu-child/right Occurrence)) F
+          <- ctu-derive-forward Graph Enum Filter (cfg-unit-chain/snoc Reach E) Left L
+          <- ctu-derive-forward Graph Enum Filter (cfg-unit-chain/snoc Reach F) Right R.
+
+%worlds () (ctu-derive-forward _ _ _ _ _ _) (ctu-produce-forward _ _ _ _ _ _ _ _).
+%total (D P) (ctu-derive-forward _ _ _ _ D _) (ctu-produce-forward _ _ _ _ _ _ P _).
+
+
+%% Every trimmed tree reflects to the same original nonterminal and yield, using original occurrences.
+ctu-derive-back :
+   cfg-unit-enumerated N L -> ctu-filter G Edges Start L H -> cfg-derive (H : cfg-grammar N N) I W -> cfg-derive G I W -> type.
+%mode ctu-derive-back +Enumeration +Filter +Trimmed -Original.
+
+%% Reflect the trimmed children of a production independently at their original nonterminals.
+ctu-produce-back :
+   cfg-unit-enumerated N L -> ctu-filter G Edges Start L H -> cfg-produce (H : cfg-grammar N N) P W -> cfg-produce G P W -> type.
+%mode ctu-produce-back +Enumeration +Filter +Trimmed -Original.
+
+-derive : ctu-derive-back Enum Filter (cfg-derive/production Lookup Member Out) (cfg-derive/production At Occurrence Tree)
+           <- ctu-occurrence-back Enum Filter Lookup Member _ At Occurrence
+           <- ctu-produce-back Enum Filter Out Tree.
+-terminal : ctu-produce-back Enum Filter cfg-produce/terminal cfg-produce/terminal.
+-binary : ctu-produce-back Enum Filter (cfg-produce/binary Split L R) (cfg-produce/binary Split Left Right)
+           <- ctu-derive-back Enum Filter L Left
+           <- ctu-derive-back Enum Filter R Right.
+
+%worlds () (ctu-derive-back _ _ _ _) (ctu-produce-back _ _ _ _).
+%total (D P) (ctu-derive-back _ _ D _) (ctu-produce-back _ _ P _).
+
+
+%% Every original start-symbol derivation survives reachability trimming, including the empty flag.
+ctu-language-forward : ctu-reach-compiler Source Target -> cfg-language Source W -> cfg-language Target W -> type.
+%mode ctu-language-forward +Compiler +Original -Trimmed.
+
+-empty : ctu-language-forward (ctu-reach-compiler/at Graph Enum Filter) cfg-language/empty cfg-language/empty.
+-nonempty : ctu-language-forward (ctu-reach-compiler/at Graph Enum Filter) (cfg-language/nonempty Enc D)
+             (cfg-language/nonempty Enc Out)
+            <- ctu-derive-forward Graph Enum Filter cfg-unit-chain/refl D Out.
+
+%worlds () (ctu-language-forward _ _ _).
+%total {} (ctu-language-forward _ _ _).
+
+
+%% Every trimmed language member has an original start-symbol derivation on exactly the same word.
+ctu-language-back : ctu-reach-compiler Source Target -> cfg-language Target W -> cfg-language Source W -> type.
+%mode ctu-language-back +Compiler +Trimmed -Original.
+
+-empty : ctu-language-back (ctu-reach-compiler/at Graph Enum Filter) cfg-language/empty cfg-language/empty.
+-nonempty : ctu-language-back (ctu-reach-compiler/at Graph Enum Filter) (cfg-language/nonempty Enc Out)
+             (cfg-language/nonempty Enc D)
+            <- ctu-derive-back Enum Filter Out D.
+
+%worlds () (ctu-language-back _ _ _).
+%total {} (ctu-language-back _ _ _).
+
+
+ctu-compiler : cfg-machine -> cfg-machine -> type.
+ctu-compiler/at : ctp-compiler Source Productive -> ctu-reach-compiler Productive Useful -> ctu-compiler Source Useful.
+
+
+%% First remove unproductive rules, then erase rows unreachable in the remaining grammar.
+ctu-compile : {Source : cfg-machine} {Useful : cfg-machine} ctu-compiler Source Useful -> type.
+%mode ctu-compile +Source -Useful -Compiler.
+
+-compile : ctu-compile Source Useful (ctu-compiler/at Productive Reachable)
+            <- ctp-compile Source Local Productive
+            <- ctu-reach-compile Local Useful Reachable.
+
+%worlds () (ctu-compile _ _ _).
+%total {} (ctu-compile _ _ _).
+
+
+%% Every source derivation has a corresponding useful-trimmed derivation with the same consumed word.
+ctu-preserve : ctu-compiler Source Useful -> cfg-language Source W -> cfg-language Useful W -> type.
+%mode ctu-preserve +Compiler +Original -Trimmed.
+
+-preserve : ctu-preserve (ctu-compiler/at Productive Reachable) Original Out
+             <- ctp-language-forward Productive Original Intermediate
+             <- ctu-language-forward Reachable Intermediate Out.
+
+%worlds () (ctu-preserve _ _ _).
+%total {} (ctu-preserve _ _ _).
+
+
+%% Every useful-trimmed derivation reflects its retained occurrences to the original grammar.
+ctu-reflect : ctu-compiler Source Useful -> cfg-language Useful W -> cfg-language Source W -> type.
+%mode ctu-reflect +Compiler +Trimmed -Original.
+
+-reflect : ctu-reflect (ctu-compiler/at Productive Reachable) Trimmed Out
+            <- ctu-language-back Reachable Trimmed Intermediate
+            <- ctp-language-back Productive Intermediate Out.
+
+%worlds () (ctu-reflect _ _ _).
+%total {} (ctu-reflect _ _ _).

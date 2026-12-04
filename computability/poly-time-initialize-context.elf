@@ -1,0 +1,185 @@
+%% Relative native block encodings ending at a replaceable raw buffer
+%% Twelf development contributors
+
+pt-tape-context : (tm-stack -> tm-stack) -> nat -> type.
+
+pt-tape-context/nil : pt-tape-context ([R] R) nat/z.
+
+pt-tape-context/cons :
+    gat-binary X -> pt-tape-context F N
+ -> pt-tape-context ([R] tm-stack/cons X (F R)) (nat/s N).
+
+
+%% A binary stack context can be traversed up to a supplied blank pivot.
+pt-context-prefix :
+    {F:tm-stack -> tm-stack} pt-tape-context F N -> {R:tm-stack}
+    pt-bit-prefix (F (tm-stack/cons tm-symbol/blank R)) R N -> type.
+%mode pt-context-prefix +Context +Code +Raw -Prefix.
+
+-nil : pt-context-prefix ([R] R) pt-tape-context/nil Raw pt-bit-prefix/end.
+
+-zero : pt-context-prefix ([R] tm-stack/cons tm-symbol/zero (F R))
+         (pt-tape-context/cons gat-binary/zero Rest) Raw (pt-bit-prefix/zero Prefix)
+        <- pt-context-prefix F Rest Raw Prefix.
+
+-one : pt-context-prefix ([R] tm-stack/cons tm-symbol/one (F R))
+        (pt-tape-context/cons gat-binary/one Rest) Raw (pt-bit-prefix/one Prefix)
+       <- pt-context-prefix F Rest Raw Prefix.
+
+%worlds () (pt-context-prefix _ _ _ _).
+%total D (pt-context-prefix _ D _ _).
+
+
+%% Prepend the same cell to both equal stacks.
+pt-context-cons-eq :
+    {X:tm-symbol} pt-stack-eq A B -> pt-stack-eq (tm-stack/cons X A) (tm-stack/cons X B) -> type.
+%mode pt-context-cons-eq +Cell +Eq -Extended.
+
+-refl : pt-context-cons-eq X pt-stack-eq/refl pt-stack-eq/refl.
+
+%worlds () (pt-context-cons-eq _ _ _).
+%total {} (pt-context-cons-eq _ _ _).
+
+
+%% The return sweep replaces only the raw tail, preserving the binary context.
+pt-context-restored :
+    {F:tm-stack -> tm-stack} pt-tape-context F N -> {R:tm-stack} {Short:tm-stack}
+    {Seq:pt-bit-prefix (F (tm-stack/cons tm-symbol/blank R)) R N}
+    pt-prefix-right Seq (tm-stack/cons tm-symbol/blank Short) Output
+ -> pt-stack-eq Output (F (tm-stack/cons tm-symbol/blank Short)) -> type.
+%mode pt-context-restored +Context +Code +Raw +Short +Prefix +Restored -Equal.
+
+-nil : pt-context-restored ([R] R) pt-tape-context/nil Raw Short pt-bit-prefix/end
+        pt-prefix-right/end pt-stack-eq/refl.
+
+-zero : pt-context-restored ([R] tm-stack/cons tm-symbol/zero (F R))
+         (pt-tape-context/cons gat-binary/zero Rest) Raw Short (pt-bit-prefix/zero Seq)
+         (pt-prefix-right/zero Return) Equal
+        <- pt-context-restored F Rest Raw Short Seq Return TailEqual
+        <- pt-context-cons-eq tm-symbol/zero TailEqual Equal.
+
+-one : pt-context-restored ([R] tm-stack/cons tm-symbol/one (F R))
+        (pt-tape-context/cons gat-binary/one Rest) Raw Short (pt-bit-prefix/one Seq)
+        (pt-prefix-right/one Return) Equal
+       <- pt-context-restored F Rest Raw Short Seq Return TailEqual
+       <- pt-context-cons-eq tm-symbol/one TailEqual Equal.
+
+%worlds () (pt-context-restored _ _ _ _ _ _ _).
+%total D (pt-context-restored _ D _ _ _ _ _).
+
+
+%% Extend a binary context by a vector of bits and retain its relation
+%% to the finite-alphabet writer for every possible tail.
+pt-context-extend :
+    {Bits:gat-bits K} {F:tm-stack -> tm-stack} pt-tape-context F N
+ -> {G:tm-stack -> tm-stack} {Width:nat} pt-tape-context G Width
+ -> nat-add K N Width -> ({Tail:tm-stack} gat-word Bits (F Tail) (G Tail)) -> type.
+%mode pt-context-extend +Bits +Context +Code -New -Width -NewCode -Sum -Codec.
+
+-nil : pt-context-extend gat-bits/nil F Code F N (Code:pt-tape-context F N)
+        nat-add/z ([R] gat-word/nil).
+
+-cons : pt-context-extend (gat-bits/cons X Binary Bits) F Code
+         ([R] tm-stack/cons X (F' R)) (nat/s Size) (pt-tape-context/cons Binary Expanded)
+         (nat-add/s Sum) ([R] gat-word/cons (G R))
+        <- pt-context-extend Bits F Code F' Size Expanded Sum G.
+
+%worlds () (pt-context-extend _ _ _ _ _ _ _ _).
+%total B (pt-context-extend B _ _ _ _ _ _ _).
+
+
+%% The finite-alphabet bit writer has one output for a fixed suffix.
+pt-context-word-unique : gat-word Bits R A -> gat-word Bits R B -> pt-stack-eq A B -> type.
+%mode pt-context-word-unique +First +Second -Equal.
+
+-empty : pt-context-word-unique gat-word/nil gat-word/nil pt-stack-eq/refl.
+
+-cell : pt-context-word-unique (gat-word/cons A:gat-word (gat-bits/cons X _ _) _ _)
+         (gat-word/cons B) Equal
+        <- pt-context-word-unique A B TailEqual
+        <- pt-context-cons-eq X TailEqual Equal.
+
+%worlds () (pt-context-word-unique _ _ _).
+%total D (pt-context-word-unique D _ _).
+
+
+%% Rewrite a bit writer at an equal suffix.
+pt-context-word-align :
+    pt-stack-eq A B -> gat-word Bits A Word -> gat-word Bits B Word -> type.
+%mode pt-context-word-align +Equal +Bits -Aligned.
+
+-refl : pt-context-word-align pt-stack-eq/refl D D.
+
+%worlds () (pt-context-word-align _ _ _).
+%total {} (pt-context-word-align _ _ _).
+
+
+%% Stack equality transports the endpoint of an exact measured native path.
+pt-context-path-align :
+    pt-stack-eq A B -> mc-tm-path-time (Path:tm-sweep-path Table Start (tm-sweep-at Q L X A)) T
+ -> {New:tm-sweep-path Table Start (tm-sweep-at Q L X B)} mc-tm-path-time New T
+ -> type.
+%mode pt-context-path-align +Equal +Path -New -Time.
+
+-refl : pt-context-path-align pt-stack-eq/refl Time _ Time.
+
+%worlds () (pt-context-path-align _ _ _ _).
+%total {} (pt-context-path-align _ _ _ _).
+
+
+%% Chain two equalities of native stacks.
+pt-context-eq-trans :
+    pt-stack-eq A B -> pt-stack-eq B C -> pt-stack-eq A C -> type.
+%mode pt-context-eq-trans +First +Second -Equal.
+
+-refl : pt-context-eq-trans pt-stack-eq/refl D D.
+
+%worlds () (pt-context-eq-trans _ _ _).
+%total {} (pt-context-eq-trans _ _ _).
+
+
+pt-relative-code : gat-stack mg-size -> (tm-stack -> tm-stack) -> type.
+
+pt-relative-code/nil : pt-relative-code gat-stack/nil ([R] R).
+
+pt-relative-code/cons :
+    gat-symbol-code I Bits -> pt-relative-code Rest F
+ -> ({R:tm-stack} gat-word Bits (F R) (G R))
+ -> pt-relative-code (gat-stack/cons I Rest) ([R] tm-stack/cons tm-symbol/zero (G R)).
+
+
+%% A relative block encoding becomes a native right-stack encoding once
+%% its remaining suffix contains only padding blanks.
+pt-relative-close :
+    {F:tm-stack -> tm-stack} pt-relative-code S F -> {R:tm-stack} gat-pad R -> gat-right S (F R)
+ -> type.
+%mode pt-relative-close +Context +Code +Tail +Pad -Closed.
+
+-empty : pt-relative-close ([R] R) pt-relative-code/nil R Pad (gat-right/nil Pad).
+
+-cons : pt-relative-close ([R] tm-stack/cons tm-symbol/zero (G R))
+         (pt-relative-code/cons Code (Rest:pt-relative-code S F) Word)
+         Tail Pad (gat-right/cons Code Closed (Word Tail))
+        <- pt-relative-close F Rest Tail Pad Closed.
+
+%worlds () (pt-relative-close _ _ _ _ _).
+%total D (pt-relative-close _ D _ _ _).
+
+
+%% Compute a relative block encoding and its binary context for a
+%% finite string of marked-alphabet symbols.
+pt-relative-build :
+    {S:gat-stack mg-size} {F:tm-stack -> tm-stack} {N:nat}
+    pt-tape-context F N -> pt-relative-code S F -> type.
+%mode pt-relative-build +Input -Context -Width -Binary -Code.
+
+-empty : pt-relative-build gat-stack/nil ([R] R) nat/z pt-tape-context/nil pt-relative-code/nil.
+
+-cons : pt-relative-build (gat-stack/cons I Rest) ([R] tm-stack/cons tm-symbol/zero (G R)) (nat/s Width)
+         (pt-tape-context/cons gat-binary/zero Code) (pt-relative-code/cons Symbol Tail Word)
+        <- pt-relative-build Rest F _ Before Tail
+        <- gat-symbol-build I Bits Symbol
+        <- pt-context-extend Bits F Before G Width Code _ Word.
+
+%worlds () (pt-relative-build _ _ _ _ _).
+%total S (pt-relative-build S _ _ _ _).

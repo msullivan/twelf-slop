@@ -1,0 +1,200 @@
+%% A checked normalization and chart parser for general finite CFGs
+%% Twelf development contributors
+
+
+cfg-full-machine : type.
+
+cfg-full-machine/define : cfg-full-grammar N N -> cfg-unit-indices K N -> dfa-index N -> cfg-full-machine.
+
+
+cfg-full-language : cfg-full-machine -> re-word -> type.
+
+cfg-full-language/empty :
+    cfg-full-derive G Seeds I cfg-eps-yield/empty
+ -> cfg-full-language (cfg-full-machine/define G Seeds I) re-word/nil.
+
+cfg-full-language/nonempty :
+    cfg-nonempty Head Tail W -> cfg-full-derive G Seeds I (cfg-eps-yield/nonempty W)
+ -> cfg-full-language (cfg-full-machine/define G Seeds I) (re-word/cons Head Tail).
+
+
+cfg-full-image : cfg-full-machine -> cfg-lex-machine -> type.
+
+cfg-full-image/at :
+    cfg-full-compiled G Seeds H TS
+ -> cfg-full-image (cfg-full-machine/define G Seeds I)
+      (cfg-lex-machine/define H TS (dfa-index/next (dfa-index/next (dfa-index/next I)))).
+
+
+%% A finite source machine compiles to the long epsilon machine used by the normalization pipeline.
+
+cfg-full-image-build : {Source : cfg-full-machine} {Target : cfg-lex-machine} cfg-full-image Source Target -> type.
+%mode cfg-full-image-build +Source -LongEpsilonMachine -Compilation.
+
+-image : cfg-full-image-build (cfg-full-machine/define G Seeds I)
+          (cfg-lex-machine/define H TS (dfa-index/next (dfa-index/next (dfa-index/next I)))) (cfg-full-image/at C)
+          <- cfg-full-compile G Seeds H TS C.
+
+%worlds () (cfg-full-image-build _ _ _).
+%total {} (cfg-full-image-build _ _ _).
+
+
+%% The private-symbol encoding preserves membership for every source word.
+
+cfg-full-image-preserve : cfg-full-image Source Target -> cfg-full-language Source W -> cfg-lex-language Target W -> type.
+%mode cfg-full-image-preserve +Compilation +SourceMembership -EncodedMembership.
+
+-empty : cfg-full-image-preserve (cfg-full-image/at C) (cfg-full-language/empty D) (cfg-lex-language/empty T)
+          <- cfg-full-preserve-source nat/z cfg-full-source-phase/at C D T.
+
+-nonempty : cfg-full-image-preserve (cfg-full-image/at C) (cfg-full-language/nonempty E D)
+             (cfg-lex-language/nonempty E T)
+             <- cfg-full-preserve-source nat/z cfg-full-source-phase/at C D T.
+
+%worlds () (cfg-full-image-preserve _ _ _).
+%total {} (cfg-full-image-preserve _ _ _).
+
+
+%% Every derivation of the private-symbol encoding reflects to a source derivation of the same word.
+
+cfg-full-image-reflect : cfg-full-image Source Target -> cfg-lex-language Target W -> cfg-full-language Source W -> type.
+%mode cfg-full-image-reflect +Compilation +EncodedMembership -SourceMembership.
+
+-empty : cfg-full-image-reflect (cfg-full-image/at C) (cfg-lex-language/empty D) (cfg-full-language/empty T)
+          <- cfg-full-reflect-source nat/z cfg-full-reflect-source-phase/at C D T.
+
+-nonempty : cfg-full-image-reflect (cfg-full-image/at C) (cfg-lex-language/nonempty E D)
+             (cfg-full-language/nonempty E T)
+             <- cfg-full-reflect-source nat/z cfg-full-reflect-source-phase/at C D T.
+
+%worlds () (cfg-full-image-reflect _ _ _).
+%total {} (cfg-full-image-reflect _ _ _).
+
+
+
+cfg-full-cnf : cfg-full-machine -> cfg-machine -> type.
+
+cfg-full-cnf/compose : cfg-full-image Source Encoded -> cfg-lex-cnf Encoded Target -> cfg-full-cnf Source Target.
+
+
+%% Every finite binary-alphabet CFG compiles to a CNF machine.
+
+cfg-full-cnf-build : {Source : cfg-full-machine} {Target : cfg-machine} cfg-full-cnf Source Target -> type.
+%mode cfg-full-cnf-build +Source -CNF -Certificate.
+
+-compile : cfg-full-cnf-build Source Target (cfg-full-cnf/compose E N)
+            <- cfg-full-image-build Source Encoded E
+            <- cfg-lex-cnf-build Encoded Target N.
+
+%worlds () (cfg-full-cnf-build _ _ _).
+%total {} (cfg-full-cnf-build _ _ _).
+
+
+%% The CNF machine accepts every word accepted by the general source grammar.
+
+cfg-full-cnf-preserve : cfg-full-cnf Source Target -> cfg-full-language Source W -> cfg-language Target W -> type.
+%mode cfg-full-cnf-preserve +Normalization +SourceMembership -CNFMembership.
+
+-preserve : cfg-full-cnf-preserve (cfg-full-cnf/compose E N) D Out
+             <- cfg-full-image-preserve E D Middle
+             <- cfg-lex-cnf-preserve N Middle Out.
+
+%worlds () (cfg-full-cnf-preserve _ _ _).
+%total {} (cfg-full-cnf-preserve _ _ _).
+
+
+%% The source grammar accepts every word accepted by its CNF image.
+
+cfg-full-cnf-reflect : cfg-full-cnf Source Target -> cfg-language Target W -> cfg-full-language Source W -> type.
+%mode cfg-full-cnf-reflect +Normalization +CNFMembership -SourceMembership.
+
+-reflect : cfg-full-cnf-reflect (cfg-full-cnf/compose E N) D Out
+            <- cfg-lex-cnf-reflect N D Middle
+            <- cfg-full-image-reflect E Middle Out.
+
+%worlds () (cfg-full-cnf-reflect _ _ _).
+%total {} (cfg-full-cnf-reflect _ _ _).
+
+
+
+cfg-full-result : cfg-full-machine -> re-word -> type.
+
+cfg-full-result/yes : cfg-full-language Source W -> cfg-full-result Source W.
+
+cfg-full-result/no : cfg-full-cnf Source Target -> cfg-language-reject Target W -> cfg-full-result Source W.
+
+
+%% A successful chart parse reflects to the source, and a failed chart parse certifies source rejection.
+
+cfg-full-result-reflect : cfg-full-cnf Source Target -> cfg-language-result Target W -> cfg-full-result Source W -> type.
+%mode cfg-full-result-reflect +Normalization +ChartResult -SourceResult.
+
+-yes : cfg-full-result-reflect C (cfg-language-result/yes D) (cfg-full-result/yes R)
+        <- cfg-full-cnf-reflect C D R.
+
+-no : cfg-full-result-reflect C (cfg-language-result/no D) (cfg-full-result/no C D).
+
+%worlds () (cfg-full-result-reflect _ _ _).
+%total {} (cfg-full-result-reflect _ _ _).
+
+
+%% Running the verified chart on the CNF image decides any source word.
+
+cfg-full-parse : {M : cfg-full-machine} {W : re-word} cfg-full-result M W -> type.
+%mode cfg-full-parse +Machine +Word -Result.
+
+-parse : cfg-full-parse M W Out
+          <- cfg-full-cnf-build M Target C
+          <- cfg-chart-language-parse Target W D
+          <- cfg-full-result-reflect C D Out.
+
+%worlds () (cfg-full-parse _ _ _).
+%total {} (cfg-full-parse _ _ _).
+
+
+%% A chart rejection and a source derivation of the same word contradict each other.
+
+cfg-full-result-conflict :
+    cfg-full-cnf Source Target -> cfg-language-reject Target W -> cfg-full-language Source W -> cfg-contradiction -> type.
+%mode cfg-full-result-conflict +Normalization +ChartRejection +SourceMembership -Impossible.
+
+-conflict : cfg-full-result-conflict C No Yes Absurd
+             <- cfg-full-cnf-preserve C Yes D
+             <- cfg-language-conflict No D Absurd.
+
+%worlds () (cfg-full-result-conflict _ _ _ _).
+%total {} (cfg-full-result-conflict _ _ _ _).
+
+
+
+%% A -> B and B -> 0 B | epsilon exercise the mixed and unary
+%% encoding in a full chart run.
+
+%abbrev cfg-full-example-b = dfa-index/next dfa-index/first.
+
+%abbrev cfg-full-example-mixed =
+  cfg-full-rhs/cons (cfg-full-atom/terminal re-symbol/zero)
+    (cfg-full-rhs/one (cfg-full-atom/nonterminal cfg-full-example-b)).
+
+%abbrev cfg-full-example-grammar =
+  cfg-full-grammar/cons
+    (cfg-full-row/cons (cfg-full-rhs/one (cfg-full-atom/nonterminal cfg-full-example-b)) cfg-full-row/nil)
+    (cfg-full-grammar/cons (cfg-full-row/cons cfg-full-example-mixed cfg-full-row/nil) cfg-full-grammar/nil).
+
+cfg-full-example-machine : cfg-full-machine =
+  cfg-full-machine/define cfg-full-example-grammar
+    (cfg-unit-indices/cons cfg-full-example-b cfg-unit-indices/nil) dfa-index/first.
+
+%query 1 1 cfg-full-parse cfg-full-example-machine (re-word/cons re-symbol/zero re-word/nil)
+  (cfg-full-result/yes (cfg-full-language/nonempty Encoding
+    (cfg-full-derive/rule A Unit
+      (cfg-full-rhs-derive/one (cfg-full-atom-derive/nonterminal (cfg-full-derive/rule B Mixed RHS)))))).
+
+
+%% The elementary encoding also handles mixed sequences of length three.
+
+%query 1 1 cfg-full-rule-build (cfg-full-rhs/cons (cfg-full-atom/terminal re-symbol/zero)
+  (cfg-full-rhs/cons (cfg-full-atom/nonterminal cfg-full-example-b)
+    (cfg-full-rhs/one (cfg-full-atom/terminal re-symbol/one))))
+  (cfg-long-production/sequence (cfg-long-rhs/more cfg-full-zero
+    (cfg-long-rhs/two (dfa-index/next (dfa-index/next (dfa-index/next cfg-full-example-b))) cfg-full-one))) Mapping.

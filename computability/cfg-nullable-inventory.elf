@@ -1,0 +1,204 @@
+%% Tracking every nonterminal through finite nullability saturation
+%% Twelf development contributors
+
+
+cfg-null-deletion-view : dfa-index N -> cfg-unit-indices K N -> dfa-index N -> type.
+
+cfg-null-deletion-view/removed : cfg-null-deletion-view I Out I.
+
+cfg-null-deletion-view/kept :
+    {K : dfa-index J} cfg-unit-position (Out : cfg-unit-indices J N) K I -> cfg-null-deletion-view Removed Out I.
+
+
+%% Restoring a list head keeps a surviving index at the shifted position.
+
+cfg-null-deletion-view-shift :
+    {H : dfa-index N} cfg-null-deletion-view I Out J -> cfg-null-deletion-view I (cfg-unit-indices/cons H Out) J
+ -> type.
+%mode cfg-null-deletion-view-shift +Head +View -ExtendedView.
+
+-removed : cfg-null-deletion-view-shift H cfg-null-deletion-view/removed cfg-null-deletion-view/removed.
+
+-kept : cfg-null-deletion-view-shift H (cfg-null-deletion-view/kept K P)
+         (cfg-null-deletion-view/kept (dfa-index/next K) (cfg-unit-position/next P)).
+
+%worlds () (cfg-null-deletion-view-shift _ _ _).
+%total {} (cfg-null-deletion-view-shift _ _ _).
+
+
+%% Deleting one list occurrence either removes the selected index or preserves its position.
+
+cfg-null-delete-track :
+    cfg-null-delete Removed Old New -> cfg-unit-position Old P I -> cfg-null-deletion-view Removed New I
+ -> type.
+%mode cfg-null-delete-track +Deletion +OldPosition -View.
+
+-removed : cfg-null-delete-track cfg-null-delete/head cfg-unit-position/head cfg-null-deletion-view/removed.
+
+-keep-tail : cfg-null-delete-track cfg-null-delete/head
+              (cfg-unit-position/next (D : cfg-unit-position Rest K I)) (cfg-null-deletion-view/kept K D).
+
+-keep-head : cfg-null-delete-track (cfg-null-delete/tail _) cfg-unit-position/head
+              (cfg-null-deletion-view/kept dfa-index/first cfg-unit-position/head).
+
+-follow : cfg-null-delete-track
+           (cfg-null-delete/tail D : cfg-null-delete I (cfg-unit-indices/cons H Rest) (cfg-unit-indices/cons H Out))
+           (cfg-unit-position/next P) View
+           <- cfg-null-delete-track D P Tail
+           <- cfg-null-deletion-view-shift H Tail View.
+
+%worlds () (cfg-null-delete-track _ _ _).
+%total D (cfg-null-delete-track D _ _).
+
+
+
+cfg-null-place : cfg-null-cache (G : cfg-grammar N N) Seeds -> cfg-unit-indices K N -> dfa-index N -> type.
+
+cfg-null-place/known : cfg-null-hit Cache I -> cfg-null-place Cache Pending I.
+
+cfg-null-place/pending :
+    {K : dfa-index J} cfg-unit-position (Pending : cfg-unit-indices J N) K I -> cfg-null-place Cache Pending I.
+
+
+%% A removed pending index joins the cache and a surviving occurrence stays pending.
+
+cfg-null-place-from-view :
+    {Cache : cfg-null-cache G Seeds} {Proof : cfg-null G Seeds Removed} cfg-null-deletion-view Removed New I
+ -> cfg-null-place (cfg-null-cache/cons Removed Proof Cache) New I -> type.
+%mode cfg-null-place-from-view +OldCache +NullableProof +DeletionView -NewPlace.
+
+-head : cfg-null-place-from-view Cache P cfg-null-deletion-view/removed (cfg-null-place/known cfg-null-hit/head).
+
+-pending : cfg-null-place-from-view Cache P (cfg-null-deletion-view/kept K D) (cfg-null-place/pending K D).
+
+%worlds () (cfg-null-place-from-view _ _ _ _).
+%total {} (cfg-null-place-from-view _ _ _ _).
+
+
+%% A single saturation move preserves the cache-or-pending placement of every original index.
+
+cfg-null-place-move :
+    {Proof : cfg-null G Seeds Removed} cfg-null-delete Removed Pending New
+ -> cfg-null-place (Cache : cfg-null-cache G Seeds) Pending I
+ -> cfg-null-place (cfg-null-cache/cons Removed Proof Cache) New I -> type.
+%mode cfg-null-place-move +NullableProof +Deletion +OldPlace -NewPlace.
+
+-known : cfg-null-place-move P _ (cfg-null-place/known D) (cfg-null-place/known (cfg-null-hit/tail D)).
+
+-pending : cfg-null-place-move P D (cfg-null-place/pending _ Old : cfg-null-place Cache Pending I) Out
+            <- cfg-null-delete-track D Old View
+            <- cfg-null-place-from-view Cache P View Out.
+
+%worlds () (cfg-null-place-move _ _ _ _).
+%total {} (cfg-null-place-move _ _ _ _).
+
+
+%% Every index tracked at the start of saturation remains cached or pending at the end.
+
+cfg-null-steps-place :
+    cfg-null-steps Cache Pending Final Remaining -> cfg-null-place Cache Pending I
+ -> cfg-null-place Final Remaining I -> type.
+%mode cfg-null-steps-place +Saturation +InitialPlace -FinalPlace.
+
+-stop : cfg-null-steps-place (cfg-null-steps/stop _) D D.
+
+-move : cfg-null-steps-place (cfg-null-steps/move _ P D T) Initial Out
+         <- cfg-null-place-move P D Initial Next
+         <- cfg-null-steps-place T Next Out.
+
+%worlds () (cfg-null-steps-place _ _ _).
+%total T (cfg-null-steps-place T _ _).
+
+
+%% All remaining pending indices in a completed trace are blocked in its final cache.
+
+cfg-null-steps-blocked :
+    cfg-null-steps Cache Pending Final Remaining -> cfg-null-pending-blocked Final Remaining -> type.
+%mode cfg-null-steps-blocked +Saturation -BlockedRemaining.
+
+-stop : cfg-null-steps-blocked (cfg-null-steps/stop D) D.
+
+-move : cfg-null-steps-blocked (cfg-null-steps/move _ _ _ T) D
+         <- cfg-null-steps-blocked T D.
+
+%worlds () (cfg-null-steps-blocked _ _).
+%total T (cfg-null-steps-blocked T _).
+
+
+%% A position in a blocked work list picks its nonterminal's blocked-rule certificate.
+
+cfg-null-pending-blocked-at :
+    cfg-null-pending-blocked Cache Pending -> cfg-unit-position Pending K I -> cfg-null-blocked Cache I -> type.
+%mode cfg-null-pending-blocked-at +BlockedList +Position -BlockedNonterminal.
+
+-head : cfg-null-pending-blocked-at (cfg-null-pending-blocked/cons D _) cfg-unit-position/head D.
+
+-tail : cfg-null-pending-blocked-at (cfg-null-pending-blocked/cons _ T) (cfg-unit-position/next P) D
+         <- cfg-null-pending-blocked-at T P D.
+
+%worlds () (cfg-null-pending-blocked-at _ _ _).
+%total P (cfg-null-pending-blocked-at _ P _).
+
+
+
+cfg-null-certificate : cfg-null-cache G Seeds -> type.
+
+cfg-null-certificate/at :
+    cfg-unit-enumerated N All
+ -> cfg-null-steps (cfg-null-cache/nil : cfg-null-cache (G : cfg-grammar N N) Seeds) All Final Remaining
+ -> cfg-null-certificate Final.
+
+
+%% A finite grammar and its epsilon rules yield a certified saturated cache.
+
+cfg-null-build :
+    {N : nat} {G : cfg-grammar N N} {Seeds : cfg-unit-indices K N} {Cache : cfg-null-cache G Seeds}
+    cfg-null-certificate Cache -> type.
+%mode cfg-null-build +Bound +Grammar +EpsilonRules -Cache -Certificate.
+
+-build : cfg-null-build N G Seeds Cache (cfg-null-certificate/at E T)
+          <- cfg-unit-enumerate N All E
+          <- cfg-null-saturate N (nat/s nat/z) cfg-null-loop-phase/at
+                               (cfg-null-cache/nil : cfg-null-cache G Seeds) All Cache _ _ T.
+
+%worlds () (cfg-null-build _ _ _ _ _).
+%total {} (cfg-null-build _ _ _ _ _).
+
+
+cfg-null-classification : cfg-null-cache (G : cfg-grammar N N) Seeds -> dfa-index N -> type.
+
+cfg-null-classification/yes : cfg-null-hit Cache I -> cfg-null-classification Cache I.
+
+cfg-null-classification/blocked : cfg-null-blocked Cache I -> cfg-null-classification Cache I.
+
+
+%% A final position supplies either cache membership or its blocked-rule evidence.
+
+cfg-null-classify-place :
+    cfg-null-pending-blocked Cache Pending -> cfg-null-place Cache Pending I -> cfg-null-classification Cache I -> type.
+%mode cfg-null-classify-place +BlockedRemaining +FinalPlace -Classification.
+
+-known : cfg-null-classify-place _ (cfg-null-place/known D) (cfg-null-classification/yes D).
+
+-pending : cfg-null-classify-place B (cfg-null-place/pending _ D) (cfg-null-classification/blocked R)
+            <- cfg-null-pending-blocked-at B D R.
+
+%worlds () (cfg-null-classify-place _ _ _).
+%total {} (cfg-null-classify-place _ _ _).
+
+
+%% Every bounded nonterminal is classified by a certified saturated cache.
+
+cfg-null-classify :
+    cfg-null-certificate (Cache : cfg-null-cache (G : cfg-grammar N N) Seeds) -> {I : dfa-index N}
+    cfg-null-classification Cache I -> type.
+%mode cfg-null-classify +Certificate +Nonterminal -Classification.
+
+-classify : cfg-null-classify (cfg-null-certificate/at E T) I Out
+             <- cfg-unit-enumerate-position E I Pos
+             <- cfg-null-steps-place T (cfg-null-place/pending I Pos) Final
+             <- cfg-null-steps-blocked T Blocked
+             <- cfg-null-classify-place Blocked Final Out.
+
+%worlds () (cfg-null-classify _ _ _).
+%total {} (cfg-null-classify _ _ _).

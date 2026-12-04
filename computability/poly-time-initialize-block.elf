@@ -1,0 +1,210 @@
+%% Compile and execute guarded symbol writes on the native tape
+%% Twelf development contributors
+
+pt-write-plan : gat-bits N -> tm-stack -> tm-stack -> type.
+
+pt-write-plan/nil : pt-write-plan gat-bits/nil S S.
+
+pt-write-plan/cons :
+    pt-write-plan Bits (tm-stack/cons X S) Stream
+ -> pt-write-plan (gat-bits/cons X Binary Bits) S Stream.
+
+
+%% Build a traversal stream for writing a bit vector leftwards.
+%% The supplied ending stream executes after all vector bits.
+pt-write-plan-build :
+    {Bits:gat-bits N} {Tail:tm-stack} {Stream:tm-stack} pt-write-plan Bits Tail Stream
+ -> type.
+%mode pt-write-plan-build +Bits +End -Stream -Plan.
+
+-nil : pt-write-plan-build gat-bits/nil Tail Tail pt-write-plan/nil.
+
+-cons : pt-write-plan-build (gat-bits/cons X Binary Bits) Tail Stream (pt-write-plan/cons Rest)
+         <- pt-write-plan-build Bits (tm-stack/cons X Tail) Stream Rest.
+
+%worlds () (pt-write-plan-build _ _ _ _).
+%total D (pt-write-plan-build D _ _ _).
+
+
+%% A traversal stream has one output cell per vector bit and continuation cell.
+pt-write-plan-width :
+    pt-write-plan (Bits:gat-bits N) Tail Stream -> mc-stack-size Tail T
+ -> {Count:nat} mc-stack-size Stream Count -> nat-add N T Count -> type.
+%mode pt-write-plan-width +Plan +Tail -Count -Width -Sum.
+
+-nil : pt-write-plan-width pt-write-plan/nil (Width:mc-stack-size _ T) T Width nat-add/z.
+
+-cons : pt-write-plan-width (pt-write-plan/cons D) Width Count Size Sum
+         <- pt-write-plan-width D (mc-stack-size/cons Width) Count Size More
+         <- mc-add-right-unstep More _ Before Equal
+         <- mc-add-align-back Equal (nat-add/s Before) Sum.
+
+%worlds () (pt-write-plan-width _ _ _ _ _).
+%total D (pt-write-plan-width D _ _ _ _).
+
+
+%% Writing the traversal stream places all vector bits in forward tape
+%% order before applying the ending emission.
+pt-write-plan-emit :
+    pt-write-plan Bits Tail Stream -> gat-word Bits Right Word -> pt-emitted Tail Word Final
+ -> pt-emitted Stream Right Final -> type.
+%mode pt-write-plan-emit +Plan +Bits +End -Write.
+
+-nil : pt-write-plan-emit pt-write-plan/nil gat-word/nil Tail Tail.
+
+-cons : pt-write-plan-emit (pt-write-plan/cons Rest) (gat-word/cons Bits) Tail Run
+         <- pt-write-plan-emit Rest Bits (pt-emitted/cons Tail) Run.
+
+%worlds () (pt-write-plan-emit _ _ _ _).
+%total D (pt-write-plan-emit D _ _ _).
+
+
+pt-guarded-stream : gat-symbol mg-size -> tm-stack -> type.
+
+pt-guarded-stream/at :
+    gat-symbol-code I Bits
+ -> pt-write-plan Bits (tm-stack/cons tm-symbol/zero tm-stack/nil) Stream
+ -> pt-guarded-stream I Stream.
+
+
+%% For a marked alphabet symbol, build its complete guarded binary write stream.
+pt-guarded-stream-build :
+    {I:gat-symbol mg-size} {Stream:tm-stack} pt-guarded-stream I Stream -> type.
+%mode pt-guarded-stream-build +Symbol -Stream -Layout.
+
+-build : pt-guarded-stream-build I Stream (pt-guarded-stream/at Code Plan)
+          <- gat-symbol-build I Bits Code
+          <- pt-write-plan-build Bits (tm-stack/cons tm-symbol/zero tm-stack/nil) Stream Plan.
+
+%worlds () (pt-guarded-stream-build _ _ _).
+%total {} (pt-guarded-stream-build _ _ _).
+
+
+%% Every guarded symbol write consists of exactly one native block's cells.
+pt-guarded-stream-width :
+    pt-guarded-stream I Stream -> mc-stack-size Stream pt-block-size -> type.
+%mode pt-guarded-stream-width +Layout -Size.
+
+-width : pt-guarded-stream-width (pt-guarded-stream/at _ Plan) Size
+          <- pt-write-plan-width Plan (mc-stack-size/cons mc-stack-size/nil) _ Width Count
+          <- pt-guard-align Count Width Size.
+
+%worlds () (pt-guarded-stream-width _ _).
+%total {} (pt-guarded-stream-width _ _).
+
+
+%% Two emission derivations with the same stream and suffix produce the same stack.
+pt-emission-unique : pt-emitted S Right R1 -> pt-emitted S Right R2 -> pt-stack-eq R1 R2 -> type.
+%mode pt-emission-unique +First +Second -Equal.
+
+-empty : pt-emission-unique pt-emitted/nil pt-emitted/nil pt-stack-eq/refl.
+
+-cell : pt-emission-unique (pt-emitted/cons A) (pt-emitted/cons B) Eq
+         <- pt-emission-unique A B Eq.
+
+%worlds () (pt-emission-unique _ _ _).
+%total D (pt-emission-unique D _ _).
+
+
+%% Interpret a concrete guarded emission as a native block for that symbol.
+pt-guarded-stack :
+    pt-guarded-stream I Stream -> pt-emitted Stream Right Output
+ -> {Bits:gat-bits mg-n13} gat-symbol-code I Bits
+ -> {Word:tm-stack} gat-word Bits Right Word
+ -> pt-stack-eq Output (tm-stack/cons tm-symbol/zero Word) -> type.
+%mode pt-guarded-stack +Layout +Emission -Bits -SymbolCode -Word -BitCode -Guard.
+
+-code : pt-guarded-stack (pt-guarded-stream/at Code Plan)
+         (Emission:pt-emitted Stream Right Output) Bits Code Word Codec Shape
+        <- gat-word-build Bits Right Word Codec
+        <- pt-write-plan-emit Plan Codec (pt-emitted/cons pt-emitted/nil) Expected
+        <- pt-emission-unique Emission Expected Shape.
+
+%worlds () (pt-guarded-stack _ _ _ _ _ _ _).
+%total {} (pt-guarded-stack _ _ _ _ _ _ _).
+
+
+%% Align the same writer stream's two exact counts.
+pt-write-count-unique : mc-stack-size Stream A -> mc-stack-size Stream B -> nat-eq A B -> type.
+%mode pt-write-count-unique +First +Second -Equal.
+
+-nil : pt-write-count-unique mc-stack-size/nil mc-stack-size/nil nat-eq/refl.
+
+-cons : pt-write-count-unique (mc-stack-size/cons A) (mc-stack-size/cons B) F
+         <- pt-write-count-unique A B E
+         <- nat-eq-succ E F.
+
+%worlds () (pt-write-count-unique _ _ _).
+%total D (pt-write-count-unique D _ _).
+
+
+%% Execute a compiled guarded writer, preserving the old right suffix
+%% and producing the symbol's native block in exactly one block width.
+pt-guarded-write :
+    pt-guarded-stream I Stream -> pt-emit-left Stream First End Tail Body
+ -> tm-link-append Prefix Body First Table -> {L:tm-stack} gat-pad L -> {R:tm-stack}
+    {L':tm-stack} gat-pad L' -> {Output:tm-stack}
+    {Path:tm-sweep-path Table (tm-sweep-at First L tm-symbol/blank R)
+                               (tm-sweep-at End L' tm-symbol/blank Output)}
+    mc-tm-path-time Path pt-block-size
+ -> {Bits:gat-bits mg-n13} gat-symbol-code I Bits
+ -> {Word:tm-stack} gat-word Bits R Word
+ -> pt-stack-eq Output (tm-stack/cons tm-symbol/zero Word) -> type.
+%mode pt-guarded-write +Stream +Writer +Cursor +Left +Pad +Right
+                       -FinalLeft -FinalPad -Output -Path -Time -Bits -SymbolCode -Word -Codec -Guard.
+
+-write : pt-guarded-write Stream Writer Cursor L Pad R L' Pad' Output Path Time Bits Code Word Codec Shape
+          <- pt-emit-left-run Writer Cursor L Pad R Output Emitted L' Pad' Path _ Size Elapsed
+          <- pt-guarded-stream-width Stream Width
+          <- pt-write-count-unique Size Width Equal
+          <- pt-path-time-align Equal Elapsed Time
+          <- pt-guarded-stack Stream Emitted Bits Code Word Codec Shape.
+
+%worlds () (pt-guarded-write _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-guarded-write _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Recover the cursor at a writer's continuation when it has emitted its stream.
+pt-writer-end-cursor :
+    pt-emit-left Stream First End Tail Body -> tm-link-append Prefix Body First Table
+ -> {Before:tm-table} tm-link-append Before Tail End Table -> type.
+%mode pt-writer-end-cursor +Writer +Start -Prefix -End.
+
+-empty : pt-writer-end-cursor pt-emit-left/nil Cursor _ Cursor.
+
+-cell : pt-writer-end-cursor (pt-emit-left/cons Rest) Start End Cursor
+         <- gat-cursor-peel Start _ Next
+         <- pt-writer-end-cursor Rest Next End Cursor.
+
+%worlds () (pt-writer-end-cursor _ _ _ _).
+%total D (pt-writer-end-cursor D _ _ _).
+
+
+%% The continuation address advances by one for each emitted cell.
+pt-writer-end-index :
+    pt-emit-left Stream First End Tail Body -> mc-stack-size Stream N -> nat-add N First End -> type.
+%mode pt-writer-end-index +Writer +StreamWidth -Address.
+
+-empty : pt-writer-end-index pt-emit-left/nil mc-stack-size/nil nat-add/z.
+
+-cell : pt-writer-end-index (pt-emit-left/cons Rest) (mc-stack-size/cons Width) Add
+         <- pt-writer-end-index Rest Width Next
+         <- mc-add-move-successor Next Add.
+
+%worlds () (pt-writer-end-index _ _ _).
+%total D (pt-writer-end-index D _ _).
+
+
+%% Change the table following a writer, retaining its absolute addresses.
+pt-writer-retail :
+    pt-emit-left Stream First End Tail Body -> {New:tm-table} {Table:tm-table}
+    pt-emit-left Stream First End New Table -> type.
+%mode pt-writer-retail +Writer +Suffix -Table -Writer'.
+
+-empty : pt-writer-retail pt-emit-left/nil New New pt-emit-left/nil.
+
+-cell : pt-writer-retail (pt-emit-left/cons Rest) New _ (pt-emit-left/cons D)
+         <- pt-writer-retail Rest New _ D.
+
+%worlds () (pt-writer-retail _ _ _ _).
+%total D (pt-writer-retail D _ _ _).

@@ -1,0 +1,184 @@
+%% Pack and reuse dynamically indexed guard prefixes
+%% Twelf development contributors
+
+ce-signs : type.
+
+ce-signs/nil : ce-signs.
+ce-signs/cons : tm-symbol -> ce-signs -> ce-signs.
+
+
+ce-guards-reverse : sat-clause M -> ce-signs -> tm-stack -> tm-stack -> type.
+
+ce-guards-reverse/nil : ce-guards-reverse sat-clause/nil ce-signs/nil Base Base.
+
+ce-guards-reverse/cons : ce-lit-number L Sign N -> rl-reg N Base Mid
+                          -> ce-guards-reverse C Signs Mid Out
+                          -> ce-guards-reverse (sat-clause/cons L C) (ce-signs/cons Sign Signs) Base Out.
+
+
+ce-guards-forward : sat-clause M -> ce-signs -> tm-stack -> tm-stack -> type.
+
+ce-guards-forward/nil : ce-guards-forward sat-clause/nil ce-signs/nil Base Base.
+
+ce-guards-forward/cons : ce-lit-number L Sign N -> ce-guards-forward C Signs Base Mid
+                          -> rl-reg N Mid Out
+                          -> ce-guards-forward (sat-clause/cons L C) (ce-signs/cons Sign Signs) Base Out.
+
+
+ce-guard-plan : ce-signs -> rl-code ce-seven -> rl-code ce-seven -> type.
+
+ce-guard-plan/nil : ce-guard-plan ce-signs/nil rl-code/nop rl-code/nop.
+
+ce-guard-plan/cons : ce-guard-plan Signs Emit Restore
+                      -> ce-guard-plan (ce-signs/cons Sign Signs)
+                          (rl-code/seq Emit (ce-guard-literal Sign))
+                          (rl-code/seq ce-guard-restore Restore).
+
+
+%% Compile a guard writer from just the static sign pattern. Every index remains a runtime operand.
+ce-guard-plan-build : {Signs : ce-signs} {Emit : rl-code ce-seven} {Restore : rl-code ce-seven}
+                       ce-guard-plan Signs Emit Restore -> type.
+%mode ce-guard-plan-build +Signs -Emit -Restore -D.
+
+-nil : ce-guard-plan-build ce-signs/nil rl-code/nop rl-code/nop ce-guard-plan/nil.
+
+-cons : ce-guard-plan-build (ce-signs/cons Sign Signs) (rl-code/seq Emit (ce-guard-literal Sign))
+         (rl-code/seq ce-guard-restore Restore) (ce-guard-plan/cons D)
+         <- ce-guard-plan-build Signs Emit Restore D.
+
+%worlds () (ce-guard-plan-build _ _ _ _).
+%total Signs (ce-guard-plan-build Signs _ _ _).
+
+
+%% Form a reverse register stack for the dynamically indexed clause.
+ce-guards-reverse-build : {C : sat-clause M} {Base : tm-stack}
+                           {Signs : ce-signs} {G : tm-stack} ce-guards-reverse C Signs Base G -> type.
+%mode ce-guards-reverse-build +Clause +Base -Signs -Stack -D.
+
+-nil : ce-guards-reverse-build sat-clause/nil Base ce-signs/nil Base ce-guards-reverse/nil.
+
+-cons : ce-guards-reverse-build (sat-clause/cons L C) Base (ce-signs/cons Sign Signs) G
+         (ce-guards-reverse/cons Number Reg Rest)
+         <- ce-lit-number-build L Sign N Number
+         <- rl-reg-build N Base (Reg : rl-reg N Base Mid)
+         <- ce-guards-reverse-build C Mid Signs G Rest.
+
+%worlds () (ce-guards-reverse-build _ _ _ _ _).
+%total C (ce-guards-reverse-build C _ _ _ _).
+
+
+ce-guard-code : sat-clause M -> tab-bits -> tab-bits -> nat -> type.
+
+ce-guard-code/nil : ce-guard-code sat-clause/nil Tail Tail nat/z.
+
+ce-guard-code/cons : ce-guard-code C Tail Mid K -> tab-code-lit L Mid Body J
+                      -> nat-add J K N
+                      -> ce-guard-code (sat-clause/cons L C) Tail (tab-bits/one Body) (nat/s N).
+
+
+%% Emit a guard prefix in its original clause order, moving its unary
+%% registers from the reverse input stack to a forward saved stack.
+ce-guard-emit-run : ce-guard-plan Signs Emit Restore -> ce-guards-reverse C Signs Base G
+                     -> {O : tm-stack} {I : tm-stack} {S : tm-stack} {T : tm-stack} {W : tm-stack}
+                     {H : tm-stack} sv-native-word Tail O
+                     -> {Bits : tab-bits} {K : nat} ce-guard-code C Tail Bits K
+                     -> {Out : tm-stack} {Saved : tm-stack} sv-native-word Bits Out
+                     -> ce-guards-forward C Signs H Saved
+                     -> rl-run Emit (ce-store7 O I S T W G H) (ce-store7 Out I S T W Base Saved) -> type.
+%mode ce-guard-emit-run +Plan +Registers +Output +I +S +T +W +Saved +Tail
+                        -Bits -Cost -Code -Stack -SavedOut -Native -Forward -Run.
+
+-nil : ce-guard-emit-run ce-guard-plan/nil ce-guards-reverse/nil O I S T W H (Tail : sv-native-word B O)
+        B nat/z ce-guard-code/nil O H Tail ce-guards-forward/nil rl-run/nop.
+
+-cons : ce-guard-emit-run (ce-guard-plan/cons Plan)
+         (ce-guards-reverse/cons (L : ce-lit-number Lit Sign N) Reg Tail)
+         O I S T W H NativeIn (tab-bits/one Bits) (nat/s Cost) (ce-guard-code/cons C Enc Sum)
+         Raw Saved Native (ce-guards-forward/cons L SavedTail NewReg) (rl-run/seq Head Rest)
+         <- ce-guard-emit-run Plan Tail O I S T W H NativeIn _ K C Mid OldSaved MidNative SavedTail Rest
+         <- ce-guard-literal-run I S T W L Reg OldSaved Mid MidNative Bits Raw Enc Native Saved NewReg Head
+         <- nat-add-witness (nat/s (nat/s N)) K Cost Sum.
+
+%worlds () (ce-guard-emit-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (ce-guard-emit-run D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Two number witnesses for the same SAT variable agree.
+ce-var-number-unique : ce-var-number I A -> ce-var-number I B -> nat-eq A B -> type.
+%mode ce-var-number-unique +A +B -E.
+
+-first : ce-var-number-unique ce-var-number/first ce-var-number/first nat-eq/refl.
+
+-next : ce-var-number-unique (ce-var-number/next A) (ce-var-number/next B) E
+         <- ce-var-number-unique A B Tail
+         <- nat-eq-succ Tail E.
+
+%worlds () (ce-var-number-unique _ _ _).
+%total A (ce-var-number-unique A _ _).
+
+
+%% A literal has a unique numeric index.
+ce-lit-number-unique : ce-lit-number L S A -> ce-lit-number L T B -> nat-eq A B -> type.
+%mode ce-lit-number-unique +A +B -E.
+
+-positive : ce-lit-number-unique (ce-lit-number/positive A) (ce-lit-number/positive B) E
+             <- ce-var-number-unique A B E.
+
+-negative : ce-lit-number-unique (ce-lit-number/negative A) (ce-lit-number/negative B) E
+             <- ce-var-number-unique A B E.
+
+%worlds () (ce-lit-number-unique _ _ _).
+%total {} (ce-lit-number-unique _ _ _).
+
+
+%% Substitute an equal counter value into a unary register representation.
+ce-register-cast : nat-eq A B -> rl-reg A Tail Raw -> rl-reg B Tail Raw -> type.
+%mode ce-register-cast +Eq +D -R.
+
+- : ce-register-cast nat-eq/refl D D.
+
+%worlds () (ce-register-cast _ _ _).
+%total {} (ce-register-cast _ _ _).
+
+
+%% Restore the reverse runtime guard stack from its forward saved form.
+ce-guard-restore-all : ce-guard-plan Signs Emit Restore -> ce-guards-reverse C Signs Base G
+                        -> ce-guards-forward C Signs H Saved
+                        -> {O : tm-stack} {I : tm-stack} {S : tm-stack} {T : tm-stack} {W : tm-stack}
+                        rl-run Restore (ce-store7 O I S T W Base Saved) (ce-store7 O I S T W G H) -> type.
+%mode ce-guard-restore-all +Plan +Reverse +Forward +O +I +S +T +W -D.
+
+-nil : ce-guard-restore-all ce-guard-plan/nil ce-guards-reverse/nil ce-guards-forward/nil
+        O I S T W rl-run/nop.
+
+-cons : ce-guard-restore-all (ce-guard-plan/cons Plan)
+         (ce-guards-reverse/cons L A Rev) (ce-guards-forward/cons R Fwd B) O I S T W
+         (rl-run/seq Tail Head)
+         <- ce-lit-number-unique R L Eq
+         <- ce-register-cast Eq B SavedReg
+         <- ce-guard-restore-run O I S T W SavedReg A Head
+         <- ce-guard-restore-all Plan Rev Fwd O I S T W Tail.
+
+%worlds () (ce-guard-restore-all _ _ _ _ _ _ _ _ _).
+%total D (ce-guard-restore-all D _ _ _ _ _ _ _ _).
+
+
+ce-guard-program : rl-code ce-seven -> rl-code ce-seven -> rl-code ce-seven = rl-code/seq.
+
+
+%% Prepend the guard literals and restore the input guard registers for the next clause.
+ce-guard-run : ce-guard-plan Signs Emit Restore -> ce-guards-reverse C Signs Base G
+                -> {O : tm-stack} {I : tm-stack} {S : tm-stack} {T : tm-stack} {W : tm-stack}
+                sv-native-word Tail O -> {Bits : tab-bits} {K : nat} ce-guard-code C Tail Bits K
+                -> {Out : tm-stack} sv-native-word Bits Out
+                -> rl-run (ce-guard-program Emit Restore) (ce-store7 O I S T W G tm-stack/nil)
+                     (ce-store7 Out I S T W G tm-stack/nil) -> type.
+%mode ce-guard-run +Plan +Registers +O +I +S +T +W +Tail -Bits -Cost -Code -Stack -Native -Run.
+
+- : ce-guard-run Plan Registers O I S T W Tail Bits K Code Out Native (rl-run/seq Restore Emit)
+     <- ce-guard-emit-run Plan Registers O I S T W tm-stack/nil Tail
+          Bits K Code Out _ Native Saved Emit
+     <- ce-guard-restore-all Plan Registers Saved Out I S T W Restore.
+
+%worlds () (ce-guard-run _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-guard-run _ _ _ _ _ _ _ _ _ _ _ _ _ _).

@@ -1,0 +1,152 @@
+%% Compiling numeric tick expressions to primitive-recursive programs
+%% Authors: misc-slop contributors
+
+%{ The existing total-expression grammar for machine ticks is closed
+   under composition, pairing, conditionals, and safe projections.
+   The rewrite replaces only the safe projections, using their
+   bounded implementations and keeping the denoted numeric function. }%
+
+
+pr-primitive-rewrite : pr-fn tm-pr-one -> pr-fn tm-pr-one -> type.
+
+pr-primitive-rewrite/input : pr-primitive-rewrite tm-pr-x tm-pr-x.
+pr-primitive-rewrite/zero : pr-primitive-rewrite db-pr-zero db-pr-zero.
+pr-primitive-rewrite/one : pr-primitive-rewrite db-pr-one db-pr-one.
+pr-primitive-rewrite/two : pr-primitive-rewrite db-pr-two db-pr-two.
+
+pr-primitive-rewrite/first :
+    pr-primitive-rewrite F G -> pr-primitive-rewrite (db-pr-fst F) (tm-pr-c1 pr-bounded-safe-first G).
+
+pr-primitive-rewrite/rest :
+    pr-primitive-rewrite F G -> pr-primitive-rewrite (db-pr-snd F) (tm-pr-c1 pr-bounded-safe-second G).
+
+pr-primitive-rewrite/succ :
+    pr-primitive-rewrite F G -> pr-primitive-rewrite (tm-pr-succ F) (tm-pr-succ G).
+
+pr-primitive-rewrite/dec :
+    pr-primitive-rewrite F G -> pr-primitive-rewrite (db-pr-dec F) (db-pr-dec G).
+
+pr-primitive-rewrite/pair :
+    pr-primitive-rewrite A A' -> pr-primitive-rewrite B B'
+ -> pr-primitive-rewrite (db-pr-pair A B) (db-pr-pair A' B').
+
+pr-primitive-rewrite/if :
+    pr-primitive-rewrite P P' -> pr-primitive-rewrite A A' -> pr-primitive-rewrite B B'
+ -> pr-primitive-rewrite (db-pr-if P A B) (db-pr-if P' A' B').
+
+
+%% Compile a certified numeric expression to a minimization-free
+%% program and return a certificate of its projection replacements.
+pr-primitive-compile :
+    db-pr-program F -> {G : pr-fn tm-pr-one} pr-primitive-rewrite F G -> pr-primitive G -> type.
+%mode pr-primitive-compile +Program -Lowered -Rewrite -Primitive.
+
+-input : pr-primitive-compile db-pr-program/input tm-pr-x pr-primitive-rewrite/input pr-primitive/proj.
+
+-zero : pr-primitive-compile db-pr-program/zero db-pr-zero
+         pr-primitive-rewrite/zero pr-primitive/zero.
+
+-one : pr-primitive-compile db-pr-program/one db-pr-one
+        pr-primitive-rewrite/one pr-primitive/const1.
+
+-two : pr-primitive-compile db-pr-program/two db-pr-two
+        pr-primitive-rewrite/two pr-primitive/const2.
+
+-first : pr-primitive-compile (db-pr-program/first Sub) (tm-pr-c1 pr-bounded-safe-first G)
+          (pr-primitive-rewrite/first Eq) (pr-primitive/c1 pr-primitive/safe-first Primitive)
+          <- pr-primitive-compile Sub G Eq Primitive.
+
+-rest : pr-primitive-compile (db-pr-program/rest Sub) (tm-pr-c1 pr-bounded-safe-second G)
+         (pr-primitive-rewrite/rest Eq) (pr-primitive/c1 pr-primitive/safe-second Primitive)
+         <- pr-primitive-compile Sub G Eq Primitive.
+
+-succ : pr-primitive-compile (db-pr-program/succ Sub) (tm-pr-succ G)
+         (pr-primitive-rewrite/succ Eq) (pr-primitive/raise Primitive)
+         <- pr-primitive-compile Sub G Eq Primitive.
+
+-dec : pr-primitive-compile (db-pr-program/dec Sub) (db-pr-dec G)
+        (pr-primitive-rewrite/dec Eq) (pr-primitive/c1 pr-primitive/pred Primitive)
+        <- pr-primitive-compile Sub G Eq Primitive.
+
+-pair : pr-primitive-compile (db-pr-program/pair Left Right) (db-pr-pair A B)
+         (pr-primitive-rewrite/pair EL ER)
+         (pr-primitive/c2 pr-primitive/pair PL PR)
+         <- pr-primitive-compile Left A EL PL
+         <- pr-primitive-compile Right B ER PR.
+
+-if : pr-primitive-compile (db-pr-program/if Test Left Right) (db-pr-if P A B)
+       (pr-primitive-rewrite/if EP EL ER)
+       (pr-primitive/c3 pr-primitive/if PP PL PR)
+       <- pr-primitive-compile Test P EP PP
+       <- pr-primitive-compile Left A EL PL
+       <- pr-primitive-compile Right B ER PR.
+
+%worlds () (pr-primitive-compile _ _ _ _).
+%total Program (pr-primitive-compile Program _ _ _).
+
+
+%% For every input, a rewrite witness constructs two evaluation
+%% derivations whose scalar result is shared by both programs.
+pr-primitive-rewrite-eval :
+    pr-primitive-rewrite F G -> {X : nat} {R : nat}
+    pr-eval F (tm-pr-a1 X) R -> pr-eval G (tm-pr-a1 X) R -> type.
+%mode pr-primitive-rewrite-eval +Rewrite +Input -Result -Original -Lowered.
+
+-input : pr-primitive-rewrite-eval pr-primitive-rewrite/input X X tm-pr-dx tm-pr-dx.
+
+-zero : pr-primitive-rewrite-eval pr-primitive-rewrite/zero X nat/z pr-eval/zero pr-eval/zero.
+
+-one : pr-primitive-rewrite-eval pr-primitive-rewrite/one X tm-pr-one tm-pr-dconst1 tm-pr-dconst1.
+
+-two : pr-primitive-rewrite-eval pr-primitive-rewrite/two X tm-pr-two tm-pr-dconst2 tm-pr-dconst2.
+
+-first : pr-primitive-rewrite-eval (pr-primitive-rewrite/first Eq) X R
+          (tm-pr-d1 First Old) (tm-pr-d1 Bounded New)
+          <- pr-primitive-rewrite-eval Eq X N Old New
+          <- db-pr-number-witness N Number
+          <- pr-primitive-projections-agree Number R _ First _ Bounded _.
+
+-rest : pr-primitive-rewrite-eval (pr-primitive-rewrite/rest Eq) X R
+         (tm-pr-d1 Second Old) (tm-pr-d1 Bounded New)
+         <- pr-primitive-rewrite-eval Eq X N Old New
+         <- db-pr-number-witness N Number
+         <- pr-primitive-projections-agree Number _ R _ Second _ Bounded.
+
+-succ : pr-primitive-rewrite-eval (pr-primitive-rewrite/succ Eq) X (nat/s R)
+         (tm-pr-ds Old) (tm-pr-ds New)
+         <- pr-primitive-rewrite-eval Eq X R Old New.
+
+-dec : pr-primitive-rewrite-eval (pr-primitive-rewrite/dec Eq) X R
+        (tm-pr-d1 Pred Old) (tm-pr-d1 Pred New)
+        <- pr-primitive-rewrite-eval Eq X N Old New
+        <- tm-pr-pred-total N R Pred.
+
+-pair : pr-primitive-rewrite-eval (pr-primitive-rewrite/pair Left Right) X R
+         (tm-pr-d2 Pair AL AR) (tm-pr-d2 Pair BL BR)
+         <- pr-primitive-rewrite-eval Left X P AL BL
+         <- pr-primitive-rewrite-eval Right X Q AR BR
+         <- db-pr-pair-witness P Q R Code
+         <- tm-pr-pair-sound Code Pair.
+
+-if : pr-primitive-rewrite-eval (pr-primitive-rewrite/if Pred Left Right) X R
+       (tm-pr-d3 Choice PT AL AR) (tm-pr-d3 Choice QT BL BR)
+       <- pr-primitive-rewrite-eval Pred X P PT QT
+       <- pr-primitive-rewrite-eval Left X A AL BL
+       <- pr-primitive-rewrite-eval Right X B AR BR
+       <- tm-pr-if-total P A B R Choice.
+
+%worlds () (pr-primitive-rewrite-eval _ _ _ _ _).
+%total Rewrite (pr-primitive-rewrite-eval Rewrite _ _ _ _).
+
+
+%% The typed continuation machine has an extensionally identical
+%% numeric tick whose syntax contains no minimization.
+pr-primitive-tick-build :
+    {Tick : pr-fn tm-pr-one} pr-primitive-rewrite pr-u-tick Tick -> pr-primitive Tick -> type.
+%mode pr-primitive-tick-build -Tick -Rewrite -Primitive.
+
+-at : pr-primitive-tick-build Tick Rewrite Primitive
+       <- pr-primitive-compile pr-u-total-tick Tick Rewrite Primitive.
+
+%worlds () (pr-primitive-tick-build _ _ _).
+%total {} (pr-primitive-tick-build _ _ _).

@@ -1,0 +1,97 @@
+%% One-hole productive derivation contexts for general CFGs
+%% Twelf development contributors
+
+%% A right-hand side context retains the derivation of every sibling
+%% and specifies one nonterminal occurrence as its hole.
+gc-rhs-hole : cfg-full-grammar N N -> cfg-unit-indices K N ->
+    cfg-full-rhs N -> cfg-eps-yield -> dfa-index N -> cfg-eps-yield -> type.
+
+gc-rhs-hole/one :
+    gc-rhs-hole G Seeds (cfg-full-rhs/one (cfg-full-atom/nonterminal I)) Y I Y.
+gc-rhs-hole/first : cfg-eps-join A B Y -> cfg-full-rhs-derive G Seeds R B ->
+    gc-rhs-hole G Seeds (cfg-full-rhs/cons (cfg-full-atom/nonterminal I) R) Y I A.
+gc-rhs-hole/later : cfg-eps-join A B Y -> cfg-full-atom-derive G Seeds Atom A ->
+    gc-rhs-hole G Seeds R B I Z ->
+    gc-rhs-hole G Seeds (cfg-full-rhs/cons Atom R) Y I Z.
+
+
+%% Production application gives a directed edge from the parent item
+%% to its selected child. The hole records all productive siblings.
+gc-item-edge : cfg-full-grammar N N -> cfg-unit-indices K N ->
+    dfa-index N -> cfg-eps-yield -> dfa-index N -> cfg-eps-yield -> type.
+gc-item-edge/rule : cfg-full-lookup G I Row -> cfg-full-member R Row ->
+    gc-rhs-hole G Seeds R Y J Z -> gc-item-edge G Seeds I Y J Z.
+
+
+gc-rhs-fill : gc-rhs-hole G Seeds R Y J Z -> cfg-full-derive G Seeds J Z ->
+    cfg-full-rhs-derive G Seeds R Y -> type.
+gc-rhs-fill/one :
+    gc-rhs-fill gc-rhs-hole/one D (cfg-full-rhs-derive/one (cfg-full-atom-derive/nonterminal D)).
+gc-rhs-fill/first :
+    gc-rhs-fill (gc-rhs-hole/first Join Tail) D
+        (cfg-full-rhs-derive/cons Join (cfg-full-atom-derive/nonterminal D) Tail).
+gc-rhs-fill/later : gc-rhs-fill Hole D Tail ->
+    gc-rhs-fill (gc-rhs-hole/later Join Head Hole) D (cfg-full-rhs-derive/cons Join Head Tail).
+
+
+%% Fill the designated RHS occurrence with an exact derivation of its yield.
+gc-rhs-fill-build : {Hole : gc-rhs-hole G Seeds R Y J Z} {In : cfg-full-derive G Seeds J Z}
+    {Out : cfg-full-rhs-derive G Seeds R Y} gc-rhs-fill Hole In Out -> type.
+%mode gc-rhs-fill-build +Context +Child -Parent -Filled.
+
+-one : gc-rhs-fill-build gc-rhs-hole/one D
+         (cfg-full-rhs-derive/one (cfg-full-atom-derive/nonterminal D)) gc-rhs-fill/one.
+-first : gc-rhs-fill-build (gc-rhs-hole/first Join Tail) D
+           (cfg-full-rhs-derive/cons Join (cfg-full-atom-derive/nonterminal D) Tail) gc-rhs-fill/first.
+-later : gc-rhs-fill-build (gc-rhs-hole/later Join Head Hole) D
+           (cfg-full-rhs-derive/cons Join Head Tail) (gc-rhs-fill/later Fill)
+          <- gc-rhs-fill-build Hole D Tail Fill.
+
+%worlds () (gc-rhs-fill-build _ _ _ _).
+%total Hole (gc-rhs-fill-build Hole _ _ _).
+
+
+gc-item-fill : gc-item-edge G Seeds I Y J Z -> cfg-full-derive G Seeds J Z ->
+    cfg-full-derive G Seeds I Y -> type.
+gc-item-fill/rule : gc-rhs-fill Hole In Body ->
+    gc-item-fill (gc-item-edge/rule Lookup Member Hole) In (cfg-full-derive/rule Lookup Member Body).
+
+
+%% Fill a productive edge to obtain a parent derivation with the supplied child.
+gc-item-fill-build : {Edge : gc-item-edge G Seeds I Y J Z} {In : cfg-full-derive G Seeds J Z}
+    {Out : cfg-full-derive G Seeds I Y} gc-item-fill Edge In Out -> type.
+%mode gc-item-fill-build +Edge +Child -Parent -Filled.
+
+-rule : gc-item-fill-build (gc-item-edge/rule Lookup Member Hole) In
+          (cfg-full-derive/rule Lookup Member Body) (gc-item-fill/rule Fill)
+         <- gc-rhs-fill-build Hole In Body Fill.
+
+%worlds () (gc-item-fill-build _ _ _ _).
+%total {} (gc-item-fill-build _ _ _ _).
+
+
+%% A branch records exact nested nonterminal applications in a derivation.
+gc-branch : cfg-full-derive G Seeds I Y -> cfg-full-derive G Seeds J Z -> nat -> type.
+gc-branch/here : gc-branch D D nat/z.
+gc-branch/child : gc-item-fill Edge Mid Parent -> gc-branch Mid Leaf N ->
+    gc-branch Parent Leaf (nat/s N).
+
+gc-item-path : cfg-full-grammar N N -> cfg-unit-indices K N ->
+    dfa-index N -> cfg-eps-yield -> dfa-index N -> cfg-eps-yield -> nat -> type.
+gc-item-path/here : gc-item-path G Seeds I Y I Y nat/z.
+gc-item-path/more : gc-item-edge G Seeds I Y J Z -> gc-item-path G Seeds J Z A B N ->
+    gc-item-path G Seeds I Y A B (nat/s N).
+
+
+%% Plug a child into the whole path, creating a branch of exactly the path length.
+gc-path-fill : {Path : gc-item-path G Seeds I Y J Z N} {Leaf : cfg-full-derive G Seeds J Z}
+    {Root : cfg-full-derive G Seeds I Y} gc-branch Root Leaf N -> type.
+%mode gc-path-fill +Path +Leaf -Root -Branch.
+
+-here : gc-path-fill gc-item-path/here D D gc-branch/here.
+-more : gc-path-fill (gc-item-path/more Edge Tail) Leaf Root (gc-branch/child Fill Branch)
+         <- gc-path-fill Tail Leaf Mid Branch
+         <- gc-item-fill-build Edge Mid Root Fill.
+
+%worlds () (gc-path-fill _ _ _ _).
+%total Path (gc-path-fill Path _ _ _).

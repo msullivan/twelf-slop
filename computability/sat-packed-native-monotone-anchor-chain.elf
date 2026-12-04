@@ -1,0 +1,279 @@
+%% Link fixed native flag and shifted anchor phases on two tapes
+%% Twelf development contributors
+
+%abbrev naa-bit-row = [x:tm-symbol] [b:tm-symbol]
+    npl-blank-lane (sv-native-move (nat/s nat/z) x b sv-stay sv-east).
+
+%abbrev naa-bit-table = [b:tm-symbol]
+    mt-table/row
+      (mt-row/branch (naa-bit-row tm-symbol/blank b) (naa-bit-row tm-symbol/zero b) (naa-bit-row tm-symbol/one b))
+      npl-stop-tail.
+
+
+%% A fixed flag write holds the source on its current cell and
+%% advances only the blank append head.
+naa-bit-lookup :
+    {X:tm-symbol} {B:tm-symbol}
+    mt-lookup (naa-bit-table B) nat/z (sv-pair-symbols X tm-symbol/blank)
+      (sv-native-move (nat/s nat/z) X B sv-stay sv-east) -> type.
+%mode naa-bit-lookup +Source +Flag -Lookup.
+
+-blank : naa-bit-lookup tm-symbol/blank _ (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf))).
+-zero : naa-bit-lookup tm-symbol/zero _ (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))).
+-one : naa-bit-lookup tm-symbol/one _ (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))).
+
+%worlds () (naa-bit-lookup _ _ _).
+%total {} (naa-bit-lookup _ _ _).
+
+
+%% Make the actual flag write and its stopping tick available as a
+%% one-move native phase, leaving the source tape identical.
+naa-bit-run :
+    {Start:tm-tape} {O:tm-stack} {B:tm-symbol}
+    ml-chain-runs (ml-phases/last (naa-bit-table B) nat/z) (sv-pair-tapes Start (npl-blank-cursor O)) (nat/s nat/z)
+      (sv-pair-tapes Start (npl-blank-cursor (tm-stack/cons B O))) (nat/s nat/z) -> type.
+%mode naa-bit-run +Source +Output +Bit -Phase.
+
+- : naa-bit-run (tm-tape/at L X R) O B
+      (ml-chain-runs/last Run Clock (rg-prefix/s rg-prefix/z))
+    <- naa-bit-lookup X B Lookup
+    <- npl-hold Lookup L R O Tick
+    <- npl-list-stop-lookup
+         (npl-stop-at/next npl-stop-at/here:npl-stop-at (naa-bit-table B) (nat/s nat/z)) X Stop
+    <- sv-native-path-halt (sv-native-path/step Tick sv-native-path/empty)
+         (mt-tick/at mt-act/stop Stop (mt-scan/cons (mt-scan/cons mt-scan/nil))) Run Clock.
+
+%worlds () (naa-bit-run _ _ _ _).
+%total {} (naa-bit-run _ _ _ _).
+
+
+naa-atom : type.
+naa-atom/zero : naa-atom.
+naa-atom/one : naa-atom.
+naa-atom/anchor : nat -> naa-atom.
+
+naa-script : type.
+naa-script/last : naa-atom -> naa-script.
+naa-script/next : naa-atom -> naa-script -> naa-script.
+
+naa-atom-plan : naa-atom -> mt-table sv-two -> nat -> type.
+naa-atom-plan/zero : naa-atom-plan naa-atom/zero (naa-bit-table tm-symbol/zero) (nat/s nat/z).
+naa-atom-plan/one : naa-atom-plan naa-atom/one (naa-bit-table tm-symbol/one) (nat/s nat/z).
+naa-atom-plan/anchor : npa-controller K Table Stop -> naa-atom-plan (naa-atom/anchor K) Table Stop.
+
+naa-plan : naa-script -> ml-phases sv-two -> type.
+naa-plan/last : naa-atom-plan Atom Table Stop -> naa-plan (naa-script/last Atom) (ml-phases/last Table nat/z).
+naa-plan/next :
+    naa-atom-plan Atom Table Stop -> naa-plan Script Phases
+ -> naa-plan (naa-script/next Atom Script) (ml-phases/next Table nat/z Phases).
+
+
+%% Compile a single flag or anchor as a fixed two-tape phase.
+naa-atom-build :
+    {Atom:naa-atom} {Table:mt-table sv-two} {Stop:nat} naa-atom-plan Atom Table Stop -> type.
+%mode naa-atom-build +Atom -Table -Stop -Plan.
+
+-zero : naa-atom-build naa-atom/zero (naa-bit-table tm-symbol/zero) (nat/s nat/z) naa-atom-plan/zero.
+-one : naa-atom-build naa-atom/one (naa-bit-table tm-symbol/one) (nat/s nat/z) naa-atom-plan/one.
+-anchor : naa-atom-build (naa-atom/anchor K) Table Stop (naa-atom-plan/anchor Plan)
+          <- npa-controller-build K Table Stop Plan.
+
+%worlds () (naa-atom-build _ _ _ _).
+%total {} (naa-atom-build _ _ _ _).
+
+
+%% Build the fixed native table list before supplying the source or
+%% output tapes. All literal offsets are part of the script.
+naa-plan-build :
+    {Script:naa-script} {Phases:ml-phases sv-two} naa-plan Script Phases -> type.
+%mode naa-plan-build +Script -Phases -Plan.
+
+-last : naa-plan-build (naa-script/last Atom) _ (naa-plan/last Phase)
+        <- naa-atom-build Atom _ _ Phase.
+-next : naa-plan-build (naa-script/next Atom Script) _ (naa-plan/next Phase Rest)
+        <- naa-atom-build Atom _ _ Phase
+        <- naa-plan-build Script _ Rest.
+
+%worlds () (naa-plan-build _ _ _).
+%total D (naa-plan-build D _ _).
+
+
+naa-wire-atom : em-layout N M -> naa-atom -> tab-bits -> tab-bits -> type.
+naa-wire-atom/zero : naa-wire-atom G naa-atom/zero Tail (tab-bits/zero Tail).
+naa-wire-atom/one : naa-wire-atom G naa-atom/one Tail (tab-bits/one Tail).
+naa-wire-atom/anchor :
+    npa-anchor G K I -> tab-code-lit (sat-literal/positive I) Tail Word D
+ -> naa-wire-atom G (naa-atom/anchor K) Tail Word.
+
+naa-wire : em-layout N M -> naa-script -> tab-bits -> tab-bits -> type.
+naa-wire/last : naa-wire-atom G Atom Tail Word -> naa-wire G (naa-script/last Atom) Tail Word.
+naa-wire/next : naa-wire-atom G Atom Mid Word -> naa-wire G Script Tail Mid
+                -> naa-wire G (naa-script/next Atom Script) Tail Word.
+
+
+naa-word-eq : tab-bits -> tab-bits -> type.
+naa-word-eq/refl : naa-word-eq A A.
+
+
+%% A leading one preserves equality of the remaining bit words.
+naa-bit-one-eq : naa-word-eq A B -> naa-word-eq (tab-bits/one A) (tab-bits/one B) -> type.
+%mode naa-bit-one-eq +Inner -Equal.
+
+- : naa-bit-one-eq naa-word-eq/refl naa-word-eq/refl.
+
+%worlds () (naa-bit-one-eq _ _).
+%total {} (naa-bit-one-eq _ _).
+
+%% Two encoders of the same variable over the same suffix emit the
+%% same unary word. Uniqueness lets the native run use a supplied code.
+naa-variable-code-eq :
+    tab-code-var I Tail A U -> tab-code-var I Tail B V -> naa-word-eq A B -> type.
+%mode naa-variable-code-eq +First +Second -Equal.
+
+-first : naa-variable-code-eq tab-code-var/first tab-code-var/first naa-word-eq/refl.
+-next : naa-variable-code-eq (tab-code-var/next A) (tab-code-var/next B) Out
+        <- naa-variable-code-eq A B Equal
+        <- naa-bit-one-eq Equal Out.
+
+%worlds () (naa-variable-code-eq _ _ _).
+%total D (naa-variable-code-eq D _ _).
+
+
+%% Equal logical words keep the same exact written stack.
+naa-write-align : naa-word-eq A B -> naf-written B Tail L R -> naf-written A Tail L R -> type.
+%mode naa-write-align +Equality +Written -Aligned.
+
+- : naa-write-align naa-word-eq/refl Written Written.
+
+%worlds () (naa-write-align _ _ _).
+%total {} (naa-write-align _ _ _).
+
+
+%% A leading zero preserves equality of the remaining bit words.
+naa-bit-zero-eq : naa-word-eq A B -> naa-word-eq (tab-bits/zero A) (tab-bits/zero B) -> type.
+%mode naa-bit-zero-eq +Inner -Equal.
+
+- : naa-bit-zero-eq naa-word-eq/refl naa-word-eq/refl.
+
+%worlds () (naa-bit-zero-eq _ _).
+%total {} (naa-bit-zero-eq _ _).
+
+
+%% Align a native written positive literal with its specified encoding.
+naa-literal-write-align :
+    tab-code-lit (sat-literal/positive I) Tail Expected C
+ -> tab-code-lit (sat-literal/positive I) Tail Actual D
+ -> naf-written Actual Tail O B -> naf-written Expected Tail O B -> type.
+%mode naa-literal-write-align +Expected +Actual +Written -Aligned.
+
+- : naa-literal-write-align (tab-code-lit/positive A) (tab-code-lit/positive B)
+      Actual Aligned
+    <- naa-variable-code-eq A B Equal
+    <- naa-bit-zero-eq Equal Literal
+    <- naa-write-align Literal Actual Aligned.
+
+%worlds () (naa-literal-write-align _ _ _ _).
+%total {} (naa-literal-write-align _ _ _ _).
+
+
+%% Composing two source-preserving phases can expose the implicit left
+%% blank at most once.
+naa-exterior-join :
+    npa-exterior A B -> npa-exterior B C -> npa-exterior A C -> type.
+%mode naa-exterior-join +First +Second -Joined.
+
+-same : naa-exterior-join npa-exterior/same Second Second.
+-implicit : naa-exterior-join npa-exterior/implicit npa-exterior/same npa-exterior/implicit.
+
+%worlds () (naa-exterior-join _ _ _).
+%total {} (naa-exterior-join _ _ _).
+
+
+naa-atom-clock : naa-atom -> nat -> nat -> type.
+naa-atom-clock/zero : naa-atom-clock naa-atom/zero N (nat/s nat/z).
+naa-atom-clock/one : naa-atom-clock naa-atom/one N (nat/s nat/z).
+naa-atom-clock/anchor :
+    npa-sweep-clock N Scan -> nat-add Scan (nat/s (nat/s K)) Rest
+ -> naa-atom-clock (naa-atom/anchor K) N (nat/s (nat/s Rest)).
+
+naa-clock : naa-script -> nat -> nat -> type.
+naa-clock/last : naa-atom-clock Atom N A -> naa-clock (naa-script/last Atom) N A.
+naa-clock/next :
+    naa-atom-clock Atom N A -> naa-clock Rest N B -> nat-add (nat/s A) B Total
+ -> naa-clock (naa-script/next Atom Rest) N Total.
+
+
+naa-atom-result : naa-atom-plan Atom Table Stop -> naa-wire-atom (G:em-layout N M) Atom Tail Wire
+                  -> npa-cursor N Body E Start -> tm-stack -> type.
+naa-atom-result/at :
+    npa-cursor N Body NewE Final -> npa-exterior E NewE -> {NewO:tm-stack} naf-written Wire Tail O NewO
+ -> naa-atom-clock Atom N Moves
+ -> ml-chain-runs (ml-phases/last Table nat/z) (sv-pair-tapes Start (npl-blank-cursor O)) Stop
+      (sv-pair-tapes Final (npl-blank-cursor NewO)) Moves
+ -> naa-atom-result (Plan:naa-atom-plan Atom Table Stop) (Code:naa-wire-atom (G:em-layout N M) Atom Tail Wire)
+      (Cursor:npa-cursor N Body E Start) O.
+
+
+%% Execute the actual fixed phase for one atom, preserving and
+%% recovering the source body cursor and exact appended target bits.
+naa-atom-run :
+    {Plan:naa-atom-plan Atom Table Stop} {Code:naa-wire-atom (G:em-layout N M) Atom Tail Wire}
+    {Cursor:npa-cursor N Body E Start} {O:tm-stack} naa-atom-result Plan Code Cursor O -> type.
+%mode naa-atom-run +Plan +Wire +Cursor +OutputBefore -Result.
+
+-zero : naa-atom-run naa-atom-plan/zero naa-wire-atom/zero (Cursor:npa-cursor N Body E Start) O
+          (naa-atom-result/at Cursor npa-exterior/same _ (naf-written/zero naf-written/end) naa-atom-clock/zero Phase)
+        <- naa-bit-run Start O tm-symbol/zero Phase.
+
+-one : naa-atom-run naa-atom-plan/one naa-wire-atom/one (Cursor:npa-cursor N Body E Start) O
+         (naa-atom-result/at Cursor npa-exterior/same _ (naf-written/one naf-written/end) naa-atom-clock/one Phase)
+       <- naa-bit-run Start O tm-symbol/one Phase.
+
+-anchor : naa-atom-run (naa-atom-plan/anchor Plan) (naa-wire-atom/anchor Anchor (Code:tab-code-lit (sat-literal/positive I) Tail Wire D))
+            (Cursor:npa-cursor N Body E Start) O
+            (naa-atom-result/at Final Exterior _ Written (naa-atom-clock/anchor Scan Sum)
+              (ml-chain-runs/last Run Clock Address))
+          <- npa-run Plan Anchor Cursor O Tail (npa-result/at _ Final Exterior Actual W Scan Sum Run Clock Stop)
+          <- naa-literal-write-align Code Actual W Written
+          <- npa-stop-address Stop _ Address.
+
+%worlds () (naa-atom-run _ _ _ _ _).
+%total {} (naa-atom-run _ _ _ _ _).
+
+
+naa-run-result : naa-plan Script Phases -> naa-wire (G:em-layout N M) Script Tail Wire
+                 -> npa-cursor N Body E Start -> tm-stack -> type.
+naa-run-result/at :
+    npa-cursor N Body EndE Final -> npa-exterior E EndE
+ -> {NewO:tm-stack} naf-written Wire Tail O NewO -> naa-clock Script N Count
+ -> ml-chain-runs Phases (sv-pair-tapes Start (npl-blank-cursor O)) Stop
+      (sv-pair-tapes Final (npl-blank-cursor NewO)) Count
+ -> naa-run-result (Plan:naa-plan Script Phases) (Code:naa-wire (G:em-layout N M) Script Tail Wire)
+      (Cursor:npa-cursor N Body E Start) O.
+
+
+%% Run every exact phase on the previous one's tapes, composing
+%% their written prefixes and charging one move per handoff.
+naa-script-run :
+    {Plan:naa-plan Script Phases} {Code:naa-wire (G:em-layout N M) Script Tail Wire}
+    {Cursor:npa-cursor N Body E Start} {O:tm-stack} naa-run-result Plan Code Cursor O -> type.
+%mode naa-script-run +Plan +Wire +Cursor +OutputBefore -Result.
+
+-last : naa-script-run (naa-plan/last Phase) (naa-wire/last Code) Cursor O
+          (naa-run-result/at Final Pad NewO Written (naa-clock/last Cost) Run)
+        <- naa-atom-run Phase Code Cursor O (naa-atom-result/at Final Pad NewO Written Cost Run).
+
+-next : naa-script-run (naa-plan/next Phase Plan) (naa-wire/next Code Rest) Cursor O
+          (naa-run-result/at Final Pad EndOut Written (naa-clock/next First Second Sum)
+            (ml-chain-runs/next Run Clock Stop After Sum))
+        <- naa-atom-run Phase Code Cursor O
+             (naa-atom-result/at Mid FirstPad MidOut FirstWrite (First:naa-atom-clock Atom N A)
+               (ml-chain-runs/last Run Clock Stop))
+        <- naa-script-run Plan Rest Mid MidOut
+             (naa-run-result/at Final SecondPad EndOut SecondWrite (Second:naa-clock More N B) After)
+        <- naa-exterior-join FirstPad SecondPad Pad
+        <- naf-written-join FirstWrite SecondWrite Written
+        <- nat-add-witness (nat/s A) B _ Sum.
+
+%worlds () (naa-script-run _ _ _ _ _).
+%total D (naa-script-run D _ _ _ _).

@@ -1,0 +1,306 @@
+%% Exact structured instruction costs for Cook--Levin setup
+%% Twelf development contributors
+
+%% Add the weighted count of both subprograms and the sequence jump.
+cp-cost-sequence :
+    rg-structured-cost P A X -> rg-structured-cost Q B Y -> nat-add A B Sum
+ -> {Weight:nat} rg-structured-cost (rl-run/seq Q P) (nat/s Sum) Weight -> type.
+%mode cp-cost-sequence +Left +Right +InstructionSum -Weighted -Cost.
+
+-sequence : cp-cost-sequence Left Right Sum (nat/s W) (rg-structured-cost/seq Left Right Sum Add)
+             <- nat-add-witness _ _ W Add.
+
+%worlds () (cp-cost-sequence _ _ _ _ _).
+%total {} (cp-cost-sequence _ _ _ _ _).
+
+
+%% If the loop body has A instructions, the next iteration adds
+%% one test and those A instructions to the recursively counted loop.
+cp-cost-loop-step :
+    {Test:rl-head-one H Start rl-bit/yes}
+    rg-structured-cost Body A X -> rg-structured-cost Rest (nat/s Tail) Y
+ -> nat-add (nat/s A) Tail Sum -> {Weight:nat}
+    rg-structured-cost (rl-run/again Rest Body Test) (nat/s Sum) Weight -> type.
+%mode cp-cost-loop-step +Test +Body +Rest +Sum -Weighted -Cost.
+
+-iteration : cp-cost-loop-step Test Body Rest (nat-add/s Add) (nat/s (nat/s W))
+              (rg-structured-cost/again Body Rest Actual More)
+             <- nat-add-right-succ Add Actual
+             <- nat-add-witness _ _ W More.
+
+%worlds () (cp-cost-loop-step _ _ _ _ _ _).
+%total {} (cp-cost-loop-step _ _ _ _ _ _).
+
+
+%% Count the input-copy loop at two structured instructions per unary cell
+%% and one final test, retaining its weighted native count as well.
+cp-input-copy-priced :
+    cp-unary N Tail Input -> rl-one Tail rl-bit/no -> {B:tm-stack} {C:tm-stack} {D:tm-stack} {E:tm-stack} {F:tm-stack}
+    {OutB:tm-stack} cp-unary N B OutB -> {OutC:tm-stack} cp-unary N C OutC
+ -> {Run:rl-run cp-input-copy (cp-banks Input B C D E F) (cp-banks Tail OutB OutC D E F)}
+    {Moves:nat} nat-mul N sv-two Moves -> {Weight:nat} rg-structured-cost Run (nat/s Moves) Weight -> type.
+%mode cp-input-copy-priced +Prefix +Terminator +B +C +D +E +F -NewB -UnaryB -NewC -UnaryC -Execution -Moves -Product -Weight -Cost.
+
+-input-copy-priced-empty : cp-input-copy-priced cp-unary/nil No B C D E F B cp-unary/nil C cp-unary/nil
+                (rl-run/exit (cp-test-0 No)) nat/z nat-mul/z sv-two rg-structured-cost/exit.
+
+-input-copy-priced-step : cp-input-copy-priced (cp-unary/one Prefix) No B C D E F OutB NeedB OutC NeedC
+               (rl-run/again More (rl-run/atom (cp-edited rl-edit-run/pop rl-edit-run/push rl-edit-run/push rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep))
+                 (cp-test-0 rl-one/one))
+               (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Weight Cost
+              <- cp-input-copy-priced Prefix No (tm-stack/cons tm-symbol/one B) (tm-stack/cons tm-symbol/one C) D E F OutB AccB OutC AccC More Moves Product _ Counted
+              <- cp-unary-right-step AccB NeedB
+              <- cp-unary-right-step AccC NeedC
+              <- cp-cost-loop-step (cp-test-0 rl-one/one) rg-structured-cost/atom Counted
+                   (nat-add/s (nat-add/s nat-add/z)) Weight Cost.
+
+%worlds () (cp-input-copy-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cp-input-copy-priced D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Count the input-restore loop at two structured instructions per unary cell
+%% and one final test, retaining its weighted native count as well.
+cp-input-restore-priced :
+    cp-unary N Tail Input -> rl-one Tail rl-bit/no -> {A:tm-stack} {B:tm-stack} {D:tm-stack} {E:tm-stack} {F:tm-stack}
+    {OutA:tm-stack} cp-unary N A OutA
+ -> {Run:rl-run cp-input-restore (cp-banks A B Input D E F) (cp-banks OutA B Tail D E F)}
+    {Moves:nat} nat-mul N sv-two Moves -> {Weight:nat} rg-structured-cost Run (nat/s Moves) Weight -> type.
+%mode cp-input-restore-priced +Prefix +Terminator +A +B +D +E +F -NewA -UnaryA -Execution -Moves -Product -Weight -Cost.
+
+-input-restore-priced-empty : cp-input-restore-priced cp-unary/nil No A B D E F A cp-unary/nil
+                (rl-run/exit (cp-test-2 No)) nat/z nat-mul/z sv-two rg-structured-cost/exit.
+
+-input-restore-priced-step : cp-input-restore-priced (cp-unary/one Prefix) No A B D E F OutA NeedA
+               (rl-run/again More (rl-run/atom (cp-edited rl-edit-run/push rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep))
+                 (cp-test-2 rl-one/one))
+               (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Weight Cost
+              <- cp-input-restore-priced Prefix No (tm-stack/cons tm-symbol/one A) B D E F OutA AccA More Moves Product _ Counted
+              <- cp-unary-right-step AccA NeedA
+              <- cp-cost-loop-step (cp-test-2 rl-one/one) rg-structured-cost/atom Counted
+                   (nat-add/s (nat-add/s nat-add/z)) Weight Cost.
+
+%worlds () (cp-input-restore-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cp-input-restore-priced D _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Count the expr-stage loop at two structured instructions per unary cell
+%% and one final test, retaining its weighted native count as well.
+cp-expr-stage-priced :
+    cp-unary N Tail Input -> rl-one Tail rl-bit/no -> {A:tm-stack} {C:tm-stack} {D:tm-stack} {E:tm-stack} {F:tm-stack}
+    {OutC:tm-stack} cp-unary N C OutC
+ -> {Run:rl-run cp-expr-stage (cp-banks A Input C D E F) (cp-banks A Tail OutC D E F)}
+    {Moves:nat} nat-mul N sv-two Moves -> {Weight:nat} rg-structured-cost Run (nat/s Moves) Weight -> type.
+%mode cp-expr-stage-priced +Prefix +Terminator +A +C +D +E +F -NewC -UnaryC -Execution -Moves -Product -Weight -Cost.
+
+-expr-stage-priced-empty : cp-expr-stage-priced cp-unary/nil No A C D E F C cp-unary/nil
+                (rl-run/exit (cp-test-1 No)) nat/z nat-mul/z sv-two rg-structured-cost/exit.
+
+-expr-stage-priced-step : cp-expr-stage-priced (cp-unary/one Prefix) No A C D E F OutC NeedC
+               (rl-run/again More (rl-run/atom (cp-edited rl-edit-run/keep rl-edit-run/pop rl-edit-run/push rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep))
+                 (cp-test-1 rl-one/one))
+               (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Weight Cost
+              <- cp-expr-stage-priced Prefix No A (tm-stack/cons tm-symbol/one C) D E F OutC AccC More Moves Product _ Counted
+              <- cp-unary-right-step AccC NeedC
+              <- cp-cost-loop-step (cp-test-1 rl-one/one) rg-structured-cost/atom Counted
+                   (nat-add/s (nat-add/s nat-add/z)) Weight Cost.
+
+%worlds () (cp-expr-stage-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cp-expr-stage-priced D _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Count the expr-return loop at two structured instructions per unary cell
+%% and one final test, retaining its weighted native count as well.
+cp-expr-return-priced :
+    cp-unary N Tail Input -> rl-one Tail rl-bit/no -> {A:tm-stack} {B:tm-stack} {D:tm-stack} {E:tm-stack} {F:tm-stack}
+    {OutB:tm-stack} cp-unary N B OutB
+ -> {Run:rl-run cp-expr-return (cp-banks A B Input D E F) (cp-banks A OutB Tail D E F)}
+    {Moves:nat} nat-mul N sv-two Moves -> {Weight:nat} rg-structured-cost Run (nat/s Moves) Weight -> type.
+%mode cp-expr-return-priced +Prefix +Terminator +A +B +D +E +F -NewB -UnaryB -Execution -Moves -Product -Weight -Cost.
+
+-expr-return-priced-empty : cp-expr-return-priced cp-unary/nil No A B D E F B cp-unary/nil
+                (rl-run/exit (cp-test-2 No)) nat/z nat-mul/z sv-two rg-structured-cost/exit.
+
+-expr-return-priced-step : cp-expr-return-priced (cp-unary/one Prefix) No A B D E F OutB NeedB
+               (rl-run/again More (rl-run/atom (cp-edited rl-edit-run/keep rl-edit-run/push rl-edit-run/pop rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep))
+                 (cp-test-2 rl-one/one))
+               (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Weight Cost
+              <- cp-expr-return-priced Prefix No A (tm-stack/cons tm-symbol/one B) D E F OutB AccB More Moves Product _ Counted
+              <- cp-unary-right-step AccB NeedB
+              <- cp-cost-loop-step (cp-test-2 rl-one/one) rg-structured-cost/atom Counted
+                   (nat-add/s (nat-add/s nat-add/z)) Weight Cost.
+
+%worlds () (cp-expr-return-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cp-expr-return-priced D _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Count the factor-scan loop at two structured instructions per unary cell
+%% and one final test, retaining its weighted native count as well.
+cp-factor-scan-priced :
+    cp-unary N Tail Input -> rl-one Tail rl-bit/no -> {A:tm-stack} {C:tm-stack} {D:tm-stack} {E:tm-stack} {F:tm-stack}
+    {OutA:tm-stack} cp-unary N A OutA -> {OutD:tm-stack} cp-unary N D OutD
+ -> {Run:rl-run cp-factor-scan (cp-banks A Input C D E F) (cp-banks OutA Tail C OutD E F)}
+    {Moves:nat} nat-mul N sv-two Moves -> {Weight:nat} rg-structured-cost Run (nat/s Moves) Weight -> type.
+%mode cp-factor-scan-priced +Prefix +Terminator +A +C +D +E +F -NewA -UnaryA -NewD -UnaryD -Execution -Moves -Product -Weight -Cost.
+
+-factor-scan-priced-empty : cp-factor-scan-priced cp-unary/nil No A C D E F A cp-unary/nil D cp-unary/nil
+                (rl-run/exit (cp-test-1 No)) nat/z nat-mul/z sv-two rg-structured-cost/exit.
+
+-factor-scan-priced-step : cp-factor-scan-priced (cp-unary/one Prefix) No A C D E F OutA NeedA OutD NeedD
+               (rl-run/again More (rl-run/atom (cp-edited rl-edit-run/push rl-edit-run/pop rl-edit-run/keep rl-edit-run/push rl-edit-run/keep rl-edit-run/keep))
+                 (cp-test-1 rl-one/one))
+               (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Weight Cost
+              <- cp-factor-scan-priced Prefix No (tm-stack/cons tm-symbol/one A) C (tm-stack/cons tm-symbol/one D) E F OutA AccA OutD AccD More Moves Product _ Counted
+              <- cp-unary-right-step AccA NeedA
+              <- cp-unary-right-step AccD NeedD
+              <- cp-cost-loop-step (cp-test-1 rl-one/one) rg-structured-cost/atom Counted
+                   (nat-add/s (nat-add/s nat-add/z)) Weight Cost.
+
+%worlds () (cp-factor-scan-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cp-factor-scan-priced D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Count the factor-restore loop at two structured instructions per unary cell
+%% and one final test, retaining its weighted native count as well.
+cp-factor-restore-priced :
+    cp-unary N Tail Input -> rl-one Tail rl-bit/no -> {A:tm-stack} {B:tm-stack} {C:tm-stack} {E:tm-stack} {F:tm-stack}
+    {OutB:tm-stack} cp-unary N B OutB
+ -> {Run:rl-run cp-factor-restore (cp-banks A B C Input E F) (cp-banks A OutB C Tail E F)}
+    {Moves:nat} nat-mul N sv-two Moves -> {Weight:nat} rg-structured-cost Run (nat/s Moves) Weight -> type.
+%mode cp-factor-restore-priced +Prefix +Terminator +A +B +C +E +F -NewB -UnaryB -Execution -Moves -Product -Weight -Cost.
+
+-factor-restore-priced-empty : cp-factor-restore-priced cp-unary/nil No A B C E F B cp-unary/nil
+                (rl-run/exit (cp-test-3 No)) nat/z nat-mul/z sv-two rg-structured-cost/exit.
+
+-factor-restore-priced-step : cp-factor-restore-priced (cp-unary/one Prefix) No A B C E F OutB NeedB
+               (rl-run/again More (rl-run/atom (cp-edited rl-edit-run/keep rl-edit-run/push rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep rl-edit-run/keep))
+                 (cp-test-3 rl-one/one))
+               (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Weight Cost
+              <- cp-factor-restore-priced Prefix No A (tm-stack/cons tm-symbol/one B) C E F OutB AccB More Moves Product _ Counted
+              <- cp-unary-right-step AccB NeedB
+              <- cp-cost-loop-step (cp-test-3 rl-one/one) rg-structured-cost/atom Counted
+                   (nat-add/s (nat-add/s nat-add/z)) Weight Cost.
+
+%worlds () (cp-factor-restore-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cp-factor-restore-priced D _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Count the factor-drop loop at two structured instructions per unary cell
+%% and one final test, retaining its weighted native count as well.
+cp-factor-drop-priced :
+    cp-unary N Tail Input -> rl-one Tail rl-bit/no -> {A:tm-stack} {C:tm-stack} {D:tm-stack} {E:tm-stack} {F:tm-stack}
+    {Run:rl-run cp-factor-drop (cp-banks A Input C D E F) (cp-banks A Tail C D E F)}
+    {Moves:nat} nat-mul N sv-two Moves -> {Weight:nat} rg-structured-cost Run (nat/s Moves) Weight -> type.
+%mode cp-factor-drop-priced +Prefix +Terminator +A +C +D +E +F -Execution -Moves -Product -Weight -Cost.
+
+-factor-drop-priced-empty : cp-factor-drop-priced cp-unary/nil No A C D E F
+                (rl-run/exit (cp-test-1 No)) nat/z nat-mul/z sv-two rg-structured-cost/exit.
+
+-factor-drop-priced-step : cp-factor-drop-priced (cp-unary/one Prefix) No A C D E F
+               (rl-run/again More (rl-run/atom (cp-edited rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep))
+                 (cp-test-1 rl-one/one))
+               (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Weight Cost
+              <- cp-factor-drop-priced Prefix No A C D E F  More Moves Product _ Counted
+              <- cp-cost-loop-step (cp-test-1 rl-one/one) rg-structured-cost/atom Counted
+                   (nat-add/s (nat-add/s nat-add/z)) Weight Cost.
+
+%worlds () (cp-factor-drop-priced _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cp-factor-drop-priced D _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Count the product-return loop at two structured instructions per unary cell
+%% and one final test, retaining its weighted native count as well.
+cp-product-return-priced :
+    cp-unary N Tail Input -> rl-one Tail rl-bit/no -> {B:tm-stack} {C:tm-stack} {D:tm-stack} {E:tm-stack} {F:tm-stack}
+    {OutB:tm-stack} cp-unary N B OutB
+ -> {Run:rl-run cp-product-return (cp-banks Input B C D E F) (cp-banks Tail OutB C D E F)}
+    {Moves:nat} nat-mul N sv-two Moves -> {Weight:nat} rg-structured-cost Run (nat/s Moves) Weight -> type.
+%mode cp-product-return-priced +Prefix +Terminator +B +C +D +E +F -NewB -UnaryB -Execution -Moves -Product -Weight -Cost.
+
+-product-return-priced-empty : cp-product-return-priced cp-unary/nil No B C D E F B cp-unary/nil
+                (rl-run/exit (cp-test-0 No)) nat/z nat-mul/z sv-two rg-structured-cost/exit.
+
+-product-return-priced-step : cp-product-return-priced (cp-unary/one Prefix) No B C D E F OutB NeedB
+               (rl-run/again More (rl-run/atom (cp-edited rl-edit-run/pop rl-edit-run/push rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep))
+                 (cp-test-0 rl-one/one))
+               (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Weight Cost
+              <- cp-product-return-priced Prefix No (tm-stack/cons tm-symbol/one B) C D E F OutB AccB More Moves Product _ Counted
+              <- cp-unary-right-step AccB NeedB
+              <- cp-cost-loop-step (cp-test-0 rl-one/one) rg-structured-cost/atom Counted
+                   (nat-add/s (nat-add/s nat-add/z)) Weight Cost.
+
+%worlds () (cp-product-return-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cp-product-return-priced D _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Count the write-width loop at two structured instructions per unary cell
+%% and one final test, retaining its weighted native count as well.
+cp-write-width-priced :
+    cp-unary N Tail Input -> rl-one Tail rl-bit/no -> {A:tm-stack} {C:tm-stack} {D:tm-stack} {E:tm-stack} {F:tm-stack}
+    {OutE:tm-stack} cp-unary N E OutE
+ -> {Run:rl-run cp-write-width (cp-banks A Input C D E F) (cp-banks A Tail C D OutE F)}
+    {Moves:nat} nat-mul N sv-two Moves -> {Weight:nat} rg-structured-cost Run (nat/s Moves) Weight -> type.
+%mode cp-write-width-priced +Prefix +Terminator +A +C +D +E +F -NewE -UnaryE -Execution -Moves -Product -Weight -Cost.
+
+-write-width-priced-empty : cp-write-width-priced cp-unary/nil No A C D E F E cp-unary/nil
+                (rl-run/exit (cp-test-1 No)) nat/z nat-mul/z sv-two rg-structured-cost/exit.
+
+-write-width-priced-step : cp-write-width-priced (cp-unary/one Prefix) No A C D E F OutE NeedE
+               (rl-run/again More (rl-run/atom (cp-edited rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep rl-edit-run/keep rl-edit-run/push rl-edit-run/keep))
+                 (cp-test-1 rl-one/one))
+               (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Weight Cost
+              <- cp-write-width-priced Prefix No A C D (tm-stack/cons tm-symbol/one E) F OutE AccE More Moves Product _ Counted
+              <- cp-unary-right-step AccE NeedE
+              <- cp-cost-loop-step (cp-test-1 rl-one/one) rg-structured-cost/atom Counted
+                   (nat-add/s (nat-add/s nat-add/z)) Weight Cost.
+
+%worlds () (cp-write-width-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cp-write-width-priced D _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Count the write-count loop at two structured instructions per unary cell
+%% and one final test, retaining its weighted native count as well.
+cp-write-count-priced :
+    cp-unary N Tail Input -> rl-one Tail rl-bit/no -> {A:tm-stack} {C:tm-stack} {D:tm-stack} {E:tm-stack} {F:tm-stack}
+    {OutF:tm-stack} cp-unary N F OutF
+ -> {Run:rl-run cp-write-count (cp-banks A Input C D E F) (cp-banks A Tail C D E OutF)}
+    {Moves:nat} nat-mul N sv-two Moves -> {Weight:nat} rg-structured-cost Run (nat/s Moves) Weight -> type.
+%mode cp-write-count-priced +Prefix +Terminator +A +C +D +E +F -NewF -UnaryF -Execution -Moves -Product -Weight -Cost.
+
+-write-count-priced-empty : cp-write-count-priced cp-unary/nil No A C D E F F cp-unary/nil
+                (rl-run/exit (cp-test-1 No)) nat/z nat-mul/z sv-two rg-structured-cost/exit.
+
+-write-count-priced-step : cp-write-count-priced (cp-unary/one Prefix) No A C D E F OutF NeedF
+               (rl-run/again More (rl-run/atom (cp-edited rl-edit-run/keep rl-edit-run/pop rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push))
+                 (cp-test-1 rl-one/one))
+               (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Weight Cost
+              <- cp-write-count-priced Prefix No A C D E (tm-stack/cons tm-symbol/one F) OutF AccF More Moves Product _ Counted
+              <- cp-unary-right-step AccF NeedF
+              <- cp-cost-loop-step (cp-test-1 rl-one/one) rg-structured-cost/atom Counted
+                   (nat-add/s (nat-add/s nat-add/z)) Weight Cost.
+
+%worlds () (cp-write-count-priced _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cp-write-count-priced D _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Count the final input-length erasure at two instructions per
+%% unary input cell plus the failed loop test.
+cp-erase-length-priced :
+    cp-unary N Tail Input -> rl-one Tail rl-bit/no -> {B:tm-stack} {C:tm-stack} {D:tm-stack} {E:tm-stack} {F:tm-stack}
+    {Run:rl-run cp-erase-length (cp-banks Input B C D E F) (cp-banks Tail B C D E F)}
+    {Moves:nat} nat-mul N sv-two Moves -> {Weight:nat} rg-structured-cost Run (nat/s Moves) Weight -> type.
+%mode cp-erase-length-priced +Prefix +Terminator +B +C +D +E +F -Execution -Moves -Product -Weight -Cost.
+
+-erase-priced-empty : cp-erase-length-priced cp-unary/nil No B C D E F
+                       (rl-run/exit (cp-test-0 No)) nat/z nat-mul/z sv-two rg-structured-cost/exit.
+
+-erase-priced-step : cp-erase-length-priced (cp-unary/one Prefix) No B C D E F
+                      (rl-run/again More (rl-run/atom (cp-edited rl-edit-run/pop rl-edit-run/keep
+                        rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep))
+                        (cp-test-0 rl-one/one))
+                      (nat/s (nat/s Moves)) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Weight Cost
+                     <- cp-erase-length-priced Prefix No B C D E F More Moves Product _ Counted
+                     <- cp-cost-loop-step (cp-test-0 rl-one/one) rg-structured-cost/atom Counted
+                          (nat-add/s (nat-add/s nat-add/z)) Weight Cost.
+
+%worlds () (cp-erase-length-priced _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cp-erase-length-priced D _ _ _ _ _ _ _ _ _ _ _).

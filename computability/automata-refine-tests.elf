@@ -1,0 +1,169 @@
+%% Finite test-word partitions of binary DFA states
+%% Twelf development contributors
+
+dr-tests : type.
+
+dr-tests/nil : dr-tests.
+dr-tests/cons : re-word -> dr-tests -> dr-tests.
+
+
+dr-test-member : dr-tests -> re-word -> type.
+
+dr-test-member/here : dr-test-member (dr-tests/cons W Tail) W.
+
+dr-test-member/skip : dr-test-member Tail W -> dr-test-member (dr-tests/cons V Tail) W.
+
+
+dr-agree : dfa-table N N -> dr-tests -> dfa-index N -> dfa-index N -> type.
+
+dr-agree/nil : dr-agree T dr-tests/nil I J.
+
+dr-agree/cons : dfa-accept (dfa-machine/define T I) W B
+                 -> dfa-accept (dfa-machine/define T J) W B -> dr-agree T Tail I J
+                 -> dr-agree T (dr-tests/cons W Tail) I J.
+
+
+dr-differ : dfa-table N N -> dr-tests -> dfa-index N -> dfa-index N -> type.
+
+dr-differ/by : {W : re-word} dr-test-member Tests W
+                -> de-disagreement (dfa-machine/define T I) (dfa-machine/define T J) W
+                -> dr-differ T Tests I J.
+
+
+%% Every state agrees with itself on the finite test set.
+dr-agree-refl : {T : dfa-table N N} {Tests : dr-tests} {I : dfa-index N}
+                 dr-agree T Tests I I -> type.
+%mode dr-agree-refl +T +Tests +I -P.
+
+-nil : dr-agree-refl T dr-tests/nil I dr-agree/nil.
+
+-cons : dr-agree-refl T (dr-tests/cons W Tail) I (dr-agree/cons A A Rest)
+         <- dm-accept-build (dfa-machine/define T I) W _ A
+         <- dr-agree-refl T Tail I Rest.
+
+%worlds () (dr-agree-refl _ _ _ _).
+%total Tests (dr-agree-refl _ Tests _ _).
+
+
+%% Agreement on the test set is symmetric.
+dr-agree-flip : dr-agree T Tests I J -> dr-agree T Tests J I -> type.
+%mode dr-agree-flip +A -B.
+
+-nil : dr-agree-flip dr-agree/nil dr-agree/nil.
+
+-cons : dr-agree-flip (dr-agree/cons A B D) (dr-agree/cons B A E)
+         <- dr-agree-flip D E.
+
+%worlds () (dr-agree-flip _ _).
+%total A (dr-agree-flip A _).
+
+
+%% States agreeing with the same middle state agree on every supplied test.
+dr-agree-trans : dr-agree T Tests I J -> dr-agree T Tests J K
+                  -> dr-agree T Tests I K -> type.
+%mode dr-agree-trans +A +B -C.
+
+-nil : dr-agree-trans dr-agree/nil dr-agree/nil dr-agree/nil.
+
+-cons : dr-agree-trans (dr-agree/cons A B P) (dr-agree/cons Q C R)
+         (dr-agree/cons A End Out)
+         <- dfa-accept-unique Q B Eq
+         <- dm-accept-bit Eq C End
+         <- dr-agree-trans P R Out.
+
+%worlds () (dr-agree-trans _ _ _).
+%total A (dr-agree-trans A _ _).
+
+
+dr-refines : dr-tests -> dr-tests -> type.
+
+dr-refines/refl : dr-refines Tests Tests.
+
+dr-refines/add : dr-refines Fine Coarse -> dr-refines (dr-tests/cons W Fine) Coarse.
+
+
+%% If two states agree after adding tests, they agreed on the earlier partition.
+dr-refines-sound : dr-refines Fine Coarse -> dr-agree T Fine I J -> dr-agree T Coarse I J -> type.
+%mode dr-refines-sound +Refinement +Agree -Earlier.
+
+-refl : dr-refines-sound dr-refines/refl A A.
+
+-add : dr-refines-sound (dr-refines/add D) (dr-agree/cons _ _ Tail) A
+        <- dr-refines-sound D Tail A.
+
+%worlds () (dr-refines-sound _ _ _).
+%total D (dr-refines-sound D _ _).
+
+
+%% For any listed test, agreement makes arbitrary evaluations of that test yield equal bits.
+dr-agree-test : dr-agree T Tests I J -> dr-test-member Tests W
+                 -> dfa-accept (dfa-machine/define T I) W A
+                 -> dfa-accept (dfa-machine/define T J) W B -> dfa-bool-eq A B -> type.
+%mode dr-agree-test +D +Member +A +B -E.
+
+-here : dr-agree-test (dr-agree/cons A B _) dr-test-member/here P Q E
+         <- dfa-accept-unique P A First
+         <- dfa-accept-unique B Q Last
+         <- dm-bit-trans First Last E.
+
+-skip : dr-agree-test (dr-agree/cons _ _ Tail) (dr-test-member/skip M) P Q E
+         <- dr-agree-test Tail M P Q E.
+
+%worlds () (dr-agree-test _ _ _ _ _).
+%total M (dr-agree-test _ M _ _ _).
+
+
+%% A disagreement on a listed test contradicts belonging to the same block.
+dr-test-conflict : dr-agree T Tests I J -> dr-differ T Tests I J -> graph-impossible -> type.
+%mode dr-test-conflict +A +D -F.
+
+- : dr-test-conflict A (dr-differ/by _ M (de-disagreement/at Diff Q P)) F
+     <- dr-agree-test A M P Q E
+     <- dm-bit-conflict Diff E F.
+
+%worlds () (dr-test-conflict _ _ _).
+%total {} (dr-test-conflict _ _ _).
+
+
+dr-test-result : dfa-table N N -> dr-tests -> dfa-index N -> dfa-index N -> type.
+
+dr-test-result/agrees : dr-agree T Tests I J -> dr-test-result T Tests I J.
+
+dr-test-result/differs : dr-differ T Tests I J -> dr-test-result T Tests I J.
+
+
+%% A test disagreement splits the pair. An agreeing test preserves the classification of the tail.
+dr-test-next : {W : re-word} dfa-accept (dfa-machine/define T I) W A
+                -> dfa-accept (dfa-machine/define T J) W B -> de-bool-result A B
+                -> dr-test-result T Tail I J -> dr-test-result T (dr-tests/cons W Tail) I J -> type.
+%mode dr-test-next +W +P +Q +Cmp +Tail -D.
+
+-diff : dr-test-next W A B (de-bool-result/different D) Tail
+         (dr-test-result/differs (dr-differ/by W dr-test-member/here (de-disagreement/at D B A))).
+
+-same-diff : dr-test-next W A B (de-bool-result/same _) (dr-test-result/differs (dr-differ/by V M D))
+              (dr-test-result/differs (dr-differ/by V (dr-test-member/skip M) D)).
+
+-same-same : dr-test-next W A B (de-bool-result/same dfa-bool-eq/refl) (dr-test-result/agrees P)
+              (dr-test-result/agrees (dr-agree/cons A B P)).
+
+%worlds () (dr-test-next _ _ _ _ _ _).
+%total {} (dr-test-next _ _ _ _ _ _).
+
+
+%% Decide whether two states belong to the same finite-test block.
+dr-test-compare : {T : dfa-table N N} {Tests : dr-tests} {I : dfa-index N} {J : dfa-index N}
+                   dr-test-result T Tests I J -> type.
+%mode dr-test-compare +T +Tests +I +J -R.
+
+-nil : dr-test-compare T dr-tests/nil I J (dr-test-result/agrees dr-agree/nil).
+
+-cons : dr-test-compare T (dr-tests/cons W Tail) I J D
+         <- dm-accept-build (dfa-machine/define T I) W A P
+         <- dm-accept-build (dfa-machine/define T J) W B Q
+         <- de-bool-compare A B Cmp
+         <- dr-test-compare T Tail I J R
+         <- dr-test-next W P Q Cmp R D.
+
+%worlds () (dr-test-compare _ _ _ _ _).
+%total Tests (dr-test-compare _ Tests _ _ _).

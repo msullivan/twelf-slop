@@ -1,0 +1,131 @@
+%% Meter the complete fourteen-bank transition-row controller
+%% Twelf development contributors
+
+
+ce-controller-row-priced :
+    ce-controller-row-plan Reduce Body F W Time Offset DB RB S T Bits Packed -> nat -> nat -> type.
+
+ce-controller-row-priced/nil :
+    ce-controller-row-priced ce-controller-row-plan/nil ReduceLimit EmitLimit.
+
+ce-controller-row-priced/succ :
+    ce-controller-cap Reduce ReduceLimit -> ce-controller-cap Body EmitLimit
+ -> ce-controller-row-priced Plan ReduceLimit EmitLimit
+ -> ce-controller-row-priced
+      (ce-controller-row-plan/succ Add Offset Lower Counter Reduce Shift Code Native Body Plan)
+      ReduceLimit EmitLimit.
+
+
+%% Running the charged schedule uses exactly Time enabled iterations
+%% and each controller body fits the sum of the two local caps plus five.
+ce-controller-row-iterations :
+    nat-add ReduceLimit EmitLimit Sum
+ -> ce-controller-row-priced (Plan : ce-controller-row-plan Reduce Body F W Time Offset DB RB S T Bits Packed)
+      ReduceLimit EmitLimit
+ -> {Run : rl-run (ce-controller-row-code Reduce Body) S T}
+    ce-controller-iterations Run Time (ce-row-plus-five Sum) -> type.
+%mode ce-controller-row-iterations +Caps +Schedule -Run -Iterations.
+
+-nil : ce-controller-row-iterations Sum ce-controller-row-priced/nil
+        (rl-run/exit (ce-controller-row-test rl-one/blank))
+        (ce-controller-iterations/exit (ce-controller-row-test rl-one/blank)).
+
+-succ : ce-controller-row-iterations Sum
+         ((ce-controller-row-priced/succ ReduceCost EmitCost Tail)
+          : ce-controller-row-priced
+              (ce-controller-row-plan/succ Add Offset Lower Counter Reduce Shift Code Native Emit Plan)
+              ReduceLimit EmitLimit)
+         (rl-run/again Rest (rl-run/seq (rl-run/seq Emit Reduce) ce-controller-row-dec-run)
+           (ce-controller-row-test rl-one/one))
+         (ce-controller-iterations/again BodyCost Bound Iterations (ce-controller-row-test rl-one/one))
+         <- ce-controller-row-iterations Sum Tail Rest Iterations
+         <- ce-controller-cap-seq-at ReduceCost EmitCost Sum Both
+         <- graph-le-refl rg-three-moves Three
+         <- ce-controller-cap-seq-at
+              (ce-controller-cap/at (rg-structured-cost/atom : rg-structured-cost ce-controller-row-dec-run
+                  (nat/s nat/z) rg-three-moves) Three)
+              Both rg-add-three (ce-controller-cap/at BodyCost Bound).
+
+%worlds () (ce-controller-row-iterations _ _ _ _).
+%total Schedule (ce-controller-row-iterations _ Schedule _ _).
+
+
+%% For Time rows and supplied local caps, construct the exact structured
+%% transition run and bound its multitape ticks by
+%% Time*(ReduceLimit+EmitLimit+7)+2.
+ce-controller-row-cost :
+    {Sum : nat} nat-add ReduceLimit EmitLimit Sum
+ -> ce-controller-row-priced (Plan : ce-controller-row-plan Reduce Body F W Time Offset DB RB S T Bits Packed)
+      ReduceLimit EmitLimit
+ -> {Run : rl-run (ce-controller-row-code Reduce Body) S T}
+    {Budget : nat} nat-mul Time (nat/s (nat/s (ce-row-plus-five Sum))) Budget
+ -> {Steps : nat} {Ticks : nat} rg-structured-cost Run Steps Ticks
+ -> nat-le Ticks (nat/s (nat/s Budget)) -> type.
+%mode ce-controller-row-cost +Sum +Caps +Schedule -Run -Budget -Product -Steps -Ticks -Cost -Bound.
+
+-at : ce-controller-row-cost Sum Caps Plan Run Budget Product Steps Ticks Cost Bound
+       <- ce-controller-row-iterations Caps Plan Run Iterations
+       <- ce-controller-iterations-cost (ce-row-plus-five Sum) Iterations
+            Budget Product Steps Ticks Cost Bound.
+
+%worlds () (ce-controller-row-cost _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-controller-row-cost _ _ _ _ _ _ _ _ _ _).
+
+
+%% For a schedule with priced reducer and row runs, evaluate a fixed
+%% transition envelope at the raw input length. It bounds the actual
+%% multitape ticks of the complete transition controller.
+ce-budget-controller-transition-run :
+    red-poly-eval Time Raw T -> red-poly-eval Reduce Raw R -> red-poly-eval Emit Raw E
+ -> ce-controller-row-priced (Plan : ce-controller-row-plan P Q F Width T Offset DB RB S Out Bits Packed) R E
+ -> {Run : rl-run (ce-controller-row-code P Q) S Out}
+    {Cap : nat} red-poly-eval (ce-budget-transition Time Reduce Emit) Raw Cap
+ -> ce-controller-cap Run Cap -> type.
+%mode ce-budget-controller-transition-run +Time +Reduce +Emit +Schedule -Run -Bound -Value -Cost.
+
+-at : ce-budget-controller-transition-run (Time : red-poly-eval TP Raw T)
+       (Reduce : red-poly-eval RP Raw R) (Emit : red-poly-eval EP Raw E)
+       Schedule Run (nat/s (nat/s Work))
+       (red-poly-eval/add rg-add-two
+         (red-poly-eval/mul Product (red-poly-eval/add ce-motion-add-seven
+           (red-poly-eval/add Parts Emit Reduce) red-poly-eval/const) Time)
+         red-poly-eval/const)
+       (ce-controller-cap/at Cost Bound)
+       <- nat-add-witness R E Sum Parts
+       <- ce-controller-row-cost Sum Parts Schedule Run Work Product _ _ Cost Bound.
+
+%worlds () (ce-budget-controller-transition-run _ _ _ _ _ _ _ _).
+%total {} (ce-budget-controller-transition-run _ _ _ _ _ _ _ _).
+
+
+%% Lower the global row offset in the full controller without changing
+%% the current output, either live geometrical count, or the other banks.
+%% The exact structured tick count remains 15J+8 for stride J.
+ce-controller-reduce-cost :
+   ce-controller-reduce Code
+ -> {O : tm-stack} {I : tm-stack} {S : tm-stack} {G : tm-stack} {P : tm-stack}
+    {N : tm-stack} {H : tm-stack} {R : tm-stack} {Z : tm-stack} {C : tm-stack} {J : tm-stack} {D : tm-stack}
+    rl-reg Width tm-stack/nil J -> rl-reg Offset tm-stack/nil D -> nat-add Width Lower Offset
+ -> {LowerBank : tm-stack} rl-reg Lower tm-stack/nil LowerBank
+ -> {Run : rl-run Code
+      (ce-controller-store O I S tm-stack/nil ce-blank-bank G P N H J D R C Z)
+      (ce-controller-store O I S tm-stack/nil ce-blank-bank G P N H J LowerBank R C Z)}
+    {Base : nat} nat-mul Width ce-row-fifteen Base
+ -> {Steps : nat} rg-structured-cost Run Steps (ce-row-plus-eight Base) -> type.
+%mode ce-controller-reduce-cost +Plan +O +I +S +G +P +N +H +R +Z +C +J +D
+                               +Width +Offset +Difference -Bank -Counter -Run -Base -Product -Steps -Cost.
+
+- : ce-controller-reduce-cost (ce-controller-reduce/by Sub Lift) O I S G P N H R Z C J D
+     Width Offset Add Lower LowerReg Wide Base Product Steps Cost
+     <- ce-row-offset-reduce-cost Sub O I S G P N H R Z J D Width Offset Add Lower LowerReg Narrow Base Product Steps NarrowCost
+     <- ce-insert-run-cost-known Lift NarrowCost
+          (ce-insert-twelve : ce-insert-store ce-slot12
+            (ce-row-store O I S tm-stack/nil ce-blank-bank G P N H J D R Z) C
+            (ce-controller-store O I S tm-stack/nil ce-blank-bank G P N H J D R C Z))
+          (ce-insert-twelve : ce-insert-store ce-slot12
+            (ce-row-store O I S tm-stack/nil ce-blank-bank G P N H J Lower R Z) C
+            (ce-controller-store O I S tm-stack/nil ce-blank-bank G P N H J Lower R C Z))
+          Wide Cost.
+
+%worlds () (ce-controller-reduce-cost _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-controller-reduce-cost _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

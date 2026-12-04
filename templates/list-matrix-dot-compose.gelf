@@ -1,0 +1,185 @@
+%% Associativity of a row, a rectangular matrix and a column
+%% Twelf development contributors
+%% param el : type
+%% param zero : el
+%% param add : el -> el -> el -> type
+%% param mul : el -> el -> el -> type
+%% param add-build : {X : el} {Y : el} {Z : el} add X Y Z -> type
+%% param mul-build : {X : el} {Y : el} {Z : el} mul X Y Z -> type
+%% param add-zero-left : {X : el} add zero X X -> type
+%% param zero-left : {X : el} mul zero X zero -> type
+%% param zero-right : {X : el} mul X zero zero -> type
+%% param value-eq : el -> el -> type
+%% param value-refl : value-eq X X
+%% param add-unique : add X Y S -> add X Y T -> value-eq S T -> type
+%% param mul-unique : mul X Y S -> mul X Y T -> value-eq S T -> type
+%% param mul-assoc : mul A B AB -> mul AB C R -> mul B C BC -> mul A BC R -> type
+%% param distribute-left : add Y Z YZ -> mul X Y R -> mul X Z S -> mul X YZ T -> add R S T -> type
+%% requires add-build : %mode +X +Y -Z -Add; %worlds (); %total
+%% requires mul-build : %mode +X +Y -Z -Mul; %worlds (); %total
+%% requires add-zero-left : %mode +X -Sum; %worlds (); %total
+%% requires zero-left : %mode +X -Product; %worlds (); %total
+%% requires zero-right : %mode +X -Product; %worlds (); %total
+%% requires value-eq : exact equality with sole constructor value-refl
+%% requires add-unique : %mode +D1 +D2 -Equal; %worlds (); %total
+%% requires mul-unique : %mode +D1 +D2 -Equal; %worlds (); %total
+%% requires mul-assoc : %mode +First +Total +Tail -Reassociated; %worlds (); %total
+%% requires distribute-left : %mode +Sum +LeftProduct +RightProduct +Product -Result; %worlds (); %total
+%% requires mul : list-matrix-dot-distribution.gelf and list-matrix-product-unique.gelf instantiated for el and mul
+
+matrix-dot-scale-left-${mul} : ${el} -> list-${el} -> list-${el} -> type.
+matrix-dot-scale-left-${mul}/nil : matrix-dot-scale-left-${mul} X list-${el}/nil list-${el}/nil.
+matrix-dot-scale-left-${mul}/cons :
+   ${mul} X A XA -> matrix-dot-scale-left-${mul} X As XAs
+   -> matrix-dot-scale-left-${mul} X (list-${el}/cons A As) (list-${el}/cons XA XAs).
+
+%% Given equalities of a sum and a product, transport the product to the equal result.
+matrix-dot-mul-transport-${mul} :
+   ${value-eq} S T -> ${mul} X A T -> ${mul} X A S -> type.
+%mode matrix-dot-mul-transport-${mul} +Equal +Product -Transported.
+
+-at : matrix-dot-mul-transport-${mul} ${value-refl} Product Product.
+
+%worlds () (matrix-dot-mul-transport-${mul} _ _ _).
+%total {} (matrix-dot-mul-transport-${mul} _ _ _).
+
+%% Scaling the left vector before taking its dot product scales the resulting scalar on the left.
+matrix-dot-scale-sound-${mul} :
+   {X : ${el}} matrix-dot-scale-left-${mul} X A XA
+   -> matrix-dot-${mul} A C P -> matrix-dot-${mul} XA C XP -> ${mul} X P XP -> type.
+%mode matrix-dot-scale-sound-${mul} +Factor +Scale +Original +Scaled -Product.
+
+-nil : matrix-dot-scale-sound-${mul} X matrix-dot-scale-left-${mul}/nil
+       matrix-dot-${mul}/nil matrix-dot-${mul}/nil Product
+       <- ${zero-right} X Product.
+
+-cons : matrix-dot-scale-sound-${mul} X (matrix-dot-scale-left-${mul}/cons XA Scale)
+        (matrix-dot-${mul}/cons AC ACR (AAdd : ${add} _ _ ATotal))
+        (matrix-dot-${mul}/cons XAC XACR XAdd) Product
+        <- matrix-dot-scale-sound-${mul} X Scale ACR XACR Tail
+        <- ${mul-assoc} XA XAC AC Head
+        <- ${mul-build} X ATotal _ Candidate
+        <- ${distribute-left} AAdd Head Tail Candidate Add
+        <- ${add-unique} XAdd Add Eq
+        <- matrix-dot-mul-transport-${mul} Eq Candidate Product.
+
+%worlds () (matrix-dot-scale-sound-${mul} _ _ _ _ _).
+%total D (matrix-dot-scale-sound-${mul} _ D _ _ _).
+
+%% Given a dot product of a pointwise sum, compute the component dot products.
+matrix-dot-sum-components-${mul} :
+   matrix-dot-pointwise-add-${mul} A B S -> matrix-dot-${mul} S C T
+   -> {AT : ${el}} {BT : ${el}} matrix-dot-${mul} A C AT -> matrix-dot-${mul} B C BT -> type.
+%mode matrix-dot-sum-components-${mul} +Pointwise +Dot -First -Second -FirstDot -SecondDot.
+
+-nil : matrix-dot-sum-components-${mul} matrix-dot-pointwise-add-${mul}/nil matrix-dot-${mul}/nil
+       ${zero} ${zero} matrix-dot-${mul}/nil matrix-dot-${mul}/nil.
+
+-cons : matrix-dot-sum-components-${mul}
+        (matrix-dot-pointwise-add-${mul}/cons (Add : ${add} A B _) Rest)
+        (matrix-dot-${mul}/cons (Mul : ${mul} _ C _) Tail _) AT BT
+        (matrix-dot-${mul}/cons AC First AAdd) (matrix-dot-${mul}/cons BC Second BAdd)
+        <- matrix-dot-sum-components-${mul} Rest Tail AR BR First Second
+        <- ${mul-build} A C AX AC
+        <- ${mul-build} B C BX BC
+        <- ${add-build} AX AR AT AAdd
+        <- ${add-build} BX BR BT BAdd.
+
+%worlds () (matrix-dot-sum-components-${mul} _ _ _ _ _ _).
+%total D (matrix-dot-sum-components-${mul} D _ _ _ _ _).
+
+%% Prepending a column head replaces each row dot by a scaled head entry plus the tail row dot.
+matrix-dot-prepend-decompose-${mul} :
+   {X : ${el}} matrix-prepend-row-${el} R Cs PCs
+   -> matrix-row-dot-${mul} (list-${el}/cons X A) PCs Out
+   -> {XR : list-${el}} {Tail : list-${el}} matrix-dot-scale-left-${mul} X R XR
+   -> matrix-row-dot-${mul} A Cs Tail -> matrix-dot-pointwise-add-${mul} XR Tail Out -> type.
+%mode matrix-dot-prepend-decompose-${mul} +Factor +Prepend +Dots -Scaled -Tail -Scale -DotsTail -Sum.
+
+-nil : matrix-dot-prepend-decompose-${mul} X matrix-prepend-row-${el}/nil matrix-row-dot-${mul}/nil
+       list-${el}/nil list-${el}/nil matrix-dot-scale-left-${mul}/nil
+       matrix-row-dot-${mul}/nil matrix-dot-pointwise-add-${mul}/nil.
+
+-cons : matrix-dot-prepend-decompose-${mul} X (matrix-prepend-row-${el}/cons Prepend)
+        (matrix-row-dot-${mul}/cons (matrix-dot-${mul}/cons (Product : ${mul} X B XB)
+           (TailDot : matrix-dot-${mul} A Col D) Sum) More)
+        (list-${el}/cons XB XR) (list-${el}/cons D Tail)
+        (matrix-dot-scale-left-${mul}/cons Product Scale)
+        (matrix-row-dot-${mul}/cons TailDot TailDots)
+        (matrix-dot-pointwise-add-${mul}/cons Sum Sums)
+        <- matrix-dot-prepend-decompose-${mul} X Prepend More XR Tail Scale TailDots Sums.
+
+%worlds () (matrix-dot-prepend-decompose-${mul} _ _ _ _ _ _ _ _).
+%total D (matrix-dot-prepend-decompose-${mul} _ D _ _ _ _ _ _).
+
+matrix-column-dot-${mul} : list-list-${el} -> list-${el} -> list-${el} -> type.
+matrix-column-dot-${mul}/nil : matrix-column-dot-${mul} list-list-${el}/nil C list-${el}/nil.
+matrix-column-dot-${mul}/cons :
+   matrix-dot-${mul} R C X -> matrix-column-dot-${mul} Rs C Xs
+   -> matrix-column-dot-${mul} (list-list-${el}/cons R Rs) C (list-${el}/cons X Xs).
+
+%% A sum of two values each equal to zero is equal to zero.
+matrix-dot-zero-sum-${mul} :
+   ${value-eq} X ${zero} -> ${value-eq} Y ${zero} -> ${add} X Y T -> ${value-eq} T ${zero} -> type.
+%mode matrix-dot-zero-sum-${mul} +Left +Right +Add -Zero.
+
+-at : matrix-dot-zero-sum-${mul} ${value-refl} ${value-refl} Add Eq
+      <- ${add-zero-left} ${zero} Z
+      <- ${add-unique} Add Z Eq.
+
+%worlds () (matrix-dot-zero-sum-${mul} _ _ _ _).
+%total {} (matrix-dot-zero-sum-${mul} _ _ _ _).
+
+%% A zero matrix row produced from an empty left operand has zero dot product with any compatible column.
+matrix-dot-zero-row-${mul} :
+   matrix-empty-rows-${el} W Empty -> matrix-row-dot-${mul} list-${el}/nil Empty Row
+   -> matrix-dot-${mul} Row C V -> ${value-eq} V ${zero} -> type.
+%mode matrix-dot-zero-row-${mul} +EmptyColumns +RowDots +Dot -Zero.
+
+-nil : matrix-dot-zero-row-${mul} matrix-empty-rows-${el}/nil matrix-row-dot-${mul}/nil
+       matrix-dot-${mul}/nil ${value-refl}.
+
+-cons : matrix-dot-zero-row-${mul} (matrix-empty-rows-${el}/cons Empty)
+        (matrix-row-dot-${mul}/cons matrix-dot-${mul}/nil Dots)
+        (matrix-dot-${mul}/cons (Mul : ${mul} ${zero} C _) Rest Add) Eq
+        <- matrix-dot-zero-row-${mul} Empty Dots Rest RestEq
+        <- ${zero-left} C ZeroMul
+        <- ${mul-unique} Mul ZeroMul MulEq
+        <- matrix-dot-zero-sum-${mul} MulEq RestEq Add Eq.
+
+%worlds () (matrix-dot-zero-row-${mul} _ _ _ _).
+%total D (matrix-dot-zero-row-${mul} D _ _ _).
+
+%% Transport a dot product across exact equality of its scalar result.
+matrix-dot-transport-${mul} :
+   ${value-eq} T S -> matrix-dot-${mul} L R S -> matrix-dot-${mul} L R T -> type.
+%mode matrix-dot-transport-${mul} +Equal +Dot -Transported.
+
+-at : matrix-dot-transport-${mul} ${value-refl} Dot Dot.
+
+%worlds () (matrix-dot-transport-${mul} _ _ _).
+%total {} (matrix-dot-transport-${mul} _ _ _).
+
+%% Compute the dot of a row with a matrix-column product from the dot of the row-matrix product with that column.
+matrix-dot-compose-${mul} :
+   length-${el} A K -> list-transpose-${el} K W B BT -> matrix-row-dot-${mul} A BT AB
+   -> matrix-column-dot-${mul} B C BC -> matrix-dot-${mul} AB C T
+   -> matrix-dot-${mul} A BC T -> type.
+%mode matrix-dot-compose-${mul} +Length +Transpose +RowMatrix +MatrixColumn +LeftDot -RightDot.
+
+-empty : matrix-dot-compose-${mul} length-${el}/nil (list-transpose-${el}/empty Empty) Dots matrix-column-dot-${mul}/nil
+         Dot Right
+         <- matrix-dot-zero-row-${mul} Empty Dots Dot Eq
+         <- matrix-dot-transport-${mul} Eq matrix-dot-${mul}/nil Right.
+
+-row : matrix-dot-compose-${mul} (length-${el}/cons ALen) (list-transpose-${el}/row Len Trans Prepend)
+       (Dots : matrix-row-dot-${mul} (list-${el}/cons X A) _ _)
+       (matrix-column-dot-${mul}/cons First Rest) Dot (matrix-dot-${mul}/cons Mul Tail Add)
+       <- matrix-dot-prepend-decompose-${mul} X Prepend Dots _ _ Scale DotsTail Sum
+       <- matrix-dot-sum-components-${mul} Sum Dot _ _ ScaleDot TailDot
+       <- matrix-dot-scale-sound-${mul} X Scale First ScaleDot Mul
+       <- matrix-dot-compose-${mul} ALen Trans DotsTail Rest TailDot Tail
+       <- matrix-dot-distribute-right-${mul} Sum ScaleDot TailDot Dot Add.
+
+%worlds () (matrix-dot-compose-${mul} _ _ _ _ _ _).
+%total D (matrix-dot-compose-${mul} _ D _ _ _ _).

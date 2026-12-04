@@ -1,0 +1,132 @@
+%% Rewind an interleaved tape by whole rows
+%% Authors: Twelf development contributors
+
+
+slt-next-row : tm-stack -> tm-stack -> tm-stack -> tm-stack -> type.
+
+slt-next-row/blank : slt-next-row tm-stack/nil tm-stack/nil tm-stack/nil Right
+                      <- rl-tape-padding Right.
+
+slt-next-row/explicit : slt-next-row A B C (slt-fields MA X MB Y MC Z Right)
+                         <- slt-cell A MA X A'
+                         <- slt-cell B MB Y B'
+                         <- slt-cell C MC Z C'
+                         <- slt-rows A' B' C' Right.
+
+%% Open the next row after popping its blank guard.
+slt-rows-open : slt-rows A B C Word -> tm-pop Word tm-symbol/blank Right
+                 -> slt-next-row A B C Right -> type.
+
+
+%mode slt-rows-open +Rows -Guard -Fields.
+
+-end : slt-rows-open (slt-rows/end D) Pop (slt-next-row/blank Rest)
+        <- rl-tape-padding-pop D Pop Rest.
+
+-row : slt-rows-open (slt-rows/row Rest C B A) tm-pop/cons
+        (slt-next-row/explicit Rest C B A).
+
+%worlds () (slt-rows-open _ _ _).
+%total {} (slt-rows-open _ _ _).
+
+
+slt-open-fields : tm-stack -> tm-symbol -> tm-symbol -> tm-symbol
+                           -> tm-symbol -> tm-symbol -> tm-symbol -> tm-stack -> type.
+
+slt-open-fields/read : slt-open-fields S0 A X B Y C Z R
+                        <- tm-pop S0 A S1
+                        <- tm-pop S1 X S2
+                        <- tm-pop S2 B S3
+                        <- tm-pop S3 Y S4
+                        <- tm-pop S4 C S5
+                        <- tm-pop S5 Z R.
+
+
+%% Decode each field of the open row and the remaining rows.
+slt-next-fields : slt-next-row A B C Raw
+                   -> slt-cell A MA X A' -> slt-cell B MB Y B' -> slt-cell C MC Z C'
+                   -> slt-open-fields Raw MA X MB Y MC Z R -> slt-rows A' B' C' R
+                   -> type.
+%mode slt-next-fields +Row -A -B -C -Cells -Rest.
+
+-blank : slt-next-fields (slt-next-row/blank Pad) slt-cell/empty slt-cell/empty slt-cell/empty
+          (slt-open-fields/read P6 P5 P4 P3 P2 P1) (slt-rows/end Pad6)
+          <- rl-tape-padding-pop Pad P1 Pad1
+          <- rl-tape-padding-pop Pad1 P2 Pad2
+          <- rl-tape-padding-pop Pad2 P3 Pad3
+          <- rl-tape-padding-pop Pad3 P4 Pad4
+          <- rl-tape-padding-pop Pad4 P5 Pad5
+          <- rl-tape-padding-pop Pad5 P6 Pad6.
+
+-explicit : slt-next-fields (slt-next-row/explicit Rest C B A) A B C
+             (slt-open-fields/read tm-pop/cons tm-pop/cons tm-pop/cons
+               tm-pop/cons tm-pop/cons tm-pop/cons)
+             Rest.
+
+%worlds () (slt-next-fields _ _ _ _ _ _).
+%total {} (slt-next-fields _ _ _ _ _ _).
+
+
+slt-rewind-table =
+  tm-table/row (tm-action/move slt-n1 tm-symbol/blank tm-dir/left)
+               tm-action/stop tm-action/stop
+    (slt-copy-row tm-dir/left slt-n2
+    (slt-copy-row tm-dir/left slt-n3
+    (slt-copy-row tm-dir/left slt-n4
+    (slt-copy-row tm-dir/left slt-n5
+    (slt-copy-row tm-dir/left slt-n6
+    (slt-copy-row tm-dir/left nat/z tm-table/nil)))))).
+
+slt-rewind-lane : slt-copy-route slt-rewind-table slt-n1 tm-dir/left slt-n6 nat/z =
+  slt-copy-route/step
+    (slt-copy-route/step
+      (slt-copy-route/step
+        (slt-copy-route/step
+          (slt-copy-route/step
+            (slt-copy-route/step slt-copy-route/zero slt-row-at/n6)
+            slt-row-at/n5)
+          slt-row-at/n4)
+        slt-row-at/n3)
+      slt-row-at/n2)
+    slt-row-at/n1.
+
+
+slt-guard-path : tm-tape -> tm-tape -> type.
+
+slt-guard-path/root : slt-guard-path (tm-tape/at L tm-symbol/zero R)
+                       (tm-tape/at L tm-symbol/zero R).
+
+slt-guard-path/row : slt-guard-path Root (tm-tape/at L tm-symbol/blank R)
+                      <- slt-guard-path Root Prior
+                      <- slt-advance slt-n7 Prior (tm-tape/at L tm-symbol/blank R).
+
+
+%% Extend the halting rewind run across one seven-cell row.
+slt-rewind-one : slt-walk tm-dir/left slt-n7 (tm-tape/at L tm-symbol/blank R) Prior
+                   -> tm-halts slt-rewind-table (tm-config/at nat/z Prior) End
+                   -> tm-halts slt-rewind-table
+                        (tm-config/at nat/z (tm-tape/at L tm-symbol/blank R)) End -> type.
+%mode slt-rewind-one +Walk +Halt -Extended.
+
+-step : slt-rewind-one (slt-walk/step Tail First) Halt
+         (tm-halts/next Rest (tm-tick/at (tm-act/move First) tm-lookup/blank))
+         <- slt-route-halt slt-rewind-lane Tail Halt Rest.
+
+%worlds () (slt-rewind-one _ _ _).
+%total {} (slt-rewind-one _ _ _).
+
+
+slt-rewind : slt-guard-path Root Tape
+              -> tm-halts slt-rewind-table (tm-config/at nat/z Tape) (tm-config/at nat/z Root)
+              -> type.
+%mode slt-rewind +Layout -Halt.
+
+-root : slt-rewind slt-guard-path/root (tm-halts/stop (tm-tick/at tm-act/stop tm-lookup/zero)).
+
+-row : slt-rewind (slt-guard-path/row Step Earlier) Halt
+        <- slt-advance-walks Step _ Left
+        <- slt-rewind Earlier Prefix
+        <- slt-rewind-one Left Prefix Halt.
+
+%worlds () (slt-rewind _ _).
+%total D (slt-rewind D _).

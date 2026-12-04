@@ -1,0 +1,415 @@
+%% Lift the literal X3C size bound to the original packed SAT bit length
+%% Twelf development contributors
+
+%% The width of a clause with one more literal pays for another
+%% full scaled unit in either signed-output budget.
+xw-clause-budget-grow :
+    nat-add Literal Tail Inner -> nat-mul Tail Coeff Old
+ -> {Inc:nat} nat-add Coeff Old Inc -> {Bound:nat} nat-mul (nat/s Inner) Coeff Bound
+ -> nat-le Inc Bound -> type.
+%mode xw-clause-budget-grow +SuffixCost +OldProduct -Minimum -AddedUnit -Bound -Multiply -Fits.
+
+- : xw-clause-budget-grow (Price:nat-add Literal Tail Inner) (Old:nat-mul Tail Coeff Previous)
+     Inc Added Bound New Fits
+     <- nat-add-comm Price Reverse
+     <- graph-le-add Reverse TailFits
+     <- nat-add-witness Coeff Previous Inc Added
+     <- nat-mul-witness (nat/s Inner) Coeff Bound New
+     <- graph-le-refl Coeff Same
+     <- red-mul-monotone (nat-le/s TailFits) Same (nat-mul/s Added Old) New Fits.
+
+%worlds () (xw-clause-budget-grow _ _ _ _ _ _ _).
+%total {} (xw-clause-budget-grow _ _ _ _ _ _ _).
+
+
+%% Keep three units of slack when the disjunction grows its count.
+xw-budget-growth-margin :
+    nat-add Old Delta N -> nat-le (nat/s (nat/s (nat/s Old))) Cap
+ -> nat-add Delta Cap NewCap -> nat-le (nat/s (nat/s (nat/s N))) NewCap -> type.
+%mode xw-budget-growth-margin +Size +OldBound +Budget -NewBound.
+
+- : xw-budget-growth-margin (Growth:nat-add Old Delta N) Within Budget Bound
+     <- nat-add-comm Growth Reverse
+     <- nat-add-right-succ Reverse More
+     <- nat-add-right-succ More Two
+     <- nat-add-right-succ Two Three
+     <- graph-le-refl Delta Same
+     <- graph-add-monotone Same Within Three Budget Bound.
+
+%worlds () (xw-budget-growth-margin _ _ _ _).
+%total {} (xw-budget-growth-margin _ _ _ _).
+
+
+%% With at least one counted input token, its scaled budget covers
+%% one full coefficient.
+xw-single-coefficient : nat-mul (nat/s Tokens) C Bound -> nat-le C Bound -> type.
+%mode xw-single-coefficient +Budget -Fits.
+
+- : xw-single-coefficient (nat-mul/s Add _) Fits
+     <- graph-le-add Add Fits.
+
+%worlds () (xw-single-coefficient _ _).
+%total {} (xw-single-coefficient _ _).
+
+
+%% Adding three clauses increases the reserved-margin count by three.
+xw-clause-growth-three :
+    {S:nat} nat-add S em-three (nat/s (nat/s (nat/s S))) -> type.
+%mode xw-clause-growth-three +Count -Sum.
+
+- : xw-clause-growth-three S Sum
+     <- nat-add-comm (nat-add/s (nat-add/s (nat-add/s nat-add/z))) Sum.
+
+%worlds () (xw-clause-growth-three _ _).
+%total {} (xw-clause-growth-three _ _).
+
+
+%% A nonempty clause's serialized length pays for its OR network
+%% at rates four variables and three clauses per bit, with three
+%% further units of each reserved for the final pin.
+xw-signed-disjunction-budget :
+    eo-disjunction-size C K S -> tab-code-clause C Tail Bits Cost
+ -> {FK:nat} nat-mul Cost ec-n4 FK -> nat-le (nat/s (nat/s (nat/s K))) FK
+ -> {FS:nat} nat-mul Cost em-three FS -> nat-le (nat/s (nat/s (nat/s S))) FS -> type.
+%mode xw-signed-disjunction-budget +DisjunctionSize +Code -VarCap -VarProduct -VarBound
+   -ClauseCap -ClauseProduct -ClauseBound.
+
+-single : xw-signed-disjunction-budget eo-disjunction-size/single
+           (tab-code-clause/cons (Add:nat-add J T Sum) _ _) FK PK Var FS PS Clause
+           <- nat-mul-witness (nat/s Sum) ec-n4 FK PK
+           <- nat-mul-witness (nat/s Sum) em-three FS PS
+           <- xw-single-coefficient PK AtLeastFour
+           <- xw-single-coefficient PS Clause
+           <- graph-le-trans (nat-le/s (nat-le/s (nat-le/s nat-le/z))) AtLeastFour Var.
+
+-next : xw-signed-disjunction-budget (eo-disjunction-size/next (Earlier:eo-disjunction-size (sat-clause/cons E Rest) K S) Fresh)
+         (tab-code-clause/cons Cost _ Tail) FK PK Var FS PS Clause
+         <- xw-signed-disjunction-budget Earlier Tail _ VarProduct VarFits _ ClauseProduct ClauseFits
+         <- xw-clause-budget-grow Cost VarProduct _ VarNext FK PK VarWidth
+         <- xw-clause-budget-grow Cost ClauseProduct _ ClauseNext FS PS ClauseWidth
+         <- xw-budget-growth-margin Fresh VarFits VarNext BiggerVar
+         <- xw-clause-growth-three S ExtraClauses
+         <- xw-budget-growth-margin ExtraClauses ClauseFits ClauseNext BiggerClause
+         <- graph-le-trans BiggerVar VarWidth Var
+         <- graph-le-trans BiggerClause ClauseWidth Clause.
+
+%worlds () (xw-signed-disjunction-budget _ _ _ _ _ _ _ _).
+%total D (xw-signed-disjunction-budget D _ _ _ _ _ _ _).
+
+
+%% Put a three-variable pin on the right of the disjunction's allocation.
+xw-pin-fresh-align :
+    nat-add N em-three K -> nat-le (nat/s (nat/s (nat/s N))) Cap -> nat-le K Cap -> type.
+%mode xw-pin-fresh-align +Allocation +Before -After.
+
+- : xw-pin-fresh-align Growth Before After
+     <- nat-add-comm Growth Reverse
+     <- nat-add-unique (nat-add/s (nat-add/s (nat-add/s nat-add/z))) Reverse Same
+     <- mc-le-align-left Same Before After.
+
+%worlds () (xw-pin-fresh-align _ _ _).
+%total {} (xw-pin-fresh-align _ _ _).
+
+
+%% Bound the signed output's auxiliaries and clause count using the
+%% exact number of bits in the clause encoding.
+xw-signed-clause-budget :
+    eo-clause-size C K S -> tab-code-clause C Tail Bits Cost
+ -> {FK:nat} nat-mul Cost ec-n4 FK -> nat-le K FK
+ -> {FS:nat} nat-mul Cost em-three FS -> nat-le S FS -> type.
+%mode xw-signed-clause-budget +ClauseSize +Code -VarCap -VarProduct -VarBound -ClauseCap -ClauseProduct -ClauseBound.
+
+-empty : xw-signed-clause-budget eo-clause-size/empty tab-code-clause/nil
+          FK PK VK FS PS VS
+          <- nat-mul-witness red-one ec-n4 FK PK
+          <- nat-mul-witness red-one em-three FS PS
+          <- xw-single-coefficient PK Four
+          <- xw-single-coefficient PS Three
+          <- graph-le-trans (nat-le/s (nat-le/s (nat-le/s nat-le/z))) Four VK
+          <- graph-le-trans (nat-le/s (nat-le/s nat-le/z)) Three VS.
+
+-chain : xw-signed-clause-budget (eo-clause-size/chain Chain Fresh) Code FK PK VK FS PS VS
+          <- xw-signed-disjunction-budget Chain Code FK PK ThreeExtra FS PS VS
+          <- xw-pin-fresh-align Fresh ThreeExtra VK.
+
+%worlds () (xw-signed-clause-budget _ _ _ _ _ _ _ _).
+%total {} (xw-signed-clause-budget _ _ _ _ _ _ _ _).
+
+
+%% Combine two budgets over packed spans and add the next formula flag.
+xw-signed-budget-append :
+    nat-add A B C -> nat-mul A Coeff X -> nat-mul B Coeff Y
+ -> {Budget:nat} nat-mul (nat/s C) Coeff Budget -> nat-add X Y Total -> nat-le Total Budget -> type.
+%mode xw-signed-budget-append +Spans +First +Second -Budget -Product -Sum -Bound.
+
+- : xw-signed-budget-append Span (First:nat-mul A Coeff X) (Second:nat-mul B Coeff Y)
+     Budget (nat-mul/s Extra Product) Exact Fits
+     <- nat-add-witness X Y Combined Exact
+     <- nat-mul-add-left Span First Second Exact Product
+     <- nat-add-witness Coeff Combined Budget Extra
+     <- nat-add-comm Extra Reverse
+     <- graph-le-add Reverse Fits.
+
+%worlds () (xw-signed-budget-append _ _ _ _ _ _ _).
+%total {} (xw-signed-budget-append _ _ _ _ _ _ _).
+
+
+%% The exact ordinary formula wire length bounds signed auxiliaries
+%% by four per bit and signed clauses by three per bit.
+xw-signed-budget :
+    eo-cnf-size F K S -> tab-code F Tail Bits Cost
+ -> {FK:nat} nat-mul Cost ec-n4 FK -> nat-le K FK
+ -> {FS:nat} nat-mul Cost em-three FS -> nat-le S FS -> type.
+%mode xw-signed-budget +FormulaSize +Code -VarCap -VarProduct -VarBound -ClauseCap -ClauseProduct -ClauseBound.
+
+-null : xw-signed-budget eo-cnf-size/nil tab-code/nil FK PK nat-le/z FS PS nat-le/z
+         <- nat-mul-witness red-one ec-n4 FK PK
+         <- nat-mul-witness red-one em-three FS PS.
+
+-cons : xw-signed-budget (eo-cnf-size/cons Rest First Fresh Total) (tab-code/cons Sum Head Tail)
+         FK PK Var FS PS Clauses
+         <- xw-signed-clause-budget First Head _ HK HBoundK _ HS HBoundS
+         <- xw-signed-budget Rest Tail _ TK TBoundK _ TS TBoundS
+         <- xw-signed-budget-append Sum HK TK FK PK VarSum VarLarger
+         <- xw-signed-budget-append Sum HS TS FS PS ClauseSum ClauseLarger
+         <- nat-add-comm Fresh RevFresh
+         <- graph-add-monotone HBoundK TBoundK RevFresh VarSum VarComp
+         <- graph-add-monotone HBoundS TBoundS Total ClauseSum ClauseComp
+         <- graph-le-trans VarComp VarLarger Var
+         <- graph-le-trans ClauseComp ClauseLarger Clauses.
+
+%worlds () (xw-signed-budget _ _ _ _ _ _ _ _).
+%total D (xw-signed-budget D _ _ _ _ _ _ _).
+
+
+xw-signed-vars-poly : red-poly = red-poly/add red-poly/input (red-poly/mul red-poly/input (red-poly/const ec-n4)).
+xw-signed-list-poly : red-poly = red-poly/mul red-poly/input (red-poly/const em-three).
+
+xw-ordinary-signed-bound : eo-packed Input Signed -> type.
+xw-ordinary-signed-bound/at :
+    tab-length Input Length
+ -> red-poly-eval xw-signed-vars-poly Length CapV -> nat-le M CapV
+ -> {Count:nat} sat3-count G Count -> red-poly-eval xw-signed-list-poly Length CapC -> nat-le Count CapC
+ -> xw-ordinary-signed-bound
+      (eo-packed/at (Header:tab-header N Src Input) In
+        (Code:eo-cnf F (Grow:sat3-grow K N M) G) Pack Serial).
+
+
+%% The exact ordinary packed word length bounds the signed variable
+%% arity by five per bit and its clauses by three per bit.
+xw-ordinary-signed-build :
+    {Plan:eo-packed Input Signed} eo-packed-structural-size Plan -> xw-ordinary-signed-bound Plan -> type.
+%mode xw-ordinary-signed-build +Plan +StructuralSize -Bound.
+
+- : xw-ordinary-signed-build
+     (eo-packed/at (Header:tab-header N Src Input) (In:tab-code F tab-bits/nil Src BodyCost) Code Pack Serial)
+     (eo-packed-structural-size/at Signed Counts Arity)
+     (xw-ordinary-signed-bound/at Length
+       (red-poly-eval/add VarSum (red-poly-eval/mul FourBits red-poly-eval/const red-poly-eval/input) red-poly-eval/input)
+       Vars _ Counts (red-poly-eval/mul ThreeBits red-poly-eval/const red-poly-eval/input) Clauses)
+     <- xw-signed-budget Signed In _ AuxProduct AuxFits _ ClauseProduct ClauseFits
+     <- nat-add-comm (nat-add/z:nat-add nat/z BodyCost BodyCost) EmptySuffix
+     <- tab-exact-length In tab-length/nil EmptySuffix BodyLength
+     <- nat-add-witness N BodyCost Sum HeaderSum
+     <- tab-header-length Header BodyLength HeaderSum Length
+     <- graph-le-add HeaderSum HeaderPart
+     <- graph-le-raise HeaderPart Own
+     <- nat-add-comm HeaderSum BodySum
+     <- graph-le-add BodySum BodyPart
+     <- graph-le-raise BodyPart Full
+     <- nat-mul-witness (nat/s Sum) ec-n4 Four FourBits
+     <- nat-mul-witness (nat/s Sum) em-three _ ThreeBits
+     <- graph-le-refl ec-n4 FourSame
+     <- graph-le-refl em-three ThreeSame
+     <- red-mul-monotone Full FourSame AuxProduct FourBits AuxLarger
+     <- red-mul-monotone Full ThreeSame ClauseProduct ThreeBits ClauseLarger
+     <- nat-add-witness (nat/s Sum) Four _ VarSum
+     <- graph-le-trans AuxFits AuxLarger AuxBound
+     <- graph-add-monotone Own AuxBound Arity VarSum Vars
+     <- graph-le-trans ClauseFits ClauseLarger Clauses.
+
+%worlds () (xw-ordinary-signed-build _ _ _).
+%total {} (xw-ordinary-signed-build _ _ _).
+
+
+xw-monotone-vars-poly : red-poly =
+    red-poly/add (red-poly/mul xw-signed-vars-poly (red-poly/const red-two)) (red-poly/const ec-n4).
+xw-monotone-list-poly : red-poly =
+    red-poly/add (red-poly/add (red-poly/const em-three) xw-signed-vars-poly) xw-signed-list-poly.
+xw-packed-scale-poly : red-poly =
+    red-poly/mul (red-poly/add xw-monotone-vars-poly xw-monotone-list-poly) (red-poly/const xw-eight).
+
+
+%% The monotone expansion and exact-3-cover scale fit a fixed affine
+%% envelope of the original ordinary packed word length.
+xw-ordinary-scale-build :
+    red-poly-eval xw-signed-vars-poly L V -> nat-le M V
+ -> red-poly-eval xw-signed-list-poly L C -> nat-le I C
+ -> nat-mul M red-two Twice -> nat-add Twice ec-n4 Arity -> nat-add (nat/s (nat/s (nat/s M))) I Count
+ -> nat-add Arity Count Mono -> nat-mul Mono xw-eight Incidence
+ -> {Scaled:nat} red-poly-eval xw-packed-scale-poly L Scaled -> nat-le Incidence Scaled -> type.
+%mode xw-ordinary-scale-build +SignedVarPolicy +Vars +SignedClausePolicy +Clauses +Twice +Arity +ClauseCount
+   +MonoSize +Scaling -Scaled -Policy -Bound.
+
+- : xw-ordinary-scale-build (VP:red-poly-eval xw-signed-vars-poly L V) Vars
+     (CP:red-poly-eval xw-signed-list-poly L C) Clauses Twice Arity Count Mono Incidence Scaled
+     (red-poly-eval/mul Multiply red-poly-eval/const
+       (red-poly-eval/add Sum
+         (red-poly-eval/add SumC (CP:red-poly-eval xw-signed-list-poly L C)
+           (red-poly-eval/add PlusThree VP red-poly-eval/const))
+         (red-poly-eval/add SumA red-poly-eval/const (red-poly-eval/mul Mult red-poly-eval/const VP))))
+     Bound
+     <- nat-mul-witness V red-two V2 Mult
+     <- graph-le-refl red-two Two
+     <- red-mul-monotone Vars Two Twice Mult TwiceBound
+     <- nat-add-witness V2 ec-n4 VarCap SumA
+     <- graph-le-refl ec-n4 Four
+     <- graph-add-monotone TwiceBound Four Arity SumA VarBound
+     <- nat-add-witness em-three V Offset PlusThree
+     <- graph-le-refl em-three Three
+     <- graph-add-monotone Three Vars (nat-add/s (nat-add/s (nat-add/s nat-add/z))) PlusThree OffsetBound
+     <- nat-add-witness Offset C ClauseCap SumC
+     <- graph-add-monotone OffsetBound Clauses Count SumC ClauseBound
+     <- nat-add-witness VarCap ClauseCap Whole Sum
+     <- graph-add-monotone VarBound ClauseBound Mono Sum WholeBound
+     <- nat-mul-witness Whole xw-eight Scaled Multiply
+     <- graph-le-refl xw-eight Eight
+     <- red-mul-monotone WholeBound Eight Incidence Multiply Bound.
+
+%worlds () (xw-ordinary-scale-build _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (xw-ordinary-scale-build _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Move the signed clause bound across two measured counts of the
+%% very same signed formula.
+xw-signed-count-bound-align :
+    sat3-count F C -> sat3-count F D -> nat-le C Cap -> nat-le D Cap -> type.
+%mode xw-signed-count-bound-align +First +Second +Before -After.
+
+- : xw-signed-count-bound-align First Second Before After
+     <- sat3-count-unique First Second Equal
+     <- mc-le-align-left Equal Before After.
+
+%worlds () (xw-signed-count-bound-align _ _ _ _).
+%total {} (xw-signed-count-bound-align _ _ _ _).
+
+
+%% Transport one summand to the equivalent measured count.
+xw-monotone-size-sum-align-eq :
+    nat-eq A B -> nat-add V A S -> nat-add V B S -> type.
+%mode xw-monotone-size-sum-align-eq +Equal +Before -After.
+
+- : xw-monotone-size-sum-align-eq nat-eq/refl Proof Proof.
+
+%worlds () (xw-monotone-size-sum-align-eq _ _ _).
+%total {} (xw-monotone-size-sum-align-eq _ _ _).
+
+
+%% Align the monotone source size sum with its exact measured clause count.
+xw-monotone-size-sum-align :
+    sat3-count F A -> sat3-count F B -> nat-add V A S -> nat-add V B S -> type.
+%mode xw-monotone-size-sum-align +First +Second +Before -After.
+
+- : xw-monotone-size-sum-align First Second Before After
+     <- sat3-count-unique First Second Equal
+     <- xw-monotone-size-sum-align-eq Equal Before After.
+
+%worlds () (xw-monotone-size-sum-align _ _ _ _).
+%total {} (xw-monotone-size-sum-align _ _ _ _).
+
+
+xw-ordinary-wire-bound : tab-bits -> tab-bits -> type.
+xw-ordinary-wire-bound/at :
+    tab-length Input Length -> red-poly-eval xw-packed-scale-poly Length Scaled
+ -> xw-polynomial-bound Word Scaled -> xw-ordinary-wire-bound Input Word.
+
+
+%% Evaluate the cubic on the fixed affine scale of actual ordinary
+%% input bit length, using the exact signed and monotone shapes.
+xw-ordinary-to-wire-bound :
+    {Input:tab-bits} {Word:tab-bits} {Source:tab-header N SrcInput Input} xw-ordinary-signed-bound
+      (eo-packed/at Source Original Code (Header:tab-header M Src Bits) (Body:tab-code (F:sat-cnf M) tab-bits/nil Src C))
+ -> em-packed-shape (em-packed/at Header Body (Em:em-compile F Layout H) Pack Out)
+ -> xw-monotone-size H Word -> xw-ordinary-wire-bound Input Word -> type.
+%mode xw-ordinary-to-wire-bound +Input +Output +Header +SignedBound +MonotoneShape +WireBound -OriginalBound.
+
+- : xw-ordinary-to-wire-bound Input Word Source (xw-ordinary-signed-bound/at Length Vars Within _ Signed Clauses Fits)
+     (em-packed-shape/at Pos Twice Arity InputCount OutputCount Sum)
+     (xw-monotone-size/at Count Size Times (xw-polynomial-bound/at Actual Eval WireWithin))
+     (xw-ordinary-wire-bound/at Length Scale (xw-polynomial-bound/at Actual Larger Bound))
+     <- xw-signed-count-bound-align Signed InputCount Fits Aligned
+     <- xw-monotone-size-sum-align Count OutputCount Size Mono
+     <- xw-ordinary-scale-build Vars Within Clauses Aligned Twice Arity Sum Mono Times Scaled Scale Limit
+     <- red-poly-value xw-word-poly Scaled _ Larger
+     <- red-poly-monotone Limit Eval Larger More
+     <- graph-le-trans WireWithin More Bound.
+
+%worlds () (xw-ordinary-to-wire-bound _ _ _ _ _ _ _).
+%total {} (xw-ordinary-to-wire-bound _ _ _ _ _ _ _).
+
+
+%% Equal formula decodings transport the measured monotone source bound.
+xw-monotone-size-body-align :
+    tab-cnf-decoded A B Tail Rest -> xw-monotone-size A Word -> xw-monotone-size B Word -> type.
+%mode xw-monotone-size-body-align +Equal +Before -After.
+
+- : xw-monotone-size-body-align tab-cnf-decoded/refl Before Before.
+
+%worlds () (xw-monotone-size-body-align _ _ _).
+%total {} (xw-monotone-size-body-align _ _ _).
+
+
+%% Once both header readings agree, the packed monotone body's
+%% unique decoding fixes the formula that determines the size bound.
+xw-monotone-size-decoded-align :
+    tab-header-decoded N M Left Right
+ -> tab-code (A:sat-cnf N) tab-bits/nil Left AK
+ -> tab-code (B:sat-cnf M) tab-bits/nil Right BK
+ -> xw-monotone-size A Word -> xw-monotone-size B Word -> type.
+%mode xw-monotone-size-decoded-align +HeaderEquality +First +Second +Before -After.
+
+- : xw-monotone-size-decoded-align tab-header-decoded/refl First Second Before After
+     <- tab-cnf-read-unique First Second Same
+     <- xw-monotone-size-body-align Same Before After.
+
+%worlds () (xw-monotone-size-decoded-align _ _ _ _ _).
+%total {} (xw-monotone-size-decoded-align _ _ _ _ _).
+
+
+%% Transfer an exact wire size bound between decodings of the same
+%% monotone word, then lift it to the exact ordinary source bit length.
+xw-original-after-monotone :
+    em-packed-after-signed (Plan:eo-packed Input Signed) Mono Count -> xw-ordinary-signed-bound Plan
+ -> tab-header N Body Mono -> tab-code (F:sat-cnf N) tab-bits/nil Body C
+ -> xw-monotone-size F Word -> xw-ordinary-wire-bound Input Word -> type.
+%mode xw-original-after-monotone +Monotone +SignedBound +WireSourceHeader +WireSourceBody +WireBound -OriginalBound.
+
+- : xw-original-after-monotone
+     (em-packed-after-signed/at (Shape:em-packed-shape (em-packed/at _ _ _ TargetHeader TargetCode)) _ _)
+     (Signed:xw-ordinary-signed-bound
+        (eo-packed/at (Source:tab-header OriginalArity Src Input) BodyProof SignedCode SignedHeader SignedBody)) Header Code
+     (Monotone:xw-monotone-size F Word) Bound
+     <- tab-header-unique Header TargetHeader Same
+     <- xw-monotone-size-decoded-align Same Code TargetCode Monotone Aligned
+     <- xw-ordinary-to-wire-bound Input Word Source Signed Shape Aligned Bound.
+
+%worlds () (xw-original-after-monotone _ _ _ _ _ _).
+%total {} (xw-original-after-monotone _ _ _ _ _ _).
+
+
+%% The exact serialized 3-cover output of the packed pipeline has a
+%% cubic length bound in the measured ordinary packed input bit length.
+xw-packed-original-bound :
+    {Pipeline:x3-packed-pipeline Input F U Count}
+    xw-packed-result F U Pipeline Word -> xw-ordinary-wire-bound Input Word -> type.
+%mode xw-packed-original-bound +Pipeline +Wire -LengthBound.
+
+- : xw-packed-original-bound
+     (x3-packed-pipeline/at (Size:eo-packed-structural-size Plan) SignedCensus Monotone
+       (x3-after-monotone/at (Shape:em-packed-shape (em-packed/at _ _ _ Header Code)) _ _ _))
+     (xw-packed-result/at MonoSize Encoding Census) Bound
+     <- xw-ordinary-signed-build Plan Size SignedBound
+     <- xw-original-after-monotone Monotone SignedBound Header Code MonoSize Bound.
+
+%worlds () (xw-packed-original-bound _ _ _).
+%total {} (xw-packed-original-bound _ _ _).

@@ -1,0 +1,205 @@
+%% Tabulated breadth-first search for finite directed graphs
+%% Twelf development contributors
+
+%% A row stores one exact-length result for the source of each edge.
+
+graph-frontier : graph-edges -> nat -> nat -> graph-edges -> type.
+
+graph-frontier/nil : graph-frontier G S N graph-edges/nil.
+
+graph-frontier/cons : graph-frontier G S N (graph-edges/cons U V E)
+                       <- graph-layer-result G S N U
+                       <- graph-frontier G S N E.
+
+
+%% Decide the extended incoming-edge scan from the head
+%% destination comparison, the head source result, and the tail.
+graph-frontier-choice : {u:nat} graph-compare-result V T -> graph-layer-result G S N u
+                        -> graph-scan-result G E S (nat/s N) T
+                        -> graph-scan-result G (graph-edges/cons u V E) S (nat/s N) T -> type.
+%mode graph-frontier-choice +U +C +H +Q -R.
+
+-equal : graph-frontier-choice U graph-compare-result/equal H Q R
+          <- graph-scan-add H Q R.
+
+-different : graph-frontier-choice U (graph-compare-result/different D) H Q R
+              <- graph-scan-skip U Q D R.
+
+%worlds () (graph-frontier-choice _ _ _ _ _).
+%total {} (graph-frontier-choice _ _ _ _ _).
+
+
+%% Search the frontier row for an incoming edge and a path to its
+%% source, or certify a miss in the candidate list.
+graph-frontier-scan : {t:nat} graph-frontier G S N E
+                       -> graph-scan-result G E S (nat/s N) t -> type.
+%mode graph-frontier-scan +T +F -R.
+
+-nil : graph-frontier-scan T graph-frontier/nil
+        (graph-scan-result/miss graph-incoming-miss/nil).
+
+-cons : graph-frontier-scan T
+         (graph-frontier/cons F H : graph-frontier G S N (graph-edges/cons U V E)) R
+         <- graph-compare V T C
+         <- graph-frontier-scan T F Q
+         <- graph-frontier-choice U C H Q R.
+
+%worlds () (graph-frontier-scan _ _ _).
+%total F (graph-frontier-scan _ F _).
+
+
+%% A full frontier row decides whether the target has a walk
+%% of the next exact length.
+graph-frontier-query : {t:nat} graph-frontier G S N G
+                        -> graph-layer-result G S (nat/s N) t -> type.
+%mode graph-frontier-query +T +F -R.
+
+-scan : graph-frontier-query T F R
+         <- graph-frontier-scan T F D
+         <- graph-layer-succ D R.
+
+%worlds () (graph-frontier-query _ _ _).
+%total {} (graph-frontier-query _ _ _).
+
+
+%% An initial row comes from equality with the start vertex. Subsequent
+%% rows query the preceding frontier once for each edge source.
+
+graph-frontier-start : {g:graph-edges} {s:nat} {e:graph-edges}
+                        graph-frontier g s nat/z e -> type.
+%mode graph-frontier-start +G +S +E -F.
+
+-nil : graph-frontier-start G S graph-edges/nil graph-frontier/nil.
+
+-cons : graph-frontier-start G S (graph-edges/cons U V E) (graph-frontier/cons F H)
+         <- graph-compare S U C
+         <- graph-layer-zero G C H
+         <- graph-frontier-start G S E F.
+
+%worlds () (graph-frontier-start _ _ _ _).
+%total E (graph-frontier-start _ _ E _).
+
+
+%% Use a full frontier row to compute the next length's results
+%% for the supplied edge sources.
+graph-frontier-advance : {e:graph-edges} graph-frontier G S N G
+                           -> graph-frontier G S (nat/s N) e -> type.
+%mode graph-frontier-advance +E +F -Q.
+
+-nil : graph-frontier-advance graph-edges/nil F graph-frontier/nil.
+
+-cons : graph-frontier-advance (graph-edges/cons U V E) F (graph-frontier/cons Q H)
+         <- graph-frontier-query U F H
+         <- graph-frontier-advance E F Q.
+
+%worlds () (graph-frontier-advance _ _ _).
+%total E (graph-frontier-advance E _ _).
+
+
+%% Once there is a shortest path, later bounds preserve it without
+%% computing additional frontiers.
+
+graph-frontier-answer : graph-edges -> nat -> nat -> nat -> type.
+
+graph-frontier-answer/found : graph-frontier-answer G S B T
+                               <- graph-shortest G S N T
+                               <- nat-le N B.
+
+graph-frontier-answer/miss : graph-frontier-answer G S B T
+                              <- graph-history G S (nat/s B) T
+                              <- graph-frontier G S B G.
+
+
+%% Combine a bounded decision with its frontier, retaining the
+%% frontier when the target was missed.
+graph-frontier-wrap : graph-frontier G S B G -> graph-bounded-result G S B T
+                       -> graph-frontier-answer G S B T -> type.
+%mode graph-frontier-wrap +F +D -R.
+
+-found : graph-frontier-wrap F (graph-bounded-result/found L P)
+          (graph-frontier-answer/found L P).
+
+-miss : graph-frontier-wrap F (graph-bounded-result/miss H)
+         (graph-frontier-answer/miss F H).
+
+%worlds () (graph-frontier-wrap _ _ _).
+%total {} (graph-frontier-wrap _ _ _).
+
+
+%% Increase the bound, retaining a shortest walk already found
+%% or computing the next frontier after a miss.
+graph-frontier-next : {g:graph-edges} {b:nat} {t:nat}
+                       graph-frontier-answer g S b t
+                        -> graph-frontier-answer g S (nat/s b) t -> type.
+%mode graph-frontier-next +G +B +T +D -R.
+
+-found : graph-frontier-next G B T (graph-frontier-answer/found L P)
+          (graph-frontier-answer/found L' P)
+          <- graph-le-raise L L'.
+
+-miss : graph-frontier-next G B T (graph-frontier-answer/miss F H) R
+         <- graph-frontier-query T F L
+         <- graph-bounded-next (nat/s B) H L D
+         <- graph-frontier-advance G F F'
+         <- graph-frontier-wrap F' D R.
+
+%worlds () (graph-frontier-next _ _ _ _ _).
+%total {} (graph-frontier-next _ _ _ _ _).
+
+
+%% Given a graph, endpoints, and bound, find a shortest walk
+%% within the bound or a certified miss with a frontier.
+graph-frontier-bfs : {g:graph-edges} {s:nat} {b:nat} {t:nat}
+                      graph-frontier-answer g s b t -> type.
+%mode graph-frontier-bfs +G +S +B +T -R.
+
+-zero : graph-frontier-bfs G S nat/z T R
+         <- graph-compare S T C
+         <- graph-layer-zero G C L
+         <- graph-bounded-next nat/z graph-history/zero L D
+         <- graph-frontier-start G S G F
+         <- graph-frontier-wrap F D R.
+
+-succ : graph-frontier-bfs G S (nat/s B) T R
+         <- graph-frontier-bfs G S B T D
+         <- graph-frontier-next G B T D R.
+
+%worlds () (graph-frontier-bfs _ _ _ _ _).
+%total B (graph-frontier-bfs _ _ B _ _).
+
+
+%% Read the bounded walk-search result out of a frontier answer.
+graph-frontier-finish : graph-frontier-answer G S B T
+                         -> graph-bounded-result G S B T -> type.
+%mode graph-frontier-finish +D -R.
+
+-found : graph-frontier-finish (graph-frontier-answer/found L P)
+          (graph-bounded-result/found L P).
+
+-miss : graph-frontier-finish (graph-frontier-answer/miss F H)
+         (graph-bounded-result/miss H).
+
+%worlds () (graph-frontier-finish _ _).
+%total {} (graph-frontier-finish _ _).
+
+
+%% Use the edge count as the search bound and return the
+%% bounded graph answer with the count witness.
+graph-frontier-search : {g:graph-edges} {s:nat} {t:nat} {b:nat} graph-edge-count g b
+                         -> graph-bounded-result g s b t -> type.
+%mode graph-frontier-search +G +S +T -B -D -R.
+
+-search : graph-frontier-search G S T B C R
+           <- graph-edge-count-witness G B C
+           <- graph-frontier-bfs G S B T D
+           <- graph-frontier-finish D R.
+
+%worlds () (graph-frontier-search _ _ _ _ _ _).
+%total {} (graph-frontier-search _ _ _ _ _ _).
+
+
+%query 1 1 graph-frontier-search graph-example nat/z (nat/s (nat/s nat/z)) B D
+           (graph-bounded-result/found L
+             (graph-shortest/intro (graph-path/snoc (graph-path/snoc graph-path/zero E) F) H)).
+%query 1 1 graph-frontier-search graph-example (nat/s (nat/s nat/z)) nat/z B D
+           (graph-bounded-result/miss H).

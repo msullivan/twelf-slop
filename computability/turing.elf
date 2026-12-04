@@ -1,0 +1,220 @@
+%% Deterministic Turing machines with a two-way infinite tape
+%% misc-slop contributors
+%{
+State numbers index a finite table. Each row contains actions for blank,
+zero and one, in that order. A missing row or an explicit stop action
+halts the machine. The tape stores finite left and right stacks around
+the current cell, nearest neighbor first. An empty stack supplies
+implicit blanks.
+}%
+
+
+tm-symbol : type.
+
+tm-symbol/blank : tm-symbol.
+tm-symbol/zero  : tm-symbol.
+tm-symbol/one   : tm-symbol.
+
+
+tm-stack : type.
+
+tm-stack/nil  : tm-stack.
+tm-stack/cons : tm-symbol -> tm-stack -> tm-stack.
+
+
+tm-tape : type.
+
+tm-tape/at : tm-stack -> tm-symbol -> tm-stack -> tm-tape.
+
+
+tm-dir : type.
+
+tm-dir/left  : tm-dir.
+tm-dir/right : tm-dir.
+
+
+tm-action : type.
+
+tm-action/stop : tm-action.
+tm-action/move : nat -> tm-symbol -> tm-dir -> tm-action.
+
+
+tm-table : type.
+
+tm-table/nil : tm-table.
+tm-table/row : tm-action -> tm-action -> tm-action -> tm-table -> tm-table.
+
+
+tm-config : type.
+
+tm-config/at : nat -> tm-tape -> tm-config.
+
+
+tm-outcome : type.
+
+tm-outcome/stop : tm-outcome.
+tm-outcome/next : tm-config -> tm-outcome.
+
+
+
+
+%% Table lookup selects the action for the state and scanned symbol.
+
+tm-lookup : tm-table -> nat -> tm-symbol -> tm-action -> type.
+%mode tm-lookup +T +Q +S -A.
+
+tm-lookup/nil : tm-lookup tm-table/nil Q S tm-action/stop.
+
+tm-lookup/blank : tm-lookup (tm-table/row A _ _ _) nat/z tm-symbol/blank A.
+
+tm-lookup/zero : tm-lookup (tm-table/row _ A _ _) nat/z tm-symbol/zero A.
+
+tm-lookup/one : tm-lookup (tm-table/row _ _ A _) nat/z tm-symbol/one A.
+
+tm-lookup/s : tm-lookup (tm-table/row _ _ _ T) (nat/s Q) S A
+               <- tm-lookup T Q S A.
+
+%worlds () (tm-lookup _ _ _ _).
+%total T (tm-lookup T _ _ _).
+
+
+%% Pop a cell from a stack, returning a virtual blank and empty
+%% tail at the edge of the explicit tape.
+
+tm-pop : tm-stack -> tm-symbol -> tm-stack -> type.
+%mode tm-pop +S -X -T.
+
+tm-pop/nil : tm-pop tm-stack/nil tm-symbol/blank tm-stack/nil.
+
+tm-pop/cons : tm-pop (tm-stack/cons X T) X T.
+
+%worlds () (tm-pop _ _ _).
+%total {} (tm-pop _ _ _).
+
+
+%% Write the given symbol and move one cell in the specified
+%% direction, revealing a blank if the destination was implicit.
+tm-shift : tm-dir -> tm-tape -> tm-symbol -> tm-tape -> type.
+%mode tm-shift +D +T +W -T'.
+
+tm-shift/left : tm-shift tm-dir/left (tm-tape/at L _ R) W
+                 (tm-tape/at L' X (tm-stack/cons W R))
+                 <- tm-pop L X L'.
+
+tm-shift/right : tm-shift tm-dir/right (tm-tape/at L _ R) W
+                  (tm-tape/at (tm-stack/cons W L) X R')
+                  <- tm-pop R X R'.
+
+%worlds () (tm-shift _ _ _ _).
+%total {} (tm-shift _ _ _ _).
+
+
+%% Apply the action and compute a tick's result.
+
+tm-act : tm-action -> tm-tape -> tm-outcome -> type.
+%mode tm-act +A +T -O.
+
+tm-act/stop : tm-act tm-action/stop T tm-outcome/stop.
+
+tm-act/move : tm-act (tm-action/move Q W D) T (tm-outcome/next (tm-config/at Q T'))
+               <- tm-shift D T W T'.
+
+%worlds () (tm-act _ _ _).
+%total {} (tm-act _ _ _).
+
+
+%% Compute one tick from any configuration using the selected
+%% action for its state and scanned symbol.
+tm-tick : tm-table -> tm-config -> tm-outcome -> type.
+%mode tm-tick +T +C -O.
+
+tm-tick/at : tm-tick T (tm-config/at Q (tm-tape/at L X R)) O
+              <- tm-lookup T Q X A
+              <- tm-act A (tm-tape/at L X R) O.
+
+%worlds () (tm-tick _ _ _).
+%total {} (tm-tick _ _ _).
+
+
+
+
+%% Finite halting derivations and a fuel-bounded simulator.
+
+tm-halts : tm-table -> tm-config -> tm-config -> type.
+
+tm-halts/stop : tm-halts T C C
+                 <- tm-tick T C tm-outcome/stop.
+
+tm-halts/next : tm-halts T C H
+                 <- tm-tick T C (tm-outcome/next C')
+                 <- tm-halts T C' H.
+
+
+tm-result : type.
+
+tm-result/timeout : tm-result.
+tm-result/halted  : tm-config -> tm-result.
+
+
+%% For any fuel and starting configuration, compute a halting
+%% result or timeout.
+tm-run : nat -> tm-table -> tm-config -> tm-result -> type.
+
+%% After a given tick outcome, return the halted configuration
+%% or continue from the successor with the remaining fuel.
+tm-run-tick : tm-outcome -> nat -> tm-table -> tm-config -> tm-result -> type.
+%mode tm-run +N +T +C -R.
+%mode tm-run-tick +O +N +T +C -R.
+
+tm-run/z : tm-run nat/z T C tm-result/timeout.
+
+tm-run/s : tm-run (nat/s N) T C R
+            <- tm-tick T C O
+            <- tm-run-tick O N T C R.
+
+tm-run-tick/stop : tm-run-tick tm-outcome/stop N T C (tm-result/halted C).
+
+tm-run-tick/next : tm-run-tick (tm-outcome/next C') N T C R
+                   <- tm-run N T C' R.
+
+%worlds () (tm-run _ _ _ _) (tm-run-tick _ _ _ _ _).
+%total (N M) (tm-run N _ _ _) (tm-run-tick _ M _ _ _).
+
+
+%% A successful bounded run supplies a finite halting derivation.
+
+tm-run-sound : tm-run N T C (tm-result/halted H) -> tm-halts T C H -> type.
+
+%% A tick followed by a successful bounded continuation gives
+%% a halting derivation from the source of the tick.
+tm-run-tick-sound : tm-tick T C O -> tm-run-tick O N T C (tm-result/halted H)
+                     -> tm-halts T C H -> type.
+%mode tm-run-sound +D -H.
+%mode tm-run-tick-sound +S +D -H.
+
+- : tm-run-sound (tm-run/s D S) H
+     <- tm-run-tick-sound S D H.
+
+- : tm-run-tick-sound S tm-run-tick/stop (tm-halts/stop S).
+
+- : tm-run-tick-sound S (tm-run-tick/next D) (tm-halts/next H S)
+     <- tm-run-sound D H.
+
+%worlds () (tm-run-sound _ _) (tm-run-tick-sound _ _ _).
+%total (D E) (tm-run-sound D _) (tm-run-tick-sound _ E _).
+
+
+%% Every finite halting derivation provides sufficient fuel.
+
+tm-run-complete : tm-halts T C H
+                   -> {N : nat} tm-run N T C (tm-result/halted H) -> type.
+%mode tm-run-complete +H -N -D.
+
+- : tm-run-complete (tm-halts/stop S) (nat/s nat/z) (tm-run/s tm-run-tick/stop S).
+
+- : tm-run-complete (tm-halts/next H S) (nat/s N)
+     (tm-run/s (tm-run-tick/next D) S)
+     <- tm-run-complete H N D.
+
+%worlds () (tm-run-complete _ _ _).
+%total H (tm-run-complete H _ _).

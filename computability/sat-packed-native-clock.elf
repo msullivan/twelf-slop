@@ -1,0 +1,123 @@
+%% Executable native acceptance within the packed SAT deadline
+%% Twelf development contributors
+
+%% A raw packed word and a short binary guess pass when bounded execution
+%% of the fixed native table reaches its accepting state.
+sv-native-clock-accept : tab-bits -> tab-bits -> type.
+
+sv-native-clock-accept/at :
+    tab-length W N -> tab-length G M -> nat-le M N
+ -> sv-native-word W Formula -> tm-pop Formula X FR
+ -> sv-native-word G Guess -> sv-present-cell Guess Y GR
+ -> red-poly-eval sv-native-verifier-poly N Cap
+ -> mt-clock Cap sv-native-verifier-table
+      (sv-pair-config nat/z (tm-tape/at tm-stack/nil X FR) (tm-tape/at sv-index-anchor Y GR))
+      (mt-clock-result/halt (mt-conf/at sv-cq27 Tapes))
+ -> sv-native-clock-accept W G.
+
+
+%% Every clocked SAT witness yields an accepting execution of the fuel
+%% evaluator with the same short, explicitly encoded certificate.
+sv-native-to-fuel :
+    sv-native-clocked-sat W -> {G:tab-bits} sv-native-clock-accept W G -> type.
+%mode sv-native-to-fuel +SAT -Guess -Accepted.
+
+-to-fuel : sv-native-to-fuel
+            (sv-native-clocked-sat/at Len (GuessLen:tab-length G M) Fits Word FP Guess Present Run Moves Eval Time)
+            G (sv-native-clock-accept/at Len GuessLen Fits Word FP Guess Present Eval Bounded)
+           <- mt-clock-complete Run Moves Time Bounded.
+
+%worlds () (sv-native-to-fuel _ _ _).
+%total {} (sv-native-to-fuel _ _ _).
+
+
+%% Every accepting evaluation under the native fuel deadline certifies
+%% membership of the standalone packed word.
+sv-native-from-fuel : sv-native-clock-accept W G -> tab-packed-sat W -> type.
+%mode sv-native-from-fuel +Accepted -Model.
+
+-from-fuel : sv-native-from-fuel
+              (sv-native-clock-accept/at Len GuessLen Fits Word FP Guess Present Eval Bounded) Model
+             <- mt-clock-sound Bounded Run _ Count Time
+             <- sv-native-clocked-sound
+                  (sv-native-clocked-sat/at Len GuessLen Fits Word FP Guess Present Run Count Eval Time) Model.
+
+%worlds () (sv-native-from-fuel _ _).
+%total {} (sv-native-from-fuel _ _).
+
+
+%% A satisfying packed input supplies a short guess accepted by the fixed
+%% native table before the executable clock expires.
+sv-native-fuel-complete : tab-packed-sat W -> {G:tab-bits} sv-native-clock-accept W G -> type.
+%mode sv-native-fuel-complete +Model -Guess -Accepted.
+
+-complete : sv-native-fuel-complete Model G Accepted
+             <- sv-native-clocked-complete Model Witness
+             <- sv-native-to-fuel Witness G Accepted.
+
+%worlds () (sv-native-fuel-complete _ _ _).
+%total {} (sv-native-fuel-complete _ _ _).
+
+
+%% Build the initial native tapes for arbitrary raw input and certificate,
+%% compute the linear deadline from the input length, and execute the
+%% fixed table until it halts or runs out of ticks.
+sv-native-check : tab-bits -> tab-bits -> mt-clock-result sv-two -> type.
+%mode sv-native-check +Input +Guess -Result.
+
+-check : sv-native-check W G Result
+          <- sv-length-build W N Len
+          <- sv-native-word-build W Formula Word
+          <- tm-sweep-pop Formula X FR FP
+          <- sv-native-word-build G Guess Cert
+          <- tm-sweep-pop Guess Y GR GP
+          <- red-poly-value sv-native-verifier-poly N Cap Eval
+          <- mt-clock Cap sv-native-verifier-table
+               (sv-pair-config nat/z (tm-tape/at tm-stack/nil X FR) (tm-tape/at sv-index-anchor Y GR)) Result.
+
+%worlds () (sv-native-check _ _ _).
+%total {} (sv-native-check _ _ _).
+
+
+%% The fixed table accepts the singleton positive literal when its guess bit is 1.
+%query 1 1 sv-native-check sv-test-one (tab-bits/one tab-bits/nil)
+            (mt-clock-result/halt (mt-conf/at sv-cq27 Tapes)).
+
+%% A truncated arity header stops in the arity-reading state.
+%query 1 1 sv-native-check (tab-bits/one tab-bits/nil) (tab-bits/one tab-bits/nil)
+            (mt-clock-result/halt (mt-conf/at nat/z Tapes)).
+
+
+%% A raw certificate word always has an explicit first cell, even when
+%% the certificate is empty and that first cell is its terminal blank.
+sv-check-guess-present : sv-native-word G Stack -> tm-pop Stack Y GR -> sv-present-cell Stack Y GR -> type.
+%mode sv-check-guess-present +Word +Head -Present.
+
+-nil : sv-check-guess-present sv-native-word/nil tm-pop/cons sv-present-cell/at.
+
+-zero : sv-check-guess-present (sv-native-word/zero _) tm-pop/cons sv-present-cell/at.
+
+-one : sv-check-guess-present (sv-native-word/one _) tm-pop/cons sv-present-cell/at.
+
+%worlds () (sv-check-guess-present _ _ _).
+%total {} (sv-check-guess-present _ _ _).
+
+
+%% If executable native verification returns the accepting state, the
+%% standalone packed input has a model, independently of the supplied guess length.
+sv-native-check-sound :
+    sv-native-check W G (mt-clock-result/halt (mt-conf/at sv-cq27 Tapes)) -> tab-packed-sat W -> type.
+%mode sv-native-check-sound +Evaluation -Model.
+
+-sound : sv-native-check-sound
+          ((-check Clock _ (GPop:tm-sweep-pop Guess Y GR GP)
+             (GuessBuild:sv-native-word-build G Guess Cert) (FPop:tm-sweep-pop Formula X FR FP)
+             (WordBuild:sv-native-word-build W Formula Word) _)
+           :sv-native-check W G (mt-clock-result/halt (mt-conf/at sv-cq27 Tapes))) Model
+         <- sv-check-guess-present Cert GP Present
+         <- mt-clock-sound Clock Run _ _ _
+         <- sv-judge-evidence W G _ _ Eval
+         <- sv-native-packed-sound Eval Word FP Cert Present Run Model.
+
+%worlds () (sv-native-check-sound _ _).
+%total {} (sv-native-check-sound _ _).

@@ -1,0 +1,258 @@
+%% Partially pinned rows with free binary certificate slots
+%% Twelf development contributors
+
+%{ Each free slot occupies two bits. The two alternatives 10 and 01
+   encode the native tape symbols zero and one. }%
+
+tab-open : nat -> type.
+
+tab-open/nil  : tab-open nat/z.
+tab-open/pin  : sat-bit -> tab-open K -> tab-open (nat/s K).
+tab-open/slot : tab-open K -> tab-open (nat/s (nat/s K)).
+
+
+tab-open-model : tab-open K -> sat-assignment K -> type.
+
+tab-open-model/nil : tab-open-model tab-open/nil sat-assignment/nil.
+
+tab-open-model/pin : tab-open-model Template A
+                      -> tab-open-model (tab-open/pin X Template) (sat-assignment/cons X A).
+
+tab-open-model/zero : tab-open-model Template A -> tab-open-model (tab-open/slot Template)
+                       (sat-assignment/cons sat-bit/true (sat-assignment/cons sat-bit/false A)).
+
+tab-open-model/one : tab-open-model Template A -> tab-open-model (tab-open/slot Template)
+                      (sat-assignment/cons sat-bit/false (sat-assignment/cons sat-bit/true A)).
+
+
+%abbrev tab-slot-second = sat-var/next sat-var/first.
+%abbrev tab-slot-some = sat-clause/cons (sat-literal/positive sat-var/first)
+                         (sat-clause/cons (sat-literal/positive tab-slot-second) sat-clause/nil).
+%abbrev tab-slot-at-most-one = sat-clause/cons (sat-literal/negative sat-var/first)
+                               (sat-clause/cons (sat-literal/negative tab-slot-second) sat-clause/nil).
+
+tab-open-cnf : tab-open K -> sat-cnf K -> type.
+
+tab-open-cnf/nil : tab-open-cnf tab-open/nil sat-cnf/nil.
+
+tab-open-cnf/pin : tab-open-cnf Template F -> tab-value-lit sat-var/first X L -> sat-lift F G
+                    -> tab-open-cnf (tab-open/pin X Template) (sat-cnf/cons (sat-clause/cons L sat-clause/nil) G).
+
+tab-open-cnf/slot : tab-open-cnf Template F -> sat-lift F Mid -> sat-lift Mid G
+                     -> tab-open-cnf (tab-open/slot Template)
+                         (sat-cnf/cons tab-slot-some (sat-cnf/cons tab-slot-at-most-one G)).
+
+
+%% Compile fixed bits as units and each free slot as two binary XOR clauses.
+tab-open-build : {Template : tab-open K} {F : sat-cnf K} tab-open-cnf Template F -> type.
+%mode tab-open-build +Template -Formula -Compile.
+
+-nil : tab-open-build tab-open/nil sat-cnf/nil tab-open-cnf/nil.
+
+-pin : tab-open-build (tab-open/pin X Template) (sat-cnf/cons (sat-clause/cons L sat-clause/nil) G)
+        (tab-open-cnf/pin D Lit Lift)
+        <- tab-open-build Template F D
+        <- tab-value-lit-build sat-var/first X L Lit
+        <- sat-lift-build F G Lift.
+
+-slot : tab-open-build (tab-open/slot Template)
+         (sat-cnf/cons tab-slot-some (sat-cnf/cons tab-slot-at-most-one G))
+         (tab-open-cnf/slot D First Second)
+         <- tab-open-build Template F D
+         <- sat-lift-build F Mid First
+         <- sat-lift-build Mid G Second.
+
+%worlds () (tab-open-build _ _ _).
+%total D (tab-open-build D _ _).
+
+
+%% Every assignment allowed by the open template satisfies its compiled formula.
+tab-open-forward : tab-open-cnf Template F -> tab-open-model Template A -> sat-true F A -> type.
+%mode tab-open-forward +Compile +Assignment -Truth.
+
+-nil : tab-open-forward tab-open-cnf/nil tab-open-model/nil sat-true/nil.
+
+-pin : tab-open-forward (tab-open-cnf/pin D (Lit : tab-value-lit sat-var/first X L) Shift)
+        (tab-open-model/pin Model) (sat-true/cons (sat-clause-true/head Head) Tail)
+        <- tab-value-lit-forward Lit sat-lookup/first Head
+        <- tab-open-forward D Model Local
+        <- sat-lift-forward X Shift Local Tail.
+
+-bit-zero : tab-open-forward (tab-open-cnf/slot D First Second) (tab-open-model/zero Model)
+             (sat-true/cons (sat-clause-true/head (sat-lit-eval/positive sat-lookup/first))
+               (sat-true/cons
+                 (sat-clause-true/tail
+                   (sat-clause-true/head (sat-lit-eval/negative sat-not/false (sat-lookup/next sat-lookup/first))))
+                 Tail))
+             <- tab-open-forward D Model Local
+             <- sat-lift-forward sat-bit/false First Local Mid
+             <- sat-lift-forward sat-bit/true Second Mid Tail.
+
+-bit-one : tab-open-forward (tab-open-cnf/slot D First Second) (tab-open-model/one Model)
+            (sat-true/cons (sat-clause-true/tail (sat-clause-true/head
+              (sat-lit-eval/positive (sat-lookup/next sat-lookup/first))))
+              (sat-true/cons (sat-clause-true/head (sat-lit-eval/negative sat-not/false sat-lookup/first)) Tail))
+            <- tab-open-forward D Model Local
+            <- sat-lift-forward sat-bit/true First Local Mid
+            <- sat-lift-forward sat-bit/false Second Mid Tail.
+
+%worlds () (tab-open-forward _ _ _).
+%total D (tab-open-forward D _ _).
+
+
+%% A successful lookup of the prescribed first bit extends a template match.
+tab-open-pin-head : sat-lookup sat-var/first (sat-assignment/cons Y A) X
+                      -> tab-open-model Template A
+                      -> tab-open-model (tab-open/pin X Template) (sat-assignment/cons Y A) -> type.
+%mode tab-open-pin-head +Read +Tail -Model.
+
+- : tab-open-pin-head sat-lookup/first Tail (tab-open-model/pin Tail).
+
+%worlds () (tab-open-pin-head _ _ _).
+%total {} (tab-open-pin-head _ _ _).
+
+
+%% A unit clause with a literal over the first bit certifies that bit's prescribed value.
+tab-open-pin-model :
+   tab-value-lit sat-var/first X L
+   -> sat-clause-true (sat-clause/cons L sat-clause/nil) (sat-assignment/cons Y A)
+   -> tab-open-model Template A
+   -> tab-open-model (tab-open/pin X Template) (sat-assignment/cons Y A) -> type.
+%mode tab-open-pin-model +Literal +Truth +Tail -Model.
+
+- : tab-open-pin-model Lit Truth Tail Model
+     <- tab-unit-eval Truth E
+     <- tab-value-lit-back Lit E Read
+     <- tab-open-pin-head Read Tail Model.
+
+%worlds () (tab-open-pin-model _ _ _ _).
+%total {} (tab-open-pin-model _ _ _ _).
+
+
+%% A contradiction eliminates any alleged assignment to a template slot.
+tab-open-slot-absurd :
+   {T : tab-open K} {A : sat-assignment (nat/s (nat/s K))} sat-contradiction
+   -> tab-open-model (tab-open/slot T) A -> type.
+%mode tab-open-slot-absurd +Template +Assignment +Impossible -Model.
+
+%worlds () (tab-open-slot-absurd _ _ _ _).
+%total {} (tab-open-slot-absurd _ _ _ _).
+
+
+%% The pair of XOR clauses forces either the zero or the one encoding.
+tab-open-slot-model :
+   {T : tab-open K} {A : sat-assignment K} {X : sat-bit} {Y : sat-bit}
+   sat-clause-true tab-slot-some (sat-assignment/cons X (sat-assignment/cons Y A))
+   -> sat-clause-true tab-slot-at-most-one (sat-assignment/cons X (sat-assignment/cons Y A))
+   -> tab-open-model T A -> tab-open-model (tab-open/slot T)
+       (sat-assignment/cons X (sat-assignment/cons Y A)) -> type.
+%mode tab-open-slot-model +Template +Tail +First +Second +Some +AtMostOne +TailModel -Model.
+
+-zero : tab-open-slot-model T A sat-bit/true sat-bit/false Head Tail D (tab-open-model/zero D).
+
+-one : tab-open-slot-model T A sat-bit/false sat-bit/true Head Tail D (tab-open-model/one D).
+
+-neither : tab-open-slot-model T A sat-bit/false sat-bit/false Some AtMost D Model
+            <- tab-clause-false-absurd tab-slot-some
+                (sat-assignment/cons sat-bit/false (sat-assignment/cons sat-bit/false A))
+                (sat-clause-eval/cons sat-or/false
+                  (sat-clause-eval/cons sat-or/false sat-clause-eval/nil
+                    (sat-lit-eval/positive (sat-lookup/next sat-lookup/first)))
+                  (sat-lit-eval/positive sat-lookup/first)) Some Bad
+            <- tab-open-slot-absurd T (sat-assignment/cons sat-bit/false (sat-assignment/cons sat-bit/false A))
+                Bad Model.
+
+-both : tab-open-slot-model T A sat-bit/true sat-bit/true Some AtMost D Model
+         <- tab-clause-false-absurd tab-slot-at-most-one
+             (sat-assignment/cons sat-bit/true (sat-assignment/cons sat-bit/true A))
+             (sat-clause-eval/cons sat-or/false
+               (sat-clause-eval/cons sat-or/false sat-clause-eval/nil
+                 (sat-lit-eval/negative sat-not/true (sat-lookup/next sat-lookup/first)))
+               (sat-lit-eval/negative sat-not/true sat-lookup/first)) AtMost Bad
+         <- tab-open-slot-absurd T (sat-assignment/cons sat-bit/true (sat-assignment/cons sat-bit/true A))
+             Bad Model.
+
+%worlds () (tab-open-slot-model _ _ _ _ _ _ _ _).
+%total {} (tab-open-slot-model _ _ _ _ _ _ _ _).
+
+
+%% Every model of the compiled formula obeys the fixed bits and yields valid binary slots.
+tab-open-back :
+   {T : tab-open K} {A : sat-assignment K} tab-open-cnf T F -> sat-true F A -> tab-open-model T A -> type.
+%mode tab-open-back +Template +Assignment +Compile +Truth -Model.
+
+-nil : tab-open-back tab-open/nil sat-assignment/nil tab-open-cnf/nil sat-true/nil tab-open-model/nil.
+
+-pin : tab-open-back (tab-open/pin V T) (sat-assignment/cons X A)
+        (tab-open-cnf/pin D Lit Shift) (sat-true/cons Unit Tail) Model
+        <- sat-lift-reflect Shift Tail Local
+        <- tab-open-back T A D Local Rest
+        <- tab-open-pin-model Lit Unit Rest Model.
+
+-slot : tab-open-back (tab-open/slot T) (sat-assignment/cons X (sat-assignment/cons Y A))
+         (tab-open-cnf/slot D First Second) (sat-true/cons Some (sat-true/cons AtMost Tail)) Model
+         <- sat-lift-reflect Second Tail Mid
+         <- sat-lift-reflect First Mid Local
+         <- tab-open-back T A D Local Rest
+         <- tab-open-slot-model T A X Y Some AtMost Rest Model.
+
+%worlds () (tab-open-back _ _ _ _ _).
+%total D (tab-open-back _ _ D _ _).
+
+
+
+
+%% Prefix an open pattern by any fixed vector of Boolean settings.
+
+tab-open-prefix : tab-shape K M J -> sat-assignment K -> tab-open M -> tab-open J -> type.
+
+tab-open-prefix/zero : tab-open-prefix tab-shape/zero sat-assignment/nil T T.
+
+tab-open-prefix/succ : tab-open-prefix S A T U
+                        -> tab-open-prefix (tab-shape/succ S) (sat-assignment/cons X A) T (tab-open/pin X U).
+
+
+%% Add a fixed vector ahead of the open pattern.
+tab-open-prefix-build :
+   {S : tab-shape K M J} {A : sat-assignment K} {T : tab-open M} {F : tab-open J}
+   tab-open-prefix S A T F -> type.
+%mode tab-open-prefix-build +Layout +Fixed +Open -Combined -Prefix.
+
+-zero : tab-open-prefix-build tab-shape/zero sat-assignment/nil T T tab-open-prefix/zero.
+
+-succ : tab-open-prefix-build (tab-shape/succ S) (sat-assignment/cons X A) T (tab-open/pin X U)
+         (tab-open-prefix/succ D)
+         <- tab-open-prefix-build S A T U D.
+
+%worlds () (tab-open-prefix-build _ _ _ _ _).
+%total D (tab-open-prefix-build D _ _ _ _).
+
+
+%% Joining the fixed assignment with an admitted suffix gives a model of the prefixed template.
+tab-open-prefix-forward :
+   tab-open-prefix S A T F -> tab-open-model T B -> tab-join S A B C
+   -> tab-open-model F C -> type.
+%mode tab-open-prefix-forward +Prefix +SuffixModel +Join -Model.
+
+-zero : tab-open-prefix-forward tab-open-prefix/zero D tab-join/zero D.
+
+-succ : tab-open-prefix-forward (tab-open-prefix/succ D) Model (tab-join/succ J) (tab-open-model/pin Out)
+         <- tab-open-prefix-forward D Model J Out.
+
+%worlds () (tab-open-prefix-forward _ _ _ _).
+%total D (tab-open-prefix-forward D _ _ _).
+
+
+%% A model of a prefixed template splits into the required fixed vector and an admitted suffix.
+tab-open-prefix-back :
+   tab-open-prefix S A T F -> tab-open-model F C -> {B : sat-assignment M}
+   tab-open-model (T : tab-open M) B -> tab-join S A B C -> type.
+%mode tab-open-prefix-back +Prefix +Model -Suffix -SuffixModel -Join.
+
+-zero : tab-open-prefix-back tab-open-prefix/zero (D : tab-open-model T B) B D tab-join/zero.
+
+-succ : tab-open-prefix-back (tab-open-prefix/succ D) (tab-open-model/pin In) B Out (tab-join/succ J)
+         <- tab-open-prefix-back D In B Out J.
+
+%worlds () (tab-open-prefix-back _ _ _ _ _).
+%total D (tab-open-prefix-back D _ _ _ _).

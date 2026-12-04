@@ -1,0 +1,174 @@
+%% Bounded native verification with free binary certificates reduces to SAT
+%% Twelf development contributors
+
+cl-verifier-accepts : tm-table -> nat -> tm-stack -> nat -> nat -> type.
+
+cl-verifier-accepts/intro :
+   {Cert : tm-stack} {C : tm-config} {Run : tm-halts T C H}
+   cl-certificate CertLen Cert -> cl-verifier-input Q Input Cert C
+   -> cl-moving-count Run Moves -> nat-le Moves Time -> cl-verifier-accepts T Q Input CertLen Time.
+
+
+cl-verifier-cnf : tm-table -> nat -> tm-stack -> nat -> nat -> sat-cnf M -> type.
+
+cl-verifier-cnf/intro :
+   {K : nat} {Shape : tab-shape K M J} {Pair : tab-shape J J Z} {Width : nat-mul Cells cl-three M}
+   {Initial : tab-open J} {S : tab-shape J I FM}
+   cl-verifier-layout T Q Input CertLen Time Shape Width Initial
+   -> tab-open-cnf Initial Init -> cl-transition-cnf T Shape Pair Width Step
+   -> cl-accept-compile T Shape Width Accept -> tab-reduction Pair Init Step Accept Time S F
+   -> cl-verifier-cnf T Q Input CertLen Time F.
+
+
+%% Compile a verifier and fixed input for the requested certificate length
+%% and time bound, leaving the binary certificate slots free in the CNF.
+cl-verifier-cnf-build :
+   {T : tm-table} {Q : nat} {Input : tm-stack} {CertLen : nat} {Time : nat}
+   {M : nat} {F : sat-cnf M} cl-verifier-cnf T Q Input CertLen Time F -> type.
+%mode cl-verifier-cnf-build +Machine +State +Input +CertificateLength +Time
+                            -Arity -Formula -Compile.
+
+- : cl-verifier-cnf-build T Q Input CertLen Time Target F
+     (cl-verifier-cnf/intro K Shape Pair Width Initial S Layout Pin Step Goal Reduce)
+     <- cl-verifier-layout-build T Q Input CertLen Time K M J Cells Shape Width Initial Layout
+     <- cl-verifier-layout-fits Layout Fits
+     <- tab-shape-build J J Z Pair
+     <- tab-open-build Initial Init Pin
+     <- cl-transition-build T K M J Shape Pair Width Fits Transition Step
+     <- cl-accept-build T K M Shape Width Accept Goal
+     <- tab-reduce J Time Pair Init Transition Accept I Target S F Reduce.
+
+%worlds () (cl-verifier-cnf-build _ _ _ _ _ _ _ _).
+%total {} (cl-verifier-cnf-build _ _ _ _ _ _ _ _).
+
+
+
+
+%% A valid Boolean path from a satisfying initial assignment gives
+%% an accepting tableau when its final configuration halts.
+cl-verifier-path-tableau :
+   {Time : nat} {Shape : tab-shape K M J} {Pair : tab-shape J J Z} {Width : nat-mul W cl-three M}
+   {L : nat} {R : nat} {C : tm-config} {A : sat-assignment J} {B : sat-assignment J}
+   cl-window-frame Shape L R C A -> sat-true Init A -> cl-transition-cnf T Shape Pair Width Step
+   -> cl-accept-compile T Shape Width Accept -> cl-frame-path T Shape Time A B
+   -> cl-frame-accept T Shape B -> tab-accept Pair Init Step Accept Time -> type.
+%mode cl-verifier-path-tableau +Time +Layout +Pair +Triples +Left +Right +Window +Initial +Last
+                                 +InitialFrame +InitialTruth +Step +Acceptance +Path +Halt -Tableau.
+
+- : cl-verifier-path-tableau Time Shape Pair Width L R C A B Frame Init Step Accept Path Halt
+     (tab-accept/intro B History Final)
+     <- nat-add-right-zero Time Add
+     <- cl-path-extend-history Shape Pair Width L R C A Step Frame (tab-run/zero Init) Path Add
+         LL RR CC End History
+     <- cl-accept-cnf-forward Accept End Halt Final.
+
+%worlds () (cl-verifier-path-tableau _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-verifier-path-tableau _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A model of a compiled open pattern obeys the pattern stored by its compiler.
+cl-open-model-open : {A : sat-assignment J} tab-open-cnf (T : tab-open J) F
+                     -> sat-true F A -> tab-open-model T A -> type.
+%mode cl-open-model-open +Assignment +Compile +Truth -PatternModel.
+
+- : cl-open-model-open A (D : tab-open-cnf T F) Truth Model
+     <- tab-open-back T A D Truth Model.
+
+%worlds () (cl-open-model-open _ _ _ _).
+%total {} (cl-open-model-open _ _ _ _).
+
+
+%% Decode the initial certificate and chronological path of any
+%% satisfying history, reconstructing a valid next frame at each step.
+cl-open-history-path :
+   {Q : nat} {Time : nat} {Shape : tab-shape K M J} {Last : sat-assignment J}
+   cl-verifier-layout T Q Input CertLen Time Shape Width Initial -> tab-open-cnf Initial Init
+   -> cl-transition-cnf T Shape Pair Width Step -> tab-run Pair Init Step Elapsed Last
+   -> {Cert : tm-stack} {C : tm-config} {Right : nat} {W : tm-config} {A : sat-assignment J}
+   cl-certificate CertLen Cert -> cl-verifier-input Q Input Cert C
+   -> cl-boolean-start T Time C Shape Time Right W A
+   -> {L' : nat} {R' : nat} {C' : tm-config} cl-window-frame Shape L' R' C' Last
+   -> cl-frame-path T Shape Elapsed A Last -> type.
+%mode cl-open-history-path +State +Time +Layout +Last +InitialLayout +OpenCompile +Step +History
+                            -Cert -Config -InitialRight -InitialWindow -InitialBits
+                            -Certificate -NativeInput -Start -FinalLeft -FinalRight -FinalWindow -FinalFrame -Path.
+
+-zero : cl-open-history-path Q Time Shape Last Layout Open Step (tab-run/zero Truth)
+         Cert C Right W Last Valid Native Start Time Right W Frame cl-frame-path/zero
+         <- cl-open-model-open Last Open Truth Model
+         <- cl-verifier-initial-back Q Time Shape Last Layout Model Cert C Right W Valid Native Start
+         <- cl-start-frame Start Frame.
+
+-succ : cl-open-history-path Q Time Shape Last Layout Open Step
+         (tab-run/succ Prior (Join : tab-join Pair Last Mid Whole) Truth)
+         Cert C Right W A Valid Native Start L' R' C' After Path
+         <- cl-open-history-path Q Time Shape Mid Layout Open Step Prior
+             Cert C Right W A Valid Native Start LL RR CC Middle Prefix
+         <- cl-transition-back Shape Whole Mid Last Step Middle Join Truth Tick
+         <- cl-window-frame-back LL RR CC Middle Tick L' R' C' After NativeTick
+         <- cl-frame-path-snoc Prefix Tick Path.
+
+%worlds () (cl-open-history-path _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cl-open-history-path _ _ _ _ _ _ _ D _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% An accepting tableau for the verifier contains a binary certificate
+%% and its native bounded accepting run.
+cl-verifier-tableau-back :
+   {Q : nat} {Time : nat} {Shape : tab-shape K M J}
+   cl-verifier-layout T Q Input CertLen Time Shape Width Initial -> tab-open-cnf Initial Init
+   -> cl-transition-cnf T Shape Pair Width Step -> cl-accept-compile T Shape Width Accept
+   -> tab-accept Pair Init Step Accept Time -> cl-verifier-accepts T Q Input CertLen Time -> type.
+%mode cl-verifier-tableau-back +State +Time +Layout +InitialLayout +OpenCompile
+                               +Step +Acceptance +Tableau -Witness.
+
+- : cl-verifier-tableau-back Q Time Shape Layout Open Step Accept (tab-accept/intro Last History Truth)
+     (cl-verifier-accepts/intro Cert C Run Valid Native Count Bound)
+     <- cl-open-history-path Q Time Shape Last Layout Open Step History
+         Cert C Right W A Valid Native Start LL RR CC End Path
+     <- cl-accept-cnf-back Accept End Truth Halt
+     <- cl-halt-from-boolean Time C Time Right W Start Path Halt H Run Moves Count Bound.
+
+%worlds () (cl-verifier-tableau-back _ _ _ _ _ _ _ _ _).
+%total {} (cl-verifier-tableau-back _ _ _ _ _ _ _ _ _).
+
+
+
+
+%% The free-certificate reduction is satisfiable exactly on accepted inputs.
+
+%% A successful certificate yields a model of the compiled verifier CNF.
+cl-verifier-to-sat :
+   {T : tm-table} {Q : nat} {Time : nat} cl-verifier-cnf T Q Input CertLen Time (F : sat-cnf M)
+   -> cl-verifier-accepts T Q Input CertLen Time -> {A : sat-assignment M} sat-true F A -> type.
+%mode cl-verifier-to-sat +Machine +State +Time +Compile +Accepts -Assignment -Model.
+
+- : cl-verifier-to-sat T Q Time
+     (cl-verifier-cnf/intro K Shape Pair Width Initial S Layout Open Step Accept Reduce)
+     (cl-verifier-accepts/intro Cert C Run Valid Native Count Bound) A Truth
+     <- cl-verifier-initial-forward Q Time Shape Layout Valid Native Right W First Start Model
+     <- tab-open-forward Open Model InitialTruth
+     <- cl-halt-to-boolean T Time C K Shape Time Right W Start Run Count Bound Last Path Halt
+     <- cl-start-frame Start Frame
+     <- cl-verifier-path-tableau Time Shape Pair Width Time Right W First Last
+         Frame InitialTruth Step Accept Path Halt Tableau
+     <- tab-to-model S Reduce Tableau A Truth.
+
+%worlds () (cl-verifier-to-sat _ _ _ _ _ _ _).
+%total {} (cl-verifier-to-sat _ _ _ _ _ _ _).
+
+
+%% Any model of the compiled verifier CNF recovers a binary certificate and acceptance within the bound.
+cl-verifier-from-sat :
+   {Q : nat} {Time : nat} {F : sat-cnf M} {A : sat-assignment M} cl-verifier-cnf T Q Input CertLen Time F
+   -> sat-true F A -> cl-verifier-accepts T Q Input CertLen Time -> type.
+%mode cl-verifier-from-sat +State +Time +Formula +Assignment +Compile +Model -Accepts.
+
+- : cl-verifier-from-sat Q Time F A
+     (cl-verifier-cnf/intro K Shape Pair Width Initial S Layout Open Step Accept Reduce)
+     Truth Witness
+     <- tab-from-model Pair S F A Reduce Truth Tableau
+     <- cl-verifier-tableau-back Q Time Shape Layout Open Step Accept Tableau Witness.
+
+%worlds () (cl-verifier-from-sat _ _ _ _ _ _ _).
+%total {} (cl-verifier-from-sat _ _ _ _ _ _ _).

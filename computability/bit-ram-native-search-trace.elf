@@ -1,0 +1,55 @@
+%% First-match sparse RAM search with checked local machine executions
+%% Twelf development contributors
+
+% Retain the compared frames, clock, and the flag written by the stack table.
+rnc-key-execution : rnf-word Key KT K -> rnf-word Other OT O -> ram-word-key Key Other -> type.
+rnc-key-execution/at :
+    {left : rnf-word Key KT K} {right : rnf-word Other OT O}
+    rnc-word-key Decision Exit -> rnc-marked Exit Store
+    -> {run : rl-halts rnc-table (rl-conf/at rl-label/root (rnf-store K O)) (rl-conf/at rnc-q17 Store)}
+    rg-stack-cost run Steps Moves -> rnc-key-execution left right Decision.
+
+% Keep the exact component executions performing each comparison and skipped record.
+% A hit stores the matching value frame for the pending read.
+rnc-search-trace : rnf-word Key KT K -> rnf-memory M Tail S -> ram-mem-get M Key V -> nat -> type.
+rnc-search-trace/missing : rnc-search-trace Key rnf-memory/nil ram-mem-get/nil nat/z.
+rnc-search-trace/found :
+    rnc-key-execution Key Addr ram-word-key/same
+    -> rnc-search-trace Key (rnf-memory/cons Addr Value Tail) ram-mem-get/hit nat/z.
+rnc-search-trace/skip :
+    rnc-key-execution Key Addr (ram-word-key/apart Apart)
+    -> rl-run rnf-record-code (rnf-store (tm-stack/cons tm-symbol/one A) tm-stack/nil) (rnf-store S Acc)
+    -> rnc-search-trace Key (Rest : rnf-memory M Tail S) Get N
+    -> rnc-search-trace Key (rnf-memory/cons (Addr : rnf-word Other Vs A) Value Rest)
+          (ram-mem-get/skip Apart Get) (nat/s N).
+
+% Build the first-match trace by running the fixed comparator at each visited address.
+rnc-search-trace-build : {key : rnf-word Key KT K} {memory : rnf-memory M Tail S}
+    {v : ram-word} {get : ram-mem-get M Key v} {n : nat}
+    rnc-search-trace key memory get n -> type.
+%mode rnc-search-trace-build +Key +Memory -Value -Load -Skipped -Trace.
+
+% Branch on the concrete RAM key verdict from the comparator run.
+rnc-search-trace-continue :
+    {key : rnf-word Key KT K} {addr : rnf-word Other Vs A} {value : rnf-word Head S Vs}
+    {rest : rnf-memory M Tail S} {verdict : ram-word-key Key Other} rnc-key-execution key addr verdict
+    -> {v : ram-word} {get : ram-mem-get (ram-memory/cons Other Head M) Key v}
+    {n : nat} rnc-search-trace key (rnf-memory/cons addr value rest) get n -> type.
+%mode rnc-search-trace-continue +Key +Address +Payload +Tail +Decision +Local
+    -Value -Load -Skipped -Trace.
+
+-nil : rnc-search-trace-build Key rnf-memory/nil ram-word/zero ram-mem-get/nil nat/z rnc-search-trace/missing.
+-cons : rnc-search-trace-build Key (rnf-memory/cons Addr Value Rest) V Get N Trace
+        <- rnc-check-key Key Addr Exit Decision Checked Store Marked Residue Run Steps Moves Clock
+        <- rnc-search-trace-continue Key Addr Value Rest Decision
+             (rnc-key-execution/at Key Addr Checked Marked Run Clock) V Get N Trace.
+
+-hit : rnc-search-trace-continue Key Addr (Value : rnf-word Head S Vs) Rest ram-word-key/same Run
+       Head ram-mem-get/hit nat/z (rnc-search-trace/found Run).
+-skip : rnc-search-trace-continue Key Addr Value Rest (ram-word-key/apart Apart) Compare
+        V (ram-mem-get/skip Apart Get) (nat/s N) (rnc-search-trace/skip Compare Move Tail)
+        <- rnf-record-run Addr Value tm-stack/nil Acc Move
+        <- rnc-search-trace-build Key Rest V Get N Tail.
+
+%worlds () (rnc-search-trace-build _ _ _ _ _ _) (rnc-search-trace-continue _ _ _ _ _ _ _ _ _ _).
+%total (M N) (rnc-search-trace-build _ M _ _ _ _) (rnc-search-trace-continue _ _ _ N _ _ _ _ _ _).

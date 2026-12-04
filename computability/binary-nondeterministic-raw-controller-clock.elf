@@ -1,0 +1,86 @@
+%% Fixed polynomial time across initialization, simulation and readout
+%% Twelf development contributors
+
+%abbrev bnfc-postlude-ticks = nat/s (nat/s (nat/s bms-physical-index)).
+
+bnfc-policy-clock : nat -> red-poly -> red-poly -> type.
+
+bnfc-policy-clock/at :
+    bnf-policy-bound Policy Init
+ -> bnfc-policy-clock Factor Policy
+      (pt-three-phase-poly Init (bms-split-clock Policy Factor) (pt-const bnfc-postlude-ticks)).
+
+
+%% Compile one polynomial for the fixed controller and certificate
+%% policy, independent of the input and certificate values.
+bnfc-policy-clock-build :
+    {Factor:nat} {Policy:red-poly} {Clock:red-poly} bnfc-policy-clock Factor Policy Clock -> type.
+%mode bnfc-policy-clock-build +SimulationFactor +Policy -Clock -Parameters.
+
+-build : bnfc-policy-clock-build Factor Policy
+          (pt-three-phase-poly Init (bms-split-clock Policy Factor) (pt-const bnfc-postlude-ticks))
+          (bnfc-policy-clock/at InitClock)
+         <- bnf-policy-bound-build Policy Init InitClock.
+
+%worlds () (bnfc-policy-clock-build _ _ _ _).
+%total {} (bnfc-policy-clock-build _ _ _ _).
+
+
+%% The actual joined run fits the fixed polynomial evaluated at
+%% the exact literal input length and includes all four linker ticks.
+bnfc-clock-bound :
+    bnfc-policy-clock Factor Policy Clock
+ -> bnfc-execution (Program:bnfc-program M Q A T Factor) Policy Input Cert Start Bit End Moves
+ -> {W:re-word} bsp-word W Input -> {N:nat} red-length W N
+ -> {Cap:nat} red-poly-eval Clock N Cap -> nat-le Moves Cap -> type.
+%mode bnfc-clock-bound +StaticClock +Execution -Word -Literal -Length -LengthProof -Cap -Eval -Fits.
+
+-bound : bnfc-clock-bound (bnfc-policy-clock/at InitClock)
+          (bnfc-execution/at _ _ _ _ _ DataBits _ _ _ Length _ Budget Within _ InitBudget _ _ _ _ SimEval SimFits _
+           (bnfc-finished/at _ _ _ _ _ LastTwo Sum))
+          W DataBits N Length Cap Eval Fits
+        <- bnf-policy-envelope InitClock Budget Within InitBudget _ InitEval InitFits
+        <- mc-le-refl bnfc-postlude-ticks ReadoutFits
+        <- pt-three-phase-poly-bound LastTwo Sum InitEval InitFits SimEval SimFits
+             (red-poly-eval/const:red-poly-eval (pt-const bnfc-postlude-ticks) N bnfc-postlude-ticks)
+             ReadoutFits Cap Eval Fits.
+
+%worlds () (bnfc-clock-bound _ _ _ _ _ _ _ _ _).
+%total {} (bnfc-clock-bound _ _ _ _ _ _ _ _ _).
+
+
+%% Transport a polynomial evaluation to the equal input length from
+%% the raw bit-stack certificate.
+bnfc-clock-input-align :
+    nat-eq N N' -> red-poly-eval P N Cap -> red-poly-eval P N' Cap -> type.
+%mode bnfc-clock-input-align +Equal +Before -After.
+
+-align : bnfc-clock-input-align nat-eq/refl Eval Eval.
+
+%worlds () (bnfc-clock-input-align _ _ _).
+%total {} (bnfc-clock-input-align _ _ _).
+
+
+%% Execute the fixed controller on a bounded literal certificate.
+%% Return its actual halt and physical result with the policy clock
+%% evaluated at the supplied raw input length.
+bnfc-controller-timed :
+    {Program:bnfc-program M Q A T Factor} bnfc-policy-clock Factor P Clock
+ -> cl-verifier-input nat/z RawInput RawCert Start
+ -> cl-certificate N RawInput -> cl-certificate K RawCert
+ -> red-poly-eval P N Budget -> nat-le K (nat/s Budget)
+ -> {Bit:tm-symbol} {End:tm-config} {Moves:nat}
+    bnfc-execution Program P RawInput RawCert Start Bit End Moves
+ -> {Cap:nat} red-poly-eval Clock N Cap -> nat-le Moves Cap -> type.
+%mode bnfc-controller-timed +Program +Clock +Launch +Input +Cert +Policy +Fits
+                            -Bit -End -Moves -Execution -Cap -Eval -Bound.
+
+-run : bnfc-controller-timed Program Clock Start Input Cert Policy Within Bit End Moves Execution Cap Eval Fits
+       <- bnfc-controller-run Program Start Input Cert Policy Within Bit End Moves Execution
+       <- bnfc-clock-bound Clock Execution _ DataBits _ CheckedLength Cap CheckedEval Fits
+       <- bnfc-word-length DataBits Input Length
+       <- red-length-unique CheckedLength Length Equal
+       <- bnfc-clock-input-align Equal CheckedEval Eval.
+
+%worlds () (bnfc-controller-timed _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnfc-controller-timed _ _ _ _ _ _ _ _ _ _ _ _ _ _).

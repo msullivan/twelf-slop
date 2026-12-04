@@ -1,0 +1,133 @@
+%% Raw numeric representation and checking of finite graph cells
+%% Authors: misc-slop contributors
+
+pr-raw-graph-code : pr-finite-graph -> nat -> nat -> type.
+pr-raw-graph-code/nil : pr-raw-graph-code pr-finite-graph/nil nat/z nat/z.
+pr-raw-graph-code/cons :
+    tm-pr-pair-code X Y Head -> pr-raw-graph-code Tail N Rest -> tm-pr-pair-code Head Rest Payload
+ -> pr-raw-graph-code (pr-finite-graph/cons X Y Tail) (nat/s N) Payload.
+
+
+%% Encode a finite list of graph points as nested numeric pairs
+%% and return the number of cells.
+pr-raw-graph-build :
+    {G : pr-finite-graph} {N : nat} {C : nat} pr-raw-graph-code G N C -> type.
+%mode pr-raw-graph-build +Graph -Length -Payload -Encoding.
+
+-nil : pr-raw-graph-build pr-finite-graph/nil nat/z nat/z pr-raw-graph-code/nil.
+
+-cons : pr-raw-graph-build (pr-finite-graph/cons X Y G) (nat/s N) P
+         (pr-raw-graph-code/cons Entry Prior Pair)
+         <- pr-raw-graph-build G N Rest Prior
+         <- db-pr-pair-witness X Y Head Entry
+         <- db-pr-pair-witness Head Rest P Pair.
+
+%worlds () (pr-raw-graph-build _ _ _ _).
+%total G (pr-raw-graph-build G _ _ _).
+
+
+%abbrev pr-raw-head = (tm-pr-c1 pr-bounded-safe-first tm-pr-x : pr-fn tm-pr-two).
+%abbrev pr-raw-tail = (tm-pr-c1 pr-bounded-safe-second tm-pr-x : pr-fn tm-pr-two).
+%abbrev pr-raw-input = tm-pr-c1 pr-bounded-safe-first pr-raw-head.
+%abbrev pr-raw-output = tm-pr-c1 pr-bounded-safe-second pr-raw-head.
+%abbrev pr-raw-pack = tm-pr-c2 tm-pr-pair pr-raw-input pr-fn/zero.
+%abbrev pr-raw-actual = tm-pr-c2 pr-u-interpreter tm-pr-y pr-raw-pack.
+%abbrev pr-raw-zero-guard = (pr-fn/mu (tm-pr-y : pr-fn tm-pr-two) : pr-fn tm-pr-one).
+%abbrev pr-raw-cell = tm-pr-c2 tm-pr-x pr-raw-tail
+    (tm-pr-c1 pr-raw-zero-guard (tm-pr-c2 pr-nf-equal-test pr-raw-actual pr-raw-output)).
+
+
+%% For a raw payload with a head cell, the decoded input and
+%% output are exactly those in the cell, and the tail is its rest.
+pr-raw-cell-reads :
+    {N : nat} tm-pr-pair-code H D N -> tm-pr-pair-code X Y H -> {C : nat}
+    pr-eval pr-raw-input (tm-pr-a2 N C) X -> pr-eval pr-raw-output (tm-pr-a2 N C) Y
+ -> pr-eval pr-raw-tail (tm-pr-a2 N C) D -> type.
+%mode pr-raw-cell-reads +Payload +Outer +Head +Program -Input -Output -Tail.
+
+-at : pr-raw-cell-reads N (Outer : tm-pr-pair-code H D N) Inner C (tm-pr-d1 ReadX (tm-pr-d1 ReadH tm-pr-dx))
+       (tm-pr-d1 ReadY (tm-pr-d1 ReadH tm-pr-dx)) (tm-pr-d1 ReadD tm-pr-dx)
+       <- pr-exists-unpair N Outer ReadH ReadD
+       <- pr-exists-unpair H Inner ReadX ReadY.
+
+%worlds () (pr-raw-cell-reads _ _ _ _ _ _ _).
+%total {} (pr-raw-cell-reads _ _ _ _ _ _ _).
+
+
+%% A successful zero guard proves its input is zero.
+pr-raw-guard-back :
+    pr-eval pr-raw-zero-guard (tm-pr-a1 V) R -> pr-same-nat nat/z V -> type.
+%mode pr-raw-guard-back +Eval -Equality.
+
+-at : pr-raw-guard-back (pr-eval/mu Search) Equal
+       <- pr-nf-search-hit Search Hit
+       <- pr-eval-unique Hit tm-pr-dy Equal.
+
+%worlds () (pr-raw-guard-back _ _).
+%total {} (pr-raw-guard-back _ _).
+
+
+%% Checking a witnessed graph cell returns its remaining payload.
+pr-raw-cell-forward :
+    {N : nat} tm-pr-pair-code H D N -> tm-pr-pair-code X Y H
+ -> halting-fn-code (F : pr-fn tm-pr-one) C -> pr-eval F (tm-pr-a1 X) Y
+ -> pr-eval pr-raw-cell (tm-pr-a2 N C) D -> type.
+%mode pr-raw-cell-forward +Payload +Outer +Head +Code +Evaluation -Eval.
+
+-at : pr-raw-cell-forward N Outer Head (Code : halting-fn-code F C)
+       (Eval : pr-eval F (tm-pr-a1 X) Y)
+       (tm-pr-d2 tm-pr-dx ReadD
+         (tm-pr-d1 (pr-eval/mu (pr-search/zero tm-pr-dy))
+           (tm-pr-d2 Eq (tm-pr-d2 Interpret tm-pr-dy (tm-pr-d2 Pack ReadX pr-eval/zero)) ReadY)))
+       <- pr-raw-cell-reads N Outer Head C ReadX ReadY ReadD
+       <- db-pr-pair-witness X nat/z A Tuple
+       <- tm-pr-pair-sound Tuple Pack
+       <- pr-u-interpreter-forward Code (pr-u-args-code/cons Tuple pr-u-args-code/nil) Eval Interpret
+       <- pr-nf-equal-refl Y Eq.
+
+%worlds () (pr-raw-cell-forward _ _ _ _ _ _).
+%total {} (pr-raw-cell-forward _ _ _ _ _ _).
+
+
+%% If the decoded input agrees, the actual singleton input tuple
+%% has the same numeric payload as the canonical packing.
+pr-raw-cell-pack-align :
+    tm-pr-pair-code X nat/z A -> pr-same-nat X X' -> pr-eval tm-pr-pair (tm-pr-a2 X' nat/z) B
+ -> pr-same-nat A B -> type.
+%mode pr-raw-cell-pack-align +Tuple +Input +Actual -Equality.
+
+-at : pr-raw-cell-pack-align Tuple pr-same-nat/refl Actual Same
+       <- tm-pr-pair-sound Tuple Expected
+       <- pr-eval-unique Expected Actual Same.
+
+%worlds () (pr-raw-cell-pack-align _ _ _ _).
+%total {} (pr-raw-cell-pack-align _ _ _ _).
+
+
+%% A successful cell check returns the remaining payload and
+%% gives the source evaluation for its exact decoded constraint.
+pr-raw-cell-back :
+    {N : nat} tm-pr-pair-code H D N -> tm-pr-pair-code X Y H
+ -> halting-fn-code (F : pr-fn tm-pr-one) C -> pr-eval pr-raw-cell (tm-pr-a2 N C) D'
+ -> pr-same-nat D D' -> pr-eval F (tm-pr-a1 X) Y -> type.
+%mode pr-raw-cell-back +Payload +Outer +Head +Code +Eval -Tail -Point.
+
+-at : pr-raw-cell-back N Outer Head (Code : halting-fn-code F C)
+       (tm-pr-d2 tm-pr-dx ActualD
+         (tm-pr-d1 Guard
+           (tm-pr-d2 Compare
+             (tm-pr-d2 Interpret tm-pr-dy (tm-pr-d2 Pack ActualX pr-eval/zero)) ActualY)))
+       SameD Eval
+       <- pr-raw-cell-reads N Outer Head C KnownX KnownY KnownD
+       <- pr-eval-unique KnownX ActualX SameX
+       <- pr-eval-unique KnownY ActualY SameY
+       <- pr-eval-unique KnownD ActualD SameD
+       <- pr-raw-guard-back Guard Zero
+       <- pr-nf-cast-result Zero Compare AtZero
+       <- pr-nf-equal-zero AtZero SameResult
+       <- db-pr-pair-witness X nat/z A Tuple
+       <- pr-raw-cell-pack-align Tuple SameX Pack SameA
+       <- pr-graph-point-align Tuple SameA SameY SameResult Code Interpret Eval.
+
+%worlds () (pr-raw-cell-back _ _ _ _ _ _ _).
+%total {} (pr-raw-cell-back _ _ _ _ _ _ _).

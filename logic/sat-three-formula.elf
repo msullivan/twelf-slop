@@ -1,0 +1,136 @@
+%% Normalize a formula with disjoint fresh chains for its clauses
+%% Twelf development contributors
+
+sat3-cnf : sat-cnf N -> sat3-grow K N M -> sat-cnf M -> type.
+
+sat3-cnf/empty : sat3-cnf sat-cnf/nil sat3-grow/zero sat-cnf/nil.
+
+sat3-cnf/next :
+   sat3-cnf F Earlier Tail -> sat3-shift-clause Earlier C C'
+   -> sat3-clause C' Later Head
+   -> sat3-shift Later Tail Tail' -> sat-append Head Tail' Result
+   -> sat3-grow-join Earlier Later K Sum Both
+   -> sat3-cnf (sat-cnf/cons C F) Both Result.
+
+
+%% Normalize every clause, allocating disjoint fresh prefixes while
+%% keeping the original variables as the common suffix.
+sat3-cnf-build :
+   {F : sat-cnf N} {K : nat} {M : nat} {G : sat3-grow K N M} {H : sat-cnf M}
+   sat3-cnf F G H -> type.
+%mode sat3-cnf-build +Formula -Fresh -Arity -Boundary -Normalized -Proof.
+
+-empty : sat3-cnf-build sat-cnf/nil nat/z _ sat3-grow/zero sat-cnf/nil sat3-cnf/empty.
+
+-next : sat3-cnf-build (sat-cnf/cons C F) K M Both Result
+         (sat3-cnf/next NormalizeTail ShiftHead NormalizeHead ShiftTail Join Grow)
+         <- sat3-cnf-build F _ _ Earlier Tail NormalizeTail
+         <- sat3-shift-clause-build Earlier C C' ShiftHead
+         <- sat3-length-build C' Size Length
+         <- sat3-clause-build C' Size Length _ M Later Head NormalizeHead
+         <- sat3-shift-build Later Tail Tail' ShiftTail
+         <- sat-append-build Head Tail' Result Join
+         <- sat3-grow-join-build Earlier Later K _ Both Grow.
+
+%worlds () (sat3-cnf-build _ _ _ _ _ _).
+%total D (sat3-cnf-build D _ _ _ _ _).
+
+
+%% Extend any model of the input CNF over the entire fresh prefix.
+sat3-cnf-forward :
+   sat3-cnf F Grow G -> {A : sat-assignment N} sat-true F A
+   -> {B : sat-assignment M} sat3-prefix Grow A B -> sat-true G B -> type.
+%mode sat3-cnf-forward +Compilation +Assignment +Original -Extended -Prefix -Normalized.
+
+-empty : sat3-cnf-forward sat3-cnf/empty A sat-true/nil A sat3-prefix/zero sat-true/nil.
+
+-next : sat3-cnf-forward (sat3-cnf/next Tail ShiftHead Head ShiftTail Append Join) A (sat-true/cons P Q)
+         B Prefix R
+         <- sat3-cnf-forward Tail A Q _ Earlier TailModel
+         <- sat3-shift-clause-forward ShiftHead Earlier P Lifted
+         <- sat3-clause-forward Head Lifted B Later HeadModel
+         <- sat3-shift-forward ShiftTail Later TailModel ShiftedTailModel
+         <- sat-append-forward Append HeadModel ShiftedTailModel R
+         <- sat3-prefix-join Earlier Later Join Prefix.
+
+%worlds () (sat3-cnf-forward _ _ _ _ _ _).
+%total D (sat3-cnf-forward D _ _ _ _ _).
+
+
+%% Restrict a normalized model at the exact original-variable boundary.
+sat3-cnf-back :
+   sat3-cnf F Grow G -> sat3-prefix Grow A B -> sat-true G B -> sat-true F A -> type.
+%mode sat3-cnf-back +Compilation +Prefix +Normalized -Original.
+
+-empty : sat3-cnf-back sat3-cnf/empty sat3-prefix/zero sat-true/nil sat-true/nil.
+
+-next : sat3-cnf-back (sat3-cnf/next Tail ShiftHead Head ShiftTail Append Join) Prefix Result
+         (sat-true/cons P Q)
+         <- sat3-prefix-split Join Prefix _ Earlier Later
+         <- sat-append-reflect Append Result HeadModel ShiftedTailModel
+         <- sat3-clause-back Head Later HeadModel Lifted
+         <- sat3-shift-clause-back ShiftHead Earlier Lifted P
+         <- sat3-shift-back ShiftTail Later ShiftedTailModel TailModel
+         <- sat3-cnf-back Tail Earlier TailModel Q.
+
+%worlds () (sat3-cnf-back _ _ _ _).
+%total D (sat3-cnf-back D _ _ _).
+
+
+%% Shifting over fresh positions preserves the width of a short clause.
+sat3-shift-clause-width :
+   sat3-shift-clause G C D -> sat-width-three C -> sat-width-three D -> type.
+%mode sat3-shift-clause-width +Shift +Input -Output.
+
+-zero : sat3-shift-clause-width sat3-shift-clause/zero D D.
+
+-next : sat3-shift-clause-width (sat3-shift-clause/next Lift Shift) W R
+         <- sat-lift-clause-width Lift W Here
+         <- sat3-shift-clause-width Shift Here R.
+
+%worlds () (sat3-shift-clause-width _ _ _).
+%total D (sat3-shift-clause-width D _ _).
+
+
+%% Every piece of the clause chain has width at most three.
+sat3-clause-width : sat3-clause C Grow F -> sat-width-cnf F -> type.
+%mode sat3-clause-width +Compilation -Width.
+
+-short : sat3-clause-width (sat3-clause/short W) (sat-width-cnf/cons W sat-width-cnf/nil).
+
+-split : sat3-clause-width (sat3-clause/split _ _ _ Compile Shift) (sat-width-cnf/cons Head Tail)
+          <- sat3-shift-clause-width Shift sat-width-three/three Head
+          <- sat3-clause-width Compile Tail.
+
+%worlds () (sat3-clause-width _ _).
+%total D (sat3-clause-width D _).
+
+
+%% Shifting an already normalized formula keeps all of its clauses short.
+sat3-shift-width : sat3-shift G F H -> sat-width-cnf F -> sat-width-cnf H -> type.
+%mode sat3-shift-width +Shift +Input -Output.
+
+-zero : sat3-shift-width sat3-shift/zero W W.
+
+-next : sat3-shift-width (sat3-shift/next Lift Shift) W R
+         <- sat-lift-width Lift W Here
+         <- sat3-shift-width Shift Here R.
+
+%worlds () (sat3-shift-width _ _ _).
+%total D (sat3-shift-width D _ _).
+
+
+%% All clauses in the normalized output have at most three literals.
+sat3-cnf-width : sat3-cnf F Grow G -> sat-width-cnf G -> type.
+%mode sat3-cnf-width +Compilation -Width.
+
+-empty : sat3-cnf-width sat3-cnf/empty sat-width-cnf/nil.
+
+-next : sat3-cnf-width (sat3-cnf/next Tail _ Head Shift Append _) W
+         <- sat3-cnf-width Tail TailWidth
+         <- sat3-clause-width Head HeadWidth
+         <- sat3-shift-width Shift TailWidth ShiftedWidth
+         <- sat-append-width Append HeadWidth ShiftedWidth W.
+
+%worlds () (sat3-cnf-width _ _).
+%total D (sat3-cnf-width D _).

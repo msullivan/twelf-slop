@@ -1,0 +1,144 @@
+%% Lexicographic access search at one length in a binary DFA
+%% Twelf development contributors
+
+dc-layer-first : dfa-table N N -> dfa-index N -> nat -> dfa-index N -> re-word -> type.
+dc-layer-miss : dfa-table N N -> dfa-index N -> nat -> dfa-index N -> type.
+
+dc-layer-first/nil : dc-layer-first T I nat/z I re-word/nil.
+
+dc-layer-first/zero : dfa-step T I re-symbol/zero K -> dc-layer-first T K L J W
+                       -> dc-layer-first T I (nat/s L) J (re-word/cons re-symbol/zero W).
+
+dc-layer-first/one : dfa-step T I re-symbol/zero H -> dc-layer-miss T H L J
+                      -> dfa-step T I re-symbol/one K -> dc-layer-first T K L J W
+                      -> dc-layer-first T I (nat/s L) J (re-word/cons re-symbol/one W).
+
+dc-layer-miss/nil : dm-index-neq I J -> dc-layer-miss T I nat/z J.
+
+dc-layer-miss/cons : dfa-step T I re-symbol/zero H -> dc-layer-miss T H L J
+                     -> dfa-step T I re-symbol/one K -> dc-layer-miss T K L J
+                     -> dc-layer-miss T I (nat/s L) J.
+
+
+dc-layer-result : dfa-table N N -> dfa-index N -> nat -> dfa-index N -> type.
+
+dc-layer-result/found : {W : re-word} dc-layer-first T I L J W -> dc-layer-result T I L J.
+
+dc-layer-result/miss : dc-layer-miss T I L J -> dc-layer-result T I L J.
+
+
+%% The empty word reaches just its initial state.
+dc-layer-empty : {T : dfa-table N N} dm-index-comparison I J -> dc-layer-result T I nat/z J -> type.
+%mode dc-layer-empty +T +Cmp -R.
+
+-same : dc-layer-empty T dm-index-comparison/equal
+         (dc-layer-result/found re-word/nil dc-layer-first/nil).
+
+-apart : dc-layer-empty T (dm-index-comparison/apart D)
+          (dc-layer-result/miss (dc-layer-miss/nil D)).
+
+%worlds () (dc-layer-empty _ _ _).
+%total {} (dc-layer-empty _ _ _).
+
+
+%% Prefer the first successful zero-prefixed word, then the first one-prefixed word.
+dc-layer-join : dfa-step T I re-symbol/zero H -> dc-layer-result T H L J
+                 -> dfa-step T I re-symbol/one K -> dc-layer-result T K L J
+                 -> dc-layer-result T I (nat/s L) J -> type.
+%mode dc-layer-join +Zero +Left +One +Right -R.
+
+-zero : dc-layer-join A (dc-layer-result/found W P) B R
+         (dc-layer-result/found (re-word/cons re-symbol/zero W) (dc-layer-first/zero A P)).
+
+-one : dc-layer-join A (dc-layer-result/miss M) B (dc-layer-result/found W P)
+        (dc-layer-result/found (re-word/cons re-symbol/one W) (dc-layer-first/one A M B P)).
+
+-miss : dc-layer-join A (dc-layer-result/miss M) B (dc-layer-result/miss N)
+         (dc-layer-result/miss (dc-layer-miss/cons A M B N)).
+
+%worlds () (dc-layer-join _ _ _ _ _).
+%total {} (dc-layer-join _ _ _ _ _).
+
+
+%% A row lookup supplies both successor indices and their transition witnesses.
+dc-successors : dfa-lookup T I Row -> {H : dfa-index N} {K : dfa-index N}
+                 dfa-step (T : dfa-table N N) I re-symbol/zero H
+                 -> dfa-step T I re-symbol/one K -> type.
+%mode dc-successors +Lookup -Zero -One -Left -Right.
+
+- : dc-successors (Look : dfa-lookup T I (dfa-row/define B H K))
+     H K (dfa-step/zero Look) (dfa-step/one Look).
+
+%worlds () (dc-successors _ _ _ _ _).
+%total {} (dc-successors _ _ _ _ _).
+
+
+%% Search all words of the given length in binary lexicographic order.
+dc-find-layer : {T : dfa-table N N} {I : dfa-index N} {J : dfa-index N}
+                 {L : nat} dc-layer-result T I L J -> type.
+%mode dc-find-layer +T +I +J +L -R.
+
+-zero : dc-find-layer T I J nat/z R
+         <- dm-index-compare I J Cmp
+         <- dc-layer-empty T Cmp R.
+
+-next : dc-find-layer T I J (nat/s L) R
+         <- de-lookup-build T I Row Look
+         <- dc-successors Look H K Zero One
+         <- dc-find-layer T H J L Left
+         <- dc-find-layer T K J L Right
+         <- dc-layer-join Zero Left One Right R.
+
+%worlds () (dc-find-layer _ _ _ _ _).
+%total L (dc-find-layer _ _ _ L _).
+
+
+%% A successful layer search gives a path and its exact length.
+dc-layer-found-path : dc-layer-first T I L J W -> dfa-path T I W J -> de-length W L -> type.
+%mode dc-layer-found-path +D -P -Length.
+
+-nil : dc-layer-found-path dc-layer-first/nil dfa-path/nil de-length/nil.
+
+-zero : dc-layer-found-path (dc-layer-first/zero E D) (dfa-path/cons P E) (de-length/cons L)
+         <- dc-layer-found-path D P L.
+
+-one : dc-layer-found-path (dc-layer-first/one _ _ E D) (dfa-path/cons P E) (de-length/cons L)
+        <- dc-layer-found-path D P L.
+
+%worlds () (dc-layer-found-path _ _ _).
+%total D (dc-layer-found-path D _ _).
+
+
+%% Equal bounded indices cannot carry a difference witness.
+dc-index-conflict : dm-index-neq I J -> dfa-index-eq I J -> graph-impossible -> type.
+%mode dc-index-conflict +D +E -False.
+
+-next : dc-index-conflict (dm-index-neq/next D) dfa-index-eq/refl F
+         <- dc-index-conflict D dfa-index-eq/refl F.
+
+%worlds () (dc-index-conflict _ _ _).
+%total D (dc-index-conflict D _ _).
+
+
+%% Failure of a layer search contradicts any path to the target at that length.
+dc-layer-miss-sound : dc-layer-miss T I L J -> dfa-path T I W J -> de-length W L
+                      -> graph-impossible -> type.
+%mode dc-layer-miss-sound +D +P +Length -F.
+
+-nil : dc-layer-miss-sound (dc-layer-miss/nil D) dfa-path/nil de-length/nil F
+        <- dc-index-conflict D dfa-index-eq/refl F.
+
+-zero : dc-layer-miss-sound (dc-layer-miss/cons E Left _ _) (dfa-path/cons Path (S : dfa-step T I re-symbol/zero K))
+         (de-length/cons L) F
+         <- dfa-step-unique E S Eq
+         <- dfa-path-start Eq Path Prefix
+         <- dc-layer-miss-sound Left Prefix L F.
+
+-one : dc-layer-miss-sound (dc-layer-miss/cons _ _ E Right) (dfa-path/cons Path (S : dfa-step T I re-symbol/one K))
+        (de-length/cons L) F
+        <- dfa-step-unique E S Eq
+        <- dfa-path-start Eq Path Prefix
+        <- dc-layer-miss-sound Right Prefix L F.
+
+%worlds () (dc-layer-miss-sound _ _ _ _).
+%total D (dc-layer-miss-sound D _ _ _).

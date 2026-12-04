@@ -1,0 +1,199 @@
+%% The coefficient row and polarity offset compute exactly literal parity
+%% Twelf development contributors
+
+%% Convert an ordinary Boolean value to its field bit.
+xor-bit-build : {X : sat-bit} {B : bit-alg} xor-bit X B -> type.
+%mode xor-bit-build +Boolean -FieldBit -Graph.
+
+-false : xor-bit-build sat-bit/false bit-alg/zero xor-bit/false.
+-true : xor-bit-build sat-bit/true bit-alg/one xor-bit/true.
+
+%worlds () (xor-bit-build _ _ _).
+%total {} (xor-bit-build _ _ _).
+
+
+%% The dot product of an all-zero row with any vector is zero.
+xor-zero-dot :
+   xor-zero-vector (R : poly-bit-alg N) -> {V : poly-bit-alg N} bit-row-dot R V bit-alg/zero -> type.
+%mode xor-zero-dot +ZeroRow +Assignment -Dot.
+
+-nil : xor-zero-dot xor-zero-vector/nil poly-bit-alg/nil bit-row-dot/nil.
+-cons : xor-zero-dot (xor-zero-vector/cons Tail) (poly-bit-alg/cons X V) (bit-row-dot/cons Product Dot bit-alg-add/00)
+          <- bit-alg-mul-compute bit-alg/zero X bit-alg/zero Product
+          <- xor-zero-dot Tail V Dot.
+
+%worlds () (xor-zero-dot _ _ _).
+%total R (xor-zero-dot R _ _).
+
+
+%% Toggling a coefficient adds its variable's contribution to the product.
+xor-flip-product :
+   bit-alg-add H bit-alg/one G -> bit-alg-mul H B P -> bit-alg-mul G B Q -> bit-alg-add P B Q -> type.
+%mode xor-flip-product +Flip +Prior +New -Change.
+
+-00 : xor-flip-product bit-alg-add/01 bit-alg-mul/00 bit-alg-mul/10 bit-alg-add/00.
+-01 : xor-flip-product bit-alg-add/01 bit-alg-mul/01 bit-alg-mul/11 bit-alg-add/01.
+-10 : xor-flip-product bit-alg-add/11 bit-alg-mul/10 bit-alg-mul/00 bit-alg-add/00.
+-11 : xor-flip-product bit-alg-add/11 bit-alg-mul/11 bit-alg-mul/01 bit-alg-add/11.
+
+%worlds () (xor-flip-product _ _ _ _).
+%total {} (xor-flip-product _ _ _ _).
+
+
+%% Change the head product before adding the tail, or add the change
+%% after evaluating the original dot product.
+xor-product-tail-order :
+   bit-alg-add P T NewTail -> bit-alg-add P B Q -> bit-alg-add Q T R -> bit-alg-add NewTail B R -> type.
+%mode xor-product-tail-order +OldSum +ChangedHead +NewSum -Change.
+
+- : xor-product-tail-order Old Change New Sum
+     <- bit-alg-add-commute Old SwappedOld
+     <- bit-alg-add-commute New SwappedNew
+     <- bit-alg-add-reassociate SwappedOld Change SwappedNew Sum.
+
+%worlds () (xor-product-tail-order _ _ _ _).
+%total {} (xor-product-tail-order _ _ _ _).
+
+
+%% Toggling the leading coefficient adds the leading coordinate's value.
+xor-dot-toggle-head :
+   bit-alg-add H bit-alg/one G
+   -> bit-row-dot (poly-bit-alg/cons H Tail) (poly-bit-alg/cons B V) Old
+   -> {R : bit-alg} bit-row-dot (poly-bit-alg/cons G Tail) (poly-bit-alg/cons B V) R -> bit-alg-add Old B R -> type.
+%mode xor-dot-toggle-head +Flip +Prior -Result -Dot -Change.
+
+- : xor-dot-toggle-head (Flip : bit-alg-add H bit-alg/one G)
+     (bit-row-dot/cons (Mul : bit-alg-mul H B P) (Tail : bit-row-dot Coeff Vec VTail) OldSum)
+     R (bit-row-dot/cons NewMul Tail NewSum) Change
+     <- bit-alg-mul-compute G B Q NewMul
+     <- xor-flip-product Flip Mul NewMul Add
+     <- bit-alg-add-compute Q VTail R NewSum
+     <- xor-product-tail-order OldSum Add NewSum Change.
+
+%worlds () (xor-dot-toggle-head _ _ _ _ _).
+%total {} (xor-dot-toggle-head _ _ _ _ _).
+
+
+%% Toggling the coefficient of any variable adds its SAT lookup value
+%% to the previous dot product.
+xor-dot-toggle :
+   xor-toggle V R U -> xor-values A Vec -> sat-lookup V A X -> xor-bit X B
+   -> bit-row-dot R Vec Old -> {New : bit-alg} bit-row-dot U Vec New -> bit-alg-add Old B New -> type.
+%mode xor-dot-toggle +Toggle +Assignment +Lookup +FieldBit +OldDot -NewValue -NewDot -Change.
+
+-first-zero : xor-dot-toggle (xor-toggle/first Flip) (xor-values/cons xor-bit/false Values) sat-lookup/first
+                xor-bit/false Old New Dot Change
+                <- xor-dot-toggle-head Flip Old New Dot Change.
+-first-one : xor-dot-toggle (xor-toggle/first Flip) (xor-values/cons xor-bit/true Values) sat-lookup/first
+               xor-bit/true Old New Dot Change
+               <- xor-dot-toggle-head Flip Old New Dot Change.
+-next : xor-dot-toggle (xor-toggle/next D) (xor-values/cons Head Values) (sat-lookup/next Lookup)
+          (Bit : xor-bit X B) (bit-row-dot/cons (Mul : bit-alg-mul H HeadBit P) Tail Sum)
+          New (bit-row-dot/cons Mul NewTail NewSum) Change
+          <- xor-dot-toggle D Values Lookup Bit Tail TailValue NewTail TailChange
+          <- bit-alg-add-compute P TailValue New NewSum
+          <- bit-alg-add-reassociate Sum TailChange NewSum Change.
+
+%worlds () (xor-dot-toggle _ _ _ _ _ _ _ _).
+%total D (xor-dot-toggle D _ _ _ _ _ _ _).
+
+
+%% A literal value is its variable value plus the sign offset.
+xor-literal-offset-value :
+   xor-literal-form L V S -> sat-lookup V A X -> xor-bit X B -> {Y : bit-alg}
+   xor-literal-value L A Y -> bit-alg-add B S Y -> type.
+%mode xor-literal-offset-value +Literal +Lookup +VariableBit -Value -Evaluation -Offset.
+
+-positive : xor-literal-offset-value xor-literal-form/positive Lookup (Bit : xor-bit X B) B
+              (xor-literal-value/by (sat-lit-eval/positive Lookup) Bit) Add
+              <- bit-alg-add-right-zero B Add.
+-negative-false : xor-literal-offset-value xor-literal-form/negative Lookup xor-bit/false bit-alg/one
+                    (xor-literal-value/by (sat-lit-eval/negative sat-not/false Lookup) xor-bit/true) bit-alg-add/01.
+-negative-true : xor-literal-offset-value xor-literal-form/negative Lookup xor-bit/true bit-alg/zero
+                   (xor-literal-value/by (sat-lit-eval/negative sat-not/true Lookup) xor-bit/false) bit-alg-add/11.
+
+%worlds () (xor-literal-offset-value _ _ _ _ _ _).
+%total {} (xor-literal-offset-value _ _ _ _ _ _).
+
+
+%% Combine variable contributions and sign offsets in the same order
+%% as XORing the new literal with the existing parity.
+xor-linear-cons-add :
+   bit-alg-add D O Tail -> bit-alg-add D B NewDot -> bit-alg-add B S Literal
+   -> bit-alg-add O S NewOffset -> bit-alg-add Literal Tail Result -> bit-alg-add NewDot NewOffset Result -> type.
+%mode xor-linear-cons-add +Tail +Dot +Literal +Offset +XOR -Together.
+
+-0000 : xor-linear-cons-add bit-alg-add/00 bit-alg-add/00 bit-alg-add/00 bit-alg-add/00
+          bit-alg-add/00 bit-alg-add/00.
+
+-0001 : xor-linear-cons-add bit-alg-add/00 bit-alg-add/00 bit-alg-add/01 bit-alg-add/01
+          bit-alg-add/10 bit-alg-add/01.
+
+-0010 : xor-linear-cons-add bit-alg-add/00 bit-alg-add/01 bit-alg-add/10 bit-alg-add/00
+          bit-alg-add/10 bit-alg-add/10.
+
+-0011 : xor-linear-cons-add bit-alg-add/00 bit-alg-add/01 bit-alg-add/11 bit-alg-add/01
+          bit-alg-add/00 bit-alg-add/11.
+
+-0100 : xor-linear-cons-add bit-alg-add/01 bit-alg-add/00 bit-alg-add/00 bit-alg-add/10
+          bit-alg-add/01 bit-alg-add/01.
+
+-0101 : xor-linear-cons-add bit-alg-add/01 bit-alg-add/00 bit-alg-add/01 bit-alg-add/11
+          bit-alg-add/11 bit-alg-add/00.
+
+-0110 : xor-linear-cons-add bit-alg-add/01 bit-alg-add/01 bit-alg-add/10 bit-alg-add/10
+          bit-alg-add/11 bit-alg-add/11.
+
+-0111 : xor-linear-cons-add bit-alg-add/01 bit-alg-add/01 bit-alg-add/11 bit-alg-add/11
+          bit-alg-add/01 bit-alg-add/10.
+
+-1000 : xor-linear-cons-add bit-alg-add/10 bit-alg-add/10 bit-alg-add/00 bit-alg-add/00
+          bit-alg-add/01 bit-alg-add/10.
+
+-1001 : xor-linear-cons-add bit-alg-add/10 bit-alg-add/10 bit-alg-add/01 bit-alg-add/01
+          bit-alg-add/11 bit-alg-add/11.
+
+-1010 : xor-linear-cons-add bit-alg-add/10 bit-alg-add/11 bit-alg-add/10 bit-alg-add/00
+          bit-alg-add/11 bit-alg-add/00.
+
+-1011 : xor-linear-cons-add bit-alg-add/10 bit-alg-add/11 bit-alg-add/11 bit-alg-add/01
+          bit-alg-add/01 bit-alg-add/01.
+
+-1100 : xor-linear-cons-add bit-alg-add/11 bit-alg-add/10 bit-alg-add/00 bit-alg-add/10
+          bit-alg-add/00 bit-alg-add/11.
+
+-1101 : xor-linear-cons-add bit-alg-add/11 bit-alg-add/10 bit-alg-add/01 bit-alg-add/11
+          bit-alg-add/10 bit-alg-add/10.
+
+-1110 : xor-linear-cons-add bit-alg-add/11 bit-alg-add/11 bit-alg-add/10 bit-alg-add/10
+          bit-alg-add/10 bit-alg-add/01.
+
+-1111 : xor-linear-cons-add bit-alg-add/11 bit-alg-add/11 bit-alg-add/11 bit-alg-add/11
+          bit-alg-add/00 bit-alg-add/00.
+
+%worlds () (xor-linear-cons-add _ _ _ _ _ _).
+%total {} (xor-linear-cons-add _ _ _ _ _ _).
+
+
+%% Evaluate the XOR clause and its coefficient row simultaneously,
+%% certifying parity = dot product + negative-literal offset.
+xor-linear-eval :
+   xor-linear C R O -> xor-values A V -> {D : bit-alg} bit-row-dot R V D
+   -> {P : bit-alg} xor-parity C A P -> bit-alg-add D O P -> type.
+%mode xor-linear-eval +Linear +Assignment -DotValue -Dot -Parity -Evaluation -Relation.
+
+-nil : xor-linear-eval (xor-linear/nil Zero) (Values : xor-values A V) bit-alg/zero Dot
+         bit-alg/zero xor-parity/nil bit-alg-add/00
+         <- xor-zero-dot Zero V Dot.
+-cons : xor-linear-eval (xor-linear/cons (Form : xor-literal-form L Var S) Tail Toggle Offset)
+          (Values : xor-values A V) DotValue Dot Value (xor-parity/cons Literal Prior Add) Exact
+          <- xor-linear-eval Tail Values _ Old TailValue Prior Before
+          <- sat-lookup-build Var A X Lookup
+          <- xor-bit-build X B Bit
+          <- xor-dot-toggle Toggle Values Lookup Bit Old DotValue Dot Change
+          <- xor-literal-offset-value Form Lookup Bit HeadValue Literal Signed
+          <- bit-alg-add-compute HeadValue TailValue Value Add
+          <- xor-linear-cons-add Before Change Signed Offset Add Exact.
+
+%worlds () (xor-linear-eval _ _ _ _ _ _ _).
+%total D (xor-linear-eval D _ _ _ _ _ _).

@@ -1,0 +1,231 @@
+%% Bidirectional elaboration of conversion-annotated F omega
+%% Twelf development contributors
+
+%{ Introductions check against their types. A type abstraction
+   supplies its binder kind explicitly. Types in the surface are
+   core F omega types, with kind annotations on their binders.
+   A conversion annotation supplies an existing fo-conv derivation
+   between its source and target types. The core term is unchanged
+   by conversion, since fo-of carries conversion in the typing. }%
+
+fo-ann-infer : type.
+fo-ann-check : type.
+
+fo-ann-infer/app : fo-ann-infer -> fo-ann-check -> fo-ann-infer.
+fo-ann-infer/tapp : fo-ann-infer -> fo-tp -> fo-ann-infer.
+fo-ann-infer/ascribe : fo-ann-check -> fo-tp -> fo-ann-infer.
+fo-ann-infer/convert : fo-ann-infer -> fo-conv A B -> fo-ann-infer.
+
+fo-ann-check/lam : (fo-ann-infer -> fo-ann-check) -> fo-ann-check.
+fo-ann-check/tlam : fo-kind -> (fo-tp -> fo-ann-check) -> fo-ann-check.
+fo-ann-check/use : fo-ann-infer -> fo-ann-check.
+
+
+%%%%% Typing of the annotated surface
+
+fo-ann-synth : fo-ann-infer -> fo-tp -> type.
+fo-ann-checks : fo-ann-check -> fo-tp -> type.
+
+fo-ann-synth/app : fo-ann-synth (fo-ann-infer/app F X) B
+                   <- fo-ann-synth F (fo-tp/arr A B)
+                   <- fo-ann-checks X A.
+
+fo-ann-synth/tapp : fo-ann-synth (fo-ann-infer/tapp F A) (B A)
+                    <- fo-ann-synth F (fo-tp/all K B)
+                    <- fo-kinding A K.
+
+fo-ann-synth/ascribe : fo-ann-synth (fo-ann-infer/ascribe M A) A
+                       <- fo-kinding A fo-kind/star
+                       <- fo-ann-checks M A.
+
+fo-ann-synth/convert : fo-ann-synth (fo-ann-infer/convert F (C : fo-conv A B)) B
+                       <- fo-ann-synth F A
+                       <- fo-kinding B fo-kind/star.
+
+fo-ann-checks/lam : fo-ann-checks (fo-ann-check/lam M) (fo-tp/arr A B)
+                    <- fo-kinding A fo-kind/star
+                    <- ({x:fo-ann-infer} fo-ann-synth x A -> fo-ann-checks (M x) B).
+
+fo-ann-checks/tlam : fo-ann-checks (fo-ann-check/tlam K M) (fo-tp/all K A)
+                     <- ({a:fo-tp} fo-kinding a K -> fo-ann-checks (M a) (A a)).
+
+fo-ann-checks/use : fo-ann-checks (fo-ann-check/use M) A
+                    <- fo-ann-synth M A.
+
+
+%%%%% Executable elaboration
+
+%% Match two types by LF equality. Definitional F omega conversion
+%% instead uses the explicit fo-conv certificate in the surface.
+fo-elab-same : fo-tp -> fo-tp -> type.
+%mode fo-elab-same +First +Second.
+
+fo-elab-same/refl : fo-elab-same A A.
+
+%worlds (fo-elab-kind-var) (fo-elab-same _ _).
+%terminates {} (fo-elab-same _ _).
+
+
+%% Synthesize a surface type and produce its explicit core term,
+%% using any supplied conversion certificate at its stated endpoints.
+fo-elab-infer : fo-ann-infer -> fo-tp -> fo-exp -> type.
+%mode fo-elab-infer +Surface -Type -Core.
+
+%% Check at a supplied type and emit its explicit core term, adding
+%% the expected domain annotation to each term abstraction.
+fo-elab-check : fo-ann-check -> fo-tp -> fo-exp -> type.
+%mode fo-elab-check +Surface +Type -Core.
+
+fo-elab-infer/app : fo-elab-infer (fo-ann-infer/app F X) B (fo-exp/app E V)
+                    <- fo-elab-infer F (fo-tp/arr A B) E
+                    <- fo-elab-check X A V.
+
+fo-elab-infer/tapp : fo-elab-infer (fo-ann-infer/tapp F A) (B A) (fo-exp/tapp E A)
+                     <- fo-elab-infer F (fo-tp/all K B) E
+                     <- fo-elab-kind A K DK.
+
+fo-elab-infer/ascribe : fo-elab-infer (fo-ann-infer/ascribe M A) A E
+                        <- fo-elab-kind A fo-kind/star DK
+                        <- fo-elab-check M A E.
+
+fo-elab-infer/convert : fo-elab-infer (fo-ann-infer/convert M (C : fo-conv A B)) B E
+                        <- fo-elab-infer M A' E
+                        <- fo-elab-same A' A
+                        <- fo-elab-kind B fo-kind/star DK.
+
+fo-elab-check/lam : fo-elab-check (fo-ann-check/lam M) (fo-tp/arr A B) (fo-exp/lam A E)
+                    <- fo-elab-kind A fo-kind/star DK
+                    <- ({x:fo-ann-infer} {y:fo-exp} fo-elab-infer x A y
+                         -> fo-elab-check (M x) B (E y)).
+
+fo-elab-check/tlam : fo-elab-check (fo-ann-check/tlam K M) (fo-tp/all K A) (fo-exp/tlam K E)
+                     <- ({a:fo-tp} {d:fo-kinding a K} fo-elab-kind a K d
+                          -> fo-elab-check (M a) (A a) (E a)).
+
+fo-elab-check/use : fo-elab-check (fo-ann-check/use M) A E
+                     <- fo-elab-infer M B E
+                     <- fo-elab-same B A.
+
+%block fo-elab-arg-var :
+   some {A:fo-tp} block {x:fo-ann-infer} {y:fo-exp} {e:fo-elab-infer x A y}.
+
+%worlds (fo-elab-kind-var | fo-elab-arg-var) (fo-elab-infer _ _ _) (fo-elab-check _ _ _).
+%terminates (I C) (fo-elab-infer I _ _) (fo-elab-check C _ _).
+
+
+%%%%% Soundness for the surface and the core
+
+%% A synthesizing elaboration gives a declarative surface derivation
+%% and a core typing at the same type in paired variable contexts.
+fo-elab-sound-infer : fo-elab-infer M A E -> fo-ann-synth M A -> fo-of E A -> type.
+%mode fo-elab-sound-infer +Elaboration -SurfaceTyping -CoreTyping.
+
+%% A checking elaboration gives declarative surface and core typings
+%% at its expected type in paired variable contexts.
+fo-elab-sound-check : fo-elab-check M A E -> fo-ann-checks M A -> fo-of E A -> type.
+%mode fo-elab-sound-check +Elaboration -SurfaceTyping -CoreTyping.
+
+%block fo-elab-sound-var :
+   some {A:fo-tp}
+   block {x:fo-ann-infer} {y:fo-exp} {e:fo-elab-infer x A y}
+         {d:fo-ann-synth x A} {t:fo-of y A} {s:fo-elab-sound-infer e d t}.
+
+-app : fo-elab-sound-infer (fo-elab-infer/app Arg Fun)
+        (fo-ann-synth/app SArg SFun) (fo-of/app TArg TFun)
+        <- fo-elab-sound-infer Fun SFun TFun
+        <- fo-elab-sound-check Arg SArg TArg.
+
+-tapp : fo-elab-sound-infer (fo-elab-infer/tapp (K : fo-elab-kind A Kind DK) D)
+         (fo-ann-synth/tapp DK S) (fo-of/tapp DK T)
+         <- fo-elab-sound-infer D S T.
+
+-ascribe : fo-elab-sound-infer (fo-elab-infer/ascribe D (K : fo-elab-kind A fo-kind/star DK))
+            (fo-ann-synth/ascribe S DK) T
+            <- fo-elab-sound-check D S T.
+
+-convert : fo-elab-sound-infer
+            ((fo-elab-infer/convert (K : fo-elab-kind B fo-kind/star DK) fo-elab-same/refl D)
+             : fo-elab-infer (fo-ann-infer/convert M C) B E)
+            (fo-ann-synth/convert DK S) (fo-of/conv DK C T)
+            <- fo-elab-sound-infer D S T.
+
+-lam : fo-elab-sound-check
+        (fo-elab-check/lam (D : {x:fo-ann-infer} {y:fo-exp} fo-elab-infer x A y
+                               -> fo-elab-check (M x) B (E y))
+          (K : fo-elab-kind A fo-kind/star DK))
+        (fo-ann-checks/lam S DK) (fo-of/lam T DK)
+        <- ({x:fo-ann-infer} {y:fo-exp} {e:fo-elab-infer x A y}
+            {d:fo-ann-synth x A} {t:fo-of y A} {s:fo-elab-sound-infer e d t}
+            fo-elab-sound-check (D x y e) (S x d) (T y t)).
+
+-tlam : fo-elab-sound-check
+         (fo-elab-check/tlam (D : {a:fo-tp} {k:fo-kinding a K} fo-elab-kind a K k
+                                  -> fo-elab-check (M a) (A a) (E a)))
+         (fo-ann-checks/tlam S) (fo-of/tlam T)
+         <- ({a:fo-tp} {k:fo-kinding a K} {e:fo-elab-kind a K k}
+             fo-elab-sound-check (D a k e) (S a k) (T a k)).
+
+-use : fo-elab-sound-check (fo-elab-check/use fo-elab-same/refl D) (fo-ann-checks/use S) T
+        <- fo-elab-sound-infer D S T.
+
+%worlds (fo-elab-kind-var | fo-elab-sound-var) (fo-elab-sound-infer _ _ _) (fo-elab-sound-check _ _ _).
+%total (I C) (fo-elab-sound-infer I _ _) (fo-elab-sound-check C _ _).
+
+
+%%%%% Completeness for the annotated surface
+
+%% From a declarative synthesis derivation, reconstruct the
+%% corresponding elaboration and an explicit core term.
+fo-elab-complete-infer :
+   fo-ann-synth M A -> {E:fo-exp} fo-elab-infer M A E -> type.
+%mode fo-elab-complete-infer +Declarative -Core -Elaboration.
+
+%% From a declarative checking derivation at its expected type,
+%% reconstruct the corresponding elaboration and core term.
+fo-elab-complete-check :
+   fo-ann-checks M A -> {E:fo-exp} fo-elab-check M A E -> type.
+%mode fo-elab-complete-check +Declarative -Core -Elaboration.
+
+%block fo-elab-complete-var :
+   some {A:fo-tp}
+   block {x:fo-ann-infer} {y:fo-exp} {d:fo-ann-synth x A}
+         {e:fo-elab-infer x A y} {c:fo-elab-complete-infer d y e}.
+
+-app : fo-elab-complete-infer (fo-ann-synth/app Arg Fun) (fo-exp/app E V)
+        (fo-elab-infer/app CArg CFun)
+        <- fo-elab-complete-infer Fun E CFun
+        <- fo-elab-complete-check Arg V CArg.
+
+-tapp : fo-elab-complete-infer (fo-ann-synth/tapp DK D) (fo-exp/tapp E A)
+         (fo-elab-infer/tapp K C)
+         <- fo-elab-complete-infer D E C
+         <- fo-elab-kind-complete DK K.
+
+-ascribe : fo-elab-complete-infer (fo-ann-synth/ascribe D DK) E (fo-elab-infer/ascribe C K)
+            <- fo-elab-kind-complete DK K
+            <- fo-elab-complete-check D E C.
+
+-convert : fo-elab-complete-infer (fo-ann-synth/convert DK D) E (fo-elab-infer/convert K fo-elab-same/refl C)
+            <- fo-elab-complete-infer D E C
+            <- fo-elab-kind-complete DK K.
+
+-lam : fo-elab-complete-check
+        (fo-ann-checks/lam (D : {x:fo-ann-infer} fo-ann-synth x A -> fo-ann-checks (M x) B) DK)
+        (fo-exp/lam A E) (fo-elab-check/lam C K)
+        <- fo-elab-kind-complete DK K
+        <- ({x:fo-ann-infer} {y:fo-exp} {d:fo-ann-synth x A} {e:fo-elab-infer x A y}
+            {c:fo-elab-complete-infer d y e}
+            fo-elab-complete-check (D x d) (E y) (C x y e)).
+
+-tlam : fo-elab-complete-check
+         (fo-ann-checks/tlam (D : {a:fo-tp} fo-kinding a K -> fo-ann-checks (M a) (A a)))
+         (fo-exp/tlam K E) (fo-elab-check/tlam C)
+         <- ({a:fo-tp} {k:fo-kinding a K} {e:fo-elab-kind a K k} {c:fo-elab-kind-complete k e}
+             fo-elab-complete-check (D a k) (E a) (C a k e)).
+
+-use : fo-elab-complete-check (fo-ann-checks/use D) E (fo-elab-check/use fo-elab-same/refl C)
+        <- fo-elab-complete-infer D E C.
+
+%worlds (fo-elab-kind-complete-var | fo-elab-complete-var)
+        (fo-elab-complete-infer _ _ _) (fo-elab-complete-check _ _ _).
+%total (I C) (fo-elab-complete-infer I _ _) (fo-elab-complete-check C _ _).

@@ -1,0 +1,125 @@
+%% Accepting real-time runs embed into exact binary native pushdown runs
+%% Twelf development contributors
+
+
+%% In the reserved drain phase every remaining native stack symbol is popped silently.
+rb-drain-run :
+   rb-table (T : rt-table N P) Bits Native -> {Stack : pa-stack (nat/s N)}
+   pa-run Native (rb-drain P) Stack (rb-drain P) pa-stack/nil re-word/nil -> type.
+%mode rb-drain-run +Compiled +Stack -Run.
+
+-nil : rb-drain-run Table pa-stack/nil pa-run/nil.
+-cons : rb-drain-run Table (pa-stack/cons A Tail) (pa-run/step Drop pa-stack-edit/pop Rest pa-front/quiet)
+         <- rb-drop-build Table A Drop
+         <- rb-drain-run Table Tail Rest.
+
+%worlds () (rb-drain-run _ _ _).
+%total D (rb-drain-run _ D _).
+
+
+%% A witnessed equality of native input stacks transports the same complete run.
+rb-run-stack-align :
+   rb-stack-eq A B -> pa-run T S B F Final W -> pa-run T S A F Final W -> type.
+%mode rb-run-stack-align +Equal +Run -Aligned.
+
+-refl : rb-run-stack-align rb-stack-eq/refl D D.
+
+%worlds () (rb-run-stack-align _ _ _).
+%total {} (rb-run-stack-align _ _ _).
+
+
+rb-next :
+   pa-table (nat/s N) (nat/s N) (nat/s P) -> dfa-index P -> dfa-index (nat/s N) -> pa-stack (nat/s N)
+   -> re-symbol -> dfa-index P -> pa-stack N -> type.
+rb-next/at :
+   pa-transition Native (rb-shift S) A (pa-token/read C) (rb-shift Q) Write
+   -> pa-stack-edit Write Tail Result -> rb-stack Out Result
+   -> rb-next Native S A Tail C Q Out.
+
+
+%% A compiled reading command performs exactly the specified logical stack change.
+rb-read-ready :
+   rb-native-choice Bits S Cell (rb-request/read (Read : rt-read Cell C Q Write)) Native A
+   -> rb-stack In (pa-stack/cons A Tail) -> rt-change Write In Out
+   -> rb-next Native S A Tail C Q Out -> type.
+%mode rb-read-ready +Choice +Stack +LogicalChange -NativeStep.
+
+-read : rb-read-ready (rb-native-choice/read Step Write) Stack Change (rb-next/at Step Edit Encoded)
+         <- rb-change-forward Write Stack Change _ Edit Encoded.
+
+%worlds () (rb-read-ready _ _ _ _).
+%total {} (rb-read-ready _ _ _ _).
+
+
+%% A source bit step lifts to the exact native reading transition from its encoded configuration.
+rb-step-forward :
+   rb-table T Bits Native -> rb-stack In (pa-stack/cons A Tail) -> rt-step T S In C Q Out
+   -> rb-next Native S A Tail C Q Out -> type.
+%mode rb-step-forward +Compiled +Stack +SourceStep -NativeStep.
+
+-step : rb-step-forward Table Stack (rt-step/at Selected Read Change) Next
+         <- rb-selected-forward Table Stack Selected (rb-request/read Read) Choice
+         <- rb-read-ready Choice Stack Change Next.
+
+%worlds () (rb-step-forward _ _ _ _).
+%total {} (rb-step-forward _ _ _ _).
+
+
+%% At an accepting source end state, the native end command starts a silent drain and consumes no raw input.
+rb-end-ready :
+   rb-table (T : rt-table N P) Bits Native
+   -> rb-native-choice Bits S Cell (rb-request/end End Yes) Native A
+   -> {Tail : pa-stack (nat/s N)}
+   pa-run Native (rb-shift S) (pa-stack/cons A Tail) (rb-drain P) pa-stack/nil re-word/nil -> type.
+%mode rb-end-ready +Compiled +EndChoice +Tail -Run.
+
+-end : rb-end-ready Table (rb-native-choice/end Step) Tail
+        (pa-run/step Step pa-stack-edit/pop Rest pa-front/quiet)
+        <- rb-drain-run Table Tail Rest.
+
+%worlds () (rb-end-ready _ _ _ _).
+%total {} (rb-end-ready _ _ _ _).
+
+
+%% Every accepting real-time run from a logical configuration produces a run from its native encoding.
+rb-run-forward :
+   rb-table (T : rt-table N P) Bits Native -> rb-stack In Enc -> rt-run T S In W F Out
+   -> rt-marked Bits F re-bool/yes -> pa-run Native (rb-shift S) Enc (rb-drain P) pa-stack/nil W -> type.
+%mode rb-run-forward +Compiled +Stack +Run +FinalBit -NativeRun.
+
+%% An encoded read followed by an accepting real-time tail gives a native read followed by the native tail.
+rb-read-run :
+   rb-table (T : rt-table N P) Bits Native -> rb-next Native S A Tail C Q Mid
+   -> rt-run T Q Mid W F Out -> rt-marked Bits F re-bool/yes
+   -> pa-run Native (rb-shift S) (pa-stack/cons A Tail) (rb-drain P) pa-stack/nil (re-word/cons C W) -> type.
+%mode rb-read-run +Compiled +NativeStep +SourceTail +FinalBit -NativeRun.
+
+-end : rb-run-forward Table Enc (rt-run/end (rt-finish/at Selected End)) Yes Out
+        <- rb-stack-top Enc _ Tail Equal Stack
+        <- rb-selected-forward Table Stack Selected (rb-request/end End Yes) Choice
+        <- rb-end-ready Table Choice Tail Drained
+        <- rb-run-stack-align Equal Drained Out.
+-read : rb-run-forward Table Enc (rt-run/read Step Rest) Yes Out
+         <- rb-stack-top Enc _ Tail Equal Stack
+         <- rb-step-forward Table Stack Step Next
+         <- rb-read-run Table Next Rest Yes Aligned
+         <- rb-run-stack-align Equal Aligned Out.
+
+-read : rb-read-run Table (rb-next/at Step Edit Enc) Rest Yes (pa-run/step Step Edit Native pa-front/read)
+         <- rb-run-forward Table Enc Rest Yes Native.
+
+%worlds () (rb-run-forward _ _ _ _ _) (rb-read-run _ _ _ _ _).
+%total (D E) (rb-run-forward _ _ D _ _) (rb-read-run _ _ E _ _).
+
+
+%% An accepting state-only evaluation of the end-marked machine gives native PDA membership.
+rb-language-preserve :
+   rb-compiler Original Native -> rt-eval Original W re-bool/yes -> pa-language Native W -> type.
+%mode rb-language-preserve +Compiler +Accepted -NativeMembership.
+
+-preserve : rb-language-preserve (rb-compiler/at Table) (rt-eval/by Run Yes)
+             (pa-language/at pa-entry/start Native)
+            <- rb-run-forward Table rb-stack/bottom Run Yes Native.
+
+%worlds () (rb-language-preserve _ _ _).
+%total {} (rb-language-preserve _ _ _).

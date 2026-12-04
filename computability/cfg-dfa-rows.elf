@@ -1,0 +1,112 @@
+%% Compile annotated CNF production rows
+%% Twelf development contributors
+
+ci-rule :
+   ci-shape N M K -> dfa-table M M -> dfa-index M -> dfa-index M
+   -> cfg-production N -> cfg-production (nat/s K) -> type.
+ci-rule/terminal :
+   dfa-step T I C J -> ci-rule Shape T I J (cfg-production/terminal C) (cfg-production/terminal C).
+ci-rule/binary :
+   ci-label Shape A I H X -> ci-label Shape B H J Y
+   -> ci-rule Shape T I J (cfg-production/binary A B)
+      (cfg-production/binary (dfa-index/next X) (dfa-index/next Y)).
+
+
+ci-middle-rows :
+   ci-shape N M K -> dfa-index N -> dfa-index N -> dfa-index M -> dfa-index M
+   -> de-indices M -> cfg-row (nat/s K) -> type.
+ci-middle-rows/nil : ci-middle-rows S A B I J de-indices/nil cfg-row/nil.
+ci-middle-rows/cons :
+   ci-label S A I H X -> ci-label S B H J Y -> ci-middle-rows S A B I J L R
+   -> ci-middle-rows S A B I J (de-indices/cons H L)
+      (cfg-row/cons (cfg-production/binary (dfa-index/next X) (dfa-index/next Y)) R).
+
+
+%% Enumerate the binary annotated productions using each listed boundary between the children.
+ci-middle-rows-build :
+   {S : ci-shape N M K} {A : dfa-index N} {B : dfa-index N} {I : dfa-index M} {J : dfa-index M}
+   {L : de-indices M} {R : cfg-row (nat/s K)} ci-middle-rows S A B I J L R -> type.
+%mode ci-middle-rows-build +Shape +Left +Right +Start +End +List -Row -Evidence.
+
+-nil : ci-middle-rows-build S A B I J de-indices/nil cfg-row/nil ci-middle-rows/nil.
+-cons : ci-middle-rows-build S A B I J (de-indices/cons H L)
+         (cfg-row/cons (cfg-production/binary (dfa-index/next X) (dfa-index/next Y)) R)
+         (ci-middle-rows/cons Left Right Rest)
+         <- ci-label-build S A I H X Left
+         <- ci-label-build S B H J Y Right
+         <- ci-middle-rows-build S A B I J L R Rest.
+
+%worlds () (ci-middle-rows-build _ _ _ _ _ _ _ _).
+%total L (ci-middle-rows-build _ _ _ _ _ L _ _).
+
+
+ci-production-row :
+   ci-shape N M K -> dfa-table M M -> dfa-index M -> dfa-index M
+   -> cfg-production N -> cfg-row (nat/s K) -> type.
+ci-production-row/terminal :
+   dfa-step T I C J
+   -> ci-production-row S T I J (cfg-production/terminal C)
+      (cfg-row/cons (cfg-production/terminal C) cfg-row/nil).
+ci-production-row/skip :
+   dfa-step T I C H -> dm-index-neq H J
+   -> ci-production-row S T I J (cfg-production/terminal C) cfg-row/nil.
+ci-production-row/binary :
+   de-enumerate M L -> ci-middle-rows (S : ci-shape N M K) A B I J L R
+   -> ci-production-row S T I J (cfg-production/binary A B) R.
+
+
+%% Emit the terminal alternative exactly when its DFA step ends at the requested state.
+ci-terminal-row :
+   {S : ci-shape N M K} dfa-step (T : dfa-table M M) I C H -> dm-index-comparison H J
+   -> {Row : cfg-row (nat/s K)} ci-production-row S T I J (cfg-production/terminal C) Row -> type.
+%mode ci-terminal-row +Shape +Step +Compare -Row -Evidence.
+
+-yes : ci-terminal-row S D dm-index-comparison/equal
+        (cfg-row/cons (cfg-production/terminal C) cfg-row/nil) (ci-production-row/terminal (D : dfa-step T I C J)).
+-no : ci-terminal-row S D (dm-index-comparison/apart Apart) cfg-row/nil (ci-production-row/skip D Apart).
+
+%worlds () (ci-terminal-row _ _ _ _ _).
+%total {} (ci-terminal-row _ _ _ _ _).
+
+
+%% Compile a source production for a chosen entry and exit state.
+ci-production-row-build :
+   {S : ci-shape N M K} {T : dfa-table M M} {I : dfa-index M} {J : dfa-index M}
+   {P : cfg-production N} {R : cfg-row (nat/s K)} ci-production-row S T I J P R -> type.
+%mode ci-production-row-build +Shape +DFA +Start +End +Production -Row -Evidence.
+
+-terminal : ci-production-row-build S T I J (cfg-production/terminal C) R Result
+             <- mn-step-build T I C H Step
+             <- dm-index-compare H J Compare
+             <- ci-terminal-row S Step Compare R Result.
+-binary : ci-production-row-build (S : ci-shape N M K) T I J (cfg-production/binary A B) R
+           (ci-production-row/binary Enum Rows)
+           <- de-enumerate-build M L Enum
+           <- ci-middle-rows-build S A B I J L R Rows.
+
+%worlds () (ci-production-row-build _ _ _ _ _ _ _).
+%total {} (ci-production-row-build _ _ _ _ _ _ _).
+
+
+ci-row : ci-shape N M K -> dfa-table M M -> dfa-index M -> dfa-index M
+         -> cfg-row N -> cfg-row (nat/s K) -> type.
+ci-row/nil : ci-row S T I J cfg-row/nil cfg-row/nil.
+ci-row/cons :
+   ci-production-row S T I J P Front -> ci-row S T I J Ps Rest -> cfg-unit-row-append Front Rest Row
+   -> ci-row S T I J (cfg-row/cons P Ps) Row.
+
+
+%% Compile all alternatives of a source row at the requested DFA boundaries.
+ci-row-build :
+   {S : ci-shape N M K} {T : dfa-table M M} {I : dfa-index M} {J : dfa-index M}
+   {R : cfg-row N} {Out : cfg-row (nat/s K)} ci-row S T I J R Out -> type.
+%mode ci-row-build +Shape +DFA +Start +End +Source -Row -Evidence.
+
+-nil : ci-row-build S T I J cfg-row/nil cfg-row/nil ci-row/nil.
+-cons : ci-row-build S T I J (cfg-row/cons P Ps) Row (ci-row/cons Front Rest Append)
+         <- ci-production-row-build S T I J P First Front
+         <- ci-row-build S T I J Ps Tail Rest
+         <- cfg-unit-row-append-build First Tail Row Append.
+
+%worlds () (ci-row-build _ _ _ _ _ _ _).
+%total R (ci-row-build _ _ _ _ R _ _).

@@ -1,0 +1,192 @@
+%% Obtain the native readout layout from a compiled stack store
+%% Twelf development contributors
+
+cl-ro-store-insert : mi-slot N -> rl-store N -> rl-store (nat/s N) -> type.
+
+cl-ro-store-insert/here : cl-ro-store-insert mi-slot/here S (rl-store/cons Extra S).
+
+cl-ro-store-insert/next :
+   cl-ro-store-insert Slot S U
+   -> cl-ro-store-insert (mi-slot/next Slot) (rl-store/cons X S) (rl-store/cons X U).
+
+
+cl-ro-store-place : mi-plan N M -> rl-store N -> rl-store M -> type.
+
+cl-ro-store-place/same : cl-ro-store-place mi-plan/same S S.
+
+cl-ro-store-place/insert :
+   cl-ro-store-insert Slot S U -> cl-ro-store-place More U V
+   -> cl-ro-store-place (mi-plan/insert Slot More) S V.
+
+
+%% Forget one selected logical stack and recover the smaller encoded
+%% store together with the exact inserted physical tape.
+cl-ro-project-one :
+   cl-ro-store-insert Slot Small Big -> rg-encoded Big Tapes
+   -> {Core : mt-tapes N} rg-encoded Small Core -> {Extra : tm-tape}
+   mi-tapes Slot Extra Core Tapes -> type.
+%mode cl-ro-project-one +Stores +Encoding -Core -CoreEncoding -Extra -Placement.
+
+-here : cl-ro-project-one cl-ro-store-insert/here
+         (rg-encoded/cons (Core : rg-encoded Small Tapes) (Tape : rg-zip Stack Extra))
+         Tapes Core Extra mi-tapes/here.
+
+-next : cl-ro-project-one (cl-ro-store-insert/next Place)
+         (rg-encoded/cons Rest (Zip : rg-zip Stack Same)) (mt-tapes/cons Same Core)
+         (rg-encoded/cons Encoding Zip) Extra (mi-tapes/next Lift)
+         <- cl-ro-project-one Place Rest Core Encoding Extra Lift.
+
+%worlds () (cl-ro-project-one _ _ _ _ _ _).
+%total D (cl-ro-project-one D _ _ _ _ _).
+
+
+%% Project the final store to the selected logical banks and recover
+%% the native placement with actual untouched tapes in the other slots.
+cl-ro-project :
+   {Plan : mi-plan N M} cl-ro-store-place Plan Small Big -> rg-encoded Big Tapes
+   -> {Core : mt-tapes N} rg-encoded Small Core -> {Extra : mi-extra Plan}
+   mi-placement Plan Extra (mt-conf/at nat/z Core) (mt-conf/at nat/z Tapes) -> type.
+%mode cl-ro-project +Plan +StorePlacement +Encoding -SelectedTapes -SelectedEncoding -ExtraTapes -NativePlacement.
+
+-same : cl-ro-project mi-plan/same cl-ro-store-place/same (D : rg-encoded S T)
+         T D mi-extra/same mi-placement/same.
+
+-insert : cl-ro-project (mi-plan/insert Slot More) (cl-ro-store-place/insert Place Rest) Encoding
+           Core Encoded (mi-extra/insert Extra Extras) (mi-placement/insert (mi-config/at Lift) Tail)
+           <- cl-ro-project More Rest Encoding Mid MidEncoded Extras Tail
+           <- cl-ro-project-one Place MidEncoded Core Encoded Extra Lift.
+
+%worlds () (cl-ro-project _ _ _ _ _ _ _).
+%total D (cl-ro-project _ D _ _ _ _ _).
+
+
+cl-ro-ready : tab-bits -> rl-store ro-seven -> type.
+
+cl-ro-ready/at :
+   ro-word W Word
+   -> cl-ro-ready W (rl-store/cons Word (rl-store/cons A (rl-store/cons B (rl-store/cons C
+     (rl-store/cons D (rl-store/cons E (rl-store/cons tm-stack/nil rl-store/nil))))))).
+
+
+%% The canonical packed word encoding meets the readout's binary
+%% stack convention with an explicit blank terminator.
+cl-ro-native-word : sv-native-word W S -> ro-word W S -> type.
+%mode cl-ro-native-word +NativeWord -StackWord.
+
+-end : cl-ro-native-word sv-native-word/nil (ro-word/end rl-tape-padding/nil).
+
+-zero : cl-ro-native-word (sv-native-word/zero D) (ro-word/cons ro-word-bit/zero E)
+         <- cl-ro-native-word D E.
+
+-one : cl-ro-native-word (sv-native-word/one D) (ro-word/cons ro-word-bit/one E)
+        <- cl-ro-native-word D E.
+
+%worlds () (cl-ro-native-word _ _).
+%total D (cl-ro-native-word D _).
+
+
+%% A binary first stack and empty seventh stack in the selected
+%% encoded store give the physical readout input invariant.
+cl-ro-ready-tapes :
+   cl-ro-ready W S -> rg-encoded S Tapes -> ro-source-config W (mt-conf/at nat/z Tapes) -> type.
+%mode cl-ro-ready-tapes +LogicalLayout +NativeEncoding -ReadoutInput.
+
+- : cl-ro-ready-tapes (cl-ro-ready/at Word)
+     (rg-encoded/cons
+       (rg-encoded/cons (rg-encoded/cons (rg-encoded/cons (rg-encoded/cons (rg-encoded/cons
+         (rg-encoded/cons rg-encoded/nil (rg-zip/at Pad rg-spine/nil))
+         (rg-zip/at _ _)) (rg-zip/at _ _)) (rg-zip/at _ _)) (rg-zip/at _ _)) (rg-zip/at _ _))
+       (rg-zip/at SourcePad Spine))
+     (ro-source-config/at Word Spine Pad).
+
+%worlds () (cl-ro-ready-tapes _ _ _).
+%total {} (cl-ro-ready-tapes _ _ _).
+
+
+%% Decode directly after a compiled stack generator with arbitrary
+%% extra banks. It suffices that the selected logical layout puts the
+%% packed word first and has an empty destination stack seventh.
+cl-ro-after-emitter :
+   {Plan : mi-plan ro-seven M} mi-program Plan ro-table Reader
+   -> cl-ro-store-place Plan Selected Big -> cl-ro-ready W Selected
+   -> rg-config Map (rl-conf/at Label Big) (mt-conf/at SourceExit Tapes)
+   -> {Output : mt-tapes M} {Lane : nat} cl-runtime-word-tape Lane W Output
+   -> {StopRow : mt-row M M} {Tail : mt-table M}
+   rg-prefix Reader ro-three (mt-table/row StopRow Tail)
+   -> {Run : mt-halts Reader (mt-conf/at nat/z Tapes) (mt-conf/at ro-three Output)}
+   {N : nat} {Copy : nat} tab-length W N -> nat-mul N rg-three-moves Copy
+   -> mc-halt-moves Run (nat/s (nat/s (nat/s Copy))) -> type.
+%mode cl-ro-after-emitter +Plan +Reader +LogicalPlacement +LogicalWord +FinalGeneratorEncoding
+      -Output -Lane -PackedWord -StopRow -StopTail -Present -Run -Length -TripleLength -LengthProof -Triple -Moves.
+
+- : cl-ro-after-emitter Plan Reader Places Word (rg-config/at Encoded Address)
+     Output Lane At Row Tail Stop Run N Copy Length Triple Cost
+     <- cl-ro-project Plan Places Encoded Core CoreEncoded _ Placement
+     <- cl-ro-ready-tapes Word CoreEncoded Source
+     <- cl-runtime-readout-lift Reader Core Source Placement Output Lane At Row Tail Stop
+         Run N Copy Length Triple Cost.
+
+%worlds () (cl-ro-after-emitter _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-ro-after-emitter _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Remove a slot from a concrete logical store and retain the
+%% insertion witness that reads that store back into the larger layout.
+cl-ro-remove-store :
+   {Slot : mi-slot N} {Big : rl-store (nat/s N)} {Small : rl-store N}
+   cl-ro-store-insert Slot Small Big -> type.
+%mode cl-ro-remove-store +Slot +Big -Selected -Insertion.
+
+-here : cl-ro-remove-store mi-slot/here (rl-store/cons Extra Small) Small cl-ro-store-insert/here.
+
+-next : cl-ro-remove-store (mi-slot/next Slot) (rl-store/cons X Big) (rl-store/cons X Small)
+         (cl-ro-store-insert/next Place)
+         <- cl-ro-remove-store Slot Big Small Place.
+
+%worlds () (cl-ro-remove-store _ _ _ _).
+%total Slot (cl-ro-remove-store Slot _ _ _).
+
+
+%% Calculate the selected logical store from a placement plan and the
+%% complete final generator store.
+cl-ro-store-place-build :
+   {Plan : mi-plan N M} {Big : rl-store M} {Small : rl-store N}
+   cl-ro-store-place Plan Small Big -> type.
+%mode cl-ro-store-place-build +Plan +CompleteStore -SelectedStore -Placement.
+
+-same : cl-ro-store-place-build mi-plan/same Store Store cl-ro-store-place/same.
+
+-insert : cl-ro-store-place-build (mi-plan/insert Slot More) Big Small
+           (cl-ro-store-place/insert Place Tail)
+           <- cl-ro-store-place-build More Big Mid Tail
+           <- cl-ro-remove-store Slot Mid Small Place.
+
+%worlds () (cl-ro-store-place-build _ _ _ _).
+%total Plan (cl-ro-store-place-build Plan _ _ _).
+
+
+%% Concatenate two ordered placement plans, applying the first
+%% plan's insertions before the second plan's.
+cl-ro-plan-append :
+   {P : mi-plan N M} {Q : mi-plan M K} {R : mi-plan N K} type.
+%mode cl-ro-plan-append +First +Second -Plan.
+
+cl-ro-plan-append/same : cl-ro-plan-append mi-plan/same Q Q.
+
+cl-ro-plan-append/insert : cl-ro-plan-append (mi-plan/insert Slot Rest) Q (mi-plan/insert Slot Tail)
+           <- cl-ro-plan-append Rest Q Tail.
+
+%worlds () (cl-ro-plan-append _ _ _).
+%total P (cl-ro-plan-append P _ _).
+
+
+%abbrev cl-ro-slot-six =
+   mi-slot/next (mi-slot/next (mi-slot/next (mi-slot/next (mi-slot/next (mi-slot/next mi-slot/here))))).
+
+%abbrev cl-ro-fourteen =
+   nat/s (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s ro-seven)))))).
+
+cl-ro-transition-plan : mi-plan ro-seven cl-ro-fourteen =
+   mi-plan/insert cl-ro-slot-six (mi-plan/insert cl-ro-slot-six (mi-plan/insert cl-ro-slot-six
+     (mi-plan/insert cl-ro-slot-six (mi-plan/insert cl-ro-slot-six (mi-plan/insert cl-ro-slot-six
+       (mi-plan/insert cl-ro-slot-six mi-plan/same)))))).

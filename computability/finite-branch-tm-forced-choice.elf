@@ -1,0 +1,385 @@
+%% Canonical branch bits at deterministic binary controller instructions
+%% Twelf development contributors
+
+fnb-zero-prefix : nat -> re-word -> re-word -> type.
+
+fnb-zero-prefix/nil : fnb-zero-prefix nat/z W W.
+
+fnb-zero-prefix/cons :
+    fnb-zero-prefix N W Tail -> fnb-zero-prefix (nat/s N) (re-word/cons re-symbol/zero W) Tail.
+
+
+%% Add two checked zero choices ahead of a longer zero prefix.
+fnb-zero-prefix-prepend-pair :
+    fnb-zero-prefix red-two W Mid -> fnb-zero-prefix N Mid Tail
+ -> fnb-zero-prefix (nat/s (nat/s N)) W Tail -> type.
+%mode fnb-zero-prefix-prepend-pair +Pair +Rest -Combined.
+
+-at : fnb-zero-prefix-prepend-pair (fnb-zero-prefix/cons (fnb-zero-prefix/cons fnb-zero-prefix/nil))
+       Rest (fnb-zero-prefix/cons (fnb-zero-prefix/cons Rest)).
+
+%worlds () (fnb-zero-prefix-prepend-pair _ _ _).
+%total {} (fnb-zero-prefix-prepend-pair _ _ _).
+
+
+fnb-forced-zero : bn-machine -> tm-config -> tm-config -> type.
+
+fnb-forced-zero/at :
+    nat-le red-one Q -> tm-tick Zero (tm-config/at Q Tape) (tm-outcome/next Next)
+ -> tm-tick One (tm-config/at Q Tape) tm-outcome/stop
+ -> fnb-forced-zero (bn-machine/at Zero One) (tm-config/at Q Tape) Next.
+
+
+%% A forced-zero instruction extends a literal replay by the chosen
+%% zero-arm move, retaining the eventual exact result.
+fnb-force-zero-forward :
+    fnb-forced-zero M Start Next -> bn-replay M Next Tail Result
+ -> bn-replay M Start (re-word/cons re-symbol/zero Tail) Result -> type.
+%mode fnb-force-zero-forward +Instruction +Replay -Extended.
+
+-at : fnb-force-zero-forward (fnb-forced-zero/at Positive Move Stop) Replay
+       (bn-replay/cons (bn-select/zero Move) (bn-resume/move Replay)).
+
+%worlds () (fnb-force-zero-forward _ _ _).
+%total {} (fnb-force-zero-forward _ _ _).
+
+
+%% Equal moving outcomes identify the exact same replay continuation.
+fnb-force-zero-moving :
+    tm-outcome-eq (tm-outcome/next Next) Actual
+ -> bn-resume M Start Actual Tail (bn-result/halt End)
+ -> bn-replay M Next Tail (bn-result/halt End) -> type.
+%mode fnb-force-zero-moving +Equal +Resume -Replay.
+
+-at : fnb-force-zero-moving tm-outcome-eq/refl (bn-resume/move Replay) Replay.
+
+%worlds () (fnb-force-zero-moving _ _ _).
+%total {} (fnb-force-zero-moving _ _ _).
+
+
+%% A selected stop at a positive address has no accepting continuation.
+fnb-force-zero-stop-impossible :
+    tm-outcome-eq tm-outcome/stop Actual -> nat-le red-one Q
+ -> bn-resume M (tm-config/at Q Tape) Actual Tail
+      (bn-result/halt (tm-config/at fnb-accept-state End))
+ -> collection-false -> type.
+%mode fnb-force-zero-stop-impossible +Equal +Positive +Continuation -Impossible.
+
+-at : fnb-force-zero-stop-impossible tm-outcome-eq/refl Positive bn-resume/stop Impossible
+     <- fnb-positive-budget-impossible Positive Impossible.
+
+%worlds () (fnb-force-zero-stop-impossible _ _ _ _).
+%total {} (fnb-force-zero-stop-impossible _ _ _ _).
+
+
+%% A contradictory accepting replay discharges its required zero prefix.
+fnb-force-zero-impossible :
+    collection-false -> {M:bn-machine} {Next:tm-config} {End:tm-config}
+    {W:re-word} {Tail:re-word} fnb-zero-prefix red-one W Tail
+ -> bn-replay M Next Tail (bn-result/halt End) -> type.
+%mode fnb-force-zero-impossible +Impossible +Machine +Next +End +Word -Tail -Zero -Replay.
+
+%worlds () (fnb-force-zero-impossible _ _ _ _ _ _ _ _).
+%total {} (fnb-force-zero-impossible _ _ _ _ _ _ _ _).
+
+
+%% Choosing one at a forced-zero instruction stops at a
+%% nonaccepting state, contradicting an exact accepting replay.
+fnb-force-zero-one-conflict :
+    fnb-forced-zero M Start Next
+ -> bn-replay M Start (re-word/cons re-symbol/one W)
+      (bn-result/halt (tm-config/at fnb-accept-state End))
+ -> collection-false -> type.
+%mode fnb-force-zero-one-conflict +Instruction +Replay -Impossible.
+
+-at : fnb-force-zero-one-conflict (fnb-forced-zero/at Pos Move Stop)
+       (bn-replay/cons (bn-select/one Actual) Resume) Impossible
+     <- tm-tick-unique Stop Actual Equal
+     <- fnb-force-zero-stop-impossible Equal Pos Resume Impossible.
+
+%worlds () (fnb-force-zero-one-conflict _ _ _).
+%total {} (fnb-force-zero-one-conflict _ _ _).
+
+
+%% Every exact accepting replay at a forced-zero instruction begins
+%% with zero and continues at its specified native successor.
+fnb-force-zero-back :
+    fnb-forced-zero M Start Next
+ -> bn-replay M Start W (bn-result/halt (tm-config/at fnb-accept-state End))
+ -> {Tail:re-word} fnb-zero-prefix red-one W Tail
+ -> bn-replay M Next Tail (bn-result/halt (tm-config/at fnb-accept-state End)) -> type.
+%mode fnb-force-zero-back +Instruction +Replay -Tail -Zero -Continuation.
+
+-zero : fnb-force-zero-back (fnb-forced-zero/at Pos Move Stop)
+         (bn-replay/cons (bn-select/zero Actual) Resume) _
+         (fnb-zero-prefix/cons fnb-zero-prefix/nil) Tail
+       <- tm-tick-unique Move Actual Equal
+       <- fnb-force-zero-moving Equal Resume Tail.
+
+-one : fnb-force-zero-back
+        (Step:fnb-forced-zero (bn-machine/at Zero One) (tm-config/at Q Tape) Next)
+        (Replay:bn-replay (bn-machine/at Zero One) (tm-config/at Q Tape)
+          (re-word/cons re-symbol/one W) (bn-result/halt (tm-config/at fnb-accept-state End)))
+        Tail Prefix Remaining
+      <- fnb-force-zero-one-conflict Step Replay Impossible
+      <- fnb-force-zero-impossible Impossible (bn-machine/at Zero One) Next
+           (tm-config/at fnb-accept-state End) (re-word/cons re-symbol/one W) Tail Prefix Remaining.
+
+%worlds () (fnb-force-zero-back _ _ _ _ _).
+%total {} (fnb-force-zero-back _ _ _ _ _).
+
+
+fnb-forced-pair : bn-machine -> tm-config -> tm-config -> type.
+
+fnb-forced-pair/at :
+    fnb-forced-zero M A B -> fnb-forced-zero M B C -> fnb-forced-pair M A C.
+
+
+%% A forced pair adds the two literal zero choices before the suffix.
+fnb-forced-pair-forward :
+    fnb-forced-pair M A B -> bn-replay M B Tail Result
+ -> bn-replay M A (re-word/cons re-symbol/zero (re-word/cons re-symbol/zero Tail)) Result
+ -> type.
+%mode fnb-forced-pair-forward +Pair +Tail -Replay.
+
+-at : fnb-forced-pair-forward (fnb-forced-pair/at First Second) Tail Replay
+     <- fnb-force-zero-forward Second Tail Inner
+     <- fnb-force-zero-forward First Inner Replay.
+
+%worlds () (fnb-forced-pair-forward _ _ _).
+%total {} (fnb-forced-pair-forward _ _ _).
+
+
+%% Two single-zero observations compose into the exact two-zero prefix.
+fnb-single-zeros-join :
+    fnb-zero-prefix red-one W Mid -> fnb-zero-prefix red-one Mid Tail
+ -> fnb-zero-prefix red-two W Tail -> type.
+%mode fnb-single-zeros-join +First +Second -Pair.
+
+-at : fnb-single-zeros-join (fnb-zero-prefix/cons fnb-zero-prefix/nil) Second
+       (fnb-zero-prefix/cons Second).
+
+%worlds () (fnb-single-zeros-join _ _ _).
+%total {} (fnb-single-zeros-join _ _ _).
+
+
+%% An exact accepting replay through a forced pair consumes
+%% precisely two leading zeros, then replays from the pair exit.
+fnb-forced-pair-back :
+    fnb-forced-pair M A B -> bn-replay M A W (bn-result/halt (tm-config/at fnb-accept-state End))
+ -> {Tail:re-word} fnb-zero-prefix red-two W Tail
+ -> bn-replay M B Tail (bn-result/halt (tm-config/at fnb-accept-state End)) -> type.
+%mode fnb-forced-pair-back +Pair +Replay -Tail -Prefix -Continuation.
+
+-at : fnb-forced-pair-back (fnb-forced-pair/at First Second) Replay Tail Prefix Remaining
+     <- fnb-force-zero-back First Replay _ PrefixFirst Inner
+     <- fnb-force-zero-back Second Inner Tail PrefixSecond Remaining
+     <- fnb-single-zeros-join PrefixFirst PrefixSecond Prefix.
+
+%worlds () (fnb-forced-pair-back _ _ _ _ _).
+%total {} (fnb-forced-pair-back _ _ _ _ _).
+
+
+%abbrev fnb-stop-four =
+    [tail:tm-table] fnb-stop-row (fnb-stop-row (fnb-stop-row (fnb-stop-row tail))).
+
+
+%% The closed right-arm dispatcher block has an explicit stop
+%% both at entry and at every routed bounce address.
+fnb-forced-dispatch-stops :
+    fnb-dispatch-target Entry X B Z O Target Bounce
+ -> tm-link-append P (fnb-stop-four Tail) Entry One
+ -> {Y:tm-symbol} tm-lookup One Entry X tm-action/stop
+ -> tm-lookup One Bounce Y tm-action/stop -> nat-le red-one Bounce -> type.
+%mode fnb-forced-dispatch-stops +Route +Cursor +BounceScan -EntryStop -BounceStop -Positive.
+
+-blank : fnb-forced-dispatch-stops fnb-dispatch-target/blank
+          (Cursor:tm-link-append P (fnb-stop-four Tail) Entry One)
+          Y First Second (nat-le/s nat-le/z)
+        <- fnb-stop-row-look (fnb-stop-row (fnb-stop-row (fnb-stop-row Tail))) tm-symbol/blank Look
+        <- gat-cursor-look Cursor Look First
+        <- gat-cursor-peel Cursor _ Bounce
+        <- fnb-stop-row-look (fnb-stop-row (fnb-stop-row Tail)) Y Local
+        <- gat-cursor-look Bounce Local Second.
+
+-zero : fnb-forced-dispatch-stops fnb-dispatch-target/zero
+         (Cursor:tm-link-append P (fnb-stop-four Tail) Entry One)
+         Y First Second (nat-le/s nat-le/z)
+       <- fnb-stop-row-look (fnb-stop-row (fnb-stop-row (fnb-stop-row Tail))) tm-symbol/zero Look
+       <- gat-cursor-look Cursor Look First
+       <- gat-cursor-peel Cursor _ Next
+       <- gat-cursor-peel Next _ Bounce
+       <- fnb-stop-row-look (fnb-stop-row Tail) Y Local
+       <- gat-cursor-look Bounce Local Second.
+
+-one : fnb-forced-dispatch-stops fnb-dispatch-target/one
+        (Cursor:tm-link-append P (fnb-stop-four Tail) Entry One)
+        Y First Second (nat-le/s nat-le/z)
+      <- fnb-stop-row-look (fnb-stop-row (fnb-stop-row (fnb-stop-row Tail))) tm-symbol/one Look
+      <- gat-cursor-look Cursor Look First
+      <- gat-cursor-peel Cursor _ Next
+      <- gat-cursor-peel Next _ Later
+      <- gat-cursor-peel Later _ Bounce
+      <- fnb-stop-row-look Tail Y Local
+      <- gat-cursor-look Bounce Local Second.
+
+%worlds () (fnb-forced-dispatch-stops _ _ _ _ _ _).
+%total {} (fnb-forced-dispatch-stops _ _ _ _ _ _).
+
+
+%% The masked dispatcher routes according to the scanned ternary
+%% symbol, restoring the original tape up to exterior padding.
+%% Each of its two moves requires literal zero to continue accepting.
+fnb-forced-dispatch :
+    fnb-dispatch-target Entry X Blank ZeroAddr OneAddr Target Bounce
+ -> nat-le red-one Entry
+ -> tm-link-append P (fnb-dispatch-rows Entry Blank ZeroAddr OneAddr L) Entry Zero
+ -> tm-link-append Q (fnb-stop-four R) Entry One
+ -> {Left:tm-stack} {Right:tm-stack} {NewRight:tm-stack}
+    cn-tape-pad (tm-tape/at Left X Right) (tm-tape/at Left X NewRight)
+ -> fnb-forced-pair (bn-machine/at Zero One)
+      (tm-sweep-at Entry Left X Right) (tm-sweep-at Target Left X NewRight) -> type.
+%mode fnb-forced-dispatch +Route +Positive +ZeroCursor +OneCursor +Left +Right
+  -NewRight -Padding -Pair.
+
+-at : fnb-forced-dispatch
+       (Route:fnb-dispatch-target Entry X Blank ZA OA Target Bounce)
+       Positive Zero One Left Right NewRight Pad
+       (fnb-forced-pair/at
+         (fnb-forced-zero/at Positive (tm-tick/at (tm-act/move ShiftRight) RightLook)
+           (tm-tick/at tm-act/stop RejectFirst))
+         (fnb-forced-zero/at BouncePositive (tm-tick/at (tm-act/move ShiftLeft) LeftLook)
+           (tm-tick/at tm-act/stop RejectSecond)))
+     <- fnb-delayed-option-motion Left X Right NewRight _ Y _ ShiftRight ShiftLeft Pad
+     <- fnb-dispatch-lookup Route Zero RightLook BounceTail BounceCursor
+     <- fnb-local-bounce-lookup Target BounceTail Y Local
+     <- gat-cursor-look BounceCursor Local LeftLook
+     <- fnb-forced-dispatch-stops Route One Y RejectFirst RejectSecond BouncePositive.
+
+%worlds () (fnb-forced-dispatch _ _ _ _ _ _ _ _ _).
+%total {} (fnb-forced-dispatch _ _ _ _ _ _ _ _ _).
+
+
+fnb-forced-chain : bn-machine -> tm-config -> tm-config -> nat -> type.
+
+fnb-forced-chain/nil : fnb-forced-chain M C C nat/z.
+
+fnb-forced-chain/cons :
+    fnb-forced-pair M A B -> fnb-forced-chain M B C N
+ -> fnb-forced-chain M A C (nat/s (nat/s N)).
+
+
+%% A verified administrative chain adds its exact number of zero
+%% choices to any replay suffix.
+fnb-forced-chain-forward :
+    fnb-forced-chain M Start End N -> {Tail:re-word} bn-replay M End Tail Result
+ -> {W:re-word} fnb-zero-prefix N W Tail -> bn-replay M Start W Result -> type.
+%mode fnb-forced-chain-forward +Chain +Suffix +Replay -Word -Prefix -Extended.
+
+-nil : fnb-forced-chain-forward fnb-forced-chain/nil Tail Replay Tail fnb-zero-prefix/nil Replay.
+
+-cons : fnb-forced-chain-forward (fnb-forced-chain/cons Pair Rest) Tail Replay
+         (re-word/cons re-symbol/zero (re-word/cons re-symbol/zero W))
+         (fnb-zero-prefix/cons (fnb-zero-prefix/cons Prefix)) Extended
+       <- fnb-forced-chain-forward Rest Tail Replay W Prefix Inner
+       <- fnb-forced-pair-forward Pair Inner Extended.
+
+%worlds () (fnb-forced-chain-forward _ _ _ _ _ _).
+%total D (fnb-forced-chain-forward D _ _ _ _ _).
+
+
+%% Any exact accepting replay of a verified chain has one prescribed
+%% zero bit for each administrative move and retains its actual suffix.
+fnb-forced-chain-back :
+    fnb-forced-chain M Start End N
+ -> {W:re-word} bn-replay M Start W (bn-result/halt (tm-config/at fnb-accept-state Final))
+ -> {Tail:re-word} fnb-zero-prefix N W Tail
+ -> bn-replay M End Tail (bn-result/halt (tm-config/at fnb-accept-state Final)) -> type.
+%mode fnb-forced-chain-back +Chain +Word +Replay -Tail -Prefix -Unconsumed.
+
+-nil : fnb-forced-chain-back fnb-forced-chain/nil W Replay W fnb-zero-prefix/nil Replay.
+
+-cons : fnb-forced-chain-back (fnb-forced-chain/cons Pair Rest) W Replay Tail Prefix Remaining
+       <- fnb-forced-pair-back Pair Replay Mid First Inner
+       <- fnb-forced-chain-back Rest Mid Inner Tail After Remaining
+       <- fnb-zero-prefix-prepend-pair First After Prefix.
+
+%worlds () (fnb-forced-chain-back _ _ _ _ _ _).
+%total D (fnb-forced-chain-back D _ _ _ _ _).
+
+
+fnb-forced-delay-code : nat -> nat -> nat -> tm-table -> tm-table -> tm-table -> tm-table -> type.
+
+fnb-forced-delay-code/nil : fnb-forced-delay-code nat/z Start Start TL TR TL TR.
+
+fnb-forced-delay-code/cons :
+    fnb-forced-delay-code K (fnb-next-dispatch Start) End TL TR L R
+ -> fnb-forced-delay-code (nat/s K) Start End TL TR
+      (fnb-dispatch-rows Start (fnb-next-dispatch Start) (fnb-next-dispatch Start) (fnb-next-dispatch Start) L)
+      (fnb-stop-four R).
+
+
+%% Build a delay of K forced pairs in parallel native arms with the
+%% original physical block span and a rejecting right-arm block per pair.
+fnb-forced-delay-build :
+    {K:nat} {Start:nat} {TL:tm-table} {TR:tm-table} {End:nat} {L:tm-table} {R:tm-table}
+    fnb-forced-delay-code K Start End TL TR L R -> type.
+%mode fnb-forced-delay-build +Pairs +Start +ZeroSuffix +OneSuffix -End -ZeroRows -OneRows -Code.
+
+-nil : fnb-forced-delay-build nat/z Start TL TR Start TL TR fnb-forced-delay-code/nil.
+
+-cons : fnb-forced-delay-build (nat/s K) Start TL TR End
+         (fnb-dispatch-rows Start (fnb-next-dispatch Start) (fnb-next-dispatch Start) (fnb-next-dispatch Start) L)
+         (fnb-stop-four R) (fnb-forced-delay-code/cons Rest)
+       <- fnb-forced-delay-build K (fnb-next-dispatch Start) TL TR End L R Rest.
+
+%worlds () (fnb-forced-delay-build _ _ _ _ _ _ _ _).
+%total D (fnb-forced-delay-build D _ _ _ _ _ _ _).
+
+
+%% Peel the four right-arm stop rows corresponding to a dispatcher.
+fnb-forced-stop-cursor-next :
+    tm-link-append P (fnb-stop-four R) Start Full
+ -> tm-link-append P' R (fnb-next-dispatch Start) Full -> type.
+%mode fnb-forced-stop-cursor-next +Cursor -Next.
+
+-at : fnb-forced-stop-cursor-next Cursor Next
+     <- gat-cursor-peel Cursor _ A
+     <- gat-cursor-peel A _ B
+     <- gat-cursor-peel B _ C
+     <- gat-cursor-peel C _ Next.
+
+%worlds () (fnb-forced-stop-cursor-next _ _).
+%total {} (fnb-forced-stop-cursor-next _ _).
+
+
+%% A linked forced delay beginning at a positive address has
+%% exactly 2*K administrative moves and only exterior tape padding.
+fnb-forced-delay-chain :
+    fnb-forced-delay-code K Start End TL TR L R -> nat-le red-one Start
+ -> tm-link-append PL L Start Zero -> tm-link-append PR R Start One
+ -> {Left:tm-stack} {X:tm-symbol} {Right:tm-stack} {R':tm-stack} {Moves:nat}
+    nat-mul K red-two Moves
+ -> cn-tape-pad (tm-tape/at Left X Right) (tm-tape/at Left X R')
+ -> fnb-forced-chain (bn-machine/at Zero One)
+      (tm-sweep-at Start Left X Right) (tm-sweep-at End Left X R') Moves -> type.
+%mode fnb-forced-delay-chain +Code +Positive +Zero +One +Left +Symbol +Right
+  -ExitRight -Moves -Clock -Padding -Chain.
+
+-nil : fnb-forced-delay-chain fnb-forced-delay-code/nil Pos Zero One Left X Right Right nat/z
+        nat-mul/z Pad fnb-forced-chain/nil
+      <- pt-tape-padding-refl (tm-tape/at Left X Right) Pad.
+
+-cons : fnb-forced-delay-chain (fnb-forced-delay-code/cons Rest) (Pos:nat-le red-one Start)
+         Zero One Left X Right R' (nat/s (nat/s Moves))
+         (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Clock) Pad (fnb-forced-chain/cons Pair Chain)
+       <- fnb-delay-route Start X (fnb-next-dispatch Start) _ Route
+       <- fnb-forced-dispatch Route Pos Zero One Left Right Mid FirstPad Pair
+       <- fnb-delay-cursor-next Zero NextZero
+       <- fnb-forced-stop-cursor-next One NextOne
+       <- fnb-forced-delay-chain Rest (nat-le/s nat-le/z) NextZero NextOne Left X Mid R' Moves Clock
+            RestPad Chain
+       <- pt-tape-padding-compose FirstPad RestPad Pad.
+
+%worlds () (fnb-forced-delay-chain _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (fnb-forced-delay-chain D _ _ _ _ _ _ _ _ _ _ _).

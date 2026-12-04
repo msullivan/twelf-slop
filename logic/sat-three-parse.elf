@@ -1,0 +1,193 @@
+%% Decode a packed CNF or certify malformed input
+%% Twelf development contributors
+
+sat3-no-header : tab-bits -> type.
+
+sat3-no-header/nil : sat3-no-header tab-bits/nil.
+
+sat3-no-header/one : sat3-no-header W -> sat3-no-header (tab-bits/one W).
+
+
+sat3-header-result : tab-bits -> type.
+
+sat3-header-result/bad : sat3-no-header W -> sat3-header-result W.
+
+sat3-header-result/ok : tab-header N Body W -> sat-assignment N -> sat3-header-result W.
+
+
+%% Advance the unary header and supply one dummy assignment position.
+sat3-header-next : sat3-header-result W -> sat3-header-result (tab-bits/one W) -> type.
+%mode sat3-header-next +Inner -Result.
+
+-bad : sat3-header-next (sat3-header-result/bad D) (sat3-header-result/bad (sat3-no-header/one D)).
+
+-ok : sat3-header-next (sat3-header-result/ok Header A)
+       (sat3-header-result/ok (tab-header/succ Header) (sat-assignment/cons sat-bit/false A)).
+
+%worlds () (sat3-header-next _ _).
+%total {} (sat3-header-next _ _).
+
+
+%% Read the header independently of a satisfying assignment. The
+%% dummy assignment is used only by the existing syntax traversal.
+sat3-header-read : {W : tab-bits} sat3-header-result W -> type.
+%mode sat3-header-read +Word -Result.
+
+-missing : sat3-header-read tab-bits/nil (sat3-header-result/bad sat3-no-header/nil).
+
+-end : sat3-header-read (tab-bits/zero Body) (sat3-header-result/ok tab-header/zero sat-assignment/nil).
+
+-next : sat3-header-read (tab-bits/one W) Out
+         <- sat3-header-read W Inner
+         <- sat3-header-next Inner Out.
+
+%worlds () (sat3-header-read _ _).
+%total W (sat3-header-read W _).
+
+
+sat3-trailing : tab-bits -> type.
+
+sat3-trailing/zero : sat3-trailing (tab-bits/zero W).
+
+sat3-trailing/one : sat3-trailing (tab-bits/one W).
+
+
+sat3-malformed-body : nat -> tab-bits -> type.
+
+sat3-malformed-body/trailing :
+   tab-code (F : sat-cnf N) Tail W Bits -> sat3-trailing Tail -> sat3-malformed-body N W.
+
+sat3-malformed-body/reject :
+   tab-length W Len -> sv-formula-run Len (A : sat-assignment N) W sv-formula-result/bad
+   -> sat3-malformed-body N W.
+
+
+sat3-malformed-packed : tab-bits -> type.
+
+sat3-malformed-packed/header : sat3-no-header W -> sat3-malformed-packed W.
+
+sat3-malformed-packed/body : tab-header M Body W -> sat3-malformed-body M Body -> sat3-malformed-packed W.
+
+
+sat3-parse-result : tab-bits -> type.
+
+sat3-parse-result/bad : sat3-malformed-packed W -> sat3-parse-result W.
+
+sat3-parse-result/ok :
+   tab-header M Body W -> tab-code (F : sat-cnf M) tab-bits/nil Body Bits -> sat3-parse-result W.
+
+
+%% Retain the complete body encoding on success and record parser
+%% failure or trailing bits on malformed input.
+sat3-parse-body :
+   tab-header M Body W -> tab-length Body Len -> {Result : sv-formula-result A Body}
+   {D : sv-formula-run Len (A : sat-assignment M) Body Result} sat3-parse-result W -> type.
+%mode sat3-parse-body +Header +Length +Result +Run -Parsed.
+
+-bad : sat3-parse-body Header Len sv-formula-result/bad D
+        (sat3-parse-result/bad (sat3-malformed-packed/body Header (sat3-malformed-body/reject Len D))).
+
+-extra-zero : sat3-parse-body Header _ (sv-formula-result/ok
+                (Scan : sv-formula A Body F (tab-bits/zero Rest) B T)) _
+               (sat3-parse-result/bad (sat3-malformed-packed/body Header
+                 (sat3-malformed-body/trailing Code sat3-trailing/zero)))
+               <- sv-formula-sound Scan _ Code _.
+
+-extra-one : sat3-parse-body Header _ (sv-formula-result/ok
+               (Scan : sv-formula A Body F (tab-bits/one Rest) B T)) _
+              (sat3-parse-result/bad (sat3-malformed-packed/body Header
+                (sat3-malformed-body/trailing Code sat3-trailing/one)))
+              <- sv-formula-sound Scan _ Code _.
+
+-complete : sat3-parse-body Header _ (sv-formula-result/ok
+              (Scan : sv-formula A Body F tab-bits/nil B T)) _ (sat3-parse-result/ok Header Code)
+             <- sv-formula-sound Scan _ Code _.
+
+%worlds () (sat3-parse-body _ _ _ _ _).
+%total {} (sat3-parse-body _ _ _ _ _).
+
+
+%% Use the header's dummy assignment and the actual body length to
+%% obtain a syntax verdict with retained evidence.
+sat3-parse-after-header : sat3-header-result W -> sat3-parse-result W -> type.
+%mode sat3-parse-after-header +Header -Parsed.
+
+-bad : sat3-parse-after-header (sat3-header-result/bad D)
+        (sat3-parse-result/bad (sat3-malformed-packed/header D)).
+
+-ok : sat3-parse-after-header (sat3-header-result/ok (Header : tab-header M Body W) A) Parsed
+       <- sv-length-build Body Len Length
+       <- sv-formula-run-evidence Len A Body Result Run
+       <- sat3-parse-body Header Length Result Run Parsed.
+
+%worlds () (sat3-parse-after-header _ _).
+%total {} (sat3-parse-after-header _ _).
+
+
+%% Recognize complete packed CNFs from arbitrary raw bits.
+sat3-parse : {W : tab-bits} sat3-parse-result W -> type.
+%mode sat3-parse +Input -Parsed.
+
+- : sat3-parse W D
+     <- sat3-header-read W Header
+     <- sat3-parse-after-header Header D.
+
+%worlds () (sat3-parse _ _).
+%total {} (sat3-parse _ _).
+
+
+%% An unterminated arity header has no valid header reading.
+sat3-no-header-refute : sat3-no-header W -> tab-header N Body W -> sat-contradiction -> type.
+%mode sat3-no-header-refute +Failure +Header -Contradiction.
+
+-next : sat3-no-header-refute (sat3-no-header/one D) (tab-header/succ Header) X
+         <- sat3-no-header-refute D Header X.
+
+%worlds () (sat3-no-header-refute _ _ _).
+%total D (sat3-no-header-refute D _ _).
+
+
+%% A nonempty leftover suffix cannot agree with a complete read.
+sat3-trailing-impossible : sat3-trailing Tail -> tab-cnf-decoded F G Tail tab-bits/nil -> sat-contradiction -> type.
+%mode sat3-trailing-impossible +Trailing +Agreement -Contradiction.
+
+%worlds () (sat3-trailing-impossible _ _ _).
+%total {} (sat3-trailing-impossible _ _ _).
+
+
+%% Malformed body evidence rules out a model of that body at its
+%% declared arity.
+sat3-malformed-body-refute : sat3-malformed-body M W -> tab-bit-sat M W -> sat-contradiction -> type.
+%mode sat3-malformed-body-refute +Malformed +Model -Contradiction.
+
+-trailing : sat3-malformed-body-refute (sat3-malformed-body/trailing Code Tail)
+             (tab-bit-sat/model _ _ Exact _) X
+             <- tab-cnf-read-unique Code Exact Same
+             <- sat3-trailing-impossible Tail Same X.
+
+-reject : sat3-malformed-body-refute
+           (sat3-malformed-body/reject (Length : tab-length W Len)
+             (Run : sv-formula-run Len A W sv-formula-result/bad))
+           (tab-bit-sat/model F _ Code _) X
+           <- sat-eval-build F A _ Value
+           <- sv-formula-complete Code Value _ Scan
+           <- tab-reflexive-le Len Fits
+           <- sat3-formula-bad Run Scan Length Fits X.
+
+%worlds () (sat3-malformed-body-refute _ _ _).
+%total {} (sat3-malformed-body-refute _ _ _).
+
+
+%% The packed SAT language contains no malformed word.
+sat3-malformed-refute : sat3-malformed-packed W -> tab-packed-sat W -> sat-contradiction -> type.
+%mode sat3-malformed-refute +Malformed +Model -Contradiction.
+
+-header : sat3-malformed-refute (sat3-malformed-packed/header Missing) (tab-packed-sat/model Header _) X
+           <- sat3-no-header-refute Missing Header X.
+
+-body : sat3-malformed-refute (sat3-malformed-packed/body Header Failure) Model X
+         <- tab-unpack Header Model Body
+         <- sat3-malformed-body-refute Failure Body X.
+
+%worlds () (sat3-malformed-refute _ _ _).
+%total {} (sat3-malformed-refute _ _ _).

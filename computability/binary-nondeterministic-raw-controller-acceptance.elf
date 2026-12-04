@@ -1,0 +1,98 @@
+%% Acceptance of exactly the original literal certificate
+%% Twelf development contributors
+
+%% Transport an accepting replay between two representations of the same
+%% input tape and literal certificate word.
+bnfc-replay-align :
+    tm-tape-eq Data Actual -> red-word-eq Cert Y
+ -> bn-replay M (tm-config/at Q Data) Cert (bn-result/halt (tm-config/at A End))
+ -> bn-replay M (tm-config/at Q Actual) Y (bn-result/halt (tm-config/at A End)) -> type.
+%mode bnfc-replay-align +SameInput +SameCert +Replay -Aligned.
+
+-align : bnfc-replay-align tm-tape-eq/refl red-word-eq/refl Replay Replay.
+
+%worlds () (bnfc-replay-align _ _ _ _).
+%total {} (bnfc-replay-align _ _ _ _).
+
+
+%% A marker bit independently forced by accepting replay equals
+%% the branch selected by the completed controller.
+bnfc-same-observed :
+    {Obs:bms-observation S C Mid} bnfc-observed Obs X
+ -> bms-output-bit Mid Y -> bms-symbol-eq X Y -> type.
+%mode bnfc-same-observed +Observation +Branch +OtherBit -Equal.
+
+-zero : bnfc-same-observed (bms-observation/reject (bms-output-bit/at A)) bnfc-observed/reject
+          (bms-output-bit/at B) Equal
+         <- bms-stack-read-unique A B Equal.
+
+-one : bnfc-same-observed (bms-observation/accept (bms-output-bit/at A) _) bnfc-observed/accept
+         (bms-output-bit/at B) Equal
+        <- bms-stack-read-unique A B Equal.
+
+%worlds () (bnfc-same-observed _ _ _ _).
+%total {} (bnfc-same-observed _ _ _ _).
+
+
+%% Transport the literal tape witness along equality of its word.
+bnfc-tape-word-align : red-word-eq A B -> red-tape-word A Data -> red-tape-word B Data -> type.
+%mode bnfc-tape-word-align +Same +Literal -Aligned.
+
+-align : bnfc-tape-word-align red-word-eq/refl Literal Literal.
+
+%worlds () (bnfc-tape-word-align _ _ _).
+%total {} (bnfc-tape-word-align _ _ _).
+
+
+%% Any accepting replay on the original literal data and certificate
+%% forces the actual raw-controller execution's final marker to one.
+bnfc-force-one :
+    bnfc-execution (Program:bnfc-program M Q A T Factor) P RawInput RawCert Start Bit End Moves
+ -> bsp-word W RawInput -> bsp-word Y RawCert
+ -> bns-split-origin M Q A P W Y -> bms-symbol-eq Bit tm-symbol/one -> type.
+%mode bnfc-force-one +Execution +InputBits +CertBits +Replay -One.
+
+-force : bnfc-force-one
+         ((bnfc-execution/at InputTape ActualData (tm-tape/at tm-stack/nil X R) _ _ DataBits CertBits DataLiteral
+           (red-tape-word/at (ActualWord:red-word-stack ActualCert (tm-stack/cons X R)))
+           _ _ _ _ _ _ _ Encoding SimRun _ _ _ Obs
+           (bnfc-finished/at Obs Selected _
+             (Final:tm-halts T (tm-config/at nat/z InputTape) (tm-config/at Exit OutTape)) _ _ _)):
+          bnfc-execution
+            (bnfc-program/at Init (bms-program/at Base Marker
+              (Entry:cls-native-entry Code (bn-shift Q) NativeEntry) Scale) Readout Link)
+            P RawInput RawCert (tm-config/at nat/z InputTape) ResultBit (tm-config/at Exit OutTape) Moves)
+         WantData WantCert (bns-split-origin/at OriginalData _ _ _ _ _ Replay) Equal
+       <- bsp-word-unique WantData DataBits DataEq
+       <- bsp-word-unique WantCert CertBits CertEq
+       <- bnfc-tape-word-align DataEq OriginalData Literal
+       <- red-tape-word-unique Literal DataLiteral TapeEq
+       <- bnfc-replay-align TapeEq CertEq Replay ActualReplay
+       <- bms-physical-forward Base _ Marker Code Q ActualData ActualWord ActualReplay Encoding SimRun One
+       <- bnfc-same-observed Obs Selected One Equal.
+
+%worlds () (bnfc-force-one _ _ _ _ _).
+%total {} (bnfc-force-one _ _ _ _ _).
+
+
+%% A bounded accepting replay on the two raw words yields an actual
+%% raw-controller halt with physical marker one and a counted clock.
+bnfc-controller-forward :
+    {Program:bnfc-program M Q A T Factor}
+    cl-verifier-input nat/z RawInput RawCert Start
+ -> cl-certificate N RawInput -> cl-certificate K RawCert
+ -> red-poly-eval P N Budget -> nat-le K (nat/s Budget)
+ -> bsp-word W RawInput -> bsp-word Y RawCert
+ -> bns-split-origin M Q A P W Y
+ -> {End:tm-config} {Moves:nat}
+    bnfc-execution Program P RawInput RawCert Start tm-symbol/one End Moves -> type.
+%mode bnfc-controller-forward +Program +Launch +Input +Cert +Polynomial +Fits +InputBits +CertBits +Replay
+                               -End -Moves -Execution.
+
+-forward : bnfc-controller-forward Program Start Input Cert Budget Fits DataBits CertBits Replay End Moves Execution
+           <- bnfc-controller-run Program Start Input Cert Budget Fits _ End Moves Candidate
+           <- bnfc-force-one Candidate DataBits CertBits Replay Equal
+           <- bnfc-execution-align Equal Candidate Execution.
+
+%worlds () (bnfc-controller-forward _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnfc-controller-forward _ _ _ _ _ _ _ _ _ _ _ _).

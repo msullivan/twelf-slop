@@ -1,0 +1,173 @@
+%% Recover every source factor by induction on the compiled run
+%% Twelf development contributors
+
+
+pns-loop : cx-range P (nat/s J) -> cx-range N (nat/s K) -> pa-table N N P
+   -> dfa-index P -> dfa-index N -> dfa-index P -> re-bool
+   -> pa-table (nat/s K) (nat/s K) (nat/s (nat/s J)) -> type.
+pns-loop/at :
+   cx-index C Initial I -> cx-index C Final F -> cx-index S Start A
+   -> pnc-gate Flag (pu-boot (nat/s J)) I A (pns-tail F K) Bottom
+   -> pu-embedding C S Source Final (pa-table/cons Ref Rows)
+   -> pns-loop C S Source Initial Start Final Flag (pa-table/cons Bottom Rows).
+
+
+%abbrev pns-boot-run = [T : pa-table (nat/s K) (nat/s K) (nat/s (nat/s J))] [W : re-word]
+   pa-run T (pu-boot (nat/s J)) (pa-stack/cons (pu-bottom K) pa-stack/nil) (pu-finish J) pa-stack/nil W.
+
+
+pns-factor-drain : pa-table N N P -> dfa-index P -> dfa-index N -> dfa-index P -> re-bool
+   -> dfa-index P -> pa-stack N -> re-word -> type.
+pns-factor-drain/at :
+   pa-run T Q In Final pa-stack/nil Prefix
+   -> pns-factors (pa-machine/define T Initial A Final Flag) Factors Rest
+   -> re-append Prefix Rest Word
+   -> pns-factor-drain T Initial A Final Flag Q In Word.
+
+
+%% A completed source drain from a legal entry contributes exactly one factor to the reflected list.
+pns-finish-factor :
+   pa-entry A Flag In -> pns-factor-drain T Initial A Final Flag Initial In Word
+   -> {Factors : pns-words} pns-factors (pa-machine/define T Initial A Final Flag) Factors Word -> type.
+%mode pns-finish-factor +Entry +Drain -Words -Factors.
+
+-factor : pns-finish-factor Entry (pns-factor-drain/at (Run : pa-run T Q In F pa-stack/nil Prefix)
+           (Rest : pns-factors (pa-machine/define T Q A F Flag) Ws Tail) Split)
+           (pns-words/cons Prefix Ws) (pns-factors/cons (pa-language/at Entry Run) Rest Split).
+
+%worlds () (pns-finish-factor _ _ _ _).
+%total {} (pns-finish-factor _ _ _ _).
+
+
+%% A decoded ordinary step prepends its token to the current source factor, preserving the remaining factors.
+pns-prepend-factor :
+   pa-transition T Q A Tok Next W -> pa-stack-edit W Tail In -> pa-front Tok Rest Full
+   -> pns-factor-drain T Initial Start Final Flag Next In Rest
+   -> pns-factor-drain T Initial Start Final Flag Q (pa-stack/cons A Tail) Full -> type.
+%mode pns-prepend-factor +Transition +Edit +Front +Drain -Result.
+
+-quiet : pns-prepend-factor Step Edit pa-front/quiet (pns-factor-drain/at Run Rest Split)
+          (pns-factor-drain/at (pa-run/step Step Edit Run pa-front/quiet) Rest Split).
+-read : pns-prepend-factor Step Edit pa-front/read (pns-factor-drain/at Run Rest Split)
+         (pns-factor-drain/at (pa-run/step Step Edit Run pa-front/read) Rest (re-append/cons Split)).
+
+%worlds () (pns-prepend-factor _ _ _ _ _).
+%total {} (pns-prepend-factor _ _ _ _ _).
+
+
+pns-main-phase : nat -> type.
+pns-main-phase/at : pns-main-phase nat/z.
+
+pns-step-phase : nat -> type.
+pns-step-phase/at : pns-step-phase (nat/s nat/z).
+
+
+%% At boot, an accepting compiled run determines a finite list of original accepting factors.
+pns-boot-back :
+   {Phase : nat} pns-main-phase Phase -> pns-loop C S T Initial A F Flag Native -> pns-boot-run Native Word
+   -> {Factors : pns-words} pns-factors (pa-machine/define T Initial A F Flag) Factors Word -> type.
+%mode pns-boot-back +Phase +PhaseWitness +Loop +Run -Words -Factors.
+
+%% After selecting an entry or stop command, decode the rest of the accepting run.
+pns-boot-back-step :
+   {Phase : nat} pns-step-phase Phase -> pns-loop (C : cx-range P (nat/s J)) (S : cx-range N (nat/s K)) T Initial A F Flag Native
+   -> cx-index C Initial Init -> cx-index S A Top
+   -> pns-boot-action Flag Init Top (pa-rule/at (pu-boot (nat/s J)) Tok Dest W)
+   -> pa-stack-edit W pa-stack/nil Enc -> pa-front Tok Rest Word
+   -> pa-run Native Dest Enc (pu-finish J) pa-stack/nil Rest
+   -> {Factors : pns-words} pns-factors (pa-machine/define T Initial A F Flag) Factors Word -> type.
+%mode pns-boot-back-step +Phase +PhaseWitness +Loop +Initial +Symbol +Action +Edit +Front +Tail -Words -Factors.
+
+%% Inside an operand, decode its run through the next reset, followed by the remaining star factors.
+pns-operand-back :
+   {Phase : nat} pns-main-phase Phase -> pns-loop (C : cx-range P (nat/s J)) S T Initial Start F Flag Native
+   -> cx-index C Q Code -> pu-stack S In Enc
+   -> pa-run Native (pu-control Code) Enc (pu-finish J) pa-stack/nil Word
+   -> pns-factor-drain T Initial Start F Flag Q In Word -> type.
+%mode pns-operand-back +Phase +PhaseWitness +Loop +Control +Stack +Run -Drain.
+
+%% After the authorized quiet reset, the current factor is complete and the rest starts at boot.
+pns-operand-back-reset :
+   {Phase : nat} pns-step-phase Phase -> pns-loop (C : cx-range P (nat/s J)) (S : cx-range N (nat/s K)) T Initial Start F Flag Native
+   -> pns-reset-action Q F Code (pa-rule/at (pu-control Code) Tok Dest W)
+   -> pa-stack-edit W pa-stack/nil Enc -> pa-front Tok Rest Word
+   -> pa-run Native Dest Enc (pu-finish J) pa-stack/nil Rest
+   -> pns-factor-drain T Initial Start F Flag Q pa-stack/nil Word -> type.
+%mode pns-operand-back-reset +Phase +PhaseWitness +Loop +Reset +Edit +Front +Tail -Drain.
+
+%% Decode an ordinary transition and stack rewrite, then continue reflecting the same source factor.
+pns-operand-back-step :
+   {Phase : nat} pns-step-phase Phase -> pns-loop (C : cx-range P (nat/s J)) S T Initial Start F Flag Native
+   -> pu-back-command-use C S T Q A Tok Dest W -> pu-stack S In Enc
+   -> pa-stack-edit W Enc Next -> pa-front Tok Rest Word
+   -> pa-run Native Dest Next (pu-finish J) pa-stack/nil Rest
+   -> pns-factor-drain T Initial Start F Flag Q (pa-stack/cons A In) Word -> type.
+%mode pns-operand-back-step +Phase +PhaseWitness +Loop +Command +Stack +Edit +Front +Tail -Drain.
+
+
+-boot : pns-boot-back _ pns-main-phase/at (pns-loop/at Init Final Top Gate Embed)
+         (pa-run/step (pa-transition/at pa-lookup/first Member) Edit Rest Front) Words Factors
+        <- pnc-gate-back Gate Member Origin
+        <- pns-marker-classify Origin Classified
+        <- pns-boot-origin Classified Action
+        <- pns-boot-back-step _ pns-step-phase/at (pns-loop/at Init Final Top Gate Embed) Init Top Action Edit Front Rest Words Factors.
+
+-stop : pns-boot-back-step _ pns-step-phase/at Loop Init Top pns-boot-action/stop
+         pa-stack-edit/pop pa-front/quiet pa-run/nil pns-words/nil pns-factors/nil.
+-full : pns-boot-back-step _ pns-step-phase/at Loop Init Top (pns-boot-action/enter pnc-gate-action/full)
+         pa-stack-edit/two pa-front/quiet Rest Words Factors
+        <- pns-operand-back _ pns-main-phase/at Loop Init (pu-stack/cons Top pu-stack/bottom) Rest Drain
+        <- pns-finish-factor pa-entry/start Drain Words Factors.
+-empty : pns-boot-back-step _ pns-step-phase/at Loop Init Top (pns-boot-action/enter pnc-gate-action/empty)
+          pa-stack-edit/one pa-front/quiet Rest Words Factors
+         <- pns-operand-back _ pns-main-phase/at Loop Init pu-stack/bottom Rest Drain
+         <- pns-finish-factor pa-entry/empty Drain Words Factors.
+
+-reset : pns-operand-back _ pns-main-phase/at (pns-loop/at Init Final Top Gate Embed) Code pu-stack/bottom
+          (pa-run/step (pa-transition/at pa-lookup/first Member) Edit Rest Front) Drain
+         <- pnc-gate-back Gate Member Origin
+         <- pns-marker-classify Origin Classified
+         <- pns-reset-origin Code Final Classified Reset
+         <- pns-operand-back-reset _ pns-step-phase/at (pns-loop/at Init Final Top Gate Embed) Reset Edit Front Rest Drain.
+
+-ordinary : pns-operand-back _ pns-main-phase/at
+             ((pns-loop/at Init Final Top Gate (Embed : pu-embedding C S T F (pa-table/cons Ref Rows))) :
+               pns-loop C S T Initial Start F Flag (pa-table/cons Bottom Rows))
+             Code (pu-stack/cons Symbol Stack) (pa-run/step Step Edit Rest Front) Drain
+            <- pnc-ordinary-transfer Ref Symbol Step Reference
+            <- pu-step-back Embed Symbol Code Reference Command
+            <- pns-operand-back-step _ pns-step-phase/at (pns-loop/at Init Final Top Gate Embed) Command Stack Edit Front Rest Drain.
+
+-reset : pns-operand-back-reset _ pns-step-phase/at Loop (pns-reset-action/at dfa-index-eq/refl)
+          pa-stack-edit/one pa-front/quiet Rest (pns-factor-drain/at pa-run/nil Factors re-append/nil)
+         <- pns-boot-back _ pns-main-phase/at Loop Rest _ Factors.
+
+-step : pns-operand-back-step _ pns-step-phase/at Loop (pu-back-command-use/at (pu-back-command/at Step Code Write))
+         Stack Edit Front Rest Out
+        <- pu-edit-back Write Stack Edit _ Original Next
+        <- pns-operand-back _ pns-main-phase/at Loop Code Next Rest Drain
+        <- pns-prepend-factor Step Original Front Drain Out.
+
+%worlds () (pns-boot-back _ _ _ _ _ _) (pns-boot-back-step _ _ _ _ _ _ _ _ _ _ _)
+   (pns-operand-back _ _ _ _ _ _ _) (pns-operand-back-reset _ _ _ _ _ _ _ _) (pns-operand-back-step _ _ _ _ _ _ _ _ _).
+%total {(A B C D E) (PA PB PC PD PE)}
+   (pns-boot-back PA _ _ A _ _) (pns-boot-back-step PB _ _ _ _ _ _ _ B _ _)
+   (pns-operand-back PC _ _ _ _ C _) (pns-operand-back-reset PD _ _ _ _ _ D _)
+   (pns-operand-back-step PE _ _ _ _ _ _ E _).
+
+
+%% Every compiled accepting run reflects to a source factor list with its exact consumed word.
+pns-language-reflect :
+   pns-star Source Native -> pa-language Native Word
+   -> {Factors : pns-words} pns-factors Source Factors Word -> type.
+%mode pns-language-reflect +Compiler +Acceptance -Words -Factors.
+
+-reflect : pns-language-reflect
+            ((pns-star/at Init Final Top Gate Embed) :
+              pns-star (pa-machine/define T Q A F Flag)
+                (pa-machine/define (pa-table/cons Bottom Rows) (pu-boot (nat/s J)) (pu-bottom K) (pu-finish J) re-bool/no))
+            (pa-language/at pa-entry/start Run) Words Factors
+           <- pns-boot-back _ pns-main-phase/at (pns-loop/at Init Final Top Gate Embed) Run Words Factors.
+
+%worlds () (pns-language-reflect _ _ _ _).
+%total {} (pns-language-reflect _ _ _ _).

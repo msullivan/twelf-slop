@@ -1,0 +1,271 @@
+%% Nondeterministic source machines with a physical two-symbol tape
+%% Twelf development contributors
+
+bna-machine : type.
+bna-machine/at : b2-table -> b2-table -> bna-machine.
+
+bna-select : bna-machine -> b2-config -> re-symbol -> b2-outcome -> type.
+bna-select/zero : b2-tick Z C Out -> bna-select (bna-machine/at Z O) C re-symbol/zero Out.
+bna-select/one : b2-tick O C Out -> bna-select (bna-machine/at Z O) C re-symbol/one Out.
+
+bna-halts : bna-machine -> b2-config -> b2-config -> nat -> re-word -> type.
+bna-halts/stop :
+    bna-select M C Bit b2-outcome/stop -> bna-halts M C C nat/z (re-word/cons Bit re-word/nil).
+bna-halts/next :
+    bna-select M C Bit (b2-outcome/next D) -> bna-halts M D End N Tail
+ -> bna-halts M C End (nat/s N) (re-word/cons Bit Tail).
+
+bna-machine-code : bna-machine -> bn-machine -> type.
+bna-machine-code/at :
+    bna-table B0 T0 -> bna-table B1 T1
+ -> bna-machine-code (bna-machine/at B0 B1) (bn-machine/at T0 T1).
+
+
+%% Embed both branch tables with their original addresses and choices.
+bna-machine-build :
+    {B:bna-machine} {T:bn-machine} bna-machine-code B T -> type.
+%mode bna-machine-build +Physical -Ternary -Code.
+
+-at : bna-machine-build (bna-machine/at B0 B1) (bn-machine/at T0 T1) (bna-machine-code/at P Q)
+     <- bna-table-build B0 T0 P
+     <- bna-table-build B1 T1 Q.
+
+%worlds () (bna-machine-build _ _ _).
+%total {} (bna-machine-build _ _ _).
+
+
+%% An original branch bit produces the same one-tick outcome on the
+%% embedded tape with the same branch bit.
+bna-select-forward :
+    bna-machine-code M T -> bna-select M Start Bit Out -> bna-config Start Encoded
+ -> {R:tm-outcome} bn-select T Encoded Bit R -> bna-outcome Out R -> type.
+%mode bna-select-forward +Code +PhysicalBranch +Start -Outcome -TernaryBranch -Aligned.
+
+-zero : bna-select-forward (bna-machine-code/at Zero _) (bna-select/zero Tick) E R (bn-select/zero S) Final
+       <- bna-tick-forward Zero Tick E R S Final.
+
+-one : bna-select-forward (bna-machine-code/at _ One) (bna-select/one Tick) E R (bn-select/one S) Final
+      <- bna-tick-forward One Tick E R S Final.
+
+%worlds () (bna-select-forward _ _ _ _ _ _).
+%total {} (bna-select-forward _ _ _ _ _ _).
+
+
+%% The embedding cannot add any choices or extra steps.
+bna-select-back :
+    bna-machine-code M T -> bn-select T Encoded Bit R -> bna-config Start Encoded
+ -> {Out:b2-outcome} bna-select M Start Bit Out -> bna-outcome Out R -> type.
+%mode bna-select-back +Code +TernaryBranch +Start -Outcome -PhysicalBranch -Aligned.
+
+-zero : bna-select-back (bna-machine-code/at Zero _) (bn-select/zero Tick) E O (bna-select/zero S) Final
+       <- bna-tick-back Zero Tick E O S Final.
+
+-one : bna-select-back (bna-machine-code/at _ One) (bn-select/one Tick) E O (bna-select/one S) Final
+      <- bna-tick-back One Tick E O S Final.
+
+%worlds () (bna-select-back _ _ _ _ _ _).
+%total {} (bna-select-back _ _ _ _ _ _).
+
+
+%% Use a reflected stopping outcome when building the source halt.
+bna-stop-align :
+    bna-outcome Out tm-outcome/stop -> bna-select M C Bit Out
+ -> bna-halts M C C nat/z (re-word/cons Bit re-word/nil) -> type.
+%mode bna-stop-align +Outcome +Choice -Run.
+
+-at : bna-stop-align bna-outcome/stop Selected (bna-halts/stop Selected).
+
+%worlds () (bna-stop-align _ _ _).
+%total {} (bna-stop-align _ _ _).
+
+
+%% An aligned stopping branch constructs the exact one-bit trace.
+bna-ternary-stop :
+    bna-outcome b2-outcome/stop O -> bn-select T C Bit O
+ -> {Run:bn-halts T C C nat/z} bn-trace Run (re-word/cons Bit re-word/nil) -> type.
+%mode bna-ternary-stop +Aligned +Branch -Run -Trace.
+
+-at : bna-ternary-stop bna-outcome/stop Choice (bn-halts/stop Choice) (bn-trace/stop Choice).
+
+%worlds () (bna-ternary-stop _ _ _ _).
+%total {} (bna-ternary-stop _ _ _ _).
+
+
+%% An exact physical accepting run embeds with the identical literal
+%% branch word, endpoint state, and number of moving ticks.
+bna-halts-forward :
+    bna-machine-code M T -> bna-halts M Start End Moves W -> bna-config Start Encoded
+ -> {Final:tm-config} bna-config End Final
+ -> {Run:bn-halts T Encoded Final Moves} bn-trace Run W -> type.
+%mode bna-halts-forward +Code +PhysicalRun +Start -End -Aligned -Run -Trace.
+
+
+%% Prefix the reflected continuation with its actual selected move.
+bna-halts-forward-rest :
+    bna-machine-code M T -> bna-halts M D End Moves Tail
+ -> bna-outcome (b2-outcome/next D) O -> bn-select T Encoded Bit O
+ -> {Final:tm-config} bna-config End Final
+ -> {Run:bn-halts T Encoded Final (nat/s Moves)} bn-trace Run (re-word/cons Bit Tail) -> type.
+%mode bna-halts-forward-rest +Code +PhysicalRest +Aligned +Branch -End -Final -Run -Trace.
+
+-stop : bna-halts-forward Code (bna-halts/stop Choice) (Input:bna-config Start Encoded) Encoded Input Run Trace
+       <- bna-select-forward Code Choice Input _ Tick Match
+       <- bna-ternary-stop Match Tick Run Trace.
+
+-next : bna-halts-forward Code (bna-halts/next Choice Rest) Input End Final Run Trace
+       <- bna-select-forward Code Choice Input _ Tick Match
+       <- bna-halts-forward-rest Code Rest Match Tick End Final Run Trace.
+
+-rest : bna-halts-forward-rest Code Rest (bna-outcome/next Input) Tick
+         End Final (bn-halts/next Tick Tail) (bn-trace/next Tick Tail Trace)
+       <- bna-halts-forward Code Rest Input End Final Tail Trace.
+
+%worlds () (bna-halts-forward _ _ _ _ _ _ _) (bna-halts-forward-rest _ _ _ _ _ _ _ _).
+%total (D E) (bna-halts-forward _ D _ _ _ _ _) (bna-halts-forward-rest _ E _ _ _ _ _ _).
+
+
+%% The exact embedded trace reflects to the same literal branch word,
+%% number of moves, and accepting address on the physical binary tape.
+bna-halts-back :
+    bna-machine-code M T -> bn-trace (Run:bn-halts T Encoded Final Moves) W
+ -> bna-config Start Encoded -> {End:b2-config} bna-config End Final
+ -> bna-halts M Start End Moves W -> type.
+%mode bna-halts-back +Code +TernaryTrace +Start -PhysicalEnd -Aligned -Run.
+
+
+%% Prefix the aligned physical run by the very same moving branch.
+bna-halts-back-rest :
+    bna-machine-code M T -> bn-trace (Run:bn-halts T EncodedNext Final Moves) Tail
+ -> bna-outcome Out (tm-outcome/next EncodedNext)
+ -> bna-select M Start Bit Out
+ -> {End:b2-config} bna-config End Final
+ -> bna-halts M Start End (nat/s Moves) (re-word/cons Bit Tail) -> type.
+%mode bna-halts-back-rest +Code +TernaryRest +Aligned +PhysicalBranch -End -Final -Run.
+
+-stop : bna-halts-back Code (bn-trace/stop Choice) (Input:bna-config Start Encoded) Start Input Run
+       <- bna-select-back Code Choice Input _ Physical Match
+       <- bna-stop-align Match Physical Run.
+
+-next : bna-halts-back Code (bn-trace/next Choice _ Tail) Input End Final Run
+       <- bna-select-back Code Choice Input _ Physical Match
+       <- bna-halts-back-rest Code Tail Match Physical End Final Run.
+
+-rest : bna-halts-back-rest Code Tail (bna-outcome/next Next) Physical End Final (bna-halts/next Physical Rest)
+       <- bna-halts-back Code Tail Next End Final Rest.
+
+%worlds () (bna-halts-back _ _ _ _ _ _) (bna-halts-back-rest _ _ _ _ _ _ _).
+%total (D E) (bna-halts-back _ D _ _ _ _) (bna-halts-back-rest _ E _ _ _ _ _).
+
+
+%% A literal zero occupies an explicit physical zero cell and one
+%% occupies an explicit physical one cell.
+bna-literal-symbol : red-symbol R T -> {B:b2-symbol} bna-symbol B T -> type.
+%mode bna-literal-symbol +Literal -Physical -Encoding.
+
+-zero : bna-literal-symbol red-symbol/zero b2-symbol/zero bna-symbol/zero.
+
+-one : bna-literal-symbol red-symbol/one b2-symbol/one bna-symbol/one.
+
+%worlds () (bna-literal-symbol _ _ _).
+%total {} (bna-literal-symbol _ _ _).
+
+
+%% Build the physical input head and tail from the explicit literal word.
+%% Its terminal blank is a physical zero and the exterior is zero-filled.
+bna-literal-stack :
+    red-word-stack W (tm-stack/cons H R)
+ -> {B:b2-symbol} {Tail:b2-stack} bna-symbol B H -> bna-stack Tail R -> type.
+%mode bna-literal-stack +Word -Head -Tail -HeadCode -TailCode.
+
+-nil : bna-literal-stack red-word-stack/nil b2-symbol/zero b2-stack/nil
+        bna-symbol/blank bna-stack/nil.
+
+-cons : bna-literal-stack (red-word-stack/cons Rest Symbol) B (b2-stack/cons C Tail)
+         Head (bna-stack/cons Next Encoded)
+         <- bna-literal-symbol Symbol B Head
+         <- bna-literal-stack Rest C Tail Next Encoded.
+
+%worlds () (bna-literal-stack _ _ _ _ _).
+%total W (bna-literal-stack W _ _ _ _).
+
+
+%% Construct the physical launch corresponding to a literal input,
+%% with the head at the first payload bit or the blank for an empty word.
+bna-literal-tape :
+    red-tape-word W T -> {B:b2-tape} bna-tape B T -> type.
+%mode bna-literal-tape +Literal -Physical -Encoding.
+
+- : bna-literal-tape (red-tape-word/at Word) (b2-tape/at b2-stack/nil B R)
+     (bna-tape/at bna-stack/nil Head Tail)
+     <- bna-literal-stack Word B R Head Tail.
+
+%worlds () (bna-literal-tape _ _ _).
+%total {} (bna-literal-tape _ _ _).
+
+
+bna-accepts : bna-machine -> nat -> nat -> red-poly -> re-word -> type.
+bna-accepts/at :
+    red-tape-word Word T -> bna-tape B T
+ -> red-length Word N -> red-poly-eval P N Cap
+ -> bna-halts M (b2-config/at Q B) (b2-config/at Accept End) Moves Choices
+ -> nat-le Moves Cap -> bna-accepts M Q Accept P Word.
+
+
+%% An aligned accepting endpoint has the same state on the ternary tape.
+bna-literal-accept-forward-end :
+    bna-config (b2-config/at Accept End) T
+ -> red-tape-word W Input -> red-length W N -> red-poly-eval P N Cap
+ -> bn-halts M (tm-config/at Q Input) T Moves -> nat-le Moves Cap
+ -> bn-accepts M Q Accept P W -> type.
+%mode bna-literal-accept-forward-end +Align +Input +Length +Clock +Run +Fits -Accept.
+
+- : bna-literal-accept-forward-end (bna-config/at _) Input Length Clock Run Fits
+     (bn-accepts/at Input Length Clock Run Fits).
+
+%worlds () (bna-literal-accept-forward-end _ _ _ _ _ _ _).
+%total {} (bna-literal-accept-forward-end _ _ _ _ _ _ _).
+
+
+%% Every actual binary-alphabet acceptance transports to the compiled
+%% verifier language with the same payload-length clock and same move count.
+bna-literal-accept-forward :
+    bna-machine-code M T -> bna-accepts M Q Accept P W -> bn-accepts T Q Accept P W -> type.
+%mode bna-literal-accept-forward +Compiler +Accept -TernaryAccept.
+
+- : bna-literal-accept-forward Compiler (bna-accepts/at Input Encoding Length Clock Run Fits) Accept
+     <- bna-halts-forward Compiler Run (bna-config/at Encoding) _ Aligned Trace _
+     <- bna-literal-accept-forward-end Aligned Input Length Clock Trace Fits Accept.
+
+%worlds () (bna-literal-accept-forward _ _ _).
+%total {} (bna-literal-accept-forward _ _ _).
+
+
+%% An aligned accepting endpoint has the same state on the physical tape.
+bna-literal-accept-back-end :
+    bna-config B (tm-config/at Accept End)
+ -> red-tape-word W Input -> bna-tape Start Input -> red-length W N
+ -> red-poly-eval P N Cap -> bna-halts M (b2-config/at Q Start) B Moves Choices
+ -> nat-le Moves Cap -> bna-accepts M Q Accept P W -> type.
+%mode bna-literal-accept-back-end +Align +Input +Start +Length +Clock +Run +Fits -Accept.
+
+- : bna-literal-accept-back-end (bna-config/at _) Input Start Length Clock Run Fits
+     (bna-accepts/at Input Start Length Clock Run Fits).
+
+%worlds () (bna-literal-accept-back-end _ _ _ _ _ _ _ _).
+%total {} (bna-literal-accept-back-end _ _ _ _ _ _ _ _).
+
+
+%% Every accepting run of the compiled verifier on a literal payload
+%% reflects to a physical binary run within the same polynomial bound.
+bna-literal-accept-back :
+    bna-machine-code M T -> bn-accepts T Q Accept P W -> bna-accepts M Q Accept P W -> type.
+%mode bna-literal-accept-back +Compiler +TernaryAccept -Accept.
+
+- : bna-literal-accept-back Compiler (bn-accepts/at Input Length Clock Run Fits) Accept
+     <- bna-literal-tape Input _ Encoding
+     <- bn-trace-build Run _ Trace
+     <- bna-halts-back Compiler Trace (bna-config/at Encoding) _ Aligned Physical
+     <- bna-literal-accept-back-end Aligned Input Encoding Length Clock Physical Fits Accept.
+
+%worlds () (bna-literal-accept-back _ _ _).
+%total {} (bna-literal-accept-back _ _ _).

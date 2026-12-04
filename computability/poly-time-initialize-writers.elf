@@ -1,0 +1,264 @@
+%% Assemble the four guarded writers used by the raw input loop
+%% Twelf development contributors
+
+pt-emit-return :
+    nat -> nat -> tm-table -> tm-table =
+    [End] [Target] [Tail]
+    tm-table/row (pt-keep-action (nat/s End) tm-dir/left tm-symbol/blank)
+      tm-action/stop tm-action/stop
+      (tm-table/row (pt-keep-action Target tm-dir/right tm-symbol/blank) tm-action/stop tm-action/stop Tail).
+
+
+pt-write-module : gat-symbol mg-size -> nat -> nat -> nat -> tm-table -> tm-table -> type.
+
+pt-write-module/at :
+    pt-guarded-stream I Stream
+ -> pt-emit-left Stream Start End (pt-emit-return End Target Tail) Body
+ -> pt-write-module I Start Target (nat/s (nat/s End)) Tail Body.
+
+
+%% Reindex a compiled writer along equality of its continuation addresses.
+pt-emit-end-align :
+    nat-eq A B -> pt-emit-left Stream Start A Tail Body -> pt-emit-left Stream Start B Tail Body -> type.
+%mode pt-emit-end-align +Equal +Original -Aligned.
+
+-refl : pt-emit-end-align nat-eq/refl D D.
+
+%worlds () (pt-emit-end-align _ _ _).
+%total {} (pt-emit-end-align _ _ _).
+
+
+%% Build a guarded writer followed by two moves to its desired continuation.
+pt-write-module-build :
+    {I:gat-symbol mg-size} {Start:nat} {Target:nat} {Tail:tm-table}
+    {End:nat} nat-add pt-block-size Start End
+ -> {Body:tm-table} pt-write-module I Start Target (nat/s (nat/s End)) Tail Body -> type.
+%mode pt-write-module-build +Symbol +Start +Continuation +Suffix +End +Address -Body -Module.
+
+-build : pt-write-module-build I Start Target Tail End Address Body (pt-write-module/at Stream Write)
+         <- pt-guarded-stream-build I Symbols Stream
+         <- pt-guarded-stream-width Stream Width
+         <- pt-emit-left-build Symbols Start tm-table/nil _ _ Bare
+         <- pt-writer-end-index Bare Width Expected
+         <- nat-add-unique Expected Address Equal
+         <- pt-emit-end-align Equal Bare Located
+         <- pt-writer-retail Located (pt-emit-return End Target Tail) Body Write.
+
+%worlds () (pt-write-module-build _ _ _ _ _ _ _ _).
+%total {} (pt-write-module-build _ _ _ _ _ _ _ _).
+
+
+%% The writer's handoff preserves the emitted suffix and may add a blank
+%% to left padding when it returns to the same boundary cell.
+pt-write-module-return :
+    tm-link-append Prefix (pt-emit-return End Target Tail) End Table
+ -> {L:tm-stack} gat-pad L -> {R:tm-stack}
+    {L':tm-stack} gat-pad L'
+ -> {Path:tm-sweep-path Table (tm-sweep-at End L tm-symbol/blank R)
+                               (tm-sweep-at Target L' tm-symbol/blank R)}
+    mc-tm-path-time Path red-two -> type.
+%mode pt-write-module-return +Cursor +Left +Pad +Right -FinalLeft -FinalPad -Path -Time.
+
+-return : pt-write-module-return Cursor L Pad R (tm-stack/cons tm-symbol/blank Rest) (gat-pad/cons P)
+           (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/left Pop)) Left)
+             (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) Right) tm-sweep-path/refl))
+           (mc-tm-path-time/step (mc-tm-path-time/step mc-tm-path-time/refl))
+          <- gat-cursor-look Cursor tm-lookup/blank Left
+          <- gat-cursor-peel Cursor _ Next
+          <- gat-cursor-look Next tm-lookup/blank Right
+          <- gat-pad-pop Pad Rest Pop P.
+
+%worlds () (pt-write-module-return _ _ _ _ _ _ _ _).
+%total {} (pt-write-module-return _ _ _ _ _ _ _ _).
+
+
+%% After skipping the writer and its handoff rows, locate the next module.
+pt-write-module-next :
+    pt-write-module I Start Target Next Tail Body -> tm-link-append Prefix Body Start Table
+ -> {P:tm-table} tm-link-append P Tail Next Table -> type.
+%mode pt-write-module-next +Module +Cursor -Prefix -NextCursor.
+
+-next : pt-write-module-next (pt-write-module/at _ Write) Cursor P Next
+         <- pt-writer-end-cursor Write Cursor _ Before
+         <- gat-cursor-peel Before _ Middle
+         <- gat-cursor-peel Middle P Next.
+
+%worlds () (pt-write-module-next _ _ _ _).
+%total {} (pt-write-module-next _ _ _ _).
+
+
+%% Reduce one native block plus the two-move handoff to the fixed width.
+pt-module-time :
+    nat-add pt-block-size red-two Time -> mc-tm-path-time Path Time
+ -> mc-tm-path-time Path pt-init-n16 -> type.
+%mode pt-module-time +Sum +Time -Fixed.
+
+-fixed : pt-module-time Sum Time Count
+          <- nat-add-right-zero pt-block-size Base
+          <- nat-add-right-succ Base Next
+          <- nat-add-right-succ Next Fixed
+          <- nat-add-unique Sum Fixed Equal
+          <- pt-path-time-align Equal Time Count.
+
+%worlds () (pt-module-time _ _ _).
+%total {} (pt-module-time _ _ _).
+
+
+%% Emit one guarded symbol and return to the continuation on the same
+%% boundary. This costs one block width plus two native ticks.
+pt-write-module-run :
+    pt-write-module I Start Target Next Tail Body -> tm-link-append Prefix Body Start Table
+ -> {L:tm-stack} gat-pad L -> {R:tm-stack}
+    {L':tm-stack} gat-pad L' -> {Output:tm-stack}
+    {Path:tm-sweep-path Table (tm-sweep-at Start L tm-symbol/blank R)
+                               (tm-sweep-at Target L' tm-symbol/blank Output)}
+    mc-tm-path-time Path pt-init-n16
+ -> {Bits:gat-bits mg-n13} gat-symbol-code I Bits
+ -> {Word:tm-stack} gat-word Bits R Word
+ -> pt-stack-eq Output (tm-stack/cons tm-symbol/zero Word) -> type.
+%mode pt-write-module-run +Module +Cursor +Left +Pad +Right
+                           -FinalLeft -FinalPad -Output -Path -Time -Bits -Code -Word -Codec -Guard.
+
+-run : pt-write-module-run (pt-write-module/at Stream Writer) Cursor L Pad R
+        L' Pad' Output Path Count Bits Code Word Codec Shape
+       <- pt-guarded-write Stream Writer Cursor L Pad R Temp TempPad Output _ Write Bits Code Word Codec Shape
+       <- pt-writer-end-cursor Writer Cursor _ End
+       <- pt-write-module-return End Temp TempPad Output L' Pad' _ Return
+       <- pt-path-join Write Return _ Sum Path Time
+       <- pt-module-time Sum Time Count.
+
+%worlds () (pt-write-module-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-write-module-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+pt-init-n21 = nat/s pt-init-n20.
+
+
+pt-round-writers : pt-round-code Table -> nat -> tm-table -> type.
+
+pt-round-writers/at :
+    pt-write-module mg-g3 pt-init-n21 pt-init-n19 D1 B1 B0
+ -> pt-write-module mg-g4 D1 pt-init-n19 H0 B2 B1
+ -> pt-write-module mg-g6 H0 Finish H1 B3 B2
+ -> pt-write-module mg-g7 H1 Finish Finish Tail B3
+ -> pt-round-writers (pt-round-code/at pt-init-n21 D1 H0 H1 B0) Finish Tail.
+
+
+%% Build all four writers before a supplied finalizer. The two data
+%% writers reenter the next round and the two head writers go to the finalizer.
+pt-round-writers-build :
+    {Tail:tm-table} {Table:tm-table} {Code:pt-round-code Table} {Finish:nat}
+    pt-round-writers Code Finish Tail -> type.
+%mode pt-round-writers-build +FinishTable -Table -Code -FinishAddress -Writers.
+
+-build : pt-round-writers-build Tail
+          (pt-round-table pt-init-n21 (nat/s (nat/s E0)) (nat/s (nat/s E1)) (nat/s (nat/s E2)) B0) (pt-round-code/at pt-init-n21 (nat/s (nat/s E0)) (nat/s (nat/s E1)) (nat/s (nat/s E2)) B0)
+          (nat/s (nat/s E3)) (pt-round-writers/at W0 W1 W2 W3)
+         <- nat-add-witness pt-block-size pt-init-n21 E0 A0
+         <- nat-add-witness pt-block-size (nat/s (nat/s E0)) E1 A1
+         <- nat-add-witness pt-block-size (nat/s (nat/s E1)) E2 A2
+         <- nat-add-witness pt-block-size (nat/s (nat/s E2)) E3 A3
+         <- pt-write-module-build mg-g7 (nat/s (nat/s E2)) (nat/s (nat/s E3)) Tail E3 A3 B3 W3
+         <- pt-write-module-build mg-g6 (nat/s (nat/s E1)) (nat/s (nat/s E3)) B3 E2 A2 B2 W2
+         <- pt-write-module-build mg-g4 (nat/s (nat/s E0)) pt-init-n19 B2 E1 A1 B1 W1
+         <- pt-write-module-build mg-g3 pt-init-n21 pt-init-n19 B1 E0 A0 B0 W0.
+
+%worlds () (pt-round-writers-build _ _ _ _ _).
+%total {} (pt-round-writers-build _ _ _ _ _).
+
+
+%% The fixed control prefix ends at the start of the first writer.
+pt-round-first-writer :
+    {D0:nat} {D1:nat} {H0:nat} {H1:nat} {Tail:tm-table} {P:tm-table}
+    tm-link-append P Tail pt-init-n21 (pt-round-table D0 D1 H0 H1 Tail) -> type.
+%mode pt-round-first-writer +DataZero +DataOne +HeadZero +HeadOne +Tail -Prefix -Cursor.
+
+-first : pt-round-first-writer D0 D1 H0 H1 Tail _
+          (tm-link-append/row (tm-link-append/row (tm-link-append/row (tm-link-append/row
+             (tm-link-append/row (tm-link-append/row (tm-link-append/row (tm-link-append/row
+             (tm-link-append/row (tm-link-append/row (tm-link-append/row (tm-link-append/row
+             (tm-link-append/row (tm-link-append/row (tm-link-append/row (tm-link-append/row
+             (tm-link-append/row (tm-link-append/row (tm-link-append/row (tm-link-append/row
+             (tm-link-append/row (tm-link-append/nil)))))))))))))))))))))).
+
+%worlds () (pt-round-first-writer _ _ _ _ _ _ _).
+%total {} (pt-round-first-writer _ _ _ _ _ _ _).
+
+
+pt-round-symbol : pt-round-kind -> gat-symbol mg-size -> type.
+
+pt-round-symbol/data-zero : pt-round-symbol pt-round-kind/data-zero mg-g3.
+pt-round-symbol/data-one  : pt-round-symbol pt-round-kind/data-one mg-g4.
+pt-round-symbol/head-zero : pt-round-symbol pt-round-kind/head-zero mg-g6.
+pt-round-symbol/head-one  : pt-round-symbol pt-round-kind/head-one mg-g7.
+
+
+pt-round-target : pt-round-kind -> nat -> nat -> type.
+
+pt-round-target/data-zero : pt-round-target pt-round-kind/data-zero Finish pt-init-n19.
+pt-round-target/data-one  : pt-round-target pt-round-kind/data-one Finish pt-init-n19.
+pt-round-target/head-zero : pt-round-target pt-round-kind/head-zero Finish Finish.
+pt-round-target/head-one  : pt-round-target pt-round-kind/head-one Finish Finish.
+
+
+%% Locate the writer named by the current round lane. The writer emits
+%% its corresponding alphabet symbol and uses that lane's continuation.
+pt-round-writer-select :
+    pt-round-writers (Code:pt-round-code Table) Finish Tail -> pt-round-lane Code Kind West Back Start
+ -> {I:gat-symbol mg-size} pt-round-symbol Kind I -> {Target:nat} pt-round-target Kind Finish Target
+ -> {Next:nat} {After:tm-table} {Body:tm-table} pt-write-module I Start Target Next After Body
+ -> {P:tm-table} tm-link-append P Body Start Table -> type.
+%mode pt-round-writer-select +Writers +Lane -Symbol -Code -Target -Continuation
+                             -Next -Tail -Body -Writer -Prefix -Cursor.
+
+-data-zero : pt-round-writer-select
+              ((pt-round-writers/at A _ _ _):pt-round-writers (pt-round-code/at pt-init-n21 D1 H0 H1 Body) _ _)
+              pt-round-lane/data-zero mg-g3 pt-round-symbol/data-zero pt-init-n19 pt-round-target/data-zero
+              _ _ Body A P Cursor
+             <- pt-round-first-writer pt-init-n21 D1 H0 H1 Body P Cursor.
+
+-data-one : pt-round-writer-select
+             ((pt-round-writers/at A B _ _):pt-round-writers (pt-round-code/at pt-init-n21 D1 H0 H1 Body) _ _)
+             pt-round-lane/data-one mg-g4 pt-round-symbol/data-one pt-init-n19 pt-round-target/data-one
+             _ _ _ B P Cursor
+            <- pt-round-first-writer pt-init-n21 D1 H0 H1 Body _ First
+            <- pt-write-module-next A First P Cursor.
+
+-head-zero : pt-round-writer-select
+              ((pt-round-writers/at A B C _):pt-round-writers (pt-round-code/at pt-init-n21 D1 H0 H1 Body) Finish _)
+              pt-round-lane/head-zero mg-g6 pt-round-symbol/head-zero Finish pt-round-target/head-zero
+              _ _ _ C P Cursor
+             <- pt-round-first-writer pt-init-n21 D1 H0 H1 Body _ First
+             <- pt-write-module-next A First _ Next
+             <- pt-write-module-next B Next P Cursor.
+
+-head-one : pt-round-writer-select
+             ((pt-round-writers/at A B C D):pt-round-writers (pt-round-code/at pt-init-n21 D1 H0 H1 Body) Finish _)
+             pt-round-lane/head-one mg-g7 pt-round-symbol/head-one Finish pt-round-target/head-one
+             _ _ _ D P Cursor
+            <- pt-round-first-writer pt-init-n21 D1 H0 H1 Body _ First
+            <- pt-write-module-next A First _ Next
+            <- pt-write-module-next B Next _ Later
+            <- pt-write-module-next C Later P Cursor.
+
+%worlds () (pt-round-writer-select _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (pt-round-writer-select _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Locate the finalizer after the four compiled block writers and their handoffs.
+pt-round-finish-cursor :
+    pt-round-writers (Code:pt-round-code Table) Finish Tail -> {P:tm-table}
+    tm-link-append P Tail Finish Table -> type.
+%mode pt-round-finish-cursor +Writers -Prefix -Cursor.
+
+-finish : pt-round-finish-cursor
+           ((pt-round-writers/at A B C D):pt-round-writers (pt-round-code/at pt-init-n21 D1 H0 H1 Body) Finish Tail)
+           P Cursor
+          <- pt-round-first-writer pt-init-n21 D1 H0 H1 Body _ First
+          <- pt-write-module-next A First _ Next
+          <- pt-write-module-next B Next _ Later
+          <- pt-write-module-next C Later _ Last
+          <- pt-write-module-next D Last P Cursor.
+
+%worlds () (pt-round-finish-cursor _ _ _).
+%total {} (pt-round-finish-cursor _ _ _).

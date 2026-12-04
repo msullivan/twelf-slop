@@ -1,0 +1,210 @@
+%% A first-order closure semantics for untyped call-by-value lambda calculus
+%% misc-slop contributors
+%{
+The arity of a de Bruijn term records the available variable indices.
+A closure pairs an abstraction body with its captured environment.
+}%
+
+db-term : nat -> type.
+
+db-term/var : pr-index N -> db-term N.
+db-term/lam : db-term (nat/s N) -> db-term N.
+db-term/app : db-term N -> db-term N -> db-term N.
+
+
+db-value : type.
+db-env   : nat -> type.
+
+db-value/lam : db-term (nat/s N) -> db-env N -> db-value.
+
+db-env/nil  : db-env nat/z.
+db-env/cons : db-value -> db-env N -> db-env (nat/s N).
+
+
+%% Look up the closure at a finite index in the environment.
+db-get : pr-index N -> db-env N -> db-value -> type.
+%mode db-get +I +A -V.
+
+db-get/first : db-get pr-index/first (db-env/cons V _) V.
+
+db-get/next : db-get (pr-index/next I) (db-env/cons _ A) V
+               <- db-get I A V.
+
+%worlds () (db-get _ _ _).
+%total I (db-get I _ _).
+
+
+db-eval : db-env N -> db-term N -> db-value -> type.
+%mode db-eval +A +E -V.
+
+db-eval/var : db-eval A (db-term/var I) V
+               <- db-get I A V.
+
+db-eval/lam : db-eval A (db-term/lam E) (db-value/lam E A).
+
+db-eval/app : db-eval A (db-term/app E1 E2) V
+               <- db-eval A E1 (db-value/lam Body Captured)
+               <- db-eval A E2 Arg
+               <- db-eval (db-env/cons Arg Captured) Body V.
+
+
+%% The translation environment may contain LF-bound variables as well
+%% as values. It extends by one variable at each abstraction.
+
+db-ul-env : nat -> type.
+
+db-ul-env/nil  : db-ul-env nat/z.
+db-ul-env/cons : ul-term -> db-ul-env N -> db-ul-env (nat/s N).
+
+
+%% Look up the lambda term at a finite index in the environment.
+db-ul-get : pr-index N -> db-ul-env N -> ul-term -> type.
+%mode db-ul-get +I +A -V.
+
+db-ul-get/first : db-ul-get pr-index/first (db-ul-env/cons V _) V.
+
+db-ul-get/next : db-ul-get (pr-index/next I) (db-ul-env/cons _ A) V
+                  <- db-ul-get I A V.
+
+%block db-ul-vars : block {x : ul-term}.
+%worlds (db-ul-vars) (db-ul-get _ _ _).
+%total I (db-ul-get I _ _).
+
+
+db-denote : db-ul-env N -> db-term N -> ul-term -> type.
+%mode db-denote +A +E -U.
+
+db-denote/var : db-denote A (db-term/var I) U
+                 <- db-ul-get I A U.
+
+db-denote/lam : db-denote A (db-term/lam E) (ul-term/lam U)
+                 <- ({x : ul-term} db-denote (db-ul-env/cons x A) E (U x)).
+
+db-denote/app : db-denote A (db-term/app E1 E2) (ul-term/app U1 U2)
+                 <- db-denote A E1 U1
+                 <- db-denote A E2 U2.
+
+%worlds (db-ul-vars) (db-denote _ _ _).
+%total E (db-denote _ E _).
+
+
+
+
+%% Quoting closed closures uses the same translation under the binder.
+
+db-quote     : db-value -> ul-term -> type.
+%% Quote every closure in the environment as a lambda term.
+db-quote-env : db-env N -> db-ul-env N -> type.
+%mode db-quote +V -U.
+%mode db-quote-env +A -B.
+
+db-quote/lam : db-quote (db-value/lam E Captured) (ul-term/lam U)
+                <- db-quote-env Captured A
+                <- ({x : ul-term} db-denote (db-ul-env/cons x A) E (U x)).
+
+db-quote-env/nil : db-quote-env db-env/nil db-ul-env/nil.
+
+db-quote-env/cons : db-quote-env (db-env/cons V A) (db-ul-env/cons U B)
+                     <- db-quote V U
+                     <- db-quote-env A B.
+
+%worlds () (db-quote _ _) (db-quote-env _ _).
+%total (V A) (db-quote V _) (db-quote-env A _).
+
+
+%% Lookups in a closure environment and its translation agree.
+
+db-get-sound : db-get I A V -> db-quote-env A B -> db-ul-get I B U
+                -> db-quote V U -> type.
+%mode db-get-sound +G +E +U -Q.
+
+- : db-get-sound db-get/first (db-quote-env/cons _ Q) db-ul-get/first Q.
+
+- : db-get-sound (db-get/next D) (db-quote-env/cons E _) (db-ul-get/next U) Q
+     <- db-get-sound D E U Q.
+
+%worlds () (db-get-sound _ _ _ _).
+%total D (db-get-sound D _ _ _).
+
+
+db-quote-eval : db-quote V U -> ul-eval U U -> type.
+%mode db-quote-eval +Q -D.
+
+- : db-quote-eval (db-quote/lam _ _) ul-eval/lam.
+
+%worlds () (db-quote-eval _ _).
+%total {} (db-quote-eval _ _).
+
+
+db-eval-sound : db-eval A E V -> db-quote-env A B -> db-denote B E U
+                -> {r : ul-term} db-quote V r -> ul-eval U r -> type.
+%mode db-eval-sound +D +A +E -R -Q -U.
+
+- : db-eval-sound (db-eval/var G) A (db-denote/var H) U Q D
+     <- db-get-sound G A H Q
+     <- db-quote-eval Q D.
+
+- : db-eval-sound db-eval/lam A (db-denote/lam (E : {x : ul-term} db-denote (db-ul-env/cons x B) Body (U x)))
+     (ul-term/lam U) (db-quote/lam E A) ul-eval/lam.
+
+- : db-eval-sound (db-eval/app DB D2 D1) A (db-denote/app E2 E1) R QR
+     (ul-eval/app DR S2 S1)
+     <- db-eval-sound D1 A E1 (ul-term/lam F) (db-quote/lam EF QF) S1
+     <- db-eval-sound D2 A E2 X QX S2
+     <- db-eval-sound DB (db-quote-env/cons QF QX) (EF X) R QR DR.
+
+%worlds () (db-eval-sound _ _ _ _ _ _).
+%total D (db-eval-sound D _ _ _ _ _).
+
+
+
+
+%% Any terminating higher-order evaluation of a translated term can
+%% be reproduced by the closure evaluator.
+
+db-get-witness : {i : pr-index N} {a : db-env N} {v : db-value}
+                 db-get i a v -> type.
+%mode db-get-witness +I +A -V -D.
+
+- : db-get-witness pr-index/first (db-env/cons V _) V db-get/first.
+
+- : db-get-witness (pr-index/next I) (db-env/cons _ A) V (db-get/next D)
+     <- db-get-witness I A V D.
+
+%worlds () (db-get-witness _ _ _ _).
+%total I (db-get-witness I _ _ _).
+
+
+db-quote-transport : ul-eq X Y -> db-quote V X -> db-quote V Y -> type.
+%mode db-quote-transport +E +Q -R.
+
+- : db-quote-transport ul-eq/refl Q Q.
+
+%worlds () (db-quote-transport _ _ _).
+%total {} (db-quote-transport _ _ _).
+
+
+db-eval-reflect : db-quote-env A B -> db-denote B E U -> ul-eval U R
+                   -> {v : db-value} db-eval A E v -> db-quote v R -> type.
+%mode db-eval-reflect +A +E +D -V -R -Q.
+
+- : db-eval-reflect (DA : db-quote-env A B)
+     (db-denote/var (H : db-ul-get I B U)) D V (db-eval/var G) QR
+     <- db-get-witness I A V G
+     <- db-get-sound G DA H QU
+     <- db-quote-eval QU DU
+     <- ul-eval-unique DU D Q
+     <- db-quote-transport Q QU QR.
+
+- : db-eval-reflect (A : db-quote-env Captured B)
+     (db-denote/lam (D : {x : ul-term} db-denote (db-ul-env/cons x B) E (U x)))
+     ul-eval/lam (db-value/lam E Captured) db-eval/lam (db-quote/lam D A).
+
+- : db-eval-reflect A (db-denote/app E2 E1) (ul-eval/app D D2 D1) V
+     (db-eval/app DV S2 S1) QR
+     <- db-eval-reflect A E1 D1 _ S1 (db-quote/lam EF QF)
+     <- db-eval-reflect A E2 D2 _ S2 QX
+     <- db-eval-reflect (db-quote-env/cons QF QX) (EF _) D V DV QR.
+
+%worlds () (db-eval-reflect _ _ _ _ _ _).
+%total D (db-eval-reflect _ _ D _ _ _).

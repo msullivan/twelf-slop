@@ -1,0 +1,105 @@
+%% Signed literals become positive atoms at interleaved paired positions
+%% Twelf development contributors
+
+em-slot : em-layout N M -> sat-var N -> sat-var M -> sat-var M -> type.
+em-slot/head : em-slot (em-layout/next G) sat-var/first em-first em-second.
+em-slot/tail :
+    em-slot G K P Q -> em-slot (em-layout/next G) (sat-var/next K)
+       (sat-var/next (sat-var/next P)) (sat-var/next (sat-var/next Q)).
+
+
+%% Compute positions of the primary and complement cells for a source variable.
+em-slot-build :
+    {G:em-layout N M} {K:sat-var N} {P:sat-var M} {Q:sat-var M} em-slot G K P Q -> type.
+%mode em-slot-build +Layout +Variable -Primary -Complement -Position.
+
+-head : em-slot-build (em-layout/next G) sat-var/first em-first em-second em-slot/head.
+
+-tail : em-slot-build (em-layout/next G) (sat-var/next K)
+         (sat-var/next (sat-var/next P)) (sat-var/next (sat-var/next Q)) (em-slot/tail Position)
+       <- em-slot-build G K P Q Position.
+
+%worlds () (em-slot-build _ _ _ _ _).
+%total D (em-slot-build _ D _ _ _).
+
+
+em-literal : em-layout N M -> sat-literal N -> sat-var M -> type.
+em-literal/positive : em-slot G I P Q -> em-literal G (sat-literal/positive I) P.
+em-literal/negative : em-slot G I P Q -> em-literal G (sat-literal/negative I) Q.
+
+
+%% A signed literal selects exactly one positive output variable.
+em-literal-build :
+    {G:em-layout N M} {L:sat-literal N} {P:sat-var M} em-literal G L P -> type.
+%mode em-literal-build +Layout +Literal -Position -Compilation.
+
+-pos : em-literal-build G (sat-literal/positive I) P (em-literal/positive Position)
+      <- em-slot-build G I P _ Position.
+
+-neg : em-literal-build G (sat-literal/negative I) Q (em-literal/negative Position)
+      <- em-slot-build G I _ Q Position.
+
+%worlds () (em-literal-build _ _ _ _).
+%total {} (em-literal-build _ _ _ _).
+
+
+%% The paired target positions contain the original bit and its complement.
+em-slot-lookup :
+    em-slot G I P Q -> em-extension G A B -> sat-lookup I A X
+ -> sat-lookup P B X -> {Y:sat-bit} sat-not X Y -> sat-lookup Q B Y -> type.
+%mode em-slot-lookup +Position +Extension +Source -Primary -Complement -Not -Secondary.
+
+-head : em-slot-lookup em-slot/head (em-extension/next (Not:sat-not X Y) _) sat-lookup/first
+         sat-lookup/first Y Not (sat-lookup/next sat-lookup/first).
+
+-tail : em-slot-lookup (em-slot/tail Earlier) (em-extension/next _ Ext) (sat-lookup/next D)
+         (sat-lookup/next (sat-lookup/next P)) Y Not (sat-lookup/next (sat-lookup/next Q))
+       <- em-slot-lookup Earlier Ext D P Y Not Q.
+
+%worlds () (em-slot-lookup _ _ _ _ _ _ _).
+%total D (em-slot-lookup D _ _ _ _ _ _).
+
+
+%% Align a complement lookup with the Boolean negation in the source evaluation.
+em-negative-value :
+    sat-bit-eq X Y -> sat-lookup I A Y -> sat-lit-eval (sat-literal/positive I) A X -> type.
+%mode em-negative-value +Agreement +Lookup -Value.
+
+-at : em-negative-value sat-bit-eq/refl Lookup (sat-lit-eval/positive Lookup).
+
+%worlds () (em-negative-value _ _ _).
+%total {} (em-negative-value _ _ _).
+
+
+%% Evaluate the translated positive literal to exactly its source value.
+em-literal-forward :
+    em-literal G L I -> em-extension G A B -> sat-lit-eval L A V
+ -> sat-lit-eval (sat-literal/positive I) B V -> type.
+%mode em-literal-forward +Compilation +Extension +Source -Target.
+
+-pos : em-literal-forward (em-literal/positive Position) Ext (sat-lit-eval/positive D) (sat-lit-eval/positive P)
+      <- em-slot-lookup Position Ext D P _ _ _.
+
+-neg : em-literal-forward (em-literal/negative Position) Ext (sat-lit-eval/negative Not D) Q
+      <- em-slot-lookup Position Ext D _ _ Complement Lookup
+      <- sat-not-unique sat-bit-eq/refl Not Complement Equal
+      <- em-negative-value Equal Lookup Q.
+
+%worlds () (em-literal-forward _ _ _ _).
+%total {} (em-literal-forward _ _ _ _).
+
+
+%% Reflect the translated literal's Boolean value to its original signed literal.
+em-literal-back :
+    em-literal G L I -> em-extension G A B -> sat-lit-eval (sat-literal/positive I) B V
+ -> sat-lit-eval L A V -> type.
+%mode em-literal-back +Compilation +Extension +Translated -Source.
+
+-at : em-literal-back (Code:em-literal G L I) (Ext:em-extension G A B) Actual Source
+     <- sat-lit-build L A _ Original
+     <- em-literal-forward Code Ext Original Expected
+     <- sat-lit-unique Actual Expected Agree
+     <- eo-eval-align Agree Original Source.
+
+%worlds () (em-literal-back _ _ _ _).
+%total {} (em-literal-back _ _ _ _).

@@ -1,0 +1,196 @@
+%% A fixed menu-width bound for finite-branching certificates
+%% Twelf development contributors
+
+fnb-table-width : fnb-table -> nat -> type.
+
+fnb-table-width/nil :
+    nat-le red-one Width -> fnb-table-width fnb-table/nil Width.
+
+fnb-table-width/row :
+    nat-le B Width -> nat-le Z Width -> nat-le O Width -> fnb-table-width Rest Width
+ -> fnb-table-width (fnb-table/row (fnb-row/at (Blank:fnb-menu B) (Zero:fnb-menu Z) (One:fnb-menu O)) Rest) Width.
+
+
+%% Increasing a table bound preserves every local menu bound.
+fnb-table-width-widen :
+    fnb-table-width T Width -> nat-le Width Cap -> fnb-table-width T Cap -> type.
+%mode fnb-table-width-widen +Width +Increase -Wider.
+
+-nil : fnb-table-width-widen (fnb-table-width/nil Bound) Increase (fnb-table-width/nil Wider)
+        <- graph-le-trans Bound Increase Wider.
+
+-row : fnb-table-width-widen (fnb-table-width/row B Z O Tail) Increase
+         (fnb-table-width/row Blank Zero One Rest)
+        <- graph-le-trans B Increase Blank
+        <- graph-le-trans Z Increase Zero
+        <- graph-le-trans O Increase One
+        <- fnb-table-width-widen Tail Increase Rest.
+
+%worlds () (fnb-table-width-widen _ _ _).
+%total D (fnb-table-width-widen D _ _).
+
+
+%% Both operands are bounded by their sum.
+fnb-sum-bounds : nat-add A B C -> nat-le A C -> nat-le B C -> type.
+%mode fnb-sum-bounds +Sum -First -Second.
+
+-bound : fnb-sum-bounds Add First Second
+          <- graph-le-add Add First
+          <- nat-add-comm Add Swapped
+          <- graph-le-add Swapped Second.
+
+%worlds () (fnb-sum-bounds _ _ _).
+%total {} (fnb-sum-bounds _ _ _).
+
+
+%% A finite table has a uniform computable bound on its menu
+%% lengths. The default missing row uses one stopping option.
+fnb-table-width-build :
+    {T:fnb-table} {Width:nat} fnb-table-width T Width -> type.
+%mode fnb-table-width-build +Table -Width -Bound.
+
+-nil : fnb-table-width-build fnb-table/nil red-one (fnb-table-width/nil (nat-le/s nat-le/z)).
+
+-row : fnb-table-width-build
+         (fnb-table/row (fnb-row/at (Blank:fnb-menu B) (Zero:fnb-menu Z) (One:fnb-menu O)) Rest)
+         Width (fnb-table-width/row BlankFits ZeroFits OneFits RestFits)
+        <- fnb-table-width-build Rest Inner Tail
+        <- nat-add-witness B Z BZ A
+        <- nat-add-witness BZ O BZO C
+        <- nat-add-witness BZO Inner Width D
+        <- fnb-sum-bounds A AB AZ
+        <- fnb-sum-bounds C CB CO
+        <- fnb-sum-bounds D DS DR
+        <- graph-le-trans CB DS Nested
+        <- graph-le-trans AB Nested BlankFits
+        <- graph-le-trans AZ Nested ZeroFits
+        <- graph-le-trans CO DS OneFits
+        <- fnb-table-width-widen Tail DR RestFits.
+
+%worlds () (fnb-table-width-build _ _ _).
+%total T (fnb-table-width-build T _ _).
+
+
+%% A looked-up menu respects the compiled table's width bound.
+fnb-lookup-bound :
+    fnb-table-width T Width -> fnb-lookup T State Input (Menu:fnb-menu N)
+ -> nat-le N Width -> type.
+%mode fnb-lookup-bound +Width +Lookup -Fits.
+
+-nil : fnb-lookup-bound (fnb-table-width/nil Bound) fnb-lookup/nil Bound.
+
+-blank : fnb-lookup-bound (fnb-table-width/row Blank _ _ _) fnb-lookup/blank Blank.
+
+-zero : fnb-lookup-bound (fnb-table-width/row _ Zero _ _) fnb-lookup/zero Zero.
+
+-one : fnb-lookup-bound (fnb-table-width/row _ _ One _) fnb-lookup/one One.
+
+-next : fnb-lookup-bound (fnb-table-width/row _ _ _ Rest) (fnb-lookup/next Lookup) Fits
+         <- fnb-lookup-bound Rest Lookup Fits.
+
+%worlds () (fnb-lookup-bound _ _ _).
+%total D (fnb-lookup-bound D _ _).
+
+
+%% The whole encoded step consists of a selector of bounded width
+%% followed by the unconsumed literal suffix.
+fnb-step-bound :
+    fnb-table-width T Width -> fnb-coded-step T C Bits O Tail K -> red-length Tail N
+ -> {L:nat} red-length Bits L -> nat-add K N L -> nat-le K Width -> type.
+%mode fnb-step-bound +Width +Step +TailLength -BitCount -Length -Sum -Fits.
+
+-bound : fnb-step-bound Width (fnb-coded-step/at Lookup Prefix Act) Tail L Length Sum Fits
+          <- fnb-prefix-length Prefix Tail L Sum Length
+          <- fnb-prefix-bound Prefix PrefixFits
+          <- fnb-lookup-bound Width Lookup MenuFits
+          <- graph-le-trans PrefixFits MenuFits Fits.
+
+%worlds () (fnb-step-bound _ _ _ _ _ _ _).
+%total {} (fnb-step-bound _ _ _ _ _ _ _).
+
+
+%% An exact replay consumes at most Width bits per moving tick and
+%% one final selector. The bound is Width times (Moves+1).
+fnb-replay-bound :
+    {Width:nat} fnb-table-width T Width -> fnb-replay T Start Bits End Moves
+ -> {L:nat} red-length Bits L
+ -> {Cap:nat} nat-mul (nat/s Moves) Width Cap -> nat-le L Cap -> type.
+%mode fnb-replay-bound +Width +WidthProof +Replay -Length -LiteralLength -Cap -Product -Fits.
+
+-stop : fnb-replay-bound Width Bound (fnb-replay/stop (Code:fnb-coded-step T C Bits tm-outcome/stop re-word/nil K))
+         L Length Width (nat-mul/s Sum nat-mul/z) Fits
+        <- fnb-step-bound Bound Code red-length/nil L Length Exact CodeFits
+        <- nat-add-right-zero K Identity
+        <- nat-add-unique Identity Exact Equal
+        <- mc-le-align-left Equal CodeFits Fits
+        <- nat-add-right-zero Width Sum.
+
+-next : fnb-replay-bound Width Bound (fnb-replay/next Code Replay)
+         L Length Cap (nat-mul/s Add Product) Fits
+        <- fnb-replay-bound Width Bound Replay TailLen Tail TailCap Product TailFits
+        <- fnb-step-bound Bound Code Tail L Length Sum CodeFits
+        <- nat-add-witness Width TailCap Cap Add
+        <- graph-add-monotone CodeFits TailFits Sum Add Fits.
+
+%worlds () (fnb-replay-bound _ _ _ _ _ _ _ _).
+%total D (fnb-replay-bound _ _ D _ _ _ _ _).
+
+
+%abbrev fnb-certificate-poly =
+    [width:nat] [clock:red-poly]
+    red-poly/mul (red-poly/add (red-poly/const red-one) clock) (red-poly/const width).
+
+fnb-bounded-accepts : fnb-table -> nat -> nat -> red-poly -> re-word -> type.
+
+fnb-bounded-accepts/at :
+    red-tape-word W Tape -> red-length W N -> red-poly-eval P N Bound
+ -> fnb-halts T (tm-config/at Q Tape) (tm-config/at Accept Final) Moves -> nat-le Moves Bound
+ -> fnb-bounded-accepts T Q Accept P W.
+
+
+fnb-bounded-replay : fnb-table -> nat -> nat -> red-poly -> nat -> re-word -> type.
+
+fnb-bounded-replay/at :
+    red-tape-word W Tape -> red-length W N -> red-poly-eval P N Bound
+ -> {Bits:re-word} fnb-replay T (tm-config/at Q Tape) Bits (tm-config/at Accept Final) Moves
+ -> nat-le Moves Bound -> red-length Bits L -> red-poly-eval (fnb-certificate-poly Width P) N Cap
+ -> nat-le L Cap -> fnb-bounded-replay T Q Accept P Width W.
+
+
+%% A bounded accepting finite-branching computation has a replay of
+%% the same accepting run with at most Width times (P(n)+1) bits.
+fnb-bounded-certificate :
+    {Width:nat} fnb-table-width T Width -> fnb-bounded-accepts T Q Accept P W
+ -> fnb-bounded-replay T Q Accept P Width W -> type.
+%mode fnb-bounded-certificate +Width +WidthProof +Acceptance -Certificate.
+
+-cert : fnb-bounded-certificate Width WidthProof
+         (fnb-bounded-accepts/at Literal Length (Eval:red-poly-eval P N Bound) Run Fits)
+         (fnb-bounded-replay/at Literal Length Eval Bits Replay Fits CodeLength
+            (red-poly-eval/mul CapProduct red-poly-eval/const
+              (red-poly-eval/add (nat-add/s nat-add/z) Eval red-poly-eval/const))
+            Within)
+        <- fnb-trace-build Run Bits Replay
+        <- fnb-replay-bound Width WidthProof Replay _ CodeLength _ Product CodeFits
+        <- nat-mul-witness (nat/s Bound) Width _ CapProduct
+        <- mc-le-refl Width SameWidth
+        <- red-mul-monotone (nat-le/s Fits) SameWidth Product CapProduct Smaller
+        <- graph-le-trans CodeFits Smaller Within.
+
+%worlds () (fnb-bounded-certificate _ _ _ _).
+%total {} (fnb-bounded-certificate _ _ _ _).
+
+
+%% An exact bounded replay recovers the original accepting finite
+%% computation with the unchanged moving-time limit.
+fnb-bounded-certificate-back :
+    fnb-bounded-replay T Q Accept P Width W -> fnb-bounded-accepts T Q Accept P W -> type.
+%mode fnb-bounded-certificate-back +Replay -Acceptance.
+
+-back : fnb-bounded-certificate-back
+         (fnb-bounded-replay/at Literal Length Eval Bits Replay Fits _ _ _)
+         (fnb-bounded-accepts/at Literal Length Eval Run Fits)
+        <- fnb-trace-reflect Replay Run.
+
+%worlds () (fnb-bounded-certificate-back _ _).
+%total {} (fnb-bounded-certificate-back _ _).

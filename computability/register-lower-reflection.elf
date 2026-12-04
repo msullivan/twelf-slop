@@ -1,0 +1,231 @@
+%% Reflection for the register-to-stack compiler
+%% Authors: Twelf development contributors
+
+
+%% Iterations in execution order. Peeling the last iteration reconciles
+%% this view with the source's predecessor-first definition of repeat.
+
+rl-iterations : rr-code (nat/s N) N -> nat -> nat -> pr-args N -> pr-args N -> type.
+
+rl-iterations/z : rl-iterations P I nat/z A A.
+
+rl-iterations/s : rl-iterations P I (nat/s K) A C
+                    <- rr-run P (pr-args/cons I A) B
+                    <- rl-iterations P (nat/s I) K B C.
+
+
+%% Split a nonempty sequence of iterations into its prefix and final
+%% body run at the starting index plus the prefix length.
+rl-iterations-last : nat-add K I J -> rl-iterations P I (nat/s K) A C
+                       -> rl-iterations P I K A B -> rr-run P (pr-args/cons J B) C
+                       -> type.
+%mode rl-iterations-last +Index +Iterations -Prefix -Final.
+
+-z : rl-iterations-last nat-add/z (rl-iterations/s rl-iterations/z D) rl-iterations/z D.
+
+-s : rl-iterations-last (nat-add/s Add) (rl-iterations/s Tail First)
+       (rl-iterations/s Prefix First) Final
+       <- nat-add-right-succ Add Add'
+       <- rl-iterations-last Add' Tail Prefix Final.
+
+%worlds () (rl-iterations-last _ _ _ _).
+%total D (rl-iterations-last _ D _ _).
+
+
+rl-iterations-repeat : {K : nat} rl-iterations P nat/z K A B
+                         -> rr-run (rr-code/repeat P) (pr-args/cons K A) B -> type.
+%mode rl-iterations-repeat +Count +Iterations -Run.
+
+-z : rl-iterations-repeat nat/z rl-iterations/z rr-run/repeat-z.
+
+-s : rl-iterations-repeat (nat/s K) I (rr-run/repeat-s Last Earlier)
+      <- nat-add-right-zero K Add
+      <- rl-iterations-last Add I Prefix Last
+      <- rl-iterations-repeat K Prefix Earlier.
+
+%worlds () (rl-iterations-repeat _ _ _).
+%total K (rl-iterations-repeat K _ _).
+
+
+rl-get : {I : pr-index N} {Args : pr-args N} pr-get I Args X -> type.
+%mode rl-get +Index +Args -Lookup.
+
+-first : rl-get pr-index/first (pr-args/cons _ _) pr-get/first.
+
+-next  : rl-get (pr-index/next I) (pr-args/cons _ A) (pr-get/next G)
+          <- rl-get I A G.
+
+%worlds () (rl-get _ _ _).
+%total I (rl-get I _ _).
+
+
+rl-local-close-reflect : rl-restore-b N Restore -> rl-pack (A : pr-args N) Tail S
+                          -> rl-pack-reverse A B Saved -> rr-run Body A Result
+                          -> rl-pack (Result : pr-args (nat/s nat/z)) Tail Out
+                          -> {C : tm-stack} rl-store-eq Actual (rl-store/at Out Saved C)
+                          -> rl-run (rl-local-finish Restore) Actual End
+                          -> rr-run (rr-code/local Body) A WithResult
+                          -> rl-pack WithResult Tail S'
+                          -> rl-store-eq End (rl-store/at S' B C) -> type.
+%mode rl-local-close-reflect +Restore +Original +Saved +Body +Result +Scratch
+                             +InputEq +Finish -Source -Output -OutputEq.
+
+-finish : rl-local-close-reflect Restore (A : rl-pack _ _ S) Saved Body
+           (rl-pack/cons (R : rl-reg X _ _) rl-pack/nil) C InputEq Finish
+           (rr-run/local Body) (rl-pack/cons Out A) OutputEq
+           <- rl-reg-build X S Out
+           <- rl-local-finish-run Restore A Saved (rl-pack/cons R rl-pack/nil) C Out Ideal
+           <- rl-run-unique InputEq Finish Ideal OutputEq.
+
+%worlds () (rl-local-close-reflect _ _ _ _ _ _ _ _ _ _ _).
+%total {} (rl-local-close-reflect _ _ _ _ _ _ _ _ _ _ _).
+
+
+rl-local-open : rr-run (rr-code/local Test) A WithTest -> rl-pack WithTest Tail S
+                 -> rr-run Test A (pr-args/cons X pr-args/nil)
+                 -> rl-pack A Tail Before -> rl-reg X Before S -> type.
+%mode rl-local-open +LocalRun +WithTest -TestRun -Bank -Value.
+
+-test : rl-local-open (rr-run/local D) (rl-pack/cons R A) D A R.
+
+%worlds () (rl-local-open _ _ _ _ _).
+%total {} (rl-local-open _ _ _ _ _).
+
+
+%% The input square makes it possible to recurse on original subproofs
+%% while identifying intermediate stores by determinism.
+
+rl-reflect : rl-lower P Code -> rl-pack A Tail S -> {B : tm-stack} {C : tm-stack}
+              rl-store-eq From (rl-store/at S B C) -> rl-run Code From To
+              -> rr-run P A Result -> rl-pack Result Tail S'
+              -> rl-store-eq To (rl-store/at S' B C) -> type.
+
+%% Recover the source iterations from a run of the lowered repeat loop
+%% and recover its packed result and final index.
+rl-repeat-reflect : rl-lower Body Code -> rl-pack A Tail S
+                     -> rl-reg K BI BS -> rl-reg I B BI -> {C : tm-stack}
+                     rl-store-eq From (rl-store/at S BS C)
+                     -> rl-run (rl-repeat-loop Code) From To
+                     -> rl-iterations Body I K A Result -> rl-pack Result Tail S'
+                     -> rl-reg FinalI B BF
+                     -> rl-store-eq To (rl-store/at S' (tm-stack/cons tm-symbol/blank BF) C)
+                     -> type.
+
+%% Recover a source until execution and its packed output from the
+%% corresponding lowered loop execution.
+rl-until-reflect : rl-lower (rr-code/local Test) CodeTest -> rl-lower Body CodeBody
+                    -> rr-run Test A (pr-args/cons X pr-args/nil)
+                    -> rl-pack A Tail Before -> rl-reg X Before S
+                    -> {B : tm-stack} {C : tm-stack} rl-store-eq From (rl-store/at S B C)
+                    -> rl-run (rl-until-loop CodeTest CodeBody) From To
+                    -> rr-run (rr-code/until Test Body) A Result -> rl-pack Result Tail S'
+                    -> rl-store-eq To (rl-store/at (tm-stack/cons tm-symbol/blank S') B C)
+                    -> type.
+%mode rl-reflect +Code +Input +Save +Scratch +InputEq +Execution -Run -Output -OutputEq.
+%mode rl-repeat-reflect +Code +Input +Count +Index +Scratch +InputEq +Execution
+                         -Iterations -Output -FinalIndex -OutputEq.
+%mode rl-until-reflect +Test +Body +FirstTest +Input +Value +Save +Scratch +InputEq +Execution
+                        -Run -Output -OutputEq.
+
+-empty : rl-reflect (rl-lower/empty Lower) A B C Eq D rr-run/empty rl-pack/nil E
+          <- rl-empty-run Lower A B C Ideal
+          <- rl-run-unique Eq D Ideal E.
+
+-clear : rl-reflect rl-lower/clear A _ _ Eq D rr-run/clear
+          (rl-pack/cons rl-reg/z A) E
+          <- rl-run-unique Eq D (rl-run/atom3 rl-edit-run/keep rl-edit-run/keep rl-edit-run/push) E.
+
+-copy  : rl-reflect (rl-lower/copy (Lower : rl-copy-save I _)) (A : rl-pack Args _ _)
+          B C Eq D (rr-run/copy Get) (rl-pack/cons R A) E
+          <- rl-get I Args Get
+          <- rl-copy-run Lower Get A B C R Ideal
+          <- rl-run-unique Eq D Ideal E.
+
+-drop  : rl-reflect rl-lower/drop (rl-pack/cons R A) B C Eq D rr-run/drop A E
+          <- rl-drop-a-run B C R Ideal
+          <- rl-run-unique Eq D Ideal E.
+
+-inc   : rl-reflect rl-lower/inc (rl-pack/cons R A) _ _ Eq D rr-run/inc
+          (rl-pack/cons (rl-reg/s R) A) E
+          <- rl-run-unique Eq D (rl-run/atom3 rl-edit-run/keep rl-edit-run/keep rl-edit-run/push) E.
+
+-seq   : rl-reflect (rl-lower/seq RQ RP) A B C Eq (rl-run/seq Right Left)
+          (rr-run/seq DQ DP) Out E
+          <- rl-reflect RP A B C Eq Left DP Mid MidEq
+          <- rl-reflect RQ Mid B C MidEq Right DQ Out E.
+
+-dip   : rl-reflect (rl-lower/dip Lower) (rl-pack/cons (R : rl-reg X _ _) A)
+          B C Eq (rl-run/seq (rl-run/seq Back Body) Save)
+          (rr-run/dip D) (rl-pack/cons R' Result) E
+          <- rl-reg-build X B (RB : rl-reg X B B')
+          <- rl-ab-run C R RB IdealSave
+          <- rl-run-unique Eq Save IdealSave BodyEq
+          <- rl-reflect Lower A B' C BodyEq Body D (Result : rl-pack _ _ Out) BackEq
+          <- rl-reg-build X Out R'
+          <- rl-ba-run C RB R' IdealBack
+          <- rl-run-unique BackEq Back IdealBack E.
+
+-local : rl-reflect (rl-lower/local RB RC RS Lower) (A : rl-pack Args _ _)
+          B C Eq (rl-run/seq (rl-run/seq Finish Body) Start) D Result E
+          <- rl-local-start-run RS RC A B C (Saved : rl-pack-reverse Args B B') IdealStart
+          <- rl-run-unique Eq Start IdealStart BodyEq
+          <- rl-reflect Lower A B' C BodyEq Body LocalValue Out FinishEq
+          <- rl-local-close-reflect RB A Saved LocalValue Out C FinishEq Finish D Result E.
+
+-repeat : rl-reflect (rl-lower/repeat Lower) (rl-pack/cons (R : rl-reg K _ _) A)
+           B C Eq (rl-run/seq (rl-run/seq End Loop) Start) D Result E
+           <- rl-repeat-start-run R B C Saved IdealStart
+           <- rl-run-unique Eq Start IdealStart LoopEq
+           <- rl-repeat-reflect Lower A Saved rl-reg/z C LoopEq Loop
+                Count (Result : rl-pack _ _ S') Index EndEq
+           <- rl-repeat-end-run Index S' C IdealEnd
+           <- rl-run-unique EndEq End IdealEnd E
+           <- rl-iterations-repeat K Count D.
+
+-until : rl-reflect (rl-lower/until RB RC RS RBody RTest) A B C Eq
+          (rl-run/seq (rl-run/seq End Loop) Test) D Result E
+          <- rl-reflect (rl-lower/local RB RC RS RTest) A B C Eq Test First Tested LoopEq
+          <- rl-local-open First Tested FirstTest AfterTest Value
+          <- rl-until-reflect (rl-lower/local RB RC RS RTest) RBody FirstTest AfterTest Value
+               B C LoopEq Loop D Result EndEq
+          <- rl-run-unique EndEq End
+               (rl-run/atom3 rl-edit-run/keep rl-edit-run/keep rl-edit-run/pop) E.
+
+-repeat-exit : rl-repeat-reflect _ A rl-reg/z I _ rl-store-eq/refl
+                (rl-run/exit (rl-head-one/b rl-one/blank))
+                rl-iterations/z A I rl-store-eq/refl.
+
+-repeat-again : rl-repeat-reflect Lower (A : rl-pack _ _ S)
+                 (rl-reg/s Count) I C rl-store-eq/refl
+                 (rl-run/again Loop (rl-run/seq Body Next) (rl-head-one/b rl-one/one))
+                 (rl-iterations/s Later First) Result FinalIndex E
+                 <- rl-repeat-next-run (rl-reg/s Count) (I : rl-reg _ _ BI) S C Arg
+                      (Remaining : rl-reg _ _ BS') IdealNext
+                 <- rl-run-unique rl-store-eq/refl Next IdealNext BodyEq
+                 <- rl-reflect Lower (rl-pack/cons Arg A) BS' C BodyEq Body First Mid LoopEq
+                 <- rl-repeat-reflect Lower Mid Remaining (rl-reg/s I) C LoopEq Loop
+                      Later Result FinalIndex E.
+
+-until-exit : rl-until-reflect _ _ D A rl-reg/z
+               _ _ rl-store-eq/refl (rl-run/exit (rl-head-one/a rl-one/blank))
+               (rr-run/until-z D) A rl-store-eq/refl.
+
+-until-again : rl-until-reflect RTest RBody D A (rl-reg/s R)
+                B C rl-store-eq/refl
+                (rl-run/again Loop (rl-run/seq (rl-run/seq Test Body) Drop)
+                  (rl-head-one/a rl-one/one))
+                (rr-run/until-s Later First D) Result E
+                <- rl-drop-a-run B C (rl-reg/s R) IdealDrop
+                <- rl-run-unique rl-store-eq/refl Drop IdealDrop BodyEq
+                <- rl-reflect RBody A B C BodyEq Body First Mid TestEq
+                <- rl-reflect RTest Mid B C TestEq Test Next Tested LoopEq
+                <- rl-local-open Next Tested NextTest AfterTest Value
+                <- rl-until-reflect RTest RBody NextTest AfterTest Value B C LoopEq Loop
+                     Later Result E.
+
+%worlds () (rl-reflect _ _ _ _ _ _ _ _ _)
+           (rl-repeat-reflect _ _ _ _ _ _ _ _ _ _ _)
+           (rl-until-reflect _ _ _ _ _ _ _ _ _ _ _ _).
+%total (D E F) (rl-reflect _ _ _ _ _ D _ _ _)
+               (rl-repeat-reflect _ _ _ _ _ _ E _ _ _ _)
+               (rl-until-reflect _ _ _ _ _ _ _ _ F _ _ _).

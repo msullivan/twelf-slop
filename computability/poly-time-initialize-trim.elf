@@ -1,0 +1,214 @@
+%% Remove and remember the last raw bit on the right of a blank pivot
+%% Twelf development contributors
+
+%{ A blank pivot separates the raw word on the right from the growing
+   encoding on the left. The trimmer walks right across the raw word,
+   erases its last bit, and returns left to the pivot in a state that
+   records the bit. Cells on the left of the pivot are preserved. }%
+
+pt-keep-action : nat -> tm-dir -> tm-symbol -> tm-action =
+    [Q] [D] [X] tm-action/move Q X D.
+
+pt-keep-bits-row : nat -> tm-dir -> tm-action -> tm-table -> tm-table =
+    [Q] [D] [Blank] [Tail] tm-table/row Blank
+      (pt-keep-action Q D tm-symbol/zero) (pt-keep-action Q D tm-symbol/one) Tail.
+
+%abbrev pt-trim-prefix =
+    [ReturnZero:tm-action] [ReturnOne:tm-action] [Tail:tm-table]
+    tm-table/row (pt-keep-action mg-n1 tm-dir/right tm-symbol/blank)
+      tm-action/stop tm-action/stop
+      (pt-keep-bits-row mg-n1 tm-dir/right (pt-keep-action mg-n2 tm-dir/left tm-symbol/blank)
+        (tm-table/row tm-action/stop
+          (tm-action/move mg-n3 tm-symbol/blank tm-dir/left)
+          (tm-action/move mg-n4 tm-symbol/blank tm-dir/left)
+          (pt-keep-bits-row mg-n3 tm-dir/left ReturnZero
+            (pt-keep-bits-row mg-n4 tm-dir/left ReturnOne Tail)))).
+
+
+pt-trim-table : tm-table = pt-trim-prefix tm-action/stop tm-action/stop tm-table/nil.
+
+
+pt-trim-cut : re-word -> re-symbol -> tm-stack -> tm-stack -> type.
+
+pt-trim-cut/last :
+    red-symbol B X
+ -> pt-trim-cut re-word/nil B (tm-stack/cons X (tm-stack/cons tm-symbol/blank Pad))
+      (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Pad)).
+
+pt-trim-cut/earlier :
+    red-symbol A Y -> pt-trim-cut Prefix B Raw Short
+ -> pt-trim-cut (re-word/cons A Prefix) B (tm-stack/cons Y Raw) (tm-stack/cons Y Short).
+
+
+pt-trim-bit : re-symbol -> nat -> type.
+
+pt-trim-bit/zero : pt-trim-bit re-symbol/zero mg-n3.
+pt-trim-bit/one  : pt-trim-bit re-symbol/one mg-n4.
+
+
+pt-trim-clock : re-word -> nat -> type.
+
+pt-trim-clock/last : pt-trim-clock re-word/nil mg-n3.
+
+pt-trim-clock/earlier : pt-trim-clock P T -> pt-trim-clock (re-word/cons B P) (nat/s (nat/s T)).
+
+
+%% Append one moving tick after a measured path and increment its count.
+pt-path-snoc :
+    mc-tm-path-time (Path:tm-sweep-path T Start Mid) Time
+ -> tm-tick T Mid (tm-outcome/next End)
+ -> {Joined:tm-sweep-path T Start End} mc-tm-path-time Joined (nat/s Time)
+ -> type.
+%mode pt-path-snoc +Prefix +Tick -Joined -Time.
+
+-base : pt-path-snoc mc-tm-path-time/refl Tick (tm-sweep-path/step Tick tm-sweep-path/refl)
+         (mc-tm-path-time/step mc-tm-path-time/refl).
+
+-step : pt-path-snoc
+         (mc-tm-path-time/step Rest:mc-tm-path-time (tm-sweep-path/step First _) _)
+         Tick (tm-sweep-path/step First Joined) (mc-tm-path-time/step Time)
+        <- pt-path-snoc Rest Tick Joined Time.
+
+%worlds () (pt-path-snoc _ _ _ _).
+%total P (pt-path-snoc P _ _ _).
+
+
+%% In the outgoing phase the trimmer preserves every binary input cell.
+pt-trim-right-look :
+    red-symbol B X -> tm-lookup pt-trim-table mg-n1 X (pt-keep-action mg-n1 tm-dir/right X)
+ -> type.
+%mode pt-trim-right-look +Symbol -Lookup.
+
+-zero : pt-trim-right-look red-symbol/zero (tm-lookup/s tm-lookup/zero).
+
+-one : pt-trim-right-look red-symbol/one (tm-lookup/s tm-lookup/one).
+
+%worlds () (pt-trim-right-look _ _).
+%total {} (pt-trim-right-look _ _).
+
+
+%% On the return sweep, the remembered bit and every crossed cell persist.
+pt-trim-left-look :
+    pt-trim-bit B Q -> red-symbol A X -> tm-lookup pt-trim-table Q X (pt-keep-action Q tm-dir/left X)
+ -> type.
+%mode pt-trim-left-look +Remembered +Symbol -Lookup.
+
+-zero-zero : pt-trim-left-look pt-trim-bit/zero red-symbol/zero
+              (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero))).
+
+-zero-one : pt-trim-left-look pt-trim-bit/zero red-symbol/one
+             (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/one))).
+
+-one-zero : pt-trim-left-look pt-trim-bit/one red-symbol/zero
+             (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero)))).
+
+-one-one : pt-trim-left-look pt-trim-bit/one red-symbol/one
+            (tm-lookup/s (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/one)))).
+
+%worlds () (pt-trim-left-look _ _ _).
+%total {} (pt-trim-left-look _ _ _).
+
+
+%% The last symbol selects the next state and is overwritten with a blank.
+pt-trim-erase-look :
+    red-symbol B X -> {Q:nat} pt-trim-bit B Q
+ -> tm-lookup pt-trim-table mg-n2 X (tm-action/move Q tm-symbol/blank tm-dir/left)
+ -> type.
+%mode pt-trim-erase-look +Symbol -State -Remembered -Lookup.
+
+-zero : pt-trim-erase-look red-symbol/zero mg-n3 pt-trim-bit/zero
+         (tm-lookup/s (tm-lookup/s tm-lookup/zero)).
+
+-one : pt-trim-erase-look red-symbol/one mg-n4 pt-trim-bit/one
+        (tm-lookup/s (tm-lookup/s tm-lookup/one)).
+
+%worlds () (pt-trim-erase-look _ _ _ _).
+%total {} (pt-trim-erase-look _ _ _ _).
+
+
+%% At the last bit, turn at the explicit terminal blank, erase the bit,
+%% then move back to its former left neighbor in exactly three ticks.
+pt-trim-edge :
+    red-symbol B X -> tm-pop L Y LP -> {Pad:tm-stack} {Q:nat} pt-trim-bit B Q
+ -> {Path:tm-sweep-path pt-trim-table
+            (tm-sweep-at mg-n1 L X (tm-stack/cons tm-symbol/blank Pad))
+            (tm-sweep-at Q LP Y (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Pad)))}
+    mc-tm-path-time Path mg-n3 -> type.
+%mode pt-trim-edge +Symbol +Left +Pad -State -Remembered -Path -Time.
+
+-edge : pt-trim-edge Symbol Pop Pad Q Remember
+         (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) East)
+           (tm-sweep-path/step
+             (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) (tm-lookup/s tm-lookup/blank))
+             (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/left Pop)) Erase)
+               tm-sweep-path/refl)))
+         (mc-tm-path-time/step (mc-tm-path-time/step (mc-tm-path-time/step mc-tm-path-time/refl)))
+        <- pt-trim-right-look Symbol East
+        <- pt-trim-erase-look Symbol Q Remember Erase.
+
+%worlds () (pt-trim-edge _ _ _ _ _ _ _).
+%total {} (pt-trim-edge _ _ _ _ _ _ _).
+
+
+%% Take one preserving right move in the trimmer's outgoing phase.
+pt-trim-east-tick :
+    tm-lookup pt-trim-table mg-n1 X (pt-keep-action mg-n1 tm-dir/right X)
+ -> tm-pop Raw Z Rest -> tm-pop L Y LP
+ -> tm-tick pt-trim-table (tm-sweep-at mg-n1 L X Raw)
+     (tm-outcome/next (tm-sweep-at mg-n1 (tm-stack/cons X L) Z Rest)) -> type.
+%mode pt-trim-east-tick +Lookup +Right +Left -Tick.
+
+-east : pt-trim-east-tick Look Pop _ (tm-tick/at (tm-act/move (tm-shift/right Pop)) Look).
+
+%worlds () (pt-trim-east-tick _ _ _ _).
+%total {} (pt-trim-east-tick _ _ _ _).
+
+
+%% Eliminate the final bit of a nonempty raw stack and return just left of
+%% its first cell. Each preceding symbol adds one tick in each direction.
+pt-trim-within :
+    pt-trim-cut Prefix Bit Raw Short -> tm-pop Raw X R -> tm-pop L Y LP
+ -> {Q:nat} pt-trim-bit Bit Q
+ -> {Path:tm-sweep-path pt-trim-table (tm-sweep-at mg-n1 L X R) (tm-sweep-at Q LP Y Short)}
+    {Time:nat} pt-trim-clock Prefix Time -> mc-tm-path-time Path Time -> type.
+%mode pt-trim-within +Cut +Raw +Left -State -Remembered -Path -Ticks -Clock -Time.
+
+-last : pt-trim-within
+         ((pt-trim-cut/last Symbol) :
+           pt-trim-cut re-word/nil B (tm-stack/cons X (tm-stack/cons tm-symbol/blank Pad)) _)
+         tm-pop/cons Left Q Remembered Path mg-n3 pt-trim-clock/last Time
+        <- pt-trim-edge Symbol Left Pad Q Remembered Path Time.
+
+-earlier : pt-trim-within
+            (pt-trim-cut/earlier (Symbol:red-symbol A X) (Cut:pt-trim-cut Prefix B Raw Short))
+            tm-pop/cons Left Q Remembered (tm-sweep-path/step East Joined)
+            (nat/s (nat/s T)) (pt-trim-clock/earlier Clock) (mc-tm-path-time/step Count)
+           <- tm-sweep-pop Raw _ _ Pop
+           <- pt-trim-right-look Symbol EastLook
+           <- pt-trim-east-tick EastLook Pop Left East
+           <- pt-trim-within Cut Pop tm-pop/cons Q Remembered _ T Clock Time
+           <- pt-trim-left-look Remembered Symbol WestLook
+           <- pt-path-snoc Time (tm-tick/at (tm-act/move (tm-shift/left Left)) WestLook) Joined Count.
+
+%worlds () (pt-trim-within _ _ _ _ _ _ _ _ _).
+%total D (pt-trim-within D _ _ _ _ _ _ _ _).
+
+
+%% From the blank pivot, trim the last raw bit and return to the identical
+%% pivot and left stack with that bit in the state. Each raw bit costs two
+%% ticks plus a fixed overhead of two, before any return-state transition.
+pt-trim-run :
+    pt-trim-cut Prefix Bit Raw Short -> {L:tm-stack} {Q:nat} pt-trim-bit Bit Q
+ -> {Path:tm-sweep-path pt-trim-table (tm-sweep-at nat/z L tm-symbol/blank Raw)
+                                      (tm-sweep-at Q L tm-symbol/blank Short)}
+    {Time:nat} pt-trim-clock Prefix Time -> mc-tm-path-time Path (nat/s Time) -> type.
+%mode pt-trim-run +Cut +Left -State -Remembered -Path -Ticks -Clock -Time.
+
+-run : pt-trim-run (Cut:pt-trim-cut Prefix Bit Raw Short) L Q Remembered
+        (tm-sweep-path/step (tm-tick/at (tm-act/move (tm-shift/right Pop)) tm-lookup/blank) Path)
+        Time Clock (mc-tm-path-time/step Count)
+       <- tm-sweep-pop Raw _ _ Pop
+       <- pt-trim-within Cut Pop tm-pop/cons Q Remembered Path Time Clock Count.
+
+%worlds () (pt-trim-run _ _ _ _ _ _ _ _).
+%total {} (pt-trim-run _ _ _ _ _ _ _ _).

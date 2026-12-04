@@ -1,0 +1,210 @@
+%% Coefficientwise multiplication by x in the falling factorial basis
+%% Twelf development contributors
+
+
+sc-slot : type.
+sc-slot/zero : sc-slot.
+sc-slot/degree : nat -> sc-slot.
+
+sc-read : si-poly N -> sc-slot -> int -> type.
+sc-read/zero : sc-read P sc-slot/zero int/zero.
+sc-read/degree : si-int-coeff P K I -> sc-read P (sc-slot/degree K) I.
+
+sc-before : nat -> sc-slot -> type.
+sc-before/zero : sc-before nat/z sc-slot/zero.
+sc-before/next : sc-before (nat/s K) (sc-slot/degree K).
+
+
+%% Every integer coefficient position has exactly one value, with zero
+%% beyond the stored list.
+sc-coefficient-build : {P : si-poly N} {K : nat} {I : int} si-int-coeff P K I -> type.
+%mode sc-coefficient-build +Polynomial +Degree -Value -Coefficient.
+
+-nil : sc-coefficient-build si-poly/nil K int/zero si-int-coeff/nil.
+-head : sc-coefficient-build (si-poly/cons I P) nat/z I si-int-coeff/head.
+-tail : sc-coefficient-build (si-poly/cons H P) (nat/s K) I (si-int-coeff/tail C)
+        <- sc-coefficient-build P K I C.
+%worlds () (sc-coefficient-build _ _ _ _).
+%total P (sc-coefficient-build P _ _ _).
+
+
+%% Two coefficient reads at the same position give equal integers.
+sc-coefficient-unique : si-int-coeff P K X -> si-int-coeff P K Y -> int-eq X Y -> type.
+%mode sc-coefficient-unique +First +Second -Equality.
+
+-nil : sc-coefficient-unique si-int-coeff/nil si-int-coeff/nil int-eq/refl.
+-head : sc-coefficient-unique si-int-coeff/head si-int-coeff/head int-eq/refl.
+-tail : sc-coefficient-unique (si-int-coeff/tail A) (si-int-coeff/tail B) Eq
+        <- sc-coefficient-unique A B Eq.
+%worlds () (sc-coefficient-unique _ _ _).
+%total A (sc-coefficient-unique A _ _).
+
+
+%% Read a polynomial degree, or the formal zero preceding degree zero.
+sc-read-build : {P : si-poly N} {K : sc-slot} {I : int} sc-read P K I -> type.
+%mode sc-read-build +Polynomial +Slot -Value -Read.
+
+-zero : sc-read-build P sc-slot/zero int/zero sc-read/zero.
+-degree : sc-read-build P (sc-slot/degree K) I (sc-read/degree Read)
+          <- sc-coefficient-build P K I Read.
+%worlds () (sc-read-build _ _ _ _).
+%total {} (sc-read-build _ _ _ _).
+
+
+%% Read results are unique at each slot.
+sc-read-unique : sc-read P K X -> sc-read P K Y -> int-eq X Y -> type.
+%mode sc-read-unique +First +Second -Equality.
+
+-zero : sc-read-unique sc-read/zero sc-read/zero int-eq/refl.
+-degree : sc-read-unique (sc-read/degree A) (sc-read/degree B) Eq
+          <- sc-coefficient-unique A B Eq.
+%worlds () (sc-read-unique _ _ _).
+%total {} (sc-read-unique _ _ _).
+
+
+sc-shift-read : int -> si-poly N -> nat -> int -> type.
+sc-shift-read/zero : sc-shift-read Carry P nat/z Carry.
+sc-shift-read/next : si-int-coeff P K I -> sc-shift-read Carry P (nat/s K) I.
+
+
+%% Shifted reads step over a prefixed coefficient while changing the
+%% carry at the new constant position.
+sc-shift-read-lift :
+    {Carry : int} sc-shift-read H P K I -> sc-shift-read Carry (si-poly/cons H P) (nat/s K) I -> type.
+%mode sc-shift-read-lift +Carry +Read -Lifted.
+
+-zero : sc-shift-read-lift Carry sc-shift-read/zero (sc-shift-read/next si-int-coeff/head).
+-next : sc-shift-read-lift Carry (sc-shift-read/next A) (sc-shift-read/next (si-int-coeff/tail A)).
+%worlds () (sc-shift-read-lift _ _ _).
+%total {} (sc-shift-read-lift _ _ _).
+
+
+%% A coefficient above the constant slot of a singleton is zero and
+%% the same shifted slot of the empty input is also zero.
+sc-empty-linear-next :
+    {K : nat} {Carry : int} sc-shift-read Carry si-poly/nil (nat/s K) int/zero
+    -> si-int-coeff (si-poly/cons Carry si-poly/nil) (nat/s K) int/zero -> type.
+%mode sc-empty-linear-next +Degree +Carry -Shifted -Coefficient.
+
+-at : sc-empty-linear-next K Carry (sc-shift-read/next si-int-coeff/nil) (si-int-coeff/tail si-int-coeff/nil).
+%worlds () (sc-empty-linear-next _ _ _ _).
+%total {} (sc-empty-linear-next _ _ _ _).
+
+
+%% Each coefficient of (x+B)P plus the carry is the shifted old
+%% coefficient plus B times the old coefficient at the same degree.
+sc-linear-coefficient :
+    {K : nat} {B : int} {Carry : int} si-linear B Carry P Q
+    -> {X : int} {Y : int} {Z : int} {BX : int}
+    si-int-coeff P K X -> sc-shift-read Carry P K Y -> si-int-coeff Q K Z
+    -> int-mul B X BX -> int-add Y BX Z -> type.
+%mode sc-linear-coefficient +Degree +Factor +Carry +Product -Old -Shifted -New -Scaled -OldRead
+                             -ShiftedRead -NewRead -Multiply -Add.
+
+-empty-zero : sc-linear-coefficient nat/z B Carry si-linear/nil int/zero Carry Carry int/zero
+                si-int-coeff/nil sc-shift-read/zero si-int-coeff/head Mul Add
+              <- int-mul-zero-right B Mul
+              <- int-add-zero-right Carry Add.
+
+-empty-next : sc-linear-coefficient (nat/s K) B Carry si-linear/nil
+                int/zero int/zero int/zero int/zero si-int-coeff/nil Before Read Mul int-add/zero-left
+              <- int-mul-zero-right B Mul
+              <- sc-empty-linear-next K Carry Before Read.
+
+-head : sc-linear-coefficient nat/z B Carry (si-linear/cons Mul Add Rest)
+          _ Carry _ _ si-int-coeff/head sc-shift-read/zero si-int-coeff/head Mul Add.
+
+-tail : sc-linear-coefficient (nat/s K) B Carry
+          (si-linear/cons (Head : int-mul B H Prod) Front Rest)
+          X Y Z BX (si-int-coeff/tail A) Before (si-int-coeff/tail C) Mul Add
+        <- sc-linear-coefficient K B H Rest X Y Z BX A Tail C Mul Add
+        <- sc-shift-read-lift Carry Tail Before.
+
+%worlds () (sc-linear-coefficient _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total K (sc-linear-coefficient K _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The shift with zero carry reads the preceding ordinary degree, or
+%% the formal zero preceding the constant.
+sc-shift-to-before :
+    {K : nat} sc-shift-read int/zero P K I -> {Slot : sc-slot}
+    sc-before K Slot -> sc-read P Slot I -> type.
+%mode sc-shift-to-before +Degree +Shifted -Predecessor -Position -Read.
+
+-zero : sc-shift-to-before nat/z sc-shift-read/zero sc-slot/zero sc-before/zero sc-read/zero.
+-next : sc-shift-to-before (nat/s K) (sc-shift-read/next A) (sc-slot/degree K)
+          sc-before/next (sc-read/degree A).
+%worlds () (sc-shift-to-before _ _ _ _ _).
+%total {} (sc-shift-to-before _ _ _ _ _).
+
+
+%% The positive factor's product is the negation of the corresponding
+%% negative factor's product.
+sc-positive-factor :
+    {A : nat} si-signed di-sign/minus A Neg -> int-mul Neg X Y
+    -> {Pos : int} si-signed di-sign/plus A Pos -> {Z : int} int-mul Pos X Z -> int-neg Y Z -> type.
+%mode sc-positive-factor +Magnitude +Negative +Product -PositiveFactor -Positive -Value -Multiply -Negates.
+
+-zero : sc-positive-factor nat/z si-signed/zero int-mul/zero-left
+          int/zero si-signed/zero int/zero int-mul/zero-left int-neg/zero.
+
+-next : sc-positive-factor (nat/s A) si-signed/minus Product
+          (int/pos A) si-signed/plus Z Mul Negate
+        <- int-mul-comm Product Flipped
+        <- int-mul-neg-factor-open Flipped Z Positive Opposite
+        <- int-mul-comm Positive Mul
+        <- int-neg-involutive Opposite Negate.
+
+%worlds () (sc-positive-factor _ _ _ _ _ _ _ _).
+%total {} (sc-positive-factor _ _ _ _ _ _ _ _).
+
+
+%% An addition transports along equality of its second argument.
+sc-add-align-right : int-eq A B -> int-add X A R -> int-add X B R -> type.
+%mode sc-add-align-right +Equality +Sum -Aligned.
+
+-refl : sc-add-align-right int-eq/refl Add Add.
+%worlds () (sc-add-align-right _ _ _).
+%total {} (sc-add-align-right _ _ _).
+
+
+%% Adding the negation of the second summand back to a sum restores
+%% its first summand.
+sc-add-undo :
+    int-add A B C -> int-neg B D -> int-add C D A -> type.
+%mode sc-add-undo +Sum +Inverse -Restored.
+
+-at : sc-add-undo (Add : int-add A B C) (Neg : int-neg B D) Result
+      <- int-add-witness C D R Raw
+      <- int-add-assoc Add Raw _ Cancel Left
+      <- int-add-inverse Neg Zero
+      <- int-add-unique Cancel Zero Eq
+      <- sc-add-align-right Eq Left WithZero
+      <- int-add-zero-right A Identity
+      <- int-add-unique WithZero Identity Same
+      <- int-add-transport-result Same Raw Result.
+
+%worlds () (sc-add-undo _ _ _).
+%total {} (sc-add-undo _ _ _).
+
+
+%% At each degree, the coefficient of the next falling factorial plus
+%% a times the old coefficient equals the shifted old coefficient.
+sc-falling-action :
+    {A : nat} {K : nat} {P : si-poly N} {Q : si-poly (nat/s N)}
+    si-signed di-sign/minus A Neg -> si-linear Neg int/zero P Q
+    -> {X : int} {Y : int} {Z : int} {TA : int} {Scaled : int} {Slot : sc-slot}
+    si-int-coeff P K X -> si-int-coeff Q K Z -> sc-before K Slot -> sc-read P Slot Y
+    -> si-signed di-sign/plus A TA -> int-mul TA X Scaled -> int-add Z Scaled Y -> type.
+%mode sc-falling-action +Factor +Degree +Old +New +Negative +Product
+                         -OldValue -ShiftedValue -NewValue -Positive -Scaled -Previous
+                         -OldRead -NewRead -Position -ShiftedRead -PositiveSign -Multiply -Balance.
+
+-at : sc-falling-action A K P Q Negative Product X Y Z TA Scaled Slot Here Next Position Before Sign Mul Balance
+      <- sc-linear-coefficient K _ int/zero Product X Y Z _ Here Shifted Next NegativeMul Add
+      <- sc-shift-to-before K Shifted Slot Position Before
+      <- sc-positive-factor A Negative NegativeMul TA Sign Scaled Mul Inverse
+      <- sc-add-undo Add Inverse Balance.
+
+%worlds () (sc-falling-action _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sc-falling-action _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

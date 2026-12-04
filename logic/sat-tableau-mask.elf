@@ -1,0 +1,139 @@
+%% CNF compilation of constant writes and frame copies
+%% Twelf development contributors
+
+tab-mask : nat -> type.
+
+tab-mask/nil  : tab-mask nat/z.
+tab-mask/copy : tab-mask K -> tab-mask (nat/s K).
+tab-mask/set  : sat-bit -> tab-mask K -> tab-mask (nat/s K).
+
+
+tab-mask-run : tab-mask K -> sat-assignment K -> sat-assignment K -> type.
+
+tab-mask-run/nil : tab-mask-run tab-mask/nil sat-assignment/nil sat-assignment/nil.
+
+tab-mask-run/copy : tab-mask-run W A B -> tab-mask-run (tab-mask/copy W)
+                     (sat-assignment/cons X A) (sat-assignment/cons X B).
+
+tab-mask-run/set : tab-mask-run W A B -> tab-mask-run (tab-mask/set Y W)
+                    (sat-assignment/cons X A) (sat-assignment/cons Y B).
+
+
+tab-mask-compile : tab-mask K -> tab-vars K M -> tab-vars K M -> sat-cnf M -> type.
+
+tab-mask-compile/nil : tab-mask-compile tab-mask/nil tab-vars/nil tab-vars/nil sat-cnf/nil.
+
+tab-mask-compile/copy : tab-copy-cnf I J Pair -> tab-mask-compile W V U Tail
+                         -> sat-append Pair Tail F
+                         -> tab-mask-compile (tab-mask/copy W) (tab-vars/cons I V) (tab-vars/cons J U) F.
+
+tab-mask-compile/set : tab-value-lit J X L -> tab-mask-compile W V U Tail
+                        -> tab-mask-compile (tab-mask/set X W) (tab-vars/cons I V) (tab-vars/cons J U)
+                             (sat-cnf/cons (sat-clause/cons L sat-clause/nil) Tail).
+
+
+%% Given an update mask and two register views, construct the CNF enforcing
+%% each constant write and each copy from the source view to the target view.
+tab-mask-build : {W : tab-mask K} {V : tab-vars K M} {U : tab-vars K M} {F : sat-cnf M}
+                   tab-mask-compile W V U F -> type.
+%mode tab-mask-build +Mask +Source +Target -Formula -Compile.
+
+-nil : tab-mask-build tab-mask/nil tab-vars/nil tab-vars/nil sat-cnf/nil tab-mask-compile/nil.
+
+-copy : tab-mask-build (tab-mask/copy W) (tab-vars/cons I V) (tab-vars/cons J U) F
+         (tab-mask-compile/copy Copy Tail Add)
+         <- tab-copy-build I J Pair Copy
+         <- tab-mask-build W V U Rest Tail
+         <- sat-append-build Pair Rest F Add.
+
+-set : tab-mask-build (tab-mask/set X W) (tab-vars/cons I V) (tab-vars/cons J U)
+        (sat-cnf/cons (sat-clause/cons L sat-clause/nil) Tail)
+        (tab-mask-compile/set Lit D)
+        <- tab-value-lit-build J X L Lit
+        <- tab-mask-build W V U Tail D.
+
+%worlds () (tab-mask-build _ _ _ _ _).
+%total W (tab-mask-build W _ _ _ _).
+
+
+%% If the two register views are related by executing the mask, the
+%% assignment satisfies the compiled writes and copies.
+tab-mask-forward :
+   tab-mask-compile W V U F -> tab-vars-read V Whole A -> tab-vars-read U Whole B
+   -> tab-mask-run W A B -> sat-true F Whole -> type.
+%mode tab-mask-forward +Compile +Source +Target +Run -Truth.
+
+-nil : tab-mask-forward tab-mask-compile/nil tab-vars-read/nil tab-vars-read/nil
+        tab-mask-run/nil sat-true/nil.
+
+-copy : tab-mask-forward (tab-mask-compile/copy Copy D Add)
+         (tab-vars-read/cons (L : sat-lookup I Whole X) RestA) (tab-vars-read/cons R RestB)
+         (tab-mask-run/copy Run) Truth
+         <- tab-copy-forward X Copy L R Head
+         <- tab-mask-forward D RestA RestB Run Tail
+         <- sat-append-forward Add Head Tail Truth.
+
+-set : tab-mask-forward (tab-mask-compile/set Write D)
+        (tab-vars-read/cons L RestA) (tab-vars-read/cons R RestB)
+        (tab-mask-run/set Run) (sat-true/cons (sat-clause-true/head First) Tail)
+        <- tab-value-lit-forward Write R First
+        <- tab-mask-forward D RestA RestB Run Tail.
+
+%worlds () (tab-mask-forward _ _ _ _ _).
+%total D (tab-mask-forward D _ _ _ _).
+
+
+%% A copy step follows from equality of the leading source and destination bits.
+tab-mask-run-copy-head : sat-bit-eq X Y -> tab-mask-run W A B
+                           -> tab-mask-run (tab-mask/copy W)
+                                (sat-assignment/cons X A) (sat-assignment/cons Y B) -> type.
+%mode tab-mask-run-copy-head +Equal +Tail -Run.
+
+- : tab-mask-run-copy-head sat-bit-eq/refl Run (tab-mask-run/copy Run).
+
+%worlds () (tab-mask-run-copy-head _ _ _).
+%total {} (tab-mask-run-copy-head _ _ _).
+
+
+%% A write step follows when the leading target bit equals the required constant.
+tab-mask-run-set-head : {X : sat-bit} sat-bit-eq Required Y -> tab-mask-run W A B
+                          -> tab-mask-run (tab-mask/set Required W)
+                               (sat-assignment/cons X A) (sat-assignment/cons Y B) -> type.
+%mode tab-mask-run-set-head +Source +Equal +Tail -Run.
+
+- : tab-mask-run-set-head X sat-bit-eq/refl Run (tab-mask-run/set Run).
+
+%worlds () (tab-mask-run-set-head _ _ _ _).
+%total {} (tab-mask-run-set-head _ _ _ _).
+
+
+%% A model of the compiled mask makes the two views satisfy all
+%% constant writes and copies, regardless of unused variables.
+tab-mask-back :
+   {Whole : sat-assignment M} tab-mask-compile W V U F
+   -> tab-vars-read V Whole A -> tab-vars-read U Whole B -> sat-true F Whole
+   -> tab-mask-run W A B -> type.
+%mode tab-mask-back +Assignment +Compile +Source +Target +Truth -Run.
+
+-nil : tab-mask-back Whole tab-mask-compile/nil tab-vars-read/nil tab-vars-read/nil
+        sat-true/nil tab-mask-run/nil.
+
+-copy : tab-mask-back Whole (tab-mask-compile/copy Copy D Add)
+         (tab-vars-read/cons (L : sat-lookup I Whole X) RestA)
+         (tab-vars-read/cons (R : sat-lookup J Whole Y) RestB) Truth Run
+         <- sat-append-reflect Add Truth Head Tail
+         <- tab-copy-back I J Whole X Y Copy L R Head Equal
+         <- tab-mask-back Whole D RestA RestB Tail RunTail
+         <- tab-mask-run-copy-head Equal RunTail Run.
+
+-set : tab-mask-back Whole (tab-mask-compile/set Write D)
+        (tab-vars-read/cons (L : sat-lookup I Whole X) RestA)
+        (tab-vars-read/cons R RestB) (sat-true/cons Unit Tail) Run
+        <- tab-unit-eval Unit Lit
+        <- tab-value-lit-back Write Lit Expected
+        <- sat-lookup-unique Expected R Equal
+        <- tab-mask-back Whole D RestA RestB Tail RunTail
+        <- tab-mask-run-set-head X Equal RunTail Run.
+
+%worlds () (tab-mask-back _ _ _ _ _ _).
+%total D (tab-mask-back _ D _ _ _ _).

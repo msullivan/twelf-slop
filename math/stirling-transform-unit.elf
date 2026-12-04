@@ -1,0 +1,157 @@
+%% Application by an entrywise identity matrix
+%% Twelf development contributors
+
+
+%% Read an identity-certified row at an in-range local index.
+ta-id-row-read :
+    {Start:nat} {K:nat} nat-add K Start J -> ta-id-row A Start (P:si-poly Width)
+    -> nat-lt K Width -> si-int-coeff P K X -> sc-identity A J X -> type.
+%mode ta-id-row-read +Start +Degree +Offset +Row +Bound +Read -Identity.
+
+-head : ta-id-row-read Start nat/z nat-add/z (ta-id-row/cons Identity Tail) nat-lt/z si-int-coeff/head Identity.
+-tail : ta-id-row-read Start (nat/s K) (nat-add/s Sum) (ta-id-row/cons Head Tail)
+          (nat-lt/s Bound) (si-int-coeff/tail Read) Identity
+        <- nat-add-right-succ Sum Next
+        <- ta-id-row-read (nat/s Start) K Next Tail Bound Read Identity.
+%worlds () (ta-id-row-read _ _ _ _ _ _ _).
+%total K (ta-id-row-read _ K _ _ _ _ _).
+
+
+ta-offset-coeff : nat -> si-poly N -> nat -> int -> type.
+ta-offset-coeff/zero : si-int-coeff P J X -> ta-offset-coeff nat/z P J X.
+ta-offset-coeff/leading : ta-offset-coeff (nat/s A) P nat/z int/zero.
+ta-offset-coeff/skip :
+    ta-offset-coeff A P J X -> ta-offset-coeff (nat/s A) P (nat/s J) X.
+
+
+%% All reads from a shifted empty vector are zero.
+ta-empty-offset : {A:nat} {J:nat} ta-offset-coeff A si-poly/nil J int/zero -> type.
+%mode ta-empty-offset +Offset +Degree -Read.
+
+-zero : ta-empty-offset nat/z J (ta-offset-coeff/zero si-int-coeff/nil).
+-leading : ta-empty-offset (nat/s A) nat/z ta-offset-coeff/leading.
+-skip : ta-empty-offset (nat/s A) (nat/s J) (ta-offset-coeff/skip Read)
+        <- ta-empty-offset A J Read.
+%worlds () (ta-empty-offset _ _ _).
+%total A (ta-empty-offset A _ _).
+
+
+%% Integer equality transports a read of a shifted vector.
+ta-offset-align :
+    int-eq X Y -> ta-offset-coeff A P K X -> ta-offset-coeff A P K Y -> type.
+%mode ta-offset-align +Equality +Old -New.
+
+-refl : ta-offset-align int-eq/refl R R.
+%worlds () (ta-offset-align _ _ _).
+%total {} (ta-offset-align _ _ _).
+
+
+%% A diagonal term followed by the shifted tail reads as the full vector
+%% with its head included at the diagonal row number.
+ta-offset-cons :
+    {H:int} sc-identity A J Cell -> ta-offset-coeff (nat/s A) Tail J Lower
+    -> int-mul H Cell Weighted -> int-add Weighted Lower X
+    -> ta-offset-coeff A (si-poly/cons H Tail) J X -> type.
+%mode ta-offset-cons +Weight +Cell +Tail +Product +Sum -Read.
+
+-first : ta-offset-cons H sc-identity/zero ta-offset-coeff/leading Mul Sum R
+         <- int-mul-one-right H One
+         <- int-mul-unique One Mul EqMul
+         <- int-add-zero-right H Zero
+         <- sc-add-align EqMul int-eq/refl Zero Aligned
+         <- int-add-unique Aligned Sum EqSum
+         <- ta-offset-align EqSum (ta-offset-coeff/zero si-int-coeff/head) R.
+-after : ta-offset-cons H sc-identity/above (ta-offset-coeff/skip (ta-offset-coeff/zero Tail)) Mul Sum R
+         <- int-mul-zero-right-result Mul EqMul
+         <- sc-add-align EqMul int-eq/refl int-add/zero-left Aligned
+         <- int-add-unique Aligned Sum EqSum
+         <- ta-offset-align EqSum (ta-offset-coeff/zero (si-int-coeff/tail Tail)) R.
+-before : ta-offset-cons H sc-identity/below ta-offset-coeff/leading Mul Sum R
+          <- int-mul-zero-right-result Mul EqMul
+          <- sc-add-align EqMul int-eq/refl int-add/zero-left Aligned
+          <- int-add-unique Aligned Sum EqSum
+          <- ta-offset-align EqSum ta-offset-coeff/leading R.
+-step : ta-offset-cons H (sc-identity/step Id) (ta-offset-coeff/skip Read) Mul Sum (ta-offset-coeff/skip Value)
+        <- ta-offset-cons H Id Read Mul Sum Value.
+%worlds () (ta-offset-cons _ _ _ _ _ _).
+%total C (ta-offset-cons _ C _ _ _ _).
+
+
+%% Applying consecutive identity rows yields the input coefficient with a
+%% shift equal to the first row number, at any in-range output index.
+ta-id-apply-read :
+    {A:nat} {K:nat} nat-lt K Width
+    -> ta-id-matrix A (B:tl-matrix Height Width)
+    -> tl-apply W B P -> si-int-coeff P K X -> ta-offset-coeff A W K X -> type.
+%mode ta-id-apply-read +Start +Degree +Bound +Identity +Application +OutputRead -ShiftedRead.
+
+-nil : ta-id-apply-read A K Bound ta-id-matrix/nil (tl-apply/nil Zero) Actual Out
+       <- ta-zero-read K Zero Expected
+       <- sc-coefficient-unique Expected Actual Eq
+       <- ta-empty-offset A K Read
+       <- ta-offset-align Eq Read Out.
+-cons : ta-id-apply-read A K Bound (ta-id-matrix/cons Row Rows)
+          (tl-apply/cons (Scale:tl-scale Weight Cells Weighted) (App:tl-apply Input Rest Lower) Add) Actual Out
+        <- sc-coefficient-build Cells K Cell Head
+        <- nat-add-right-zero K At
+        <- ta-id-row-read nat/z K At Row Bound Head Diagonal
+        <- sc-coefficient-build Lower K Value Tail
+        <- ta-id-apply-read (nat/s A) K Bound Rows App Tail Offset
+        <- int-mul-witness Weight Cell Term Mul
+        <- ta-scale-read Scale Head Mul WeightedHead
+        <- int-add-witness Term Value _ Sum
+        <- ta-add-read Add WeightedHead Tail Sum Expected
+        <- sc-coefficient-unique Expected Actual Eq
+        <- ta-offset-cons Weight Diagonal Offset Mul Sum Read
+        <- ta-offset-align Eq Read Out.
+%worlds () (ta-id-apply-read _ _ _ _ _ _ _).
+%total I (ta-id-apply-read _ _ _ I _ _ _).
+
+
+%% The offset of a nonempty suffix lies within its original width.
+ta-suffix-bound :
+    ta-poly-suffix (P:si-poly Width) K (si-poly/cons X Rest) -> nat-lt K Width -> type.
+%mode ta-suffix-bound +Suffix -Bound.
+
+-root : ta-suffix-bound ta-poly-suffix/root nat-lt/z.
+-skip : ta-suffix-bound (ta-poly-suffix/skip S) (nat-lt/s Bound)
+        <- ta-suffix-bound S Bound.
+%worlds () (ta-suffix-bound _ _).
+%total S (ta-suffix-bound S _).
+
+
+%% For equal offsets, the input and output suffixes of a square identity
+%% application agree entry by entry.
+ta-id-apply-suffix :
+    {Left:si-poly Rest} {Right:si-poly Rest} ta-id-matrix nat/z (B:tl-matrix Width Width)
+    -> tl-apply W B P -> ta-poly-suffix W K Left -> ta-poly-suffix P K Right
+    -> sc-poly-eq Right Left -> type.
+%mode ta-id-apply-suffix +InputSuffix +OutputSuffix +Identity +Application +InputAt +OutputAt -Equality.
+
+-nil : ta-id-apply-suffix si-poly/nil si-poly/nil Id App Left Right sc-poly-eq/refl.
+-cons : ta-id-apply-suffix (si-poly/cons X Left) (si-poly/cons Y Right) Id App
+          (At:ta-poly-suffix W K (si-poly/cons X Left)) Of Eq
+        <- ta-suffix-bound Of Bound
+        <- ta-suffix-head Of Out
+        <- ta-id-apply-read nat/z K Bound Id App Out (ta-offset-coeff/zero Read)
+        <- ta-suffix-head At In
+        <- sc-coefficient-unique Read In Head
+        <- ta-suffix-step At NextIn
+        <- ta-suffix-step Of NextOut
+        <- ta-id-apply-suffix Left Right Id App NextIn NextOut Tail
+        <- sc-poly-cons-eq Head Tail Eq.
+%worlds () (ta-id-apply-suffix _ _ _ _ _ _ _).
+%total L (ta-id-apply-suffix L _ _ _ _ _ _).
+
+
+%% Application by a square matrix storing the identity entries returns
+%% exactly its input vector.
+ta-id-apply :
+    {W:si-poly Width} {P:si-poly Width} ta-id-matrix nat/z (B:tl-matrix Width Width)
+    -> tl-apply W B P -> sc-poly-eq P W -> type.
+%mode ta-id-apply +Input +Output +Identity +Application -Equality.
+
+-at : ta-id-apply W P Id App Eq
+      <- ta-id-apply-suffix W P Id App ta-poly-suffix/root ta-poly-suffix/root Eq.
+%worlds () (ta-id-apply _ _ _ _ _).
+%total {} (ta-id-apply _ _ _ _ _).

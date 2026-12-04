@@ -1,0 +1,117 @@
+%% Completeness of monomorphic constraint generation
+%% Twelf development contributors
+
+%%%%% Read a concrete variable assignment from a declarative typing
+
+%{ The generator consumes a slot at each lambda parameter and each
+   application result. A realization consumes actual types in the same
+   order, supplying the declaratively chosen types for those slots. }%
+
+mi-realize : mi-of (Env : fu-map G N) E T -> mi-cost E R S -> fu-map S N -> fu-map R N -> type.
+
+mi-realize/var   : mi-realize (mi-of/var D) mi-cost/var In In.
+
+mi-realize/lam   : mi-realize (mi-of/lam D) (mi-cost/lam Cost) (fu-map/cons A In) Out
+                      <- mi-realize (D : mi-of (fu-map/cons A Env) E B) Cost In Out.
+
+mi-realize/app   : mi-realize (mi-of/app (F : mi-of Env E (fu-term/arr A B)) D) (mi-cost/app Fun Arg) (fu-map/cons B In) Out
+                      <- mi-realize D Arg Middle Out
+                      <- mi-realize F Fun In Middle.
+
+mi-realize/true  : mi-realize mi-of/true mi-cost/true In In.
+
+mi-realize/false : mi-realize mi-of/false mi-cost/false In In.
+
+mi-realize/if    : mi-realize (mi-of/if D F H) (mi-cost/if Guard Then Else) In Out
+                      <- mi-realize H Else Right Out
+                      <- mi-realize F Then Left Right
+                      <- mi-realize D Guard In Left.
+
+
+%% A declarative typing and an expression budget determine a
+%% realization filling the consumed slots immediately before any
+%% given tail of concrete types.
+mi-realize-build : {d : mi-of (Env : fu-map G N) E T} {cost : mi-cost E R S}
+                          {out : fu-map R N} {in : fu-map S N} mi-realize d cost in out -> type.
+%mode mi-realize-build +Typing +Budget +Unused -Assignment -Realization.
+
+-var : mi-realize-build (mi-of/var D) mi-cost/var Out Out mi-realize/var.
+
+-lam : mi-realize-build (mi-of/lam (D : mi-of (fu-map/cons A Env) E B)) (mi-cost/lam Cost) Out
+         (fu-map/cons A In) (mi-realize/lam Real)
+        <- mi-realize-build D Cost Out In Real.
+
+-app : mi-realize-build (mi-of/app (F : mi-of Env E (fu-term/arr A B)) D) (mi-cost/app Fun Arg) Out
+         (fu-map/cons B In) (mi-realize/app Left Right)
+        <- mi-realize-build D Arg Out Middle Right
+        <- mi-realize-build F Fun Middle In Left.
+
+-true : mi-realize-build mi-of/true mi-cost/true Out Out mi-realize/true.
+
+-false : mi-realize-build mi-of/false mi-cost/false Out Out mi-realize/false.
+
+-if : mi-realize-build (mi-of/if D F H) (mi-cost/if Guard Then Else) Out In (mi-realize/if R S T)
+       <- mi-realize-build H Else Out Right T
+       <- mi-realize-build F Then Right Left S
+       <- mi-realize-build D Guard Left In R.
+
+%worlds () (mi-realize-build _ _ _ _ _).
+%total D (mi-realize-build D _ _ _ _).
+
+
+%%%%% Realizing the generator's equations
+
+%% If a substitution relates a generator's environment and slot
+%% supply to a declarative typing and realization, and solves the
+%% initial accumulator, it also solves the generated equations.
+%% It maps the result type and unused slots to their realized types.
+mi-gen-complete : mi-gen Env E Cost In Out C W T
+                     -> mi-realize (D : mi-of Actual E U) Cost StoredIn StoredOut
+                     -> fu-compose P Env Actual -> fu-compose P In StoredIn
+                     -> fu-solution C P -> fu-compose P Out StoredOut
+                     -> fu-sub P T U -> fu-solution W P -> type.
+%mode mi-gen-complete +Generation +Realization +Environment +Slots +OldSolution -Unused -Result -Solution.
+
+-var : mi-gen-complete (mi-gen/var I) (mi-realize/var : mi-realize (mi-of/var J) mi-cost/var In In)
+         Env Slots Sol Slots Sub Sol
+        <- fu-image-back Env I J Sub.
+
+-lam : mi-gen-complete (mi-gen/lam G) (mi-realize/lam D) Env (fu-compose/cons Param Slots) Sol
+         Remaining (fu-sub/arr Param Body) Solution
+        <- mi-gen-complete G D (fu-compose/cons Param Env) Slots Sol Remaining Body Solution.
+
+-app : mi-gen-complete (mi-gen/app G H) (mi-realize/app D F) Env
+         (fu-compose/cons Result Slots) Sol Remaining Result
+         (fu-solution/cons Function (fu-sub/arr Argument Result) Solution)
+        <- mi-gen-complete G D Env Slots Sol Middle Function WithFunction
+        <- mi-gen-complete H F Env Middle WithFunction Remaining Argument Solution.
+
+-true : mi-gen-complete mi-gen/true mi-realize/true Env Slots Sol Slots fu-sub/bool Sol.
+
+-false : mi-gen-complete mi-gen/false mi-realize/false Env Slots Sol Slots fu-sub/bool Sol.
+
+-if : mi-gen-complete (mi-gen/if G F H) (mi-realize/if D E R) Env Slots Sol Remaining Then
+        (fu-solution/cons Guard fu-sub/bool (fu-solution/cons Then Else Solution))
+       <- mi-gen-complete G D Env Slots Sol Left Guard WithGuard
+       <- mi-gen-complete F E Env Left WithGuard Right Then WithThen
+       <- mi-gen-complete H R Env Right WithThen Remaining Else Solution.
+
+%worlds () (mi-gen-complete _ _ _ _ _ _ _ _).
+%total D (mi-gen-complete D _ _ _ _ _ _ _).
+
+
+%% Every declarative typing of a closed expression in any finite type
+%% context supplies a substitution solving the generated problem and
+%% mapping the generated result type to the declarative one.
+mi-problem-complete : mi-problem E (C : fu-equations N) T
+                         -> mi-of (fu-map/nil : fu-map nat/z K) E U
+                         -> {p : fu-map N K} fu-sub p T U -> fu-solution C p -> type.
+%mode mi-problem-complete +Problem +Typing -Substitution -Result -Solution.
+
+-at : mi-problem-complete (mi-problem/at Cost Identity Gen) D P Result Solution
+       <- mi-realize-build D Cost fu-map/nil P Real
+       <- fu-compose-id P Identity Slots
+       <- mi-gen-complete Gen Real fu-compose/nil Slots fu-solution/nil _ Result Solution.
+
+%worlds () (mi-problem-complete _ _ _ _ _).
+%total {} (mi-problem-complete _ _ _ _ _).

@@ -1,0 +1,375 @@
+%% Native packed clause and formula traversal with paired occurrences
+%% Twelf development contributors
+
+%abbrev npl-between = nat/s npl-done.
+%abbrev npl-end = nat/s npl-between.
+
+%abbrev npl-clause-tail = [tail:mt-table sv-two]
+    mt-table/row
+      (mt-row/branch (npl-blank-lane mt-action/stop)
+        (npl-blank-lane (sv-native-move npl-between tm-symbol/zero tm-symbol/zero sv-east sv-east))
+        (npl-blank-lane (sv-native-move nat/z tm-symbol/one tm-symbol/one sv-east sv-east)))
+      tail.
+
+npl-clause-table : mt-table sv-two = npl-prefix (npl-clause-tail npl-stop-tail).
+
+%abbrev npl-formula-tail =
+    mt-table/row
+      (mt-row/branch (npl-blank-lane mt-action/stop)
+        (npl-blank-lane (sv-native-move npl-end tm-symbol/zero tm-symbol/zero sv-east sv-east))
+        (npl-blank-lane (sv-native-move npl-done tm-symbol/one tm-symbol/one sv-east sv-east)))
+      npl-stop-tail.
+
+npl-formula-table : mt-table sv-two = npl-prefix (npl-clause-tail npl-formula-tail).
+
+
+npl-clause-code : em-layout N M -> sat-clause N -> sat-clause M
+                  -> tab-bits -> tab-bits -> tab-bits -> tab-bits -> nat -> nat -> type.
+npl-clause-code/nil :
+    npl-clause-code G sat-clause/nil sat-clause/nil
+      Tail (tab-bits/zero Tail) NewTail (tab-bits/zero NewTail) (nat/s nat/z) (nat/s nat/z).
+npl-clause-code/cons :
+    em-literal G L P -> npl-literal-plan G L P Lit Mid NewLit NewMid A B
+ -> npl-clause-code G C D Tail Mid NewTail NewMid K J
+ -> nat-add A K I -> nat-add B J T
+ -> npl-clause-code G (sat-clause/cons L C) (sat-clause/cons (sat-literal/positive P) D)
+      Tail (tab-bits/one Lit) NewTail (tab-bits/one NewLit) (nat/s I) (nat/s T).
+
+
+npl-formula-code : em-layout N M -> sat-cnf N -> sat-cnf M
+                   -> tab-bits -> tab-bits -> tab-bits -> tab-bits -> nat -> nat -> type.
+npl-formula-code/nil :
+    npl-formula-code G sat-cnf/nil sat-cnf/nil
+      Tail (tab-bits/zero Tail) NewTail (tab-bits/zero NewTail) (nat/s nat/z) (nat/s nat/z).
+npl-formula-code/cons :
+    npl-clause-code G C D Mid Clause NewMid NewClause A B
+ -> npl-formula-code G F H Tail Mid NewTail NewMid K J
+ -> nat-add A K I -> nat-add B J T
+ -> npl-formula-code G (sat-cnf/cons C F) (sat-cnf/cons D H)
+      Tail (tab-bits/one Clause) NewTail (tab-bits/one NewClause) (nat/s I) (nat/s T).
+
+
+%% Build a paired positive target clause and its exact wire code over
+%% an arbitrary suffix, preserving all literal entry flags and order.
+npl-clause-build :
+    {G:em-layout N M} tab-code-clause (C:sat-clause N) Tail Word A -> {NewTail:tab-bits}
+    {D:sat-clause M} {NewWord:tab-bits} {B:nat}
+    npl-clause-code G C D Tail Word NewTail NewWord A B
+ -> tab-code-clause D NewTail NewWord B -> type.
+%mode npl-clause-build +Layout +Original +NewSuffix -Clause -Wire -Size -Pair -Code.
+
+-nil : npl-clause-build _ tab-code-clause/nil Tail sat-clause/nil
+         (tab-bits/zero Tail) (nat/s nat/z) npl-clause-code/nil tab-code-clause/nil.
+
+-cons : npl-clause-build G (tab-code-clause/cons Sum (Lit:tab-code-lit L T U I) Rest) Tail
+          (sat-clause/cons (sat-literal/positive P) D) (tab-bits/one W) (nat/s B)
+          (npl-clause-code/cons Position Plan Paired Sum TargetSum)
+          (tab-code-clause/cons TargetSum Positive Target)
+        <- npl-clause-build G Rest Tail D Mid J Paired Target
+        <- em-literal-build G L P Position
+        <- npl-literal-build Position Lit Mid W Length Plan Positive
+        <- nat-add-witness Length J B TargetSum.
+
+%worlds () (npl-clause-build _ _ _ _ _ _ _ _).
+%total D (npl-clause-build _ D _ _ _ _ _ _).
+
+
+%% Build the paired positive body of the whole formula without
+%% changing its clause order or nesting. Return the exact output code.
+npl-formula-build :
+    {G:em-layout N M} tab-code (F:sat-cnf N) Tail Word A -> {NewTail:tab-bits}
+    {H:sat-cnf M} {NewWord:tab-bits} {B:nat}
+    npl-formula-code G F H Tail Word NewTail NewWord A B
+ -> tab-code H NewTail NewWord B -> type.
+%mode npl-formula-build +Layout +Original +NewSuffix -Formula -Wire -Size -Pair -Code.
+
+-nil : npl-formula-build _ tab-code/nil Tail sat-cnf/nil
+         (tab-bits/zero Tail) (nat/s nat/z) npl-formula-code/nil tab-code/nil.
+
+-cons : npl-formula-build G (tab-code/cons Sum Clause Rest) Tail
+          (sat-cnf/cons D H) (tab-bits/one W) (nat/s B)
+          (npl-formula-code/cons PairedClause PairedRest Sum TargetSum)
+          (tab-code/cons TargetSum TargetClause TargetRest)
+        <- npl-formula-build G Rest Tail H Mid J PairedRest TargetRest
+        <- npl-clause-build G Clause Mid D W Length PairedClause TargetClause
+        <- nat-add-witness Length J B TargetSum.
+
+%worlds () (npl-formula-build _ _ _ _ _ _ _ _).
+%total D (npl-formula-build _ D _ _ _ _ _ _).
+
+
+npl-list-span : mt-table sv-two -> nat -> nat -> tm-tape -> tm-stack
+                -> tab-bits -> tab-bits -> tab-bits -> tab-bits -> nat -> type.
+npl-list-span/at :
+    {EndLeft:tm-stack} {EndHead:tm-symbol} {EndRight:tm-stack} {NewOut:tm-stack}
+    ro-word InTail (tm-stack/cons EndHead EndRight)
+ -> naf-written In InTail Left EndLeft
+ -> naf-written Out OutTail OutputBase NewOut
+ -> sv-native-path Table
+      (sv-pair-config Entry (tm-tape/at Left Head Right) (npl-blank-cursor OutputBase))
+      (sv-pair-config Exit (tm-tape/at EndLeft EndHead EndRight) (npl-blank-cursor NewOut)) T
+ -> npl-list-span Table Entry Exit (tm-tape/at Left Head Right) OutputBase In InTail Out OutTail T.
+
+
+%% Append consecutive native moving paths at exactly the specified sum.
+npl-path-append :
+    nat-add A B C -> sv-native-path Table Start Mid A
+ -> sv-native-path Table Mid End B -> sv-native-path Table Start End C -> type.
+%mode npl-path-append +Sum +First +Second -Joined.
+
+-done : npl-path-append nat-add/z sv-native-path/empty Path Path.
+-step : npl-path-append (nat-add/s Sum) (sv-native-path/step Tick Rest) Path
+          (sv-native-path/step Tick Both)
+        <- npl-path-append Sum Rest Path Both.
+
+%worlds () (npl-path-append _ _ _ _).
+%total D (npl-path-append D _ _ _).
+
+
+%% Consume one clause and its ending zero. Append the positive clause
+%% span in forward wire order, with one moving tick per output bit.
+%% The remaining source word is intact at its original next cell.
+npl-clause-path :
+    {Continuation:mt-table sv-two} npl-clause-code G C D InTail In OutTail Out A B
+ -> {L:tm-stack} {O:tm-stack} ro-word In (tm-stack/cons X R)
+ -> npl-list-span (npl-prefix (npl-clause-tail Continuation)) npl-done npl-between
+      (tm-tape/at L X R) O In InTail Out OutTail B -> type.
+%mode npl-clause-path +Continuation +PairedCode +InputLeft +OutputLeft +InputWord -Path.
+
+-nil : npl-clause-path Continuation npl-clause-code/nil L O
+         (ro-word/cons ro-word-bit/zero (Rest:ro-word W (tm-stack/cons X R)))
+         (npl-list-span/at _ _ _ _ Rest (naf-written/zero naf-written/end) (naf-written/zero naf-written/end)
+           (sv-native-path/step Tick sv-native-path/empty))
+       <- npl-advance
+            (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s
+              (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))))))
+            L X R O Tick.
+
+-cons : npl-clause-path Continuation (npl-clause-code/cons _ Literal Rest _ Sum) L O
+          (ro-word/cons ro-word-bit/one (Word:ro-word W (tm-stack/cons X R)))
+          (npl-list-span/at EL EH ER EO Tail (naf-written/one Kept) (naf-written/one Written)
+            (sv-native-path/step Tick Both))
+        <- npl-advance
+             (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s
+               (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf)))))))
+             L X R O Tick
+        <- npl-literal-path (npl-clause-tail Continuation) Literal
+             (tm-stack/cons tm-symbol/one L) (tm-stack/cons tm-symbol/one O) Word
+             (npl-segment/at IL IH IR IO Next FirstRead FirstWrite First)
+        <- npl-clause-path Continuation Rest IL IO Next
+             (npl-list-span/at EL EH ER EO Tail SecondRead SecondWrite Second)
+        <- naf-written-join FirstRead SecondRead Kept
+        <- naf-written-join FirstWrite SecondWrite Written
+        <- npl-path-append Sum First Second Both.
+
+%worlds () (npl-clause-path _ _ _ _ _ _).
+%total D (npl-clause-path _ D _ _ _ _).
+
+
+%% Traverse all clauses, preserving both list delimiters and leaving
+%% the exact positive body above the target's original output cells.
+npl-formula-path :
+    npl-formula-code G F H InTail In OutTail Out A B
+ -> {L:tm-stack} {O:tm-stack} ro-word In (tm-stack/cons X R)
+ -> npl-list-span npl-formula-table npl-between npl-end
+      (tm-tape/at L X R) O In InTail Out OutTail B -> type.
+%mode npl-formula-path +PairedCode +InputLeft +OutputLeft +InputWord -Path.
+
+-nil : npl-formula-path npl-formula-code/nil L O
+         (ro-word/cons ro-word-bit/zero (Rest:ro-word W (tm-stack/cons X R)))
+         (npl-list-span/at _ _ _ _ Rest (naf-written/zero naf-written/end) (naf-written/zero naf-written/end)
+           (sv-native-path/step Tick sv-native-path/empty))
+       <- npl-advance
+            (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s
+              (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))))))))
+            L X R O Tick.
+
+-cons : npl-formula-path (npl-formula-code/cons Clause Rest _ Sum) L O
+          (ro-word/cons ro-word-bit/one (Word:ro-word W (tm-stack/cons X R)))
+          (npl-list-span/at EL EH ER EO Tail (naf-written/one Kept) (naf-written/one Written)
+            (sv-native-path/step Tick Both))
+        <- npl-advance
+             (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s
+               (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))))))))
+             L X R O Tick
+        <- npl-clause-path npl-formula-tail Clause (tm-stack/cons tm-symbol/one L)
+             (tm-stack/cons tm-symbol/one O) Word
+             (npl-list-span/at IL IH IR IO Next FirstRead FirstWrite First)
+        <- npl-formula-path Rest IL IO Next
+             (npl-list-span/at EL EH ER EO Tail SecondRead SecondWrite Second)
+        <- naf-written-join FirstRead SecondRead Kept
+        <- naf-written-join FirstWrite SecondWrite Written
+        <- npl-path-append Sum First Second Both.
+
+%worlds () (npl-formula-path _ _ _ _ _).
+%total D (npl-formula-path D _ _ _ _).
+
+
+npl-stop-at : mt-table sv-two -> nat -> type.
+npl-stop-at/here : npl-stop-at (mt-table/row npl-stop-row Rest) nat/z.
+npl-stop-at/next : npl-stop-at Table Q -> npl-stop-at (mt-table/row Row Table) (nat/s Q).
+
+
+%% A stopping row selected with a blank output head stops on every
+%% source symbol, including an exterior blank after the full body.
+npl-list-stop-lookup :
+    npl-stop-at Table Q -> {X:tm-symbol}
+    mt-lookup Table Q (sv-pair-symbols X tm-symbol/blank) mt-action/stop -> type.
+%mode npl-list-stop-lookup +StopRow +InputHead -Lookup.
+
+-blank : npl-list-stop-lookup npl-stop-at/here tm-symbol/blank
+           (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf))).
+-zero : npl-list-stop-lookup npl-stop-at/here tm-symbol/zero
+          (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))).
+-one : npl-list-stop-lookup npl-stop-at/here tm-symbol/one
+         (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))).
+-next : npl-list-stop-lookup (npl-stop-at/next Row) X (mt-lookup/s Lookup)
+        <- npl-list-stop-lookup Row X Lookup.
+
+%worlds () (npl-list-stop-lookup _ _ _).
+%total D (npl-list-stop-lookup D _ _).
+
+
+%abbrev npl-clause-stop =
+    npl-stop-at/next (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next npl-stop-at/here)))).
+%abbrev npl-formula-stop = npl-stop-at/next npl-clause-stop.
+
+
+npl-list-halt : npl-list-span Table Entry Exit Start O In InTail Out OutTail T -> type.
+npl-list-halt/at :
+    {Run:mt-halts Table
+       (sv-pair-config Entry (tm-tape/at L X InputRight) (npl-blank-cursor O))
+       (sv-pair-config Exit (tm-tape/at EndLeft Y R) (npl-blank-cursor EndOut))}
+    mc-halt-moves Run T
+ -> npl-list-halt
+      (npl-list-span/at EndLeft Y R EndOut Rest Kept Written
+       (Path:sv-native-path Table
+         (sv-pair-config Entry (tm-tape/at L X InputRight) (npl-blank-cursor O))
+         (sv-pair-config Exit (tm-tape/at EndLeft Y R) (npl-blank-cursor EndOut)) T)).
+
+
+%% Adjoin one stop to the certified span, keeping its exact source
+%% cursor, output append cursor, and count of moving ticks.
+npl-list-finish :
+    npl-stop-at Table Exit -> {Span:npl-list-span Table Entry Exit Start O In IT Out OT T}
+    npl-list-halt Span -> type.
+%mode npl-list-finish +Stop +MovingSpan -ActualHalt.
+
+- : npl-list-finish Row (npl-list-span/at L X R O _ _ _ Path) (npl-list-halt/at Run Clock)
+    <- npl-list-stop-lookup Row X Lookup
+    <- sv-native-path-halt Path
+         (mt-tick/at mt-act/stop Lookup (mt-scan/cons (mt-scan/cons mt-scan/nil))) Run Clock.
+
+%worlds () (npl-list-finish _ _ _).
+%total {} (npl-list-finish _ _ _).
+
+
+npl-clause-result : em-layout N M -> sat-clause N -> tm-tape -> tm-stack -> tab-bits -> tab-bits
+                    -> tab-bits -> nat -> nat -> type.
+npl-clause-result/at :
+    tab-code-clause C InTail In A -> tab-code-clause D OutTail Out B
+ -> npl-clause-code G C D InTail In OutTail Out A B
+ -> {Span:npl-list-span npl-clause-table npl-done npl-between Start O In InTail Out OutTail B}
+    npl-list-halt Span -> npl-clause-result G C Start O In InTail OutTail A B.
+
+
+%% Run the fixed two-tape clause controller. All original bits are
+%% preserved, the next source flag is still under its head, and the
+%% target span costs one tick per output bit plus its stop.
+npl-clause-run :
+    {G:em-layout N M} tab-code-clause (C:sat-clause N) InTail In A -> {OutTail:tab-bits}
+    {L:tm-stack} {O:tm-stack} ro-word In (tm-stack/cons X R)
+ -> {B:nat} npl-clause-result G C (tm-tape/at L X R) O In InTail OutTail A B -> type.
+%mode npl-clause-run +Layout +Original +OutputSuffix +InputLeft +OutputLeft +InputWord -Moves -Result.
+
+- : npl-clause-run G Code OutTail L O Word B (npl-clause-result/at Code New Pair Span Halt)
+    <- npl-clause-build G Code OutTail _ _ B Pair New
+    <- npl-clause-path npl-stop-tail Pair L O Word Span
+    <- npl-list-finish npl-clause-stop Span Halt.
+
+%worlds () (npl-clause-run _ _ _ _ _ _ _ _).
+%total {} (npl-clause-run _ _ _ _ _ _ _ _).
+
+
+npl-formula-result : em-layout N M -> sat-cnf N -> tm-tape -> tm-stack -> tab-bits -> tab-bits
+                     -> tab-bits -> nat -> nat -> type.
+npl-formula-result/at :
+    tab-code F InTail In A -> tab-code H OutTail Out B
+ -> npl-formula-code G F H InTail In OutTail Out A B
+ -> {Span:npl-list-span npl-formula-table npl-between npl-end Start O In InTail Out OutTail B}
+    npl-list-halt Span -> npl-formula-result G F Start O In InTail OutTail A B.
+
+
+%% Run the fixed two-tape controller over the entire formula body.
+%% It preserves the source header bank, all delimiter bits, and the
+%% unread suffix. It appends the exact positive body in B+1 ticks.
+npl-formula-run :
+    {G:em-layout N M} tab-code (F:sat-cnf N) InTail In A -> {OutTail:tab-bits}
+    {L:tm-stack} {O:tm-stack} ro-word In (tm-stack/cons X R)
+ -> {B:nat} npl-formula-result G F (tm-tape/at L X R) O In InTail OutTail A B -> type.
+%mode npl-formula-run +Layout +Original +OutputSuffix +InputLeft +OutputLeft +InputWord -Moves -Result.
+
+- : npl-formula-run G Code OutTail L O Word B (npl-formula-result/at Code New Pair Span Halt)
+    <- npl-formula-build G Code OutTail _ _ B Pair New
+    <- npl-formula-path Pair L O Word Span
+    <- npl-list-finish npl-formula-stop Span Halt.
+
+%worlds () (npl-formula-run _ _ _ _ _ _ _ _).
+%total {} (npl-formula-run _ _ _ _ _ _ _ _).
+
+
+%% On an exact-three formula the native body's paired wire plan is
+%% the body graph used by the existing signed-to-monotone compiler.
+npl-exact-three-body :
+    eo-width F -> npl-formula-code G F H InTail In OutTail Out A B
+ -> em-clauses G F H -> type.
+%mode npl-exact-three-body +Width +NativePlan -MonotoneBody.
+
+-nil : npl-exact-three-body eo-width/nil npl-formula-code/nil em-clauses/nil.
+
+-cons : npl-exact-three-body (eo-width/cons Width)
+          (npl-formula-code/cons
+            (npl-clause-code/cons X _
+              (npl-clause-code/cons Y _
+                (npl-clause-code/cons Z _ npl-clause-code/nil _ _) _ _) _ _)
+            Rest _ _)
+          (em-clauses/cons X Y Z Body)
+        <- npl-exact-three-body Width Rest Body.
+
+%worlds () (npl-exact-three-body _ _ _).
+%total D (npl-exact-three-body D _ _).
+
+
+npl-empty-body-example : type.
+
+%% The empty source body copies its outer zero, lands on the next
+%% unread one, and stops after exactly one moving tick.
+- : npl-empty-body-example
+    <- npl-formula-run em-layout/zero tab-code/nil tab-bits/nil tm-stack/nil tm-stack/nil
+         (ro-word/cons ro-word-bit/zero
+           (ro-word/cons ro-word-bit/one (ro-word/end rl-tape-padding/nil)))
+         (nat/s nat/z)
+         (npl-formula-result/at tab-code/nil tab-code/nil npl-formula-code/nil
+           (npl-list-span/at (tm-stack/cons tm-symbol/zero tm-stack/nil) tm-symbol/one
+             (tm-stack/cons tm-symbol/blank tm-stack/nil) (tm-stack/cons tm-symbol/zero tm-stack/nil)
+             _ (naf-written/zero naf-written/end) (naf-written/zero naf-written/end) _)
+           _).
+
+%query 1 1 npl-empty-body-example.
+
+
+%% Start the body emitter from the checked unary header split. The
+%% original arity stack under its separator is included in the kept
+%% source prefix, and the target contains the exact paired body.
+npl-formula-from-header :
+    {G:em-layout N M} tab-code (F:sat-cnf N) tab-bits/nil Body A
+ -> nsh-split N Body Exterior Start -> {OutTail:tab-bits} {O:tm-stack}
+    {B:nat} npl-formula-result G F Start O Body tab-bits/nil OutTail A B -> type.
+%mode npl-formula-from-header +Layout +Original +HeaderSplit +OutputSuffix +OutputLeft -Moves -Result.
+
+- : npl-formula-from-header G Code
+      (nsh-split/at (Arity:nsh-ones N Exterior L) Body) Tail O B Result
+    <- npl-formula-run G Code Tail (tm-stack/cons tm-symbol/blank L) O Body B Result.
+
+%worlds () (npl-formula-from-header _ _ _ _ _ _ _).
+%total {} (npl-formula-from-header _ _ _ _ _ _ _).

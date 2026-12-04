@@ -1,0 +1,215 @@
+%% Finish the canonical three-lane single-tape compiler launch
+%% Twelf development contributors
+
+%abbrev bnf-input-empty = gat-stack/cons mg-g5 (gat-stack/cons mg-g1 gat-stack/nil).
+%abbrev bnf-input-positive = gat-stack/cons mg-g2 (gat-stack/cons mg-g1 gat-stack/nil).
+
+%abbrev bnf-launch-tapes =
+    [data:tm-tape] [choice:tm-tape]
+    mt-tapes/cons (tm-tape/at tm-stack/nil tm-symbol/blank tm-stack/nil)
+      (mt-tapes/cons data (mt-tapes/cons choice mt-tapes/nil)).
+
+
+%% Locate the stream writers after the fixed input handoff rows.
+bnf-input-handoff-cursor :
+    {E:nat} {P:nat} {Body:tm-table} {Prefix:tm-table}
+    tm-link-append Prefix Body bnf-boot-size (bnf-input-handoff-table E P Body) -> type.
+%mode bnf-input-handoff-cursor +Empty +Positive +Body -Prefix -Cursor.
+
+-cursor : bnf-input-handoff-cursor E P Body _
+            (tm-link-append/row (tm-link-append/row (tm-link-append/row
+            (tm-link-append/row (tm-link-append/row (tm-link-append/row
+            (tm-link-append/row (tm-link-append/row (tm-link-append/row tm-link-append/nil))))))))).
+
+%worlds () (bnf-input-handoff-cursor _ _ _ _ _).
+%total {} (bnf-input-handoff-cursor _ _ _ _ _).
+
+
+bnf-data-stage : tm-table -> nat -> type.
+
+bnf-data-stage/at :
+    pt-boot-stream bnf-input-empty E -> pt-boot-stream bnf-input-positive P
+ -> bnf-marker-body Local MarkerEntry LocalExit
+ -> nat-add Offset MarkerEntry ToEmpty -> nat-add Offset pt-init-n19 ToPos
+ -> nat-add Offset LocalExit Exit
+ -> bnf-branch-streams E P bnf-boot-size PosAddr ToEmpty ToPos Offset Relocated Body
+ -> tm-link-append Prefix Body bnf-boot-size (bnf-input-handoff-table bnf-boot-size PosAddr Body)
+ -> tm-link Boot Local Offset (bnf-input-handoff-table bnf-boot-size PosAddr Body)
+ -> bnf-data-stage (bnf-input-handoff-table bnf-boot-size PosAddr Body) Exit.
+
+
+%% Compile the input handoff, two fixed prefix writers, and relocated
+%% input and marker body into one table with fixed entry and exit.
+bnf-data-stage-build : {T:tm-table} {Exit:nat} bnf-data-stage T Exit -> type.
+%mode bnf-data-stage-build -Table -Exit -Program.
+
+-build : bnf-data-stage-build (bnf-input-handoff-table bnf-boot-size PosAddr Body) Exit
+          (bnf-data-stage/at E P Input TE TP TX Writers First (tm-link/offset Append Relocate))
+        <- pt-boot-stream-build bnf-input-empty ECode E
+        <- pt-boot-stream-build bnf-input-positive PCode P
+        <- bnf-branch-layout-build ECode PCode bnf-boot-size PosAddr Offset Layout
+        <- bnf-marker-body-build Local MarkerEntry LocalExit Input
+        <- nat-add-witness Offset MarkerEntry ToEmpty TE
+        <- nat-add-witness Offset pt-init-n19 ToPos TP
+        <- nat-add-witness Offset LocalExit Exit TX
+        <- tm-link-relocate-build Offset Local Relocated Relocate
+        <- bnf-branch-place Layout ToEmpty ToPos Relocated Body Writers
+        <- bnf-input-handoff-cursor bnf-boot-size PosAddr Body _ First
+        <- bnf-branch-streams-next Writers First _ Append.
+
+%worlds () (bnf-data-stage-build _ _ _).
+%total {} (bnf-data-stage-build _ _ _).
+
+
+%% A literal input stack remains the same logical raw word when
+%% followed by a delimiter and additional blank padding.
+bnf-data-raw :
+    bsp-word W Input -> cl-stack-append Input (tm-stack/cons tm-symbol/blank Pad) Raw
+ -> pt-raw-stack W (tm-stack/cons tm-symbol/blank Pad) Raw -> type.
+%mode bnf-data-raw +Word +Append -Raw.
+
+-empty : bnf-data-raw bsp-word/nil cl-stack-append/nil pt-raw-stack/nil.
+
+-zero : bnf-data-raw (bsp-word/zero Rest) (cl-stack-append/cons App) (pt-raw-stack/cons red-symbol/zero Raw)
+         <- bnf-data-raw Rest App Raw.
+
+-one : bnf-data-raw (bsp-word/one Rest) (cl-stack-append/cons App) (pt-raw-stack/cons red-symbol/one Raw)
+        <- bnf-data-raw Rest App Raw.
+
+%worlds () (bnf-data-raw _ _ _).
+%total D (bnf-data-raw D _ _).
+
+
+%% The same empty/nonempty test chooses the static writer prefix and
+%% the corresponding marked suffix that already contains the certificate.
+bnf-data-static-choice :
+    pt-boot-choice W (gat-stack/cons mg-g5 (gat-stack/cons mg-g1 Base))
+                     (gat-stack/cons mg-g2 (gat-stack/cons mg-g1 Base)) Initial
+ -> {Static:gat-stack mg-size} pt-boot-choice W bnf-input-empty bnf-input-positive Static -> type.
+%mode bnf-data-static-choice +Dynamic -Prefix -Static.
+
+-empty : bnf-data-static-choice pt-boot-choice/empty bnf-input-empty pt-boot-choice/empty.
+
+-positive : bnf-data-static-choice pt-boot-choice/positive bnf-input-positive pt-boot-choice/positive.
+
+%worlds () (bnf-data-static-choice _ _ _).
+%total {} (bnf-data-static-choice _ _ _).
+
+
+%% The stream writer's actual appended payload equals the dynamic
+%% starting suffix predicted by the marked-input encoding.
+bnf-data-payload :
+    pt-boot-choice W (gat-stack/cons mg-g5 (gat-stack/cons mg-g1 Base))
+                     (gat-stack/cons mg-g2 (gat-stack/cons mg-g1 Base)) Initial
+ -> pt-boot-choice W bnf-input-empty bnf-input-positive Static
+ -> bnf-marked-append Static Base Actual
+ -> pt-relative-code Actual F -> pt-relative-code Initial F -> type.
+%mode bnf-data-payload +Dynamic +Static +Append +Actual -Aligned.
+
+-empty : bnf-data-payload pt-boot-choice/empty pt-boot-choice/empty
+           (bnf-marked-append/cons (bnf-marked-append/cons bnf-marked-append/nil)) Code Code.
+
+-positive : bnf-data-payload pt-boot-choice/positive pt-boot-choice/positive
+              (bnf-marked-append/cons (bnf-marked-append/cons bnf-marked-append/nil)) Code Code.
+
+%worlds () (bnf-data-payload _ _ _ _ _).
+%total {} (bnf-data-payload _ _ _ _ _).
+
+
+%% Align a halting run with the assembly's unique final control address.
+bnf-halt-align :
+    nat-eq A B
+ -> tm-halt-time (R:tm-halts T Start (tm-config/at A Tape)) N
+ -> {S:tm-halts T Start (tm-config/at B Tape)} tm-halt-time S N -> type.
+%mode bnf-halt-align +Equal +Run -Aligned -Count.
+
+-align : bnf-halt-align nat-eq/refl Time _ Time.
+
+%worlds () (bnf-halt-align _ _ _ _).
+%total {} (bnf-halt-align _ _ _ _).
+
+
+%% Both static input writers add exactly two guarded cells.
+bnf-data-seed-size :
+    pt-boot-choice W bnf-input-empty bnf-input-positive Selected -> bnf-marked-size Selected red-two -> type.
+%mode bnf-data-seed-size +Choice -Size.
+
+-empty : bnf-data-seed-size pt-boot-choice/empty (bnf-marked-size/cons (bnf-marked-size/cons bnf-marked-size/nil)).
+
+-positive : bnf-data-seed-size pt-boot-choice/positive (bnf-marked-size/cons (bnf-marked-size/cons bnf-marked-size/nil)).
+
+%worlds () (bnf-data-seed-size _ _).
+%total {} (bnf-data-seed-size _ _).
+
+
+bnf-data-stage-clock : nat -> nat -> nat -> type.
+
+bnf-data-stage-clock/at :
+    bnf-input-handoff-clock Width Inspect
+ -> mc-stack-size Stream StreamWidth -> nat-add StreamWidth red-two Emit
+ -> nat-mul red-two pt-block-size StreamWidth -> nat-add StreamWidth Width AfterWidth
+ -> bnf-marker-body-clock AfterWidth N Encode
+ -> nat-add Inspect Emit Setup -> nat-add Setup Encode Total
+ -> bnf-data-stage-clock Width N Total.
+
+
+%% Finish the split launch from the actual certificate stage output.
+%% The resulting tape is the multitape compiler's exact marking of the
+%% blank marker, original literal input and original literal certificate.
+%% The clock counts the branch scan, prefix writer, input encoding,
+%% marker and root writes, and stop tick.
+bnf-data-stage-run :
+    bnf-data-stage T Exit -> {Q:nat}
+    {Choice:tm-tape} mw-segments (mt-tapes/cons Choice mt-tapes/nil) mg-terminal CertWord
+ -> mg-word CertWord CertPayload
+ -> {F:tm-stack -> tm-stack} {Width:nat} pt-tape-context F Width -> pt-relative-code CertPayload F
+ -> cl-certificate N Input -> gat-pad Pad
+ -> cl-stack-append Input (tm-stack/cons tm-symbol/blank Pad) Raw
+ -> {L:tm-stack} gat-pad L
+ -> {W:re-word} bsp-word W Input -> {Data:tm-tape} red-tape-word W Data
+ -> {Tape:tm-tape} pt-native-marking (mt-conf/at Q (bnf-launch-tapes Data Choice)) Tape
+ -> {Run:tm-halts T (tm-sweep-at nat/z L tm-symbol/blank (F (tm-stack/cons tm-symbol/blank Raw)))
+                      (tm-config/at Exit Tape)}
+    {Moves:nat} bnf-data-stage-clock Width N Moves -> tm-halt-time Run Moves -> type.
+%mode bnf-data-stage-run +Program +State +ChoiceTape +ChoiceSegments +ChoiceCode +Context +Width +Binary +Payload
+                         +Input +Pad +Raw +Left +LeftPad -Word -Bits -InputTape -Literal
+                         -Tape -Marked -Run -Moves -Clock -Count.
+
+-run : bnf-data-stage-run
+         ((bnf-data-stage/at Empty Positive Body AtEmpty AtPositive AtFinal Writers First Link):
+          bnf-data-stage (bnf-input-handoff-table bnf-boot-size PosAddr Tail) Exit)
+         Q Choice CertSegments CertCode F Width Binary CertPayload Input Pad
+         (App:cl-stack-append _ _ Raw) L LeftPad W Bits Data Literal Tape
+         (pt-native-marking/at
+           (mw-segments/cons (mw-segment/at mw-left/nil mw-right/nil) DataSegments)
+           (mg-word/cons (mg-word/cons DataCode mg-char/sep) mg-char/head-blank)
+           Encoding)
+         Run Moves (bnf-data-stage-clock/at InspectClock StreamSize EmitSum SeedWidth WidthSum BodyClock SetupSum Total) Count
+       <- bnf-input-handoff-run bnf-boot-size PosAddr Tail F Width Binary Input App L LeftPad
+            _ Route Mid MidPad _ _ InspectClock Inspect
+       <- cn-binary-append Input (tm-stack/cons tm-symbol/blank tm-stack/nil) _ LiteralApp
+       <- bsp-literal-code Input LiteralApp W Bits LiteralStack Length
+       <- bnf-data-raw Bits App RawBuffer
+       <- bnf-padded-marked (pt-boot-suffix/at CertSegments CertCode) LiteralStack
+            _ _ DynamicChoice _ Progress Data Literal _ DataSegments DataCode
+       <- bnf-data-static-choice DynamicChoice _ StaticChoice
+       <- bnf-cert-select Writers First Empty Positive AtEmpty AtPositive Bits Route StaticChoice
+            _ _ StaticBinary StaticCode _ StaticLayout Entry EntryChoice _ RelocatedEntry _ _ _ Selected _ Cursor
+       <- bnf-stream-prepend (pt-boot-stream/at StaticBinary StaticCode StaticLayout) Selected Cursor F Width Binary CertPayload Mid MidPad
+            (tm-stack/cons tm-symbol/blank Raw) B BPad G AfterWidth AfterBinary _ PayloadAppend AfterPayload
+            _ _ StreamSize _ EmitSum Emitted WidthSum
+       <- bnf-data-seed-size StaticChoice StaticCells
+       <- bnf-code-width _ StaticBinary StaticCode StaticCells ContextWidth
+       <- pt-boot-width StaticCode StaticLayout StaticBinary StreamSize WidthEq
+       <- bnf-width-product-stream WidthEq ContextWidth SeedWidth
+       <- bnf-data-payload DynamicChoice StaticChoice PayloadAppend AfterPayload BodyPayload
+       <- bnf-marker-body-run Body G AfterWidth AfterBinary BodyPayload Progress _ Length EntryChoice Raw RawBuffer
+            Pad B BPad Tape Encoding _ _ BodyClock Encoded
+       <- pt-timed-right Link RelocatedEntry Encoded _ ExitAddress _ Lifted
+       <- nat-add-unique ExitAddress AtFinal Eq
+       <- bnf-halt-align Eq Lifted _ Final
+       <- pt-path-join Inspect Emitted _ SetupSum _ Setup
+       <- mc-tm-path-halts Setup Final Moves Total Count.
+
+%worlds () (bnf-data-stage-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-data-stage-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

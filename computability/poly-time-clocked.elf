@@ -1,0 +1,218 @@
+%% Executable clocks for polynomial binary decision machines
+%% Twelf development contributors
+
+pt-clock-result : type.
+
+pt-clock-result/timeout : pt-clock-result.
+pt-clock-result/no-bit  : pt-clock-result.
+pt-clock-result/answer  : pt-bit -> pt-clock-result.
+
+
+%% Classify a bounded native execution by its decision at the final head.
+pt-clock-observe : tm-result -> pt-clock-result -> type.
+%mode pt-clock-observe +RunResult -Decision.
+
+pt-clock-observe/timeout : pt-clock-observe tm-result/timeout pt-clock-result/timeout.
+
+pt-clock-observe/blank :
+    pt-clock-observe (tm-result/halted (tm-sweep-at Q L tm-symbol/blank R)) pt-clock-result/no-bit.
+
+pt-clock-observe/zero :
+    pt-clock-observe (tm-result/halted (tm-sweep-at Q L tm-symbol/zero R))
+      (pt-clock-result/answer pt-bit/reject).
+
+pt-clock-observe/one :
+    pt-clock-observe (tm-result/halted (tm-sweep-at Q L tm-symbol/one R))
+      (pt-clock-result/answer pt-bit/accept).
+
+%worlds () (pt-clock-observe _ _).
+%total {} (pt-clock-observe _ _).
+
+
+pt-clocked-single : tm-table -> red-poly -> re-word -> pt-clock-result -> type.
+
+pt-clocked-single/at :
+    red-tape-word W Tape -> red-length W L -> red-poly-eval P L Fuel
+ -> tm-run Fuel Table (tm-config/at nat/z Tape) R -> pt-clock-observe R Result
+ -> pt-clocked-single Table P W Result.
+
+
+%% Retain the action proof for the scanned tape and its selected action.
+pt-action-build :
+    {A:tm-action} {Tape:tm-tape} {O:tm-outcome} tm-act A Tape O -> type.
+%mode pt-action-build +Action +Tape -Outcome -ActionProof.
+
+-stop : pt-action-build tm-action/stop Tape tm-outcome/stop tm-act/stop.
+
+-left : pt-action-build (tm-action/move Q W tm-dir/left) (tm-tape/at L X R)
+         (tm-outcome/next (tm-sweep-at Q Rest Y (tm-stack/cons W R)))
+         (tm-act/move (tm-shift/left Pop))
+        <- tm-sweep-pop L Y Rest Pop.
+
+-right : pt-action-build (tm-action/move Q W tm-dir/right) (tm-tape/at L X R)
+          (tm-outcome/next (tm-sweep-at Q (tm-stack/cons W L) Y Rest))
+          (tm-act/move (tm-shift/right Pop))
+         <- tm-sweep-pop R Y Rest Pop.
+
+%worlds () (pt-action-build _ _ _ _).
+%total {} (pt-action-build _ _ _ _).
+
+
+%% Retain the proof of the machine's next tick at a supplied configuration.
+pt-tick-build :
+    {T:tm-table} {C:tm-config} {O:tm-outcome} tm-tick T C O -> type.
+%mode pt-tick-build +Table +Config -Outcome -Tick.
+
+-tick : pt-tick-build T (tm-sweep-at Q L X R) O (tm-tick/at Act Lookup)
+         <- mt-one-native-lookup T Q X A Lookup
+         <- pt-action-build A (tm-tape/at L X R) O Act.
+
+%worlds () (pt-tick-build _ _ _ _).
+%total {} (pt-tick-build _ _ _ _).
+
+
+%% Retain the finite interpreter trace at the supplied clock value.
+pt-clock-run :
+    {Fuel:nat} {Table:tm-table} {C:tm-config} {R:tm-result} tm-run Fuel Table C R -> type.
+%mode pt-clock-run +Fuel +Table +Config -Result -Run.
+
+%% Retain the interpreter trace after dispatching the current tick.
+pt-clock-run-step :
+    {O:tm-outcome} {Fuel:nat} {Table:tm-table} {C:tm-config} {R:tm-result}
+    tm-run-tick O Fuel Table C R -> type.
+%mode pt-clock-run-step +Outcome +Fuel +Table +Config -Result -Step.
+
+-zero : pt-clock-run nat/z T C tm-result/timeout tm-run/z.
+
+-next : pt-clock-run (nat/s Fuel) T C R (tm-run/s Step Tick)
+         <- pt-tick-build T C O Tick
+         <- pt-clock-run-step O Fuel T C R Step.
+
+-stop : pt-clock-run-step tm-outcome/stop Fuel T C (tm-result/halted C) tm-run-tick/stop.
+
+-step : pt-clock-run-step (tm-outcome/next C') Fuel T C R (tm-run-tick/next Run)
+         <- pt-clock-run Fuel T C' R Run.
+
+%worlds () (pt-clock-run _ _ _ _ _) (pt-clock-run-step _ _ _ _ _ _).
+%total (F G) (pt-clock-run F _ _ _ _) (pt-clock-run-step _ G _ _ _ _).
+
+
+%% Retain the observation proof returned by the native result classifier.
+pt-clock-observe-build :
+    {R:tm-result} {Decision:pt-clock-result} pt-clock-observe R Decision -> type.
+%mode pt-clock-observe-build +RunResult -Decision -Observe.
+
+-timeout : pt-clock-observe-build tm-result/timeout pt-clock-result/timeout pt-clock-observe/timeout.
+
+-blank : pt-clock-observe-build (tm-result/halted (tm-sweep-at Q L tm-symbol/blank R))
+          pt-clock-result/no-bit pt-clock-observe/blank.
+
+-zero : pt-clock-observe-build (tm-result/halted (tm-sweep-at Q L tm-symbol/zero R))
+         (pt-clock-result/answer pt-bit/reject) pt-clock-observe/zero.
+
+-one : pt-clock-observe-build (tm-result/halted (tm-sweep-at Q L tm-symbol/one R))
+        (pt-clock-result/answer pt-bit/accept) pt-clock-observe/one.
+
+%worlds () (pt-clock-observe-build _ _ _).
+%total {} (pt-clock-observe-build _ _ _).
+
+
+%% On a literal binary input, evaluate a polynomial clock and decide
+%% whether the native run returns an answer, stops on blank, or times out.
+pt-clock-single :
+    {Table:tm-table} {P:red-poly} {W:re-word} {Result:pt-clock-result}
+    pt-clocked-single Table P W Result -> type.
+%mode pt-clock-single +Table +Bound +Word -Result -Clocked.
+
+-run : pt-clock-single Table P W Result (pt-clocked-single/at Input Length Eval Run Observe)
+        <- red-tape-word-build W Tape Input
+        <- red-length-build W N Length
+        <- red-poly-value P N Fuel Eval
+        <- pt-clock-run Fuel Table (tm-config/at nat/z Tape) Raw Run
+        <- pt-clock-observe-build Raw Result Observe.
+
+%worlds () (pt-clock-single _ _ _ _ _).
+%total {} (pt-clock-single _ _ _ _ _).
+
+
+%% A tape carrying an answer yields the same observation in the clocked model.
+pt-clock-answer-observe :
+    {Q:nat} pt-tape-answer Tape B
+ -> pt-clock-observe (tm-result/halted (tm-config/at Q Tape)) (pt-clock-result/answer B)
+ -> type.
+%mode pt-clock-answer-observe +State +Answer -Observe.
+
+-zero : pt-clock-answer-observe Q pt-tape-answer/reject pt-clock-observe/zero.
+
+-one : pt-clock-answer-observe Q pt-tape-answer/accept pt-clock-observe/one.
+
+%worlds () (pt-clock-answer-observe _ _ _).
+%total {} (pt-clock-answer-observe _ _ _).
+
+
+%% A bounded decision witness evaluates to the same bit under its clock.
+pt-clock-complete :
+    pt-single-episode Table P W B -> pt-clocked-single Table P W (pt-clock-result/answer B)
+ -> type.
+%mode pt-clock-complete +Episode -Clocked.
+
+-answer : pt-clock-complete (pt-single-episode/at Input (Run:tm-halts _ _ (tm-config/at Q Final)) Answer Time Length Eval Bound)
+           (pt-clocked-single/at Input Length Eval Bounded Observe)
+          <- tm-fuel-sufficient Time Bound Bounded
+          <- pt-clock-answer-observe Q Answer Observe.
+
+%worlds () (pt-clock-complete _ _).
+%total {} (pt-clock-complete _ _).
+
+
+%% A bit reported by the clock supplies a halting decision within the bound.
+pt-clock-sound :
+    pt-clocked-single Table P W (pt-clock-result/answer B) -> pt-single-episode Table P W B
+ -> type.
+%mode pt-clock-sound +Clocked -Episode.
+
+-reject : pt-clock-sound (pt-clocked-single/at Input Length Eval Bounded pt-clock-observe/zero)
+           (pt-single-episode/at Input Run pt-tape-answer/reject Time Length Eval Bound)
+          <- tm-run-sound Bounded Run
+          <- mc-tm-halt-count Run Time
+          <- tm-fuel-necessary Time Bounded Bound.
+
+-accept : pt-clock-sound (pt-clocked-single/at Input Length Eval Bounded pt-clock-observe/one)
+           (pt-single-episode/at Input Run pt-tape-answer/accept Time Length Eval Bound)
+          <- tm-run-sound Bounded Run
+          <- mc-tm-halt-count Run Time
+          <- tm-fuel-necessary Time Bounded Bound.
+
+%worlds () (pt-clock-sound _ _).
+%total {} (pt-clock-sound _ _).
+
+
+%% A raw tape encoding a word beginning in one reports acceptance.
+pt-leading-one : red-tape-word (re-word/cons re-symbol/one W) Tape
+                  -> pt-tape-answer Tape pt-bit/accept -> type.
+%mode pt-leading-one +Tape -Answer.
+
+-at : pt-leading-one (red-tape-word/at (red-word-stack/cons _ red-symbol/one)) pt-tape-answer/accept.
+
+%worlds () (pt-leading-one _ _).
+%total {} (pt-leading-one _ _).
+
+
+%% The prefixing table decides the language of all binary strings in
+%% exactly four ticks under the literal-input clock.
+pt-clocked-all-words :
+    {W:re-word} pt-clocked-single red-prepend-table (pt-const red-four) W
+                  (pt-clock-result/answer pt-bit/accept) -> type.
+%mode pt-clocked-all-words +Word -Accepted.
+
+-accept : pt-clocked-all-words W Clocked
+          <- red-tape-word-build W _ Input
+          <- red-prefix-path Input _ Run Output Time
+          <- pt-leading-one Output Answer
+          <- red-length-build W _ Length
+          <- mc-le-refl red-four Fits
+          <- pt-clock-complete
+               (pt-single-episode/at Input Run Answer Time Length red-poly-eval/const Fits) Clocked.
+
+%worlds () (pt-clocked-all-words _ _).
+%total {} (pt-clocked-all-words _ _).

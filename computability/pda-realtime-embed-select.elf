@@ -1,0 +1,111 @@
+%% Lookup correspondence for compiled real-time pushdown cells
+%% Twelf development contributors
+
+
+%% A source symbol lookup selects the same indexed row in the native symbol subtable.
+rb-symbol-forward :
+   rb-symbols Bits Source Native -> rt-symbol-at Source A R
+   -> {Row : pa-row (nat/s N) (nat/s P)} pa-lookup (Native : pa-table C (nat/s N) (nat/s P)) A Row
+   -> rb-row Bits R Row -> type.
+%mode rb-symbol-forward +Compilation +Lookup -Row -NativeLookup -RowCertificate.
+
+-first : rb-symbol-forward (rb-symbols/cons (D : rb-row Bits R Row) Tail) rt-symbol-at/first
+          Row pa-lookup/first D.
+-next : rb-symbol-forward (rb-symbols/cons D Tail) (rt-symbol-at/next At)
+         Row (pa-lookup/next L) Out
+         <- rb-symbol-forward Tail At Row L Out.
+
+%worlds () (rb-symbol-forward _ _ _ _ _).
+%total D (rb-symbol-forward _ D _ _ _).
+
+
+rb-native-choice :
+   {Bits : rt-bits P} dfa-index P -> {Cell : rt-cell K N P} rb-request Bits Cell
+   -> pa-table (nat/s N) (nat/s N) (nat/s P) -> dfa-index (nat/s N) -> type.
+rb-native-choice/read :
+   pa-transition Native (rb-shift S) A (pa-token/read C) (rb-shift Q) NativeW -> rb-write Write NativeW
+   -> rb-native-choice Bits S Cell (rb-request/read (Read : rt-read Cell C Q Write)) Native A.
+rb-native-choice/end :
+   pa-transition Native (rb-shift S) A pa-token/quiet (rb-drain P) pa-write/pop
+   -> rb-native-choice (Bits : rt-bits P) S Cell (rb-request/end End Yes) Native A.
+
+
+%% Put a translated control-body occurrence after the leading drain rule.
+rb-native-choice-lift :
+   pa-lookup (Native : pa-table (nat/s N) (nat/s N) (nat/s P)) A (pa-row/cons (rb-drop N P) Row)
+   -> rb-action-at Bits S Cell Request Row -> rb-native-choice Bits S Cell Request Native A -> type.
+%mode rb-native-choice-lift +Lookup +Action -Native.
+
+-read : rb-native-choice-lift Lookup (rb-action-at/read Member Write)
+         (rb-native-choice/read (pa-transition/at Lookup (pa-member/tail Member)) Write).
+-end : rb-native-choice-lift Lookup (rb-action-at/end Member)
+        (rb-native-choice/end (pa-transition/at Lookup (pa-member/tail Member))).
+
+%worlds () (rb-native-choice-lift _ _ _).
+%total {} (rb-native-choice-lift _ _ _).
+
+
+%% A requested cell action gives an actual command in the matching native pop-symbol row.
+rb-row-forward :
+   rb-row Bits Source Row -> rt-control-at Source S Cell -> {Request : rb-request Bits Cell}
+   pa-lookup Native A Row -> rb-native-choice Bits S Cell Request Native A -> type.
+%mode rb-row-forward +Row +Cell +Request +NativeLookup -Action.
+
+-forward : rb-row-forward (rb-row/at Enum Controls) (Lookup : rt-control-at Source S Cell)
+            Request Native Choice
+            <- mn-index-position-enumerate Enum S At
+            <- rb-controls-forward Controls At Lookup Request Inner
+            <- rb-native-choice-lift Native Inner Choice.
+
+%worlds () (rb-row-forward _ _ _ _ _).
+%total {} (rb-row-forward _ _ _ _ _).
+
+
+%% A source selection and matching native stack expose the exact generated native command.
+rb-selected-forward :
+   rb-table T Bits Native -> rb-stack In (pa-stack/cons A Tail) -> rt-selected T S In Cell
+   -> {Request : rb-request Bits Cell} rb-native-choice Bits S Cell Request Native A -> type.
+%mode rb-selected-forward +Table +Stack +Cell +Request -Action.
+
+-bottom : rb-selected-forward (rb-table/at Row Rows) rb-stack/bottom (rt-selected/bottom At)
+           Request Out
+          <- rb-row-forward Row At Request pa-lookup/first Out.
+-symbol : rb-selected-forward (rb-table/at Bottom Rows) (rb-stack/symbol Tail)
+           (rt-selected/symbol Symbol At) Request Out
+          <- rb-symbol-forward Rows Symbol _ Lookup Row
+          <- rb-row-forward Row At Request (pa-lookup/next Lookup) Out.
+
+%worlds () (rb-selected-forward _ _ _ _ _).
+%total {} (rb-selected-forward _ _ _ _ _).
+
+
+%% A native row of a regular stack-symbol table always contains its drain command.
+rb-symbol-drop :
+   rb-symbols (Bits : rt-bits P) Source Native -> {A : dfa-index K}
+   {Row : pa-row (nat/s N) (nat/s P)} pa-lookup (Native : pa-table K (nat/s N) (nat/s P)) A Row
+   -> pa-member Row (rb-drop N P) -> type.
+%mode rb-symbol-drop +Table +Top -Row -Lookup -Member.
+
+-first : rb-symbol-drop (rb-symbols/cons (rb-row/at Enum (D : rb-controls (Bits : rt-bits P) Codes (Source : rt-controls P rt-kind/symbol N P) Body)) Tail)
+          dfa-index/first (pa-row/cons (rb-drop N P) Body) pa-lookup/first pa-member/head.
+-next : rb-symbol-drop (rb-symbols/cons Row Tail) (dfa-index/next A) R (pa-lookup/next Lookup) Member
+         <- rb-symbol-drop Tail A R Lookup Member.
+
+%worlds () (rb-symbol-drop _ _ _ _ _).
+%total D (rb-symbol-drop _ D _ _ _).
+
+
+%% The drain phase can pop every native stack symbol, including the reserved bottom.
+rb-drop-build :
+   rb-table (T : rt-table N P) Bits Native -> {A : dfa-index (nat/s N)}
+   pa-transition Native (rb-drain P) A pa-token/quiet (rb-drain P) pa-write/pop -> type.
+%mode rb-drop-build +Compiled +Symbol -Transition.
+
+-bottom : rb-drop-build (rb-table/at (rb-row/at Enum Row) Tail) dfa-index/first
+           (pa-transition/at pa-lookup/first pa-member/head).
+-symbol : rb-drop-build (rb-table/at Bottom Rows) (dfa-index/next A)
+           (pa-transition/at (pa-lookup/next Lookup) Member)
+          <- rb-symbol-drop Rows A _ Lookup Member.
+
+%worlds () (rb-drop-build _ _ _).
+%total {} (rb-drop-build _ _ _).

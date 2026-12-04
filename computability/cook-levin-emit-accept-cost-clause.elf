@@ -1,0 +1,199 @@
+%% Compile-time affine coefficients for the ordinary clause writer
+%% Twelf development contributors
+
+ce-accept-load-budget : rl-code ce-four -> nat -> type.
+
+ce-accept-load-budget/zero : ce-accept-load-budget rl-code/nop (nat/s nat/z).
+
+ce-accept-load-budget/next :
+   ce-accept-load-budget P U -> ce-accept-load-budget (rl-code/seq P ce-index-inc) (ce-accept-plus-4 U).
+
+
+%% Compute the fixed budget of a straight-line local index initializer.
+ce-accept-load-budget-build :
+   ce-load-index I P -> {U : nat} ce-accept-load-budget P U -> type.
+%mode ce-accept-load-budget-build +Load -Units -Budget.
+
+-zero : ce-accept-load-budget-build ce-load-index/zero (nat/s nat/z) ce-accept-load-budget/zero.
+
+-next : ce-accept-load-budget-build (ce-load-index/next Load) (ce-accept-plus-4 U)
+          (ce-accept-load-budget/next Budget)
+          <- ce-accept-load-budget-build Load U Budget.
+
+%worlds () (ce-accept-load-budget-build _ _ _).
+%total Load (ce-accept-load-budget-build Load _ _).
+
+
+%% Adding three on the right increases the result by three.
+ce-accept-add-three-right-exact : {U : nat} nat-add U rg-three-moves (nat/s (nat/s (nat/s U))) -> type.
+%mode ce-accept-add-three-right-exact +U -Sum.
+
+-zero : ce-accept-add-three-right-exact nat/z nat-add/z.
+
+-succ : ce-accept-add-three-right-exact (nat/s U) (nat-add/s Sum)
+          <- ce-accept-add-three-right-exact U Sum.
+
+%worlds () (ce-accept-add-three-right-exact _ _).
+%total U (ce-accept-add-three-right-exact U _).
+
+
+%% The fixed budget bounds the execution of a local index initializer.
+ce-accept-load-meter :
+   ce-accept-load-budget P U -> {N : nat} {D : rl-run P R S} ce-open-meter N U D -> type.
+%mode ce-accept-load-meter +Budget +Ceiling +Run -Meter.
+
+-zero : ce-accept-load-meter ce-accept-load-budget/zero N (rl-run/nop : rl-run _ R R) Meter
+          <- ce-accept-meter-nop N R Meter.
+
+-next : ce-accept-load-meter (ce-accept-load-budget/next (Budget : ce-accept-load-budget P U))
+          N (rl-run/seq Increment Rest) Meter
+          <- ce-accept-load-meter Budget N Rest Prefix
+          <- ce-open-meter-atom N Increment Atom
+          <- ce-accept-add-three-right-exact U Sum
+          <- ce-open-meter-seq Prefix Atom Sum Meter.
+
+%worlds () (ce-accept-load-meter _ _ _ _).
+%total Budget (ce-accept-load-meter Budget _ _ _).
+
+
+%abbrev ce-accept-lit-tail-units = ce-accept-plus-4 (nat/s (nat/s ce-accept-literal-units)).
+
+ce-accept-head-budget : rl-code ce-four -> nat -> type.
+
+ce-accept-head-budget/by :
+   ce-accept-load-budget P U -> nat-add U ce-accept-lit-tail-units K
+   -> ce-accept-head-budget (rl-code/seq P (rl-code/seq (ce-literal Sign) ce-index-clear)) (nat/s K).
+
+
+%% A fixed local literal program has an affine budget independent of relocation.
+ce-accept-head-budget-build :
+   ce-lit-program L P -> {U : nat} ce-accept-head-budget P U -> type.
+%mode ce-accept-head-budget-build +Program -Units -Budget.
+
+- : ce-accept-head-budget-build (ce-lit-program/by Number Load) (nat/s K)
+     (ce-accept-head-budget/by Budget Sum)
+     <- ce-accept-load-budget-build Load U Budget
+     <- nat-add-witness U ce-accept-lit-tail-units K Sum.
+
+%worlds () (ce-accept-head-budget-build _ _ _).
+%total {} (ce-accept-head-budget-build _ _ _).
+
+
+%% A zero-based bounded variable index is no larger than its arity.
+ce-accept-number-bound : ce-var-number (I : sat-var M) K -> nat-le K M -> type.
+%mode ce-accept-number-bound +Number -Bound.
+
+-zero : ce-accept-number-bound ce-var-number/first nat-le/z.
+
+-next : ce-accept-number-bound (ce-var-number/next Number) (nat-le/s Bound)
+          <- ce-accept-number-bound Number Bound.
+
+%worlds () (ce-accept-number-bound _ _).
+%total D (ce-accept-number-bound D _).
+
+
+%% A local literal's number is bounded by the arity of its local CNF.
+ce-accept-lit-bound : ce-lit-number (L : sat-literal M) Sign K -> nat-le K M -> type.
+%mode ce-accept-lit-bound +Number -Bound.
+
+-positive : ce-accept-lit-bound (ce-lit-number/positive Number) Bound
+              <- ce-accept-number-bound Number Bound.
+
+-negative : ce-accept-lit-bound (ce-lit-number/negative Number) Bound
+              <- ce-accept-number-bound Number Bound.
+
+%worlds () (ce-accept-lit-bound _ _).
+%total {} (ce-accept-lit-bound _ _).
+
+
+%abbrev ce-accept-add-literal = nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/z))))))))))))))))))))))))))))))).
+
+
+%% The compiled literal program meets its static budget from the unary
+%% local index and runtime relocation offset.
+ce-accept-head-meter :
+   ce-lit-program (L : sat-literal M) P -> ce-accept-head-budget P U
+   -> rl-reg K KB Offset -> {N : nat} nat-le M N -> nat-le K N
+   -> {D : rl-run P (ce-store Raw ce-blank-bank Offset tm-stack/nil) End}
+   ce-open-meter N U D -> type.
+%mode ce-accept-head-meter +Program +Budget +Offset +Ceiling +WidthBound +OffsetBound +Run -Meter.
+
+- : ce-accept-head-meter (ce-lit-program/by (Number : ce-lit-number L Sign I) Load)
+     (ce-accept-head-budget/by Budget Sum) Offset N Width Bound
+     (D : rl-run _ (ce-store Raw ce-blank-bank Off tm-stack/nil) End) Meter
+     <- ce-accept-lit-bound Number Local
+     <- graph-le-trans Local Width IBound
+     <- rl-reg-build I tm-stack/nil Index
+     <- ce-load-index-run Load Raw Off Index Set
+     <- ce-accept-load-meter Budget N Set LoadCost
+     <- ce-literal-run Sign Raw Index Offset _ _ LiteralBits _ Emit
+     <- ce-accept-literal-meter Index Offset N IBound Bound Emit EmitCost
+     <- ce-clear-index-run (tm-stack/cons Sign LiteralBits) Off Index Clear
+     <- ce-accept-register-scan-meter ce-accept-pop1 ce-accept-bank1 Index N IBound Clear ClearCost
+     <- ce-open-meter-seq EmitCost ClearCost ce-accept-add-literal CostTail
+     <- ce-open-meter-seq LoadCost CostTail Sum Source
+     <- ce-accept-meter-transfer Source D Meter.
+
+%worlds () (ce-accept-head-meter _ _ _ _ _ _ _ _).
+%total {} (ce-accept-head-meter _ _ _ _ _ _ _ _).
+
+
+ce-accept-clause-budget : rl-code ce-four -> nat -> type.
+
+ce-accept-clause-budget/nil : ce-accept-clause-budget ce-emit-zero rg-three-moves.
+
+ce-accept-clause-budget/cons :
+   ce-accept-head-budget Head H -> ce-accept-clause-budget Tail T
+   -> nat-add T (ce-accept-plus-4 H) U
+   -> ce-accept-clause-budget (rl-code/seq Tail (rl-code/seq Head ce-emit-one)) (nat/s U).
+
+
+%% Compute the clause writer's affine coefficient from its fixed program.
+ce-accept-clause-budget-build :
+   ce-clause-program C P -> {U : nat} ce-accept-clause-budget P U -> type.
+%mode ce-accept-clause-budget-build +Program -Units -Budget.
+
+-nil : ce-accept-clause-budget-build ce-clause-program/nil rg-three-moves ce-accept-clause-budget/nil.
+
+-cons : ce-accept-clause-budget-build (ce-clause-program/cons H T) (nat/s U)
+          (ce-accept-clause-budget/cons Head Tail Sum)
+          <- ce-accept-head-budget-build H HU Head
+          <- ce-accept-clause-budget-build T TU Tail
+          <- nat-add-witness TU (ce-accept-plus-4 HU) U Sum.
+
+%worlds () (ce-accept-clause-budget-build _ _ _).
+%total P (ce-accept-clause-budget-build P _ _).
+
+
+%% A compiled clause meets the affine budget fixed by its code at any
+%% relocation offset whose source width and offset are within the ceiling.
+ce-accept-clause-meter :
+   ce-clause-program C P -> ce-accept-clause-budget P U
+   -> ce-shift-clause (S : tab-shape K M J) C Shifted -> rl-reg K Base Off
+   -> {N : nat} nat-le M N -> nat-le K N -> sv-native-word Tail Raw
+   -> {D : rl-run P (ce-store Raw ce-blank-bank Off tm-stack/nil) End}
+   ce-open-meter N U D -> type.
+%mode ce-accept-clause-meter +Program +Budget +Shift +Offset +Ceiling +WidthBound +OffsetBound +Suffix +Run -Meter.
+
+-nil : ce-accept-clause-meter ce-clause-program/nil ce-accept-clause-budget/nil
+         ce-shift-clause/nil Offset N Width Bound Suffix D Meter
+         <- ce-open-meter-atom N D Meter.
+
+-cons : ce-accept-clause-meter (ce-clause-program/cons H T)
+          (ce-accept-clause-budget/cons (Head : ce-accept-head-budget HP HU) Tail Sum)
+          (ce-shift-clause/cons L Rest)
+          (Offset : rl-reg K Base Off) N Width Bound (Suffix : sv-native-word Bits Raw) D Meter
+          <- ce-clause-program-run T Rest Off Offset Raw Suffix _ _ _ Mid MidNative RestRun
+          <- ce-accept-clause-meter T Tail Rest Offset N Width Bound Suffix RestRun RestCost
+          <- ce-lit-program-run H L Off Offset Mid MidNative _ _ _ Last _ HeadRun
+          <- ce-accept-head-meter H Head Offset N Width Bound HeadRun HeadCost
+          <- ce-open-meter-atom N
+               (ce-atom-run rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/push
+                 : rl-run ce-emit-one (ce-store Last ce-blank-bank Off tm-stack/nil) _) Tag
+          <- ce-accept-add-three-right-exact HU AddTag
+          <- ce-open-meter-seq HeadCost Tag AddTag Prefix
+          <- ce-open-meter-seq RestCost Prefix Sum Canonical
+          <- ce-accept-meter-transfer Canonical D Meter.
+
+%worlds () (ce-accept-clause-meter _ _ _ _ _ _ _ _ _ _).
+%total P (ce-accept-clause-meter P _ _ _ _ _ _ _ _ _).

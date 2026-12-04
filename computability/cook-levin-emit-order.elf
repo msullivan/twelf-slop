@@ -1,0 +1,318 @@
+%% The runtime clause schedule serializes the canonical tableau order
+%% Twelf development contributors
+
+cl-ser-rows : sat-cnf M -> nat -> nat -> nat -> tab-bits -> tab-bits -> type.
+
+cl-ser-rows/zero : cl-ser-rows Step Width nat/z Base Tail Tail.
+
+cl-ser-rows/next :
+   nat-mul Count Width Product -> nat-add Base Product Offset
+   -> tab-shift (Shape : tab-shape Offset M Target) Step Shifted
+   -> ce-block-code Shifted Tail Mid Cost -> cl-ser-rows Step Width Count Base Mid Bits
+   -> cl-ser-rows (Step : sat-cnf M) Width (nat/s Count) Base Tail Bits.
+
+
+%% The concrete transition loop is the zero-based instance of the
+%% shifted transition schedule.
+cl-ser-zero-rows : ce-rows-code F Width Time Tail W -> cl-ser-rows F Width Time nat/z Tail W -> type.
+%mode cl-ser-zero-rows +Runtime -Schedule.
+
+-zero : cl-ser-zero-rows ce-rows-code/zero cl-ser-rows/zero.
+
+-next : cl-ser-zero-rows (ce-rows-code/next Mul Shift Block Rest)
+         (cl-ser-rows/next Mul nat-add/z Shift Block Rows)
+         <- cl-ser-zero-rows Rest Rows.
+
+%worlds () (cl-ser-zero-rows _ _).
+%total D (cl-ser-zero-rows D _).
+
+
+%% Numeric equality substitutes the shift offset of the entire mapping.
+cl-ser-map-align : nat-eq A B -> cl-ser-map A F G -> cl-ser-map B F G -> type.
+%mode cl-ser-map-align +Equal +Map -Aligned.
+
+- : cl-ser-map-align nat-eq/refl D D.
+
+%worlds () (cl-ser-map-align _ _ _).
+%total {} (cl-ser-map-align _ _ _).
+
+
+%% Splitting off the lowest row offset leaves the same higher rows at
+%% the next base offset. The low row is the ordered prefix of the word,
+%% even though the concrete program writes it last.
+cl-ser-peel :
+   nat-add Base Width Next -> cl-ser-rows Step Width (nat/s Count) Base Tail W
+   -> {Mid : tab-bits} cl-ser-rows Step Width Count Next Tail Mid
+   -> {F : sat-cnf A} cl-ser-map Base Step F
+   -> {Cost : nat} ce-block-code F Mid W Cost -> type.
+%mode cl-ser-peel +NextBase +Schedule -Suffix -HigherRows -LowFormula -LowMap -LowCost -LowBits.
+
+-one : cl-ser-peel (Next : nat-add Base Width New)
+        (cl-ser-rows/next nat-mul/z Add Shift (Block : ce-block-code F Tail W Cost) cl-ser-rows/zero)
+        Tail cl-ser-rows/zero F Low Cost Block
+        <- nat-add-right-zero Base Zero
+        <- nat-add-unique Add Zero Eq
+        <- cl-ser-shift Shift Map
+        <- cl-ser-map-align Eq Map Low.
+
+-more : cl-ser-peel Next
+         (cl-ser-rows/next (nat-mul/s Add Mul) Total Shift Block
+            (Tail : cl-ser-rows Step Width (nat/s Count) Base After W))
+         Mid (cl-ser-rows/next Mul Rebased Shift Block Higher) F Low Cost LowBlock
+         <- cl-ser-peel Next Tail Mid Higher F Low Cost LowBlock
+         <- cl-ser-add-compose Next Add Total nat-eq/refl Rebased.
+
+%worlds () (cl-ser-peel _ _ _ _ _ _ _ _).
+%total D (cl-ser-peel _ D _ _ _ _ _ _).
+
+
+%% The ordered transition row schedule, followed by the exact initial
+%% row at Base + Time*Width, serializes a numerically shifted canonical
+%% history formula. This proves the ordering and variable offsets
+%% independently of the runtime writer's intermediate variable arities.
+cl-ser-history-code :
+   {Base : nat} tab-compile (Pair : tab-shape Width Width Both) Initial Step Time Shape History
+   -> cl-ser-map Base History Target
+   -> nat-mul Time Width Product -> nat-add Base Product InitialOffset
+   -> cl-ser-map InitialOffset Initial InitImage -> tab-code InitImage tab-bits/nil Tail InitCost
+   -> cl-ser-rows Step Width Time Base Tail Bits
+   -> {Cost : nat} tab-code Target tab-bits/nil Bits Cost -> type.
+%mode cl-ser-history-code +Base +History +Mapped +Product +InitialOffset +InitialMap +InitialCode +Runtime
+                           -Cost -CanonicalCode.
+
+-zero : cl-ser-history-code Base (tab-compile/zero Wide) Mapped nat-mul/z Offset
+         Initial Image cl-ser-rows/zero InitCost Code
+         <- nat-add-right-zero Base Zero
+         <- nat-add-unique Offset Zero Eq
+         <- cl-ser-map-align Eq Initial Original
+         <- cl-ser-wide Wide WideMap
+         <- cl-ser-map-compose Zero WideMap Mapped Target
+         <- cl-ser-copy-full-code Original Target Image Code.
+
+-next : cl-ser-history-code Base
+         (tab-compile/succ (Prior : tab-compile (Pair : tab-shape Width Width PairWidth) Initial Step Count OldShape Old)
+           Assoc Wide (ShiftPrior : tab-shift (S : tab-shape Width OldArity FullArity) Old Earlier) Append)
+         Mapped (nat-mul/s Add Mul) Offset InitMap InitBits Rows Size Code
+         <- nat-add-witness Base Width NextBase Next
+         <- cl-ser-peel Next Rows Mid Older Local RuntimeLocal LocalSize LocalBits
+         <- cl-ser-append-split Append Mapped Head HeadMap Tail TailMap Joined
+         <- cl-ser-wide Wide WideMap
+         <- nat-add-right-zero Base Keep
+         <- cl-ser-map-compose Keep WideMap HeadMap CanonicalHead
+         <- cl-ser-copy-block-code RuntimeLocal CanonicalHead LocalBits HeadBits
+         <- cl-ser-shift ShiftPrior OldShift
+         <- cl-ser-map-compose Next OldShift TailMap TailNumeric
+         <- cl-ser-add-compose Next Add Offset nat-eq/refl NewOffset
+         <- cl-ser-history-code NextBase Prior TailNumeric Mul NewOffset InitMap InitBits Older TailSize TailBits
+         <- ce-open-packed-append Joined HeadBits TailBits Size Code.
+
+%worlds () (cl-ser-history-code _ _ _ _ _ _ _ _ _ _).
+%total D (cl-ser-history-code _ D _ _ _ _ _ _ _ _).
+
+
+%% A clause block written over the zero formula terminator is the
+%% complete serialization of that block as a CNF.
+cl-ser-block-complete :
+   ce-block-code F (tab-bits/zero Tail) Word Count
+   -> tab-code F Tail Word (nat/s Count) -> type.
+%mode cl-ser-block-complete +Block -Formula.
+
+-nil : cl-ser-block-complete ce-block-code/nil tab-code/nil.
+
+-cons : cl-ser-block-complete (ce-block-code/cons Tail Clause Add) (tab-code/cons Sum Clause Full)
+         <- cl-ser-block-complete Tail Full
+         <- nat-add-right-succ Add Sum.
+
+%worlds () (cl-ser-block-complete _ _).
+%total D (cl-ser-block-complete D _).
+
+
+%% If the writer prepends the initial row, then the transition rows
+%% from highest to lowest offset, then acceptance, the resulting body
+%% is the exact serialization of the canonical tableau CNF.
+cl-ser-packed-code :
+   tab-reduction (Pair : tab-shape Width Width Twice) Initial Step Accept Time Shape Formula
+   -> nat-mul Time Width Offset
+   -> ce-shift-form (InitShape : tab-shape Offset Width A) Initial ShiftedInitial
+   -> ce-block-code ShiftedInitial (tab-bits/zero tab-bits/nil) InitialBits InitialCost
+   -> ce-rows-code Step Width Time InitialBits Transitions
+   -> tab-shift (AcceptShape : tab-shape nat/z Width B) Accept ShiftedAccept
+   -> ce-block-code ShiftedAccept Transitions Body AcceptCost
+   -> {Cost : nat} tab-code Formula tab-bits/nil Body Cost -> type.
+%mode cl-ser-packed-code +Canonical +EndOffset +InitialShift +InitialCode +Transitions
+                          +AcceptShift +AcceptCode -Cost -CanonicalCode.
+
+- : cl-ser-packed-code
+     (tab-reduction/intro (History : tab-compile Pair Initial Step Time Shape F) AcceptWide Append)
+     Product InitShift InitBlock Rows AcceptShift AcceptBlock Cost Output
+     <- cl-ser-shift-form InitShift InitMap
+     <- cl-ser-block-complete InitBlock InitCode
+     <- cl-ser-zero-rows Rows RuntimeRows
+     <- ce-shift-form-zero F Id
+     <- cl-ser-shift-form Id HistoryMap
+     <- cl-ser-history-code nat/z History HistoryMap Product nat-add/z InitMap InitCode
+          RuntimeRows HistorySize HistoryCode
+     <- cl-ser-shift AcceptShift OriginAccept
+     <- cl-ser-wide AcceptWide CanonicalAccept
+     <- cl-ser-copy-block-code OriginAccept CanonicalAccept AcceptBlock FinalBlock
+     <- ce-open-packed-append Append FinalBlock HistoryCode Cost Output.
+
+%worlds () (cl-ser-packed-code _ _ _ _ _ _ _ _ _).
+%total {} (cl-ser-packed-code _ _ _ _ _ _ _ _ _).
+
+
+%% Equal variable arities give the same packed formula header.
+cl-ser-header-align :
+   nat-eq A B -> tab-header A Body Packed -> tab-header B Body Packed -> type.
+%mode cl-ser-header-align +Equal +Header -Aligned.
+
+- : cl-ser-header-align nat-eq/refl D D.
+
+%worlds () (cl-ser-header-align _ _ _).
+%total {} (cl-ser-header-align _ _ _).
+
+
+%% When all four writer stages match the original verifier layout and
+%% its transition and acceptance predicates, their literal packed
+%% output has the checked standalone verifier-reduction witness.
+cl-ser-verifier-packed-fixed :
+   {K : nat} {Width : nat} {Cells : nat} {TapeBits : nat} {Time : nat}
+   {Shape : tab-shape K TapeBits Width} {Tape : nat-mul Cells cl-three TapeBits}
+   {Open : tab-open Width} {Initial : sat-cnf Width} tab-open-cnf Open Initial
+   -> cl-verifier-layout T Q Input Cert Time Shape Tape Open
+   -> {Twice : nat} {Pair : tab-shape Width Width Twice} {Step : sat-cnf Twice}
+   cl-transition-cnf T Shape Pair Tape Step
+   -> {Accept : sat-cnf Width} cl-accept-compile T Shape Tape Accept
+   -> nat-mul Time Width Offset -> nat-mul (nat/s Time) Width Vars
+   -> {InitShape : tab-shape Offset Width A} {ShiftedInitial : sat-cnf A}
+   ce-shift-form InitShape Initial ShiftedInitial
+   -> ce-block-code ShiftedInitial (tab-bits/zero tab-bits/nil) InitialBits InitialCost
+   -> ce-rows-code Step Width Time InitialBits TransitionBits
+   -> {AcceptShape : tab-shape nat/z Width B} {ShiftedAccept : sat-cnf B}
+   tab-shift AcceptShape Accept ShiftedAccept
+   -> ce-block-code ShiftedAccept TransitionBits Body AcceptCost
+   -> tab-header Vars Body Packed -> {Compiled : cl-verifier-packed T Q Input Cert Time Packed}
+   cl-rpw-packed Compiled K -> type.
+%mode cl-ser-verifier-packed-fixed +Control +Width +Cells +TapeBits +Time +Shape +TapeTriples +Pattern
+       +InitialFormula +Initial +Layout +Twice +Pair +TransitionFormula +Transition +AcceptFormula +Acceptance
+       +Offset +Variables +InitialShape +ShiftedInitial +InitialShift +InitialCode +TransitionCode
+       +AcceptShape +ShiftedAccept +AcceptShift +AcceptCode +Header -Reduction -SelectedWidth.
+
+- : cl-ser-verifier-packed-fixed K Width Cells TapeBits Time Shape Tape Open Initial Pin Layout Twice Pair Step
+     Transition Accept AcceptCode Offset Vars InitShape ShiftedInitial InitShift InitBits TransitionBits
+     AcceptShape ShiftedAccept AcceptShift
+     AcceptBits (Header : tab-header M Body Packed)
+     (cl-verifier-packed/intro Formula Body
+        (cl-verifier-cnf/intro K Shape Pair Tape Open HeaderShape Layout Pin Transition AcceptCode Declarative)
+        Code Aligned) cl-rpw-packed/at
+     <- tab-reduce Width Time Pair Initial Step Accept _ _ HeaderShape Formula Declarative
+     <- cl-machine-shape-size Declarative ActualVars
+     <- nat-mul-unique Vars ActualVars Eq
+     <- cl-ser-header-align Eq Header Aligned
+     <- cl-ser-packed-code Declarative Offset InitShift InitBits TransitionBits AcceptShift AcceptBits _ Code.
+
+%worlds () (cl-ser-verifier-packed-fixed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-ser-verifier-packed-fixed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% When all four writer stages match the original verifier layout and
+%% its transition and acceptance predicates, their literal packed
+%% output has the checked standalone verifier-reduction witness.
+cl-ser-verifier-packed :
+   {K : nat} {Width : nat} {Cells : nat} {TapeBits : nat} {Time : nat}
+   {Shape : tab-shape K TapeBits Width} {Tape : nat-mul Cells cl-three TapeBits}
+   {Open : tab-open Width} {Initial : sat-cnf Width} tab-open-cnf Open Initial
+   -> cl-verifier-layout T Q Input Cert Time Shape Tape Open
+   -> {Twice : nat} {Pair : tab-shape Width Width Twice} {Step : sat-cnf Twice}
+   cl-transition-cnf T Shape Pair Tape Step
+   -> {Accept : sat-cnf Width} cl-accept-compile T Shape Tape Accept
+   -> nat-mul Time Width Offset -> nat-mul (nat/s Time) Width Vars
+   -> {InitShape : tab-shape Offset Width A} {ShiftedInitial : sat-cnf A}
+   ce-shift-form InitShape Initial ShiftedInitial
+   -> ce-block-code ShiftedInitial (tab-bits/zero tab-bits/nil) InitialBits InitialCost
+   -> ce-rows-code Step Width Time InitialBits TransitionBits
+   -> {AcceptShape : tab-shape nat/z Width B} {ShiftedAccept : sat-cnf B}
+   tab-shift AcceptShape Accept ShiftedAccept
+   -> ce-block-code ShiftedAccept TransitionBits Body AcceptCost
+   -> tab-header Vars Body Packed -> cl-verifier-packed T Q Input Cert Time Packed -> type.
+%mode cl-ser-verifier-packed +Control +Width +Cells +TapeBits +Time +Shape +TapeTriples +Pattern
+       +InitialFormula +Initial +Layout +Twice +Pair +TransitionFormula +Transition +AcceptFormula +Acceptance
+       +Offset +Variables +InitialShape +ShiftedInitial +InitialShift +InitialCode +TransitionCode
+       +AcceptShape +ShiftedAccept +AcceptShift +AcceptCode +Header -Reduction.
+
+- : cl-ser-verifier-packed K Width Cells TapeBits Time Shape Tape Open Initial Pin Layout Twice Pair Step
+     Transition Accept AcceptCode Offset Vars InitShape ShiftedInitial InitShift InitBits TransitionBits
+     AcceptShape ShiftedAccept AcceptShift AcceptBits Header Compiled
+     <- cl-ser-verifier-packed-fixed K Width Cells TapeBits Time Shape Tape Open Initial Pin Layout Twice Pair Step
+          Transition Accept AcceptCode Offset Vars InitShape ShiftedInitial InitShift InitBits TransitionBits
+          AcceptShape ShiftedAccept AcceptShift AcceptBits Header Compiled Fixed.
+
+%worlds () (cl-ser-verifier-packed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-ser-verifier-packed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%abbrev cl-ser-demo-one = nat/s nat/z.
+%abbrev cl-ser-demo-two = nat/s cl-ser-demo-one.
+%abbrev cl-ser-demo-three = nat/s cl-ser-demo-two.
+
+cl-ser-demo-initial : sat-cnf cl-ser-demo-one =
+   sat-cnf/cons (sat-clause/cons (sat-literal/positive sat-var/first) sat-clause/nil) sat-cnf/nil.
+
+cl-ser-demo-transition : sat-cnf cl-ser-demo-two =
+   sat-cnf/cons (sat-clause/cons (sat-literal/positive (sat-var/next sat-var/first)) sat-clause/nil) sat-cnf/nil.
+
+%abbrev cl-ser-demo-block-zero =
+   [R : tab-bits] tab-bits/one (tab-bits/one (tab-bits/zero (tab-bits/zero (tab-bits/zero R)))).
+
+%abbrev cl-ser-demo-block-one =
+   [R : tab-bits] tab-bits/one (tab-bits/one (tab-bits/zero
+     (tab-bits/one (tab-bits/zero (tab-bits/zero R))))).
+
+%abbrev cl-ser-demo-block-two =
+   [R : tab-bits] tab-bits/one (tab-bits/one (tab-bits/zero
+     (tab-bits/one (tab-bits/one (tab-bits/zero (tab-bits/zero R)))))).
+
+
+%% Serialize one clause as a prepended block.
+cl-ser-demo-block :
+   {C : sat-clause M} {Tail : tab-bits} {W : tab-bits} {Cost : nat}
+   ce-block-code (sat-cnf/cons C sat-cnf/nil) Tail W Cost -> type.
+%mode cl-ser-demo-block +Clause +Tail -Word -Count -Block.
+
+- : cl-ser-demo-block C Tail (tab-bits/one W) (nat/s Cost)
+     (ce-block-code/cons ce-block-code/nil Clause Add)
+     <- tab-code-clause-build C Tail W Cost Clause
+     <- nat-add-right-zero Cost Add.
+
+%worlds () (cl-ser-demo-block _ _ _ _ _).
+%total {} (cl-ser-demo-block _ _ _ _ _).
+
+
+%% Two one-column transition rows exercise the rebasing step. The
+%% emitted blocks mention variable indices 0, 1, 2, 2 in that order.
+cl-ser-demo : type.
+
+- : cl-ser-demo
+     <- tab-reduce cl-ser-demo-one cl-ser-demo-two (tab-shape/succ tab-shape/zero)
+          cl-ser-demo-initial cl-ser-demo-transition cl-ser-demo-initial _ _ _ _ Reduce
+     <- nat-mul-witness cl-ser-demo-two cl-ser-demo-one cl-ser-demo-two Product
+     <- nat-mul-witness cl-ser-demo-one cl-ser-demo-one cl-ser-demo-one Once
+     <- tab-shift-build (tab-shape/succ (tab-shape/succ tab-shape/zero)) cl-ser-demo-initial
+          (sat-cnf/cons I sat-cnf/nil) InitShift
+     <- ce-shift-tab InitShift Initial
+     <- cl-ser-demo-block I (tab-bits/zero tab-bits/nil) Tail _ InitBits
+     <- tab-shift-build (tab-shape/succ tab-shape/zero) cl-ser-demo-transition
+          (sat-cnf/cons H sat-cnf/nil) ShiftHigh
+     <- cl-ser-demo-block H Tail AfterHigh _ HighBits
+     <- cl-ser-demo-block (sat-clause/cons (sat-literal/positive (sat-var/next sat-var/first)) sat-clause/nil
+           : sat-clause cl-ser-demo-two) AfterHigh AfterLow _ LowBits
+     <- cl-ser-demo-block (sat-clause/cons (sat-literal/positive sat-var/first) sat-clause/nil
+           : sat-clause cl-ser-demo-one) AfterLow
+          (cl-ser-demo-block-zero (cl-ser-demo-block-one
+            (cl-ser-demo-block-two (cl-ser-demo-block-two (tab-bits/zero tab-bits/nil))))) _ AcceptBits
+     <- cl-ser-packed-code Reduce Product Initial InitBits
+          (ce-rows-code/next Once ShiftHigh HighBits
+            (ce-rows-code/next nat-mul/z tab-shift/zero LowBits ce-rows-code/zero))
+          tab-shift/zero AcceptBits _ _.
+
+%query 1 1 cl-ser-demo.

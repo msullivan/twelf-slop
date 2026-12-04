@@ -1,0 +1,225 @@
+%% Assignment bijection and model census of the packed sign complement
+%% Twelf development contributors
+
+%% Translate paired clause codes into structural literal complementation.
+npc-clause-graph :
+    naf-clause-code C D Tail Word NewTail NewWord Cost -> dual-horn-clause C D -> type.
+%mode npc-clause-graph +Pair -Complement.
+
+-nil : npc-clause-graph naf-clause-code/nil dual-horn-clause/nil.
+
+-positive : npc-clause-graph (naf-clause-code/cons _ nfl-complement/positive _ _ Rest)
+              (dual-horn-clause/cons dual-horn-literal/positive Graph)
+            <- npc-clause-graph Rest Graph.
+
+-negative : npc-clause-graph (naf-clause-code/cons _ nfl-complement/negative _ _ Rest)
+              (dual-horn-clause/cons dual-horn-literal/negative Graph)
+            <- npc-clause-graph Rest Graph.
+
+%worlds () (npc-clause-graph _ _).
+%total D (npc-clause-graph D _).
+
+
+%% The transformed wire encodes exactly the structural sign complement.
+npc-formula-graph :
+    naf-formula-code F G Tail Word NewTail NewWord Cost -> dual-horn-complement F G -> type.
+%mode npc-formula-graph +Pair -Complement.
+
+-nil : npc-formula-graph naf-formula-code/nil dual-horn-complement/nil.
+
+-cons : npc-formula-graph (naf-formula-code/cons _ Clause Rest) (dual-horn-complement/cons C R)
+        <- npc-clause-graph Clause C
+        <- npc-formula-graph Rest R.
+
+%worlds () (npc-formula-graph _ _).
+%total D (npc-formula-graph D _).
+
+
+%% Build the bitwise complement of an assignment at the same arity.
+npc-assignment-build :
+    {A:sat-assignment N} {B:sat-assignment N} dual-horn-assignment A B -> type.
+%mode npc-assignment-build +Assignment -Opposite -Graph.
+
+-nil : npc-assignment-build sat-assignment/nil sat-assignment/nil dual-horn-assignment/nil.
+
+-false : npc-assignment-build (sat-assignment/cons sat-bit/false A) (sat-assignment/cons sat-bit/true B)
+           (dual-horn-assignment/cons sat-not/false Rest)
+         <- npc-assignment-build A B Rest.
+
+-true : npc-assignment-build (sat-assignment/cons sat-bit/true A) (sat-assignment/cons sat-bit/false B)
+          (dual-horn-assignment/cons sat-not/true Rest)
+        <- npc-assignment-build A B Rest.
+
+%worlds () (npc-assignment-build _ _ _).
+%total A (npc-assignment-build A _ _).
+
+
+%% Each original assignment has a unique complementary assignment.
+npc-assignment-unique :
+    dual-horn-assignment A B -> dual-horn-assignment A C -> sat-assignment-eq B C -> type.
+%mode npc-assignment-unique +First +Second -Equal.
+
+-nil : npc-assignment-unique dual-horn-assignment/nil dual-horn-assignment/nil sat-assignment-eq/refl.
+
+-false : npc-assignment-unique (dual-horn-assignment/cons sat-not/false A)
+           (dual-horn-assignment/cons sat-not/false B) Equal
+         <- npc-assignment-unique A B Tail
+         <- sv-assignment-eq-prepend sat-bit/true Tail Equal.
+
+-true : npc-assignment-unique (dual-horn-assignment/cons sat-not/true A)
+          (dual-horn-assignment/cons sat-not/true B) Equal
+        <- npc-assignment-unique A B Tail
+        <- sv-assignment-eq-prepend sat-bit/false Tail Equal.
+
+%worlds () (npc-assignment-unique _ _ _).
+%total D (npc-assignment-unique D _ _).
+
+
+%% Complementing twice returns the exact original assignment.
+npc-assignment-inverse :
+    dual-horn-assignment A B -> dual-horn-assignment B C -> sat-assignment-eq A C -> type.
+%mode npc-assignment-inverse +Forward +Backward -Equal.
+
+- : npc-assignment-inverse D E Equal
+    <- dual-horn-assignment-reverse D Inverse
+    <- npc-assignment-unique Inverse E Equal.
+
+%worlds () (npc-assignment-inverse _ _ _).
+%total {} (npc-assignment-inverse _ _ _).
+
+
+%% Complemented literals under complementary assignments preserve
+%% each clause's Boolean value, including the empty clause.
+npc-clause-eval :
+    dual-horn-clause C D -> dual-horn-assignment A B
+ -> sat-clause-eval C A X -> sat-clause-eval D B X -> type.
+%mode npc-clause-eval +Clause +Assignment +Value -Preserved.
+
+-nil : npc-clause-eval dual-horn-clause/nil _ sat-clause-eval/nil sat-clause-eval/nil.
+
+-cons : npc-clause-eval (dual-horn-clause/cons Lit Rest) Graph
+          (sat-clause-eval/cons Or Tail Head) (sat-clause-eval/cons Or NewTail NewHead)
+        <- dual-horn-literal-eval Lit Graph Head NewHead
+        <- npc-clause-eval Rest Graph Tail NewTail.
+
+%worlds () (npc-clause-eval _ _ _ _).
+%total D (npc-clause-eval D _ _ _).
+
+
+%% Clause conjunction preserves the original Boolean value under
+%% simultaneous formula and assignment complementation.
+npc-formula-eval :
+    dual-horn-complement F G -> dual-horn-assignment A B -> sat-eval F A X -> sat-eval G B X -> type.
+%mode npc-formula-eval +Formula +Assignment +Value -Preserved.
+
+-nil : npc-formula-eval dual-horn-complement/nil _ sat-eval/nil sat-eval/nil.
+
+-cons : npc-formula-eval (dual-horn-complement/cons Clause Rest) Graph
+          (sat-eval/cons And Tail Head) (sat-eval/cons And NewTail NewHead)
+        <- npc-clause-eval Clause Graph Head NewHead
+        <- npc-formula-eval Rest Graph Tail NewTail.
+
+%worlds () (npc-formula-eval _ _ _ _).
+%total D (npc-formula-eval D _ _ _).
+
+
+%% Complement every bit in a satisfying assignment of the original
+%% packed formula to obtain a satisfying assignment of its output.
+npc-model-forward :
+    naf-formula-code (F:sat-cnf N) G Tail Word NewTail NewWord Cost
+ -> {A:sat-assignment N} sat-true F A
+ -> {B:sat-assignment N} dual-horn-assignment A B -> sat-true G B -> type.
+%mode npc-model-forward +Pair +Assignment +Truth -Complement -Graph -Model.
+
+- : npc-model-forward Pair A Truth B Graph Model
+    <- npc-formula-graph Pair Formula
+    <- npc-assignment-build A B Graph
+    <- dual-horn-model Formula Graph Truth Model.
+
+%worlds () (npc-model-forward _ _ _ _ _ _).
+%total {} (npc-model-forward _ _ _ _ _ _).
+
+
+%% Complement every bit in a satisfying assignment of the output to
+%% recover a satisfying original assignment by the inverse map.
+npc-model-back :
+    naf-formula-code (F:sat-cnf N) G Tail Word NewTail NewWord Cost
+ -> {B:sat-assignment N} sat-true G B
+ -> {A:sat-assignment N} dual-horn-assignment B A -> sat-true F A -> type.
+%mode npc-model-back +Pair +Assignment +Truth -Complement -Graph -Model.
+
+- : npc-model-back Pair B Truth A Graph Model
+    <- npc-formula-graph Pair Formula
+    <- dual-horn-complement-reverse Formula Reverse
+    <- npc-assignment-build B A Graph
+    <- dual-horn-model Reverse Graph Truth Model.
+
+%worlds () (npc-model-back _ _ _ _ _ _).
+%total {} (npc-model-back _ _ _ _ _ _).
+
+
+npc-frame : sat-frame K N -> sat-frame K N -> type.
+npc-frame/root : npc-frame sat-frame/root sat-frame/root.
+npc-frame/push : sat-not X Y -> npc-frame P Q
+                 -> npc-frame (sat-frame/push X P) (sat-frame/push Y Q).
+
+
+%% Complementing a partially assigned frame and its free suffix
+%% complements the completed assignment.
+npc-fill :
+    npc-frame P Q -> dual-horn-assignment S T -> sat-fill P S A
+ -> {B:sat-assignment N} sat-fill (Q:sat-frame K N) T B -> dual-horn-assignment A B -> type.
+%mode npc-fill +Frame +Suffix +Fill -OtherAssignment -OtherFill -Complement.
+
+-root : npc-fill npc-frame/root Graph sat-fill/root _ sat-fill/root Graph.
+
+-push : npc-fill (npc-frame/push Flip Frame) Graph (sat-fill/push Fill) B
+          (sat-fill/push NewFill) Both
+        <- npc-fill Frame (dual-horn-assignment/cons Flip Graph) Fill B NewFill Both.
+
+%worlds () (npc-fill _ _ _ _ _ _).
+%total D (npc-fill D _ _ _ _ _).
+
+
+%% Every leaf preserves truth and every branch swaps its zero and
+%% one children. Commutativity gives the exact same model count.
+npc-census :
+    dual-horn-complement F G -> npc-frame P Q
+ -> sv-model-census P F Count -> sv-model-census Q G Count -> type.
+%mode npc-census +Formula +Frame +Original -Complement.
+
+-no : npc-census Formula Frame (sv-model-census/no Fill Value)
+        (sv-model-census/no NewFill NewValue)
+      <- npc-fill Frame dual-horn-assignment/nil Fill _ NewFill Graph
+      <- npc-formula-eval Formula Graph Value NewValue.
+
+-yes : npc-census Formula Frame (sv-model-census/yes Fill Value)
+         (sv-model-census/yes NewFill NewValue)
+       <- npc-fill Frame dual-horn-assignment/nil Fill _ NewFill Graph
+       <- npc-formula-eval Formula Graph Value NewValue.
+
+-fork : npc-census Formula Frame (sv-model-census/fork Zero One Sum)
+          (sv-model-census/fork NewZero NewOne Reverse)
+        <- npc-census Formula (npc-frame/push sat-not/false Frame) Zero NewOne
+        <- npc-census Formula (npc-frame/push sat-not/true Frame) One NewZero
+        <- nat-add-comm Sum Reverse.
+
+%worlds () (npc-census _ _ _ _).
+%total D (npc-census _ _ D _).
+
+
+%% Compare independently supplied exhaustive model censuses of two
+%% formulas whose packed encodings are literal sign complements.
+npc-census-equal :
+    naf-formula-code (F:sat-cnf N) G Tail Word NewTail NewWord Cost
+ -> sv-model-census (sat-frame/root:sat-frame N N) F A
+ -> sv-model-census (sat-frame/root:sat-frame N N) G B -> nat-eq A B -> type.
+%mode npc-census-equal +Pair +Original +Complement -Equal.
+
+- : npc-census-equal Pair Original Complement Equal
+    <- npc-formula-graph Pair Formula
+    <- npc-census Formula npc-frame/root Original Transported
+    <- sv-model-census-unique Transported Complement Equal.
+
+%worlds () (npc-census-equal _ _ _ _).
+%total {} (npc-census-equal _ _ _ _).

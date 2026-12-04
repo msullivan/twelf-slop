@@ -1,0 +1,106 @@
+%% Dot products of Kronecker rows
+%% Twelf development contributors
+%% param el : type
+%% param zero : el
+%% param add : el -> el -> el -> type
+%% param mul : el -> el -> el -> type
+%% param add-build : {X : el} {Y : el} {Z : el} add X Y Z -> type
+%% param mul-build : {X : el} {Y : el} {Z : el} mul X Y Z -> type
+%% param add-zero-left : {X : el} add zero X X -> type
+%% param mul-zero-left : {X : el} mul zero X zero -> type
+%% param mul-zero-right : {X : el} mul X zero zero -> type
+%% param add-unassoc : add Y Z YZ -> add X YZ R -> add X Y XY -> add XY Z R -> type
+%% param distribute-left : add Y Z YZ -> mul X Y R -> mul X Z S -> mul X YZ T -> add R S T -> type
+%% param distribute-right : add X Y XY -> mul X Z R -> mul Y Z S -> mul XY Z T -> add R S T -> type
+%% param value-eq : el -> el -> type
+%% param add-unique : add X Y A -> add X Y B -> value-eq A B -> type
+%% requires add-build : %mode +X +Y -Z -Add; %worlds (); %total
+%% requires mul-build : %mode +X +Y -Z -Mul; %worlds (); %total
+%% requires add-zero-left : %mode +X -Sum; %worlds (); %total
+%% requires mul-zero-left : %mode +X -Mul; %worlds (); %total
+%% requires mul-zero-right : %mode +X -Mul; %worlds (); %total
+%% requires add-unassoc : %mode +Middle +Total +First -Reassociated; %worlds (); %total
+%% requires distribute-left : %mode +Sum +First +Second +Combined -Result; %worlds (); %total
+%% requires distribute-right : %mode +Sum +First +Second +Combined -Result; %worlds (); %total
+%% requires add-unique : %mode +First +Second -Equal; %worlds (); %total
+%% requires mul : list-matrix-kronecker.gelf, list-matrix-dot-compose.gelf and scalar-mul-interchange.gelf instantiated with the same scalar operations
+
+%% Scaling both inputs to a dot product multiplies the dot by the product of the two scalar factors.
+matrix-kron-scaled-dot-${mul} :
+   ${mul} A C F -> matrix-kron-scale-row-${mul} A B AB -> matrix-kron-scale-row-${mul} C D CD
+   -> matrix-dot-${mul} B D X -> matrix-dot-${mul} AB CD R -> ${mul} F X R -> type.
+%mode matrix-kron-scaled-dot-${mul} +Factors +LeftScale +RightScale +BaseDot +ScaledDot -Result.
+
+-nil : matrix-kron-scaled-dot-${mul} (Factors : ${mul} A C F) matrix-kron-scale-row-${mul}/nil
+       matrix-kron-scale-row-${mul}/nil matrix-dot-${mul}/nil matrix-dot-${mul}/nil Prod
+       <- ${mul-zero-right} F Prod.
+
+-cons : matrix-kron-scaled-dot-${mul} (Factors : ${mul} A C F)
+        (matrix-kron-scale-row-${mul}/cons AB ABS) (matrix-kron-scale-row-${mul}/cons CD CDS)
+        (matrix-dot-${mul}/cons BD Tail (Add : ${add} _ _ X)) (matrix-dot-${mul}/cons First Rest Sum) Prod
+        <- scalar-mul-interchange-${mul} AB CD First Factors BD Head
+        <- matrix-kron-scaled-dot-${mul} Factors ABS CDS Tail Rest Body
+        <- ${mul-build} F X _ Candidate
+        <- ${distribute-left} Add Head Body Candidate ExactSum
+        <- ${add-unique} Sum ExactSum Eq
+        <- matrix-dot-mul-transport-${mul} Eq Candidate Prod.
+
+%worlds () (matrix-kron-scaled-dot-${mul} _ _ _ _ _ _).
+%total D (matrix-kron-scaled-dot-${mul} _ D _ _ _ _).
+
+%% Splitting the two joined inputs at equal lengths decomposes a dot product into two dots with the same sum.
+matrix-kron-dot-split-${mul} :
+   append-${el} A B AB -> append-${el} C D CD -> length-${el} A W -> length-${el} C W
+   -> matrix-dot-${mul} AB CD R -> {Left : ${el}} {Right : ${el}}
+   matrix-dot-${mul} A C Left -> matrix-dot-${mul} B D Right -> ${add} Left Right R -> type.
+%mode matrix-kron-dot-split-${mul} +RowAppend +ColumnAppend +LeftLength +RightLength +Dot
+                                  -Left -Right -FirstDot -SecondDot -Sum.
+
+-nil : matrix-kron-dot-split-${mul} append-${el}/nil append-${el}/nil length-${el}/nil length-${el}/nil
+       (Dot : matrix-dot-${mul} B D R) ${zero} R matrix-dot-${mul}/nil Dot Sum
+       <- ${add-zero-left} R Sum.
+
+-cons : matrix-kron-dot-split-${mul} (append-${el}/cons A) (append-${el}/cons B)
+        (length-${el}/cons LA) (length-${el}/cons LB) (matrix-dot-${mul}/cons (P : ${mul} _ _ H) Tail Add)
+        Left Right (matrix-dot-${mul}/cons P First Head) Second Sum
+        <- matrix-kron-dot-split-${mul} A B LA LB Tail LF Right First Second Mid
+        <- ${add-build} H LF Left Head
+        <- ${add-unassoc} Mid Add Head Sum.
+
+%worlds () (matrix-kron-dot-split-${mul} _ _ _ _ _ _ _ _ _ _).
+%total D (matrix-kron-dot-split-${mul} D _ _ _ _ _ _ _ _ _).
+
+matrix-kron-vector-${mul} : list-${el} -> list-${el} -> list-${el} -> type.
+matrix-kron-vector-${mul}/nil : matrix-kron-vector-${mul} list-${el}/nil B list-${el}/nil.
+matrix-kron-vector-${mul}/cons :
+   matrix-kron-scale-row-${mul} X B Head -> matrix-kron-vector-${mul} A B Tail -> append-${el} Head Tail Out
+   -> matrix-kron-vector-${mul} (list-${el}/cons X A) B Out.
+
+%% The dot product of two vector Kronecker products is the product of the corresponding two component dots.
+matrix-kron-vector-dot-${mul} :
+   matrix-kron-vector-${mul} A B AB -> matrix-kron-vector-${mul} C D CD
+   -> length-${el} B W -> length-${el} D W
+   -> matrix-dot-${mul} A C X -> matrix-dot-${mul} B D Y -> matrix-dot-${mul} AB CD Z
+   -> ${mul} X Y Z -> type.
+%mode matrix-kron-vector-dot-${mul} +Left +Right +LeftBlockLength +RightBlockLength
+                                    +OuterDot +InnerDot +Dot -Result.
+
+-nil : matrix-kron-vector-dot-${mul} matrix-kron-vector-${mul}/nil matrix-kron-vector-${mul}/nil LA LB
+       matrix-dot-${mul}/nil (Inner : matrix-dot-${mul} B D Y) matrix-dot-${mul}/nil Prod
+       <- ${mul-zero-left} Y Prod.
+
+-cons : matrix-kron-vector-dot-${mul} (matrix-kron-vector-${mul}/cons A As AppA)
+        (matrix-kron-vector-${mul}/cons C Cs AppC) LA LC
+        (matrix-dot-${mul}/cons Head Tail (Sum : ${add} _ _ X)) (Inner : matrix-dot-${mul} _ _ Y) Dot Prod
+        <- matrix-kron-scale-row-shape-${mul} A LA LA'
+        <- matrix-kron-scale-row-shape-${mul} C LC LC'
+        <- matrix-kron-dot-split-${mul} AppA AppC LA' LC' Dot _ _ First Rest Add
+        <- matrix-kron-scaled-dot-${mul} Head A C Inner First HeadProd
+        <- matrix-kron-vector-dot-${mul} As Cs LA LC Tail Inner Rest TailProd
+        <- ${mul-build} X Y _ Candidate
+        <- ${distribute-right} Sum HeadProd TailProd Candidate Expected
+        <- ${add-unique} Add Expected Eq
+        <- matrix-dot-mul-transport-${mul} Eq Candidate Prod.
+
+%worlds () (matrix-kron-vector-dot-${mul} _ _ _ _ _ _ _ _).
+%total D (matrix-kron-vector-dot-${mul} D _ _ _ _ _ _ _).

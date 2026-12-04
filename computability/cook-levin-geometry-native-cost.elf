@@ -1,0 +1,120 @@
+%% Bound native geometry setup by its priced structured execution
+%% Twelf development contributors
+
+%% Tripling a sum gives the sum of the two tripled terms.
+cg-triple-add :
+    nat-add A B C -> nat-mul A sv-n3 X -> nat-mul B sv-n3 Y
+ -> {Z:nat} nat-mul C sv-n3 Z -> nat-add X Y Z -> type.
+%mode cg-triple-add +Sum +Left +Right -Triple -Product -NewSum.
+
+-triple-zero : cg-triple-add nat-add/z nat-mul/z D Z D nat-add/z.
+
+-triple-next : cg-triple-add (nat-add/s Sum)
+                (nat-mul/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))) A) B
+                (nat/s (nat/s (nat/s Z))) (nat-mul/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))) C)
+                (nat-add/s (nat-add/s (nat-add/s NewSum)))
+               <- cg-triple-add Sum A B Z C NewSum.
+
+%worlds () (cg-triple-add _ _ _ _ _ _).
+%total D (cg-triple-add D _ _ _ _ _).
+
+
+%% Each structured instruction translates to at most three moving
+%% native ticks. This compares the two counts on the same execution.
+cg-structured-weight-bound :
+    rg-structured-cost Run Steps Weight -> {Cap:nat} nat-mul Steps sv-n3 Cap -> nat-le Weight Cap -> type.
+%mode cg-structured-weight-bound +Cost -Cap -Product -Bound.
+
+-nop : cg-structured-weight-bound rg-structured-cost/nop sv-n3
+        (nat-mul/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))) nat-mul/z) (nat-le/s nat-le/z).
+
+-atom : cg-structured-weight-bound rg-structured-cost/atom sv-n3
+         (nat-mul/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))) nat-mul/z) (nat-le/s (nat-le/s (nat-le/s nat-le/z))).
+
+-exit : cg-structured-weight-bound rg-structured-cost/exit sv-n3
+         (nat-mul/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))) nat-mul/z) (nat-le/s (nat-le/s nat-le/z)).
+
+-seq : cg-structured-weight-bound (rg-structured-cost/seq A B Steps Sum)
+        (nat/s (nat/s (nat/s Base))) (nat-mul/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))) Product)
+        (nat-le/s Fits)
+       <- cg-structured-weight-bound A _ AC AB
+       <- cg-structured-weight-bound B _ BC BB
+       <- cg-triple-add Steps AC BC Base Product Caps
+       <- graph-add-monotone AB BB Sum Caps Previous
+       <- sv-bound-step Previous Bigger
+       <- sv-bound-step Bigger Fits.
+
+-loop : cg-structured-weight-bound (rg-structured-cost/again A B Steps Sum)
+         (nat/s (nat/s (nat/s Base))) (nat-mul/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))) Product)
+         (nat-le/s (nat-le/s Fits))
+        <- cg-structured-weight-bound A _ AC AB
+        <- cg-structured-weight-bound B _ BC BB
+        <- cg-triple-add Steps AC BC Base Product Caps
+        <- graph-add-monotone AB BB Sum Caps Previous
+        <- sv-bound-step Previous Fits.
+
+%worlds () (cg-structured-weight-bound _ _ _ _).
+%total D (cg-structured-weight-bound D _ _ _).
+
+
+%% The exact source step count is unique for a structured run even
+%% when produced by two different certified cost computations.
+cg-structured-step-same :
+    rg-structured-cost Run Steps W -> rg-structured-cost Run Other V -> nat-eq Steps Other -> type.
+%mode cg-structured-step-same +First +Second -Equal.
+
+-nop-equal : cg-structured-step-same rg-structured-cost/nop rg-structured-cost/nop nat-eq/refl.
+
+-atom-equal : cg-structured-step-same rg-structured-cost/atom rg-structured-cost/atom nat-eq/refl.
+
+-exit-equal : cg-structured-step-same rg-structured-cost/exit rg-structured-cost/exit nat-eq/refl.
+
+-seq-equal : cg-structured-step-same
+              (rg-structured-cost/seq A B Sum W) (rg-structured-cost/seq C D Other V) Eq
+             <- cg-structured-step-same A C Left
+             <- cg-structured-step-same B D Right
+             <- cl-poly-add-equal Left Right Sum Other Body
+             <- nat-eq-succ Body Eq.
+
+-loop-equal : cg-structured-step-same
+               (rg-structured-cost/again A B Sum W) (rg-structured-cost/again C D Other V) Eq
+              <- cg-structured-step-same A C Left
+              <- cg-structured-step-same B D Right
+              <- cl-poly-add-equal Left Right Sum Other Body
+              <- nat-eq-succ Body Eq.
+
+%worlds () (cg-structured-step-same _ _ _).
+%total D (cg-structured-step-same D _ _).
+
+
+%% Substitute equality of structured counts in a polynomial evaluation.
+cg-eval-output-align :
+    nat-eq A B -> red-poly-eval P N A -> red-poly-eval P N B -> type.
+%mode cg-eval-output-align +Equal +Evaluation -Aligned.
+
+-align : cg-eval-output-align nat-eq/refl D D.
+
+%worlds () (cg-eval-output-align _ _ _).
+%total {} (cg-eval-output-align _ _ _).
+
+
+cg-native-phase-poly : red-poly -> red-poly =
+    [budget] red-poly/add cp-one-poly (red-poly/mul budget cp-three-poly).
+
+
+%% Attach a fixed polynomial bound to the exact weighted native
+%% count plus the compiled program's root jump.
+cg-priced-native-bound :
+    cp-price Run Budget N -> rg-structured-cost Run Steps Weight
+ -> {Cap:nat} red-poly-eval (cg-native-phase-poly Budget) N Cap -> nat-le (nat/s Weight) Cap -> type.
+%mode cg-priced-native-bound +Price +CompilerCount -Cap -Polynomial -Bound.
+
+-bound : cg-priced-native-bound (cp-price/at Eval Count) Compiler (nat/s Cap)
+          (red-poly-eval/add (nat-add/s nat-add/z) (red-poly-eval/mul Mul red-poly-eval/const Aligned) red-poly-eval/const)
+          (nat-le/s Fits)
+         <- cg-structured-step-same Count Compiler Eq
+         <- cg-eval-output-align Eq Eval Aligned
+         <- cg-structured-weight-bound Compiler Cap Mul Fits.
+
+%worlds () (cg-priced-native-bound _ _ _ _ _).
+%total {} (cg-priced-native-bound _ _ _ _ _).

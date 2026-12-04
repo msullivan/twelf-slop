@@ -1,0 +1,168 @@
+%% Earliest occurrence search for a contiguous list slice
+%% Twelf development contributors
+%% param el : type
+%% param impossible : type
+%% requires impossible : has no closed inhabitants
+%% requires el : list-window-prefix.gelf and list-structural.gelf instantiated for el
+
+window-at-${el} : nat -> list-${el} -> list-${el} -> type.
+window-at-${el}/start : append-${el} Pattern Suffix Source -> window-at-${el} nat/z Pattern Source.
+window-at-${el}/next :
+   window-at-${el} I Pattern Tail -> window-at-${el} (nat/s I) Pattern (list-${el}/cons X Tail).
+
+window-first-${el} : nat -> list-${el} -> list-${el} -> type.
+window-first-${el}/start : append-${el} Pattern Suffix Source -> window-first-${el} nat/z Pattern Source.
+window-first-${el}/next :
+   window-prefix-miss-${el} Pattern (list-${el}/cons X Tail) -> window-first-${el} I Pattern Tail
+   -> window-first-${el} (nat/s I) Pattern (list-${el}/cons X Tail).
+
+window-absent-${el} : list-${el} -> list-${el} -> type.
+window-absent-${el}/nil : window-prefix-miss-${el} P list-${el}/nil -> window-absent-${el} P list-${el}/nil.
+window-absent-${el}/cons :
+   window-prefix-miss-${el} P (list-${el}/cons X L) -> window-absent-${el} P L
+   -> window-absent-${el} P (list-${el}/cons X L).
+
+window-result-${el} : list-${el} -> list-${el} -> type.
+window-result-${el}/in : {I : nat} window-first-${el} I Pattern Source -> window-result-${el} Pattern Source.
+window-result-${el}/out : window-absent-${el} Pattern Source -> window-result-${el} Pattern Source.
+
+%% Given a failed head-position test, shift the first match or certify continued absence.
+window-result-shift-${el} :
+   window-prefix-miss-${el} P (list-${el}/cons X Tail) -> window-result-${el} P Tail
+   -> window-result-${el} P (list-${el}/cons X Tail) -> type.
+%mode window-result-shift-${el} +Miss +Tail -Decision.
+
+-found : window-result-shift-${el} Miss (window-result-${el}/in I First)
+         (window-result-${el}/in (nat/s I) (window-first-${el}/next Miss First)).
+
+-absent : window-result-shift-${el} Miss (window-result-${el}/out Absent)
+          (window-result-${el}/out (window-absent-${el}/cons Miss Absent)).
+
+%worlds () (window-result-shift-${el} _ _ _).
+%total {} (window-result-shift-${el} _ _ _).
+
+window-search-job-${el} : list-${el} -> list-${el} -> nat -> type.
+window-search-job-${el}/start : window-search-job-${el} P L (nat/s nat/z).
+window-search-job-${el}/test : window-prefix-result-${el} P L -> window-search-job-${el} P L nat/z.
+
+%% Search suffixes from left to right and stop at the earliest successful prefix test.
+window-search-${el} :
+   {P : list-${el}} {L : list-${el}} {Phase : nat} window-search-job-${el} P L Phase
+   -> window-result-${el} P L -> type.
+%mode window-search-${el} +Pattern +Source +Phase +Job -Result.
+
+-test : window-search-${el} P L (nat/s nat/z) window-search-job-${el}/start Result
+        <- window-prefix-decide-${el} P L Prefix
+        <- window-search-${el} P L nat/z (window-search-job-${el}/test Prefix) Result.
+
+-hit : window-search-${el} P L nat/z (window-search-job-${el}/test (window-prefix-result-${el}/yes S App))
+       (window-result-${el}/in nat/z (window-first-${el}/start App)).
+
+-end : window-search-${el} P list-${el}/nil nat/z (window-search-job-${el}/test (window-prefix-result-${el}/no Miss))
+       (window-result-${el}/out (window-absent-${el}/nil Miss)).
+
+-shift : window-search-${el} P (list-${el}/cons X L) nat/z
+         (window-search-job-${el}/test (window-prefix-result-${el}/no Miss)) Result
+         <- window-search-${el} P L (nat/s nat/z) window-search-job-${el}/start Tail
+         <- window-result-shift-${el} Miss Tail Result.
+
+%worlds () (window-search-${el} _ _ _ _ _).
+%total {L Phase} (window-search-${el} _ L Phase _ _).
+
+%% For closed lists, decide whether a pattern occurs and return its earliest offset on success.
+window-find-${el} :
+   {P : list-${el}} {L : list-${el}} window-result-${el} P L -> type.
+%mode window-find-${el} +Pattern +Source -Result.
+
+-at : window-find-${el} P L Result
+      <- window-search-${el} P L (nat/s nat/z) window-search-job-${el}/start Result.
+
+%worlds () (window-find-${el} _ _ _).
+%total {} (window-find-${el} _ _ _).
+
+%% A found first occurrence is an occurrence of the pattern at that offset.
+window-first-at-${el} : window-first-${el} I P L -> window-at-${el} I P L -> type.
+%mode window-first-at-${el} +First -Occurrence.
+
+-start : window-first-at-${el} (window-first-${el}/start A) (window-at-${el}/start A).
+
+-next : window-first-at-${el} (window-first-${el}/next Miss First) (window-at-${el}/next Occurrence)
+        <- window-first-at-${el} First Occurrence.
+
+%worlds () (window-first-at-${el} _ _).
+%total D (window-first-at-${el} D _).
+
+%% A certified absence refutes an occurrence at any proposed offset.
+window-absent-conflict-${el} : window-absent-${el} P L -> window-at-${el} I P L -> ${impossible} -> type.
+%mode window-absent-conflict-${el} +Absent +Occurrence -Impossible.
+
+-nil : window-absent-conflict-${el} (window-absent-${el}/nil Miss) (window-at-${el}/start App) False
+       <- window-prefix-conflict-${el} Miss App False.
+
+-start : window-absent-conflict-${el} (window-absent-${el}/cons Miss Later) (window-at-${el}/start App) False
+         <- window-prefix-conflict-${el} Miss App False.
+
+-next : window-absent-conflict-${el} (window-absent-${el}/cons Miss Later) (window-at-${el}/next Occurrence) False
+        <- window-absent-conflict-${el} Later Occurrence False.
+
+%worlds () (window-absent-conflict-${el} _ _ _).
+%total D (window-absent-conflict-${el} D _ _).
+
+%% An impossible earlier match would give a bound by offset zero.
+window-impossible-earlier-${el} :
+   ${impossible} -> {I : nat} nat-le (nat/s I) nat/z -> type.
+%mode window-impossible-earlier-${el} +Impossible +Offset -Bound.
+%worlds () (window-impossible-earlier-${el} _ _ _).
+%total {} (window-impossible-earlier-${el} _ _ _).
+
+%% The finder’s offset is at most the offset of any other occurrence.
+window-first-earliest-${el} :
+   window-first-${el} I P L -> window-at-${el} J P L -> nat-le I J -> type.
+%mode window-first-earliest-${el} +First +Occurrence -Bound.
+
+-start : window-first-earliest-${el} (window-first-${el}/start App) D nat-le/z.
+
+-earlier : window-first-earliest-${el}
+           (window-first-${el}/next Miss (First : window-first-${el} I P Tail))
+           (window-at-${el}/start App) Bad
+           <- window-prefix-conflict-${el} Miss App False
+           <- window-impossible-earlier-${el} False I Bad.
+
+-next : window-first-earliest-${el} (window-first-${el}/next Miss First)
+        (window-at-${el}/next D) (nat-le/s Bound)
+        <- window-first-earliest-${el} First D Bound.
+
+%worlds () (window-first-earliest-${el} _ _ _).
+%total D (window-first-earliest-${el} D _ _).
+
+%% An impossible absence can be eliminated at any supplied occurrence.
+window-result-impossible-${el} :
+   ${impossible} -> window-at-${el} J P L -> {I : nat} window-first-${el} I P L -> nat-le I J -> type.
+%mode window-result-impossible-${el} +Impossible +Occurrence -Offset -First -Bound.
+%worlds () (window-result-impossible-${el} _ _ _ _ _).
+%total {} (window-result-impossible-${el} _ _ _ _ _).
+
+%% Any known occurrence forces the search decision to contain a first occurrence.
+window-result-complete-${el} :
+   window-result-${el} P L -> window-at-${el} J P L
+   -> {I : nat} window-first-${el} I P L -> nat-le I J -> type.
+%mode window-result-complete-${el} +Result +Occurrence -Offset -First -Bound.
+
+-found : window-result-complete-${el} (window-result-${el}/in I First) Occurrence I First Bound
+         <- window-first-earliest-${el} First Occurrence Bound.
+
+-absent : window-result-complete-${el} (window-result-${el}/out Absent) Occurrence I First Bound
+          <- window-absent-conflict-${el} Absent Occurrence False
+          <- window-result-impossible-${el} False Occurrence I First Bound.
+
+%worlds () (window-result-complete-${el} _ _ _ _ _).
+%total {} (window-result-complete-${el} _ _ _ _ _).
+
+%% The empty pattern always has a first occurrence at the initial boundary.
+window-empty-first-${el} : {L : list-${el}} window-first-${el} nat/z list-${el}/nil L -> type.
+%mode window-empty-first-${el} +Source -First.
+
+-at : window-empty-first-${el} L (window-first-${el}/start append-${el}/nil).
+
+%worlds () (window-empty-first-${el} _ _).
+%total {} (window-empty-first-${el} _ _).

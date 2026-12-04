@@ -1,0 +1,162 @@
+%% Distinguish payload pairs and delimiters before marking the suffix
+%% Twelf development contributors
+
+bfd-pair : type.
+bfd-pair/zero : bfd-pair.
+bfd-pair/one : bfd-pair.
+bfd-pair/delimiter : bfd-pair.
+
+bfd-code : bfd-pair -> b2-symbol -> b2-symbol -> nat -> type.
+bfd-code/zero : bfd-code bfd-pair/zero b2-symbol/zero b2-symbol/one b2-n4.
+bfd-code/one : bfd-code bfd-pair/one b2-symbol/one b2-symbol/zero b2-n5.
+bfd-code/delimiter : bfd-code bfd-pair/delimiter b2-symbol/zero b2-symbol/zero b2-n3.
+
+bfd-table : b2-table =
+  (b2-table/row (b2-action/move b2-n1 b2-symbol/zero tm-dir/right)
+                (b2-action/move b2-n2 b2-symbol/one tm-dir/right)
+  (b2-table/row (b2-action/move b2-n3 b2-symbol/zero tm-dir/left)
+                (b2-action/move b2-n4 b2-symbol/one tm-dir/left)
+  (b2-table/row (b2-action/move b2-n5 b2-symbol/zero tm-dir/left) b2-action/stop
+  (b2-table/row b2-action/stop b2-action/stop
+  (b2-table/row b2-action/stop b2-action/stop
+  (b2-table/row b2-action/stop b2-action/stop b2-table/nil)))))).
+
+%% Classify a well-formed pair in two moves. Retain the scanned first bit
+%% and the exterior, and materialize the second bit if it is implicit.
+bfd-dispatch :
+  bfd-code Pair X Y Q -> {L : b2-stack} b2-pop R Y Tail
+  -> b2-path bfd-table
+       (b2-config/at nat/z (b2-tape/at L X R))
+       (b2-config/at Q (b2-tape/at L X (b2-stack/cons Y Tail))) b2-n2 -> type.
+%mode bfd-dispatch +Code +Left +Second -Path.
+-zero : bfd-dispatch bfd-code/zero L Pop
+  (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/right Pop)) b2-lookup/zero)
+    (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/left b2-pop/cons))
+      (b2-lookup/s b2-lookup/one)) b2-path/nil)).
+-one : bfd-dispatch bfd-code/one L Pop
+  (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/right Pop)) b2-lookup/one)
+    (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/left b2-pop/cons))
+      (b2-lookup/s (b2-lookup/s b2-lookup/zero))) b2-path/nil)).
+-delimiter : bfd-dispatch bfd-code/delimiter L Pop
+  (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/right Pop)) b2-lookup/zero)
+    (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/left b2-pop/cons))
+      (b2-lookup/s b2-lookup/zero)) b2-path/nil)).
+%worlds () (bfd-dispatch _ _ _ _).
+%total {} (bfd-dispatch _ _ _ _).
+
+
+bfd-next : bmi-side -> bfd-pair -> bmi-side -> type.
+bfd-next/zero : bfd-next Side bfd-pair/zero Side.
+bfd-next/one : bfd-next Side bfd-pair/one Side.
+bfd-next/middle : bfd-next bmi-side/first bfd-pair/delimiter bmi-side/second.
+
+bfd-branch : bmi-side -> bfd-pair -> type.
+bfd-branch/next : bfd-next Side Pair Next -> bfd-branch Side Pair.
+bfd-branch/end : bfd-branch bmi-side/second bfd-pair/delimiter.
+
+%% The middle delimiter is converted and starts frame two. The final
+%% delimiter ends conversion, because all remaining cells are zero.
+bfd-branch-build : {Side : bmi-side} bfd-code Pair X Y Q -> bfd-branch Side Pair -> type.
+%mode bfd-branch-build +Side +Pair -Branch.
+-zero : bfd-branch-build Side bfd-code/zero (bfd-branch/next bfd-next/zero).
+-one : bfd-branch-build Side bfd-code/one (bfd-branch/next bfd-next/one).
+-middle : bfd-branch-build bmi-side/first bfd-code/delimiter (bfd-branch/next bfd-next/middle).
+-end : bfd-branch-build bmi-side/second bfd-code/delimiter bfd-branch/end.
+%worlds () (bfd-branch-build _ _ _).
+%total {} (bfd-branch-build _ _ _).
+
+
+bfd-seed-table : b2-table =
+  (b2-table/row (b2-action/move b2-n1 b2-symbol/zero tm-dir/left)
+                (b2-action/move b2-n1 b2-symbol/one tm-dir/left)
+  (b2-table/row (b2-action/move b2-n2 b2-symbol/one tm-dir/right)
+                (b2-action/move b2-n3 b2-symbol/one tm-dir/right)
+  (b2-table/row b2-action/stop b2-action/stop
+  (b2-table/row b2-action/stop b2-action/stop b2-table/nil)))).
+
+bfd-saved : b2-symbol -> nat -> type.
+bfd-saved/zero : bfd-saved b2-symbol/zero b2-n2.
+bfd-saved/one : bfd-saved b2-symbol/one b2-n3.
+
+%% Materialize the first one of the marker immediately left of the
+%% selected pair. Two native moves restore the first-cell head and encode
+%% the overwritten bit in the exit state. An implicit left cell saves zero.
+bfd-seed :
+  {X : b2-symbol} {R : b2-stack} b2-pop Exterior Saved L
+  -> {Q : nat} bfd-saved Saved Q
+  -> b2-path bfd-seed-table
+       (b2-config/at nat/z (b2-tape/at Exterior X R))
+       (b2-config/at Q (b2-tape/at (b2-stack/cons b2-symbol/one L) X R)) b2-n2 -> type.
+%mode bfd-seed +First +Right +Exterior -Exit -Saved -Path.
+-zero-zero : bfd-seed b2-symbol/zero R (Pop : b2-pop Exterior b2-symbol/zero L) b2-n2 bfd-saved/zero
+  (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/left Pop)) b2-lookup/zero)
+    (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/right b2-pop/cons))
+      (b2-lookup/s b2-lookup/zero)) b2-path/nil)).
+-zero-one : bfd-seed b2-symbol/zero R (Pop : b2-pop Exterior b2-symbol/one L) b2-n3 bfd-saved/one
+  (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/left Pop)) b2-lookup/zero)
+    (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/right b2-pop/cons))
+      (b2-lookup/s b2-lookup/one)) b2-path/nil)).
+-one-zero : bfd-seed b2-symbol/one R (Pop : b2-pop Exterior b2-symbol/zero L) b2-n2 bfd-saved/zero
+  (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/left Pop)) b2-lookup/one)
+    (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/right b2-pop/cons))
+      (b2-lookup/s b2-lookup/zero)) b2-path/nil)).
+-one-one : bfd-seed b2-symbol/one R (Pop : b2-pop Exterior b2-symbol/one L) b2-n3 bfd-saved/one
+  (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/left Pop)) b2-lookup/one)
+    (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/right b2-pop/cons))
+      (b2-lookup/s b2-lookup/one)) b2-path/nil)).
+%worlds () (bfd-seed _ _ _ _ _ _).
+%total {} (bfd-seed _ _ _ _ _ _).
+
+
+%% Dispatch reads the original physical pair at the head of two frames.
+%% Empty first payload identifies the middle delimiter, even if frame
+%% two is empty as well.
+bfd-first :
+  bml-raw A B Stack -> b2-pop Stack X R -> {L : b2-stack}
+  {Pair : bfd-pair} {Y : b2-symbol} {Q : nat} bfd-code Pair X Y Q
+  -> bfd-next bmi-side/first Pair Next
+  -> {Tail : b2-stack} b2-pop R Y Tail
+  -> b2-path bfd-table (b2-config/at nat/z (b2-tape/at L X R))
+       (b2-config/at Q (b2-tape/at L X (b2-stack/cons Y Tail))) b2-n2 -> type.
+%mode bfd-first +Frame +Head +Left -Pair -Second -Exit -Code -Branch -Tail -Right -Run.
+-zero : bfd-first (bml-raw/at (bfp-data/zero _) _ (bfi-cells/cons _) _ _) b2-pop/cons L
+          bfd-pair/zero b2-symbol/one b2-n4 bfd-code/zero bfd-next/zero _ b2-pop/cons Path
+        <- bfd-dispatch bfd-code/zero L b2-pop/cons Path.
+-one : bfd-first (bml-raw/at (bfp-data/one _) _ (bfi-cells/cons _) _ _) b2-pop/cons L
+         bfd-pair/one b2-symbol/zero b2-n5 bfd-code/one bfd-next/one _ b2-pop/cons Path
+       <- bfd-dispatch bfd-code/one L b2-pop/cons Path.
+-middle : bfd-first (bml-raw/at bfp-data/nil _ bfi-cells/nil _ _) b2-pop/cons L
+            bfd-pair/delimiter b2-symbol/zero b2-n3 bfd-code/delimiter bfd-next/middle _ b2-pop/cons Path
+          <- bfd-dispatch bfd-code/delimiter L b2-pop/cons Path.
+%worlds () (bfd-first _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bfd-first _ _ _ _ _ _ _ _ _ _ _).
+
+
+bfd-single : tab-bits -> b2-stack -> type.
+bfd-single/at :
+  bfp-data W Pairs -> bfi-cells Pairs Tail Stack -> b2-pad Tail -> bfd-single W Stack.
+
+%% Dispatch on the second frame. A delimiter reads zero even when the
+%% available padding is implicit, and returns the final branch.
+bfd-second :
+  bfd-single W Stack -> b2-pop Stack X R -> {L : b2-stack}
+  {Pair : bfd-pair} {Y : b2-symbol} {Q : nat} bfd-code Pair X Y Q -> bfd-branch bmi-side/second Pair
+  -> {Tail : b2-stack} b2-pop R Y Tail
+  -> b2-path bfd-table (b2-config/at nat/z (b2-tape/at L X R))
+       (b2-config/at Q (b2-tape/at L X (b2-stack/cons Y Tail))) b2-n2 -> type.
+%mode bfd-second +Frame +Head +Left -Pair -Second -Exit -Code -Branch -Tail -Right -Run.
+-zero : bfd-second (bfd-single/at (bfp-data/zero _) (bfi-cells/cons _) _) b2-pop/cons L
+          bfd-pair/zero b2-symbol/one b2-n4 bfd-code/zero (bfd-branch/next bfd-next/zero) _ b2-pop/cons Path
+        <- bfd-dispatch bfd-code/zero L b2-pop/cons Path.
+-one : bfd-second (bfd-single/at (bfp-data/one _) (bfi-cells/cons _) _) b2-pop/cons L
+         bfd-pair/one b2-symbol/zero b2-n5 bfd-code/one (bfd-branch/next bfd-next/one) _ b2-pop/cons Path
+       <- bfd-dispatch bfd-code/one L b2-pop/cons Path.
+-end-nil : bfd-second (bfd-single/at bfp-data/nil bfi-cells/nil b2-pad/nil) b2-pop/nil L
+             bfd-pair/delimiter b2-symbol/zero b2-n3 bfd-code/delimiter bfd-branch/end b2-stack/nil b2-pop/nil Path
+           <- bfd-dispatch bfd-code/delimiter L b2-pop/nil Path.
+-end-cons : bfd-second (bfd-single/at bfp-data/nil bfi-cells/nil (b2-pad/zero Pad)) b2-pop/cons L
+              bfd-pair/delimiter b2-symbol/zero b2-n3 bfd-code/delimiter bfd-branch/end Tail Pop Path
+            <- b2-pad-pop Pad Tail Pop TailPad
+            <- bfd-dispatch bfd-code/delimiter L Pop Path.
+%worlds () (bfd-second _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bfd-second _ _ _ _ _ _ _ _ _ _ _).

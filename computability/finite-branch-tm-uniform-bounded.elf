@@ -1,0 +1,152 @@
+%% Exact polynomial-bounded literal acceptance for the uniform controller
+%% Twelf development contributors
+
+%abbrev fnb-uniform-policy =
+    [p:red-poly] [double:nat]
+    red-poly/add (red-poly/const (nat/s (fnb-uniform-factor double)))
+      (red-poly/mul p (red-poly/const (fnb-uniform-factor double))).
+
+
+%% Build the native polynomial cutoff F*P(n)+F+1 from the
+%% source evaluation and exact common moving factor.
+fnb-uniform-policy-build :
+    red-poly-eval P N SourceCap -> {Double:nat} {Bulk:nat} {NativeCap:nat}
+    nat-mul SourceCap (fnb-uniform-factor Double) Bulk
+ -> nat-add (nat/s (fnb-uniform-factor Double)) Bulk NativeCap
+ -> red-poly-eval (fnb-uniform-policy P Double) N NativeCap -> type.
+%mode fnb-uniform-policy-build +SourceEval +Double -Bulk -NativeCap -Mul -Sum -NativeEval.
+
+-at : fnb-uniform-policy-build (Source:red-poly-eval P N SourceCap)
+       Double Bulk NativeCap Mul Sum
+       (red-poly-eval/add Sum (red-poly-eval/mul Mul red-poly-eval/const Source) red-poly-eval/const)
+     <- nat-mul-witness SourceCap (fnb-uniform-factor Double) Bulk Mul
+     <- nat-add-witness (nat/s (fnb-uniform-factor Double)) Bulk NativeCap Sum.
+
+%worlds () (fnb-uniform-policy-build _ _ _ _ _ _ _).
+%total {} (fnb-uniform-policy-build _ _ _ _ _ _ _).
+
+
+%% A native cutoff evaluation exposes the original source
+%% polynomial value and the exact affine cutoff arithmetic.
+fnb-uniform-policy-invert :
+    red-poly-eval (fnb-uniform-policy P Double) N NativeCap -> {SourceCap:nat} {Bulk:nat}
+    red-poly-eval P N SourceCap -> nat-mul SourceCap (fnb-uniform-factor Double) Bulk
+ -> nat-add (nat/s (fnb-uniform-factor Double)) Bulk NativeCap -> type.
+%mode fnb-uniform-policy-invert +NativeEval -SourceCap -Bulk -SourceEval -Mul -Sum.
+
+-at : fnb-uniform-policy-invert
+       (red-poly-eval/add Sum (red-poly-eval/mul Mul red-poly-eval/const Source) red-poly-eval/const)
+       _ _ Source Mul Sum.
+
+%worlds () (fnb-uniform-policy-invert _ _ _ _ _ _).
+%total {} (fnb-uniform-policy-invert _ _ _ _ _ _).
+
+
+fnb-uniform-fixed : fnb-table -> nat -> nat -> bn-machine -> nat -> nat -> type.
+
+fnb-uniform-fixed/at :
+    fnb-uniform-controller-code T Accept Width Native -> fnb-uniform-address T Accept Q Entry
+ -> nat-mul Width red-two Double -> fnb-uniform-fixed T Q Accept Native Entry Double.
+
+
+%% Compile one fixed native binary machine with its mapped start
+%% and common width bound, independent of the input word and clock.
+fnb-uniform-fixed-build :
+    {T:fnb-table} {Q:nat} {Accept:nat} {Native:bn-machine} {Entry:nat} {Double:nat}
+    fnb-uniform-fixed T Q Accept Native Entry Double -> type.
+%mode fnb-uniform-fixed-build +Table +SourceStart +SourceAccept -NativeMachine
+  -Entry -DoubleWidth -Code.
+
+-at : fnb-uniform-fixed-build T Q Accept Native Entry Double (fnb-uniform-fixed/at Code Map Product)
+     <- fnb-table-width-build T Width Bound
+     <- fnb-uniform-controller-build T Accept Bound Native Code
+     <- fnb-uniform-address-build T Accept Q Entry Map
+     <- nat-mul-witness Width red-two Double Product.
+
+%worlds () (fnb-uniform-fixed-build _ _ _ _ _ _ _).
+%total {} (fnb-uniform-fixed-build _ _ _ _ _ _ _).
+
+
+%% Package an exactly costed native simulation as ordinary
+%% bounded binary acceptance on the original literal word.
+fnb-uniform-bounded-forward-result :
+    red-tape-word W Tape -> red-length W N
+ -> red-poly-eval (fnb-uniform-policy P Double) N NativeCap
+ -> nat-mul SourceCap (fnb-uniform-factor Double) Bulk
+ -> nat-add (nat/s (fnb-uniform-factor Double)) Bulk NativeCap
+ -> nat-le SourceMoves SourceCap
+ -> fnb-uniform-forward-result Native (tm-config/at Entry Tape) Final
+      (fnb-uniform-factor Double) SourceMoves
+ -> bn-accepts Native Entry fnb-accept-state (fnb-uniform-policy P Double) W -> type.
+%mode fnb-uniform-bounded-forward-result +Literal +Length +NativeEval +Mul +Sum
+  +SourceBound +NativeResult -NativeAccepts.
+
+-at : fnb-uniform-bounded-forward-result Input Length Eval Product Sum SourceBound
+       (fnb-uniform-forward-result/at Run Pad Exact)
+       (bn-accepts/at Input Length Eval Run Bound)
+     <- fnb-uniform-clock-forward Exact SourceBound Product Sum Bound.
+
+%worlds () (fnb-uniform-bounded-forward-result _ _ _ _ _ _ _ _).
+%total {} (fnb-uniform-bounded-forward-result _ _ _ _ _ _ _ _).
+
+
+%% Every finite-menu acceptance within P(n) yields bounded
+%% binary acceptance within F*P(n)+F+1 on the same literal tape.
+fnb-uniform-bounded-forward :
+    fnb-uniform-fixed T Q Accept Native Entry Double -> fnb-bounded-accepts T Q Accept P W
+ -> bn-accepts Native Entry fnb-accept-state (fnb-uniform-policy P Double) W -> type.
+%mode fnb-uniform-bounded-forward +Compiler +SourceAccepts -NativeAccepts.
+
+-at : fnb-uniform-bounded-forward (fnb-uniform-fixed/at Code Map (Double:nat-mul Width red-two D))
+       (fnb-bounded-accepts/at (Input:red-tape-word W Tape) Length SourceEval Run SourceBound)
+       Accepts
+     <- pt-tape-padding-refl Tape Pad
+     <- fnb-uniform-controller-forward Code Map Double Pad Run Result
+     <- fnb-uniform-policy-build SourceEval D _ _ Product Sum NativeEval
+     <- fnb-uniform-bounded-forward-result Input Length NativeEval Product Sum SourceBound Result Accepts.
+
+%worlds () (fnb-uniform-bounded-forward _ _ _).
+%total {} (fnb-uniform-bounded-forward _ _ _).
+
+
+%% Package a reflected run as bounded source acceptance after
+%% enforcing the exact original polynomial cutoff.
+fnb-uniform-bounded-back-result :
+    red-tape-word W Tape -> red-length W N -> red-poly-eval P N SourceCap
+ -> nat-mul SourceCap (fnb-uniform-factor Double) Bulk
+ -> nat-add (nat/s (fnb-uniform-factor Double)) Bulk NativeCap
+ -> nat-le NativeMoves NativeCap
+ -> fnb-uniform-back-result T Accept (tm-config/at Q Tape) (fnb-uniform-factor Double) NativeMoves
+ -> fnb-bounded-accepts T Q Accept P W -> type.
+%mode fnb-uniform-bounded-back-result +Literal +Length +SourceEval +Mul +Sum
+  +NativeBound +SourceResult -SourceAccepts.
+
+-at : fnb-uniform-bounded-back-result Input Length SourceEval Product Sum NativeBound
+       (fnb-uniform-back-result/at Run Exact)
+       (fnb-bounded-accepts/at Input Length SourceEval Run Bound)
+     <- fnb-uniform-clock-back Exact Product Sum NativeBound Bound.
+
+%worlds () (fnb-uniform-bounded-back-result _ _ _ _ _ _ _ _).
+%total {} (fnb-uniform-bounded-back-result _ _ _ _ _ _ _ _).
+
+
+%% Every bounded native acceptance at F*P(n)+F+1 reflects to
+%% acceptance of the original finite-menu machine within P(n)
+%% on the same literal word.
+fnb-uniform-bounded-back :
+    fnb-uniform-fixed T Q Accept Native Entry Double
+ -> bn-accepts Native Entry fnb-accept-state (fnb-uniform-policy P Double) W
+ -> fnb-bounded-accepts T Q Accept P W -> type.
+%mode fnb-uniform-bounded-back +Compiler +NativeAccepts -SourceAccepts.
+
+-at : fnb-uniform-bounded-back (fnb-uniform-fixed/at Code Map Double)
+       (bn-accepts/at (Input:red-tape-word W Tape) Length
+         (NativeEval:red-poly-eval (fnb-uniform-policy P D) N NativeCap) NativeRun NativeBound)
+       Accepts
+     <- pt-tape-padding-refl Tape Pad
+     <- fnb-uniform-controller-back Code Map Double Pad NativeRun NativeCap NativeBound Result
+     <- fnb-uniform-policy-invert NativeEval _ _ SourceEval Product Sum
+     <- fnb-uniform-bounded-back-result Input Length SourceEval Product Sum NativeBound Result Accepts.
+
+%worlds () (fnb-uniform-bounded-back _ _ _).
+%total {} (fnb-uniform-bounded-back _ _ _).

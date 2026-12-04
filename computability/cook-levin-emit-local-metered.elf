@@ -1,0 +1,90 @@
+%% Concrete indexed packet costs for local-mask execution
+%% Twelf development contributors
+
+
+%abbrev ce-local-nop-edits =
+    rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons
+    (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons
+    (rl-edits-run/cons rl-edits-run/nil rl-edit-run/keep)
+    rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/keep)
+    rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/keep.
+
+%abbrev ce-mask-up-edits =
+    rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons
+    (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons
+    (rl-edits-run/cons rl-edits-run/nil rl-edit-run/keep)
+    rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/keep)
+    rl-edit-run/push) rl-edit-run/push) rl-edit-run/keep.
+
+%abbrev ce-mask-down-edits =
+    rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons
+    (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons
+    (rl-edits-run/cons rl-edits-run/nil rl-edit-run/keep)
+    rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/pop)
+    rl-edit-run/pop) rl-edit-run/keep.
+
+
+%% At runtime, the compiled local mask starts at two row indices and
+%% reads the guards' indices from the guard bank. It emits its exact
+%% guarded update formula and restores all six non-output registers.
+%% Both constant writes and equality copies fit the common packet cap.
+ce-local-mask-metered :
+   ce-local-mask-plan Mask Signs P -> ce-guards-reverse (G : sat-clause M) Signs GuardBase Guards
+ -> ce-guard-budget Signs EU RU -> ce-guarded-copy-budget M EU RU Cap
+ -> {Source : tab-vars K M} {Dest : tab-vars K M}
+    ce-vars-indexed Source SB -> ce-vars-indexed Dest DB
+ -> rl-reg SB SI SBank -> rl-reg DB DI DBank -> {Width : tm-stack}
+    sv-native-word Tail Raw
+ -> {Plain : sat-cnf M} tab-mask-compile Mask Source Dest Plain
+ -> {F : sat-cnf M} tab-guard-compile G Plain F
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code F Tail Bits Cost
+ -> {Out : tm-stack} sv-native-word Bits Out
+ -> {Run : rl-run P (ce-store7 Raw DBank SBank tm-stack/nil Width Guards tm-stack/nil)
+      (ce-store7 Out DBank SBank tm-stack/nil Width Guards tm-stack/nil)}
+    ce-local-mask-priced Run K Cap -> type.
+%mode ce-local-mask-metered +Plan +Guards +Signs +Budget +Source +Dest +SourceIndex +DestIndex +SourceReg +DestReg +Width +Tail
+                        -Plain -Compiled -F -Guarded -Bits -Cost -Block -Out -Native -Run -Prices.
+
+-nil : ce-local-mask-metered ce-local-mask-plan/nil Guards Budget Cap tab-vars/nil tab-vars/nil
+        ce-vars-indexed/nil ce-vars-indexed/nil S D W (Native : sv-native-word Bits Raw)
+        sat-cnf/nil tab-mask-compile/nil sat-cnf/nil tab-guard-compile/nil
+        Bits nat/z ce-block-code/nil Raw Native
+        (rl-run/atom ce-local-nop-edits) (ce-local-mask-priced/nil ce-local-nop-edits).
+
+-copy : ce-local-mask-metered (ce-local-mask-plan/copy P Copy) Guards Budget Cap (tab-vars/cons I S) (tab-vars/cons J D)
+         (ce-vars-indexed/cons IN IS) (ce-vars-indexed/cons JN JS) SR DR W Tail
+         Plain (tab-mask-compile/copy C Compiled Join) F Guarded Bits Cost Block Out Native
+         (rl-run/seq (rl-run/seq (rl-run/seq Current ce-mask-run-down) Later) ce-mask-run-up)
+         (ce-local-mask-priced/cons ce-mask-up-edits Prices ce-mask-down-edits CurrentCap)
+         <- ce-local-mask-metered P Guards Budget Cap S D IS JS (rl-reg/s SR) (rl-reg/s DR) W Tail
+              PT Compiled GT GCompiled _ KT BT _ Mid Later Prices
+         <- tab-copy-build I J PC C
+         <- ce-guarded-copy-run Copy Guards C IN JN DR SR W Mid
+              GC GCurrent Bits KC BC Out Native Current
+         <- ce-guarded-copy-cap Copy Guards Budget Cap IN JN DR SR Mid Current CurrentCap
+         <- sat-append-build PC PT Plain Join
+         <- sat-append-build GC GT F GJoin
+         <- ce-guard-append Join GCurrent GCompiled GJoin Guarded
+         <- nat-add-witness KC KT Cost A
+         <- ce-block-append GJoin BC BT A Block.
+
+-set : ce-local-mask-metered (ce-local-mask-plan/set Sign P Pad Guard) Guards Budget Cap (tab-vars/cons I S) (tab-vars/cons J D)
+        (ce-vars-indexed/cons IN IS) (ce-vars-indexed/cons JN JS) (SR : rl-reg SB SI SBank) DR W Tail
+        (sat-cnf/cons (sat-clause/cons L sat-clause/nil) PT)
+        (tab-mask-compile/set Value Compiled)
+        (sat-cnf/cons Whole GT) (tab-guard-compile/cons Join GCompiled)
+        Bits Cost Block Out Native
+        (rl-run/seq (rl-run/seq (rl-run/seq Current ce-mask-run-down) Later) ce-mask-run-up)
+         (ce-local-mask-priced/cons ce-mask-up-edits Prices ce-mask-down-edits CurrentCap)
+        <- ce-local-mask-metered P Guards Budget Cap S D IS JS (rl-reg/s SR) (rl-reg/s DR) W Tail
+             PT Compiled GT GCompiled _ KT BT _ Mid Later Prices
+        <- ce-set-literal Sign J JN L Value Number
+        <- ce-guarded-unit-run Pad Guard Guards Number DR SBank W Mid
+             Whole Join Bits KC BC Out Native Current
+        <- nat-add-witness KC KT Cost A
+        <- ce-guarded-unit-meter Pad Guard Guards Budget Number DR Mid Current _ GuardSum UnitMeter
+        <- ce-mask-unit-budget Cap GuardSum UnitMeter CurrentCap
+        <- ce-block-append (sat-append/cons sat-append/nil) BC BT A Block.
+
+%worlds () (ce-local-mask-metered _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total P (ce-local-mask-metered P _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

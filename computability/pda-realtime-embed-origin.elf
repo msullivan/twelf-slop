@@ -1,0 +1,149 @@
+%% Reflection of native commands to their original real-time cells
+%% Twelf development contributors
+
+
+%% A native shifted-symbol lookup reconstructs the corresponding source symbol row.
+rb-symbol-back :
+   rb-symbols (Bits : rt-bits P) Source Native -> pa-lookup Native A Row
+   -> {R : rt-controls P rt-kind/symbol N P} rt-symbol-at (Source : rt-symbols C N P) A R -> rb-row Bits R Row -> type.
+%mode rb-symbol-back +Compilation +Lookup -SourceRow -Origin -RowCertificate.
+
+-first : rb-symbol-back (rb-symbols/cons (D : rb-row Bits R Row) Tail) pa-lookup/first R rt-symbol-at/first D.
+-next : rb-symbol-back (rb-symbols/cons D Tail) (pa-lookup/next At)
+         R (rt-symbol-at/next L) Out
+         <- rb-symbol-back Tail At R L Out.
+
+%worlds () (rb-symbol-back _ _ _ _ _).
+%total D (rb-symbol-back _ D _ _ _).
+
+
+%% Looking at the same index in one control enumeration yields the same control.
+rb-position-unique :
+   mn-index-position Codes I Q -> mn-index-position Codes I S -> dfa-index-eq Q S -> type.
+%mode rb-position-unique +First +Second -Equal.
+
+-head : rb-position-unique mn-index-position/first mn-index-position/first dfa-index-eq/refl.
+-tail : rb-position-unique (mn-index-position/next P) (mn-index-position/next Q) Equal
+         <- rb-position-unique P Q Equal.
+
+%worlds () (rb-position-unique _ _ _).
+%total D (rb-position-unique D _ _).
+
+
+rb-row-origin : rt-bits P -> rt-controls P K N P -> pa-rule (nat/s N) (nat/s P) -> type.
+rb-row-origin/drain : rb-row-origin Bits Source (rb-drop N P).
+rb-row-origin/cell : rt-control-at Source S Cell -> rb-action Bits S Cell Rule -> rb-row-origin Bits Source Rule.
+
+
+%% A cell occurrence whose enumeration code matches its position uses the correct control index.
+rb-row-origin-align :
+   dfa-index-eq Q I -> rt-control-at Source I Cell -> rb-action Bits Q Cell Rule -> rb-row-origin Bits Source Rule -> type.
+%mode rb-row-origin-align +Equal +Lookup +Action -Origin.
+
+-refl : rb-row-origin-align dfa-index-eq/refl At Action (rb-row-origin/cell At Action).
+
+%worlds () (rb-row-origin-align _ _ _ _).
+%total {} (rb-row-origin-align _ _ _ _).
+
+
+%% A native body-row command recovers an exact source lookup with the canonical control index.
+rb-control-origin-back :
+   de-enumerate P Codes -> rb-control-origin Bits Codes (Source : rt-controls P K N P) Rule
+   -> rb-row-origin Bits Source Rule -> type.
+%mode rb-control-origin-back +Enumeration +Origin -Aligned.
+
+-origin : rb-control-origin-back Enum
+           (rb-control-origin/at (Position : mn-index-position Codes I Q) At Action) Out
+          <- mn-index-position-enumerate Enum I Canonical
+          <- rb-position-unique Position Canonical Equal
+          <- rb-row-origin-align Equal At Action Out.
+
+%worlds () (rb-control-origin-back _ _ _).
+%total {} (rb-control-origin-back _ _ _).
+
+
+%% Every native row member is either its leading drain command or a compiled source cell action.
+rb-row-back :
+   rb-row Bits Source Native -> pa-member Native Rule -> rb-row-origin Bits Source Rule -> type.
+%mode rb-row-back +Row +Member -Origin.
+
+-drain : rb-row-back (rb-row/at Enum Row) pa-member/head rb-row-origin/drain.
+-cell : rb-row-back (rb-row/at Enum Row) (pa-member/tail At) Origin
+         <- rb-controls-back Row At Found
+         <- rb-control-origin-back Enum Found Origin.
+
+%worlds () (rb-row-back _ _ _).
+%total {} (rb-row-back _ _ _).
+
+
+rb-source-command :
+   rt-table N P -> rt-bits P -> pa-stack N -> pa-rule (nat/s N) (nat/s P) -> type.
+rb-source-command/drain : rb-source-command (T : rt-table N P) Bits Stack (rb-drop N P).
+rb-source-command/cell : rt-selected T S Stack Cell -> rb-action Bits S Cell Rule
+   -> rb-source-command T Bits Stack Rule.
+
+
+%% A native bottom-row origin reconstructs its bottom selector or a drain command.
+rb-bottom-origin :
+   {Rows : rt-symbols N N P} rb-row-origin Bits (Bottom : rt-controls P rt-kind/bottom N P) Rule
+   -> rb-source-command (rt-table/at Bottom Rows) Bits pa-stack/nil Rule -> type.
+%mode rb-bottom-origin +Rows +Origin -Source.
+
+-drain : rb-bottom-origin Rows rb-row-origin/drain rb-source-command/drain.
+-cell : rb-bottom-origin Rows (rb-row-origin/cell Lookup Action)
+         (rb-source-command/cell (rt-selected/bottom Lookup) Action).
+
+%worlds () (rb-bottom-origin _ _ _).
+%total {} (rb-bottom-origin _ _ _).
+
+
+%% A shifted native symbol-row origin reconstructs the matching logical top selector or drain.
+rb-symbol-origin :
+   {Bottom : rt-controls P rt-kind/bottom N P} {Tail : pa-stack N}
+   rt-symbol-at Rows A Source -> rb-row-origin Bits Source Rule
+   -> rb-source-command (rt-table/at Bottom Rows) Bits (pa-stack/cons A Tail) Rule -> type.
+%mode rb-symbol-origin +Bottom +Tail +Symbol +Origin -Source.
+
+-drain : rb-symbol-origin Bottom Tail Symbol rb-row-origin/drain rb-source-command/drain.
+-cell : rb-symbol-origin Bottom Tail Symbol (rb-row-origin/cell Lookup Action)
+         (rb-source-command/cell (rt-selected/symbol Symbol Lookup) Action).
+
+%worlds () (rb-symbol-origin _ _ _ _ _).
+%total {} (rb-symbol-origin _ _ _ _ _).
+
+
+%% A command from an encoded stack's native row reflects to a real source operation or to drain.
+rb-native-back :
+   rb-table T Bits Native -> rb-stack Stack (pa-stack/cons A Tail) -> pa-lookup Native A Row
+   -> pa-member Row Rule -> rb-source-command T Bits Stack Rule -> type.
+%mode rb-native-back +Table +Stack +Lookup +Member -Source.
+
+-bottom : rb-native-back ((rb-table/at Bottom Map) : rb-table (rt-table/at B Rows) Bits (pa-table/cons Head Rest))
+           rb-stack/bottom pa-lookup/first Member Out
+          <- rb-row-back Bottom Member Origin
+          <- rb-bottom-origin Rows Origin Out.
+-symbol : rb-native-back ((rb-table/at Bottom Map) : rb-table (rt-table/at B Rows) Bits (pa-table/cons Head Rest))
+           (rb-stack/symbol (Enc : rb-stack Tail NativeTail)) (pa-lookup/next At) Member Out
+          <- rb-symbol-back Map At _ Symbol Row
+          <- rb-row-back Row Member Origin
+          <- rb-symbol-origin B Tail Symbol Origin Out.
+
+%worlds () (rb-native-back _ _ _ _ _).
+%total {} (rb-native-back _ _ _ _ _).
+
+
+rb-any-row : rt-bits P -> pa-row (nat/s N) (nat/s P) -> type.
+rb-any-row/at : rb-row Bits Source Row -> rb-any-row Bits Row.
+
+
+%% Every lookup in the whole native table returns a compiled row with a leading drain command.
+rb-native-row-back :
+   rb-table T Bits Native -> pa-lookup Native A Row -> rb-any-row Bits Row -> type.
+%mode rb-native-row-back +Compiled +Lookup -Row.
+
+-bottom : rb-native-row-back (rb-table/at Bottom Map) pa-lookup/first (rb-any-row/at Bottom).
+-symbol : rb-native-row-back (rb-table/at Bottom Map) (pa-lookup/next At) (rb-any-row/at Row)
+           <- rb-symbol-back Map At _ Symbol Row.
+
+%worlds () (rb-native-row-back _ _ _).
+%total {} (rb-native-row-back _ _ _).

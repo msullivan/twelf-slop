@@ -1,0 +1,290 @@
+%% Assemble indexed stack instructions as finite multitape rows
+%% Authors: Twelf development contributors
+
+
+rg-left  = mt-motion/shift tm-dir/left.
+rg-right = mt-motion/shift tm-dir/right.
+rg-stay  = mt-motion/stay.
+
+rg-sink = nat/z.
+rg-stop = nat/s nat/z.
+rg-first = nat/s rg-stop.
+
+rg-next-block = [Q : nat] nat/s (nat/s (nat/s Q)).
+
+
+%% A policy is assembler data specifying a single component of each leaf.
+
+rg-option : type.
+
+rg-option/deny : rg-option.
+rg-option/write : tm-symbol -> mt-motion -> rg-option.
+
+
+rg-policy : type.
+
+rg-policy/at : rg-option -> rg-option -> rg-option -> rg-policy.
+
+
+%% Select the tape policy option for the scanned ternary symbol.
+rg-case : rg-policy -> tm-symbol -> rg-option -> type.
+%mode rg-case +Policy +Symbol -Option.
+
+rg-case/blank : rg-case (rg-policy/at B Z O) tm-symbol/blank B.
+rg-case/zero  : rg-case (rg-policy/at B Z O) tm-symbol/zero Z.
+rg-case/one   : rg-case (rg-policy/at B Z O) tm-symbol/one O.
+
+%worlds () (rg-case _ _ _).
+%total {} (rg-case _ _ _).
+
+
+rg-preserve = [D : mt-motion]
+  rg-policy/at (rg-option/write tm-symbol/blank D)
+    (rg-option/write tm-symbol/zero D) (rg-option/write tm-symbol/one D).
+
+rg-write = [X : tm-symbol] [D : mt-motion]
+  rg-policy/at (rg-option/write X D) (rg-option/write X D) (rg-option/write X D).
+
+rg-hold = rg-preserve rg-stay.
+
+rg-remove-mark =
+  rg-policy/at rg-option/deny rg-option/deny (rg-option/write tm-symbol/blank rg-left).
+
+
+%% Construct a policy that removes the specified top symbol.
+rg-remove : tm-symbol -> rg-policy -> type.
+%mode rg-remove +Symbol -Policy.
+
+rg-remove/blank : rg-remove tm-symbol/blank
+  (rg-policy/at (rg-option/write tm-symbol/blank rg-left) rg-option/deny rg-option/deny).
+
+rg-remove/zero : rg-remove tm-symbol/zero
+  (rg-policy/at rg-option/deny (rg-option/write tm-symbol/blank rg-left) rg-option/deny).
+
+rg-remove/one : rg-remove tm-symbol/one rg-remove-mark.
+
+%worlds () (rg-remove _ _).
+%total {} (rg-remove _ _).
+
+
+rg-edit-code : rl-edit -> rg-policy -> rg-policy -> rg-policy -> type.
+%mode rg-edit-code +Edit -First -Second -Third.
+
+rg-edit-code/keep : rg-edit-code rl-edit/keep rg-hold rg-hold rg-hold.
+
+rg-edit-code/push : rg-edit-code (rl-edit/push X)
+  (rg-preserve rg-right) (rg-write X rg-right) (rg-write tm-symbol/one rg-stay).
+
+rg-edit-code/pop : rg-edit-code (rl-edit/pop X) rg-remove-mark P rg-hold
+                   <- rg-remove X P.
+
+%worlds () (rg-edit-code _ _ _ _).
+%total {} (rg-edit-code _ _ _ _).
+
+
+rg-policies : nat -> type.
+
+rg-policies/nil  : rg-policies nat/z.
+rg-policies/cons : rg-policy -> rg-policies N -> rg-policies (nat/s N).
+
+
+%% Compile a parallel stack edit into three stages of tape policies.
+rg-edits-code : rl-edits N -> rg-policies N -> rg-policies N -> rg-policies N -> type.
+%mode rg-edits-code +Source -First -Second -Third.
+
+rg-edits-code/nil : rg-edits-code rl-edits/nil rg-policies/nil rg-policies/nil rg-policies/nil.
+
+rg-edits-code/cons : rg-edits-code (rl-edits/cons Edit Edits)
+                     (rg-policies/cons A As) (rg-policies/cons B Bs) (rg-policies/cons C Cs)
+                     <- rg-edit-code Edit A B C
+                     <- rg-edits-code Edits As Bs Cs.
+
+%worlds () (rg-edits-code _ _ _ _).
+%total E (rg-edits-code E _ _ _).
+
+
+rg-holds : {N : nat} rg-policies N -> type.
+%mode rg-holds +Arity -Policies.
+
+rg-holds/nil  : rg-holds nat/z rg-policies/nil.
+rg-holds/cons : rg-holds (nat/s N) (rg-policies/cons rg-hold Ps)
+                 <- rg-holds N Ps.
+
+%worlds () (rg-holds _ _).
+%total N (rg-holds N _).
+
+
+rg-slide : {N : nat} rl-head N -> rg-policies N -> type.
+%mode rg-slide +Arity +Head -Policies.
+
+rg-slide/here : rg-slide (nat/s N) rl-head/here (rg-policies/cons (rg-preserve rg-left) Ps)
+                 <- rg-holds N Ps.
+
+rg-slide/next : rg-slide (nat/s N) (rl-head/next H) (rg-policies/cons rg-hold Ps)
+                 <- rg-slide N H Ps.
+
+%worlds () (rg-slide _ _ _).
+%total N (rg-slide N _ _).
+
+
+rg-command : nat -> type.
+
+rg-command/stop : rg-command N.
+rg-command/sink : rg-command N.
+rg-command/edit : rg-policies N -> nat -> rg-command N.
+rg-command/test : rl-head N -> nat -> nat -> rg-command N.
+
+
+%% Construct one stationary tape edit per symbol, preserving all symbols.
+rg-keep : mt-symbols N -> mt-edits N -> type.
+%mode rg-keep +Symbols -Edits.
+
+rg-keep/nil  : rg-keep mt-symbols/nil mt-edits/nil.
+rg-keep/cons : rg-keep (mt-symbols/cons X S) (mt-edits/cons X rg-stay E)
+                <- rg-keep S E.
+
+%worlds () (rg-keep _ _).
+%total S (rg-keep S _).
+
+
+rg-effect : nat -> type.
+
+rg-effect/deny  : rg-effect N.
+rg-effect/allow : mt-edits N -> rg-effect N.
+
+
+%% Extend a tape effect by one cell option, propagating denial.
+rg-effect-cons : rg-option -> rg-effect N -> rg-effect (nat/s N) -> type.
+%mode rg-effect-cons +Cell +Tail -Effect.
+
+rg-effect-cons/deny : rg-effect-cons rg-option/deny _ rg-effect/deny.
+
+rg-effect-cons/tail : rg-effect-cons (rg-option/write _ _) rg-effect/deny rg-effect/deny.
+
+rg-effect-cons/allow : rg-effect-cons (rg-option/write X D)
+                        (rg-effect/allow E) (rg-effect/allow (mt-edits/cons X D E)).
+
+%worlds () (rg-effect-cons _ _ _).
+%total {} (rg-effect-cons _ _ _).
+
+
+rg-effects : rg-policies N -> mt-symbols N -> rg-effect N -> type.
+%mode rg-effects +Policies +Symbols -Effect.
+
+rg-effects/nil : rg-effects rg-policies/nil mt-symbols/nil (rg-effect/allow mt-edits/nil).
+
+rg-effects/cons : rg-effects (rg-policies/cons P Ps) (mt-symbols/cons X S) Out
+                   <- rg-case P X A
+                   <- rg-effects Ps S E
+                   <- rg-effect-cons A E Out.
+
+%worlds () (rg-effects _ _ _).
+%total P (rg-effects P _ _).
+
+
+rg-effect-action : rg-effect N -> mt-symbols N -> nat -> mt-action N -> type.
+%mode rg-effect-action +Effect +Symbols +Target -Action.
+
+rg-effect-action/deny : rg-effect-action rg-effect/deny S _ (mt-action/go rg-sink E)
+                         <- rg-keep S E.
+
+rg-effect-action/allow : rg-effect-action (rg-effect/allow E) _ Q (mt-action/go Q E).
+
+%worlds () (rg-effect-action _ _ _ _).
+%total {} (rg-effect-action _ _ _ _).
+
+
+rg-choose : rl-bit -> nat -> nat -> nat -> type.
+%mode rg-choose +Bit +No +Yes -Target.
+
+rg-choose/no  : rg-choose rl-bit/no N Y N.
+rg-choose/yes : rg-choose rl-bit/yes N Y Y.
+
+%worlds () (rg-choose _ _ _ _).
+%total {} (rg-choose _ _ _ _).
+
+
+rg-symbol-test : {X : tm-symbol} rl-tape-symbol-one X B -> type.
+%mode rg-symbol-test +Symbol -Test.
+
+rg-symbol-test/blank : rg-symbol-test tm-symbol/blank rl-tape-symbol-one/blank.
+rg-symbol-test/zero  : rg-symbol-test tm-symbol/zero rl-tape-symbol-one/zero.
+rg-symbol-test/one   : rg-symbol-test tm-symbol/one rl-tape-symbol-one/one.
+
+%worlds () (rg-symbol-test _ _).
+%total {} (rg-symbol-test _ _).
+
+
+rg-test-edits : rl-head N -> mt-symbols N -> rl-bit -> mt-edits N -> type.
+%mode rg-test-edits +Head +Symbols -Bit -Edits.
+
+rg-test-edits/here : rg-test-edits rl-head/here (mt-symbols/cons X S) Bit
+                      (mt-edits/cons X rg-right E)
+                      <- rg-symbol-test X (Test : rl-tape-symbol-one X Bit)
+                      <- rg-keep S E.
+
+rg-test-edits/next : rg-test-edits (rl-head/next H) (mt-symbols/cons X S) Bit
+                      (mt-edits/cons X rg-stay E)
+                      <- rg-test-edits H S Bit E.
+
+%worlds () (rg-test-edits _ _ _ _).
+%total H (rg-test-edits H _ _ _).
+
+
+rg-leaf : rg-command N -> mt-symbols N -> mt-action N -> type.
+%mode rg-leaf +Command +Symbols -Action.
+
+rg-leaf/stop : rg-leaf rg-command/stop _ mt-action/stop.
+
+rg-leaf/sink : rg-leaf rg-command/sink S (mt-action/go rg-sink E)
+                <- rg-keep S E.
+
+rg-leaf/edit : rg-leaf (rg-command/edit P Q) S Out
+                <- rg-effects P S E
+                <- rg-effect-action E S Q Out.
+
+rg-leaf/test : rg-leaf (rg-command/test H N Y) S (mt-action/go Q E)
+                <- rg-test-edits H S Bit E
+                <- rg-choose Bit N Y Q.
+
+%worlds () (rg-leaf _ _ _).
+%total {} (rg-leaf _ _ _).
+
+
+%% The function Prefix prepends the symbols already chosen by earlier branches.
+
+rg-row-build : {K : nat} (mt-symbols K -> mt-symbols N) -> rg-command N -> mt-row N K -> type.
+%mode rg-row-build +Depth +Prefix +Command -Row.
+
+rg-row-build/leaf : rg-row-build nat/z Prefix Command (mt-row/leaf A)
+                     <- rg-leaf Command (Prefix mt-symbols/nil) A.
+
+rg-row-build/branch : rg-row-build (nat/s K) Prefix Command (mt-row/branch B Z O)
+                       <- rg-row-build K ([S] Prefix (mt-symbols/cons tm-symbol/blank S)) Command B
+                       <- rg-row-build K ([S] Prefix (mt-symbols/cons tm-symbol/zero S)) Command Z
+                       <- rg-row-build K ([S] Prefix (mt-symbols/cons tm-symbol/one S)) Command O.
+
+%worlds () (rg-row-build _ _ _ _).
+%total K (rg-row-build K _ _ _).
+
+
+rg-pick : rg-row-build K Prefix Command Row -> {S : mt-symbols K}
+           rg-leaf Command (Prefix S) Action -> mt-select Row S Action -> type.
+%mode rg-pick +Row +Symbols -Leaf -Select.
+
+-leaf : rg-pick (rg-row-build/leaf Leaf) mt-symbols/nil Leaf mt-select/leaf.
+
+-blank : rg-pick (rg-row-build/branch _ _ D) (mt-symbols/cons tm-symbol/blank S)
+          Leaf (mt-select/blank Select)
+          <- rg-pick D S Leaf Select.
+
+-zero : rg-pick (rg-row-build/branch _ D _) (mt-symbols/cons tm-symbol/zero S)
+         Leaf (mt-select/zero Select)
+         <- rg-pick D S Leaf Select.
+
+-one : rg-pick (rg-row-build/branch D _ _) (mt-symbols/cons tm-symbol/one S)
+        Leaf (mt-select/one Select)
+        <- rg-pick D S Leaf Select.
+
+%worlds () (rg-pick _ _ _ _).
+%total D (rg-pick D _ _ _).

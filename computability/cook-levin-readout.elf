@@ -1,0 +1,312 @@
+%% Write a binary stack word to a conventional tape in linear native time
+%% Twelf development contributors
+
+ro-word-bit : tm-symbol -> tab-bits -> tab-bits -> type.
+
+ro-word-bit/zero : ro-word-bit tm-symbol/zero W (tab-bits/zero W).
+ro-word-bit/one  : ro-word-bit tm-symbol/one W (tab-bits/one W).
+
+
+ro-word : tab-bits -> tm-stack -> type.
+
+ro-word/end : rl-tape-padding R -> ro-word tab-bits/nil (tm-stack/cons tm-symbol/blank R).
+
+ro-word/cons : ro-word-bit X W Full -> ro-word W R -> ro-word Full (tm-stack/cons X R).
+
+
+%% A word bit is either the native zero or the native one.
+ro-word-bit-binary : ro-word-bit X W Full -> ro-bit X -> type.
+%mode ro-word-bit-binary +Word -Binary.
+
+-zero : ro-word-bit-binary ro-word-bit/zero ro-bit/zero.
+
+-one : ro-word-bit-binary ro-word-bit/one ro-bit/one.
+
+%worlds () (ro-word-bit-binary _ _).
+%total {} (ro-word-bit-binary _ _).
+
+
+ro-preserved : tm-tape -> tm-tape -> tm-tape -> tm-tape -> tm-tape -> type.
+
+ro-preserved/at : {A : tm-symbol} {B : tm-symbol} {C : tm-symbol} {E : tm-symbol} {F : tm-symbol}
+   ro-scanned T1 A -> ro-scanned T2 B -> ro-scanned T3 C -> ro-scanned T4 E -> ro-scanned T5 F
+   -> ro-preserved T1 T2 T3 T4 T5.
+
+
+%% Any group of five intermediate tapes has the scanned-symbol witnesses needed by the readout.
+ro-preserved-build : {T1 : tm-tape} {T2 : tm-tape} {T3 : tm-tape} {T4 : tm-tape} {T5 : tm-tape} ro-preserved
+   T1 T2 T3 T4 T5 -> type.
+%mode ro-preserved-build +First +Second +Third +Fourth +Fifth -Preserved.
+
+- : ro-preserved-build (tm-tape/at L A R) (tm-tape/at L2 B R2)
+     (tm-tape/at L3 C R3) (tm-tape/at L4 E R4) (tm-tape/at L5 F R5)
+     (ro-preserved/at A B C E F ro-scanned/at ro-scanned/at ro-scanned/at ro-scanned/at ro-scanned/at).
+
+%worlds () (ro-preserved-build _ _ _ _ _ _).
+%total {} (ro-preserved-build _ _ _ _ _ _).
+
+
+%% The first tick moves the source left onto its next payload and preserves the other six tapes.
+ro-start-tick :
+   {Suffix : mt-table ro-seven}    {L : tm-stack} {X : tm-symbol} {R : tm-stack} {Y : tm-symbol} {L' : tm-stack}
+   {ZL : tm-stack} {Z : tm-symbol} {ZR : tm-stack}
+   ro-preserved A B C E F -> tm-pop L Y L'
+   -> mt-tick (ro-prefix-table Suffix) (ro-config nat/z (tm-tape/at L X R) A B C E F (tm-tape/at ZL Z ZR))
+        (mt-outcome/next (ro-config ro-one (tm-tape/at L' Y (tm-stack/cons X R)) A B C E F (tm-tape/at ZL Z ZR))) -> type.
+%mode ro-start-tick +Suffix +Left +Read +Right +NextRead +NextLeft +OutputLeft +OutputRead +OutputRight
+                    +Preserved +Pop -Tick.
+
+- : ro-start-tick Suffix L X R Y L' ZL Z ZR (ro-preserved/at P Q U V H D E I J K) Pop Tick
+     <- ro-lookup-start Suffix X P Q U V H Z Lookup
+     <- ro-tick (ro-prefix-table Suffix) (tm-tape/at L X R) _ _ _ _ _ (tm-tape/at ZL Z ZR) X P Q U V H Z
+         ro-scanned/at D E I J K ro-scanned/at Lookup (mt-move/shift (tm-shift/left Pop)) mt-move/stay Tick.
+
+%worlds () (ro-start-tick _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ro-start-tick _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A binary payload replaces the output cell and advances into a blank padding cell.
+ro-emit-tick :
+   {Suffix : mt-table ro-seven}    {L : tm-stack} {X : tm-symbol} {R : tm-stack} {Y : tm-symbol} {L' : tm-stack}
+   {ZL : tm-stack} {Z : tm-symbol} {ZR : tm-stack} {ZR' : tm-stack}
+   ro-preserved A B C E F -> tm-pop L Y L' -> tm-pop ZR tm-symbol/blank ZR' -> ro-bit X
+   -> mt-tick (ro-prefix-table Suffix) (ro-config ro-one (tm-tape/at L X R) A B C E F (tm-tape/at ZL Z ZR))
+        (mt-outcome/next (ro-config nat/z (tm-tape/at L' Y (tm-stack/cons X R)) A B C E F
+          (tm-tape/at (tm-stack/cons X ZL) tm-symbol/blank ZR'))) -> type.
+%mode ro-emit-tick +Suffix +Left +Read +Right +NextRead +NextLeft +OutputLeft +OutputRead +OutputRight
+   +NextOutputRight +Preserved +Pop +OutputPop +Bit -Tick.
+
+- : ro-emit-tick Suffix L X R Y L' ZL Z ZR ZR' (ro-preserved/at P Q U V H D E I J K) Pop OutPop Bit Tick
+     <- ro-lookup-emit Suffix P Q U V H Z Bit Lookup
+     <- ro-tick (ro-prefix-table Suffix) (tm-tape/at L X R) _ _ _ _ _ (tm-tape/at ZL Z ZR) X P Q U V H Z
+         ro-scanned/at D E I J K ro-scanned/at Lookup (mt-move/shift (tm-shift/left Pop))
+         (mt-move/shift (tm-shift/right OutPop)) Tick.
+
+%worlds () (ro-emit-tick _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ro-emit-tick _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Reading the source terminator writes the final output blank and begins rewind.
+ro-empty-tick :
+   {Suffix : mt-table ro-seven}    {L : tm-stack} {R : tm-stack} {ZL : tm-stack} {Z : tm-symbol} {ZR : tm-stack}
+   {P : tm-symbol} {ZL' : tm-stack} ro-preserved A B C E F -> tm-pop ZL P ZL'
+   -> mt-tick (ro-prefix-table Suffix) (ro-config ro-one (tm-tape/at L tm-symbol/blank R) A B C E F (tm-tape/at ZL Z ZR))
+        (mt-outcome/next (ro-config ro-two (tm-tape/at L tm-symbol/blank R) A B C E F
+          (tm-tape/at ZL' P (tm-stack/cons tm-symbol/blank ZR)))) -> type.
+%mode ro-empty-tick +Suffix +InputLeft +InputRight +OutputLeft +OutputRead +OutputRight +PreviousRead +PreviousLeft
+                    +Preserved +Pop -Tick.
+
+- : ro-empty-tick Suffix L R ZL Z ZR P ZL' (ro-preserved/at A B C E F DA DB DC DE DF) Pop Tick
+     <- ro-lookup-empty Suffix A B C E F Z Lookup
+     <- ro-tick (ro-prefix-table Suffix) (tm-tape/at L tm-symbol/blank R) _ _ _ _ _ (tm-tape/at ZL Z ZR)
+        tm-symbol/blank A B C E F Z
+         ro-scanned/at DA DB DC DE DF ro-scanned/at Lookup mt-move/stay (mt-move/shift (tm-shift/left Pop)) Tick.
+
+%worlds () (ro-empty-tick _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ro-empty-tick _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Rewinding over a written bit prepends it to the output to the right.
+ro-rewind-tick :
+   {Suffix : mt-table ro-seven}    {L : tm-stack} {R : tm-stack} {ZL : tm-stack} {Z : tm-symbol} {ZR : tm-stack}
+   {P : tm-symbol} {ZL' : tm-stack} ro-preserved A B C E F -> tm-pop ZL P ZL' -> ro-bit Z
+   -> mt-tick (ro-prefix-table Suffix) (ro-config ro-two (tm-tape/at L tm-symbol/blank R) A B C E F (tm-tape/at ZL Z ZR))
+        (mt-outcome/next (ro-config ro-two (tm-tape/at L tm-symbol/blank R) A B C E F
+          (tm-tape/at ZL' P (tm-stack/cons Z ZR)))) -> type.
+%mode ro-rewind-tick +Suffix +InputLeft +InputRight +OutputLeft +OutputRead +OutputRight
+                     +PreviousRead +PreviousLeft +Preserved +Pop +Bit -Tick.
+
+- : ro-rewind-tick Suffix L R ZL Z ZR P ZL' (ro-preserved/at A B C E F DA DB DC DE DF) Pop Bit Tick
+     <- ro-lookup-rewind Suffix tm-symbol/blank A B C E F Bit Lookup
+     <- ro-tick (ro-prefix-table Suffix) (tm-tape/at L tm-symbol/blank R) _ _ _ _ _ (tm-tape/at ZL Z ZR)
+        tm-symbol/blank A B C E F Z
+         ro-scanned/at DA DB DC DE DF ro-scanned/at Lookup mt-move/stay (mt-move/shift (tm-shift/left Pop)) Tick.
+
+%worlds () (ro-rewind-tick _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ro-rewind-tick _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% From the left sentinel, the return tick positions the output head at the word's first cell.
+ro-return-tick :
+   {Suffix : mt-table ro-seven}    {L : tm-stack} {R : tm-stack} {Word : tm-stack} {First : tm-symbol} {Rest : tm-stack}
+   ro-preserved A B C E F -> tm-pop Word First Rest
+   -> mt-tick (ro-prefix-table Suffix) (ro-config ro-two (tm-tape/at L tm-symbol/blank R) A B C E F
+      (tm-tape/at tm-stack/nil tm-symbol/blank Word))
+        (mt-outcome/next (ro-config ro-three (tm-tape/at L tm-symbol/blank R) A B C E F
+          (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) First Rest))) -> type.
+%mode ro-return-tick +Suffix +InputLeft +InputRight +Word +First +Tail +Preserved +Pop -Tick.
+
+- : ro-return-tick Suffix L R Word First Rest (ro-preserved/at A B C E F DA DB DC DE DF) Pop Tick
+     <- ro-lookup-return Suffix tm-symbol/blank A B C E F Lookup
+     <- ro-tick (ro-prefix-table Suffix) (tm-tape/at L tm-symbol/blank R) _ _ _ _ _ (tm-tape/at tm-stack/nil
+        tm-symbol/blank Word)
+         tm-symbol/blank A B C E F tm-symbol/blank ro-scanned/at DA DB DC DE DF ro-scanned/at Lookup
+         mt-move/stay (mt-move/shift (tm-shift/right Pop)) Tick.
+
+%worlds () (ro-return-tick _ _ _ _ _ _ _ _ _).
+%total {} (ro-return-tick _ _ _ _ _ _ _ _ _).
+
+
+%% At the final state, the decoder deterministically stops on its output word.
+ro-stop-tick :
+   {Suffix : mt-table ro-seven}    {L : tm-stack} {R : tm-stack} {X : tm-symbol} {Rest : tm-stack} ro-preserved A B C E F
+   -> mt-tick (ro-prefix-table Suffix)
+        (ro-config ro-three (tm-tape/at L tm-symbol/blank R) A B C E F
+          (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) X Rest)) mt-outcome/stop -> type.
+%mode ro-stop-tick +Suffix +Left +Right +OutputHead +OutputTail +Preserved -Stop.
+
+- : ro-stop-tick Suffix L R X Rest (ro-preserved/at A B C E F ro-scanned/at ro-scanned/at ro-scanned/at
+   ro-scanned/at ro-scanned/at)
+     (mt-tick/at mt-act/stop Lookup
+       (mt-scan/cons (mt-scan/cons (mt-scan/cons (mt-scan/cons (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil))))))))
+     <- ro-lookup-stop Suffix tm-symbol/blank A B C E F X Lookup.
+
+%worlds () (ro-stop-tick _ _ _ _ _ _ _).
+%total {} (ro-stop-tick _ _ _ _ _ _ _).
+
+
+
+
+%% A counted path grows by one when a moving tick is appended.
+ro-path-snoc :
+   {Suffix : mt-table ro-seven}    {P : rg-path (ro-prefix-table Suffix) A B} rg-path-moves P N -> mt-tick
+      (ro-prefix-table Suffix) B (mt-outcome/next C)
+   -> {Q : rg-path (ro-prefix-table Suffix) A C} rg-path-moves Q (nat/s N) -> type.
+%mode ro-path-snoc +Suffix +Prefix +Count +Tick -Extended -ExtendedCount.
+
+-nil : ro-path-snoc Suffix rg-path/nil rg-path-moves/nil Tick
+        (rg-path/next rg-path/nil Tick) (rg-path-moves/next rg-path-moves/nil).
+
+-next : ro-path-snoc Suffix (rg-path/next P D) (rg-path-moves/next Count) Tick
+         (rg-path/next Q D) (rg-path-moves/next NewCount)
+         <- ro-path-snoc Suffix P Count Tick Q NewCount.
+
+%worlds () (ro-path-snoc _ _ _ _ _ _).
+%total D (ro-path-snoc _ D _ _ _ _).
+
+
+%% Adding a word bit adds one to the length.
+ro-word-length-cons : ro-word-bit X W U -> tab-length W N -> tab-length U (nat/s N) -> type.
+%mode ro-word-length-cons +Bit +Tail -Length.
+
+-zero : ro-word-length-cons ro-word-bit/zero D (tab-length/zero D).
+
+-one : ro-word-length-cons ro-word-bit/one D (tab-length/one D).
+
+%worlds () (ro-word-length-cons _ _ _).
+%total {} (ro-word-length-cons _ _ _).
+
+
+%% Copy the stack word and rewind over its freshly written symbols.
+%% With n input bits the path takes exactly 3*n+2 moves and stops
+%% one cell to the left of the word in the rewind state.
+ro-copy-rewind :
+   {Suffix : mt-table ro-seven}    {W : tab-bits} {S : tm-stack} {SL : tm-stack} {X : tm-symbol} {Marker :
+      tm-symbol} {SR : tm-stack}
+   {A : tm-tape} {B : tm-tape} {C : tm-tape} {E : tm-tape} {F : tm-tape} {DL : tm-stack} {Y : tm-symbol} {DR : tm-stack}
+   {Prev : tm-symbol} {Prior : tm-stack}
+   ro-word W S -> rg-spine S SL Marker -> ro-preserved A B C E F -> tm-pop DL Prev Prior -> rl-tape-padding DR
+   -> {FinalL : tm-stack} {FinalR : tm-stack} {Encoded : tm-stack}
+   ro-word W Encoded
+   -> {Path : rg-path (ro-prefix-table Suffix)
+        (ro-config nat/z (tm-tape/at SL X SR) A B C E F (tm-tape/at DL Y DR))
+        (ro-config ro-two (tm-tape/at FinalL tm-symbol/blank FinalR) A B C E F (tm-tape/at Prior Prev Encoded))}
+   {N : nat} {Work : nat} tab-length W N -> nat-mul N rg-three-moves Work
+   -> rg-path-moves Path (nat/s (nat/s Work)) -> type.
+%mode ro-copy-rewind +Suffix +Bits +Stack +SourceLeft +SourceHead +EncodedMarker +SourceRight +Keep1 +Keep2
+   +Keep3 +Keep4 +Keep5
+                      +DestLeft +DestHead +DestRight +PreviousHead +PreviousLeft
+                      +Word +Spine +Middle +DestinationPop +Padding -FinalSourceLeft -FinalSourceRight
+                      -WordCells -Encoding -Path -BitsLength -TripleWork -Length -Product -Moves.
+
+-end : ro-copy-rewind Suffix tab-bits/nil (tm-stack/cons tm-symbol/blank Tail)
+        (tm-stack/cons tm-symbol/blank (tm-stack/cons TailMark TailLeft))
+        X tm-symbol/one SR A B C E F DL Y DR Prev Prior (ro-word/end SourcePad)
+        (rg-spine/cons (Spine : rg-spine Tail TailLeft TailMark)) Keep Pop Pad
+        (tm-stack/cons TailMark TailLeft) (tm-stack/cons X SR)
+        (tm-stack/cons tm-symbol/blank DR) (ro-word/end Pad)
+        (rg-path/next (rg-path/next rg-path/nil Terminate) First)
+        nat/z nat/z tab-length/nil nat-mul/z (rg-path-moves/next (rg-path-moves/next rg-path-moves/nil))
+        <- ro-start-tick Suffix (tm-stack/cons tm-symbol/blank (tm-stack/cons TailMark TailLeft))
+            X SR tm-symbol/blank (tm-stack/cons TailMark TailLeft)
+            DL Y DR Keep tm-pop/cons First
+        <- ro-empty-tick Suffix (tm-stack/cons TailMark TailLeft) (tm-stack/cons X SR)
+            DL Y DR Prev Prior Keep Pop Terminate.
+
+-cons : ro-copy-rewind Suffix W (tm-stack/cons Bit Tail) (tm-stack/cons Bit (tm-stack/cons Marker Left))
+         X tm-symbol/one SR A B C E F DL Y DR Prev Prior (ro-word/cons (Head : ro-word-bit Bit RestBits W) Rest)
+         (rg-spine/cons (Spine : rg-spine Tail Left Marker)) Keep Pop Pad FinalL FinalR (tm-stack/cons Bit Encoded)
+         (ro-word/cons Head Word) (rg-path/next (rg-path/next Extend Emit) First)
+         (nat/s N) (nat/s (nat/s (nat/s Work))) Length (nat-mul/s rg-add-three Product)
+         (rg-path-moves/next (rg-path-moves/next MoreMoves))
+         <- ro-word-bit-binary Head Binary
+         <- ro-start-tick Suffix (tm-stack/cons Bit (tm-stack/cons Marker Left)) X SR
+             Bit (tm-stack/cons Marker Left) DL Y DR Keep tm-pop/cons First
+         <- rl-tape-padding-pop Pad DP Pad'
+         <- ro-emit-tick Suffix (tm-stack/cons Marker Left) Bit (tm-stack/cons X SR)
+             Marker Left DL Y DR DR' Keep tm-pop/cons DP Binary Emit
+         <- ro-copy-rewind Suffix RestBits Tail Left Marker Marker (tm-stack/cons Bit (tm-stack/cons X SR))
+             A B C E F (tm-stack/cons Bit DL) tm-symbol/blank DR' Bit DL Rest Spine Keep tm-pop/cons Pad'
+             FinalL FinalR Encoded Word Path N Work SuffixLength Product Moves
+         <- ro-rewind-tick Suffix FinalL FinalR DL Bit Encoded Prev Prior Keep Pop Binary Rewind
+         <- ro-path-snoc Suffix Path Moves Rewind Extend MoreMoves
+         <- ro-word-length-cons Head SuffixLength Length.
+
+%worlds () (ro-copy-rewind _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (ro-copy-rewind _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ D _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A terminated word has a scanned first cell and its residual stack.
+ro-word-expose :
+   ro-word W Stack -> {X : tm-symbol} {R : tm-stack}
+   tm-pop Stack X R -> ro-word W (tm-stack/cons X R) -> type.
+%mode ro-word-expose +Word -First -Rest -Pop -Exposed.
+
+-end : ro-word-expose (ro-word/end (Pad : rl-tape-padding R)) tm-symbol/blank R tm-pop/cons (ro-word/end Pad).
+
+-cons : ro-word-expose
+         (ro-word/cons (Bit : ro-word-bit X W Full) (Rest : ro-word W R))
+         X R tm-pop/cons (ro-word/cons Bit Rest).
+
+%worlds () (ro-word-expose _ _ _ _ _).
+%total {} (ro-word-expose _ _ _ _ _).
+
+
+%% With a blank-padded destination tape, read out the binary stack word from
+%% tape one to tape seven, preserving tapes two through six. The finite
+%% native table makes exactly 3*n+3 moves followed by its final stop.
+ro-copy-halt :
+   {Suffix : mt-table ro-seven}    {W : tab-bits} {S : tm-stack} {SL : tm-stack} {X : tm-symbol} {Marker :
+      tm-symbol} {SR : tm-stack}
+   {A : tm-tape} {B : tm-tape} {C : tm-tape} {E : tm-tape} {F : tm-tape} {Y : tm-symbol} {DR : tm-stack}
+      ro-word W S -> rg-spine S SL Marker
+   -> rl-tape-padding DR
+   -> {FinalL : tm-stack} {FinalR : tm-stack} {Head : tm-symbol} {Tail : tm-stack}
+   ro-word W (tm-stack/cons Head Tail)
+   -> {Run : mt-halts (ro-prefix-table Suffix)
+        (ro-config nat/z (tm-tape/at SL X SR) A B C E F
+          (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) Y DR))
+        (ro-config ro-three (tm-tape/at FinalL tm-symbol/blank FinalR) A B C E F
+          (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) Head Tail))}
+   {N : nat} {Work : nat} tab-length W N -> nat-mul N rg-three-moves Work
+   -> mc-halt-moves Run (nat/s (nat/s (nat/s Work))) -> type.
+%mode ro-copy-halt +Suffix +Bits +Stack +SourceLeft +SourceHead +EncodedMarker +SourceRight +Keep1 +Keep2
+   +Keep3 +Keep4 +Keep5 +OutputHead +OutputRight
+                    +Word +Spine +Padding -FinalSourceLeft -FinalSourceRight -WordHead -WordTail -Encoded
+                    -Halt -BitsLength -TripleWork -Length -Product -Moves.
+
+- : ro-copy-halt Suffix W S SL X Marker SR A B C E F Y DR Word Spine Pad FinalL FinalR Head Tail Encoded
+     Run N Work Length Product Count
+     <- ro-preserved-build A B C E F Keep
+     <- ro-copy-rewind Suffix W S SL X Marker SR A B C E F (tm-stack/cons tm-symbol/blank tm-stack/nil) Y DR
+         tm-symbol/blank tm-stack/nil Word Spine Keep tm-pop/cons Pad
+         FinalL FinalR Full U Copy N Work Length Product CopyCount
+     <- ro-word-expose U Head Tail Next Encoded
+     <- ro-return-tick Suffix FinalL FinalR Full Head Tail Keep Next Return
+     <- ro-path-snoc Suffix Copy CopyCount Return All Moves
+     <- ro-stop-tick Suffix FinalL FinalR Head Tail Keep Stop
+     <- nat-add-right-zero (nat/s (nat/s (nat/s Work))) Add
+     <- rg-continue-counted All (mt-halts/stop Stop) Moves mc-halt-moves/stop Add Run Count.
+
+%worlds () (ro-copy-halt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ro-copy-halt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

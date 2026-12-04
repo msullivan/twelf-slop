@@ -1,0 +1,200 @@
+%% Total packed SAT to packed width-three SAT normalization
+%% Twelf development contributors
+
+%abbrev sat3-false-body = tab-bits/one (tab-bits/zero (tab-bits/zero tab-bits/nil)).
+
+%abbrev sat3-false-packed = tab-bits/zero sat3-false-body.
+
+%abbrev sat3-false-cnf = sat-cnf/cons sat-clause/nil sat-cnf/nil.
+
+sat3-false-code :
+   tab-code (sat3-false-cnf : sat-cnf nat/z) tab-bits/nil sat3-false-body sat3-three-n
+   = tab-code/cons (nat-add/s nat-add/z) tab-code-clause/nil tab-code/nil.
+
+
+%% The empty clause has no literal that could witness satisfaction.
+sat3-empty-clause-refute :
+   sat-clause-true (sat-clause/nil : sat-clause nat/z) A -> sat-contradiction -> type.
+%mode sat3-empty-clause-refute +Satisfied -Contradiction.
+
+%worlds () (sat3-empty-clause-refute _ _).
+%total {} (sat3-empty-clause-refute _ _).
+
+
+%% The false fallback contains an empty clause and has no model.
+sat3-false-cnf-refute : sat-true (sat3-false-cnf : sat-cnf nat/z) A -> sat-contradiction -> type.
+%mode sat3-false-cnf-refute +Model -Contradiction.
+
+- : sat3-false-cnf-refute (sat-true/cons Empty _) X
+     <- sat3-empty-clause-refute Empty X.
+
+%worlds () (sat3-false-cnf-refute _ _).
+%total {} (sat3-false-cnf-refute _ _).
+
+
+%% Unpacking a model of the false fallback would satisfy its empty clause.
+sat3-false-packed-refute : tab-packed-sat sat3-false-packed -> sat-contradiction -> type.
+%mode sat3-false-packed-refute +Model -Contradiction.
+
+- : sat3-false-packed-refute Model X
+     <- tab-unpack tab-header/zero Model Body
+     <- sat3-unpack-model sat3-false-code Body _ False
+     <- sat3-false-cnf-refute False X.
+
+%worlds () (sat3-false-packed-refute _ _).
+%total {} (sat3-false-packed-refute _ _).
+
+
+sat3-total : tab-bits -> tab-bits -> type.
+
+sat3-total/valid : sat3-packed W V -> sat3-total W V.
+
+sat3-total/malformed : sat3-malformed-packed W -> sat3-total W sat3-false-packed.
+
+
+%% Serialize the parsed CNF's normalization, or return the false
+%% formula after a malformed verdict.
+sat3-total-after-parse :
+   sat3-parse-result W -> {V : tab-bits} sat3-total W V -> type.
+%mode sat3-total-after-parse +Parsed -Output -Reduction.
+
+-valid : sat3-total-after-parse (sat3-parse-result/ok Header Body) V (sat3-total/valid D)
+          <- sat3-packed-build Header Body V D.
+
+-malformed : sat3-total-after-parse (sat3-parse-result/bad Failure) sat3-false-packed
+              (sat3-total/malformed Failure).
+
+%worlds () (sat3-total-after-parse _ _ _).
+%total {} (sat3-total-after-parse _ _ _).
+
+
+%% Normalize any finite bitstring, including malformed inputs.
+sat3-total-build : {W : tab-bits} {V : tab-bits} sat3-total W V -> type.
+%mode sat3-total-build +Input -Output -Reduction.
+
+- : sat3-total-build W V D
+     <- sat3-parse W Parse
+     <- sat3-total-after-parse Parse V D.
+
+%worlds () (sat3-total-build _ _ _).
+%total {} (sat3-total-build _ _ _).
+
+
+%% Eliminate a contradiction when one side of the reduction has no model.
+sat3-impossible-packed : {W : tab-bits} sat-contradiction -> tab-packed-sat W -> type.
+%mode sat3-impossible-packed +Word +Contradiction -Model.
+
+%worlds () (sat3-impossible-packed _ _ _).
+%total {} (sat3-impossible-packed _ _ _).
+
+
+%% Every accepted input word has an accepted width-three output word.
+sat3-total-forward : sat3-total W V -> tab-packed-sat W -> tab-packed-sat V -> type.
+%mode sat3-total-forward +Reduction +InputModel -OutputModel.
+
+-valid : sat3-total-forward (sat3-total/valid D) W V
+          <- sat3-packed-forward D W V.
+
+-malformed : sat3-total-forward (sat3-total/malformed Failure) W V
+              <- sat3-malformed-refute Failure W X
+              <- sat3-impossible-packed sat3-false-packed X V.
+
+%worlds () (sat3-total-forward _ _ _).
+%total {} (sat3-total-forward _ _ _).
+
+
+%% Every accepted output word gives a satisfying model of the input word.
+sat3-total-back : sat3-total W V -> tab-packed-sat V -> tab-packed-sat W -> type.
+%mode sat3-total-back +Reduction +OutputModel -InputModel.
+
+-valid : sat3-total-back (sat3-total/valid D) V W
+          <- sat3-packed-back D V W.
+
+-malformed : sat3-total-back (sat3-total/malformed (Failure : sat3-malformed-packed W0)) V W
+              <- sat3-false-packed-refute V X
+              <- sat3-impossible-packed W0 X W.
+
+%worlds () (sat3-total-back _ _ _).
+%total {} (sat3-total-back _ _ _).
+
+
+%% Every output has a well-formed header and body and width at most
+%% three, even when the source was malformed.
+sat3-total-width :
+   sat3-total W V -> {M : nat} {Body : tab-bits} {F : sat-cnf M} tab-header M Body V
+   -> {Bits : nat} tab-code F tab-bits/nil Body Bits -> sat-width-cnf F -> type.
+%mode sat3-total-width +Reduction -Arity -Body -Formula -Header -BodySize -Encoding -Width.
+
+-valid : sat3-total-width (sat3-total/valid
+           (sat3-packed/at _ _ (D : sat3-cnf F (G : sat3-grow K N M) P)
+             (Header : tab-header M Body V) (Code : tab-code P tab-bits/nil Body Bits)))
+          M Body P Header Bits Code Width
+          <- sat3-cnf-width D Width.
+
+-malformed : sat3-total-width (sat3-total/malformed _) nat/z sat3-false-body sat3-false-cnf
+              tab-header/zero sat3-three-n sat3-false-code (sat-width-cnf/cons sat-width-three/nil sat-width-cnf/nil).
+
+%worlds () (sat3-total-width _ _ _ _ _ _ _ _).
+%total {} (sat3-total-width _ _ _ _ _ _ _ _).
+
+
+%% Even at zero input length, the output bound leaves space for the
+%% four-bit malformed-input fallback after adding two bits.
+sat3-total-fallback-cap :
+   nat-mul (nat/s A) (nat/s (nat/s B)) Cap -> nat-le sat3-four-n (nat/s (nat/s Cap)) -> type.
+%mode sat3-total-fallback-cap +Polynomial -Bound.
+
+- : sat3-total-fallback-cap (nat-mul/s (nat-add/s (nat-add/s _)) _)
+     (nat-le/s (nat-le/s (nat-le/s (nat-le/s nat-le/z)))).
+
+%worlds () (sat3-total-fallback-cap _ _).
+%total {} (sat3-total-fallback-cap _ _).
+
+
+%% The total reducer uses at most (4s+1)(2s+2)+2 output bits for any
+%% input of length s, including the malformed-input fallback.
+sat3-total-size :
+   sat3-total W V -> {S : nat} tab-length W S -> {T : nat} tab-length V T
+   -> {FourS : nat} nat-mul S sat3-four-n FourS -> {TwoS : nat} nat-add S S TwoS
+   -> {Cap : nat} nat-mul (nat/s FourS) (nat/s (nat/s TwoS)) Cap -> nat-le T (nat/s (nat/s Cap)) -> type.
+%mode sat3-total-size +Reduction -SourceSize -SourceLength -OutputSize -OutputLength
+   -FourTimes -WeightCap -Twice -ArityCap -Cap -Polynomial -Bound.
+
+-valid : sat3-total-size (sat3-total/valid D) S Len T Out FourS Four TwoS Two Cap Product Bound
+          <- sat3-packed-size D S Len T Out FourS Four TwoS Two Cap Product Base
+          <- mc-le-step Cap Once
+          <- mc-le-step (nat/s Cap) Twice
+          <- graph-le-trans Base Once More
+          <- graph-le-trans More Twice Bound.
+
+-malformed : sat3-total-size
+              (sat3-total/malformed (Failure : sat3-malformed-packed W))
+              S Len sat3-four-n
+              (tab-length/zero (tab-length/one (tab-length/zero (tab-length/zero tab-length/nil))))
+              FourS Four TwoS Two Cap Product Bound
+              <- sv-length-build W S Len
+              <- nat-mul-witness S sat3-four-n FourS Four
+              <- nat-add-witness S S TwoS Two
+              <- nat-mul-witness (nat/s FourS) (nat/s (nat/s TwoS)) Cap Product
+              <- sat3-total-fallback-cap Product Bound.
+
+%worlds () (sat3-total-size _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sat3-total-size _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The empty bitstring is malformed and maps to the false formula.
+%query 1 1 sat3-total-build tab-bits/nil sat3-false-packed _.
+
+%% An arity-zero header followed by the empty formula is already valid 3-CNF.
+%query 1 1 sat3-total-build (tab-bits/zero (tab-bits/zero tab-bits/nil))
+    (tab-bits/zero (tab-bits/zero tab-bits/nil)) _.
+
+%% A four-literal clause at arity one allocates precisely one fresh variable.
+%query 1 1 sat3-clause-build
+    (sat-clause/cons (sat-literal/positive (sat-var/first : sat-var (nat/s nat/z)))
+      (sat3-three (sat-literal/negative sat-var/first)
+                 (sat-literal/positive sat-var/first)
+                 (sat-literal/negative sat-var/first)))
+    sat3-four-n
+    (sat3-length/cons (sat3-length/cons (sat3-length/cons (sat3-length/cons sat3-length/nil))))
+    (nat/s nat/z) (nat/s (nat/s nat/z)) (sat3-grow/next sat3-grow/zero) _ _.

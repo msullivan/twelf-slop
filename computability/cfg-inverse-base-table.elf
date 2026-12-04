@@ -1,0 +1,130 @@
+%% Assemble all three classes of base grammar rules as a finite table
+%% Twelf development contributors
+
+ib-row-view : re-word -> re-word -> ih-state-list K -> nat-mul K K P -> nat-mul ib-three P N ->
+    dfa-index ib-three -> dfa-index K -> dfa-index K -> cfg-full-row N -> type.
+ib-row-view/quiet : ib-quiet-row Zero One List Pair Size I J Row ->
+    ib-row-view Zero One List Pair Size ib-quiet I J Row.
+ib-row-view/zero : cfg-unit-enumerated K All -> ib-emissions (List : ih-state-list K) Pair Size re-symbol/zero I J All Row ->
+    ib-row-view Zero One List Pair Size ib-zero I J Row.
+ib-row-view/one : cfg-unit-enumerated K All -> ib-emissions (List : ih-state-list K) Pair Size re-symbol/one I J All Row ->
+    ib-row-view Zero One List Pair Size ib-one I J Row.
+
+ib-row : re-word -> re-word -> ih-state-list K -> nat-mul K K P -> nat-mul ib-three P N ->
+    dfa-index N -> cfg-full-row N -> type.
+ib-row/at : ib-index Pair Size Tag I J L -> ib-row-view Zero One List Pair Size Tag I J Row ->
+    ib-row Zero One List Pair Size L Row.
+
+
+%% Compile a decoded label using the appropriate quiet or emission-row builder.
+ib-row-view-build : ih-state-inventory Zero One (List : ih-state-list K) ->
+    {Pair : nat-mul K K P} {Size : nat-mul ib-three P N}
+    {All : cfg-unit-indices K K} cfg-unit-enumerated K All -> ib-kind Tag ->
+    {I : dfa-index K} {J : dfa-index K} {Row : cfg-full-row N}
+    ib-row-view Zero One List Pair Size Tag I J Row -> type.
+%mode ib-row-view-build +Inventory +Pairs +Size +Cursors +Complete +Kind +Start +End -Row -Evidence.
+
+-quiet : ib-row-view-build (Inv : ih-state-inventory Zero One List) Pair Size All E ib-kind/quiet I J Row (ib-row-view/quiet D)
+          <- ih-state-at-build List I Pending At
+          <- ib-quiet-row-build Inv Pair Size J Pending At Row D.
+-zero : ib-row-view-build Inv Pair Size All E ib-kind/zero I J Row (ib-row-view/zero E D)
+         <- ib-emissions-build Inv Pair Size I J re-symbol/zero All Row D.
+-one : ib-row-view-build Inv Pair Size All E ib-kind/one I J Row (ib-row-view/one E D)
+        <- ib-emissions-build Inv Pair Size I J re-symbol/one All Row D.
+
+%worlds () (ib-row-view-build _ _ _ _ _ _ _ _ _ _).
+%total {} (ib-row-view-build _ _ _ _ _ _ _ _ _ _).
+
+
+%% Recover the decoded tag and endpoints before compiling their row.
+ib-row-decoded-build : ih-state-inventory Zero One (List : ih-state-list K) ->
+    {All : cfg-unit-indices K K} cfg-unit-enumerated K All ->
+    ib-decoded (Pair : nat-mul K K P) (Size : nat-mul ib-three P N) L ->
+    {Row : cfg-full-row N} ib-row Zero One List Pair Size L Row -> type.
+%mode ib-row-decoded-build +Inventory +Cursors +Complete +Decoded -Row -Evidence.
+
+-decoded : ib-row-decoded-build Inv All E (ib-decoded/at (Code : ib-index Pair Size Tag I J L)) Row (ib-row/at Code D)
+            <- ib-kind-build Tag Kind
+            <- ib-row-view-build Inv Pair Size All E Kind I J Row D.
+
+%worlds () (ib-row-decoded-build _ _ _ _ _ _).
+%total {} (ib-row-decoded-build _ _ _ _ _ _).
+
+
+ib-table : re-word -> re-word -> ih-state-list K -> nat-mul K K P -> nat-mul ib-three P N ->
+    cfg-unit-indices M N -> cfg-full-grammar M N -> type.
+ib-table/nil : ib-table Zero One List Pair Size cfg-unit-indices/nil cfg-full-grammar/nil.
+ib-table/cons : ib-row Zero One List Pair Size L Row -> ib-table Zero One List Pair Size Rest Tail ->
+    ib-table Zero One List Pair Size (cfg-unit-indices/cons L Rest) (cfg-full-grammar/cons Row Tail).
+
+
+%% Assemble rows in the order of the supplied list of finite grammar labels.
+ib-table-build : ih-state-inventory Zero One (List : ih-state-list K) ->
+    {Pair : nat-mul K K P} {Size : nat-mul ib-three P N}
+    {All : cfg-unit-indices K K} cfg-unit-enumerated K All ->
+    {Labels : cfg-unit-indices M N} {G : cfg-full-grammar M N}
+    ib-table Zero One List Pair Size Labels G -> type.
+%mode ib-table-build +Inventory +Pairs +Size +Cursors +Complete +Labels -Grammar -Table.
+
+-nil : ib-table-build Inv Pair Size All E cfg-unit-indices/nil cfg-full-grammar/nil ib-table/nil.
+-cons : ib-table-build Inv Pair Size All E (cfg-unit-indices/cons L Rest)
+          (cfg-full-grammar/cons Row Tail) (ib-table/cons D R)
+         <- ib-index-decode Pair Size L Decode
+         <- ib-row-decoded-build Inv All E Decode Row D
+         <- ib-table-build Inv Pair Size All E Rest Tail R.
+
+%worlds () (ib-table-build _ _ _ _ _ _ _ _).
+%total D (ib-table-build _ _ _ _ _ D _ _).
+
+
+%% The row at an ordinal in the generated table has the decoded rule interpretation at that ordinal.
+ib-table-lookup : ib-table Zero One List Pair Size Labels G -> cfg-unit-position Labels I L ->
+    {Row : cfg-full-row N} cfg-full-lookup (G : cfg-full-grammar M N) I Row ->
+    ib-row Zero One List Pair Size L Row -> type.
+%mode ib-table-lookup +Table +Position -Row -Lookup -Evidence.
+
+-first : ib-table-lookup (ib-table/cons (D : ib-row Zero One List Pair Size L Row) R)
+           cfg-unit-position/head Row cfg-full-lookup/first D.
+-next : ib-table-lookup (ib-table/cons D Rest) (cfg-unit-position/next P)
+          Row (cfg-full-lookup/next Look) Out
+         <- ib-table-lookup Rest P Row Look Out.
+
+%worlds () (ib-table-lookup _ _ _ _ _).
+%total P (ib-table-lookup _ P _ _ _).
+
+
+%% Recover the generated row interpretation from an existing table lookup.
+ib-table-lookup-back : ib-table Zero One List Pair Size Labels G -> cfg-unit-position Labels I L ->
+    cfg-full-lookup G I Row -> ib-row Zero One List Pair Size L Row -> type.
+%mode ib-table-lookup-back +Table +Position +Lookup -Evidence.
+
+-first : ib-table-lookup-back (ib-table/cons D R) cfg-unit-position/head cfg-full-lookup/first D.
+-next : ib-table-lookup-back (ib-table/cons D Rest) (cfg-unit-position/next P) (cfg-full-lookup/next Look) Out
+         <- ib-table-lookup-back Rest P Look Out.
+
+%worlds () (ib-table-lookup-back _ _ _ _).
+%total P (ib-table-lookup-back _ P _ _).
+
+
+%% Equal tag and endpoint indices allow the same row interpretation.
+ib-row-view-align : dfa-index-eq Tag T -> dfa-index-eq I U -> dfa-index-eq J V ->
+    ib-row-view Zero One List Pair Size Tag I J Row -> ib-row-view Zero One List Pair Size T U V Row -> type.
+%mode ib-row-view-align +TagEqual +StartEqual +EndEqual +Row -Aligned.
+
+-align : ib-row-view-align dfa-index-eq/refl dfa-index-eq/refl dfa-index-eq/refl D D.
+
+%worlds () (ib-row-view-align _ _ _ _ _).
+%total {} (ib-row-view-align _ _ _ _ _).
+
+
+%% Decode a looked-up row at the supplied tag and endpoint code.
+ib-row-view-get : ib-row Zero One List Pair Size L Row -> ib-index Pair Size Tag I J L ->
+    ib-row-view Zero One List Pair Size Tag I J Row -> type.
+%mode ib-row-view-get +Row +Index -View.
+
+-get : ib-row-view-get (ib-row/at Actual D) Code View
+        <- ib-index-injective Actual Code T I J
+        <- ib-row-view-align T I J D View.
+
+%worlds () (ib-row-view-get _ _ _).
+%total {} (ib-row-view-get _ _ _).

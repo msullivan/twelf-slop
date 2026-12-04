@@ -1,0 +1,180 @@
+%% Constraint generation for monomorphic ML expressions
+%% Twelf development contributors
+
+%{ The object-language variable context and the type-metavariable
+   context are independent. Object variables use bounded de Bruijn
+   indices. A type environment uses the existing finite map syntax. }%
+
+
+%%%%% Source syntax and declarative typing
+
+mi-exp : nat -> type.
+
+mi-exp/var   : fu-var G -> mi-exp G.
+mi-exp/lam   : mi-exp (nat/s G) -> mi-exp G.
+mi-exp/app   : mi-exp G -> mi-exp G -> mi-exp G.
+mi-exp/true  : mi-exp G.
+mi-exp/false : mi-exp G.
+mi-exp/if    : mi-exp G -> mi-exp G -> mi-exp G -> mi-exp G.
+
+
+mi-of : fu-map G N -> mi-exp G -> fu-term N -> type.
+
+mi-of/var   : mi-of Env (mi-exp/var X) T
+                 <- fu-image Env X T.
+
+mi-of/lam   : mi-of Env (mi-exp/lam E) (fu-term/arr A B)
+                 <- mi-of (fu-map/cons A Env) E B.
+
+mi-of/app   : mi-of Env (mi-exp/app E F) B
+                 <- mi-of Env F A
+                 <- mi-of Env E (fu-term/arr A B).
+
+mi-of/true  : mi-of Env mi-exp/true fu-term/bool.
+
+mi-of/false : mi-of Env mi-exp/false fu-term/bool.
+
+mi-of/if    : mi-of Env (mi-exp/if E F H) T
+                 <- mi-of Env H T
+                 <- mi-of Env F T
+                 <- mi-of Env E fu-term/bool.
+
+
+%%%%% Budget for fresh type variables
+
+%{ The budget relates the count after processing the expression to the
+   count before it. A lambda consumes a slot for its parameter type,
+   and an application consumes a slot for its result type. }%
+
+mi-cost : mi-exp G -> nat -> nat -> type.
+
+mi-cost/var   : mi-cost (mi-exp/var X) N N.
+
+mi-cost/lam   : mi-cost (mi-exp/lam E) N (nat/s M)
+                   <- mi-cost E N M.
+
+mi-cost/app   : mi-cost (mi-exp/app E F) N (nat/s M)
+                   <- mi-cost F N K
+                   <- mi-cost E K M.
+
+mi-cost/true  : mi-cost mi-exp/true N N.
+
+mi-cost/false : mi-cost mi-exp/false N N.
+
+mi-cost/if    : mi-cost (mi-exp/if E F H) N M
+                   <- mi-cost H N J
+                   <- mi-cost F J K
+                   <- mi-cost E K M.
+
+
+%% For an expression and a desired number of spare slots, construct a
+%% budget giving the number of slots needed before the expression.
+mi-cost-build : {e : mi-exp G} {spare : nat} {before : nat} mi-cost e spare before -> type.
+%mode mi-cost-build +Expression +Spare -Before -Budget.
+
+-var : mi-cost-build (mi-exp/var X) N N mi-cost/var.
+
+-lam : mi-cost-build (mi-exp/lam E) N (nat/s M) (mi-cost/lam Cost)
+        <- mi-cost-build E N M Cost.
+
+-app : mi-cost-build (mi-exp/app E F) N (nat/s M) (mi-cost/app Function Argument)
+        <- mi-cost-build F N K Argument
+        <- mi-cost-build E K M Function.
+
+-true : mi-cost-build mi-exp/true N N mi-cost/true.
+
+-false : mi-cost-build mi-exp/false N N mi-cost/false.
+
+-if : mi-cost-build (mi-exp/if E F H) N M (mi-cost/if Guard Then Else)
+       <- mi-cost-build H N J Else
+       <- mi-cost-build F J K Then
+       <- mi-cost-build E K M Guard.
+
+%worlds () (mi-cost-build _ _ _ _).
+%total E (mi-cost-build E _ _ _).
+
+
+%%%%% Generator uses slots and extends an equation accumulator
+
+mi-gen : fu-map G N -> {e : mi-exp G} mi-cost e R S -> fu-map S N -> fu-map R N
+            -> fu-equations N -> fu-equations N -> fu-term N -> type.
+
+mi-gen/var   : mi-gen Env (mi-exp/var X) mi-cost/var Slots Slots C C T
+                  <- fu-image Env X T.
+
+mi-gen/lam   : mi-gen Env (mi-exp/lam E) (mi-cost/lam Cost) (fu-map/cons A In) Out C C' (fu-term/arr A B)
+                  <- mi-gen (fu-map/cons A Env) E Cost In Out C C' B.
+
+mi-gen/app   : mi-gen Env (mi-exp/app E F) (mi-cost/app Fun Arg) (fu-map/cons B In) Out C
+                  (fu-equations/cons R (fu-term/arr A B) C'') B
+                  <- mi-gen Env F Arg Middle Out C' C'' A
+                  <- mi-gen Env E Fun In Middle C C' R.
+
+mi-gen/true  : mi-gen Env mi-exp/true mi-cost/true Slots Slots C C fu-term/bool.
+
+mi-gen/false : mi-gen Env mi-exp/false mi-cost/false Slots Slots C C fu-term/bool.
+
+mi-gen/if    : mi-gen Env (mi-exp/if E F H) (mi-cost/if Guard Then Else) In Out C
+                  (fu-equations/cons R fu-term/bool (fu-equations/cons T U C''')) T
+                  <- mi-gen Env H Else Right Out C'' C''' U
+                  <- mi-gen Env F Then Left Right C' C'' T
+                  <- mi-gen Env E Guard In Left C C' R.
+
+
+%% Given an environment, expression, and its budget, generate a
+%% result type, constraints, and the exact unused suffix of the
+%% supplied slots.
+mi-gen-build : {env : fu-map G N} {e : mi-exp G} {cost : mi-cost e R S}
+                  {in : fu-map S N} {c : fu-equations N}
+                    {out : fu-map R N} {d : fu-equations N} {t : fu-term N}
+                    mi-gen env e cost in out c d t -> type.
+%mode mi-gen-build +Environment +Expression +Budget +Slots +Equations -Unused -Constraints -Type -Generation.
+
+-var : mi-gen-build Env (mi-exp/var X) mi-cost/var In C In C T (mi-gen/var I)
+        <- fu-image-build Env X T I.
+
+-lam : mi-gen-build Env (mi-exp/lam E) (mi-cost/lam Cost) (fu-map/cons A In) C
+         Out C' (fu-term/arr A B) (mi-gen/lam Body)
+        <- mi-gen-build (fu-map/cons A Env) E Cost In C Out C' B Body.
+
+-app : mi-gen-build Env (mi-exp/app E F) (mi-cost/app Fun Arg) (fu-map/cons B In) C Out
+         (fu-equations/cons R (fu-term/arr A B) C'') B (mi-gen/app D E')
+        <- mi-gen-build Env E Fun In C Middle C' R D
+        <- mi-gen-build Env F Arg Middle C' Out C'' A E'.
+
+-true : mi-gen-build Env mi-exp/true mi-cost/true In C In C fu-term/bool mi-gen/true.
+
+-false : mi-gen-build Env mi-exp/false mi-cost/false In C In C fu-term/bool mi-gen/false.
+
+-if : mi-gen-build Env (mi-exp/if E F H) (mi-cost/if Guard Then Else) In C Out
+        (fu-equations/cons R fu-term/bool (fu-equations/cons T U C''')) T (mi-gen/if D F' H')
+       <- mi-gen-build Env E Guard In C Left C' R D
+       <- mi-gen-build Env F Then Left C' Right C'' T F'
+       <- mi-gen-build Env H Else Right C'' Out C''' U H'.
+
+%worlds () (mi-gen-build _ _ _ _ _ _ _ _ _).
+%total Cost (mi-gen-build _ _ Cost _ _ _ _ _ _).
+
+
+%%%%% Closed constraint generation with distinct metavariables
+
+mi-problem : mi-exp nat/z -> fu-equations N -> fu-term N -> type.
+
+mi-problem/at : {cost : mi-cost E nat/z N} fu-identity Slots
+                   -> mi-gen fu-map/nil E cost Slots fu-map/nil fu-equations/nil C T
+                   -> mi-problem E C T.
+
+
+%% For any closed expression, construct a constraint problem using
+%% each variable in a fresh finite context exactly once as a slot.
+mi-problem-build : {e : mi-exp nat/z} {n : nat} {c : fu-equations n} {t : fu-term n}
+                      mi-problem e c t -> type.
+%mode mi-problem-build +Expression -Context -Constraints -Type -Problem.
+
+-at : mi-problem-build E N C T (mi-problem/at Cost Identity Generate)
+       <- mi-cost-build E nat/z N Cost
+       <- fu-identity-build N In Identity
+       <- mi-gen-build fu-map/nil E Cost In fu-equations/nil fu-map/nil C T Generate.
+
+%worlds () (mi-problem-build _ _ _ _ _).
+%total {} (mi-problem-build _ _ _ _ _).

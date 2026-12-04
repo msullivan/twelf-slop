@@ -1,0 +1,183 @@
+%% Link the certificate and data stages into one raw initializer
+%% Twelf development contributors
+
+bnf-table-size : tm-table -> nat -> type.
+
+bnf-table-size/nil : bnf-table-size tm-table/nil nat/z.
+
+bnf-table-size/row : bnf-table-size T N -> bnf-table-size (tm-table/row A B C T) (nat/s N).
+
+
+%% A table cursor gives the exact number of rows in its prefix.
+bnf-prefix-size :
+    tm-link-append Prefix Tail Offset T -> bnf-table-size Prefix Offset -> type.
+%mode bnf-prefix-size +Cursor -Size.
+
+-nil : bnf-prefix-size tm-link-append/nil bnf-table-size/nil.
+
+-row : bnf-prefix-size (tm-link-append/row Rest) (bnf-table-size/row Size)
+        <- bnf-prefix-size Rest Size.
+
+%worlds () (bnf-prefix-size _ _).
+%total D (bnf-prefix-size D _).
+
+
+%% Appending a prefix to a suffix adds their exact row counts.
+bnf-append-size :
+    tm-link-append Prefix Tail Offset T -> bnf-table-size Tail N
+ -> nat-add Offset N Total -> bnf-table-size T Total -> type.
+%mode bnf-append-size +Cursor +Tail +Sum -Size.
+
+-nil : bnf-append-size tm-link-append/nil Size nat-add/z Size.
+
+-row : bnf-append-size (tm-link-append/row Rest) Tail (nat-add/s Sum) (bnf-table-size/row Size)
+        <- bnf-append-size Rest Tail Sum Size.
+
+%worlds () (bnf-append-size _ _ _ _).
+%total D (bnf-append-size D _ _ _).
+
+
+%% Relocating every jump leaves the number of table rows unchanged.
+bnf-relocate-size :
+    tm-link-relocate Offset T U -> bnf-table-size T N -> bnf-table-size U N -> type.
+%mode bnf-relocate-size +Relocate +Size -RelocatedSize.
+
+-nil : bnf-relocate-size tm-link-relocate/nil bnf-table-size/nil bnf-table-size/nil.
+
+-row : bnf-relocate-size (tm-link-relocate/row _ _ _ Rest) (bnf-table-size/row Size) (bnf-table-size/row Other)
+        <- bnf-relocate-size Rest Size Other.
+
+%worlds () (bnf-relocate-size _ _ _).
+%total D (bnf-relocate-size D _ _).
+
+
+%% A finite table has a unique row count.
+bnf-table-size-unique :
+    bnf-table-size T A -> bnf-table-size T B -> nat-eq A B -> type.
+%mode bnf-table-size-unique +First +Other -Equal.
+
+-nil : bnf-table-size-unique bnf-table-size/nil bnf-table-size/nil nat-eq/refl.
+
+-row : bnf-table-size-unique (bnf-table-size/row A) (bnf-table-size/row B) Equal
+        <- bnf-table-size-unique A B Eq
+        <- nat-eq-succ Eq Equal.
+
+%worlds () (bnf-table-size-unique _ _ _).
+%total D (bnf-table-size-unique D _ _).
+
+
+%% The certificate stage lands at the first row available for the
+%% input-stage continuation. Its exit is exactly its table size.
+bnf-cert-exit-size :
+    bnf-cert-stage T Exit -> bnf-table-size T Exit -> type.
+%mode bnf-cert-exit-size +Program -Size.
+
+-count : bnf-cert-exit-size
+           (bnf-cert-stage/at _ _ _ (Round:bnf-framed-writers Local East tm-table/nil)
+             ToEmpty _ _ _ (tm-link/offset Append Relocate)) Size
+          <- bnf-sweep-cursor Round _ Cursor
+          <- gat-cursor-peel Cursor _ A
+          <- gat-cursor-peel A _ B
+          <- gat-cursor-peel B _ C
+          <- gat-cursor-peel C _ D
+          <- gat-cursor-peel D _ End
+          <- nat-add-right-zero (bnf-frame-end East) Identity
+          <- bnf-append-size End bnf-table-size/nil Identity LocalSize
+          <- bnf-relocate-size Relocate LocalSize RelocatedSize
+          <- bnf-append-size Append RelocatedSize ToEmpty Size.
+
+%worlds () (bnf-cert-exit-size _ _).
+%total {} (bnf-cert-exit-size _ _).
+
+
+%% Transport a table link along equality of its chosen offset.
+bnf-link-align : nat-eq A B -> tm-link L R A T -> tm-link L R B T -> type.
+%mode bnf-link-align +Equal +Link -Aligned.
+
+-align : bnf-link-align nat-eq/refl Link Link.
+
+%worlds () (bnf-link-align _ _ _).
+%total {} (bnf-link-align _ _ _).
+
+
+%% Align a native table link with its prefix's exact exit address.
+bnf-link-exit :
+    bnf-table-size Left Exit -> tm-link Left Right Offset T -> tm-link Left Right Exit T -> type.
+%mode bnf-link-exit +Size +Link -Aligned.
+
+-link : bnf-link-exit Size (tm-link/offset Append Relocate) Out
+         <- bnf-prefix-size Append Other
+         <- bnf-table-size-unique Other Size Equal
+         <- bnf-link-align Equal (tm-link/offset Append Relocate) Out.
+
+%worlds () (bnf-link-exit _ _ _).
+%total {} (bnf-link-exit _ _ _).
+
+
+bnf-initializer : tm-table -> nat -> type.
+
+bnf-initializer/at :
+    bnf-cert-stage Cert Cut -> bnf-data-stage Data LocalExit
+ -> tm-link Cert Data Cut T -> nat-add Cut LocalExit Exit
+ -> bnf-initializer T Exit.
+
+
+%% Compile one complete raw initializer independent of both input
+%% words, linking the certificate and input stages at the exact exit.
+bnf-initializer-build : {T:tm-table} {Exit:nat} bnf-initializer T Exit -> type.
+%mode bnf-initializer-build -Table -Exit -Program.
+
+-build : bnf-initializer-build T Exit (bnf-initializer/at Cert Data Link Address)
+          <- bnf-cert-stage-build C Cut Cert
+          <- bnf-data-stage-build D LocalExit Data
+          <- tm-link-build C D _ T Earlier
+          <- bnf-cert-exit-size Cert Size
+          <- bnf-link-exit Size Earlier Link
+          <- nat-add-witness Cut LocalExit Exit Address.
+
+%worlds () (bnf-initializer-build _ _ _).
+%total {} (bnf-initializer-build _ _ _).
+
+
+bnf-initializer-clock : nat -> nat -> nat -> type.
+
+bnf-initializer-clock/at :
+    bnf-cert-stage-clock N K Cert -> nat-mul (nat/s (nat/s (nat/s K))) pt-block-size Width
+ -> bnf-data-stage-clock Width N Data
+ -> nat-add Cert Data Total -> bnf-initializer-clock N K Total.
+
+
+%% Initialize the live three-lane marked simulator directly from
+%% the canonical combined tape. Both native data tapes encode the
+%% original words and the first lane is the isolated blank marker.
+%% The initializer is a single counted native halting run.
+bnf-initializer-run :
+    bnf-initializer T Exit -> {Q:nat} cl-verifier-input nat/z Input Cert Start
+ -> cl-certificate N Input -> cl-certificate K Cert
+ -> {X:re-word} bsp-word X Input -> {Data:tm-tape} red-tape-word X Data
+ -> {Y:re-word} bsp-word Y Cert -> {Choice:tm-tape} red-tape-word Y Choice
+ -> {Tape:tm-tape} pt-native-marking (mt-conf/at Q (bnf-launch-tapes Data Choice)) Tape
+ -> {Run:tm-halts T Start (tm-config/at Exit Tape)}
+    {Moves:nat} bnf-initializer-clock N K Moves -> tm-halt-time Run Moves -> type.
+%mode bnf-initializer-run +Program +State +Launch +Input +Cert -InputWord -InputBits -DataTape -DataCode
+                          -CertWord -CertBits -ChoiceTape -ChoiceCode -Tape -Marked -Run -Moves -Clock -Count.
+
+-run : bnf-initializer-run (bnf-initializer/at Cert Data (tm-link/offset Append Relocate) Address)
+         Q Launch Input CertBits X DataBits DataTape DataCode Y ChoiceBits Choice ChoiceCode Tape Marked
+         Run Moves (bnf-initializer-clock/at CertClock CertWidth DataClock Sum) Count
+       <- bnf-cert-stage-run Cert Launch Input CertBits Y ChoiceBits Choice ChoiceCode _ CertSegments
+            _ CertCode F Width Binary Payload _ Erasure _ App L PadL _ _ CertClock CertTime
+       <- bnf-provenance-length ChoiceBits CertBits ChoiceLength
+       <- bnf-certificate-width ChoiceCode ChoiceLength CertSegments CertCode F Binary Payload CertWidth
+       <- bnf-erased-padding Erasure gat-pad/nil ErasedPad
+       <- bnf-data-stage-run Data Q Choice CertSegments CertCode F Width Binary Payload Input
+            (gat-pad/cons ErasedPad) App L PadL X DataBits DataTape DataCode Tape Marked _ _ DataClock DataTime
+       <- bnf-path-prefix Append CertTime _ Prefix
+       <- nat-add-right-zero _ Entry
+       <- pt-timed-right (tm-link/offset Append Relocate) Entry DataTime _ FinalAddress _ Lifted
+       <- nat-add-unique FinalAddress Address Equal
+       <- bnf-halt-align Equal Lifted _ Aligned
+       <- mc-tm-path-halts Prefix Aligned Moves Sum Count.
+
+%worlds () (bnf-initializer-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bnf-initializer-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

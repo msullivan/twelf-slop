@@ -1,0 +1,168 @@
+%% Native dispatch by a scanned ternary symbol
+%% Twelf development contributors
+
+%abbrev fnb-dispatch-rows =
+    [entry:nat] [blank:nat] [zero:nat] [one:nat] [tail:tm-table]
+    tm-table/row
+      (pt-keep-action (nat/s entry) tm-dir/right tm-symbol/blank)
+      (pt-keep-action (nat/s (nat/s entry)) tm-dir/right tm-symbol/zero)
+      (pt-keep-action (nat/s (nat/s (nat/s entry))) tm-dir/right tm-symbol/one)
+      (fnb-local-bounce blank (fnb-local-bounce zero (fnb-local-bounce one tail))).
+
+
+fnb-dispatch-target : nat -> tm-symbol -> nat -> nat -> nat -> nat -> nat -> type.
+
+fnb-dispatch-target/blank : fnb-dispatch-target Entry tm-symbol/blank B Z O B (nat/s Entry).
+
+fnb-dispatch-target/zero : fnb-dispatch-target Entry tm-symbol/zero B Z O Z (nat/s (nat/s Entry)).
+
+fnb-dispatch-target/one : fnb-dispatch-target Entry tm-symbol/one B Z O O (nat/s (nat/s (nat/s Entry))).
+
+
+%% The scanned symbol determines one of the three supplied target addresses.
+fnb-dispatch-target-build :
+    {Entry:nat} {X:tm-symbol} {B:nat} {Z:nat} {O:nat} {Target:nat} {Bounce:nat}
+    fnb-dispatch-target Entry X B Z O Target Bounce -> type.
+%mode fnb-dispatch-target-build +Entry +Scan +Blank +Zero +One -Target -Bounce -Route.
+
+-blank : fnb-dispatch-target-build Entry tm-symbol/blank B Z O B (nat/s Entry) fnb-dispatch-target/blank.
+
+-zero : fnb-dispatch-target-build Entry tm-symbol/zero B Z O Z (nat/s (nat/s Entry)) fnb-dispatch-target/zero.
+
+-one : fnb-dispatch-target-build Entry tm-symbol/one B Z O O (nat/s (nat/s (nat/s Entry))) fnb-dispatch-target/one.
+
+%worlds () (fnb-dispatch-target-build _ _ _ _ _ _ _ _).
+%total {} (fnb-dispatch-target-build _ _ _ _ _ _ _ _).
+
+
+%% Looking up a dispatcher at its linked entry supplies the exact
+%% preserving right-move action and a linked cursor at its bounce row.
+fnb-dispatch-lookup :
+    fnb-dispatch-target Entry X B Z O Target Bounce
+ -> tm-link-append P (fnb-dispatch-rows Entry B Z O Suffix) Entry Full
+ -> tm-lookup Full Entry X (pt-keep-action Bounce tm-dir/right X)
+ -> {Tail:tm-table} tm-link-append Q (fnb-local-bounce Target Tail) Bounce Full
+ -> type.
+%mode fnb-dispatch-lookup +Route +Cursor -Lookup -Tail -BounceCursor.
+
+-blank : fnb-dispatch-lookup fnb-dispatch-target/blank Cursor Look _ Bounce
+       <- gat-cursor-look Cursor tm-lookup/blank Look
+       <- gat-cursor-peel Cursor _ Bounce.
+
+-zero : fnb-dispatch-lookup fnb-dispatch-target/zero Cursor Look _ Bounce
+      <- gat-cursor-look Cursor tm-lookup/zero Look
+      <- gat-cursor-peel Cursor _ B
+      <- gat-cursor-peel B _ Bounce.
+
+-one : fnb-dispatch-lookup fnb-dispatch-target/one Cursor Look _ Bounce
+     <- gat-cursor-look Cursor tm-lookup/one Look
+     <- gat-cursor-peel Cursor _ B
+     <- gat-cursor-peel B _ Z
+     <- gat-cursor-peel Z _ Bounce.
+
+%worlds () (fnb-dispatch-lookup _ _ _ _ _).
+%total {} (fnb-dispatch-lookup _ _ _ _ _).
+
+
+%% The predicted symbol route takes two native preserving moves on
+%% either arm. The only possible tape change is an exterior blank.
+fnb-dispatch-ticks :
+    fnb-dispatch-target Entry X B Z O Target Bounce
+ -> tm-link-append PL (fnb-dispatch-rows Entry B Z O L) Entry Zero
+ -> tm-link-append PR (fnb-dispatch-rows Entry B Z O R) Entry One
+ -> {Left:tm-stack} {Right:tm-stack} {NewRight:tm-stack}
+    cn-tape-pad (tm-tape/at Left X Right) (tm-tape/at Left X NewRight)
+ -> {Middle:tm-config}
+    tm-tick Zero (tm-sweep-at Entry Left X Right) (tm-outcome/next Middle)
+ -> tm-tick One (tm-sweep-at Entry Left X Right) (tm-outcome/next Middle)
+ -> tm-tick Zero Middle (tm-outcome/next (tm-sweep-at Target Left X NewRight))
+ -> tm-tick One Middle (tm-outcome/next (tm-sweep-at Target Left X NewRight))
+ -> type.
+%mode fnb-dispatch-ticks +Route +Zero +One +Left +Right -NewRight -Padding
+  -Middle -FirstZero -FirstOne -BackZero -BackOne.
+
+-explicit : fnb-dispatch-ticks (Route:fnb-dispatch-target Entry X B Z O Target Bounce)
+             Zero One Left (tm-stack/cons Y Tail) (tm-stack/cons Y Tail)
+             (cn-tape-pad/at LeftPad RightPad) _
+             (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) ZL)
+             (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) OL)
+             (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) ZB)
+             (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) OB)
+           <- fnb-dispatch-lookup Route Zero ZL ZTail ZCursor
+           <- fnb-dispatch-lookup Route One OL OTail OCursor
+           <- fnb-local-bounce-lookup Target ZTail Y ZLocal
+           <- fnb-local-bounce-lookup Target OTail Y OLocal
+           <- gat-cursor-look ZCursor ZLocal ZB
+           <- gat-cursor-look OCursor OLocal OB
+           <- cn-stack-pad-refl Left LeftPad
+           <- cn-stack-pad-refl (tm-stack/cons Y Tail) RightPad.
+
+-implicit : fnb-dispatch-ticks (Route:fnb-dispatch-target Entry X B Z O Target Bounce)
+             Zero One Left tm-stack/nil (tm-stack/cons tm-symbol/blank tm-stack/nil)
+             (cn-tape-pad/at LeftPad (cn-stack-pad/blank cn-stack-pad/nil)) _
+             (tm-tick/at (tm-act/move (tm-shift/right tm-pop/nil)) ZL)
+             (tm-tick/at (tm-act/move (tm-shift/right tm-pop/nil)) OL)
+             (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) ZB)
+             (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) OB)
+           <- fnb-dispatch-lookup Route Zero ZL ZTail ZCursor
+           <- fnb-dispatch-lookup Route One OL OTail OCursor
+           <- fnb-local-bounce-lookup Target ZTail tm-symbol/blank ZLocal
+           <- fnb-local-bounce-lookup Target OTail tm-symbol/blank OLocal
+           <- gat-cursor-look ZCursor ZLocal ZB
+           <- gat-cursor-look OCursor OLocal OB
+           <- cn-stack-pad-refl Left LeftPad.
+
+%worlds () (fnb-dispatch-ticks _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (fnb-dispatch-ticks _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Follow the dispatch with the zero arm at both moving steps,
+%% arriving at the scanned symbol's supplied target.
+fnb-dispatch-forward :
+    fnb-dispatch-target Entry X B Z O Target Bounce
+ -> tm-link-append PL (fnb-dispatch-rows Entry B Z O L) Entry Zero
+ -> tm-link-append PR (fnb-dispatch-rows Entry B Z O R) Entry One
+ -> {Left:tm-stack} {Right:tm-stack} {NewRight:tm-stack}
+    cn-tape-pad (tm-tape/at Left X Right) (tm-tape/at Left X NewRight)
+ -> fnb-native-path (bn-machine/at Zero One)
+      (tm-sweep-at Entry Left X Right) (tm-sweep-at Target Left X NewRight) red-two
+ -> type.
+%mode fnb-dispatch-forward +Route +Zero +One +Left +Right -NewRight -Padding -Path.
+
+-at : fnb-dispatch-forward Route Zero One Left Right NewRight Pad
+       (fnb-native-path/move (bn-select/zero First)
+         (fnb-native-path/move (bn-select/zero Back) fnb-native-path/done))
+     <- fnb-dispatch-ticks Route Zero One Left Right NewRight Pad _ First _ Back _.
+
+%worlds () (fnb-dispatch-forward _ _ _ _ _ _ _ _).
+%total {} (fnb-dispatch-forward _ _ _ _ _ _ _ _).
+
+
+%% Any halting run starting at the dispatcher must take the scanned
+%% symbol's two-move route, independent of its binary branch choices.
+%% The returned suffix of the run has exactly two fewer moving ticks.
+fnb-dispatch-reflect :
+    fnb-dispatch-target Entry X B Z O Target Bounce
+ -> tm-link-append PL (fnb-dispatch-rows Entry B Z O L) Entry Zero
+ -> tm-link-append PR (fnb-dispatch-rows Entry B Z O R) Entry One
+ -> bn-halts (bn-machine/at Zero One) (tm-sweep-at Entry Left X Right) End Moves
+ -> {NewRight:tm-stack} {Remaining:nat}
+    cn-tape-pad (tm-tape/at Left X Right) (tm-tape/at Left X NewRight)
+ -> bn-halts (bn-machine/at Zero One)
+      (tm-sweep-at Target Left X NewRight) End Remaining
+ -> nat-eq (nat/s (nat/s Remaining)) Moves -> type.
+%mode fnb-dispatch-reflect +Route +Zero +One +Run -NewRight -Remaining -Padding -Tail -Cost.
+
+-at : fnb-dispatch-reflect Route Zero One
+       (Run:bn-halts _ (tm-sweep-at Entry Left X Right) End Moves)
+       NewRight Remaining Pad Tail Cost
+     <- fnb-dispatch-ticks Route Zero One Left Right NewRight Pad _ FirstZero FirstOne BackZero BackOne
+     <- fnb-run-tail-both FirstZero FirstOne Run FirstTail
+     <- fnb-run-tail-project FirstTail _ AtBounce FirstCost
+     <- fnb-run-tail-both BackZero BackOne AtBounce SecondTail
+     <- fnb-run-tail-project SecondTail Remaining Tail SecondCost
+     <- nat-eq-succ SecondCost Shift
+     <- pt-nat-eq-chain Shift FirstCost nat-eq/refl Cost.
+
+%worlds () (fnb-dispatch-reflect _ _ _ _ _ _ _ _ _).
+%total {} (fnb-dispatch-reflect _ _ _ _ _ _ _ _ _).

@@ -1,0 +1,268 @@
+%% Deterministic powerset transitions for Thompson epsilon automata
+%% Twelf development contributors
+
+%% A Boolean mask has one position per enumerated vertex.
+
+th-mask : th-states A -> type.
+
+th-mask/nil  : th-mask th-states/nil.
+th-mask/cons : re-bool -> th-mask S -> th-mask (th-states/cons I S).
+
+
+th-marked : {i:th-state A} th-mask (S : th-states A) -> type.
+
+th-marked/first : th-marked I (th-mask/cons re-bool/yes M : th-mask (th-states/cons I S)).
+
+th-marked/next  : th-marked I (th-mask/cons B M)
+                   <- th-marked I M.
+
+
+
+%% Two operations use the same finite existential scan. A symbol moves
+%% by one edge. Closing moves by a possibly empty epsilon path.
+
+th-set-operation : type.
+
+th-set-operation/move  : re-symbol -> th-set-operation.
+th-set-operation/close : th-set-operation.
+
+
+th-route : th-edges A -> th-states A -> th-set-operation
+            -> th-state A -> th-state A -> type.
+
+th-route/move  : th-route T All (th-set-operation/move C) I J
+                  <- th-edge-member (E : th-edge I (th-label/sym C) J) T.
+
+th-route/close : th-route T All th-set-operation/close I J
+                  <- th-epsilon-path T All I J.
+
+
+%% Decide the state-pair route for the requested move or closure operation.
+th-route-test : th-edges A -> th-states A -> th-set-operation
+                 -> th-state A -> th-state A -> re-bool -> type.
+%mode th-route-test +T +A +O +I +J -B.
+
+th-route-test/move  : th-route-test T All (th-set-operation/move C) I J B
+                       <- th-adjacent T I (th-label/sym C) J B.
+
+th-route-test/close : th-route-test T All th-set-operation/close I J B
+                       <- th-reachable T All I J B.
+
+%worlds () (th-route-test _ _ _ _ _ _).
+%total {} (th-route-test _ _ _ _ _ _).
+
+
+th-route-test-sound : th-route-test T A O I J B -> re-yes B
+                       -> th-route T A O I J -> type.
+%mode th-route-test-sound +D +B -R.
+
+-move  : th-route-test-sound (th-route-test/move D) B (th-route/move M)
+          <- th-adjacent-sound D B E M.
+
+-close : th-route-test-sound (th-route-test/close D) B (th-route/close P)
+          <- th-reachable-sound D B P.
+
+%worlds () (th-route-test-sound _ _ _).
+%total {} (th-route-test-sound _ _ _).
+
+
+th-route-test-complete : th-route-test T A O I J B -> th-route T A O I J -> re-yes B -> type.
+%mode th-route-test-complete +D +R -B.
+
+-move  : th-route-test-complete (th-route-test/move D) (th-route/move M) B
+          <- th-adjacent-complete D M B.
+
+-close : th-route-test-complete (th-route-test/close D) (th-route/close P) B
+          <- th-reachable-complete D P B.
+
+%worlds () (th-route-test-complete _ _ _).
+%total {} (th-route-test-complete _ _ _).
+
+
+
+%% A target passes when some marked source has the required route.
+
+th-source-test : th-edges A -> th-states A -> th-set-operation
+                  -> th-mask (S : th-states A) -> th-state A -> re-bool -> type.
+%mode th-source-test +T +A +O +M +J -B.
+
+th-source-test/nil  : th-source-test T A O th-mask/nil J re-bool/no.
+
+th-source-test/cons : th-source-test T A O
+                        (th-mask/cons X M : th-mask (th-states/cons I S)) J B
+                       <- th-route-test T A O I J E
+                       <- re-and X E H
+                       <- th-source-test T A O M J K
+                       <- re-or H K B.
+
+%worlds () (th-source-test _ _ _ _ _ _).
+%total M (th-source-test _ _ _ M _ _).
+
+
+th-mark-first : re-yes B -> {i:th-state A} {m:th-mask (S : th-states A)}
+                 th-marked i (th-mask/cons B m : th-mask (th-states/cons i S)) -> type.
+%mode th-mark-first +B +I +M -P.
+
+- : th-mark-first re-yes/witness I M th-marked/first.
+
+%worlds () (th-mark-first _ _ _ _).
+%total {} (th-mark-first _ _ _ _).
+
+
+th-source-sound : th-source-test T A O M J B -> re-yes B
+                    -> {i:th-state X} th-marked i M -> th-route T A O i J -> type.
+%mode th-source-sound +D +B -I -M -E.
+
+-head : th-source-sound (th-source-test/cons re-or/yes D A R) re-yes/witness I M E
+         <- th-and-yes A re-yes/witness K L
+         <- th-route-test-sound R L E
+         <- th-mark-first K I _ M.
+
+-tail : th-source-sound (th-source-test/cons re-or/no D A R) re-yes/witness I
+                         (th-marked/next M) E
+         <- th-source-sound D re-yes/witness I M E.
+
+%worlds () (th-source-sound _ _ _ _ _).
+%total D (th-source-sound D _ _ _ _).
+
+
+th-source-complete : th-source-test T A O M J B -> th-marked I M -> th-route T A O I J
+                       -> re-yes B -> type.
+%mode th-source-complete +D +M +E -B.
+
+-head : th-source-complete (th-source-test/cons O D A R) th-marked/first E B
+         <- th-route-test-complete R E K
+         <- re-and-both-yes A re-yes/witness K L
+         <- re-or-left-yes O L B.
+
+-tail : th-source-complete (th-source-test/cons O D A R) (th-marked/next M) E B
+         <- th-source-complete D M E K
+         <- re-or-right-yes O K B.
+
+%worlds () (th-source-complete _ _ _ _).
+%total D (th-source-complete D _ _ _).
+
+
+
+%% Evaluate the same existential test at every target vertex.
+
+th-collect : th-edges A -> th-states A -> th-set-operation -> th-mask (S : th-states A)
+              -> {v:th-states A} th-mask v -> type.
+%mode th-collect +T +All +O +M +V -N.
+
+th-collect/nil  : th-collect T All O M th-states/nil th-mask/nil.
+
+th-collect/cons : th-collect T All O M (th-states/cons J V) (th-mask/cons B N)
+                   <- th-source-test T All O M J B
+                   <- th-collect T All O M V N.
+
+%worlds () (th-collect _ _ _ _ _ _).
+%total V (th-collect _ _ _ _ V _).
+
+
+th-collect-sound : th-collect T All O M V N -> th-marked J N
+                    -> {i:th-state A} th-marked i M -> th-route T All O i J -> type.
+%mode th-collect-sound +D +M -I -N -E.
+
+-head : th-collect-sound (th-collect/cons D S) th-marked/first I M E
+         <- th-source-sound S re-yes/witness I M E.
+
+-tail : th-collect-sound (th-collect/cons D S) (th-marked/next N) I M E
+         <- th-collect-sound D N I M E.
+
+%worlds () (th-collect-sound _ _ _ _ _).
+%total D (th-collect-sound D _ _ _ _).
+
+
+th-collect-complete : th-collect T All O M V N -> th-member J V
+                       -> th-marked I M -> th-route T All O I J -> th-marked J N -> type.
+%mode th-collect-complete +D +J +M +E -N.
+
+-head : th-collect-complete (th-collect/cons D S) th-member/first M E N
+         <- th-source-complete S M E B
+         <- th-mark-first B _ _ N.
+
+-tail : th-collect-complete (th-collect/cons D S) (th-member/next J) M E (th-marked/next N)
+         <- th-collect-complete D J M E N.
+
+%worlds () (th-collect-complete _ _ _ _ _).
+%total D (th-collect-complete D _ _ _ _).
+
+
+
+%% A singleton mask starts the accepting run. Every step is a symbol
+%% move followed by closure.
+
+th-singleton : th-state A -> {s:th-states A} th-mask s -> type.
+%mode th-singleton +I +S -M.
+
+th-singleton/nil  : th-singleton I th-states/nil th-mask/nil.
+
+th-singleton/cons : th-singleton I (th-states/cons J V) (th-mask/cons B M)
+                     <- th-state-compare I J B
+                     <- th-singleton I V M.
+
+%worlds () (th-singleton _ _ _).
+%total S (th-singleton _ S _).
+
+
+th-singleton-sound : th-singleton I S M -> th-marked J M -> th-state-eq I J -> type.
+%mode th-singleton-sound +D +M -E.
+
+-first : th-singleton-sound (th-singleton/cons D E) th-marked/first Q
+          <- th-state-eq-sound E Q.
+
+-next  : th-singleton-sound (th-singleton/cons D E) (th-marked/next M) Q
+          <- th-singleton-sound D M Q.
+
+%worlds () (th-singleton-sound _ _ _).
+%total D (th-singleton-sound D _ _).
+
+
+th-singleton-complete : th-singleton I S M -> th-member I S -> th-marked I M -> type.
+%mode th-singleton-complete +D +I -M.
+
+-first : th-singleton-complete (th-singleton/cons D E) th-member/first M
+          <- th-state-eq-complete E th-state-eq/refl B
+          <- th-mark-first B _ _ M.
+
+-next  : th-singleton-complete (th-singleton/cons D E) (th-member/next I) (th-marked/next M)
+          <- th-singleton-complete D I M.
+
+%worlds () (th-singleton-complete _ _ _).
+%total D (th-singleton-complete D _ _).
+
+
+th-initial-mask : th-edges A -> {v:th-states A} th-mask v -> type.
+%mode th-initial-mask +T +V -M.
+
+th-initial-mask/build : th-initial-mask T V M
+                        <- th-singleton th-state/enter V S
+                        <- th-collect T V th-set-operation/close S V M.
+
+%worlds () (th-initial-mask _ _ _).
+%total {} (th-initial-mask _ _ _).
+
+
+th-delta : th-edges A -> th-mask (V : th-states A) -> re-symbol -> th-mask V -> type.
+%mode th-delta +T +M +C -N.
+
+th-delta/step : th-delta T M C N
+                 <- th-collect T V (th-set-operation/move C) M V P
+                 <- th-collect T V th-set-operation/close P V N.
+
+%worlds () (th-delta _ _ _ _).
+%total {} (th-delta _ _ _ _).
+
+
+th-read : th-edges A -> th-mask (S : th-states A) -> re-word -> th-mask S -> type.
+%mode th-read +T +M +W -N.
+
+th-read/nil  : th-read T M re-word/nil M.
+
+th-read/cons : th-read T M (re-word/cons C W) N
+                 <- th-delta T M C K
+                 <- th-read T K W N.
+
+%worlds () (th-read _ _ _ _).
+%total W (th-read _ _ W _).

@@ -1,0 +1,163 @@
+%% Fixed ternary decoder for a padded certificate
+%% Twelf development contributors
+
+%abbrev cn-q1 = nat/s nat/z.
+%abbrev cn-q2 = nat/s cn-q1.
+%abbrev cn-q3 = nat/s cn-q2.
+%abbrev cn-q4 = nat/s cn-q3.
+%abbrev cn-q5 = nat/s cn-q4.
+%abbrev cn-q6 = nat/s cn-q5.
+%abbrev cn-q7 = nat/s cn-q6.
+
+cn-prelude : nat -> tm-table =
+    [entry]
+    tm-table/row (tm-action/move cn-q1 tm-symbol/blank tm-dir/right) tm-action/stop tm-action/stop
+      (tm-table/row (tm-action/move cn-q2 tm-symbol/blank tm-dir/right)
+        (tm-action/move cn-q1 tm-symbol/zero tm-dir/right) (tm-action/move cn-q1 tm-symbol/one tm-dir/right)
+      (tm-table/row (tm-action/move cn-q3 tm-symbol/blank tm-dir/left)
+        (tm-action/move cn-q2 tm-symbol/zero tm-dir/right) (tm-action/move cn-q2 tm-symbol/one tm-dir/right)
+      (tm-table/row tm-action/stop
+        (tm-action/move cn-q3 tm-symbol/blank tm-dir/left) (tm-action/move cn-q4 tm-symbol/blank tm-dir/left)
+      (tm-table/row (tm-action/move cn-q5 tm-symbol/blank tm-dir/left)
+        (tm-action/move cn-q4 tm-symbol/zero tm-dir/left) (tm-action/move cn-q4 tm-symbol/one tm-dir/left)
+      (tm-table/row (tm-action/move cn-q6 tm-symbol/blank tm-dir/right)
+        (tm-action/move cn-q5 tm-symbol/zero tm-dir/left) (tm-action/move cn-q5 tm-symbol/one tm-dir/left)
+      (tm-table/row (tm-action/move entry tm-symbol/blank tm-dir/left)
+        (tm-action/move entry tm-symbol/zero tm-dir/left) (tm-action/move entry tm-symbol/one tm-dir/left)
+        tm-table/nil)))))).
+
+
+cn-zero-pile : nat -> tm-stack -> tm-stack -> type.
+
+cn-zero-pile/nil : cn-zero-pile nat/z Base Base.
+
+cn-zero-pile/cons :
+    cn-zero-pile N Base Tail -> cn-zero-pile (nat/s N) Base (tm-stack/cons tm-symbol/zero Tail).
+
+
+%% Move one zero from the base out to the top of the pile.
+cn-zero-pile-seed :
+    cn-zero-pile N (tm-stack/cons tm-symbol/zero Base) End -> cn-zero-pile (nat/s N) Base End -> type.
+%mode cn-zero-pile-seed +Existing -Extended.
+
+-nil : cn-zero-pile-seed cn-zero-pile/nil (cn-zero-pile/cons cn-zero-pile/nil).
+
+-cons : cn-zero-pile-seed (cn-zero-pile/cons D) (cn-zero-pile/cons E)
+        <- cn-zero-pile-seed D E.
+
+%worlds () (cn-zero-pile-seed _ _).
+%total D (cn-zero-pile-seed D _).
+
+
+%% Reversing an all-zero suffix produces a pile of equally many
+%% zeros over the preceding tape cells.
+cn-reverse-zeros :
+    cn-zero-block N Zeros -> cn-reversed Zeros Base End -> cn-zero-pile N Base End -> type.
+%mode cn-reverse-zeros +Zeros +Reversal -Pile.
+
+-nil : cn-reverse-zeros cn-zero-block/nil cn-reversed/nil cn-zero-pile/nil.
+
+-cons : cn-reverse-zeros (cn-zero-block/cons D) (cn-reversed/cons Rev) Pile
+        <- cn-reverse-zeros D Rev Tail
+        <- cn-zero-pile-seed Tail Pile.
+
+%worlds () (cn-reverse-zeros _ _ _).
+%total D (cn-reverse-zeros D _ _).
+
+
+%% Split a reversed encoded certificate at its last one. The
+%% remaining prefix is the reversed source certificate. Its length
+%% and the erased zero count sum to the original certificate budget.
+cn-reverse-code :
+    cn-code Budget Length Data Code -> cn-reversed Code Base Whole
+ -> {Middle:tm-stack} cn-reversed Data Base Middle
+ -> {Zeros:nat} nat-add Length Zeros Budget
+ -> cn-zero-pile Zeros (tm-stack/cons tm-symbol/one Middle) Whole -> type.
+%mode cn-reverse-code +Code +Reversal -SourceTape -SourceReversal -Zeros -Budget -Pile.
+
+-end : cn-reverse-code (cn-code/stop Pad) (cn-reversed/cons Rev) _ cn-reversed/nil _ nat-add/z Pile
+       <- cn-reverse-zeros Pad Rev Pile.
+
+-zero : cn-reverse-code (cn-code/zero Code) (cn-reversed/cons Rev) M (cn-reversed/cons Data) Z
+        (nat-add/s Sum) Pile
+        <- cn-reverse-code Code Rev M Data Z Sum Pile.
+
+-one : cn-reverse-code (cn-code/one Code) (cn-reversed/cons Rev) M (cn-reversed/cons Data) Z
+       (nat-add/s Sum) Pile
+       <- cn-reverse-code Code Rev M Data Z Sum Pile.
+
+%worlds () (cn-reverse-code _ _ _ _ _ _ _).
+%total D (cn-reverse-code D _ _ _ _ _ _).
+
+
+%% Erase the zeros and delimiter from right to left. Each erased
+%% cell adds an explicit trailing blank to the recovered source tape.
+cn-erase-code :
+    {Entry:nat} cn-zero-pile Z (tm-stack/cons tm-symbol/one Middle) Whole
+ -> tm-pop Whole Read Left -> cn-stack-pad tm-stack/nil Right
+ -> {After:tm-symbol} {AfterLeft:tm-stack} tm-pop Middle After AfterLeft
+ -> {AfterRight:tm-stack} cn-stack-pad tm-stack/nil AfterRight
+ -> cn-path (cn-prelude Entry)
+      (tm-config/at cn-q3 (tm-tape/at Left Read Right))
+      (tm-config/at cn-q4 (tm-tape/at AfterLeft After AfterRight)) (nat/s Z) -> type.
+%mode cn-erase-code +Entry +Pile +Head +BlankRight -NextHead -NextLeft -NextPop -NextRight -BlankAfter -Moves.
+
+-end : cn-erase-code Entry (cn-zero-pile/nil : cn-zero-pile nat/z (tm-stack/cons tm-symbol/one Middle) _)
+       tm-pop/cons (Pad:cn-stack-pad tm-stack/nil Right)
+       After AfterLeft Pop (tm-stack/cons tm-symbol/blank Right) (cn-stack-pad/blank Pad)
+       (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left Pop))
+          (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/one)))) cn-path/done)
+       <- cn-pop-build Middle After AfterLeft Pop.
+
+-zero : cn-erase-code Entry (cn-zero-pile/cons (Pile:cn-zero-pile _ _ Tail))
+        tm-pop/cons (Pad:cn-stack-pad tm-stack/nil Right)
+        After AfterLeft Pop AfterRight Blank
+        (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left More))
+           (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero)))) Rest)
+        <- cn-pop-build Tail _ _ More
+        <- cn-erase-code Entry Pile More (cn-stack-pad/blank Pad) After AfterLeft Pop AfterRight Blank Rest.
+
+
+%worlds () (cn-erase-code _ _ _ _ _ _ _ _ _ _).
+%total D (cn-erase-code _ D _ _ _ _ _ _ _ _).
+
+
+%% The rejection scan erases a zero and continues moving left.
+cn-erase-reject-tick :
+    {Entry:nat} tm-pop Stack X Left -> {Right:tm-stack}
+    tm-tick (cn-prelude Entry) (tm-config/at cn-q3 (tm-tape/at Stack tm-symbol/zero Right))
+      (tm-outcome/next (tm-config/at cn-q3 (tm-tape/at Left X (tm-stack/cons tm-symbol/blank Right)))) -> type.
+%mode cn-erase-reject-tick +Entry +Pop +Right -Tick.
+
+-tick : cn-erase-reject-tick _ Pop _
+        (tm-tick/at (tm-act/move (tm-shift/left Pop))
+          (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/zero)))).
+
+%worlds () (cn-erase-reject-tick _ _ _ _).
+%total {} (cn-erase-reject-tick _ _ _ _).
+
+
+%% Erase an all-zero encoding. On reaching the input separator,
+%% the decoder stops in its rejection state after exactly one move
+%% per encoded zero.
+cn-erase-reject :
+    {Entry:nat} cn-zero-pile N (tm-stack/cons tm-symbol/blank Anchor) Whole
+ -> tm-pop Whole Scan Left -> {Right:tm-stack}
+     {ExitLeft:tm-stack} {ExitRight:tm-stack}
+    {Run:tm-halts (cn-prelude Entry) (tm-config/at cn-q3 (tm-tape/at Left Scan Right))
+         (tm-config/at cn-q3 (tm-tape/at ExitLeft tm-symbol/blank ExitRight))}
+    cl-moving-count Run N -> type.
+%mode cn-erase-reject +Entry +Pile +Head +Right -ExitLeft -ExitRight -Halt -Count.
+
+-stop : cn-erase-reject Entry cn-zero-pile/nil tm-pop/cons Right _ Right
+        (tm-halts/stop (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank)))))
+        (cl-moving-count/stop (tm-tick/at tm-act/stop (tm-lookup/s (tm-lookup/s (tm-lookup/s tm-lookup/blank))))).
+
+-zero : cn-erase-reject Entry (cn-zero-pile/cons (Pile:cn-zero-pile _ _ Tail))
+        tm-pop/cons Right ExitLeft ExitRight (tm-halts/next Rest Tick) (cl-moving-count/next _ Tick Rest Count)
+        <- cn-pop-build Tail _ _ Pop
+        <- cn-erase-reject Entry Pile Pop (tm-stack/cons tm-symbol/blank Right) ExitLeft ExitRight Rest Count
+        <- cn-erase-reject-tick Entry Pop Right Tick.
+
+%worlds () (cn-erase-reject _ _ _ _ _ _ _ _).
+%total D (cn-erase-reject _ D _ _ _ _ _ _).

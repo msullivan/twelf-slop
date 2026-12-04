@@ -1,0 +1,219 @@
+%% Relating flat compiled grammar rows to exact pushdown transition occurrences
+%% Twelf development contributors
+
+
+pg-map :
+   ci-shape N P K -> pa-table N N P
+   -> cfg-full-grammar (nat/s (nat/s K)) (nat/s (nat/s K))
+   -> cfg-unit-indices E (nat/s (nat/s K)) -> type.
+pg-map/at :
+   de-enumerate K Codes -> pg-table Shape T Codes (Rows : cfg-full-grammar K (nat/s (nat/s K)))
+   -> pg-seeds K Flag S F Seeds -> pg-map Shape T (pg-full-rows Start Rows) Seeds.
+
+
+%% Each canonical position in the table has its explicit decoded row certificate.
+pg-table-position :
+   pg-table (Shape : ci-shape N P K) T Codes Rows -> mn-index-position Codes I Code
+   -> {R : cfg-full-row (nat/s (nat/s K))} cfg-full-lookup Rows I R -> pg-entry Shape T Code R -> type.
+%mode pg-table-position +Table +Position -Row -Lookup -Entry.
+
+-head : pg-table-position (pg-table/cons (D : pg-entry Shape T Code R) Tail)
+         mn-index-position/first R cfg-full-lookup/first D.
+-tail : pg-table-position (pg-table/cons D Tail) (mn-index-position/next P) R (cfg-full-lookup/next L) Entry
+         <- pg-table-position Tail P R L Entry.
+
+%worlds () (pg-table-position _ _ _ _ _).
+%total D (pg-table-position _ D _ _ _).
+
+
+%% A supplied lookup at a canonical position recovers that same stored row certificate.
+pg-table-position-back :
+   pg-table Shape T Codes Rows -> mn-index-position Codes I Code -> cfg-full-lookup Rows I R
+   -> pg-entry Shape T Code R -> type.
+%mode pg-table-position-back +Table +Position +Lookup -Entry.
+
+-head : pg-table-position-back (pg-table/cons D Tail) mn-index-position/first cfg-full-lookup/first D.
+-tail : pg-table-position-back (pg-table/cons D Tail) (mn-index-position/next P) (cfg-full-lookup/next L) Entry
+         <- pg-table-position-back Tail P L Entry.
+
+%worlds () (pg-table-position-back _ _ _ _).
+%total D (pg-table-position-back _ D _ _).
+
+
+%% Equal triple labels give interchangeable source row certificates.
+pg-source-align :
+   dfa-index-eq A B -> dfa-index-eq S U -> dfa-index-eq F V
+   -> pg-source Shape T B U V R -> pg-source Shape T A S F R -> type.
+%mode pg-source-align +Symbol +Initial +Final +Source -Aligned.
+
+-refl : pg-source-align dfa-index-eq/refl dfa-index-eq/refl dfa-index-eq/refl D D.
+
+%worlds () (pg-source-align _ _ _ _ _).
+%total {} (pg-source-align _ _ _ _ _).
+
+
+%% A stored entry for a supplied packed code has exactly the requested pushdown boundaries.
+pg-entry-align : ci-label Shape A S F Code -> pg-entry Shape T Code R -> pg-source Shape T A S F R -> type.
+%mode pg-entry-align +Label +Entry -Source.
+
+-align : pg-entry-align Wanted (pg-entry/at Actual Original) Source
+          <- ci-label-injective Wanted Actual A S F
+          <- pg-source-align A S F Original Source.
+
+%worlds () (pg-entry-align _ _ _).
+%total {} (pg-entry-align _ _ _).
+
+
+%% A triple label locates the corresponding generated row after the two reserved symbols.
+pg-lookup-forward :
+   pg-map (Shape : ci-shape N P K) T G Seeds -> ci-label Shape A S F Code
+   -> {R : cfg-full-row (nat/s (nat/s K))} cfg-full-lookup G (pg-code Code) R -> pg-source Shape T A S F R -> type.
+%mode pg-lookup-forward +Compiled +Label -Row -Lookup -Source.
+
+-row : pg-lookup-forward (pg-map/at Enum Table Seed) (Label : ci-label Shape A S F Code)
+        R (cfg-full-lookup/next (cfg-full-lookup/next Lookup)) Source
+       <- mn-index-position-enumerate Enum Code Position
+       <- pg-table-position Table Position R Lookup Entry
+       <- pg-entry-align Label Entry Source.
+
+%worlds () (pg-lookup-forward _ _ _ _ _).
+%total {} (pg-lookup-forward _ _ _ _ _).
+
+
+%% A lookup at a triple label reconstructs its source transition row and exact rule expansion.
+pg-lookup-back :
+   pg-map Shape T G Seeds -> ci-label Shape A S F Code
+   -> cfg-full-lookup G (pg-code Code) R -> pg-source Shape T A S F R -> type.
+%mode pg-lookup-back +Compiled +Label +Lookup -Source.
+
+-row : pg-lookup-back (pg-map/at Enum Table Seed) (Label : ci-label Shape A S F Code)
+        (cfg-full-lookup/next (cfg-full-lookup/next Lookup)) Source
+       <- mn-index-position-enumerate Enum Code Position
+       <- pg-table-position-back Table Position Lookup Entry
+       <- pg-entry-align Label Entry Source.
+
+%worlds () (pg-lookup-back _ _ _ _).
+%total {} (pg-lookup-back _ _ _ _).
+
+
+pg-row-eq : pa-row N P -> pa-row N P -> type.
+pg-row-eq/refl : pg-row-eq R R.
+
+
+%% Two lookups at the same stack symbol select the same native row.
+pg-lookup-unique : pa-lookup T A R -> pa-lookup T A S -> pg-row-eq R S -> type.
+%mode pg-lookup-unique +First +Second -Equal.
+
+-head : pg-lookup-unique pa-lookup/first pa-lookup/first pg-row-eq/refl.
+-tail : pg-lookup-unique (pa-lookup/next L) (pa-lookup/next R) Eq
+         <- pg-lookup-unique L R Eq.
+
+%worlds () (pg-lookup-unique _ _ _).
+%total D (pg-lookup-unique D _ _).
+
+
+%% Native row equality transports an exact command occurrence.
+pg-command-align : pg-row-eq R S -> pa-member R Rule -> pa-member S Rule -> type.
+%mode pg-command-align +Equal +Original -Aligned.
+
+-refl : pg-command-align pg-row-eq/refl D D.
+
+%worlds () (pg-command-align _ _ _).
+%total {} (pg-command-align _ _ _).
+
+
+pg-production-occurrence :
+   ci-shape N P K -> pa-token -> pg-branch (W : pa-write N) (Init : dfa-index P) F
+   -> cfg-full-grammar (nat/s (nat/s K)) (nat/s (nat/s K)) -> dfa-index K -> type.
+pg-production-occurrence/at :
+   cfg-full-lookup G (pg-code Code) Row -> cfg-full-member R Row
+   -> pg-production Shape Tok W Init F Branch R -> pg-production-occurrence Shape Tok Branch G Code.
+
+
+%% Lift a selected production witness into the concrete row lookup where it occurs.
+pg-occurrence-at :
+   cfg-full-lookup G (pg-code Code) Row -> pg-made Shape Tok Branch Row
+   -> pg-production-occurrence Shape Tok Branch G Code -> type.
+%mode pg-occurrence-at +Lookup +Selected -Occurrence.
+
+-at : pg-occurrence-at Lookup (pg-made/at Member Production) (pg-production-occurrence/at Lookup Member Production).
+
+%worlds () (pg-occurrence-at _ _ _).
+%total {} (pg-occurrence-at _ _ _).
+
+
+%% Match a supplied native command occurrence to the row recovered from the compiled triple.
+pg-source-forward :
+   pg-source Shape T A S F Row -> pa-lookup T A Old -> pa-member Old (pa-rule/at S Tok Init W)
+   -> {Branch : pg-branch W Init F} cfg-full-lookup G (pg-code Code) Row
+   -> pg-production-occurrence Shape Tok Branch G Code -> type.
+%mode pg-source-forward +Source +OriginalLookup +Command +Branch +CompiledLookup -Occurrence.
+
+-forward : pg-source-forward (pg-source/at Found Row) Original Slot Branch Lookup Out
+            <- pg-lookup-unique Original Found Equal
+            <- pg-command-align Equal Slot Selected
+            <- pg-row-forward Row Selected Branch Made
+            <- pg-occurrence-at Lookup Made Out.
+
+%worlds () (pg-source-forward _ _ _ _ _ _).
+%total {} (pg-source-forward _ _ _ _ _ _).
+
+
+%% Each applicable native transition and branch has an exact occurrence at its triple label.
+pg-command-forward :
+   pg-map Shape T G Seeds -> ci-label Shape A S F Code -> pa-transition T S A Tok Init W
+   -> {Branch : pg-branch W Init F} pg-production-occurrence Shape Tok Branch G Code -> type.
+%mode pg-command-forward +Compiled +Label +Transition +Branch -Occurrence.
+
+-command : pg-command-forward Map Label (pa-transition/at Native Slot) Branch Out
+            <- pg-lookup-forward Map Label _ Lookup Source
+            <- pg-source-forward Source Native Slot Branch Lookup Out.
+
+%worlds () (pg-command-forward _ _ _ _ _).
+%total {} (pg-command-forward _ _ _ _ _).
+
+
+pg-transition-origin :
+   ci-shape N P K -> pa-table N N P -> dfa-index N -> dfa-index P -> dfa-index P
+   -> cfg-full-rhs (nat/s (nat/s K)) -> type.
+pg-transition-origin/at :
+   pa-transition T S A Tok Init W -> pg-production Shape Tok W Init F Branch R
+   -> pg-transition-origin Shape T A S F R.
+
+
+%% A recovered source rule occurrence and its row lookup make a native transition.
+pg-origin-transition :
+   pa-lookup T A R -> pg-origin Shape S F R RHS -> pg-transition-origin Shape T A S F RHS -> type.
+%mode pg-origin-transition +Lookup +Origin -Transition.
+
+-origin : pg-origin-transition Lookup (pg-origin/at Rule Production)
+           (pg-transition-origin/at (pa-transition/at Lookup Rule) Production).
+
+%worlds () (pg-origin-transition _ _ _).
+%total {} (pg-origin-transition _ _ _).
+
+
+%% Recover a native transition from a member of a compiled row with matched boundaries.
+pg-source-back : pg-source Shape T A S F Row -> cfg-full-member R Row -> pg-transition-origin Shape T A S F R -> type.
+%mode pg-source-back +Source +Member -Origin.
+
+-back : pg-source-back (pg-source/at Lookup Row) Member Origin
+         <- pg-row-back Row Member Found
+         <- pg-origin-transition Lookup Found Origin.
+
+%worlds () (pg-source-back _ _ _).
+%total {} (pg-source-back _ _ _).
+
+
+%% Reading a compiled production occurrence recovers the originating native transition and branch.
+pg-command-back :
+   pg-map Shape T G Seeds -> ci-label Shape A S F Code -> cfg-full-lookup G (pg-code Code) Row
+   -> cfg-full-member R Row -> pg-transition-origin Shape T A S F R -> type.
+%mode pg-command-back +Compiled +Label +Lookup +Member -Origin.
+
+-command : pg-command-back Map Label Lookup Member Origin
+            <- pg-lookup-back Map Label Lookup Source
+            <- pg-source-back Source Member Origin.
+
+%worlds () (pg-command-back _ _ _ _ _).
+%total {} (pg-command-back _ _ _ _ _).

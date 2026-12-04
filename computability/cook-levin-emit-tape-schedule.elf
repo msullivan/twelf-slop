@@ -1,0 +1,136 @@
+%% Candidate tape clauses assembled from the highest head inward
+%% Twelf development contributors
+
+ce-tape-view-snoc : tab-vars W M -> sat-var M -> sat-var M -> sat-var M
+                    -> tab-vars (nat/s (nat/s (nat/s W))) M -> type.
+ce-tape-view-snoc/zero :
+   ce-tape-view-snoc tab-vars/nil H I J (tab-vars/cons H (tab-vars/cons I (tab-vars/cons J tab-vars/nil))).
+ce-tape-view-snoc/next :
+   ce-tape-view-snoc V H I J U
+ -> ce-tape-view-snoc (tab-vars/cons A (tab-vars/cons B (tab-vars/cons C V))) H I J
+      (tab-vars/cons A (tab-vars/cons B (tab-vars/cons C U))).
+
+
+%% Empty suffix concatenation preserves the formula.
+ce-tape-formula-nil : {F : sat-cnf M} sat-append F sat-cnf/nil F -> type.
+%mode ce-tape-formula-nil +F -Join.
+
+-zero : ce-tape-formula-nil sat-cnf/nil sat-append/nil.
+-next : ce-tape-formula-nil (sat-cnf/cons C F) (sat-append/cons D)
+         <- ce-tape-formula-nil F D.
+
+%worlds () (ce-tape-formula-nil _ _).
+%total D (ce-tape-formula-nil D _).
+
+
+%% Appending an empty suffix leaves the same head formula.
+ce-tape-last-join :
+   cl-head-cases T Q P D Views H I J F -> sat-append F sat-cnf/nil F -> type.
+%mode ce-tape-last-join +Head -Join.
+
+- : ce-tape-last-join (H : cl-head-cases T Q P D Views X Y Z F) Join
+     <- ce-tape-formula-nil F Join.
+
+%worlds () (ce-tape-last-join _ _).
+%total {} (ce-tape-last-join _ _).
+
+
+%% The standard tape formula for an ordered range extends on the right
+%% by appending the candidate formulas for the next cell.
+ce-step-tape-snoc :
+   cl-step-tape T Q P D Views (R : nat-mul Count cl-three W) Vars F
+ -> nat-add Count P Next -> ce-tape-view-snoc Vars H I J Extended
+ -> cl-head-cases T Q Next D Views H I J Last
+ -> sat-append F Last Whole
+ -> cl-step-tape T Q P D Views (nat-mul/s cl-plus-three R) Extended Whole -> type.
+%mode ce-step-tape-snoc +Prefix +Position +Columns +Head +Join -Full.
+
+-zero : ce-step-tape-snoc cl-step-tape/nil nat-add/z ce-tape-view-snoc/zero Last sat-append/nil
+         (cl-step-tape/cons Last cl-step-tape/nil Join)
+         <- ce-tape-last-join Last Join.
+
+-next : ce-step-tape-snoc (cl-step-tape/cons Head Tail Add) (nat-add/s Pos)
+         (ce-tape-view-snoc/next Columns) Last Join (cl-step-tape/cons Head NewTail NewJoin)
+         <- nat-add-right-succ Pos TailPos
+         <- ce-append-assoc Add Join _ TailJoin NewJoin
+         <- ce-step-tape-snoc Tail TailPos Columns Last TailJoin NewTail.
+
+%worlds () (ce-step-tape-snoc _ _ _ _ _ _).
+%total D (ce-step-tape-snoc D _ _ _ _ _).
+
+
+ce-tape-schedule :
+   tm-table -> nat -> nat -> nat-mul N cl-three M -> cl-case-views K M V -> sat-var V
+ -> nat-mul R cl-three W -> tab-vars W V -> rl-code ce-nine
+ -> rl-store ce-nine -> rl-store ce-nine -> tab-bits -> type.
+
+ce-tape-schedule/nil :
+   ce-tape-schedule T Q P Width Views State nat-mul/z tab-vars/nil Packet Store Store Tail.
+
+ce-tape-schedule/snoc :
+   ce-tape-schedule T Q P Width Views State (Triples : nat-mul R cl-three W) Prefix Packet
+      (ce-scan-store Mid I S Temp WidthBank G Pos N Scratch) End MidBits
+ -> nat-add R P Next -> ce-tape-view-snoc Prefix H X Y Extended
+ -> cl-head-cases T Q Next Width Views H X Y Last
+ -> tab-guard-compile (sat-clause/cons (sat-literal/negative State) sat-clause/nil) Last Guarded
+ -> ce-block-code Guarded Tail MidBits Cost -> sv-native-word MidBits Mid
+ -> rl-run Packet (ce-scan-store Raw I S Temp WidthBank G Pos N Scratch)
+      (ce-scan-store Mid I S Temp WidthBank G Pos N Scratch)
+ -> ce-tape-schedule T Q P Width Views State (nat-mul/s cl-plus-three Triples) Extended Packet
+      (ce-scan-store Raw I S Temp WidthBank G (ce-edge-marker Pos) (ce-edge-one N) Scratch) End Tail.
+
+
+%% A verified right-to-left sequence of candidate executions gives the
+%% standard tape formula with its outer state guard and also gives the
+%% packet schedule consumed by the fixed counted scan.
+ce-tape-schedule-open :
+   ce-tape-schedule T Q P Width Views State (Triples : nat-mul R cl-three W) Vars Packet Start End Tail
+ -> {Local : sat-cnf V} cl-step-tape T Q P Width Views Triples Vars Local
+ -> {F : sat-cnf V} tab-guard-compile (sat-clause/cons (sat-literal/negative State) sat-clause/nil) Local F
+ -> ce-scan-packets Packet R Start End Tail F -> type.
+%mode ce-tape-schedule-open +Schedule -Local -Compile -F -Guard -Packets.
+
+-zero : ce-tape-schedule-open ce-tape-schedule/nil
+         sat-cnf/nil cl-step-tape/nil sat-cnf/nil tab-guard-compile/nil ce-scan-packets/nil.
+
+-next : ce-tape-schedule-open (ce-tape-schedule/snoc Schedule Position Columns
+          (Last : cl-head-cases T Q Next Width Views H X Y LastFormula)
+          (Guard : tab-guard-compile (sat-clause/cons (sat-literal/negative State) sat-clause/nil) LastFormula Guarded)
+          Code Native Run)
+         Local Compile F Outer (ce-scan-packets/cons Code Native Run Packets GuardedJoin)
+         <- ce-tape-schedule-open Schedule Prefix Earlier PrefixGuarded PG Packets
+         <- sat-append-build Prefix LastFormula Local Join
+         <- ce-step-tape-snoc Earlier Position Columns Last Join Compile
+         <- sat-append-build PrefixGuarded Guarded F GuardedJoin
+         <- ce-guard-append Join PG Guard GuardedJoin Outer.
+
+%worlds () (ce-tape-schedule-open _ _ _ _ _ _).
+%total D (ce-tape-schedule-open D _ _ _ _ _).
+
+
+%% Run one fixed candidate packet over a runtime tape range. Its packed
+%% result is the standard tape-case compilation with the state guard.
+ce-tape-schedule-run :
+   {I : tm-stack} {S : tm-stack} {T : tm-stack} {W : tm-stack} {G : tm-stack} {H : tm-stack}
+   rl-reg R NB N -> {PosBase : tm-stack} ce-scan-cursor R PosBase P -> rl-reg Base PB PosBase
+ -> {Raw : tm-stack} {Out : tm-stack} sv-native-word Tail Raw
+ -> ce-tape-schedule Table Q Start Width Views State (Triples : nat-mul R cl-three Columns) Vars Packet
+      (ce-scan-store Raw I S T W G P N H)
+      (ce-scan-store Out I S T W G PosBase (ce-edge-zero NB) H) Tail
+ -> {Local : sat-cnf V} cl-step-tape Table Q Start Width Views Triples Vars Local
+ -> {F : sat-cnf V} tab-guard-compile (sat-clause/cons (sat-literal/negative State) sat-clause/nil) Local F
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code F Tail Bits Cost
+ -> sv-native-word Bits Out
+ -> rl-run (ce-scan Packet) (ce-scan-store Raw I S T W G P N H)
+      (ce-scan-store Out I S T W G PosBase (ce-edge-zero NB) H) -> type.
+%mode ce-tape-schedule-run +I +S +T +W +G +H +Count +BaseBank +Cursor +Base +Raw +Out +Tail +Schedule
+                           -Local -Compile -F -Guard -Bits -Cost -Block -Native -Run.
+
+- : ce-tape-schedule-run I S T W G H Count Base Cursor Position Raw Out Tail Sched
+     Local Compile F Guard Bits Cost Block Native Run
+     <- ce-tape-schedule-open Sched Local Compile F Guard Packets
+     <- ce-scan-run I S T W G H Count Base Cursor Position Raw Tail F Out Base Packets
+          Bits Cost Block Native _ Run.
+
+%worlds () (ce-tape-schedule-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-tape-schedule-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

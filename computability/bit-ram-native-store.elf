@@ -1,0 +1,123 @@
+%% Fixed non-destructive two-word store into the native sparse memory log
+%% Twelf development contributors
+
+% Put one new record in front of the memory stack.
+% The five lanes are address, value, two scratch lanes, and memory.
+%abbrev rnu-five = nat/s rnf-four.
+%abbrev rnu-store = [address : tm-stack] [value : tm-stack] [memory : tm-stack]
+    rl-store/cons address (rnf-store4 value tm-stack/nil tm-stack/nil memory).
+%abbrev rnu-copy-value = mi-plan/insert mi-slot/here mi-plan/same.
+%abbrev rnu-copy-address = mi-plan/insert (mi-slot/next mi-slot/here) mi-plan/same.
+%abbrev rnu-value-place = ri-placement/insert ri-store/here ri-placement/same
+    : ri-placement rnu-copy-value (ri-extra/insert Address ri-extra/same)
+      (rnf-store4 Value tm-stack/nil tm-stack/nil Memory) (rnu-store Address Value Memory).
+%abbrev rnu-address-place = ri-placement/insert (ri-store/next ri-store/here) ri-placement/same
+    : ri-placement rnu-copy-address (ri-extra/insert Value ri-extra/same)
+      (rnf-store4 Address tm-stack/nil tm-stack/nil Memory) (rnu-store Address Value Memory).
+%abbrev rnu-record-start = rl-code/atom
+    (rl-edits/cons rl-edit/keep (rl-edits/cons rl-edit/keep (rl-edits/cons rl-edit/keep (rl-edits/cons rl-edit/keep
+      (rl-edits/cons (rl-edit/push tm-symbol/one) rl-edits/nil))))).
+%abbrev rnu-record-start-run = rl-run/atom
+    (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons
+      (rl-edits-run/cons rl-edits-run/nil rl-edit-run/push) rl-edit-run/keep) rl-edit-run/keep)
+        rl-edit-run/keep) rl-edit-run/keep)
+    : rl-run rnu-record-start (rnu-store A V M) (rnu-store A V (tm-stack/cons tm-symbol/one M)).
+
+% Compile the fixed sequence: copy value, copy address, prepend record tag.
+rnu-program : rl-code rnu-five -> type.
+rnu-program/at : rnf-copy-program Copy -> ri-program rnu-copy-value Copy Val -> ri-program rnu-copy-address Copy Addr
+    -> rnu-program (rl-code/seq Val (rl-code/seq Addr rnu-record-start)).
+
+rnu-program-build : {code : rl-code rnu-five} rnu-program code -> type.
+%mode rnu-program-build -Code -Program.
+- : rnu-program-build _ (rnu-program/at Copy Value Address)
+    <- rnf-copy-program-build C Copy
+    <- ri-program-build rnu-copy-value C V Value
+    <- ri-program-build rnu-copy-address C A Address.
+%worlds () (rnu-program-build _ _).
+%total {} (rnu-program-build _ _).
+
+% The new log keeps both input words and its entire original memory suffix.
+rnu-store-run : rnu-program Code -> rnf-word Key KT Address -> rnf-word Value VT Word -> rnf-memory Memory Tail Stack
+    -> {out : tm-stack} rnf-memory (ram-memory/cons Key Value Memory) Tail out
+    -> rl-run Code (rnu-store Address Word Stack) (rnu-store Address Word out) -> type.
+%mode rnu-store-run +Program +Address +Payload +Memory -Output -Encoding -Run.
+- : rnu-store-run (rnu-program/at Copy PlaceV PlaceK) Key Val (Memory : rnf-memory M Tail S) _
+      (rnf-memory/cons Address Payload Memory)
+      (rl-run/seq (rl-run/seq rnu-record-start-run AddressRun) PayloadRun)
+    <- rnf-word-frame Key KB KF
+    <- rnf-word-frame Val VB VF
+    <- rnc-key-bits-build Key KF KSemantic
+    <- rnc-key-bits-build Val VF VSemantic
+    <- rnf-copy-run Copy VF S VS VCopy VRun
+    <- rnf-copy-run Copy KF VS AS ACopy ARun
+    <- rnf-word-from-bits KSemantic ACopy Address
+    <- rnf-word-from-bits VSemantic VCopy Payload
+    <- rnf-placed-run PlaceV rnu-value-place rnu-value-place VRun PayloadRun
+    <- rnf-placed-run PlaceK rnu-address-place rnu-address-place ARun AddressRun.
+%worlds () (rnu-store-run _ _ _ _ _ _ _).
+%total {} (rnu-store-run _ _ _ _ _ _ _).
+
+% Compile this fixed store primitive through the existing native compiler pipeline.
+rnu-native-program : rl-code rnu-five -> rl-table rnu-five -> rg-map -> mt-table rnu-five -> tm-table -> type.
+rnu-native-program/at : rnu-program Code -> rl-machine-build Code Stack
+    -> rg-compile rnu-five Stack Map Multi -> mp-ternary-compile Multi Native
+    -> rnu-native-program Code Stack Map Multi Native.
+
+rnu-native-program-build : {code : rl-code rnu-five} {s : rl-table rnu-five} {m : rg-map}
+    {t : mt-table rnu-five} {p : tm-table} rnu-native-program code s m t p -> type.
+%mode rnu-native-program-build -Code -Stack -Map -Multitape -Native -Program.
+- : rnu-native-program-build Code (rl-machine Module) M T P
+      (rnu-native-program/at Store (rl-machine-build/run Assembler) Compiler Native)
+    <- rnu-program-build Code Store
+    <- rpf-structured Code rl-entry rl-exit Module Assembler
+    <- rpf-compile rnu-five (rl-machine Module) M T Compiler
+    <- mp-ternary-compile-build T P Native.
+%worlds () (rnu-native-program-build _ _ _ _ _ _).
+%total {} (rnu-native-program-build _ _ _ _ _ _).
+
+% Encode the source store and its physical tape footprint.
+rnu-native-input : {map : rg-map} {address : tm-stack} {value : tm-stack} {memory : tm-stack} {conf : mt-conf rnu-five}
+    rg-config map (rl-conf/at rl-label/root (rnu-store address value memory)) conf
+    -> {size : nat} mc-config-size conf size -> type.
+%mode rnu-native-input +Map +Address +Value +Memory -Start -Encoding -Size -Footprint.
+- : rnu-native-input M A V Mem (mt-conf/at Q Tapes) (rg-config/at Enc State) Size (mc-config-size/at Count)
+    <- rpf-name M rl-label/root Q State
+    <- rg-encode (rnu-store A V Mem) Enc
+    <- rnf-tapes-size Tapes Size Count.
+%worlds () (rnu-native-input _ _ _ _ _ _ _ _).
+%total {} (rnu-native-input _ _ _ _ _ _ _ _).
+
+% Track the physical input of this particular compiled store program.
+rnu-native-start : rnu-native-program Code S M T P -> mt-conf rnu-five -> tm-config -> type.
+rnu-native-start/at : mp-ternary-encoding NC Begin Start
+    -> rnu-native-start (rnu-native-program/at Store StackCode Compiler NC) Begin Start.
+
+% The native store writes one record to the log and preserves source-model observations.
+rnu-native : {program : rnu-native-program Code S Map T P}
+    rnf-word Key KT A -> rnf-word Value VT V -> rnf-memory Memory Tail M
+    -> rnu-log Source Memory -> ram-mem-put Source Key Value Updated
+    -> {output : tm-stack} rnf-memory (ram-memory/cons Key Value Memory) Tail output
+    -> rnu-log Updated (ram-memory/cons Key Value Memory)
+    -> {begin : mt-conf rnu-five} {start : tm-config} rnu-native-start program begin start
+    -> rg-config Map (rl-conf/at rl-label/root (rnu-store A V M)) begin
+    -> {end : mt-conf rnu-five} {out : tm-config} mp-ternary-output end out
+    -> rg-config Map (rl-conf/at rl-exit (rnu-store A V output)) end
+    -> {run : tm-halts P start out} {size : nat} {steps : nat} {time : nat} {cap : nat}
+    mc-config-size begin size -> tm-halt-time run time -> rg-native-envelope rnu-five size (nat/s steps) cap
+    -> nat-le time cap -> type.
+%mode rnu-native +Program +Address +Payload +Memory +Log +Store -EncodedMemory -OutputMemory -OutputLog
+    -MultitapeStart -Start -NativeInput -StackInput -MultitapeEnd -Output -NativeOutput -StackOutput
+    -Run -Size -Steps -Time -Cap -Footprint -Clock -Envelope -Bound.
+- : rnu-native (rnu-native-program/at Program Source Compiler Code) (F : rnf-word Key KT A)
+      (G : rnf-word Value VT V) (Mem : rnf-memory Memory Tail M) Log Update Output New (rnu-log/write Log Update)
+      Begin Start (rnu-native-start/at Enc) Input End Out Final OutputStore Run
+      Size Steps Time Cap Footprint Clock Envelope Bound
+    <- rnu-store-run Program F G Mem Output New Execute
+    <- rnu-native-input Map A V M Begin Input Size Footprint
+    <- mp-ternary-encode Code Begin (Enc : mp-ternary-encoding Code Begin Start)
+    <- rg-structured-native rnu-five C (rnu-store A V M) (rnu-store A V Output) S T Begin
+         Source Compiler Code Execute Input Enc Size Footprint End OutputStore Out Final Run
+         Steps Moves Time Cap Cost Clock Envelope Bound.
+%worlds () (rnu-native _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (rnu-native _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

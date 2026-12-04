@@ -1,0 +1,173 @@
+%% A native two-tape unary-index scanner for the packed SAT verifier
+%% Twelf development contributors
+
+sv-n3 = nat/s sv-two.
+sv-n4 = nat/s sv-n3.
+
+%abbrev sv-east = mt-motion/shift tm-dir/right.
+%abbrev sv-west = mt-motion/shift tm-dir/left.
+%abbrev sv-stay = mt-motion/stay.
+
+%abbrev sv-pair-symbols = [X:tm-symbol] [Y:tm-symbol]
+    mt-symbols/cons X (mt-symbols/cons Y mt-symbols/nil).
+
+%abbrev sv-pair-tapes = [A:tm-tape] [B:tm-tape]
+    mt-tapes/cons A (mt-tapes/cons B mt-tapes/nil).
+
+%abbrev sv-pair-config = [Q:nat] [A:tm-tape] [B:tm-tape]
+    mt-conf/at Q (sv-pair-tapes A B).
+
+%abbrev sv-native-move = [Q:nat] [X:tm-symbol] [Y:tm-symbol] [A:mt-motion] [B:mt-motion]
+    mt-action/go Q (mt-edits/cons X A (mt-edits/cons Y B mt-edits/nil)).
+
+%abbrev sv-native-leaf = [A:mt-action sv-two] mt-row/leaf A.
+
+%abbrev sv-native-guess-row =
+    [B:mt-action sv-two] [Z:mt-action sv-two] [O:mt-action sv-two]
+    mt-row/branch (sv-native-leaf B) (sv-native-leaf Z) (sv-native-leaf O).
+
+%abbrev sv-native-back-row =
+    [Formula:tm-symbol] [Rewind:nat] [Finish:nat]
+    sv-native-guess-row (sv-native-move Finish Formula tm-symbol/blank sv-stay sv-east)
+      (sv-native-move Rewind Formula tm-symbol/zero sv-stay sv-west)
+      (sv-native-move Rewind Formula tm-symbol/one sv-stay sv-west).
+
+%abbrev sv-native-back-phase = [Q:nat] [Finish:nat]
+    mt-row/branch (sv-native-back-row tm-symbol/blank Q Finish)
+      (sv-native-back-row tm-symbol/zero Q Finish) (sv-native-back-row tm-symbol/one Q Finish).
+
+sv-native-index-table : mt-table sv-two =
+    mt-table/row
+      (mt-row/branch (sv-native-guess-row mt-action/stop mt-action/stop mt-action/stop)
+        (sv-native-guess-row mt-action/stop
+          (sv-native-move sv-one tm-symbol/zero tm-symbol/zero sv-east sv-west)
+          (sv-native-move sv-two tm-symbol/zero tm-symbol/one sv-east sv-west))
+        (sv-native-guess-row mt-action/stop
+          (sv-native-move nat/z tm-symbol/one tm-symbol/zero sv-east sv-east)
+          (sv-native-move nat/z tm-symbol/one tm-symbol/one sv-east sv-east)))
+      (mt-table/row (sv-native-back-phase sv-one sv-n3)
+        (mt-table/row (sv-native-back-phase sv-two sv-n4) mt-table/nil)).
+
+
+sv-native-bit : sat-bit -> tm-symbol -> type.
+
+sv-native-bit/false : sv-native-bit sat-bit/false tm-symbol/zero.
+sv-native-bit/true  : sv-native-bit sat-bit/true tm-symbol/one.
+
+
+sv-native-lane : sat-bit -> nat -> nat -> type.
+
+sv-native-lane/false : sv-native-lane sat-bit/false sv-one sv-n3.
+sv-native-lane/true  : sv-native-lane sat-bit/true sv-two sv-n4.
+
+
+%% A unary one advances both read-only tape heads.
+sv-index-advance-lookup :
+    sv-native-bit B Y
+ -> mt-lookup sv-native-index-table nat/z (sv-pair-symbols tm-symbol/one Y)
+      (sv-native-move nat/z tm-symbol/one Y sv-east sv-east) -> type.
+%mode sv-index-advance-lookup +CertificateBit -Lookup.
+
+-zero : sv-index-advance-lookup sv-native-bit/false (mt-lookup/z (mt-select/one (mt-select/zero mt-select/leaf))).
+
+-one : sv-index-advance-lookup sv-native-bit/true (mt-lookup/z (mt-select/one (mt-select/one mt-select/leaf))).
+
+%worlds () (sv-index-advance-lookup _ _).
+%total {} (sv-index-advance-lookup _ _).
+
+
+%% The unary terminator records the guessed bit and begins rewinding.
+sv-index-select-lookup :
+    sv-native-bit B Y -> {Q:nat} {Done:nat} sv-native-lane B Q Done
+ -> mt-lookup sv-native-index-table nat/z (sv-pair-symbols tm-symbol/zero Y)
+      (sv-native-move Q tm-symbol/zero Y sv-east sv-west) -> type.
+%mode sv-index-select-lookup +CertificateBit -ReturnState -FinalState -Lane -Lookup.
+
+-zero : sv-index-select-lookup sv-native-bit/false sv-one sv-n3 sv-native-lane/false
+         (mt-lookup/z (mt-select/zero (mt-select/zero mt-select/leaf))).
+
+-one : sv-index-select-lookup sv-native-bit/true sv-two sv-n4 sv-native-lane/true
+        (mt-lookup/z (mt-select/zero (mt-select/one mt-select/leaf))).
+
+%worlds () (sv-index-select-lookup _ _ _ _ _).
+%total {} (sv-index-select-lookup _ _ _ _ _).
+
+
+%% In a rewind row, a binary certificate cell is crossed to the left.
+sv-index-back-select :
+    {X:tm-symbol} {Q:nat} {Done:nat} sv-native-bit B Y
+ -> mt-select (sv-native-back-phase Q Done) (sv-pair-symbols X Y)
+      (sv-native-move Q X Y sv-stay sv-west) -> type.
+%mode sv-index-back-select +Formula +ReturnState +FinalState +Bit -Select.
+
+-blank-zero : sv-index-back-select tm-symbol/blank Q Done sv-native-bit/false
+               (mt-select/blank (mt-select/zero mt-select/leaf)).
+
+-blank-one : sv-index-back-select tm-symbol/blank Q Done sv-native-bit/true
+              (mt-select/blank (mt-select/one mt-select/leaf)).
+
+-zero-zero : sv-index-back-select tm-symbol/zero Q Done sv-native-bit/false
+              (mt-select/zero (mt-select/zero mt-select/leaf)).
+
+-zero-one : sv-index-back-select tm-symbol/zero Q Done sv-native-bit/true
+             (mt-select/zero (mt-select/one mt-select/leaf)).
+
+-one-zero : sv-index-back-select tm-symbol/one Q Done sv-native-bit/false
+             (mt-select/one (mt-select/zero mt-select/leaf)).
+
+-one-one : sv-index-back-select tm-symbol/one Q Done sv-native-bit/true
+            (mt-select/one (mt-select/one mt-select/leaf)).
+
+%worlds () (sv-index-back-select _ _ _ _ _).
+%total {} (sv-index-back-select _ _ _ _ _).
+
+
+%% Rewinding crosses a bit without changing the formula head or remembered value.
+sv-index-back-lookup :
+    sv-native-lane Saved Q Done -> {X:tm-symbol} sv-native-bit B Y
+ -> mt-lookup sv-native-index-table Q (sv-pair-symbols X Y)
+      (sv-native-move Q X Y sv-stay sv-west) -> type.
+%mode sv-index-back-lookup +Lane +Formula +CertificateBit -Lookup.
+
+-false : sv-index-back-lookup sv-native-lane/false X Bit (mt-lookup/s (mt-lookup/z Sel))
+          <- sv-index-back-select X sv-one sv-n3 Bit Sel.
+
+-true : sv-index-back-lookup sv-native-lane/true X Bit (mt-lookup/s (mt-lookup/s (mt-lookup/z Sel)))
+         <- sv-index-back-select X sv-two sv-n4 Bit Sel.
+
+%worlds () (sv-index-back-lookup _ _ _ _).
+%total {} (sv-index-back-lookup _ _ _ _).
+
+
+%% At the blank anchor, the rewind row returns to the first certificate cell.
+sv-index-anchor-select :
+    {X:tm-symbol} {Q:nat} {Done:nat}
+    mt-select (sv-native-back-phase Q Done) (sv-pair-symbols X tm-symbol/blank)
+      (sv-native-move Done X tm-symbol/blank sv-stay sv-east) -> type.
+%mode sv-index-anchor-select +Formula +Return +Final -Select.
+
+-blank : sv-index-anchor-select tm-symbol/blank Q Done (mt-select/blank (mt-select/blank mt-select/leaf)).
+
+-zero : sv-index-anchor-select tm-symbol/zero Q Done (mt-select/zero (mt-select/blank mt-select/leaf)).
+
+-one : sv-index-anchor-select tm-symbol/one Q Done (mt-select/one (mt-select/blank mt-select/leaf)).
+
+%worlds () (sv-index-anchor-select _ _ _ _).
+%total {} (sv-index-anchor-select _ _ _ _).
+
+
+%% The remembered value selects the terminal row when the certificate cursor returns.
+sv-index-anchor-lookup :
+    sv-native-lane Saved Q Done -> {X:tm-symbol}
+    mt-lookup sv-native-index-table Q (sv-pair-symbols X tm-symbol/blank)
+      (sv-native-move Done X tm-symbol/blank sv-stay sv-east) -> type.
+%mode sv-index-anchor-lookup +Lane +Formula -Lookup.
+
+-false : sv-index-anchor-lookup sv-native-lane/false X (mt-lookup/s (mt-lookup/z Select))
+          <- sv-index-anchor-select X sv-one sv-n3 Select.
+
+-true : sv-index-anchor-lookup sv-native-lane/true X (mt-lookup/s (mt-lookup/s (mt-lookup/z Select)))
+         <- sv-index-anchor-select X sv-two sv-n4 Select.
+
+%worlds () (sv-index-anchor-lookup _ _ _).
+%total {} (sv-index-anchor-lookup _ _ _).

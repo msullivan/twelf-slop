@@ -1,0 +1,212 @@
+%% Static native reduction example for a one-move accepting verifier
+%% Twelf development contributors
+
+cl-example-one : nat = nat/s nat/z.
+
+cl-example-verifier : tm-table =
+    tm-table/row (tm-action/move cl-example-one tm-symbol/blank tm-dir/right)
+      tm-action/stop tm-action/stop
+      (tm-table/row tm-action/stop tm-action/stop tm-action/stop tm-table/nil).
+
+cl-example-word : re-word = re-word/cons re-symbol/zero re-word/nil.
+
+cl-example-input : tm-stack = tm-stack/cons tm-symbol/zero tm-stack/nil.
+
+cl-example-raw : tm-tape =
+    tm-tape/at tm-stack/nil tm-symbol/zero (tm-stack/cons tm-symbol/blank tm-stack/nil).
+
+cl-example-literal : red-tape-word cl-example-word cl-example-raw =
+    red-tape-word/at (red-word-stack/cons red-word-stack/nil red-symbol/zero).
+
+cl-example-certificate : red-poly = red-poly/const nat/z.
+
+cl-example-time : red-poly = red-poly/const cl-example-one.
+
+cl-example-start : tm-config =
+    tm-config/at nat/z
+      (tm-tape/at tm-stack/nil tm-symbol/blank
+        (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/blank tm-stack/nil))).
+
+cl-example-stop : tm-config =
+    tm-config/at cl-example-one
+      (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) tm-symbol/zero
+        (tm-stack/cons tm-symbol/blank tm-stack/nil)).
+
+%% The verifier takes one right move from its input delimiter and stops
+%% at its designated accepting exit.
+cl-example-source-run : tm-halts cl-example-verifier cl-example-start cl-example-stop =
+    tm-halts/next (tm-halts/stop (tm-tick/at tm-act/stop (tm-lookup/s tm-lookup/zero)))
+      (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) tm-lookup/blank).
+
+%% The explicit run accepts the zero word with an empty certificate
+%% and fits the one-move time policy.
+cl-example-accepts :
+    cl-exit-poly-accepts cl-example-verifier nat/z cl-example-one
+      cl-example-certificate cl-example-time cl-example-input =
+    cl-exit-poly-accepts/at (cl-stack-length/cons cl-stack-length/nil)
+      red-poly-eval/const red-poly-eval/const
+      (cl-exit-verifier-accepts/at tm-stack/nil cl-example-start cl-example-source-run
+        cl-certificate/nil (cl-verifier-input/at (cl-stack-append/cons cl-stack-append/nil))
+        (cl-moving-count/next cl-example-stop _ _ (cl-moving-count/stop _))
+        (nat-le/s nat-le/z)).
+
+
+%% The literal's unique terminated stack contains exactly the digit zero.
+cl-example-raw-stack : tm-stack =
+    tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/blank tm-stack/nil).
+
+%% Align the native decoder with the literal's fixed terminated stack.
+cl-example-raw-align :
+    red-stack-eq Old cl-example-raw-stack -> sv-native-word Bits Old
+ -> sv-native-word Bits cl-example-raw-stack -> type.
+%mode cl-example-raw-align +Equality +Decode -ExactDecode.
+
+-align : cl-example-raw-align red-stack-eq/refl Proof Proof.
+
+%worlds () (cl-example-raw-align _ _ _).
+%total {} (cl-example-raw-align _ _ _).
+
+
+cl-example-zero-bits : tab-bits -> type.
+cl-example-zero-bits/at : cl-example-zero-bits (tab-bits/zero tab-bits/nil).
+
+
+%% Read the sole digit and the delimiter from the fixed native stack.
+cl-example-decoded-bits :
+    sv-native-word Bits cl-example-raw-stack -> cl-example-zero-bits Bits -> type.
+%mode cl-example-decoded-bits +Decoding -ExactBits.
+
+-zero : cl-example-decoded-bits (sv-native-word/zero sv-native-word/nil) cl-example-zero-bits/at.
+
+%worlds () (cl-example-decoded-bits _ _).
+%total {} (cl-example-decoded-bits _ _).
+
+
+%% Decode the known zero word to its unpadded source stack.
+cl-example-zero-stack :
+    cp-binary-input (tab-bits/zero tab-bits/nil) Input -> rl-stack-eq Input cl-example-input -> type.
+%mode cl-example-zero-stack +SourceStack -Equality.
+
+-zero : cl-example-zero-stack (cp-binary-input/zero cp-binary-input/nil) rl-stack-eq/refl.
+
+%worlds () (cl-example-zero-stack _ _).
+%total {} (cl-example-zero-stack _ _).
+
+
+%% Transport the decoded bitstring's source representation to the
+%% checked one-symbol stack.
+cl-example-decoded-stack :
+    cl-example-zero-bits Bits -> cp-binary-input Bits Input
+ -> rl-stack-eq Input cl-example-input -> type.
+%mode cl-example-decoded-stack +Bits +SourceStack -Equality.
+
+-zero : cl-example-decoded-stack cl-example-zero-bits/at Source Eq
+        <- cl-example-zero-stack Source Eq.
+
+%worlds () (cl-example-decoded-stack _ _ _).
+%total {} (cl-example-decoded-stack _ _ _).
+
+
+%% The exact bit witness for raw zero identifies the verifier's stack
+%% as the one-symbol stack used in the source acceptance derivation.
+cl-example-input-eq :
+    cl-native-input-bits cl-example-word Input -> rl-stack-eq Input cl-example-input -> type.
+%mode cl-example-input-eq +Provenance -ExactStack.
+
+-zero : cl-example-input-eq (cl-native-input-bits/at Literal Decode Binary) Eq
+        <- red-word-stack-unique Literal (red-word-stack/cons red-word-stack/nil red-symbol/zero) RawEq
+        <- cl-example-raw-align RawEq Decode Exact
+        <- cl-example-decoded-bits Exact Bits
+        <- cl-example-decoded-stack Bits Binary Eq.
+
+%worlds () (cl-example-input-eq _ _).
+%total {} (cl-example-input-eq _ _).
+
+
+%% Transport the fuel and clock witnesses along equal launch tapes and
+%% equal input lengths. The reducer entry and the final tapes stay fixed.
+cl-example-launch-align :
+    pt-source-config-eq (mt-conf/at nat/z Before) (mt-conf/at nat/z Canonical)
+ -> nat-eq N ActualLength -> red-poly-eval Policy N Fuel
+ -> mt-clock Fuel Table (mt-conf/at Entry Before) End
+ -> red-poly-eval Policy ActualLength Fuel -> mt-clock Fuel Table (mt-conf/at Entry Canonical) End -> type.
+%mode cl-example-launch-align +SameTapes +SameLength +Fuel +Clock -ReindexedFuel -ReindexedClock.
+
+-align : cl-example-launch-align pt-source-config-eq/refl nat-eq/refl Fuel Clock Fuel Clock.
+
+%worlds () (cl-example-launch-align _ _ _ _ _ _).
+%total {} (cl-example-launch-align _ _ _ _ _ _).
+
+
+%% Verify the native output and clock against the canonical raw launch
+%% and its exact one-bit length.
+cl-example-launch :
+    cl-nr-input cl-example-word cl-example-input N Before
+ -> red-poly-eval FuelPolicy N Fuel
+ -> mt-clock Fuel Table (mt-conf/at Entry Before) (mt-clock-result/halt End)
+ -> red-poly-eval FuelPolicy cl-example-one Fuel
+ -> mt-clock Fuel Table (mt-conf/at Entry (ip-initial-tapes cl-example-raw)) (mt-clock-result/halt End) -> type.
+%mode cl-example-launch +Launch +Fuel +Clock -ExactFuel -CanonicalClock.
+
+-check : cl-example-launch (cl-nr-input/at Actual _ N _)
+          Fuel Clock ExactBudget ExactClock
+        <- ip-initial-source cl-example-literal Canonical
+        <- pt-source-input-unique Actual Canonical SameStart
+        <- red-length-unique N (red-length/cons red-length/nil) SameLength
+        <- cl-example-launch-align SameStart SameLength Fuel Clock ExactBudget ExactClock.
+
+%worlds () (cl-example-launch _ _ _ _ _).
+%total {} (cl-example-launch _ _ _ _ _).
+
+
+%% Replace a provably identical source stack in the reduction witness.
+cl-example-reduction-align :
+    rl-stack-eq Input cl-example-input
+ -> cl-fixed-result cl-example-verifier nat/z cl-example-one cl-example-certificate cl-example-time
+      Table Entry Policy cl-example-word Input Packed
+ -> cl-fixed-result cl-example-verifier nat/z cl-example-one cl-example-certificate cl-example-time
+      Table Entry Policy cl-example-word cl-example-input Packed -> type.
+%mode cl-example-reduction-align +SameStack +Reduction -ExactReduction.
+
+-align : cl-example-reduction-align rl-stack-eq/refl R R.
+
+%worlds () (cl-example-reduction-align _ _ _).
+%total {} (cl-example-reduction-align _ _ _).
+
+
+cl-example-result : mt-table ip-host-arity -> nat -> red-poly -> tab-bits -> type.
+
+cl-example-result/at :
+    cl-fixed-result cl-example-verifier nat/z cl-example-one cl-example-certificate cl-example-time
+      Table Entry Policy cl-example-word cl-example-input Packed
+ -> cl-runtime-word-tape Lane Packed Output
+ -> red-poly-eval Policy cl-example-one Fuel
+ -> mt-clock Fuel Table (mt-conf/at Entry (ip-initial-tapes cl-example-raw))
+      (mt-clock-result/halt (mt-conf/at ro-three Output))
+ -> sv-native-clock-accept Packed Guess
+ -> cl-example-result Table Entry Policy Packed.
+
+
+%% Specialize the fixed transducer to the one-move verifier and raw
+%% zero input. It returns a native tape containing the packed instance,
+%% a clocked halt on the canonical launch, and an accepting SAT guess
+%% for that same emitted word.
+cl-example-build :
+    {Table:mt-table ip-host-arity} {Entry:nat} {Policy:red-poly} {Packed:tab-bits}
+    cl-example-result Table Entry Policy Packed -> type.
+%mode cl-example-build -Native -Entry -FuelPolicy -Packed -Checked.
+
+-build : cl-example-build Table Entry Policy Packed (cl-example-result/at Exact Word Eval Clock Sat)
+         <- cl-native-reducer-build cl-example-verifier nat/z cl-example-one cl-example-certificate cl-example-time
+              Policy Table Entry Compiled
+         <- cl-native-reducer-run nat/z Compiled cl-example-raw cl-example-literal _ Provenance Packed Reduction
+         <- cl-example-input-eq Provenance InputEq
+         <- cl-example-reduction-align InputEq Reduction Exact
+         <- cl-native-result-output Exact _ Launch _ _ Word _ EvalAtStart ClockAtStart
+         <- cl-example-launch Launch EvalAtStart ClockAtStart Eval Clock
+         <- cl-fixed-result-forward nat/z Exact cl-example-accepts _ Sat.
+
+%worlds () (cl-example-build _ _ _ _ _).
+%total {} (cl-example-build _ _ _ _ _).
+
+%% No query materializes the exponentially wide fixed native table.

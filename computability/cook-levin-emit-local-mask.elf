@@ -1,0 +1,139 @@
+%% Fixed mixed masks at runtime offsets
+%% Twelf development contributors
+
+ce-mask-up = ce-atom7 rl-edit/keep (rl-edit/push tm-symbol/one)
+  (rl-edit/push tm-symbol/one) rl-edit/keep rl-edit/keep rl-edit/keep rl-edit/keep.
+ce-mask-down = ce-atom7 rl-edit/keep (rl-edit/pop tm-symbol/one)
+  (rl-edit/pop tm-symbol/one) rl-edit/keep rl-edit/keep rl-edit/keep rl-edit/keep.
+
+%abbrev ce-mask-run-up = ce-atom-run7 rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep
+  rl-edit-run/keep rl-edit-run/push rl-edit-run/push rl-edit-run/keep.
+%abbrev ce-mask-run-down = ce-atom-run7 rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep
+  rl-edit-run/keep rl-edit-run/pop rl-edit-run/pop rl-edit-run/keep.
+
+ce-mask-program : rl-code ce-seven -> rl-code ce-seven -> rl-code ce-seven =
+  [Tail] [Here] rl-code/seq ce-mask-up
+    (rl-code/seq Tail (rl-code/seq ce-mask-down Here)).
+
+
+ce-set-sign : sat-bit -> tm-symbol -> type.
+ce-set-sign/true : ce-set-sign sat-bit/true tm-symbol/zero.
+ce-set-sign/false : ce-set-sign sat-bit/false tm-symbol/one.
+
+ce-local-mask-plan : tab-mask K -> ce-signs -> rl-code ce-seven -> type.
+
+ce-local-mask-plan/nil : ce-local-mask-plan tab-mask/nil Signs
+  (ce-atom7 rl-edit/keep rl-edit/keep rl-edit/keep rl-edit/keep rl-edit/keep rl-edit/keep rl-edit/keep).
+
+ce-local-mask-plan/copy : ce-local-mask-plan W Signs Tail -> ce-guarded-copy-plan Signs Packet
+  -> ce-local-mask-plan (tab-mask/copy W) Signs (ce-mask-program Tail Packet).
+
+ce-local-mask-plan/set : ce-set-sign X Sign -> ce-local-mask-plan W Signs Tail
+  -> ce-pad7 (ce-unit-body Sign) Here -> ce-guard-plan Signs Emit Restore
+  -> ce-local-mask-plan (tab-mask/set X W) Signs
+       (ce-mask-program Tail (ce-guarded-clause Here Emit Restore)).
+
+
+%% Choose the literal polarity of a constant write and give its numeric index.
+ce-set-literal :
+   ce-set-sign X Sign -> {J : sat-var M} ce-var-number J V
+ -> {L : sat-literal M} tab-value-lit J X L -> ce-lit-number L Sign V -> type.
+%mode ce-set-literal +Sign +Variable +Number -Literal -Value -Numbered.
+
+-true : ce-set-literal ce-set-sign/true J N (sat-literal/positive J)
+         tab-value-lit/true (ce-lit-number/positive N).
+-false : ce-set-literal ce-set-sign/false J N (sat-literal/negative J)
+          tab-value-lit/false (ce-lit-number/negative N).
+
+%worlds () (ce-set-literal _ _ _ _ _ _).
+%total {} (ce-set-literal _ _ _ _ _ _).
+
+
+%% Compile a fixed update mask and a fixed guard sign pattern into a
+%% stack program, independently of the row and guard variable indices.
+ce-local-mask-plan-build :
+   {Mask : tab-mask K} {Signs : ce-signs} {P : rl-code ce-seven} ce-local-mask-plan Mask Signs P -> type.
+%mode ce-local-mask-plan-build +Mask +Signs -P -Plan.
+
+-nil : ce-local-mask-plan-build tab-mask/nil Signs _ ce-local-mask-plan/nil.
+
+-copy : ce-local-mask-plan-build (tab-mask/copy W) Signs (ce-mask-program Tail Packet)
+         (ce-local-mask-plan/copy Plan Copy)
+         <- ce-local-mask-plan-build W Signs Tail Plan
+         <- ce-guarded-copy-plan-build Signs Packet Copy.
+
+-true : ce-local-mask-plan-build (tab-mask/set sat-bit/true W) Signs
+          (ce-mask-program Tail (ce-guarded-clause Here Emit Restore))
+          (ce-local-mask-plan/set ce-set-sign/true Plan Pad Guard)
+          <- ce-local-mask-plan-build W Signs Tail Plan
+          <- ce-pad7-build (ce-unit-body tm-symbol/zero) Here Pad
+          <- ce-guard-plan-build Signs Emit Restore Guard.
+
+-false : ce-local-mask-plan-build (tab-mask/set sat-bit/false W) Signs
+          (ce-mask-program Tail (ce-guarded-clause Here Emit Restore))
+          (ce-local-mask-plan/set ce-set-sign/false Plan Pad Guard)
+          <- ce-local-mask-plan-build W Signs Tail Plan
+          <- ce-pad7-build (ce-unit-body tm-symbol/one) Here Pad
+          <- ce-guard-plan-build Signs Emit Restore Guard.
+
+%worlds () (ce-local-mask-plan-build _ _ _ _).
+%total W (ce-local-mask-plan-build W _ _ _).
+
+
+%% At runtime, the compiled local mask starts at two row indices and
+%% reads the guards' indices from the guard bank. It emits its exact
+%% guarded update formula and restores all six non-output registers.
+ce-local-mask-run :
+   ce-local-mask-plan Mask Signs P -> ce-guards-reverse G Signs GuardBase Guards
+ -> {Source : tab-vars K M} {Dest : tab-vars K M}
+    ce-vars-indexed Source SB -> ce-vars-indexed Dest DB
+ -> rl-reg SB SI SBank -> rl-reg DB DI DBank -> {Width : tm-stack}
+    sv-native-word Tail Raw
+ -> {Plain : sat-cnf M} tab-mask-compile Mask Source Dest Plain
+ -> {F : sat-cnf M} tab-guard-compile G Plain F
+ -> {Bits : tab-bits} {Cost : nat} ce-block-code F Tail Bits Cost
+ -> {Out : tm-stack} sv-native-word Bits Out
+ -> rl-run P (ce-store7 Raw DBank SBank tm-stack/nil Width Guards tm-stack/nil)
+      (ce-store7 Out DBank SBank tm-stack/nil Width Guards tm-stack/nil) -> type.
+%mode ce-local-mask-run +Plan +Guards +Source +Dest +SourceIndex +DestIndex +SourceReg +DestReg +Width +Tail
+                        -Plain -Compiled -F -Guarded -Bits -Cost -Block -Out -Native -Run.
+
+-nil : ce-local-mask-run ce-local-mask-plan/nil Guards tab-vars/nil tab-vars/nil
+        ce-vars-indexed/nil ce-vars-indexed/nil S D W (Native : sv-native-word Bits Raw)
+        sat-cnf/nil tab-mask-compile/nil sat-cnf/nil tab-guard-compile/nil
+        Bits nat/z ce-block-code/nil Raw Native
+        (ce-atom-run7 rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep
+          rl-edit-run/keep rl-edit-run/keep rl-edit-run/keep).
+
+-copy : ce-local-mask-run (ce-local-mask-plan/copy P Copy) Guards (tab-vars/cons I S) (tab-vars/cons J D)
+         (ce-vars-indexed/cons IN IS) (ce-vars-indexed/cons JN JS) SR DR W Tail
+         Plain (tab-mask-compile/copy C Compiled Join) F Guarded Bits Cost Block Out Native
+         (rl-run/seq (rl-run/seq (rl-run/seq Current ce-mask-run-down) Later) ce-mask-run-up)
+         <- ce-local-mask-run P Guards S D IS JS (rl-reg/s SR) (rl-reg/s DR) W Tail
+              PT Compiled GT GCompiled _ KT BT _ Mid Later
+         <- tab-copy-build I J PC C
+         <- ce-guarded-copy-run Copy Guards C IN JN DR SR W Mid
+              GC GCurrent Bits KC BC Out Native Current
+         <- sat-append-build PC PT Plain Join
+         <- sat-append-build GC GT F GJoin
+         <- ce-guard-append Join GCurrent GCompiled GJoin Guarded
+         <- nat-add-witness KC KT Cost A
+         <- ce-block-append GJoin BC BT A Block.
+
+-set : ce-local-mask-run (ce-local-mask-plan/set Sign P Pad Guard) Guards (tab-vars/cons I S) (tab-vars/cons J D)
+        (ce-vars-indexed/cons IN IS) (ce-vars-indexed/cons JN JS) (SR : rl-reg SB SI SBank) DR W Tail
+        (sat-cnf/cons (sat-clause/cons L sat-clause/nil) PT)
+        (tab-mask-compile/set Value Compiled)
+        (sat-cnf/cons Whole GT) (tab-guard-compile/cons Join GCompiled)
+        Bits Cost Block Out Native
+        (rl-run/seq (rl-run/seq (rl-run/seq Current ce-mask-run-down) Later) ce-mask-run-up)
+        <- ce-local-mask-run P Guards S D IS JS (rl-reg/s SR) (rl-reg/s DR) W Tail
+             PT Compiled GT GCompiled _ KT BT _ Mid Later
+        <- ce-set-literal Sign J JN L Value Number
+        <- ce-guarded-unit-run Pad Guard Guards Number DR SBank W Mid
+             Whole Join Bits KC BC Out Native Current
+        <- nat-add-witness KC KT Cost A
+        <- ce-block-append (sat-append/cons sat-append/nil) BC BT A Block.
+
+%worlds () (ce-local-mask-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total P (ce-local-mask-run P _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

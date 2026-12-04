@@ -1,0 +1,138 @@
+%% Price the final acceptance stage at the original input length
+%% Twelf development contributors
+
+ce-budget-acceptance : nat -> nat -> nat -> red-poly -> red-poly =
+   [K] [Setup] [Cells] [Stride]
+   red-poly/mul
+     (red-poly/add (red-poly/const (ce-accept-plus-32 nat/z))
+       (red-poly/add (red-poly/mul Stride (red-poly/const Cells))
+         (red-poly/add (red-poly/const Setup)
+           (red-poly/mul (red-poly/const K) (red-poly/const ce-accept-nineteen)))))
+     (red-poly/add cp-one-poly Stride).
+
+
+%% Substitute the evaluated stride polynomial into the checked
+%% quadratic acceptance bound at the same input length.
+ce-budget-acceptance-eval :
+   red-poly-eval Stride Raw J
+   -> ce-accept-quadratic (Budget : ce-accept-host-budget
+        (Plan : ce-accept-host-plan T K Code) Setup Cells) J Cap
+   -> red-poly-eval (ce-budget-acceptance K Setup Cells Stride) Raw Cap -> type.
+%mode ce-budget-acceptance-eval +Stride +Bound -Evaluation.
+
+- : ce-budget-acceptance-eval Stride
+     (ce-accept-quadratic/by StateProduct Base CellProduct Units Bound)
+     (red-poly-eval/mul Bound
+       (red-poly-eval/add (nat-add/s nat-add/z) Stride red-poly-eval/const)
+       (red-poly-eval/add ce-accept-add-thirty-two
+         (red-poly-eval/add Units
+           (red-poly-eval/add Base (red-poly-eval/mul StateProduct red-poly-eval/const red-poly-eval/const)
+             red-poly-eval/const)
+           (red-poly-eval/mul CellProduct red-poly-eval/const Stride))
+         red-poly-eval/const)).
+
+%worlds () (ce-budget-acceptance-eval _ _ _).
+%total {} (ce-budget-acceptance-eval _ _ _).
+
+
+%% Given the stride's value at the raw input length, bound the actual
+%% weighted structured execution of the acceptance host at that length.
+ce-budget-acceptance-run :
+   {Budget : ce-accept-host-budget (Plan : ce-accept-host-plan T K Code) Setup CellCoefficient}
+   red-poly-eval Stride RawLength J -> {Width : nat-mul W cl-three M} {Layout : tab-shape K M J}
+   rl-reg J JT StrideBank -> rl-reg W CT CellsBank
+   -> {D : tm-stack} {R : tm-stack} {Raw : tm-stack} sv-native-word Tail Raw
+   -> {Run : rl-run Code (ce-accept-host-baseline Raw StrideBank D R CellsBank) End}
+   {Cap : nat} red-poly-eval (ce-budget-acceptance K Setup CellCoefficient Stride) RawLength Cap
+   -> ce-controller-cap Run Cap -> type.
+%mode ce-budget-acceptance-run +Budget +Stride +TapeWidth +Layout +StrideReg +CellsReg
+                               +Offset +Time +Raw +Suffix +Run -Cap -Evaluation -Cost.
+
+- : ce-budget-acceptance-run Budget (Stride : red-poly-eval SP L J) Width Layout StrideBank CellsBank
+     D R Raw Suffix Run Cap Eval (ce-controller-cap/at Cost Within)
+     <- graph-le-refl J Limit
+     <- ce-accept-host-quadratic-meter Budget Width Layout StrideBank CellsBank D R Raw Suffix
+          J Limit Run _ _ Cost Cap Polynomial Within
+     <- ce-budget-acceptance-eval Stride Polynomial Eval.
+
+%worlds () (ce-budget-acceptance-run _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-budget-acceptance-run _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+ce-accept-policy-budget : ce-accept-host-plan T K P -> red-poly -> red-poly -> red-poly -> type.
+
+ce-accept-policy-budget/by :
+   ce-accept-host-budget (Plan : ce-accept-host-plan T K P) Setup Cells
+   -> ce-accept-policy-budget Plan Cert Time
+        (ce-budget-acceptance K Setup Cells (cp-row-width K Cert Time)).
+
+
+%% Compile a fixed input-length polynomial from the fixed acceptance
+%% program and verifier policies, before any concrete input is known.
+ce-accept-policy-budget-build :
+   {Plan : ce-accept-host-plan T K P} {Cert : red-poly} {Time : red-poly} {Price : red-poly}
+   ce-accept-policy-budget Plan Cert Time Price -> type.
+%mode ce-accept-policy-budget-build +Program +CertificatePolicy +TimePolicy -Polynomial -Evidence.
+
+- : ce-accept-policy-budget-build (Plan : ce-accept-host-plan T K P) Cert Time
+     (ce-budget-acceptance K Setup Cells (cp-row-width K Cert Time)) (ce-accept-policy-budget/by Budget)
+     <- ce-accept-host-budget-build Plan Setup Cells Budget.
+
+%worlds () (ce-accept-policy-budget-build _ _ _ _ _).
+%total {} (ce-accept-policy-budget-build _ _ _ _ _).
+
+
+%% The canonical policy geometry prices the acceptance run at the
+%% original input's length. The count bounds actual structured ticks,
+%% including transfers and cleanup in the fourteen-lane host.
+ce-accept-policy-run :
+   ce-accept-policy-budget (Plan : ce-accept-host-plan T K P) Cert Time Price
+   -> cl-stack-length Input L
+   -> red-poly-eval Cert L CertLength -> red-poly-eval Time L TimeBound
+   -> nat-add CertLength TimeBound TailWidth
+   -> nat-add L (nat/s TailWidth) Right -> nat-add TimeBound (nat/s Right) W
+   -> {Width : nat-mul W cl-three M} {Layout : tab-shape K M J}
+   rl-reg J JT StrideBank -> rl-reg W CT CellsBank
+   -> {D : tm-stack} {R : tm-stack} {Raw : tm-stack} sv-native-word Tail Raw
+   -> {Run : rl-run P (ce-accept-host-baseline Raw StrideBank D R CellsBank) End}
+   {Cap : nat} red-poly-eval Price L Cap -> ce-controller-cap Run Cap -> type.
+%mode ce-accept-policy-run +Budget +InputLength +Certificate +TimePolicy +Margin +Right +Cells
+                            +Width +Layout +StrideReg +CellsReg +Offset +Time +Raw +Suffix +Run
+                            -Cap -Value -Cost.
+
+- : ce-accept-policy-run (ce-accept-policy-budget/by Budget) Len Cert Time Margin Right Cells
+     Width Layout StrideBank CellsBank D R Raw Suffix Run Cap Value Cost
+     <- ce-accept-shape-sum Layout RowWidth
+     <- cp-width-eval Cert Time Margin Right Cells Width RowWidth Stride
+     <- ce-budget-acceptance-run Budget Stride Width Layout StrideBank CellsBank
+          D R Raw Suffix Run Cap Value Cost.
+
+%worlds () (ce-accept-policy-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-accept-policy-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A canonical verifier layout supplies all arithmetic margins needed
+%% to price its acceptance host at the original input length.
+ce-accept-policy-layout-run :
+   ce-accept-policy-budget (Plan : ce-accept-host-plan T K P) Cert Time Price
+   -> cl-stack-length Input L
+   -> red-poly-eval Cert L CertLength -> red-poly-eval Time L TimeBound
+   -> {Layout : tab-shape K M J} {Width : nat-mul W cl-three M}
+   cl-verifier-layout T Q Input CertLength TimeBound Layout Width Initial
+   -> rl-reg J JT StrideBank -> rl-reg W CT CellsBank
+   -> {D : tm-stack} {R : tm-stack} {Raw : tm-stack} sv-native-word Tail Raw
+   -> {Run : rl-run P (ce-accept-host-baseline Raw StrideBank D R CellsBank) End}
+   {Cap : nat} red-poly-eval Price L Cap -> ce-controller-cap Run Cap -> type.
+%mode ce-accept-policy-layout-run +Budget +InputLength +Certificate +TimePolicy +Layout +Width +Geometry
+                                   +StrideReg +CellsReg +Offset +Time +Raw +Suffix +Run -Cap -Value -Cost.
+
+- : ce-accept-policy-layout-run Budget Len Cert (Time : red-poly-eval TP L Ticks)
+     Layout Width Full StrideBank CellsBank D R Raw Suffix Run Cap Value Cost
+     <- cl-verifier-geometry Ticks Full _ _ _ LayoutLength Margin Right Cells
+     <- cl-stack-length-unique LayoutLength Len SameLength
+     <- cl-verifier-input-size-align SameLength Right RightAligned
+     <- ce-accept-policy-run Budget Len Cert Time Margin RightAligned Cells Width Layout StrideBank CellsBank
+          D R Raw Suffix Run Cap Value Cost.
+
+%worlds () (ce-accept-policy-layout-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ce-accept-policy-layout-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

@@ -1,0 +1,182 @@
+%% Decide whether a nonempty CNF word has zero, one, or more labeled parse trees
+%% Twelf development contributors
+
+ck-all-one-tree : ck-tree N -> ck-parses (G : cfg-grammar N N) A W -> type.
+ck-all-one-tree/nil : ck-all-one-tree T ck-parses/nil.
+ck-all-one-tree/cons : ck-tree-of D T -> ck-all-one-tree T Rest -> ck-all-one-tree T (ck-parses/cons D Rest).
+
+ck-parse-list-comparison : ck-tree N -> ck-parses (G : cfg-grammar N N) A W -> type.
+ck-parse-list-comparison/all : ck-all-one-tree T List -> ck-parse-list-comparison T List.
+ck-parse-list-comparison/apart :
+   {D : cfg-derive G A W} {U : ck-tree N} ck-parse-member D List
+   -> ck-tree-of D U -> ck-tree-neq T U -> ck-parse-list-comparison T List.
+
+
+%% Compare the head tree with the reference, adding a matching head or returning the head or tail difference.
+ck-parse-list-head :
+   ck-tree-of (D : cfg-derive (G : cfg-grammar N N) A W) U -> ck-tree-comparison T U
+   -> ck-parse-list-comparison T Rest -> ck-parse-list-comparison T (ck-parses/cons D Rest) -> type.
+%mode ck-parse-list-head +Head +Compared +Tail -Result.
+
+-apart : ck-parse-list-head (D : ck-tree-of P U) (ck-tree-comparison/apart Different) Tail
+          (ck-parse-list-comparison/apart P U ck-parse-member/head D Different).
+-all : ck-parse-list-head D ck-tree-comparison/same (ck-parse-list-comparison/all All)
+        (ck-parse-list-comparison/all (ck-all-one-tree/cons D All)).
+-tail : ck-parse-list-head D ck-tree-comparison/same
+         (ck-parse-list-comparison/apart P U InTail Tree Different)
+         (ck-parse-list-comparison/apart P U (ck-parse-member/tail InTail) Tree Different).
+
+%worlds () (ck-parse-list-head _ _ _ _).
+%total {} (ck-parse-list-head _ _ _ _).
+
+
+%% Decide agreement with a reference tree across the parse list, finding a concrete listed tree if one differs.
+ck-parse-list-compare :
+   {T : ck-tree N} {List : ck-parses (G : cfg-grammar N N) A W}
+   ck-parse-list-comparison T List -> type.
+%mode ck-parse-list-compare +Reference +List -Compared.
+
+-nil : ck-parse-list-compare T ck-parses/nil (ck-parse-list-comparison/all ck-all-one-tree/nil).
+-cons : ck-parse-list-compare T (ck-parses/cons D Rest) Compared
+         <- ck-tree-of-build D U Head
+         <- ck-tree-compare T U R
+         <- ck-parse-list-compare T Rest Tail
+         <- ck-parse-list-head Head R Tail Compared.
+
+%worlds () (ck-parse-list-compare _ _ _).
+%total D (ck-parse-list-compare _ D _).
+
+
+ck-unambiguous : cfg-grammar N N -> dfa-index N -> cfg-word -> ck-tree N -> type.
+ck-unambiguous/by :
+   {D : cfg-derive (G : cfg-grammar N N) I W} ck-tree-of D T
+   -> ck-enum (Fit : cfg-fit W F) G I List -> ck-all-one-tree T List
+   -> ck-unambiguous G I W T.
+
+ck-ambiguous : cfg-grammar N N -> dfa-index N -> cfg-word -> type.
+ck-ambiguous/by :
+   {D : cfg-derive (G : cfg-grammar N N) I W} {E : cfg-derive G I W}
+   ck-tree-of D T -> ck-tree-of E U -> ck-tree-neq T U -> ck-ambiguous G I W.
+
+ck-word-analysis : cfg-grammar N N -> dfa-index N -> cfg-word -> type.
+ck-word-analysis/none : ck-enum (Fit : cfg-fit W F) G I ck-parses/nil -> ck-word-analysis G I W.
+ck-word-analysis/unique :
+   {T : ck-tree N} ck-unambiguous (G : cfg-grammar N N) I W T -> ck-word-analysis G I W.
+ck-word-analysis/ambiguous : ck-ambiguous G I W -> ck-word-analysis G I W.
+
+
+%% An empty list represents rejection; a nonempty list represents one tree or two distinct trees according to its comparison.
+ck-word-analysis-found :
+   {First : cfg-derive (G : cfg-grammar N N) I W} ck-tree-of First T
+   -> ck-enum (Fit : cfg-fit W F) G I List -> ck-parse-list-comparison T List -> ck-word-analysis G I W -> type.
+%mode ck-word-analysis-found +First +FirstTree +Enumeration +Compared -Result.
+
+-unique : ck-word-analysis-found First (Tree : ck-tree-of First T) Enum (ck-parse-list-comparison/all All)
+           (ck-word-analysis/unique T (ck-unambiguous/by First Tree Enum All)).
+-ambiguous : ck-word-analysis-found First Tree Enum (ck-parse-list-comparison/apart Other U At Code Apart)
+              (ck-word-analysis/ambiguous (ck-ambiguous/by First Other Tree Code Apart)).
+
+%worlds () (ck-word-analysis-found _ _ _ _ _).
+%total {} (ck-word-analysis-found _ _ _ _ _).
+
+
+%% Analyze the enumerated parse list by comparing every tree to its first one when the list is nonempty.
+ck-word-analysis-list :
+   {List : ck-parses G I W} ck-enum (Fit : cfg-fit W F) G I List -> ck-word-analysis G I W -> type.
+%mode ck-word-analysis-list +List +Enumeration -Result.
+
+-none : ck-word-analysis-list ck-parses/nil Enum (ck-word-analysis/none Enum).
+-some : ck-word-analysis-list (ck-parses/cons First Rest) Enum Result
+         <- ck-tree-of-build First T Tree
+         <- ck-parse-list-compare T (ck-parses/cons First Rest) Compared
+         <- ck-word-analysis-found First Tree Enum Compared Result.
+
+%worlds () (ck-word-analysis-list _ _ _).
+%total {} (ck-word-analysis-list _ _ _).
+
+
+%% Decide whether the supplied nonempty word has no parse, one labeled parse tree, or two distinct labeled parse trees.
+ck-word-ambiguity-decide :
+   {G : cfg-grammar N N} {I : dfa-index N} {W : cfg-word} ck-word-analysis G I W -> type.
+%mode ck-word-ambiguity-decide +Grammar +Nonterminal +Word -Analysis.
+
+- : ck-word-ambiguity-decide G I W Result
+     <- ck-enum-build G I W F Fit List Enum
+     <- ck-word-analysis-list List Enum Result.
+
+%worlds () (ck-word-ambiguity-decide _ _ _ _).
+%total {} (ck-word-ambiguity-decide _ _ _ _).
+
+
+%% A listed parse has the reference tree when the whole list was certified to have that tree.
+ck-all-one-tree-member :
+   ck-all-one-tree T List -> ck-parse-member D List -> ck-tree-of D T -> type.
+%mode ck-all-one-tree-member +Agreement +Member -Tree.
+
+-head : ck-all-one-tree-member (ck-all-one-tree/cons D Rest) ck-parse-member/head D.
+-tail : ck-all-one-tree-member (ck-all-one-tree/cons D Rest) (ck-parse-member/tail P) Tree
+         <- ck-all-one-tree-member Rest P Tree.
+
+%worlds () (ck-all-one-tree-member _ _ _).
+%total D (ck-all-one-tree-member _ D _).
+
+
+%% Every parse of a word certified unambiguous has its unique labeled tree.
+ck-unambiguous-canonical :
+   ck-unambiguous G I W T -> {D : cfg-derive G I W} ck-tree-of D T -> type.
+%mode ck-unambiguous-canonical +Unambiguous +Parse -CanonicalTree.
+
+- : ck-unambiguous-canonical (ck-unambiguous/by First Tree Enum All) D Code
+     <- ck-enum-cover Enum D Member
+     <- ck-all-one-tree-member All Member Code.
+
+%worlds () (ck-unambiguous-canonical _ _ _).
+%total {} (ck-unambiguous-canonical _ _ _).
+
+
+%% The empty parse list cannot have a member.
+ck-empty-list-refute : ck-parse-member D ck-parses/nil -> cfg-contradiction -> type.
+%mode ck-empty-list-refute +Member -Impossible.
+
+%worlds () (ck-empty-list-refute _ _).
+%total {} (ck-empty-list-refute _ _).
+
+
+%% An exhaustive empty enumeration refutes any claimed parse.
+ck-empty-enum-refute :
+   ck-enum (Fit : cfg-fit W F) G I ck-parses/nil -> {D : cfg-derive G I W} cfg-contradiction -> type.
+%mode ck-empty-enum-refute +Enumeration +ClaimedParse -Impossible.
+
+- : ck-empty-enum-refute Enum D Impossible
+     <- ck-enum-cover Enum D Member
+     <- ck-empty-list-refute Member Impossible.
+
+%worlds () (ck-empty-enum-refute _ _ _).
+%total {} (ck-empty-enum-refute _ _ _).
+
+
+%% Trees shown equal to a common reference cannot differ.
+ck-tree-conflict :
+   ck-tree-eq T C -> ck-tree-eq U C -> ck-tree-neq T U -> cfg-contradiction -> type.
+%mode ck-tree-conflict +FirstEqual +SecondEqual +Apart -Impossible.
+
+- : ck-tree-conflict ck-tree-eq/refl ck-tree-eq/refl Apart Impossible
+     <- ck-tree-refute Apart Impossible.
+
+%worlds () (ck-tree-conflict _ _ _ _).
+%total {} (ck-tree-conflict _ _ _ _).
+
+
+%% A pair of distinct labeled parse trees contradicts a uniqueness certificate for the same word.
+ck-ambiguity-conflict : ck-unambiguous G I W T -> ck-ambiguous G I W -> cfg-contradiction -> type.
+%mode ck-ambiguity-conflict +Unique +Ambiguous -Impossible.
+
+- : ck-ambiguity-conflict Unique (ck-ambiguous/by D E First Second Apart) Impossible
+     <- ck-unambiguous-canonical Unique D CD
+     <- ck-unambiguous-canonical Unique E CE
+     <- ck-tree-of-unique First CD L
+     <- ck-tree-of-unique Second CE R
+     <- ck-tree-conflict L R Apart Impossible.
+
+%worlds () (ck-ambiguity-conflict _ _ _).
+%total {} (ck-ambiguity-conflict _ _ _).

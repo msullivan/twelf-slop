@@ -1,0 +1,151 @@
+%% Structured stack runs have exact instruction and multitape costs
+%% Twelf development contributors
+
+%abbrev rg-add-one = nat-add/s nat-add/z.
+%abbrev rg-add-two = nat-add/s (nat-add/s nat-add/z).
+
+rg-structured-cost : rl-run Code S U -> nat -> nat -> type.
+
+rg-structured-cost/nop : rg-structured-cost rl-run/nop (nat/s nat/z) (nat/s nat/z).
+
+rg-structured-cost/atom : rg-structured-cost (rl-run/atom Edits) (nat/s nat/z) rg-three-moves.
+
+rg-structured-cost/seq :
+   rg-structured-cost P A X -> rg-structured-cost Q B Y -> nat-add A B S -> nat-add X Y W
+   -> rg-structured-cost (rl-run/seq Q P) (nat/s S) (nat/s W).
+
+rg-structured-cost/exit : rg-structured-cost (rl-run/exit Test) (nat/s nat/z) (nat/s (nat/s nat/z)).
+
+rg-structured-cost/again :
+   rg-structured-cost P A X -> rg-structured-cost Q B Y -> nat-add A B S -> nat-add X Y W
+   -> rg-structured-cost (rl-run/again Q P Test) (nat/s S) (nat/s (nat/s W)).
+
+
+%% Combine two adds onto the same suffix into an added prefix followed by
+%% the original suffix, yielding the sum of the two prefix counts.
+rg-prefix-count-join :
+   nat-add A E All -> nat-add B Tail E
+   -> {Prefix : nat} nat-add A B Prefix -> nat-add Prefix Tail All -> type.
+%mode rg-prefix-count-join +Outer +Inner -Prefix -PrefixSum -WholeSum.
+
+-zero : rg-prefix-count-join nat-add/z (D : nat-add B Tail E) B nat-add/z D.
+
+-succ : rg-prefix-count-join (nat-add/s A) B (nat/s Prefix) (nat-add/s P) (nat-add/s Total)
+         <- rg-prefix-count-join A B Prefix P Total.
+
+%worlds () (rg-prefix-count-join _ _ _ _ _).
+%total D (rg-prefix-count-join D _ _ _ _).
+
+
+%% Given a structured run and a clocked halting continuation in the
+%% compiled table, construct the exact combined table cost. Sequence
+%% and loop instructions include the compiler's jump or test overhead.
+rg-structured-forward :
+   rl-table-build Code Entry Exit Module -> rl-region Table Entry Module
+   -> {Run : rl-run Code S U} {Tail : rl-halts Table (rl-conf/at Exit U) End}
+   rg-stack-cost Tail SuffixSteps SuffixTicks
+   -> {All : rl-halts Table (rl-conf/at Entry S) End}
+   {CodeSteps : nat} {CodeTicks : nat} {Steps : nat} {Ticks : nat}
+   rg-structured-cost Run CodeSteps CodeTicks -> rg-stack-cost All Steps Ticks
+   -> nat-add CodeSteps SuffixSteps Steps -> nat-add CodeTicks SuffixTicks Ticks -> type.
+%mode rg-structured-forward +Build +Region +Run +Continuation +SuffixCost -Halt
+                             -PrefixSteps -PrefixTicks -Steps -Ticks -PrefixCost -TotalCost -AddSteps -AddTicks.
+
+-nop : rg-structured-forward rl-table-build/nop Region rl-run/nop Tail
+        (Suffix : rg-stack-cost Tail SuffixSteps SuffixTicks)
+        (rl-halts/next Tail (rl-tick/at rl-action/jump (rl-lookup/at rl-row/row Region)))
+        (nat/s nat/z) (nat/s nat/z) (nat/s SuffixSteps) (nat/s SuffixTicks)
+        rg-structured-cost/nop (rg-stack-cost/next rg-action-cost/jump Suffix rg-add-one)
+        rg-add-one rg-add-one.
+
+-atom : rg-structured-forward rl-table-build/atom Region (rl-run/atom Edits) Tail
+         (Suffix : rg-stack-cost Tail SuffixSteps SuffixTicks)
+         (rl-halts/next Tail (rl-tick/at (rl-action/edit Edits) (rl-lookup/at rl-row/row Region)))
+         (nat/s nat/z) rg-three-moves (nat/s SuffixSteps) (nat/s (nat/s (nat/s SuffixTicks)))
+         rg-structured-cost/atom (rg-stack-cost/next rg-action-cost/edit Suffix rg-add-three)
+         rg-add-one rg-add-three.
+
+-seq : rg-structured-forward (rl-table-build/seq Right Left) Region (rl-run/seq Q P) Tail Suffix
+        (rl-halts/next More (rl-tick/at rl-action/jump (rl-lookup/at rl-row/row Region)))
+        (nat/s PrefixSteps) (nat/s PrefixTicks) (nat/s Steps) (nat/s Ticks)
+        (rg-structured-cost/seq PC QC LocalSteps LocalTicks)
+        (rg-stack-cost/next rg-action-cost/jump Cost rg-add-one)
+        (nat-add/s AllSteps) (nat-add/s AllTicks)
+        <- rg-structured-forward Right (rl-region/right rl-children/row Region) Q Tail Suffix
+             Last RowSteps RowTicks RS RT QC CostR AddRS AddRT
+        <- rg-structured-forward Left (rl-region/left rl-children/row Region) P Last CostR
+             More LeftSteps LeftTicks Steps Ticks PC Cost AddLS AddLT
+        <- rg-prefix-count-join AddLS AddRS PrefixSteps LocalSteps AllSteps
+        <- rg-prefix-count-join AddLT AddRT PrefixTicks LocalTicks AllTicks.
+
+-exit : rg-structured-forward (rl-table-build/while Build) Region (rl-run/exit Test) Tail
+         (Suffix : rg-stack-cost Tail SuffixSteps SuffixTicks)
+         (rl-halts/next Tail (rl-tick/at (rl-action/no Test) (rl-lookup/at rl-row/row Region)))
+         (nat/s nat/z) (nat/s (nat/s nat/z)) (nat/s SuffixSteps) (nat/s (nat/s SuffixTicks))
+         rg-structured-cost/exit (rg-stack-cost/next rg-action-cost/no Suffix rg-add-two)
+         rg-add-one rg-add-two.
+
+-again : rg-structured-forward (rl-table-build/while Build) Region (rl-run/again Loop Body Test)
+          Tail Suffix (rl-halts/next More (rl-tick/at (rl-action/yes Test) (rl-lookup/at rl-row/row Region)))
+          (nat/s PrefixSteps) (nat/s (nat/s PrefixTicks)) (nat/s Steps) (nat/s (nat/s Ticks))
+          (rg-structured-cost/again PC QC LocalSteps LocalTicks)
+          (rg-stack-cost/next rg-action-cost/yes Cost rg-add-two)
+          (nat-add/s AllSteps) (nat-add/s (nat-add/s AllTicks))
+          <- rg-structured-forward (rl-table-build/while Build) Region Loop Tail Suffix
+               Last LoopSteps LoopTicks LS LT QC CostR AddRS AddRT
+          <- rg-structured-forward Build (rl-region/left rl-children/row Region) Body Last CostR
+               More BodySteps BodyTicks Steps Ticks PC Cost AddLS AddLT
+          <- rg-prefix-count-join AddLS AddRS PrefixSteps LocalSteps AllSteps
+          <- rg-prefix-count-join AddLT AddRT PrefixTicks LocalTicks AllTicks.
+
+%worlds () (rg-structured-forward _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (rg-structured-forward _ _ D _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Equal counts transport the weighted cost of a structured table run.
+rg-structured-cost-align : nat-eq S S' -> nat-eq T T' -> rg-stack-cost D S T
+                             -> rg-stack-cost D S' T' -> type.
+%mode rg-structured-cost-align +Steps +Ticks +Before -After.
+
+- : rg-structured-cost-align nat-eq/refl nat-eq/refl D D.
+
+%worlds () (rg-structured-cost-align _ _ _ _).
+%total {} (rg-structured-cost-align _ _ _ _).
+
+
+%% A zero-cost suffix does not change either total.
+rg-structured-zero-align :
+   {S : nat} nat-add S nat/z S' -> {T : nat} nat-add T nat/z T'
+   -> rg-stack-cost D S' T' -> rg-stack-cost D S T -> type.
+%mode rg-structured-zero-align +Steps +StepSum +Ticks +TickSum +Before -After.
+
+- : rg-structured-zero-align S AS T AT D E
+     <- nat-add-right-zero S CS
+     <- nat-add-right-zero T CT
+     <- nat-add-unique AS CS ES
+     <- nat-add-unique AT CT ET
+     <- rg-structured-cost-align ES ET D E.
+
+%worlds () (rg-structured-zero-align _ _ _ _ _ _).
+%total {} (rg-structured-zero-align _ _ _ _ _ _).
+
+
+%% A complete structured execution compiles to a halting table execution
+%% with one extra root jump beyond the exact structural cost.
+rg-structured-machine :
+   rl-machine-build Code T -> {D : rl-run Code S U}
+   {Run : rl-halts T (rl-conf/at rl-label/root S) (rl-conf/at rl-exit U)}
+   {Steps : nat} {Ticks : nat} rg-structured-cost D Steps Ticks
+   -> rg-stack-cost Run (nat/s Steps) (nat/s Ticks) -> type.
+%mode rg-structured-machine +Machine +StructuredRun -TableRun -Steps -Ticks -StructuredCost -TableCost.
+
+- : rg-structured-machine (rl-machine-build/run Build) Run
+     (rl-halts/next Path (rl-tick/at rl-action/jump (rl-lookup/at rl-row/row rl-region/root)))
+     Steps Ticks Local (rg-stack-cost/next rg-action-cost/jump Cost rg-add-one)
+     <- rg-structured-forward Build (rl-region/left rl-children/row rl-region/root) Run
+         (rl-halts/stop (rl-lookup/at rl-row/empty (rl-region/right rl-children/row rl-region/root)))
+         rg-stack-cost/stop Path Steps Ticks TotalSteps TotalTicks Local Raw StepsAdd TicksAdd
+     <- rg-structured-zero-align Steps StepsAdd Ticks TicksAdd Raw Cost.
+
+%worlds () (rg-structured-machine _ _ _ _ _ _ _).
+%total {} (rg-structured-machine _ _ _ _ _ _ _).

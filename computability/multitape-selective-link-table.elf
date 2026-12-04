@@ -1,0 +1,210 @@
+%% Relocate native tables while selecting a single handoff row
+%% Twelf development contributors
+
+msl-row : nat -> mt-row N K -> mt-row N K -> type.
+msl-row/stop : msl-row Off (mt-row/leaf mt-action/stop) (mt-row/leaf mt-action/stop).
+msl-row/go :
+    nat-add Off Q Next -> msl-row Off (mt-row/leaf (mt-action/go Q E)) (mt-row/leaf (mt-action/go Next E)).
+msl-row/branch :
+    msl-row Off A B -> msl-row Off C D -> msl-row Off E F
+ -> msl-row Off (mt-row/branch A C E) (mt-row/branch B D F).
+
+
+%% Relocate Go targets and keep every explicit Stop action.
+msl-row-build :
+    {Off:nat} {Original:mt-row N K} {Shifted:mt-row N K} msl-row Off Original Shifted -> type.
+%mode msl-row-build +Offset +Row -Relocated -Witness.
+
+-stop : msl-row-build _ (mt-row/leaf mt-action/stop) (mt-row/leaf mt-action/stop) msl-row/stop.
+-go : msl-row-build Off (mt-row/leaf (mt-action/go Q E)) (mt-row/leaf (mt-action/go Next E)) (msl-row/go Sum)
+      <- nat-add-witness Off Q Next Sum.
+-branch : msl-row-build Off (mt-row/branch A B C) (mt-row/branch X Y Z) (msl-row/branch F G H)
+          <- msl-row-build Off A X F
+          <- msl-row-build Off B Y G
+          <- msl-row-build Off C Z H.
+
+%worlds () (msl-row-build _ _ _ _).
+%total D (msl-row-build _ D _ _).
+
+
+msl-table : nat -> mt-table N -> mt-table N -> type.
+msl-table/nil : msl-table Off mt-table/nil mt-table/nil.
+msl-table/row : msl-row Off A B -> msl-table Off T U
+                -> msl-table Off (mt-table/row A T) (mt-table/row B U).
+
+
+%% Plain relocation keeps all Stops, including after the handoff.
+msl-table-build :
+    {Off:nat} {Old:mt-table N} {New:mt-table N} msl-table Off Old New -> type.
+%mode msl-table-build +Offset +Table -Relocated -Witness.
+
+-nil : msl-table-build _ mt-table/nil mt-table/nil msl-table/nil.
+-row : msl-table-build Off (mt-table/row A T) (mt-table/row B U) (msl-table/row Row Tail)
+       <- msl-row-build Off A B Row
+       <- msl-table-build Off T U Tail.
+
+%worlds () (msl-table-build _ _ _ _).
+%total D (msl-table-build _ D _ _).
+
+
+msl-cut : nat -> nat -> nat -> mt-table N -> mt-table N -> type.
+msl-cut/here :
+    mt-stop-row N N A -> ml-row nat/z Entry ([E] E) A B -> msl-table Off T U
+ -> msl-cut Off nat/z Entry (mt-table/row A T) (mt-table/row B U).
+msl-cut/next :
+    msl-row Off A B -> msl-cut Off Q Entry T U
+ -> msl-cut Off (nat/s Q) Entry (mt-table/row A T) (mt-table/row B U).
+
+
+%% Relocate the source with exactly one selected all-stop row
+%% replaced by an identity handoff to the absolute destination.
+msl-cut-build :
+    {Off:nat} {Entry:nat} rg-prefix Old Q (mt-table/row R Tail) -> mt-stop-row N N R
+ -> {New:mt-table N} msl-cut Off Q Entry Old New -> type.
+%mode msl-cut-build +Offset +Entry +SelectedRow +AllStop -Relocated -Witness.
+
+-here : msl-cut-build Off Entry (rg-prefix/z:rg-prefix (mt-table/row R Tail) nat/z (mt-table/row R Tail))
+          Stop _ (msl-cut/here Stop Change Later)
+        <- ml-row-build nat/z Entry ([E] E) R _ Change
+        <- msl-table-build Off Tail _ Later.
+-next : msl-cut-build Off Entry
+          (rg-prefix/s Prefix:rg-prefix (mt-table/row R T) (nat/s Q) (mt-table/row A Tail))
+          Stop _ (msl-cut/next Row Patch)
+        <- msl-row-build Off R _ Row
+        <- msl-cut-build Off Entry Prefix Stop _ Patch.
+
+%worlds () (msl-cut-build _ _ _ _ _ _).
+%total D (msl-cut-build _ _ D _ _ _).
+
+
+msl-link : mt-table N -> nat -> mt-table N -> nat -> mt-table N -> nat -> type.
+msl-link/at :
+    msl-cut Off Q Entry Up Patched -> ml-append Down Patched Combined Off
+ -> msl-link Up Q Down Entry Combined Off.
+
+
+%% Place the destination first and the selectively relocated source
+%% after it. The source entry addresses are shifted by that offset.
+msl-link-build :
+    {Entry:nat} {Down:mt-table N} rg-prefix Up Q (mt-table/row R Tail) -> mt-stop-row N N R
+ -> {Combined:mt-table N} {Off:nat} msl-link Up Q Down Entry Combined Off -> type.
+%mode msl-link-build +DownEntry +DownTable +UpAddress +AllStop -Table -Offset -Link.
+
+- : msl-link-build Entry Down Address Stop Combined Off (msl-link/at Cut Append)
+    <- ml-size-build Down Off Size
+    <- msl-cut-build Off Entry Address Stop Patched Cut
+    <- ml-append-build Size Patched Combined Append.
+
+%worlds () (msl-link-build _ _ _ _ _ _ _).
+%total {} (msl-link-build _ _ _ _ _ _ _).
+
+
+%% A moving selection in a plainly relocated row shifts its target.
+msl-row-go :
+    msl-row Off A B -> mt-select A S (mt-action/go Q E)
+ -> {Next:nat} nat-add Off Q Next -> mt-select B S (mt-action/go Next E) -> type.
+%mode msl-row-go +Row +Selected -Target -Shift -Selection.
+
+-go : msl-row-go (msl-row/go (Sum:nat-add Off Q Next)) mt-select/leaf Next Sum mt-select/leaf.
+-blank : msl-row-go (msl-row/branch D _ _) (mt-select/blank Select) Next Sum (mt-select/blank New)
+         <- msl-row-go D Select Next Sum New.
+-zero : msl-row-go (msl-row/branch _ D _) (mt-select/zero Select) Next Sum (mt-select/zero New)
+        <- msl-row-go D Select Next Sum New.
+-one : msl-row-go (msl-row/branch _ _ D) (mt-select/one Select) Next Sum (mt-select/one New)
+       <- msl-row-go D Select Next Sum New.
+
+%worlds () (msl-row-go _ _ _ _ _).
+%total D (msl-row-go D _ _ _ _).
+
+
+%% A stopping selection in a plainly relocated row still stops.
+msl-row-stop : msl-row Off A B -> mt-select A S mt-action/stop -> mt-select B S mt-action/stop -> type.
+%mode msl-row-stop +Row +Selected -Selection.
+
+-stop : msl-row-stop msl-row/stop mt-select/leaf mt-select/leaf.
+-blank : msl-row-stop (msl-row/branch D _ _) (mt-select/blank Old) (mt-select/blank New)
+         <- msl-row-stop D Old New.
+-zero : msl-row-stop (msl-row/branch _ D _) (mt-select/zero Old) (mt-select/zero New)
+        <- msl-row-stop D Old New.
+-one : msl-row-stop (msl-row/branch _ _ D) (mt-select/one Old) (mt-select/one New)
+       <- msl-row-stop D Old New.
+
+%worlds () (msl-row-stop _ _ _).
+%total D (msl-row-stop D _ _).
+
+
+%% A moving lookup is present in a plainly relocated table.
+msl-table-go :
+    msl-table Off Old New -> mt-lookup Old Q S (mt-action/go Dest E)
+ -> {Next:nat} nat-add Off Dest Next -> mt-lookup New Q S (mt-action/go Next E) -> type.
+%mode msl-table-go +Table +Lookup -Target -Shift -Relocated.
+
+-here : msl-table-go (msl-table/row Row _) (mt-lookup/z Old) Next Shift (mt-lookup/z New)
+        <- msl-row-go Row Old Next Shift New.
+-next : msl-table-go (msl-table/row _ Tail) (mt-lookup/s Old) Next Shift (mt-lookup/s New)
+        <- msl-table-go Tail Old Next Shift New.
+
+%worlds () (msl-table-go _ _ _ _ _).
+%total D (msl-table-go D _ _ _ _).
+
+
+%% An impossible moving selection gives an impossible target shift.
+msl-go-absurd :
+    graph-impossible -> {Off:nat} {Dest:nat} {T:mt-table N} {Q:nat} {S:mt-symbols N}
+    {E:mt-edits N} {Next:nat} nat-add Off Dest Next -> mt-lookup T Q S (mt-action/go Next E) -> type.
+%mode msl-go-absurd +Impossible +Offset +Destination +Table +State +Symbols +Edits -Target -Shift -Lookup.
+
+%worlds () (msl-go-absurd _ _ _ _ _ _ _ _ _ _).
+%total {} (msl-go-absurd _ _ _ _ _ _ _ _ _ _).
+
+
+%% No moving lookup can use the selected all-stop row. All original
+%% moves remain valid after shifting their target addresses.
+msl-cut-go :
+    msl-cut Off Select Entry Old New -> mt-lookup Old Q S (mt-action/go Dest E)
+ -> {Next:nat} nat-add Off Dest Next -> mt-lookup New Q S (mt-action/go Next E) -> type.
+%mode msl-cut-go +Cut +Lookup -Target -Shift -Relocated.
+
+-cut : msl-cut-go (msl-cut/here Stop _ _)
+         (mt-lookup/z (D:mt-select R S (mt-action/go Dest E))) Next Shift Out
+       <- mfb-no-go Stop D Impossible
+       <- msl-go-absurd Impossible _ Dest _ nat/z S E Next Shift Out.
+-after : msl-cut-go (msl-cut/here _ _ Tail) (mt-lookup/s D) Next Shift (mt-lookup/s Out)
+         <- msl-table-go Tail D Next Shift Out.
+-before : msl-cut-go (msl-cut/next Row _) (mt-lookup/z D) Next Shift (mt-lookup/z Out)
+          <- msl-row-go Row D Next Shift Out.
+-down : msl-cut-go (msl-cut/next _ Tail) (mt-lookup/s D) Next Shift (mt-lookup/s Out)
+        <- msl-cut-go Tail D Next Shift Out.
+
+%worlds () (msl-cut-go _ _ _ _ _).
+%total D (msl-cut-go D _ _ _ _).
+
+
+%% An earlier stopping address still stops after relocation.
+msl-cut-before :
+    msl-cut Off Select Entry Old New -> nat-lt Q Select -> mt-lookup Old Q S mt-action/stop
+ -> mt-lookup New Q S mt-action/stop -> type.
+%mode msl-cut-before +Cut +Earlier +Stop -Relocated.
+
+-here : msl-cut-before (msl-cut/next Row _) nat-lt/z (mt-lookup/z Old) (mt-lookup/z New)
+        <- msl-row-stop Row Old New.
+-next : msl-cut-before (msl-cut/next _ Tail) (nat-lt/s Earlier) (mt-lookup/s Old) (mt-lookup/s New)
+        <- msl-cut-before Tail Earlier Old New.
+
+%worlds () (msl-cut-before _ _ _ _).
+%total D (msl-cut-before D _ _ _).
+
+
+%% Only the selected exiting row transfers with an identity edit.
+msl-cut-handoff :
+    msl-cut Off Q Entry Old New -> mt-lookup Old Q S mt-action/stop -> mt-scan Tapes S
+ -> {E:mt-edits N} mt-edit E Tapes Tapes -> mt-lookup New Q S (mt-action/go Entry E) -> type.
+%mode msl-cut-handoff +Cut +Stop +Scan -Edits -Identity -Jump.
+
+-here : msl-cut-handoff (msl-cut/here _ Row _) (mt-lookup/z Old) Scan E Keep (mt-lookup/z New)
+        <- ml-row-select-stop ([X] X) Row Old Scan E Keep New.
+-next : msl-cut-handoff (msl-cut/next _ Tail) (mt-lookup/s Old) Scan E Keep (mt-lookup/s New)
+        <- msl-cut-handoff Tail Old Scan E Keep New.
+
+%worlds () (msl-cut-handoff _ _ _ _ _ _).
+%total D (msl-cut-handoff D _ _ _ _ _).

@@ -1,0 +1,178 @@
+%% Stable linear reversal of strictly decreasing runs
+%% Twelf development contributors
+%% param el : type
+%% param gt : el -> el -> type
+%% param le : el -> el -> type
+%% param gt-trans : gt X Y -> gt Y Z -> gt X Z -> type
+%% requires gt-trans : %mode +XY +YZ -XZ; %worlds (); %total
+%% param reverse-strict : gt X Y -> le Y X -> type
+%% requires reverse-strict : %mode +GT -LE; %worlds (); %total
+%% param key : type
+%% param empty : type
+%% param match : el -> key -> type
+%% param same-key-no-gt : gt X Y -> match X K -> match Y K -> empty -> type
+%% requires same-key-no-gt : %mode +GT +Left +Right -False; %worlds (); %total
+%% requires el : natural-merge-stability.gelf and merge-sort-stability.gelf instantiated for el
+
+run-descending-${el} : list-${el} -> type.
+run-descending-${el}/nil : run-descending-${el} list-${el}/nil.
+run-descending-${el}/single : run-descending-${el} (list-${el}/cons X list-${el}/nil).
+run-descending-${el}/step :
+   ${gt} X Y -> run-descending-${el} (list-${el}/cons Y Tail)
+   -> run-descending-${el} (list-${el}/cons X (list-${el}/cons Y Tail)).
+
+run-reverse-onto-${el} : list-${el} -> list-${el} -> list-${el} -> type.
+run-reverse-onto-${el}/nil : run-reverse-onto-${el} list-${el}/nil Acc Acc.
+run-reverse-onto-${el}/step :
+   run-reverse-onto-${el} Tail (list-${el}/cons X Acc) Out
+   -> run-reverse-onto-${el} (list-${el}/cons X Tail) Acc Out.
+
+%% Reverse a prefix onto a supplied tail by one accumulator step per item.
+run-reverse-onto-build-${el} :
+   {L : list-${el}} {Acc : list-${el}} {Out : list-${el}}
+   run-reverse-onto-${el} L Acc Out -> type.
+%mode run-reverse-onto-build-${el} +Input +Acc -Out -Reverse.
+
+-nil : run-reverse-onto-build-${el} list-${el}/nil Acc Acc run-reverse-onto-${el}/nil.
+
+-step : run-reverse-onto-build-${el} (list-${el}/cons X Tail) Acc Out
+        (run-reverse-onto-${el}/step D)
+        <- run-reverse-onto-build-${el} Tail (list-${el}/cons X Acc) Out D.
+
+%worlds () (run-reverse-onto-build-${el} _ _ _ _).
+%total L (run-reverse-onto-build-${el} L _ _ _).
+
+%% Move the head of a concatenation to the beginning of its right operand.
+run-reverse-move-${el} :
+   append-${el} L Acc Old -> append-${el} L (list-${el}/cons X Acc) New
+   -> sort-permutation-${el} (list-${el}/cons X Old) New -> type.
+%mode run-reverse-move-${el} +Before +After -Perm.
+
+-nil : run-reverse-move-${el} append-${el}/nil append-${el}/nil sort-permutation-${el}/refl.
+
+-cons : run-reverse-move-${el} (append-${el}/cons A) (append-${el}/cons B)
+        (sort-permutation-${el}/trans sort-permutation-${el}/swap (sort-permutation-${el}/keep Tail))
+        <- run-reverse-move-${el} A B Tail.
+
+%worlds () (run-reverse-move-${el} _ _ _).
+%total D (run-reverse-move-${el} D _ _).
+
+%% A left prefix may be reversed without changing the multiset of the concatenation.
+run-reverse-onto-permutes-${el} :
+   run-reverse-onto-${el} L Acc Out -> append-${el} L Acc Before
+   -> sort-permutation-${el} Before Out -> type.
+%mode run-reverse-onto-permutes-${el} +Reverse +Append -Perm.
+
+-nil : run-reverse-onto-permutes-${el} run-reverse-onto-${el}/nil append-${el}/nil
+       sort-permutation-${el}/refl.
+
+-step : run-reverse-onto-permutes-${el} (run-reverse-onto-${el}/step (Rev : run-reverse-onto-${el} Tail (list-${el}/cons X Acc) Out))
+        (append-${el}/cons (A : append-${el} Tail Acc Old))
+        (sort-permutation-${el}/trans Move Rest)
+        <- merge-append-build-${el} Tail (list-${el}/cons X Acc) Mid New
+        <- run-reverse-move-${el} A New Move
+        <- run-reverse-onto-permutes-${el} Rev New Rest.
+
+%worlds () (run-reverse-onto-permutes-${el} _ _ _).
+%total D (run-reverse-onto-permutes-${el} D _ _).
+
+%% Reversing a decreasing run onto a sorted list above its head gives a sorted list.
+run-reverse-onto-sorted-${el} :
+   run-reverse-onto-${el} (list-${el}/cons X Tail) Acc Out
+   -> run-descending-${el} (list-${el}/cons X Tail)
+   -> sorted-${el} Acc -> sort-bound-${el} X Acc -> sorted-${el} Out -> type.
+%mode run-reverse-onto-sorted-${el} +Rev +Descending +Sorted +Bound -Result.
+
+-single : run-reverse-onto-sorted-${el} (run-reverse-onto-${el}/step run-reverse-onto-${el}/nil)
+          run-descending-${el}/single Sorted Bound (sorted-${el}/cons Bound Sorted).
+
+-step : run-reverse-onto-sorted-${el} (run-reverse-onto-${el}/step Rev)
+        (run-descending-${el}/step Gt Descending) Sorted Bound Out
+        <- ${reverse-strict} Gt Le
+        <- sort-bound-trans-${el} Le Bound TailBound
+        <- run-reverse-onto-sorted-${el} Rev Descending (sorted-${el}/cons Bound Sorted)
+             (sort-bound-${el}/cons Le TailBound) Out.
+
+%worlds () (run-reverse-onto-sorted-${el} _ _ _ _ _).
+%total D (run-reverse-onto-sorted-${el} D _ _ _ _).
+
+%% If a key matches X, a strictly descending list starting below X has empty projection.
+run-below-key-empty-${el} :
+   ${gt} X Y -> ${match} X K -> run-descending-${el} (list-${el}/cons Y Tail)
+   -> sort-key-${el} K (list-${el}/cons Y Tail) P -> merge-key-empty-${el} P -> type.
+%mode run-below-key-empty-${el} +Above +Match +Descending +Key -Empty.
+
+-keep : run-below-key-empty-${el} Gt (Match : ${match} X K) Desc
+        (sort-key-${el}/keep (Same : ${match} Y K) (Proof : sort-key-${el} K Tail P)) Empty
+        <- ${same-key-no-gt} Gt Match Same False
+        <- merge-key-absurd-${el} False (list-${el}/cons Y P) Empty.
+
+-single : run-below-key-empty-${el} Gt Match run-descending-${el}/single
+          (sort-key-${el}/drop Miss sort-key-${el}/nil) merge-key-empty-${el}/nil.
+
+-drop : run-below-key-empty-${el} Gt Match (run-descending-${el}/step Next Desc)
+        (sort-key-${el}/drop Miss Key) Empty
+        <- ${gt-trans} Gt Next Above
+        <- run-below-key-empty-${el} Above Match Desc Key Empty.
+
+%worlds () (run-below-key-empty-${el} _ _ _ _ _).
+%total D (run-below-key-empty-${el} _ _ D _ _).
+
+%% If the projected suffix is empty, move the kept head to the accumulator.
+run-key-reverse-swap-${el} :
+   merge-key-empty-${el} P -> ${match} X K -> sort-key-${el} K Acc Q
+   -> append-${el} (list-${el}/cons X P) Q Combined
+   -> sort-key-${el} K (list-${el}/cons X Acc) Combined
+   -> append-${el} P Combined Combined -> type.
+%mode run-key-reverse-swap-${el} +Empty +Match +Acc +Before -AccOut -After.
+
+-at : run-key-reverse-swap-${el} merge-key-empty-${el}/nil Match Key
+      (append-${el}/cons append-${el}/nil) (sort-key-${el}/keep Match Key) append-${el}/nil.
+
+%worlds () (run-key-reverse-swap-${el} _ _ _ _ _ _).
+%total {} (run-key-reverse-swap-${el} _ _ _ _ _ _).
+
+%% Reversing a strictly decreasing prefix preserves its projection before the tail's projection.
+run-reverse-onto-stable-${el} :
+   run-reverse-onto-${el} L Acc Out -> run-descending-${el} L
+   -> sort-key-${el} K L P -> sort-key-${el} K Acc Q
+   -> append-${el} P Q Combined -> sort-key-${el} K Out Combined -> type.
+%mode run-reverse-onto-stable-${el} +Reverse +Descending +Prefix +Suffix +Append -Out.
+
+-nil : run-reverse-onto-stable-${el} run-reverse-onto-${el}/nil run-descending-${el}/nil
+       sort-key-${el}/nil Key append-${el}/nil Key.
+
+-single-keep : run-reverse-onto-stable-${el} (run-reverse-onto-${el}/step run-reverse-onto-${el}/nil)
+               run-descending-${el}/single (sort-key-${el}/keep Match sort-key-${el}/nil)
+               Acc (append-${el}/cons append-${el}/nil) (sort-key-${el}/keep Match Acc).
+
+-single-drop : run-reverse-onto-stable-${el} (run-reverse-onto-${el}/step run-reverse-onto-${el}/nil)
+               run-descending-${el}/single (sort-key-${el}/drop Miss sort-key-${el}/nil)
+               Acc append-${el}/nil (sort-key-${el}/drop Miss Acc).
+
+-step-keep : run-reverse-onto-stable-${el} (run-reverse-onto-${el}/step Rev)
+             (run-descending-${el}/step Above Desc) (sort-key-${el}/keep Match Key)
+             Acc Append Out
+             <- run-below-key-empty-${el} Above Match Desc Key Empty
+             <- run-key-reverse-swap-${el} Empty Match Acc Append Acc' Moved
+             <- run-reverse-onto-stable-${el} Rev Desc Key Acc' Moved Out.
+
+-step-drop : run-reverse-onto-stable-${el} (run-reverse-onto-${el}/step Rev)
+             (run-descending-${el}/step Above Desc) (sort-key-${el}/drop Miss Key)
+             Acc Append Out
+             <- run-reverse-onto-stable-${el} Rev Desc Key (sort-key-${el}/drop Miss Acc) Append Out.
+
+%worlds () (run-reverse-onto-stable-${el} _ _ _ _ _ _).
+%total D (run-reverse-onto-stable-${el} D _ _ _ _ _).
+
+%% Reversing a nonempty decreasing run yields a nonempty sorted list.
+run-reverse-sorted-${el} :
+   run-reverse-onto-${el} (list-${el}/cons X Tail) list-${el}/nil Out
+   -> run-descending-${el} (list-${el}/cons X Tail) -> sorted-${el} Out -> type.
+%mode run-reverse-sorted-${el} +Reverse +Descending -Sorted.
+
+-at : run-reverse-sorted-${el} Rev Desc Sorted
+      <- run-reverse-onto-sorted-${el} Rev Desc sorted-${el}/nil sort-bound-${el}/nil Sorted.
+
+%worlds () (run-reverse-sorted-${el} _ _ _).
+%total {} (run-reverse-sorted-${el} _ _ _).

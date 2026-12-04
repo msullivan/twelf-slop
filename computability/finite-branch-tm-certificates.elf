@@ -1,0 +1,210 @@
+%% Finite local nondeterministic menus and literal binary certificates
+%% Twelf development contributors
+
+fnb-menu : nat -> type.
+
+fnb-menu/nil : fnb-menu nat/z.
+
+fnb-menu/cons : tm-action -> fnb-menu N -> fnb-menu (nat/s N).
+
+
+fnb-choice : fnb-menu N -> tm-action -> type.
+
+fnb-choice/first : fnb-choice (fnb-menu/cons A Rest) A.
+
+fnb-choice/next : fnb-choice Rest A -> fnb-choice (fnb-menu/cons First Rest) A.
+
+
+fnb-prefix : fnb-menu N -> re-word -> tm-action -> re-word -> nat -> type.
+
+fnb-prefix/zero :
+    fnb-prefix (fnb-menu/cons A Rest) (re-word/cons re-symbol/zero Tail) A Tail (nat/s nat/z).
+
+fnb-prefix/one :
+    fnb-prefix Rest Bits A Tail K
+ -> fnb-prefix (fnb-menu/cons First Rest) (re-word/cons re-symbol/one Bits) A Tail (nat/s K).
+
+
+%% Encode a selected action by one skip bit per preceding option
+%% followed by a zero. The suffix remains available for later choices.
+fnb-prefix-build :
+    fnb-choice Menu Action -> {Tail:re-word} {Bits:re-word} {K:nat}
+    fnb-prefix Menu Bits Action Tail K -> type.
+%mode fnb-prefix-build +Choice +Suffix -Bits -Length -Prefix.
+
+-first : fnb-prefix-build fnb-choice/first Tail (re-word/cons re-symbol/zero Tail)
+          (nat/s nat/z) fnb-prefix/zero.
+
+-next : fnb-prefix-build (fnb-choice/next Choice) Tail (re-word/cons re-symbol/one Bits)
+         (nat/s K) (fnb-prefix/one Prefix)
+        <- fnb-prefix-build Choice Tail Bits K Prefix.
+
+%worlds () (fnb-prefix-build _ _ _ _ _).
+%total D (fnb-prefix-build D _ _ _ _).
+
+
+%% Every valid selector prefix chooses a listed local action.
+fnb-prefix-choice : fnb-prefix Menu Bits Action Tail K -> fnb-choice Menu Action -> type.
+%mode fnb-prefix-choice +Prefix -Choice.
+
+-zero : fnb-prefix-choice fnb-prefix/zero fnb-choice/first.
+
+-one : fnb-prefix-choice (fnb-prefix/one Prefix) (fnb-choice/next Choice)
+        <- fnb-prefix-choice Prefix Choice.
+
+%worlds () (fnb-prefix-choice _ _).
+%total D (fnb-prefix-choice D _).
+
+
+%% Each selector consumes at most one bit for each menu entry.
+fnb-prefix-bound : fnb-prefix (Menu:fnb-menu N) Bits Action Tail K -> nat-le K N -> type.
+%mode fnb-prefix-bound +Prefix -Fits.
+
+-zero : fnb-prefix-bound fnb-prefix/zero (nat-le/s nat-le/z).
+
+-one : fnb-prefix-bound (fnb-prefix/one Prefix) (nat-le/s Fits)
+        <- fnb-prefix-bound Prefix Fits.
+
+%worlds () (fnb-prefix-bound _ _).
+%total D (fnb-prefix-bound D _).
+
+
+%% The encoded branch word is the selector length plus the suffix length.
+fnb-prefix-length :
+    fnb-prefix Menu Bits Action Tail K -> red-length Tail N
+ -> {Length:nat} nat-add K N Length -> red-length Bits Length -> type.
+%mode fnb-prefix-length +Prefix +TailLength -Length -Sum -WordLength.
+
+-zero : fnb-prefix-length fnb-prefix/zero (Tail:red-length _ N) (nat/s N)
+          (nat-add/s nat-add/z) (red-length/cons Tail).
+
+-one : fnb-prefix-length (fnb-prefix/one Prefix) Tail (nat/s N) (nat-add/s Sum) (red-length/cons Len)
+        <- fnb-prefix-length Prefix Tail N Sum Len.
+
+%worlds () (fnb-prefix-length _ _ _ _ _).
+%total D (fnb-prefix-length D _ _ _ _).
+
+
+fnb-row : type.
+
+fnb-row/at : fnb-menu B -> fnb-menu Z -> fnb-menu O -> fnb-row.
+
+
+fnb-table : type.
+
+fnb-table/nil : fnb-table.
+
+fnb-table/row : fnb-row -> fnb-table -> fnb-table.
+
+
+fnb-lookup : fnb-table -> nat -> tm-symbol -> fnb-menu N -> type.
+
+fnb-lookup/nil :
+    fnb-lookup fnb-table/nil Q X (fnb-menu/cons tm-action/stop fnb-menu/nil).
+
+fnb-lookup/blank :
+    fnb-lookup (fnb-table/row (fnb-row/at B Z O) Rest) nat/z tm-symbol/blank B.
+
+fnb-lookup/zero :
+    fnb-lookup (fnb-table/row (fnb-row/at B Z O) Rest) nat/z tm-symbol/zero Z.
+
+fnb-lookup/one :
+    fnb-lookup (fnb-table/row (fnb-row/at B Z O) Rest) nat/z tm-symbol/one O.
+
+fnb-lookup/next :
+    fnb-lookup Rest Q X Menu -> fnb-lookup (fnb-table/row Row Rest) (nat/s Q) X Menu.
+
+
+fnb-select : fnb-table -> tm-config -> tm-outcome -> type.
+
+fnb-select/at :
+    fnb-lookup Table Q X Menu -> fnb-choice Menu Action
+ -> tm-act Action (tm-tape/at L X R) Outcome
+ -> fnb-select Table (tm-config/at Q (tm-tape/at L X R)) Outcome.
+
+
+fnb-halts : fnb-table -> tm-config -> tm-config -> nat -> type.
+
+fnb-halts/stop : fnb-select Table C tm-outcome/stop -> fnb-halts Table C C nat/z.
+
+fnb-halts/next :
+    fnb-select Table C (tm-outcome/next D) -> fnb-halts Table D End Moves
+ -> fnb-halts Table C End (nat/s Moves).
+
+
+fnb-coded-step : fnb-table -> tm-config -> re-word -> tm-outcome -> re-word -> nat -> type.
+
+fnb-coded-step/at :
+    fnb-lookup Table Q X Menu -> fnb-prefix Menu Bits Action Tail K
+ -> tm-act Action (tm-tape/at L X R) Outcome
+ -> fnb-coded-step Table (tm-config/at Q (tm-tape/at L X R)) Bits Outcome Tail K.
+
+
+fnb-replay : fnb-table -> tm-config -> re-word -> tm-config -> nat -> type.
+
+fnb-replay/stop :
+    fnb-coded-step Table C Bits tm-outcome/stop re-word/nil K
+ -> fnb-replay Table C Bits C nat/z.
+
+fnb-replay/next :
+    fnb-coded-step Table C Bits (tm-outcome/next D) Tail K -> fnb-replay Table D Tail End Moves
+ -> fnb-replay Table C Bits End (nat/s Moves).
+
+
+%% Attach the finite local selection to the beginning of a supplied
+%% future certificate while retaining the same native action.
+fnb-step-encode :
+    fnb-select Table C Outcome -> {Tail:re-word} {Bits:re-word} {K:nat}
+    fnb-coded-step Table C Bits Outcome Tail K -> type.
+%mode fnb-step-encode +Choice +Suffix -Bits -Length -CodedStep.
+
+-encode : fnb-step-encode (fnb-select/at Menu Choice Act) Tail Bits K (fnb-coded-step/at Menu Code Act)
+           <- fnb-prefix-build Choice Tail Bits K Code.
+
+%worlds () (fnb-step-encode _ _ _ _ _).
+%total {} (fnb-step-encode _ _ _ _ _).
+
+
+%% A decoded selector performs an allowed finite-branching step.
+fnb-step-decode : fnb-coded-step Table C Bits Outcome Tail K -> fnb-select Table C Outcome -> type.
+%mode fnb-step-decode +CodedStep -Choice.
+
+-decode : fnb-step-decode (fnb-coded-step/at Menu Code Act) (fnb-select/at Menu Choice Act)
+           <- fnb-prefix-choice Code Choice.
+
+%worlds () (fnb-step-decode _ _).
+%total {} (fnb-step-decode _ _).
+
+
+%% Every accepting halting computation has an exact literal replay,
+%% including a final selector for the stopping action.
+fnb-trace-build :
+    fnb-halts Table Start End Moves -> {Bits:re-word} fnb-replay Table Start Bits End Moves -> type.
+%mode fnb-trace-build +Original -Bits -Replay.
+
+-stop : fnb-trace-build (fnb-halts/stop Choice) Bits (fnb-replay/stop Code)
+         <- fnb-step-encode Choice re-word/nil Bits _ Code.
+
+-next : fnb-trace-build (fnb-halts/next Choice Run) Bits (fnb-replay/next Code Replay)
+         <- fnb-trace-build Run Tail Replay
+         <- fnb-step-encode Choice Tail Bits _ Code.
+
+%worlds () (fnb-trace-build _ _ _).
+%total D (fnb-trace-build D _ _).
+
+
+%% An exact literal replay yields a real finite-branching halt at
+%% the same endpoint and with the same number of moving ticks.
+fnb-trace-reflect :
+    fnb-replay Table Start Bits End Moves -> fnb-halts Table Start End Moves -> type.
+%mode fnb-trace-reflect +Replay -Original.
+
+-stop : fnb-trace-reflect (fnb-replay/stop Code) (fnb-halts/stop Choice)
+         <- fnb-step-decode Code Choice.
+
+-next : fnb-trace-reflect (fnb-replay/next Code Rest) (fnb-halts/next Choice Run)
+         <- fnb-step-decode Code Choice
+         <- fnb-trace-reflect Rest Run.
+
+%worlds () (fnb-trace-reflect _ _).
+%total D (fnb-trace-reflect D _).

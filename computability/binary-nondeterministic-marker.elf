@@ -1,0 +1,345 @@
+%% Observable acceptance for the native binary branch verifier
+%% misc-slop contributors
+
+%abbrev bm-three = nat/s bn-two.
+
+%abbrev bn-marker-blank = tm-tape/at tm-stack/nil tm-symbol/blank tm-stack/nil.
+%abbrev bn-marker-one = tm-tape/at tm-stack/nil tm-symbol/one tm-stack/nil.
+
+bn-marker-conf : nat -> tm-tape -> mt-tapes bn-two -> mt-conf bm-three =
+    [q] [marker] [ordinary] mt-conf/at q (mt-tapes/cons marker ordinary).
+
+bn-marker-dead-one : mt-row bm-three bn-one =
+    mt-row/branch (mt-row/leaf mt-action/stop) (mt-row/leaf mt-action/stop) (mt-row/leaf mt-action/stop).
+
+bn-marker-dead-two : mt-row bm-three bn-two =
+    mt-row/branch bn-marker-dead-one bn-marker-dead-one bn-marker-dead-one.
+
+bn-marker-dead : mt-row bm-three bm-three =
+    mt-row/branch bn-marker-dead-two bn-marker-dead-two bn-marker-dead-two.
+
+
+bm-lift-action : mt-action bn-two -> mt-action bm-three -> type.
+
+bm-lift-action/stop : bm-lift-action mt-action/stop mt-action/stop.
+
+bm-lift-action/go :
+    bm-lift-action (mt-action/go Q Edits)
+      (mt-action/go Q (mt-edits/cons tm-symbol/blank mt-motion/stay Edits)).
+
+
+bm-lift-row : mt-row bn-two K -> mt-row bm-three K -> type.
+
+bm-lift-row/leaf : bm-lift-action A B -> bm-lift-row (mt-row/leaf A) (mt-row/leaf B).
+
+bm-lift-row/branch :
+    bm-lift-row A A' -> bm-lift-row B B' -> bm-lift-row C C'
+ -> bm-lift-row (mt-row/branch A B C) (mt-row/branch A' B' C').
+
+
+%% Lifting an ordinary row leaves a blank marker unchanged in every moving action.
+
+bm-lift-row-build : {old : mt-row bn-two K} {new : mt-row bm-three K} bm-lift-row old new -> type.
+%mode bm-lift-row-build +Original -Lifted -Compilation.
+
+-stop : bm-lift-row-build (mt-row/leaf mt-action/stop) (mt-row/leaf mt-action/stop)
+         (bm-lift-row/leaf bm-lift-action/stop).
+
+-go : bm-lift-row-build (mt-row/leaf (mt-action/go Q E))
+       (mt-row/leaf (mt-action/go Q (mt-edits/cons tm-symbol/blank mt-motion/stay E)))
+       (bm-lift-row/leaf bm-lift-action/go).
+
+-branch : bm-lift-row-build (mt-row/branch A B C) (mt-row/branch A' B' C') (bm-lift-row/branch DA DB DC)
+           <- bm-lift-row-build A A' DA
+           <- bm-lift-row-build B B' DB
+           <- bm-lift-row-build C C' DC.
+
+%worlds () (bm-lift-row-build _ _ _).
+%total D (bm-lift-row-build D _ _).
+
+
+bm-lift-table : mt-table bn-two -> mt-table bm-three -> type.
+
+bm-lift-table/nil : bm-lift-table mt-table/nil mt-table/nil.
+
+bm-lift-table/row :
+    bm-lift-row R V -> bm-lift-table T U
+ -> bm-lift-table (mt-table/row R T) (mt-table/row (mt-row/branch V bn-marker-dead-two bn-marker-dead-two) U).
+
+
+%% Each ordinary state first tests that its marker is blank, then runs its lifted original row.
+
+bm-lift-table-build : {old : mt-table bn-two} {new : mt-table bm-three} bm-lift-table old new -> type.
+%mode bm-lift-table-build +Original -Lifted -Compilation.
+
+-empty : bm-lift-table-build mt-table/nil mt-table/nil bm-lift-table/nil.
+
+-row : bm-lift-table-build (mt-table/row R T) (mt-table/row (mt-row/branch V bn-marker-dead-two bn-marker-dead-two) U)
+        (bm-lift-table/row Row Table)
+        <- bm-lift-row-build R V Row
+        <- bm-lift-table-build T U Table.
+
+%worlds () (bm-lift-table-build _ _ _).
+%total D (bm-lift-table-build D _ _).
+
+
+bm-check-cells : tm-symbol -> mt-row bm-three bn-one =
+    [data] mt-row/branch
+      (mt-row/leaf (mt-action/go nat/z
+        (mt-edits/cons tm-symbol/one mt-motion/stay (bn-edit-pair data mt-motion/stay tm-symbol/blank mt-motion/stay))))
+      (mt-row/leaf (mt-action/go nat/z
+        (mt-edits/cons tm-symbol/blank mt-motion/stay (bn-edit-pair data mt-motion/stay tm-symbol/zero mt-motion/stay))))
+      (mt-row/leaf (mt-action/go nat/z
+        (mt-edits/cons tm-symbol/blank mt-motion/stay (bn-edit-pair data mt-motion/stay tm-symbol/one mt-motion/stay)))).
+
+bm-check : mt-row bm-three bm-three =
+    mt-row/branch (mt-row/branch (bm-check-cells tm-symbol/blank) (bm-check-cells tm-symbol/zero)
+                                 (bm-check-cells tm-symbol/one))
+                  bn-marker-dead-two bn-marker-dead-two.
+
+bn-marker-table : mt-table bm-three -> mt-table bm-three =
+    [rows] mt-table/row bn-marker-dead (mt-table/row bm-check rows).
+
+
+bn-observable-native : mt-table bn-two -> mt-table bm-three -> type.
+
+bn-observable-native/at :
+    bm-lift-table Rows Lifted -> bn-observable-native (bn-native-table Rows) (bn-marker-table Lifted).
+
+
+%% Compile the native verifier to an observable three-lane table, retaining its original verifier proof.
+
+bn-observable-native-build :
+ {m : bn-machine} {accept : nat} {source : mt-table bn-two} {marked : mt-table bm-three}
+ bn-native m accept source -> bn-observable-native source marked -> type.
+%mode bn-observable-native-build +Machine +AcceptingState -Source -Marked -Native -Observable.
+
+-build : bn-observable-native-build (bn-machine/at Zero One) A (bn-native-table Rows) (bn-marker-table Lifted)
+          (bn-native/at CZ CO Fits R) (bn-observable-native/at Trans)
+          <- bn-native-build (bn-machine/at Zero One) A (bn-native-table Rows) (bn-native/at CZ CO Fits R)
+          <- bm-lift-table-build Rows Lifted Trans.
+
+%worlds () (bn-observable-native-build _ _ _ _ _ _).
+%total {} (bn-observable-native-build _ _ _ _ _ _).
+
+
+%% Selecting the original scanned symbols in a lifted row gives the lifted action.
+
+bm-lift-select : bm-lift-row R V -> mt-select R S A
+                  -> {b : mt-action bm-three} bm-lift-action A b -> mt-select V S b -> type.
+%mode bm-lift-select +RowCompilation +SourceSelection -Action -ActionCompilation -Selection.
+
+-leaf : bm-lift-select (bm-lift-row/leaf (D : bm-lift-action A B)) mt-select/leaf B D mt-select/leaf.
+
+-blank : bm-lift-select (bm-lift-row/branch C Z O) (mt-select/blank D) B L (mt-select/blank E)
+          <- bm-lift-select C D B L E.
+
+-zero : bm-lift-select (bm-lift-row/branch C Z O) (mt-select/zero D) B L (mt-select/zero E)
+         <- bm-lift-select Z D B L E.
+
+-one : bm-lift-select (bm-lift-row/branch C Z O) (mt-select/one D) B L (mt-select/one E)
+        <- bm-lift-select O D B L E.
+
+%worlds () (bm-lift-select _ _ _ _ _).
+%total D (bm-lift-select _ D _ _ _).
+
+
+%% Blank-marker lookup on lifted ordinary rows gives the lifted original action.
+
+bm-lift-lookup : bm-lift-table T U -> mt-lookup T Q S A
+                  -> {b : mt-action bm-three} bm-lift-action A b
+                  -> mt-lookup U Q (mt-symbols/cons tm-symbol/blank S) b -> type.
+%mode bm-lift-lookup +TableCompilation +SourceLookup -Action -ActionCompilation -Lookup.
+
+-empty : bm-lift-lookup bm-lift-table/nil mt-lookup/nil mt-action/stop bm-lift-action/stop mt-lookup/nil.
+
+-head : bm-lift-lookup (bm-lift-table/row Row Tail) (mt-lookup/z D) B L (mt-lookup/z (mt-select/blank E))
+         <- bm-lift-select Row D B L E.
+
+-tail : bm-lift-lookup (bm-lift-table/row Row Tail) (mt-lookup/s D) B L (mt-lookup/s E)
+         <- bm-lift-lookup Tail D B L E.
+
+%worlds () (bm-lift-lookup _ _ _ _ _).
+%total D (bm-lift-lookup _ D _ _ _).
+
+
+bm-outcome : mt-conf bn-two -> mt-outcome bn-two -> mt-outcome bm-three -> type.
+bm-outcome/move :
+    bm-outcome C (mt-outcome/next (mt-conf/at Q T))
+      (mt-outcome/next (bn-marker-conf Q bn-marker-blank T)).
+bm-outcome/reject-zero : bm-outcome (mt-conf/at nat/z T) mt-outcome/stop mt-outcome/stop.
+bm-outcome/reject-ordinary :
+    bm-outcome (mt-conf/at (bn-shift Q) T) mt-outcome/stop mt-outcome/stop.
+bm-outcome/accept :
+    bm-outcome (mt-conf/at bn-one (bn-pair D (tm-tape/at L tm-symbol/blank R))) mt-outcome/stop
+      (mt-outcome/next (bn-marker-conf nat/z bn-marker-one (bn-pair D (tm-tape/at L tm-symbol/blank R)))).
+
+%% A lifted ordinary action preserves the marker and performs the original edits on the two tapes.
+bm-lift-act : {q : nat} bm-lift-action A B -> mt-act A T O
+               -> {v : mt-outcome bm-three} mt-act B (mt-tapes/cons bn-marker-blank T) v
+               -> bm-outcome (mt-conf/at (bn-shift q) T) O v -> type.
+%mode bm-lift-act +State +Compilation +Original -Outcome -Lifted -Relation.
+
+-stop : bm-lift-act Q bm-lift-action/stop mt-act/stop mt-outcome/stop mt-act/stop bm-outcome/reject-ordinary.
+-go : bm-lift-act Q bm-lift-action/go (mt-act/go E) _ (mt-act/go (mt-edit/cons E mt-move/stay)) bm-outcome/move.
+
+%worlds () (bm-lift-act _ _ _ _ _ _).
+%total {} (bm-lift-act _ _ _ _ _ _).
+
+%% Equal original outcomes can be substituted in the marker observation relation.
+bm-outcome-align : mt-outcome-eq O O' -> bm-outcome C O B -> bm-outcome C O' B -> type.
+%mode bm-outcome-align +Equality +Original -Aligned.
+
+-refl : bm-outcome-align mt-outcome-eq/refl D D.
+
+%worlds () (bm-outcome-align _ _ _).
+%total {} (bm-outcome-align _ _ _).
+
+bm-head : nat -> type.
+bm-head/zero : bm-head nat/z.
+bm-head/one : bm-head bn-one.
+
+%% State zero stops and state one writes the marker precisely when its choice head is blank.
+bm-head-step :
+   {rows : mt-table bn-two} {lifted : mt-table bm-three} {q : nat} bm-head q -> {d : tm-tape} {c : tm-tape}
+   {o : mt-outcome bn-two} mt-tick (bn-native-table rows) (mt-conf/at q (bn-pair d c)) o
+   -> {b : mt-outcome bm-three} mt-tick (bn-marker-table lifted) (bn-marker-conf q bn-marker-blank (bn-pair d c)) b
+   -> bm-outcome (mt-conf/at q (bn-pair d c)) o b -> type.
+%mode bm-head-step +Rows +Lifted +State +Head +Data +Choice -OriginalOutcome -Original -MarkedOutcome -Marked -Relation.
+
+-q0-blank-blank : bm-head-step Rows Lifted nat/z bm-head/zero (tm-tape/at DL tm-symbol/blank DR) (tm-tape/at CL tm-symbol/blank CR)
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/blank (mt-select/blank (mt-select/blank mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/reject-zero.
+
+-q0-blank-zero : bm-head-step Rows Lifted nat/z bm-head/zero (tm-tape/at DL tm-symbol/blank DR) (tm-tape/at CL tm-symbol/zero CR)
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/blank (mt-select/zero mt-select/leaf))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/blank (mt-select/blank (mt-select/zero mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/reject-zero.
+
+-q0-blank-one : bm-head-step Rows Lifted nat/z bm-head/zero (tm-tape/at DL tm-symbol/blank DR) (tm-tape/at CL tm-symbol/one CR)
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/blank (mt-select/one mt-select/leaf))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/blank (mt-select/blank (mt-select/one mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/reject-zero.
+
+-q0-zero-blank : bm-head-step Rows Lifted nat/z bm-head/zero (tm-tape/at DL tm-symbol/zero DR) (tm-tape/at CL tm-symbol/blank CR)
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/blank (mt-select/zero (mt-select/blank mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/reject-zero.
+
+-q0-zero-zero : bm-head-step Rows Lifted nat/z bm-head/zero (tm-tape/at DL tm-symbol/zero DR) (tm-tape/at CL tm-symbol/zero CR)
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/zero (mt-select/zero mt-select/leaf))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/blank (mt-select/zero (mt-select/zero mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/reject-zero.
+
+-q0-zero-one : bm-head-step Rows Lifted nat/z bm-head/zero (tm-tape/at DL tm-symbol/zero DR) (tm-tape/at CL tm-symbol/one CR)
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/zero (mt-select/one mt-select/leaf))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/blank (mt-select/zero (mt-select/one mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/reject-zero.
+
+-q0-one-blank : bm-head-step Rows Lifted nat/z bm-head/zero (tm-tape/at DL tm-symbol/one DR) (tm-tape/at CL tm-symbol/blank CR)
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/blank (mt-select/one (mt-select/blank mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/reject-zero.
+
+-q0-one-zero : bm-head-step Rows Lifted nat/z bm-head/zero (tm-tape/at DL tm-symbol/one DR) (tm-tape/at CL tm-symbol/zero CR)
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/one (mt-select/zero mt-select/leaf))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/blank (mt-select/one (mt-select/zero mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/reject-zero.
+
+-q0-one-one : bm-head-step Rows Lifted nat/z bm-head/zero (tm-tape/at DL tm-symbol/one DR) (tm-tape/at CL tm-symbol/one CR)
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/one (mt-select/one mt-select/leaf))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/blank (mt-select/one (mt-select/one mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/reject-zero.
+
+-q1-blank-blank : bm-head-step Rows Lifted bn-one bm-head/one (tm-tape/at DL tm-symbol/blank DR) (tm-tape/at CL tm-symbol/blank CR)
+    _ (mt-tick/at mt-act/stop (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf)))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) mt-move/stay) mt-move/stay)) (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/blank (mt-select/blank mt-select/leaf))))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/accept.
+
+-q1-blank-zero : bm-head-step Rows Lifted bn-one bm-head/one (tm-tape/at DL tm-symbol/blank DR) (tm-tape/at CL tm-symbol/zero CR)
+    _ (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) mt-move/stay)) (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/zero mt-select/leaf)))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) mt-move/stay) mt-move/stay)) (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/blank (mt-select/zero mt-select/leaf))))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/move.
+
+-q1-blank-one : bm-head-step Rows Lifted bn-one bm-head/one (tm-tape/at DL tm-symbol/blank DR) (tm-tape/at CL tm-symbol/one CR)
+    _ (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) mt-move/stay)) (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/one mt-select/leaf)))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) mt-move/stay) mt-move/stay)) (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/blank (mt-select/one mt-select/leaf))))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/move.
+
+-q1-zero-blank : bm-head-step Rows Lifted bn-one bm-head/one (tm-tape/at DL tm-symbol/zero DR) (tm-tape/at CL tm-symbol/blank CR)
+    _ (mt-tick/at mt-act/stop (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) mt-move/stay) mt-move/stay)) (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/zero (mt-select/blank mt-select/leaf))))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/accept.
+
+-q1-zero-zero : bm-head-step Rows Lifted bn-one bm-head/one (tm-tape/at DL tm-symbol/zero DR) (tm-tape/at CL tm-symbol/zero CR)
+    _ (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) mt-move/stay)) (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/zero mt-select/leaf)))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) mt-move/stay) mt-move/stay)) (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/zero (mt-select/zero mt-select/leaf))))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/move.
+
+-q1-zero-one : bm-head-step Rows Lifted bn-one bm-head/one (tm-tape/at DL tm-symbol/zero DR) (tm-tape/at CL tm-symbol/one CR)
+    _ (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) mt-move/stay)) (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/one mt-select/leaf)))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) mt-move/stay) mt-move/stay)) (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/zero (mt-select/one mt-select/leaf))))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/move.
+
+-q1-one-blank : bm-head-step Rows Lifted bn-one bm-head/one (tm-tape/at DL tm-symbol/one DR) (tm-tape/at CL tm-symbol/blank CR)
+    _ (mt-tick/at mt-act/stop (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf)))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) mt-move/stay) mt-move/stay)) (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/one (mt-select/blank mt-select/leaf))))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/accept.
+
+-q1-one-zero : bm-head-step Rows Lifted bn-one bm-head/one (tm-tape/at DL tm-symbol/one DR) (tm-tape/at CL tm-symbol/zero CR)
+    _ (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) mt-move/stay)) (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/zero mt-select/leaf)))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) mt-move/stay) mt-move/stay)) (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/one (mt-select/zero mt-select/leaf))))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/move.
+
+-q1-one-one : bm-head-step Rows Lifted bn-one bm-head/one (tm-tape/at DL tm-symbol/one DR) (tm-tape/at CL tm-symbol/one CR)
+    _ (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) mt-move/stay)) (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/one mt-select/leaf)))) (mt-scan/cons (mt-scan/cons mt-scan/nil)))
+    _ (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) mt-move/stay) mt-move/stay)) (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/one (mt-select/one mt-select/leaf))))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))) bm-outcome/move.
+
+%worlds () (bm-head-step _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bm-head-step _ _ _ _ _ _ _ _ _ _ _).
+
+%% A blank marker yields a corresponding step. Only a successful check adds a move.
+bn-marker-step : bn-observable-native T U -> {q : nat} {t : mt-tapes bn-two}
+                   mt-tick T (mt-conf/at q t) O -> {b : mt-outcome bm-three}
+                   mt-tick U (bn-marker-conf q bn-marker-blank t) b
+                   -> bm-outcome (mt-conf/at q t) O b -> type.
+%mode bn-marker-step +Compilation +State +Tapes +Original -Outcome -Marked -Relation.
+
+-zero : bn-marker-step (bn-observable-native/at (C : bm-lift-table Rows Lifted)) nat/z (bn-pair D E) Tick B Marked Pair
+          <- bm-head-step Rows Lifted nat/z bm-head/zero D E O Canon B Marked Raw
+          <- mt-tick-unique Canon Tick Eq
+          <- bm-outcome-align Eq Raw Pair.
+
+-one : bn-marker-step (bn-observable-native/at (C : bm-lift-table Rows Lifted)) bn-one (bn-pair D E) Tick B Marked Pair
+          <- bm-head-step Rows Lifted bn-one bm-head/one D E O Canon B Marked Raw
+          <- mt-tick-unique Canon Tick Eq
+          <- bm-outcome-align Eq Raw Pair.
+
+-ordinary : bn-marker-step (bn-observable-native/at C) (bn-shift Q) T
+    (mt-tick/at Act (mt-lookup/s (mt-lookup/s Lookup)) Scan) B
+    (mt-tick/at Marked (mt-lookup/s (mt-lookup/s Lookup')) (mt-scan/cons Scan)) Pair
+    <- bm-lift-lookup C Lookup A Lift Lookup'
+    <- bm-lift-act Q Lift Act B Marked Pair.
+
+%worlds () (bn-marker-step _ _ _ _ _ _ _).
+%total {} (bn-marker-step _ _ _ _ _ _ _).
+
+%% The marked state-zero configuration halts without moving any tape.
+bn-marker-terminal : {rows : mt-table bm-three} {t : mt-tapes bn-two}
+                        mt-tick (bn-marker-table rows) (bn-marker-conf nat/z bn-marker-one t) mt-outcome/stop -> type.
+%mode bn-marker-terminal +Rows +Tapes -Tick.
+
+-blank-blank : bn-marker-terminal Rows (bn-pair (tm-tape/at DL tm-symbol/blank DR) (tm-tape/at CL tm-symbol/blank CR))
+    (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/one (mt-select/blank (mt-select/blank mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))).
+
+-blank-zero : bn-marker-terminal Rows (bn-pair (tm-tape/at DL tm-symbol/blank DR) (tm-tape/at CL tm-symbol/zero CR))
+    (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/one (mt-select/blank (mt-select/zero mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))).
+
+-blank-one : bn-marker-terminal Rows (bn-pair (tm-tape/at DL tm-symbol/blank DR) (tm-tape/at CL tm-symbol/one CR))
+    (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/one (mt-select/blank (mt-select/one mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))).
+
+-zero-blank : bn-marker-terminal Rows (bn-pair (tm-tape/at DL tm-symbol/zero DR) (tm-tape/at CL tm-symbol/blank CR))
+    (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/one (mt-select/zero (mt-select/blank mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))).
+
+-zero-zero : bn-marker-terminal Rows (bn-pair (tm-tape/at DL tm-symbol/zero DR) (tm-tape/at CL tm-symbol/zero CR))
+    (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/one (mt-select/zero (mt-select/zero mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))).
+
+-zero-one : bn-marker-terminal Rows (bn-pair (tm-tape/at DL tm-symbol/zero DR) (tm-tape/at CL tm-symbol/one CR))
+    (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/one (mt-select/zero (mt-select/one mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))).
+
+-one-blank : bn-marker-terminal Rows (bn-pair (tm-tape/at DL tm-symbol/one DR) (tm-tape/at CL tm-symbol/blank CR))
+    (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/one (mt-select/one (mt-select/blank mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))).
+
+-one-zero : bn-marker-terminal Rows (bn-pair (tm-tape/at DL tm-symbol/one DR) (tm-tape/at CL tm-symbol/zero CR))
+    (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/one (mt-select/one (mt-select/zero mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))).
+
+-one-one : bn-marker-terminal Rows (bn-pair (tm-tape/at DL tm-symbol/one DR) (tm-tape/at CL tm-symbol/one CR))
+    (mt-tick/at mt-act/stop (mt-lookup/z (mt-select/one (mt-select/one (mt-select/one mt-select/leaf)))) (mt-scan/cons (mt-scan/cons (mt-scan/cons mt-scan/nil)))).
+
+%worlds () (bn-marker-terminal _ _ _).
+%total {} (bn-marker-terminal _ _ _).
+

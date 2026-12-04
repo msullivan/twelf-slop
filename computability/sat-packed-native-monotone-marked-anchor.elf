@@ -1,0 +1,331 @@
+%% Emit the false-anchor field while a slot mark is in the source arity
+%% Twelf development contributors
+
+%abbrev nsg-left = nat/s npa-extra.
+%abbrev nsg-second = nat/s nsg-left.
+%abbrev nsg-right = nat/s nsg-second.
+%abbrev nsg-entry = nat/s nsg-right.
+%abbrev nsg-cross = nat/s nsg-entry.
+%abbrev nsg-done = nat/s nsg-cross.
+
+%abbrev nsg-entry-row = [x:tm-symbol]
+    npl-blank-lane (sv-native-move nsg-cross x tm-symbol/zero npa-left-motion sv-east).
+
+%abbrev nsg-mark-tail =
+    mt-table/row
+      (mt-row/branch (npl-blank-lane mt-action/stop)
+        (npl-blank-lane (sv-native-move nsg-right tm-symbol/zero tm-symbol/blank sv-east sv-stay))
+        (npl-blank-lane mt-action/stop))
+      (mt-table/row
+        (mt-row/branch (npl-blank-lane mt-action/stop)
+          (npl-blank-lane (sv-native-move nsg-second tm-symbol/zero tm-symbol/one sv-stay sv-east))
+          (npl-blank-lane (sv-native-move nsg-second tm-symbol/one tm-symbol/one sv-stay sv-east)))
+        (mt-table/row
+          (mt-row/branch (npl-blank-lane mt-action/stop)
+            (npl-blank-lane (sv-native-move npa-left tm-symbol/zero tm-symbol/one npa-left-motion sv-east))
+            (npl-blank-lane (sv-native-move nsg-left tm-symbol/one tm-symbol/one npa-left-motion sv-east)))
+          (mt-table/row
+            (mt-row/branch (npl-blank-lane mt-action/stop)
+              (npl-blank-lane (sv-native-move nsg-done tm-symbol/zero tm-symbol/zero sv-east sv-east))
+              (npl-blank-lane (sv-native-move nsg-right tm-symbol/one tm-symbol/blank sv-east sv-stay)))
+            (mt-table/row (mt-row/branch (nsg-entry-row tm-symbol/blank) (nsg-entry-row tm-symbol/zero)
+                             (nsg-entry-row tm-symbol/one))
+              (mt-table/row
+                (mt-row/branch (npl-blank-lane mt-action/stop)
+                  (npl-blank-lane (sv-native-move nsg-left tm-symbol/zero tm-symbol/blank npa-left-motion sv-stay))
+                  (npl-blank-lane mt-action/stop))
+                npl-stop-tail))))).
+
+nsg-marked-anchor-table : mt-table sv-two = npa-prefix nsg-mark-tail.
+
+%% The entry changes neither the scanned body symbol nor its suffix.
+nsg-entry-lookup :
+    {X:tm-symbol} mt-lookup nsg-marked-anchor-table nsg-entry (sv-pair-symbols X tm-symbol/blank)
+      (sv-native-move nsg-cross X tm-symbol/zero npa-left-motion sv-east) -> type.
+%mode nsg-entry-lookup +Head -Lookup.
+
+-blank : nsg-entry-lookup tm-symbol/blank
+           (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf)))))))))))).
+-zero : nsg-entry-lookup tm-symbol/zero (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))))))))))).
+-one : nsg-entry-lookup tm-symbol/one (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf)))))))))))).
+
+%worlds () (nsg-entry-lookup _ _).
+%total {} (nsg-entry-lookup _ _).
+
+
+nsg-mark : nat -> nat -> tab-bits -> tm-stack -> tm-tape -> type.
+nsg-mark/at :
+    nsh-ones I Exterior Left -> rl-tape-padding Exterior
+ -> nsh-ones J (tm-stack/cons tm-symbol/zero Left) Right -> nat-add J (nat/s I) N
+ -> ro-word Body (tm-stack/cons X R)
+ -> nsg-mark N I Body Exterior (tm-tape/at (tm-stack/cons tm-symbol/zero Right) X R).
+
+
+%% Take apart the doubled unary index at the position of the mark.
+%% The selected mark stands for one of the original unary ones.
+nsg-unary-parts :
+    nat-add J (nat/s I) N -> npa-unary N Tail Word -> {Inner:tab-bits}
+    npa-unary I Tail Inner -> npa-unary J (tab-bits/one (tab-bits/one Inner)) Word -> type.
+%mode nsg-unary-parts +AritySum +Wire -Inner -Left -Right.
+
+-zero : nsg-unary-parts nat-add/z (npa-unary/next Left) _ Left npa-unary/zero.
+-next : nsg-unary-parts (nat-add/s Sum) (npa-unary/next Wire) Inner Left (npa-unary/next Right)
+        <- nsg-unary-parts Sum Wire Inner Left Right.
+
+%worlds () (nsg-unary-parts _ _ _ _ _).
+%total D (nsg-unary-parts D _ _ _ _).
+
+
+%% Pop a right unary block or the explicit marker beneath it.
+nsg-pop-mark :
+    nsh-ones N (tm-stack/cons tm-symbol/zero M) Tape
+ -> {X:tm-symbol} {L:tm-stack} tm-pop Tape X L -> type.
+%mode nsg-pop-mark +Block -Head -Left -Pop.
+
+-empty : nsg-pop-mark (nsh-ones/nil:nsh-ones nat/z (tm-stack/cons tm-symbol/zero M) (tm-stack/cons tm-symbol/zero M))
+           tm-symbol/zero M tm-pop/cons.
+-more : nsg-pop-mark (nsh-ones/cons _:nsh-ones (nat/s N) (tm-stack/cons tm-symbol/zero M) (tm-stack/cons tm-symbol/one L))
+          tm-symbol/one L tm-pop/cons.
+
+%worlds () (nsg-pop-mark _ _ _ _).
+%total {} (nsg-pop-mark _ _ _ _).
+
+
+nsg-sweep : nat -> nat -> tm-stack -> tm-tape -> tm-symbol -> tm-stack -> tm-stack
+            -> tab-bits -> tab-bits -> type.
+nsg-sweep/at :
+    {Left:tm-stack} {Right:tm-stack} nsh-ones I NewExterior Left -> rl-tape-padding NewExterior
+ -> npa-exterior Exterior NewExterior
+ -> nsh-ones J (tm-stack/cons tm-symbol/zero Left) Right
+ -> {Written:tm-stack} naf-written Word Tail O Written
+ -> npa-sweep-clock I LeftClock -> npa-sweep-clock J RightClock -> nat-add LeftClock RightClock Sum
+ -> sv-native-path nsg-marked-anchor-table
+      (sv-pair-config nsg-left Start (npl-blank-cursor O))
+      (sv-pair-config nsg-right (tm-tape/at Right Next R) (npl-blank-cursor Written))
+      (nat/s (nat/s (nat/s Sum)))
+ -> nsg-sweep I J Exterior Start Next R O Word Tail.
+
+
+%% Cross the two unary blocks on either side of the slot marker.
+%% Count the marker as a source one, emit the whole doubled unary
+%% span, and preserve both blocks and the marker when returning.
+nsg-sweep-path :
+    nsh-ones I Exterior Left -> rl-tape-padding Exterior
+ -> nsh-ones J (tm-stack/cons tm-symbol/zero Left) Right -> tm-pop Right X L
+ -> {Next:tm-symbol} {R:tm-stack} {O:tm-stack}
+    npa-unary I Tail Inner -> npa-unary J (tab-bits/one (tab-bits/one Inner)) Word
+ -> nsg-sweep I J Exterior (tm-tape/at L X (tm-stack/cons Next R)) Next R O Word Tail
+ -> type.
+%mode nsg-sweep-path +Left +Exterior +Right +Pop +Next +Suffix +Output +LeftWire +RightWire -Path.
+
+-marker : nsg-sweep-path (Left:nsh-ones I Exterior L) Pad nsh-ones/nil tm-pop/cons Y R O
+            Inside npa-unary/zero
+            (nsg-sweep/at NewLeft _ NewArity NewPad Keep nsh-ones/nil NewOut
+              (naf-written/one (naf-written/one Written)) Clock npa-sweep-clock/zero Sum
+              (sv-native-path/step First (sv-native-path/step Second Both)))
+          <- npl-hold (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))))))))) L (tm-stack/cons Y R) O First
+          <- nar-header-pop Left Pad _ _ Pop
+          <- npa-tick (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))))))))) (mt-move/shift (tm-shift/left Pop))
+               (mt-move/shift (tm-shift/right tm-pop/nil)) Second
+          <- npa-sweep nsg-mark-tail Left Pad Pop tm-symbol/zero (tm-stack/cons Y R)
+               (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one O)) Inside
+               (npa-sweep-result/at NewLeft NewArity NewPad Keep NewOut Written
+                 (Clock:npa-sweep-clock I Moves) Scan)
+          <- npa-tick (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))))))
+               mt-move/stay mt-move/stay ToCross
+          <- npa-tick (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))))))) (mt-move/shift (tm-shift/right tm-pop/cons))
+               mt-move/stay Cross
+          <- nat-add-right-zero Moves Zero
+          <- nat-add-right-succ Zero Sum
+          <- nat-add-right-succ Sum Two
+          <- npl-path-append Two Scan
+               (sv-native-path/step ToCross (sv-native-path/step Cross sv-native-path/empty)) Both.
+
+-one : nsg-sweep-path (Left:nsh-ones I Exterior LeftOfMark) Pad
+         (nsh-ones/cons (Right:nsh-ones J (tm-stack/cons tm-symbol/zero LeftOfMark) L))
+         tm-pop/cons Y R O Inside (npa-unary/next Outside)
+         (nsg-sweep/at NewLeft _ NewArity NewPad Keep (nsh-ones/cons NewRight) NewOut
+           (naf-written/one (naf-written/one Written)) A (npa-sweep-clock/next B) Larger
+           (sv-native-path/step First (sv-native-path/step Second Both)))
+       <- npl-hold (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))))))))) L (tm-stack/cons Y R) O First
+       <- nsg-pop-mark Right _ _ Pop
+       <- npa-tick (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf)))))))))) (mt-move/shift (tm-shift/left Pop))
+            (mt-move/shift (tm-shift/right tm-pop/nil)) Second
+       <- nsg-sweep-path Left Pad Right Pop tm-symbol/one (tm-stack/cons Y R)
+            (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one O)) Inside Outside
+            (nsg-sweep/at NewLeft Back NewArity NewPad Keep NewRight NewOut Written A B
+              (Small:nat-add ScanLeft ScanRight Count) Scan)
+       <- npa-tick (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))))))))))) (mt-move/shift (tm-shift/right tm-pop/cons)) mt-move/stay BackTick
+       <- nat-add-right-succ Small One
+       <- nat-add-right-succ One Two
+       <- nat-add-right-succ Two Larger
+       <- nat-add-right-zero (nat/s (nat/s (nat/s Count))) Zero
+       <- nat-add-right-succ Zero EndSum
+       <- npl-path-append EndSum Scan (sv-native-path/step BackTick sv-native-path/empty) Both.
+
+%worlds () (nsg-sweep-path _ _ _ _ _ _ _ _ _ _).
+%total D (nsg-sweep-path _ _ D _ _ _ _ _ _ _).
+
+
+%% Transport the two successor steps outside a proved clock index equality.
+nsg-clock-align-two :
+    nat-eq A B -> npa-sweep-clock N (nat/s (nat/s B)) -> npa-sweep-clock N (nat/s (nat/s A)) -> type.
+%mode nsg-clock-align-two +Equal +Clock -Aligned.
+
+- : nsg-clock-align-two nat-eq/refl Clock Clock.
+
+%worlds () (nsg-clock-align-two _ _ _).
+%total {} (nsg-clock-align-two _ _ _).
+
+
+%% Compose two equations of natural numbers.
+nsg-nat-trans : nat-eq A B -> nat-eq B C -> nat-eq A C -> type.
+%mode nsg-nat-trans +First +Second -Both.
+
+- : nsg-nat-trans nat-eq/refl E E.
+
+%worlds () (nsg-nat-trans _ _ _).
+%total {} (nsg-nat-trans _ _ _).
+
+
+%% Remove three right successors from a sum and retain exact equality.
+nsg-unstep-three :
+    nat-add A (nat/s (nat/s (nat/s B))) Sum -> {C:nat} nat-add A B C
+ -> nat-eq Sum (nat/s (nat/s (nat/s C))) -> type.
+%mode nsg-unstep-three +Sum -Prior -Addition -Equal.
+
+- : nsg-unstep-three Sum C Prior EQ
+    <- mc-add-right-unstep Sum _ P1 E1
+    <- mc-add-right-unstep P1 _ P2 E2
+    <- mc-add-right-unstep P2 C Prior E3
+    <- nat-eq-succ E2 Step2
+    <- nat-eq-succ E3 Step3
+    <- nat-eq-succ Step3 Steps3
+    <- nsg-nat-trans E1 Step2 Going
+    <- nsg-nat-trans Going Steps3 EQ.
+
+%worlds () (nsg-unstep-three _ _ _ _).
+%total {} (nsg-unstep-three _ _ _ _).
+
+
+%% Attaching the mark to the left block gives one extra unary cell.
+nsg-combine-one :
+    npa-sweep-clock N A -> nat-add A (nat/s nat/z) Sum
+ -> npa-sweep-clock (nat/s N) (nat/s (nat/s Sum)) -> type.
+%mode nsg-combine-one +Left +Sum -Clock.
+
+- : nsg-combine-one Left Sum Clock
+    <- cn-sum-one Sum Equal
+    <- nsg-clock-align-two Equal (npa-sweep-clock/next Left) Clock.
+
+%worlds () (nsg-combine-one _ _ _).
+%total {} (nsg-combine-one _ _ _).
+
+
+%% Both source blocks and their marked cell account for the full
+%% arity. The full sweep clock is two more than the two block clocks.
+nsg-sweep-clock-combine :
+    nat-add J (nat/s I) N -> npa-sweep-clock I A -> npa-sweep-clock J B -> nat-add A B Sum
+ -> npa-sweep-clock N (nat/s (nat/s Sum)) -> type.
+%mode nsg-sweep-clock-combine +Arity +Left +Right +Sum -FullClock.
+
+-zero : nsg-sweep-clock-combine nat-add/z Left npa-sweep-clock/zero Sum Full
+        <- nsg-combine-one Left Sum Full.
+-next : nsg-sweep-clock-combine (nat-add/s Arity) Left (npa-sweep-clock/next Right) Sum Full
+        <- nsg-unstep-three Sum _ Prior EQ
+        <- nsg-sweep-clock-combine Arity Left Right Prior Small
+        <- nsg-clock-align-two EQ (npa-sweep-clock/next Small) Full.
+
+%worlds () (nsg-sweep-clock-combine _ _ _ _ _).
+%total D (nsg-sweep-clock-combine D _ _ _ _).
+
+
+%% A zero-offset false anchor adds just the unary terminator after
+%% doubling the arity bank.
+nsg-zero-pad-align :
+    npa-pad nat/z Tail Mid -> npa-unary N Mid Word -> npa-unary N (tab-bits/zero Tail) Word -> type.
+%mode nsg-zero-pad-align +Pad +Doubled -Aligned.
+
+- : nsg-zero-pad-align npa-pad/zero Unary Unary.
+
+%worlds () (nsg-zero-pad-align _ _ _).
+%total {} (nsg-zero-pad-align _ _ _).
+
+
+%abbrev nsg-quad-succ = [n:nat] nat/s (nat/s (nat/s (nat/s n))).
+
+nsg-marked-result : npa-anchor Layout nat/z P -> nat -> tm-tape -> tm-stack -> tm-stack
+                    -> tab-bits -> tab-bits -> type.
+nsg-marked-result/at :
+    nsg-mark N I Body E Start -> nsg-mark N I Body NewE Final -> npa-exterior E NewE
+ -> tab-code-lit (sat-literal/positive P) Tail Wire B -> naf-written Wire Tail O NewO
+ -> npa-sweep-clock N FullClock
+ -> {Run:mt-halts nsg-marked-anchor-table (sv-pair-config nsg-entry Start (npl-blank-cursor O))
+      (sv-pair-config nsg-done Final (npl-blank-cursor NewO))}
+    mc-halt-moves Run (nsg-quad-succ FullClock)
+ -> nsg-marked-result (Anchor:npa-anchor (Layout:em-layout N M) nat/z P) I Start E O Body Tail.
+
+
+%% Emit the actual false-anchor field from the marked source body
+%% cursor. The marker and body are preserved in their represented
+%% positions. The run takes 3N+5 moving ticks plus one stopping tick.
+nsg-marked-anchor-run :
+    {Anchor:npa-anchor (Layout:em-layout N M) nat/z P} nsg-mark N I Body E Start
+ -> {O:tm-stack} {Tail:tab-bits} nsg-marked-result Anchor I Start E O Body Tail -> type.
+%mode nsg-marked-anchor-run +Anchor +MarkedSource +OutputLeft +OutputSuffix -ActualRun.
+
+- : nsg-marked-anchor-run Anchor
+      (nsg-mark/at (Left:nsh-ones I E L) Pad (Right:nsh-ones J (tm-stack/cons tm-symbol/zero L) R)
+        Arity (Body:ro-word W (tm-stack/cons X S))) O Tail
+      (nsg-marked-result/at (nsg-mark/at Left Pad Right Arity Body) (nsg-mark/at NewLeft NewPad NewRight Arity Body)
+        Exterior (tab-code-lit/positive Code) (naf-written/zero Written) FullClock Halt Clock)
+    <- npa-anchor-code Anchor Tail _ _ _ Extra Raw Code
+    <- nsg-zero-pad-align Extra Raw Unary
+    <- nsg-unary-parts Arity Unary _ LeftWire RightWire
+    <- nsg-entry-lookup X Entry
+    <- npa-tick Entry (mt-move/shift (tm-shift/left tm-pop/cons))
+         (mt-move/shift (tm-shift/right tm-pop/nil)) First
+    <- nsg-pop-mark Right _ _ Pop
+    <- npa-tick
+         (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))))))))))))
+         (mt-move/shift (tm-shift/left Pop)) mt-move/stay Second
+    <- nsg-sweep-path Left Pad Right Pop tm-symbol/zero (tm-stack/cons X S)
+         (tm-stack/cons tm-symbol/zero O) LeftWire RightWire
+         (nsg-sweep/at _ NewR NewLeft NewPad Exterior NewRight Out Prefix LeftCount RightCount
+           (Sum:nat-add A B ScanCount) Scan)
+    <- npl-advance
+         (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))))))))))
+         NewR X S Out Last
+    <- naf-written-join Prefix (naf-written/zero naf-written/end) Written
+    <- nsg-sweep-clock-combine Arity LeftCount RightCount Sum FullClock
+    <- nat-add-right-zero (nat/s (nat/s (nat/s ScanCount))) Zero
+    <- nat-add-right-succ Zero One
+    <- npl-path-append One Scan (sv-native-path/step Last sv-native-path/empty) Returned
+    <- npl-list-stop-lookup
+         (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next npl-stop-at/here))))))))))) X Stop
+    <- sv-native-path-halt (sv-native-path/step First (sv-native-path/step Second Returned))
+         (mt-tick/at mt-act/stop Stop (mt-scan/cons (mt-scan/cons mt-scan/nil))) Halt Clock.
+
+%worlds () (nsg-marked-anchor-run _ _ _ _ _).
+%total {} (nsg-marked-anchor-run _ _ _ _ _).
+
+
+nsg-marked-example : type.
+
+%% With one unary cell on each side of the mark, the full arity is
+%% three. The native false-anchor write emits 01111110 in fourteen
+%% moves and preserves the mark before the reread of the body.
+- : nsg-marked-example
+    <- nsg-marked-anchor-run (npa-anchor/next (npa-anchor/next (npa-anchor/next npa-anchor/false)))
+         (nsg-mark/at
+           (nsh-ones/cons (nsh-ones/nil:nsh-ones nat/z tm-stack/nil tm-stack/nil)) rl-tape-padding/nil
+           (nsh-ones/cons nsh-ones/nil) (nat-add/s nat-add/z)
+           (ro-word/cons ro-word-bit/one (ro-word/end rl-tape-padding/nil)))
+         tm-stack/nil tab-bits/nil
+         (nsg-marked-result/at _ _ npa-exterior/implicit _
+           (naf-written/zero (naf-written/one (naf-written/one (naf-written/one
+             (naf-written/one (naf-written/one (naf-written/one
+               (naf-written/zero naf-written/end))))))))
+           (npa-sweep-clock/next (npa-sweep-clock/next (npa-sweep-clock/next npa-sweep-clock/zero))) _ _).
+
+%query 1 1 nsg-marked-example.

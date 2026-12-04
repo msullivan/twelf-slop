@@ -1,0 +1,409 @@
+%% Variable certificate acceptance is equivalent to exact padded acceptance
+%% Twelf development contributors
+
+cn-bounded-accepts : tm-table -> nat -> nat -> red-poly -> red-poly -> tm-stack -> type.
+
+cn-bounded-accepts/at :
+    cl-stack-length Input N -> red-poly-eval P N Budget -> red-poly-eval B N Time
+ -> nat-le K Budget -> cl-exit-verifier-accepts Source Q Accept Input K Time
+ -> cn-bounded-accepts Source Q Accept P B Input.
+
+
+%% Materialize a stack concatenation with an arbitrary prefix.
+cn-stack-append-build :
+    {Prefix:tm-stack} {Tail:tm-stack} {Whole:tm-stack} cl-stack-append Prefix Tail Whole -> type.
+%mode cn-stack-append-build +Prefix +Tail -Whole -Append.
+
+-nil : cn-stack-append-build tm-stack/nil Tail Tail cl-stack-append/nil.
+
+-cons : cn-stack-append-build (tm-stack/cons X Prefix) Tail (tm-stack/cons X Rest) (cl-stack-append/cons D)
+        <- cn-stack-append-build Prefix Tail Rest D.
+
+%worlds () (cn-stack-append-build _ _ _ _).
+%total P (cn-stack-append-build P _ _ _).
+
+
+%% The accepted source certificate can be replaced by its padded
+%% encoding on a fresh launch at state zero.
+cn-padded-launch :
+    cl-certificate E Enc -> {Input:tm-stack} {Start:tm-config}
+    cl-verifier-input nat/z Input Enc Start -> type.
+%mode cn-padded-launch +Encoded +Input -Config -Launch.
+
+-at : cn-padded-launch (Bits:cl-certificate E Enc) Input (tm-config/at nat/z (tm-tape/at tm-stack/nil tm-symbol/blank Right))
+      (cl-verifier-input/at Append)
+      <- cn-stack-append-build Input (tm-stack/cons tm-symbol/blank _) Right Append.
+
+%worlds () (cn-padded-launch _ _ _ _).
+%total {} (cn-padded-launch _ _ _ _).
+
+
+%% A source verifier launch and the decoder's padded result agree
+%% on the ordinary contents of the tape at the original source state.
+cn-source-pad :
+    {Q:nat} cn-stack-pad Original BlankExtended
+ -> cn-config-pad (tm-config/at Q (tm-tape/at tm-stack/nil tm-symbol/blank Original))
+      (tm-config/at Q (tm-tape/at tm-stack/nil tm-symbol/blank BlankExtended)) -> type.
+%mode cn-source-pad +State +Right -Padding.
+
+-at : cn-source-pad _ Right (cn-config-pad/at (cn-tape-pad/at cn-stack-pad/nil Right)).
+
+%worlds () (cn-source-pad _ _ _).
+%total {} (cn-source-pad _ _ _).
+
+
+%% Equal source configurations have interchangeable halting proofs.
+cn-config-halt-align :
+    tm-config-eq A B -> {Run:tm-halts Table A End} cl-moving-count Run Moves
+ -> {Aligned:tm-halts Table B End} cl-moving-count Aligned Moves -> type.
+%mode cn-config-halt-align +Equality +Halt +Count -Aligned -Exact.
+
+-align : cn-config-halt-align tm-config-eq/refl Run Count Run Count.
+
+%worlds () (cn-config-halt-align _ _ _ _ _).
+%total {} (cn-config-halt-align _ _ _ _ _).
+
+
+%% A verifier input layout uniquely fixes the launch configuration.
+%% Transport its halting proof and moving count to another witness.
+cn-launch-halt-align :
+    cl-verifier-input Q Input Cert A -> cl-verifier-input Q Input Cert B
+ -> {Run:tm-halts Table A End} cl-moving-count Run Moves
+ -> {Aligned:tm-halts Table B End} cl-moving-count Aligned Moves -> type.
+%mode cn-launch-halt-align +First +Second +Halt +Count -Aligned -Exact.
+
+-align : cn-launch-halt-align (First:cl-verifier-input Q Input Cert A) Second Run Count Aligned Exact
+         <- cl-verifier-input-unique Q First Second Eq
+         <- cn-config-halt-align Eq Run Count Aligned Exact.
+
+%worlds () (cn-launch-halt-align _ _ _ _ _ _).
+%total {} (cn-launch-halt-align _ _ _ _ _ _).
+
+
+%% The same final state address permits the same halt and moving count.
+cn-stop-eq :
+    nat-eq A B -> {Run:tm-halts Table Start (tm-config/at A Tape)} cl-moving-count Run Moves
+ -> {Aligned:tm-halts Table Start (tm-config/at B Tape)} cl-moving-count Aligned Moves -> type.
+%mode cn-stop-eq +Equality +Halt +Count -Aligned -Exact.
+
+-align : cn-stop-eq nat-eq/refl Run Count Run Count.
+
+%worlds () (cn-stop-eq _ _ _ _ _).
+%total {} (cn-stop-eq _ _ _ _ _).
+
+
+%% Fixing the same final state address in both offset witnesses
+%% transports the halt and count to the stated accepting exit.
+cn-stop-address :
+    nat-add Offset Accept Actual -> nat-add Offset Accept Expected
+ -> {Run:tm-halts Table Start (tm-config/at Actual Tape)} cl-moving-count Run Moves
+ -> {Aligned:tm-halts Table Start (tm-config/at Expected Tape)} cl-moving-count Aligned Moves -> type.
+%mode cn-stop-address +Actual +Expected +Halt +Count -Aligned -Exact.
+
+-align : cn-stop-address Actual Expected Run Count Aligned Exact
+         <- nat-add-unique Actual Expected Eq
+         <- cn-stop-eq Eq Run Count Aligned Exact.
+
+%worlds () (cn-stop-address _ _ _ _ _ _).
+%total {} (cn-stop-address _ _ _ _ _ _).
+
+
+%% The padded simulation's halt stays at the original accepting state.
+cn-source-accept-end :
+    cn-config-pad (tm-config/at Accept OldTape) PaddedEnd
+ -> {Run:tm-halts Table Start PaddedEnd} cl-moving-count Run Moves
+ -> {Tape:tm-tape} {Aligned:tm-halts Table Start (tm-config/at Accept Tape)}
+    cl-moving-count Aligned Moves -> type.
+%mode cn-source-accept-end +Padding +Halt +Count -Tape -Aligned -Exact.
+
+-end : cn-source-accept-end (cn-config-pad/at _) Run Count _ Run Count.
+
+%worlds () (cn-source-accept-end _ _ _ _ _ _).
+%total {} (cn-source-accept-end _ _ _ _ _ _).
+
+
+%% A source run within its own clock remains within the new clock
+%% after both are increased by the exact decoder time.
+cn-extend-bound :
+    red-poly-eval Pre N Prefix -> red-poly-eval B N Time -> nat-add Prefix Moving Actual
+ -> nat-le Moving Time -> {Cap:nat} nat-add Prefix Time Cap -> nat-le Actual Cap -> type.
+%mode cn-extend-bound +PreEval +OldClock +ExactSum +OldBound -NewCap -NewClock -Bound.
+
+-bound : cn-extend-bound (Pre:red-poly-eval P N Prefix) (Old:red-poly-eval B N Time)
+          Actual Within Cap Clock Fits
+         <- nat-add-witness Prefix Time Cap Clock
+         <- cl-le-refl Prefix Reflexive
+         <- graph-add-monotone Reflexive Within Actual Clock Fits.
+
+%worlds () (cn-extend-bound _ _ _ _ _ _ _).
+%total {} (cn-extend-bound _ _ _ _ _ _ _).
+
+
+%% Add the checked decoder cost to a bounded original accepting run.
+%% The resulting witness has exactly P(n)+1 bits and reaches the
+%% relocated designated accepting exit within the new polynomial clock.
+cn-normalize-forward :
+    {Q:nat} {Accept:nat} cn-link Source Q Target -> cp-binary-input Bits Input
+ -> cn-bounded-accepts Source Q Accept P B Input
+ -> cl-exit-poly-accepts Target nat/z (cn-offset Accept) (cn-certificate-poly P) (cn-normalized-time P B) Input -> type.
+%mode cn-normalize-forward +Entry +AcceptingState +Compilation +Input +SourceAccept -PaddedAccept.
+
+-forward : cn-normalize-forward Q Accept (cn-link/at Link) (Input:cp-binary-input Bits Raw)
+           (cn-bounded-accepts/at Len (PE:red-poly-eval P N Budget) BE Fits
+             (cl-exit-verifier-accepts/at Data SourceStart SourceRun Cert Layout SourceCount Within))
+           (cl-exit-poly-accepts/at Measured
+             (red-poly-eval/add (nat-add/s nat-add/z) CertEval red-poly-eval/const)
+             (red-poly-eval/add TimeSum Clock PreEval)
+             (cl-exit-verifier-accepts/at Encoded Start Native Padded Launch Count Bound))
+         <- cn-input-binary Input _ Binary Measured
+         <- cl-stack-length-unique Measured Len Eq
+         <- red-poly-input-align Eq PE CertEval
+         <- red-poly-input-align Eq BE Clock
+         <- cn-code-build Budget Cert Fits Encoded Coding
+         <- cn-code-correct Coding _ Padded _
+         <- cn-padded-launch Padded Raw Start Launch
+         <- cn-prelude-valid (cn-offset Q) Q Binary Coding Launch _ _ Canonical BlankPad _ Prelude Cost
+         <- cn-source-pad Q BlankPad Pad
+         <- cn-launch-halt-align Layout Canonical SourceRun SourceCount FromCanonical CanonicalCount
+         <- cn-halts-forward Pad FromCanonical CanonicalCount _ FinalPad PaddedRun PaddedCount
+         <- cn-source-accept-end FinalPad PaddedRun PaddedCount _ EndsAt PaddedExact
+         <- cn-source-halts-forward Link (cn-offset-add Q) EndsAt PaddedExact _ Shifted Relocated RelocatedCount
+         <- cn-stop-address Shifted (cn-offset-add Accept) Relocated RelocatedCount Aligned AlignedCount
+         <- cn-prefix-path Link Prelude LinkedPrelude
+         <- cn-path-halt LinkedPrelude Aligned AlignedCount _ ActualSum Native Count
+         <- cn-prelude-poly-exact CertEval Cost PreEval
+         <- cn-extend-bound PreEval Clock ActualSum Within _ TimeSum Bound.
+
+%worlds () (cn-normalize-forward _ _ _ _ _ _).
+%total {} (cn-normalize-forward _ _ _ _ _ _).
+
+
+%% A moving outcome and a stop cannot both describe the same next
+%% tick, so this inconsistent case has no native suffix to construct.
+cn-path-stop-conflict :
+    tm-outcome-eq (tm-outcome/next D) tm-outcome/stop
+ -> cn-path Table D B Prefix -> {End:tm-config}
+    {Rest:nat} nat-add (nat/s Prefix) Rest nat/z
+ -> {Run:tm-halts Table B End} cl-moving-count Run Rest -> type.
+%mode cn-path-stop-conflict +Conflict +Prefix +End -Rest -Sum -Halt -Count.
+
+%worlds () (cn-path-stop-conflict _ _ _ _ _ _ _).
+%total {} (cn-path-stop-conflict _ _ _ _ _ _ _).
+
+
+%% Equal moving outcomes identify the same start for the suffix run.
+cn-next-halt-align :
+    tm-outcome-eq (tm-outcome/next Actual) (tm-outcome/next Expected)
+ -> {Run:tm-halts Table Actual End} cl-moving-count Run Moves
+ -> {Aligned:tm-halts Table Expected End} cl-moving-count Aligned Moves -> type.
+%mode cn-next-halt-align +Equality +Halt +Count -Aligned -Exact.
+
+-align : cn-next-halt-align tm-outcome-eq/refl Run Count Run Count.
+
+%worlds () (cn-next-halt-align _ _ _ _ _).
+%total {} (cn-next-halt-align _ _ _ _ _).
+
+
+%% Remove a known moving prefix from any halt of the same program.
+%% Determinism identifies the native suffix, and the total moving
+%% count is the sum of the prefix and suffix counts.
+cn-path-split :
+    cn-path Table A B Prefix -> {Run:tm-halts Table A End} cl-moving-count Run Total
+ -> {Rest:nat} nat-add Prefix Rest Total
+ -> {Suffix:tm-halts Table B End} cl-moving-count Suffix Rest -> type.
+%mode cn-path-split +Prefix +Halt +Count -Rest -Sum -Suffix -SuffixCount.
+
+-done : cn-path-split cn-path/done Run Count _ nat-add/z Run Count.
+
+-stop : cn-path-split (cn-path/step Tick Rest) (tm-halts/stop Stop) (cl-moving-count/stop Stop)
+        Moves Sum Run Count
+        <- tm-tick-unique Tick Stop Eq
+        <- cn-path-stop-conflict Eq Rest _ Moves Sum Run Count.
+
+-next : cn-path-split (cn-path/step Tick Rest) (tm-halts/next Later Move) (cl-moving-count/next _ Move Later Count)
+        Moves (nat-add/s Sum) Suffix Exact
+        <- tm-tick-unique Move Tick Eq
+        <- cn-next-halt-align Eq Later Count Aligned AlignedCount
+        <- cn-path-split Rest Aligned AlignedCount Moves Sum Suffix Exact.
+
+%worlds () (cn-path-split _ _ _ _ _ _ _).
+%total P (cn-path-split P _ _ _ _ _ _).
+
+
+%% Reading the exact-length policy exposes its original budget P(n)
+%% and a guess having precisely one extra bit.
+cn-unpack-length :
+    red-poly-eval (cn-certificate-poly P) N Exact -> cl-certificate Exact Enc
+ -> {Budget:nat} red-poly-eval P N Budget -> cl-certificate (nat/s Budget) Enc -> type.
+%mode cn-unpack-length +Policy +Guess -Budget -OriginalPolicy -ExactGuess.
+
+-length : cn-unpack-length (red-poly-eval/add (nat-add/s nat-add/z) Value red-poly-eval/const)
+          Binary _ Value Binary.
+
+%worlds () (cn-unpack-length _ _ _ _ _).
+%total {} (cn-unpack-length _ _ _ _ _).
+
+
+%% Reading the extended clock exposes the prelude and verifier
+%% evaluations and the exact sum of their limits.
+cn-unpack-time :
+    red-poly-eval (cn-normalized-time P B) N Time
+ -> {Prep:nat} red-poly-eval (cn-prelude-poly P) N Prep
+ -> {Original:nat} red-poly-eval B N Original -> nat-add Prep Original Time -> type.
+%mode cn-unpack-time +Clock -Prelude -PreludeEval -Original -OriginalEval -Sum.
+
+-sum : cn-unpack-time (red-poly-eval/add Sum B P) _ P _ B Sum.
+
+%worlds () (cn-unpack-time _ _ _ _ _ _).
+%total {} (cn-unpack-time _ _ _ _ _ _).
+
+
+%% Cancel a common left summand in an inequality between two sums.
+cn-le-cancel-prefix :
+    nat-add Prefix Run Actual -> nat-add Prefix Time Cap -> nat-le Actual Cap -> nat-le Run Time -> type.
+%mode cn-le-cancel-prefix +Actual +Cap +Within -SuffixWithin.
+
+-z : cn-le-cancel-prefix nat-add/z nat-add/z Bound Bound.
+
+-s : cn-le-cancel-prefix (nat-add/s A) (nat-add/s B) (nat-le/s Bound) Exact
+     <- cn-le-cancel-prefix A B Bound Exact.
+
+%worlds () (cn-le-cancel-prefix _ _ _ _).
+%total D (cn-le-cancel-prefix D _ _ _).
+
+
+%% An observed path prefix equals its clock evaluation. Removing it
+%% from the combined time limit yields the original verifier bound.
+cn-bound-after-prefix :
+    red-poly-eval Policy N ActualPrefix -> red-poly-eval Policy N CapPrefix
+ -> nat-add ActualPrefix Run Actual -> nat-add CapPrefix Time Cap -> nat-le Actual Cap -> nat-le Run Time -> type.
+%mode cn-bound-after-prefix +Observed +Clock +Actual +Cap +Fits -SuffixFits.
+
+-bound : cn-bound-after-prefix First Second Actual Cap Fits Suffix
+         <- cl-poly-eval-unique First Second Eq
+         <- cn-add-align Eq nat-eq/refl Cap Aligned
+         <- cn-le-cancel-prefix Actual Aligned Fits Suffix.
+
+%worlds () (cn-bound-after-prefix _ _ _ _ _ _).
+%total {} (cn-bound-after-prefix _ _ _ _ _ _).
+
+
+%% Remove a common state relocation offset from two address witnesses.
+cn-unshift-state :
+    nat-add Offset A Shifted -> nat-add Offset B Shifted -> nat-eq A B -> type.
+%mode cn-unshift-state +Actual +Expected -Equality.
+
+-z : cn-unshift-state nat-add/z nat-add/z nat-eq/refl.
+
+-s : cn-unshift-state (nat-add/s A) (nat-add/s B) Eq
+     <- cn-unshift-state A B Eq.
+
+%worlds () (cn-unshift-state _ _ _).
+%total D (cn-unshift-state D _ _).
+
+
+%% The source simulation of a padded halt recovers its designated
+%% state address and exact count.
+cn-recover-accept-end :
+    cn-config-pad CanonicalEnd (tm-config/at Accept Tape)
+ -> {Run:tm-halts Table Start CanonicalEnd} cl-moving-count Run Moves
+ -> {CanonicalTape:tm-tape} {Same:tm-halts Table Start (tm-config/at Accept CanonicalTape)}
+    cl-moving-count Same Moves -> type.
+%mode cn-recover-accept-end +FinalPadding +Halt +Count -Tape -Aligned -Exact.
+
+-end : cn-recover-accept-end (cn-config-pad/at _) Run Count _ Run Count.
+
+%worlds () (cn-recover-accept-end _ _ _ _ _ _).
+%total {} (cn-recover-accept-end _ _ _ _ _ _).
+
+
+%% Equal measurements reindex the same binary input certificate.
+cn-binary-length-align :
+    nat-eq A B -> cl-certificate A Input -> cl-certificate B Input -> type.
+%mode cn-binary-length-align +Equality +Measured -Aligned.
+
+-align : cn-binary-length-align nat-eq/refl Binary Binary.
+
+%worlds () (cn-binary-length-align _ _ _).
+%total {} (cn-binary-length-align _ _ _).
+
+
+%% An accepting halt cannot equal the decoder's rejecting halt at
+%% state three, which lies before every relocated source address.
+cn-reject-disjoint :
+    tm-config-eq (tm-config/at cn-q3 Rejected) (tm-config/at (cn-offset Accept) Accepted)
+ -> {Source:tm-table} {Q:nat} {P:red-poly} {B:red-poly} {Input:tm-stack}
+    cn-bounded-accepts Source Q Accept P B Input -> type.
+%mode cn-reject-disjoint +ImpossibleEquality +Source +Entry +CertificatePolicy +TimePolicy +Raw -Acceptance.
+
+%worlds () (cn-reject-disjoint _ _ _ _ _ _ _).
+%total {} (cn-reject-disjoint _ _ _ _ _ _ _).
+
+
+%% Inspect the exact guess. Its delimiter either yields a bounded
+%% original certificate and its accepting run, or leads to the
+%% decoder's incompatible rejecting halt.
+cn-normalize-view :
+    {Source:tm-table} {Q:nat} {Accept:nat} cn-link Source Q Target
+ -> cl-stack-length Input N -> cl-certificate N Input
+ -> cl-verifier-input nat/z Input Enc Start -> cn-read (nat/s Budget) Enc
+ -> {P:red-poly} {B:red-poly} red-poly-eval P N Budget
+ -> red-poly-eval (cn-prelude-poly P) N Prelude -> red-poly-eval B N Time
+ -> nat-add Prelude Time Cap
+ -> {Run:tm-halts Target Start (tm-config/at (cn-offset Accept) End)} cl-moving-count Run Moves
+ -> nat-le Moves Cap -> cn-bounded-accepts Source Q Accept P B Input -> type.
+%mode cn-normalize-view +Source +Entry +Accept +Compile +Length +Binary +Launch +Decoding +CertificatePolicy
+      +TimePolicy +CertificateBound +DecoderClock +OriginalClock +ClockSum +Halt +Moves +Fits -BoundedAccept.
+
+-decode : cn-normalize-view Source Q Accept (cn-link/at Link) Len Binary Launch
+          (cn-read/padded K Cert Code) P B CertEval PreEval Clock TimeSum Run Count Fits
+          (cn-bounded-accepts/at Len CertEval Clock Bounded
+            (cl-exit-verifier-accepts/at Cert (tm-config/at Q (tm-tape/at tm-stack/nil tm-symbol/blank OriginalRight))
+              SourceRun Witness Canonical SourceCount TimeBound))
+          <- cn-code-correct Code Witness _ Bounded
+          <- cn-prelude-valid (cn-offset Q) Q Binary Code Launch OriginalRight _ Canonical BlankPad _ Prelude Observed
+          <- cn-prefix-path Link Prelude Linked
+          <- cn-path-split Linked Run Count _ ActualSum Suffix SuffixCount
+          <- cn-source-halts-back Link (cn-offset-add Q) Suffix SuffixCount _ Prior Original OriginalCount
+          <- cn-unshift-state Prior (cn-offset-add Accept) StopEq
+          <- cn-stop-eq StopEq Original OriginalCount AtAccept AcceptCount
+          <- cn-source-pad Q BlankPad Padding
+          <- cn-halts-back Padding AtAccept AcceptCount _ FinalPad Native NativeCount
+          <- cn-recover-accept-end FinalPad Native NativeCount _ SourceRun SourceCount
+          <- cn-prelude-poly-exact CertEval Observed ExactPre
+          <- cn-bound-after-prefix ExactPre PreEval ActualSum TimeSum Fits TimeBound.
+
+-reject : cn-normalize-view Source Q Accept (cn-link/at Link) Len (Binary:cl-certificate N Input)
+          Launch (cn-read/all-zero Zero) P B CertEval PreEval Clock TimeSum Run Count Fits Out
+          <- cn-prelude-invalid (cn-offset Q) Binary Zero Launch _ _ _ Rejected RejectCount
+          <- cn-prefix-halts Link (nat-lt/s (nat-lt/s (nat-lt/s nat-lt/z))) Rejected RejectCount Linked _
+          <- tm-halts-unique Linked Run Conflict
+          <- cn-reject-disjoint Conflict Source Q P B Input Out.
+
+%worlds () (cn-normalize-view _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cn-normalize-view _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Any accepted exact-length padded guess yields an original
+%% certificate of length at most P(n), with the same input and
+%% a run within the original polynomial clock B(n).
+cn-normalize-back :
+    {Q:nat} {Accept:nat} cn-link Source Q Target -> cp-binary-input Bits Input
+ -> cl-exit-poly-accepts Target nat/z (cn-offset Accept) (cn-certificate-poly P) (cn-normalized-time P B) Input
+ -> cn-bounded-accepts Source Q Accept P B Input -> type.
+%mode cn-normalize-back +Entry +AcceptingState +Compilation +Input +PaddedAccept -SourceAccept.
+
+-back : cn-normalize-back Q Accept (Link:cn-link Source Q Target) Input
+        (cl-exit-poly-accepts/at Len CertClock TimeClock
+          (cl-exit-verifier-accepts/at Enc Start Run Encoded Launch Count Fits)) Result
+        <- cn-input-binary Input _ Binary Observed
+        <- cl-stack-length-unique Observed Len Equal
+        <- cn-binary-length-align Equal Binary ExactInput
+        <- cn-unpack-length CertClock Encoded _ CertEval Exact
+        <- cn-unpack-time TimeClock _ PrepEval _ Clock Total
+        <- cn-read-build Exact Decode
+        <- cn-normalize-view Source Q Accept Link Len ExactInput Launch Decode _ _ CertEval
+             PrepEval Clock Total Run Count Fits Result.
+
+%worlds () (cn-normalize-back _ _ _ _ _ _).
+%total {} (cn-normalize-back _ _ _ _ _ _).

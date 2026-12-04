@@ -1,0 +1,157 @@
+%% Exact-length coding of bounded binary certificates
+%% Twelf development contributors
+
+cn-zero-block : nat -> tm-stack -> type.
+
+cn-zero-block/nil : cn-zero-block nat/z tm-stack/nil.
+
+cn-zero-block/cons :
+    cn-zero-block N Tail -> cn-zero-block (nat/s N) (tm-stack/cons tm-symbol/zero Tail).
+
+
+cn-code : nat -> nat -> tm-stack -> tm-stack -> type.
+
+cn-code/stop :
+    cn-zero-block Budget Pad
+ -> cn-code Budget nat/z tm-stack/nil (tm-stack/cons tm-symbol/one Pad).
+
+cn-code/zero :
+    cn-code Budget Length Data Encoded
+ -> cn-code (nat/s Budget) (nat/s Length)
+      (tm-stack/cons tm-symbol/zero Data) (tm-stack/cons tm-symbol/zero Encoded).
+
+cn-code/one :
+    cn-code Budget Length Data Encoded
+ -> cn-code (nat/s Budget) (nat/s Length)
+      (tm-stack/cons tm-symbol/one Data) (tm-stack/cons tm-symbol/one Encoded).
+
+
+%% Construct a binary stack consisting of the specified number of zeros.
+cn-zero-block-build : {N:nat} {Stack:tm-stack} cn-zero-block N Stack -> type.
+%mode cn-zero-block-build +Length -Stack -Zeros.
+
+-nil : cn-zero-block-build nat/z tm-stack/nil cn-zero-block/nil.
+
+-cons : cn-zero-block-build (nat/s N) (tm-stack/cons tm-symbol/zero S) (cn-zero-block/cons D)
+        <- cn-zero-block-build N S D.
+
+%worlds () (cn-zero-block-build _ _ _).
+%total N (cn-zero-block-build N _ _).
+
+
+%% A zero block is a binary certificate of the same length.
+cn-zero-block-binary :
+    cn-zero-block N Stack -> cl-certificate N Stack -> type.
+%mode cn-zero-block-binary +Zeros -Certificate.
+
+-nil : cn-zero-block-binary cn-zero-block/nil cl-certificate/nil.
+
+-cons : cn-zero-block-binary (cn-zero-block/cons D) (cl-certificate/zero C)
+        <- cn-zero-block-binary D C.
+
+%worlds () (cn-zero-block-binary _ _).
+%total D (cn-zero-block-binary D _).
+
+
+%% Encode a binary certificate of length at most Budget by appending
+%% a one and enough zeros to reach exactly Budget+1 cells.
+cn-code-build :
+    {Budget:nat} cl-certificate Len Data -> nat-le Len Budget
+ -> {Encoded:tm-stack} cn-code Budget Len Data Encoded -> type.
+%mode cn-code-build +Budget +Certificate +Fits -Encoded -Coding.
+
+-end : cn-code-build Budget cl-certificate/nil nat-le/z
+       (tm-stack/cons tm-symbol/one Pad) (cn-code/stop Zeros)
+       <- cn-zero-block-build Budget Pad Zeros.
+
+-zero : cn-code-build (nat/s Budget) (cl-certificate/zero Data) (nat-le/s Bound)
+        (tm-stack/cons tm-symbol/zero Encoded) (cn-code/zero Code)
+        <- cn-code-build Budget Data Bound Encoded Code.
+
+-one : cn-code-build (nat/s Budget) (cl-certificate/one Data) (nat-le/s Bound)
+       (tm-stack/cons tm-symbol/one Encoded) (cn-code/one Code)
+       <- cn-code-build Budget Data Bound Encoded Code.
+
+%worlds () (cn-code-build _ _ _ _ _).
+%total D (cn-code-build _ D _ _ _).
+
+
+%% A coding witness gives binary certificates at the original and
+%% padded lengths, and bounds the original length by the budget.
+cn-code-correct :
+    cn-code Budget Len Data Encoded
+ -> cl-certificate Len Data -> cl-certificate (nat/s Budget) Encoded
+ -> nat-le Len Budget -> type.
+%mode cn-code-correct +Coding -Original -Padded -Fits.
+
+-end : cn-code-correct (cn-code/stop Zeros) cl-certificate/nil (cl-certificate/one Pad) nat-le/z
+       <- cn-zero-block-binary Zeros Pad.
+
+-zero : cn-code-correct (cn-code/zero Code)
+        (cl-certificate/zero Data) (cl-certificate/zero Padded) (nat-le/s Fits)
+        <- cn-code-correct Code Data Padded Fits.
+
+-one : cn-code-correct (cn-code/one Code)
+       (cl-certificate/one Data) (cl-certificate/one Padded) (nat-le/s Fits)
+       <- cn-code-correct Code Data Padded Fits.
+
+%worlds () (cn-code-correct _ _ _ _).
+%total D (cn-code-correct D _ _ _).
+
+
+cn-read : nat -> tm-stack -> type.
+
+cn-read/padded :
+    {Len:nat} {Data:tm-stack} cn-code Budget Len Data Encoded -> cn-read (nat/s Budget) Encoded.
+
+cn-read/all-zero : cn-zero-block N Encoded -> cn-read N Encoded.
+
+
+%% Prepending a zero either extends an all-zero input or adds one
+%% decoded certificate symbol before the existing rightmost one.
+cn-read-zero :
+    cn-read N Encoded -> cn-read (nat/s N) (tm-stack/cons tm-symbol/zero Encoded) -> type.
+%mode cn-read-zero +Tail -Read.
+
+-zero : cn-read-zero (cn-read/all-zero D) (cn-read/all-zero (cn-zero-block/cons D)).
+
+-code : cn-read-zero (cn-read/padded Len Data Code)
+        (cn-read/padded (nat/s Len) (tm-stack/cons tm-symbol/zero Data) (cn-code/zero Code)).
+
+%worlds () (cn-read-zero _ _).
+%total {} (cn-read-zero _ _).
+
+
+%% A leading one is the delimiter exactly when its tail has no one.
+%% Otherwise it is another symbol of the decoded certificate.
+cn-read-one :
+    cn-read N Encoded -> cn-read (nat/s N) (tm-stack/cons tm-symbol/one Encoded) -> type.
+%mode cn-read-one +Tail -Read.
+
+-end : cn-read-one (cn-read/all-zero Pad) (cn-read/padded nat/z tm-stack/nil (cn-code/stop Pad)).
+
+-code : cn-read-one (cn-read/padded Len Data Code)
+        (cn-read/padded (nat/s Len) (tm-stack/cons tm-symbol/one Data) (cn-code/one Code)).
+
+%worlds () (cn-read-one _ _).
+%total {} (cn-read-one _ _).
+
+
+%% Every binary input of a fixed length has a valid decoding at the
+%% rightmost one, or is an all-zero block with no delimiter.
+cn-read-build :
+    cl-certificate N Encoded -> cn-read N Encoded -> type.
+%mode cn-read-build +Certificate -Classification.
+
+-nil : cn-read-build cl-certificate/nil (cn-read/all-zero cn-zero-block/nil).
+
+-zero : cn-read-build (cl-certificate/zero Tail) Decoded
+        <- cn-read-build Tail Read
+        <- cn-read-zero Read Decoded.
+
+-one : cn-read-build (cl-certificate/one Tail) Decoded
+       <- cn-read-build Tail Read
+       <- cn-read-one Read Decoded.
+
+%worlds () (cn-read-build _ _).
+%total D (cn-read-build D _).

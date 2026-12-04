@@ -1,0 +1,164 @@
+%% Exact time of the marked-word insertion macro
+%% misc-slop contributors
+
+%{ Each stored suffix cell causes a rightward carry move and then a
+   leftward rewind move. Crossing the exterior blank, restoring the
+   anchor, and stopping account for the three remaining ticks. }%
+
+
+mc-word-width : mw-word -> nat -> type.
+%mode mc-word-width +Word -Width.
+
+mc-word-width/nil  : mc-word-width mw-word/nil nat/z.
+mc-word-width/cons : mc-word-width (mw-word/cons C W) (nat/s N)
+                      <- mc-word-width W N.
+
+%worlds () (mc-word-width _ _).
+%total W (mc-word-width W _).
+
+
+mc-word-width-build : {Word:mw-word} mc-word-width Word N -> type.
+%mode mc-word-width-build +Word -Width.
+
+-nil : mc-word-width-build mw-word/nil mc-word-width/nil.
+
+-cons : mc-word-width-build (mw-word/cons _ Rest) (mc-word-width/cons Width)
+         <- mc-word-width-build Rest Width.
+
+%worlds () (mc-word-width-build _ _).
+%total W (mc-word-width-build W _).
+
+
+mc-insert-budget : mw-word -> nat -> nat -> type.
+
+mc-insert-budget/nil  : mc-insert-budget mw-word/nil S (nat/s S).
+mc-insert-budget/cons : mc-insert-budget (mw-word/cons C W) S (nat/s M)
+                         <- mc-insert-budget W (nat/s S) M.
+
+
+%% Transport an addition proof backward along equality of its result.
+mc-add-align-back : nat-eq P Q -> nat-add A B Q -> nat-add A B P -> type.
+%mode mc-add-align-back +Equal +Sum -Aligned.
+
+-refl : mc-add-align-back nat-eq/refl D D.
+
+%worlds () (mc-add-align-back _ _ _).
+%total {} (mc-add-align-back _ _ _).
+
+
+mc-insert-budget-closed :
+    mc-insert-budget W S T -> mc-word-width W K
+ -> nat-add K K Twice -> nat-add Twice (nat/s S) T -> type.
+%mode mc-insert-budget-closed +Budget +Width -Double -Total.
+
+-nil : mc-insert-budget-closed mc-insert-budget/nil mc-word-width/nil nat-add/z nat-add/z.
+
+-cons : mc-insert-budget-closed (mc-insert-budget/cons Rest) (mc-word-width/cons Width)
+         (nat-add/s Right) Final
+         <- mc-insert-budget-closed Rest Width Twice Inner
+         <- nat-add-right-succ Twice Right
+         <- mc-add-right-unstep Inner _ Before Eq
+         <- nat-eq-succ Eq Up
+         <- mc-add-align-back Up (nat-add/s (nat-add/s Before)) Final.
+
+%worlds () (mc-insert-budget-closed _ _ _ _).
+%total D (mc-insert-budget-closed D _ _ _).
+
+
+mc-insert-prefix-time :
+    {Restore : gat-symbol mg-size} {TableTail : gat-table mg-size}
+    {L : gat-stack mg-size} {Anchor : gat-symbol mg-size}
+    mg-word W Cells -> mg-carry-state Inserted Entry -> gat-pop Cells H R
+ -> {Suffix : gat-halts (mg-insert-table-tail Restore TableTail)
+         (gat-config/at nat/z (gat-tape/at L Anchor (gat-stack/cons Inserted Cells))) End}
+    mc-gat-halt-time Suffix S
+ -> {Run : gat-halts (mg-insert-table-tail Restore TableTail)
+         (gat-config/at Entry (gat-tape/at (gat-stack/cons Anchor L) H R)) End}
+    mc-gat-halt-time Run T -> mc-insert-budget W S T -> type.
+%mode mc-insert-prefix-time +Restore +TableTail +Left +Anchor +Word +Carry +Head
+                             +Suffix +SuffixTime -Run -Time -Budget.
+
+-empty : mc-insert-prefix-time Restore TableTail _ _ mg-word/nil Carry gat-pop/nil Suffix Time
+          (gat-halts/next Suffix (gat-tick/at (gat-act/move (gat-shift/left gat-pop/cons)) Look))
+          (mc-gat-halt-time/next Time) mc-insert-budget/nil
+          <- mg-insert-look Carry Restore TableTail gat-row-get/first Look.
+
+-cell : mc-insert-prefix-time Restore TableTail L Anchor
+         (mg-word/cons (Rest : mg-word _ Stack) (Cell : mg-char _ X))
+         (Carry : mg-carry-state Inserted _) gat-pop/cons Suffix SuffixTime
+         (gat-halts/next Tail (gat-tick/at (gat-act/move (gat-shift/right Next)) Look))
+         (mc-gat-halt-time/next TailTime) (mc-insert-budget/cons Budget)
+         <- mg-carry-char Cell NextCarry
+         <- mg-insert-load NextCarry Inserted Entry
+         <- mg-insert-look Carry Restore TableTail Entry Look
+         <- mg-insert-back-look Carry Restore TableTail Back
+         <- mg-pop-build Stack Next
+         <- mc-insert-prefix-time Restore TableTail (gat-stack/cons Anchor L) Inserted
+              Rest NextCarry Next
+              (gat-halts/next Suffix (gat-tick/at (gat-act/move (gat-shift/left gat-pop/cons)) Back))
+              (mc-gat-halt-time/next SuffixTime) Tail TailTime Budget.
+
+%worlds () (mc-insert-prefix-time _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (mc-insert-prefix-time _ _ _ _ D _ _ _ _ _ _ _).
+
+
+mc-insert-time :
+    {Restore : gat-symbol mg-size} {L : gat-stack mg-size}
+    mg-char Item X -> mg-word W Cells -> gat-pop Cells H R
+ -> mg-carry-state X Entry
+ -> {Run : gat-halts (mg-insert-table Restore)
+         (gat-config/at Entry (gat-tape/at (gat-stack/cons mg-g8 L) H R))
+         (gat-config/at mg-n8 (gat-tape/at (gat-stack/cons Restore L) X Cells))}
+    mc-gat-halt-time Run T
+ -> mc-word-width W N -> nat-add N N Double -> nat-add Double mg-n3 T -> type.
+%mode mc-insert-time +Restore +Left +Cell +Word +Head
+                      -Entry -Run -Time -Width -Double -Exact.
+
+-exact : mc-insert-time Restore L Cell (Word : mg-word W _) Head Carry Run Time Width Double Exact
+          <- mg-carry-char Cell Carry
+          <- mc-insert-prefix-time Restore gat-table/nil L mg-g8 Word Carry Head
+               (gat-halts/next (gat-halts/stop (gat-tick/at gat-act/stop mg-look-insert-end))
+                 (gat-tick/at (gat-act/move (gat-shift/right gat-pop/cons)) mg-look-insert-anchor))
+               (mc-gat-halt-time/next mc-gat-halt-time/stop) Run Time Budget
+          <- mc-word-width-build W Width
+          <- mc-insert-budget-closed Budget Width Double Exact.
+
+%worlds () (mc-insert-time _ _ _ _ _ _ _ _ _ _ _).
+%total {} (mc-insert-time _ _ _ _ _ _ _ _ _ _ _).
+
+
+mc-carry-time-align :
+    nat-eq A B -> mc-gat-halt-time
+      (Run : gat-halts T (gat-config/at B Tape) End) N
+ -> {Aligned : gat-halts T (gat-config/at A Tape) End}
+    mc-gat-halt-time Aligned N -> type.
+%mode mc-carry-time-align +Equal +Time -Aligned -AlignedTime.
+
+-refl : mc-carry-time-align nat-eq/refl (D : mc-gat-halt-time Run _) Run D.
+
+%worlds () (mc-carry-time-align _ _ _ _).
+%total {} (mc-carry-time-align _ _ _ _).
+
+
+mc-insert-observed-time :
+    mg-char Item X -> mg-word W Cells -> gat-pop Cells H R
+ -> mg-carry-state X Entry
+ -> mc-gat-halt-time
+      (Run : gat-halts (mg-insert-table Restore)
+         (gat-config/at Entry (gat-tape/at (gat-stack/cons mg-g8 L) H R)) End) T
+ -> mc-word-width W N -> nat-add N N Double -> nat-add Double mg-n3 T -> type.
+%mode mc-insert-observed-time +Cell +Word +Head +Entry +Run -Width -Double -Exact.
+
+-exact : mc-insert-observed-time Cell Word Head Carry
+          (Actual : mc-gat-halt-time
+            (Run : gat-halts (mg-insert-table Restore)
+              (gat-config/at _ (gat-tape/at (gat-stack/cons mg-g8 L) _ _)) _) _)
+          Width Double Exact
+          <- mc-insert-time Restore L Cell Word Head Built _ Expected Width Double Sum
+          <- mg-carry-match Carry Built Eq
+          <- mc-carry-time-align Eq Expected _ Aligned
+          <- mc-gat-halt-time-unique Actual Aligned Time
+          <- mc-add-align-back Time Sum Exact.
+
+%worlds () (mc-insert-observed-time _ _ _ _ _ _ _ _).
+%total {} (mc-insert-observed-time _ _ _ _ _ _ _ _).

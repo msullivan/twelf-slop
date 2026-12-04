@@ -1,0 +1,154 @@
+%% Insertion sorting by finite directed reachability
+%% Twelf development contributors
+
+%{ When X reaches the current head Y, insert X before Y. Any
+   suffix vertex that could reach X could then reach Y. Otherwise
+   leave Y at the head and use the insertion in its tail. }%
+
+
+ts-insert-shape : nat -> ts-vertices -> ts-vertices -> type.
+
+ts-insert-shape/here : ts-insert-shape X V (ts-vertices/cons X V).
+
+ts-insert-shape/skip : ts-insert-shape X V W
+                       -> ts-insert-shape X (ts-vertices/cons Y V) (ts-vertices/cons Y W).
+
+
+%% If no old vertex reaches Y and the inserted vertex also
+%% cannot reach Y, the extended list is blocked from Y.
+ts-block-insert : ts-insert-shape X V W -> ts-block G V Y -> ts-no-path G X Y
+                    -> ts-block G W Y -> type.
+%mode ts-block-insert +Shape +Block +Negative -Block'.
+
+-here : ts-block-insert ts-insert-shape/here B D (ts-block/cons B D).
+
+-skip : ts-block-insert (ts-insert-shape/skip Shape) (ts-block/cons Tail Head) D
+         (ts-block/cons New Head)
+         <- ts-block-insert Shape Tail D New.
+
+%worlds () (ts-block-insert _ _ _ _).
+%total S (ts-block-insert S _ _ _).
+
+
+%% A label absent from the old list remains absent after inserting
+%% a different label.
+ts-absent-insert : ts-insert-shape X V W -> ts-absent Y V -> graph-neq Y X
+                     -> ts-absent Y W -> type.
+%mode ts-absent-insert +Shape +Absent +Different -Absent'.
+
+-here : ts-absent-insert ts-insert-shape/here A D (ts-absent/cons A D).
+
+-skip : ts-absent-insert (ts-insert-shape/skip Shape) (ts-absent/cons Tail Head) D
+         (ts-absent/cons New Head)
+         <- ts-absent-insert Shape Tail D New.
+
+%worlds () (ts-absent-insert _ _ _ _).
+%total S (ts-absent-insert S _ _ _).
+
+
+%% Use the reachability result at the current head and the
+%% recursive tail insertion to construct the extended order.
+ts-insert-cons : ts-no-return G G -> graph-edge-count G B
+                  -> graph-bounded-result G X B Y
+                  -> ts-ordered G (ts-vertices/cons Y V)
+                  -> ts-absent X (ts-vertices/cons Y V)
+                  -> ts-insert-shape X V Candidate -> ts-ordered G Candidate
+                  -> {w : ts-vertices} ts-insert-shape X (ts-vertices/cons Y V) w
+                     -> ts-ordered G w -> type.
+%mode ts-insert-cons +Acyclic +Bound +Search +Order +Absent +Shape +Candidate
+                      -Vertices -Shape' -Order'.
+
+-before : ts-insert-cons A _ (graph-bounded-result/found _ (graph-shortest/intro Path _))
+           (ts-ordered/cons Block Other Tail)
+           (ts-absent/cons XAbsent Different) _ _ _
+           ts-insert-shape/here
+           (ts-ordered/cons (ts-block/cons New (ts-no-path/against Path Different A))
+              (ts-absent/cons XAbsent Different) (ts-ordered/cons Block Other Tail))
+           <- ts-block-via Block Path New.
+
+-after : ts-insert-cons _ Count (graph-bounded-result/miss History)
+          (ts-ordered/cons Block Other _) (ts-absent/cons _ Different)
+          Shape Candidate _ (ts-insert-shape/skip Shape)
+          (ts-ordered/cons NewBlock NewAbsent Candidate)
+          <- ts-neq-sym Different Reverse
+          <- ts-absent-insert Shape Other Reverse NewAbsent
+          <- ts-block-insert Shape Block (ts-no-path/search History Count) NewBlock.
+
+%worlds () (ts-insert-cons _ _ _ _ _ _ _ _ _ _).
+%total {} (ts-insert-cons _ _ _ _ _ _ _ _ _ _).
+
+
+%% Insert a fresh label into a certified order for an acyclic graph
+%% and return the extended order and insertion witness.
+ts-insert : {g : graph-edges} {x : nat} ts-no-return g g
+             -> ts-absent x V -> ts-ordered g V
+             -> {w : ts-vertices} ts-insert-shape x V w -> ts-ordered g w -> type.
+%mode ts-insert +Graph +Label +Acyclic +Absent +Order -Vertices -Shape -Order'.
+
+-nil : ts-insert G X A ts-absent/nil ts-ordered/nil (ts-vertices/cons X ts-vertices/nil)
+        ts-insert-shape/here (ts-ordered/cons ts-block/nil ts-absent/nil ts-ordered/nil).
+
+-cons : ts-insert G X A
+         (ts-absent/cons XAbsent Different)
+         (ts-ordered/cons Block Other Tail : ts-ordered G (ts-vertices/cons Y V))
+         W Shape New
+         <- ts-insert G X A XAbsent Tail Candidate CandidateShape CandidateOrder
+         <- graph-frontier-search G X Y B Count Search
+         <- ts-insert-cons A Count Search
+              (ts-ordered/cons Block Other Tail) (ts-absent/cons XAbsent Different)
+              CandidateShape CandidateOrder W Shape New.
+
+%worlds () (ts-insert _ _ _ _ _ _ _ _).
+%total D (ts-insert _ _ _ _ D _ _ _).
+
+
+%% An arrangement can discard a repeated occurrence or insert a fresh label.
+
+ts-arrangement : ts-vertices -> ts-vertices -> type.
+
+ts-arrangement/nil : ts-arrangement ts-vertices/nil ts-vertices/nil.
+
+ts-arrangement/repeated : ts-arrangement (ts-vertices/cons X V) W
+                           <- ts-arrangement V W
+                           <- ts-member X W.
+
+ts-arrangement/insert : ts-arrangement (ts-vertices/cons X V) W
+                         <- ts-arrangement V R
+                         <- ts-insert-shape X R W.
+
+
+%% Use a membership decision to skip a repeated head or insert it
+%% into the order for the tail.
+ts-sort-cons : {g : graph-edges} {x : nat} ts-no-return g g
+                -> ts-find-result x V -> ts-ordered g V -> ts-arrangement R V
+                -> {w : ts-vertices} ts-ordered g w -> ts-arrangement (ts-vertices/cons x R) w
+                -> type.
+%mode ts-sort-cons +Graph +Label +Acyclic +Present +Order +Arrangement
+                    -Vertices -Order' -Arrangement'.
+
+-repeated : ts-sort-cons G X A (ts-find-result/member M) O D _
+             O (ts-arrangement/repeated M D).
+
+-insert : ts-sort-cons G X A (ts-find-result/absent Abs) O D W New
+           (ts-arrangement/insert Shape D)
+           <- ts-insert G X A Abs O W Shape New.
+
+%worlds () (ts-sort-cons _ _ _ _ _ _ _ _ _).
+%total {} (ts-sort-cons _ _ _ _ _ _ _ _ _).
+
+
+%% Arrange any input label list in topological order for an
+%% acyclic graph, with duplicate labels removed.
+ts-sort-vertices : {g : graph-edges} {v : ts-vertices} ts-no-return g g
+                    -> {w : ts-vertices} ts-ordered g w -> ts-arrangement v w -> type.
+%mode ts-sort-vertices +Graph +Input +Acyclic -Vertices -Order -Arrangement.
+
+-nil : ts-sort-vertices G ts-vertices/nil A ts-vertices/nil ts-ordered/nil ts-arrangement/nil.
+
+-cons : ts-sort-vertices G (ts-vertices/cons X V) A W Order Arrangement
+         <- ts-sort-vertices G V A Tail TailOrder D
+         <- ts-find X Tail Presence
+         <- ts-sort-cons G X A Presence TailOrder D W Order Arrangement.
+
+%worlds () (ts-sort-vertices _ _ _ _ _ _).
+%total V (ts-sort-vertices _ V _ _ _ _).

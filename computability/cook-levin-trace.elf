@@ -1,0 +1,250 @@
+%% Adequacy of finite windows for bounded native traces
+%% Twelf development contributors
+
+cl-native-path : tm-table -> nat -> tm-config -> tm-config -> type.
+
+cl-native-path/zero : cl-native-path T nat/z C C.
+
+cl-native-path/succ : {D : tm-config} cl-native-step T C D -> cl-native-path T N D E
+                      -> cl-native-path T (nat/s N) C E.
+
+
+cl-path : tm-table -> nat -> nat -> nat -> tm-config -> nat -> nat -> tm-config -> type.
+
+cl-path/zero : cl-path T nat/z L R C L R C.
+
+cl-path/succ : cl-tick T L R C K J D -> cl-path T N K J D L' R' E
+                -> cl-path T (nat/s N) L R C L' R' E.
+
+
+%% With at least N + 1 cells to each side, a native step has a
+%% corresponding window tick and leaves at least N cells to each side.
+cl-step-forward :
+   {T : tm-table} {C : tm-config} {W : tm-config} cl-native-step T C C'
+   -> cl-window L R C W -> nat-le (nat/s N) L -> nat-le (nat/s N) R
+   -> {L' : nat} {R' : nat} {W' : tm-config} cl-window L' R' C' W'
+   -> cl-tick T L R W L' R' W' -> nat-le N L' -> nat-le N R' -> type.
+%mode cl-step-forward +Table +Config +Window +NativeStep +Aligned +Left +Right
+                       -NextLeft -NextRight -NextWindow -NextAligned -Tick -LeftRoom -RightRoom.
+
+-left : cl-step-forward T (tm-config/at Q (tm-tape/at Ls X Rs)) W
+         (cl-native-step/move (tm-tick/at (tm-act/move (tm-shift/left Pop)) Lookup))
+         Aligned (nat-le/s (A : nat-le N L)) (nat-le/s (B : nat-le N R)) L (nat/s (nat/s R))
+         Out OutAligned Tick A Right
+         <- cl-tick-forward T Q X Ls Rs W Aligned Lookup (tm-shift/left Pop) cl-room/left
+             Out OutAligned Tick
+         <- cl-le-upper B B'
+         <- cl-le-upper B' Right.
+
+-right : cl-step-forward T (tm-config/at Q (tm-tape/at Ls X Rs)) W
+          (cl-native-step/move (tm-tick/at (tm-act/move (tm-shift/right Pop)) Lookup))
+          Aligned (nat-le/s (A : nat-le N L)) (nat-le/s (B : nat-le N R)) (nat/s (nat/s L)) R
+          Out OutAligned Tick Left B
+          <- cl-tick-forward T Q X Ls Rs W Aligned Lookup (tm-shift/right Pop) cl-room/right
+              Out OutAligned Tick
+          <- cl-le-upper A A'
+          <- cl-le-upper A' Left.
+
+-stay : cl-step-forward T (tm-config/at Q (tm-tape/at Ls X Rs))
+         (tm-config/at Q (tm-tape/at WL X WR))
+         (cl-native-step/stay (tm-tick/at tm-act/stop Lookup)) (cl-window/at PL PR)
+         (nat-le/s (A : nat-le N L)) (nat-le/s (B : nat-le N R))
+         (nat/s L) (nat/s R) (tm-config/at Q (tm-tape/at WL X WR))
+         (cl-window/at PL PR) (cl-tick/stay Lookup) Left Right
+         <- cl-le-upper A Left
+         <- cl-le-upper B Right.
+
+%worlds () (cl-step-forward _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-step-forward _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A native N-step trace fits in any initial window with N cells of
+%% margin on both sides. Return the matching window trace and final split.
+cl-path-forward :
+   {T : tm-table} {C : tm-config} {W : tm-config} {L : nat} {R : nat}
+   cl-native-path T N C H -> cl-window L R C W -> nat-le N L -> nat-le N R
+   -> {L' : nat} {R' : nat} {V : tm-config}
+   cl-window L' R' H V -> cl-path T N L R W L' R' V -> type.
+%mode cl-path-forward +Table +Native +Window +Left +Right +NativePath +Aligned +LeftRoom +RightRoom
+                       -FinalLeft -FinalRight -FinalWindow -FinalAligned -Path.
+
+-zero : cl-path-forward T C W L R cl-native-path/zero Window Left Right
+         L R W Window cl-path/zero.
+
+-succ : cl-path-forward T C W L R (cl-native-path/succ D First Rest) Window Left Right
+         L' R' V Final (cl-path/succ Tick Path)
+         <- cl-step-forward T C W First Window Left Right M K U Mid Tick LM RM
+         <- cl-path-forward T D U M K Rest Mid LM RM L' R' V Final Path.
+
+%worlds () (cl-path-forward _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cl-path-forward _ _ _ _ _ D _ _ _ _ _ _ _ _).
+
+
+%% Given an in-window trace and an initial native correspondence,
+%% construct a native trace and its final correspondence.
+cl-path-back :
+   {C : tm-config} cl-window L R C W -> cl-path T N L R W L' R' V
+   -> {H : tm-config} cl-window L' R' H V -> cl-native-path T N C H -> type.
+%mode cl-path-back +Native +Aligned +WindowPath -FinalNative -FinalAligned -NativePath.
+
+-zero : cl-path-back C Window cl-path/zero C Window cl-native-path/zero.
+
+-succ : cl-path-back C Window (cl-path/succ Tick Path) H Final (cl-native-path/succ D Step Run)
+         <- cl-tick-back C Window Tick D Mid Step
+         <- cl-path-back D Mid Path H Final Run.
+
+%worlds () (cl-path-back _ _ _ _ _ _).
+%total D (cl-path-back _ _ D _ _ _).
+
+
+
+
+%% End-of-trace acceptance is the explicit or implicit native stop action.
+
+cl-window-halt : tm-table -> tm-config -> type.
+
+cl-window-halt/at : tm-lookup T Q X tm-action/stop
+                     -> cl-window-halt T (tm-config/at Q (tm-tape/at L X R)).
+
+
+%% Stopping in a native configuration implies acceptance of its window.
+cl-halt-forward : cl-window L R C W -> tm-tick T C tm-outcome/stop
+                   -> cl-window-halt T W -> type.
+%mode cl-halt-forward +Aligned +Halt -Acceptance.
+
+- : cl-halt-forward (cl-window/at _ _) (tm-tick/at tm-act/stop Lookup)
+     (cl-window-halt/at Lookup).
+
+%worlds () (cl-halt-forward _ _ _).
+%total {} (cl-halt-forward _ _ _).
+
+
+%% Acceptance of a window implies that its native configuration stops.
+cl-halt-back : cl-window L R C W -> cl-window-halt T W
+                -> tm-tick T C tm-outcome/stop -> type.
+%mode cl-halt-back +Aligned +Acceptance -Halt.
+
+- : cl-halt-back (cl-window/at _ _) (cl-window-halt/at Lookup) (tm-tick/at tm-act/stop Lookup).
+
+%worlds () (cl-halt-back _ _ _).
+%total {} (cl-halt-back _ _ _).
+
+
+cl-moving-count : tm-halts T C H -> nat -> type.
+
+cl-moving-count/stop : {Tick : tm-tick T C tm-outcome/stop} cl-moving-count (tm-halts/stop Tick) nat/z.
+
+cl-moving-count/next : {D : tm-config} {Tick : tm-tick T C (tm-outcome/next D)}
+                        {Run : tm-halts T D H} cl-moving-count Run N
+                         -> cl-moving-count (tm-halts/next Run Tick) (nat/s N).
+
+
+%% From a stopping tick and a requested time, build a path that stays
+%% at that configuration for every remaining tick.
+cl-stutter : {C : tm-config} {N : nat} tm-tick T C tm-outcome/stop
+              -> cl-native-path T N C C -> type.
+%mode cl-stutter +Config +Time +Halt -Path.
+
+-zero : cl-stutter C nat/z Stop cl-native-path/zero.
+
+-succ : cl-stutter C (nat/s N) Stop (cl-native-path/succ C (cl-native-step/stay Stop) Rest)
+         <- cl-stutter C N Stop Rest.
+
+%worlds () (cl-stutter _ _ _ _).
+%total N (cl-stutter _ N _ _).
+
+
+%% Given a native halting derivation whose move count is at most N,
+%% return an exact N-step path padded at the halt and the final stop tick.
+cl-native-pad-halt : {C : tm-config} {N : nat} {D : tm-halts T C H} cl-moving-count D Moves
+                      -> nat-le Moves N -> cl-native-path T N C H
+                      -> tm-tick T H tm-outcome/stop -> type.
+%mode cl-native-pad-halt +Native +Time +Halting +Count +Bound -Path -Stop.
+
+-stop : cl-native-pad-halt C N (tm-halts/stop Tick)
+         (cl-moving-count/stop Tick) Bound Path Tick
+         <- cl-stutter C N Tick Path.
+
+-next : cl-native-pad-halt C (nat/s N) (tm-halts/next Run Tick)
+         (cl-moving-count/next D Tick Run Count) (nat-le/s Bound)
+         (cl-native-path/succ D (cl-native-step/move Tick) Path) Stop
+         <- cl-native-pad-halt D N Run Count Bound Path Stop.
+
+%worlds () (cl-native-pad-halt _ _ _ _ _ _ _).
+%total D (cl-native-pad-halt _ _ D _ _ _ _).
+
+
+%% A native N-step path ending at a stop yields a halting derivation
+%% with at most N moving ticks, even if the path stopped earlier.
+cl-native-path-halt :
+   {N : nat} cl-native-path T N C H -> tm-tick T H tm-outcome/stop
+   -> {H' : tm-config} {D : tm-halts T C H'} {Moves : nat}
+   cl-moving-count D Moves -> nat-le Moves N -> type.
+%mode cl-native-path-halt +Time +Path +Stop -HaltConfig -Halts -Moves -Count -Bound.
+
+-zero : cl-native-path-halt nat/z (cl-native-path/zero : cl-native-path T nat/z C C)
+         Stop C (tm-halts/stop Stop) nat/z (cl-moving-count/stop Stop) nat-le/z.
+
+-move : cl-native-path-halt (nat/s N) (cl-native-path/succ D (cl-native-step/move Tick) Path)
+         Stop H (tm-halts/next Run Tick) (nat/s Moves) (cl-moving-count/next D Tick Run Count)
+         (nat-le/s Bound)
+         <- cl-native-path-halt N Path Stop H Run Moves Count Bound.
+
+-stay : cl-native-path-halt (nat/s N) (cl-native-path/succ C (cl-native-step/stay Tick) Path)
+         Stop C (tm-halts/stop Tick) nat/z (cl-moving-count/stop Tick) nat-le/z.
+
+%worlds () (cl-native-path-halt _ _ _ _ _ _ _ _).
+%total D (cl-native-path-halt _ D _ _ _ _ _ _).
+
+
+%% A native halt within N moves yields an accepting N-step window path,
+%% provided the initial window contains N cells of margin on each side.
+cl-accept-forward :
+   {T : tm-table} {N : nat} {C : tm-config} {W : tm-config} {L : nat} {R : nat}
+   {D : tm-halts T C H} cl-moving-count D Moves -> nat-le Moves N
+   -> cl-window L R C W -> nat-le N L -> nat-le N R
+   -> {L' : nat} {R' : nat} {V : tm-config}
+   cl-window L' R' H V -> cl-path T N L R W L' R' V -> cl-window-halt T V -> type.
+%mode cl-accept-forward +Table +Time +Config +Window +Left +Right +Halting +Moves +Bound
+                         +Aligned +LeftRoom +RightRoom -FinalLeft -FinalRight -FinalWindow
+                         -FinalAligned -Path -Acceptance.
+
+- : cl-accept-forward T N C W L R D Moves Bound Aligned LM RM L' R' V Final
+     Path Accept
+     <- cl-native-pad-halt C N D Moves Bound NativePath Halt
+     <- cl-path-forward T C W L R NativePath Aligned LM RM L' R' V Final Path
+     <- cl-halt-forward Final Halt Accept.
+
+%worlds () (cl-accept-forward _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-accept-forward _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% An accepting N-step window path from a represented native configuration
+%% yields a native halting derivation with at most N moving ticks.
+cl-accept-back :
+   {N : nat} {C : tm-config} cl-window L R C W -> cl-path T N L R W L' R' V
+   -> cl-window-halt T V -> {H : tm-config} {Halts : tm-halts T C H}
+   {Moves : nat} cl-moving-count Halts Moves -> nat-le Moves N -> type.
+%mode cl-accept-back +Time +Config +Aligned +Path +Acceptance -HaltConfig -Halts -Moves -Count -Bound.
+
+- : cl-accept-back N C Aligned Path Accept H Halts Moves Count Bound
+     <- cl-path-back C Aligned Path D Final NativePath
+     <- cl-halt-back Final Accept Stop
+     <- cl-native-path-halt N NativePath Stop H Halts Moves Count Bound.
+
+%worlds () (cl-accept-back _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-accept-back _ _ _ _ _ _ _ _ _ _).
+
+
+%% Given a native halting derivation, construct its number of moving ticks.
+cl-count-moves : {D : tm-halts T C H} {N : nat} cl-moving-count D N -> type.
+%mode cl-count-moves +Halts -Count -Witness.
+
+-stop : cl-count-moves (tm-halts/stop Tick) nat/z (cl-moving-count/stop Tick).
+
+-next : cl-count-moves (tm-halts/next Run (Tick : tm-tick T C (tm-outcome/next D)))
+         (nat/s N) (cl-moving-count/next D Tick Run Count)
+         <- cl-count-moves Run N Count.
+
+%worlds () (cl-count-moves _ _ _).
+%total D (cl-count-moves D _ _).

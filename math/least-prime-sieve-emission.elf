@@ -1,0 +1,212 @@
+%% Constructive bounded emission for the least-prime sieve
+%% Twelf development contributors
+
+%% Each checked prime candidate is too large, has a product past
+%% the bound, or emits the product and its composite event.
+
+nat-lpf-emission : nat-lpf-data Q R U -> nat-prime P -> nat -> nat -> nat -> type.
+nat-lpf-emission/skip :
+  nat-lt P' R' -> nat-lpf-emission (Least : nat-lpf-data Q P' U)
+    (Prime : nat-prime R') B nat/z nat/z.
+nat-lpf-emission/past :
+  nat-le P R -> nat-mul Q P N -> nat-lt B N
+  -> nat-lpf-emission (Least : nat-lpf-data Q R U) (Prime : nat-prime P)
+       B (nat/s nat/z) nat/z.
+nat-lpf-emission/hit :
+  nat-le N B -> nat-lpf-sieve-event N P Q
+  -> nat-lpf-emission (Least : nat-lpf-data Q R U) (Prime : nat-prime P)
+       B (nat/s nat/z) (nat/s nat/z).
+
+
+%% Convert a comparison into a weak bound or a strict reverse bound.
+nat-lpf-emission-order : nat -> nat -> type.
+nat-lpf-emission-order/within :
+  nat-le X Y -> nat-lpf-emission-order X Y.
+nat-lpf-emission-order/past :
+  nat-lt Y X -> nat-lpf-emission-order X Y.
+
+nat-lpf-emission-order-build : {Compare:nat-stein-compare X Y}
+                              nat-lpf-emission-order X Y -> type.
+%mode nat-lpf-emission-order-build +Compare -Order.
+
+-equal : nat-lpf-emission-order-build (nat-stein-compare/equal : nat-stein-compare X X)
+          (nat-lpf-emission-order/within Bound)
+          <- nat-gcd-le-refl X Bound.
+
+-less : nat-lpf-emission-order-build (nat-stein-compare/less Sum)
+         (nat-lpf-emission-order/within Bound)
+         <- nat-add-comm Sum Reverse
+         <- nat-gcd-le-add Reverse Bound.
+
+-more : nat-lpf-emission-order-build (nat-stein-compare/more Sum)
+         (nat-lpf-emission-order/past Strict)
+         <- nat-gcd-cost-add-lt-right (nat-le/s nat-le/z) Sum Strict.
+
+%worlds () (nat-lpf-emission-order-build _ _).
+%total {} (nat-lpf-emission-order-build _ _).
+
+
+%% Given the computed product, test the global bound and record its result.
+nat-lpf-emission-product : {Least:nat-lpf-data (nat/s (nat/s Q)) R U}
+  {Prime:nat-prime (nat/s (nat/s P))} nat-le (nat/s (nat/s P)) R
+  -> nat-mul (nat/s (nat/s Q)) (nat/s (nat/s P)) N
+  -> nat-lpf-emission-order N B -> {Writes:nat}
+     nat-lpf-emission Least Prime B (nat/s nat/z) Writes -> type.
+%mode nat-lpf-emission-product +Least +Prime +Schedule +Product +Order -Writes -Emission.
+
+-past : nat-lpf-emission-product Least Prime Schedule Product (nat-lpf-emission-order/past Strict)
+         nat/z (nat-lpf-emission/past Schedule Product Strict).
+
+-hit : nat-lpf-emission-product Least Prime Schedule Product (nat-lpf-emission-order/within Bound)
+        (nat/s nat/z) (nat-lpf-emission/hit Bound (nat-lpf-sieve-event/at Prime Least Schedule Product)).
+
+%worlds () (nat-lpf-emission-product _ _ _ _ _ _ _).
+%total {} (nat-lpf-emission-product _ _ _ _ _ _ _).
+
+
+%% Try a prime after comparing it with the least factor of the generator.
+nat-lpf-emission-schedule : {B:nat} {Q:nat} {P:nat}
+  {Least:nat-lpf-data (nat/s (nat/s Q)) R U} {Prime:nat-prime (nat/s (nat/s P))}
+  nat-lpf-emission-order (nat/s (nat/s P)) R
+  -> {Multiplies:nat} {Writes:nat} nat-lpf-emission Least Prime B Multiplies Writes -> type.
+%mode nat-lpf-emission-schedule +Bound +GeneratorPred +PrimePred +Least +Prime +Order -Multiplies -Writes -Emission.
+
+-skip : nat-lpf-emission-schedule B Q P Least Prime (nat-lpf-emission-order/past Strict)
+         nat/z nat/z (nat-lpf-emission/skip Strict).
+
+-product : nat-lpf-emission-schedule B Q P Least Prime (nat-lpf-emission-order/within Schedule)
+            (nat/s nat/z) Writes Emission
+            <- nat-mul-witness (nat/s (nat/s Q)) (nat/s (nat/s P)) N Product
+            <- nat-stein-compare-witness N B Compare
+            <- nat-lpf-emission-order-build Compare Order
+            <- nat-lpf-emission-product Least Prime Schedule Product Order Writes Emission.
+
+%worlds () (nat-lpf-emission-schedule _ _ _ _ _ _ _ _ _).
+%total {} (nat-lpf-emission-schedule _ _ _ _ _ _ _ _ _).
+
+
+%% Produce the exact outcome of trying a particular prime at a generator.
+nat-lpf-emission-build : {B:nat}
+  {Least:nat-lpf-data (nat/s (nat/s Q)) R U} {Prime:nat-prime (nat/s (nat/s P))}
+  {Multiplies:nat} {Writes:nat} nat-lpf-emission Least Prime B Multiplies Writes -> type.
+%mode nat-lpf-emission-build +Bound +Least +Prime -Multiplies -Writes -Emission.
+
+-try : nat-lpf-emission-build B
+        (nat-lpf-data/at (Factor : nat-prime (nat/s (nat/s R))) Trial
+          (Product : nat-mul (nat/s U) (nat/s (nat/s R)) (nat/s (nat/s Q))))
+        (Prime : nat-prime (nat/s (nat/s P))) Multiplies Writes Emission
+        <- nat-stein-compare-witness (nat/s (nat/s P)) (nat/s (nat/s R)) Compare
+        <- nat-lpf-emission-order-build Compare Order
+        <- nat-lpf-emission-schedule B Q P (nat-lpf-data/at Factor Trial Product) Prime Order
+             Multiplies Writes Emission.
+
+%worlds () (nat-lpf-emission-build _ _ _ _ _ _).
+%total {} (nat-lpf-emission-build _ _ _ _ _ _).
+
+
+%% Visit each prime in a supplied metadata prefix once, in increasing order.
+%% The three indices count candidate comparisons, products, and writes.
+nat-lpf-sieve-row : nat-lpf-data Q R U -> nat -> nat-lpf-table K -> nat -> nat -> nat -> type.
+nat-lpf-sieve-row/zero : nat-lpf-sieve-row L B nat-lpf-table/zero nat/z nat/z nat/z.
+nat-lpf-sieve-row/one : nat-lpf-sieve-row L B nat-lpf-table/one nat/z nat/z nat/z.
+nat-lpf-sieve-row/composite :
+  nat-lpf-sieve-row L B Tail C M W
+  -> nat-lpf-sieve-row L B (nat-lpf-table/cons (D : nat-lpf-data (nat/s (nat/s N)) P (nat/s (nat/s X))) Tail) C M W.
+nat-lpf-sieve-row/prime :
+  nat-lpf-sieve-row L B Tail C M W -> nat-lpf-emission L Prime B Mul Write
+  -> nat-add Mul M TotalM -> nat-add Write W TotalW
+  -> nat-lpf-sieve-row L B
+       (nat-lpf-table/cons (nat-lpf-data/at (Prime : nat-prime (nat/s (nat/s P))) Trial
+         (Self : nat-mul (nat/s nat/z) (nat/s (nat/s P)) (nat/s (nat/s N)))) Tail)
+       (nat/s C) TotalM TotalW.
+
+
+%% Enumerate bounded emissions for one generator against a metadata prefix.
+nat-lpf-sieve-row-build :
+  {B:nat} {Least:nat-lpf-data (nat/s (nat/s Q)) R U} {Catalog:nat-lpf-table K}
+  {Attempts:nat} {Products:nat} {Writes:nat}
+  nat-lpf-sieve-row Least B Catalog Attempts Products Writes -> type.
+%mode nat-lpf-sieve-row-build +Bound +Least +Catalog -Attempts -Products -Writes -Row.
+
+-zero : nat-lpf-sieve-row-build B L nat-lpf-table/zero nat/z nat/z nat/z nat-lpf-sieve-row/zero.
+
+-one : nat-lpf-sieve-row-build B L nat-lpf-table/one nat/z nat/z nat/z nat-lpf-sieve-row/one.
+
+-composite : nat-lpf-sieve-row-build B L
+              (nat-lpf-table/cons (D : nat-lpf-data (nat/s (nat/s N)) P (nat/s (nat/s X))) Tail)
+              C M W (nat-lpf-sieve-row/composite Earlier)
+              <- nat-lpf-sieve-row-build B L Tail C M W Earlier.
+
+-prime : nat-lpf-sieve-row-build B L
+          (nat-lpf-table/cons (nat-lpf-data/at (Prime : nat-prime (nat/s (nat/s P))) Trial
+            (Self : nat-mul (nat/s nat/z) (nat/s (nat/s P)) (nat/s (nat/s N)))) Tail)
+          (nat/s C) TotalM TotalW (nat-lpf-sieve-row/prime Earlier Emission AddM AddW)
+          <- nat-lpf-sieve-row-build B L Tail C M W Earlier
+          <- nat-lpf-emission-build B L Prime Mul Write Emission
+          <- nat-add-witness Mul M TotalM AddM
+          <- nat-add-witness Write W TotalW AddW.
+
+%worlds () (nat-lpf-sieve-row-build _ _ _ _ _ _ _).
+%total C (nat-lpf-sieve-row-build _ _ C _ _ _ _).
+
+
+%% Construct chronological rows through the supplied generator prefix.
+%% The counters sum the comparisons, products, and writes of all rows.
+nat-lpf-sieve-run : nat -> nat-lpf-table K -> nat -> nat -> nat -> type.
+nat-lpf-sieve-run/zero : nat-lpf-sieve-run B nat-lpf-table/zero nat/z nat/z nat/z.
+nat-lpf-sieve-run/one : nat-lpf-sieve-run B nat-lpf-table/one nat/z nat/z nat/z.
+nat-lpf-sieve-run/cons :
+  nat-lpf-sieve-run B Tail C M W
+  -> nat-lpf-sieve-row Least B (nat-lpf-table/cons Least Tail) LocalC LocalM LocalW
+  -> nat-add LocalC C TotalC -> nat-add LocalM M TotalM -> nat-add LocalW W TotalW
+  -> nat-lpf-sieve-run B (nat-lpf-table/cons Least Tail) TotalC TotalM TotalW.
+
+
+%% Generate all rows against their own prefixes of the supplied metadata.
+nat-lpf-sieve-run-build : {B:nat} {Catalog:nat-lpf-table K}
+  {Comparisons:nat} {Products:nat} {Writes:nat}
+  nat-lpf-sieve-run B Catalog Comparisons Products Writes -> type.
+%mode nat-lpf-sieve-run-build +Bound +Catalog -Comparisons -Products -Writes -Run.
+
+-zero : nat-lpf-sieve-run-build B nat-lpf-table/zero nat/z nat/z nat/z nat-lpf-sieve-run/zero.
+
+-one : nat-lpf-sieve-run-build B nat-lpf-table/one nat/z nat/z nat/z nat-lpf-sieve-run/one.
+
+-cons : nat-lpf-sieve-run-build B
+         (nat-lpf-table/cons (Least : nat-lpf-data (nat/s (nat/s Q)) P U) Tail)
+         TotalC TotalM TotalW (nat-lpf-sieve-run/cons Previous Row AddC AddM AddW)
+         <- nat-lpf-sieve-run-build B Tail C M W Previous
+         <- nat-lpf-sieve-row-build B Least (nat-lpf-table/cons Least Tail) LocalC LocalM LocalW Row
+         <- nat-add-witness LocalC C TotalC AddC
+         <- nat-add-witness LocalM M TotalM AddM
+         <- nat-add-witness LocalW W TotalW AddW.
+
+%worlds () (nat-lpf-sieve-run-build _ _ _ _ _ _).
+%total C (nat-lpf-sieve-run-build _ C _ _ _ _).
+
+
+%% An in-range write names exactly the prime and quotient in the
+%% independently certified least-factor table.
+nat-lpf-sieve-write-agrees : nat-lpf-table B -> nat-le (nat/s (nat/s N)) B
+  -> nat-lpf-sieve-event (nat/s (nat/s N)) P Q
+  -> {S:nat} {T:nat} nat-lpf-data (nat/s (nat/s N)) (nat/s (nat/s S)) (nat/s T)
+  -> nat-eq (nat/s (nat/s S)) P -> nat-eq (nat/s T) Q -> type.
+%mode nat-lpf-sieve-write-agrees +Catalog +Bound +Event -PrimePred -QuotientPred -Least -Prime -Quotient.
+
+-agrees : nat-lpf-sieve-write-agrees Catalog Bound Event S T Least Prime Quotient
+           <- nat-lpf-table-lookup Catalog Bound S T Least
+           <- nat-lpf-sieve-event-agrees Least Event Prime Quotient.
+
+%worlds () (nat-lpf-sieve-write-agrees _ _ _ _ _ _ _ _).
+%total {} (nat-lpf-sieve-write-agrees _ _ _ _ _ _ _ _).
+
+
+nat-lpf-sieve-example-six : type.
+
+-six : nat-lpf-sieve-example-six
+        <- nat-lpf-table-build (nat/s nat-five) Catalog
+        <- nat-lpf-sieve-run-build (nat/s nat-five) Catalog
+             (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s nat-five))))))
+             (nat/s (nat/s (nat/s nat-five))) nat-two Run.
+
+%query 1 1 nat-lpf-sieve-example-six.

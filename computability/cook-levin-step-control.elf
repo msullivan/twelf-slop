@@ -1,0 +1,187 @@
+%% Selecting a Boolean transition by the old control state
+%% Twelf development contributors
+
+cl-step-control :
+   tm-table -> nat -> nat-mul N cl-three M -> cl-case-views K M Z -> tab-vars K' Z -> sat-cnf Z -> type.
+
+cl-step-control/nil : cl-step-control T Q Width V tab-vars/nil sat-cnf/nil.
+
+cl-step-control/cons :
+   cl-step-tape T Q nat/z Width (cl-case-views/at C Tape C' T') Width Tape Local
+   -> tab-guard-compile (sat-clause/cons (sat-literal/negative I) sat-clause/nil) Local Guarded
+   -> cl-step-control T (nat/s Q) Width (cl-case-views/at C Tape C' T') Tail More
+   -> sat-append Guarded More F
+   -> cl-step-control T Q Width (cl-case-views/at C Tape C' T') (tab-vars/cons I Tail) F.
+
+
+%% For every possible source state, compile its tape transition and
+%% guard the result by that state's old control bit.
+cl-step-control-build :
+   {T : tm-table} {Q : nat} {K : nat} {M : nat} {Width : nat-mul N cl-three M}
+   {V : cl-case-views K M Z} {C : tab-vars K' Z} cl-table-fits K T
+   -> {F : sat-cnf Z} cl-step-control T Q Width V C F -> type.
+%mode cl-step-control-build +Table +Base +ControlWidth +TapeWidth +Triples +Views
+                            +ControlView +Fits -Formula -Compile.
+
+-nil : cl-step-control-build T Q K M Width V tab-vars/nil Fits sat-cnf/nil cl-step-control/nil.
+
+-cons : cl-step-control-build T Q K M Width (cl-case-views/at C Tape C' T') (tab-vars/cons I Tail)
+         Fits F (cl-step-control/cons D Guard Rest Add)
+         <- cl-step-tape-build T Q nat/z K M Width (cl-case-views/at C Tape C' T') Width Tape
+             Fits nat-add/z Local D
+         <- tab-guard-build (sat-clause/cons (sat-literal/negative I) sat-clause/nil) Local Guarded Guard
+         <- cl-step-control-build T (nat/s Q) K M Width (cl-case-views/at C Tape C' T') Tail
+             Fits More Rest
+         <- sat-append-build Guarded More F Add.
+
+%worlds () (cl-step-control-build _ _ _ _ _ _ _ _ _ _).
+%total D (cl-step-control-build _ _ _ _ _ _ D _ _ _).
+
+
+%% For a read of zero, the corresponding negative control literal is true.
+cl-state-disabled :
+   sat-lookup I Whole sat-bit/false
+   -> sat-clause-true (sat-clause/cons (sat-literal/negative I) sat-clause/nil) Whole -> type.
+%mode cl-state-disabled +Read -True.
+
+- : cl-state-disabled Read (sat-clause-true/head (sat-lit-eval/negative sat-not/false Read)).
+
+%worlds () (cl-state-disabled _ _).
+%total {} (cl-state-disabled _ _).
+
+
+%% For a read of one, the corresponding negative control literal is false.
+cl-state-enabled :
+   sat-lookup I Whole sat-bit/true
+   -> sat-clause-eval (sat-clause/cons (sat-literal/negative I) sat-clause/nil) Whole sat-bit/false -> type.
+%mode cl-state-enabled +Read -False.
+
+- : cl-state-enabled Read
+     (sat-clause-eval/cons sat-or/false sat-clause-eval/nil
+       (sat-lit-eval/negative sat-not/true Read)).
+
+%worlds () (cl-state-enabled _ _).
+%total {} (cl-state-enabled _ _).
+
+
+%% If all bits of a control suffix are zero, every corresponding transition block is disabled.
+cl-step-control-off :
+   cl-step-control T Base Width V C F -> tab-vars-read C Whole A -> cl-zeros A -> sat-true F Whole -> type.
+%mode cl-step-control-off +Compile +Read +Zeros -Truth.
+
+-nil : cl-step-control-off cl-step-control/nil tab-vars-read/nil cl-zeros/nil sat-true/nil.
+
+-cons : cl-step-control-off (cl-step-control/cons D Guard Rest Add) (tab-vars-read/cons H Tail)
+         (cl-zeros/cons Z) Truth
+         <- cl-state-disabled H Escape
+         <- tab-guard-skip Guard Escape Head
+         <- cl-step-control-off Rest Tail Z More
+         <- sat-append-forward Add Head More Truth.
+
+%worlds () (cl-step-control-off _ _ _ _).
+%total D (cl-step-control-off D _ _ _).
+
+
+%% A state at offset zero equals the selector's base state.
+cl-state-zero :
+   {Base : nat} nat-add Base nat/z Q -> nat-eq Base Q -> type.
+%mode cl-state-zero +Base +Sum -Equal.
+
+- : cl-state-zero Base Add Eq
+     <- nat-add-right-zero Base Direct
+     <- nat-add-unique Direct Add Eq.
+
+%worlds () (cl-state-zero _ _ _).
+%total {} (cl-state-zero _ _ _).
+
+
+%% A fixed-state tape transition compiler can use an equal source state.
+cl-step-state-align : nat-eq Q R -> cl-step-tape T Q P Width V D Vars F
+                       -> cl-step-tape T R P Width V D Vars F -> type.
+%mode cl-step-state-align +Equal +Before -Aligned.
+
+- : cl-step-state-align nat-eq/refl D D.
+
+%worlds () (cl-step-state-align _ _ _).
+%total {} (cl-step-state-align _ _ _).
+
+
+%% A Boolean tick from a valid old tape and one-hot state satisfies
+%% the entire old-control guarded transition CNF.
+cl-step-control-forward :
+   {Base : nat} {Q : nat} {Whole : sat-assignment Z}
+   {OldC : sat-assignment K} {NewC : sat-assignment K} {OldT : sat-assignment M}
+   {Width : nat-mul N cl-three M}
+   cl-step-control T Base Width (V : cl-case-views K M Z) C F
+   -> cl-case-read V Whole OldC OldT NewC NewT -> tab-vars-read C Whole Suffix
+   -> cl-control Index Suffix -> nat-add Base Index Q
+   -> cl-control Q OldC -> cl-control Q' NewC -> cl-row-bits Row OldT
+   -> cl-boolean-tick T Q OldT Q' NewT -> sat-true F Whole -> type.
+%mode cl-step-control-forward +Base +State +Assignment +OldControl +NewControl +OldTape +Triples
+                               +Compile +Read +ControlRead +Selected +Sum +OldCode +NextCode
+                               +OldTapeCode +Tick -Truth.
+
+-first : cl-step-control-forward Base Q Whole OldC NewC OldT Width
+          (cl-step-control/cons D Guard Rest Add)
+          (cl-case-read/at Co Ta Cn Tn) (tab-vars-read/cons H Tail)
+          (cl-control/zero Z) Offset Before After Bits Tick Truth
+          <- cl-state-zero Base Offset Equal
+          <- cl-step-state-align Equal D Selected
+          <- cl-step-tape-forward Q Whole OldC NewC OldT Width nat/z Selected
+              (cl-case-read/at Co Ta Cn Tn) Before After cl-prehead/start Ta Bits Tick Local
+          <- tab-guard-fire Guard Local Head
+          <- cl-step-control-off Rest Tail Z More
+          <- sat-append-forward Add Head More Truth.
+
+-next : cl-step-control-forward Base Q Whole OldC NewC OldT Width
+         (cl-step-control/cons D Guard Rest Add)
+         Read (tab-vars-read/cons H Tail) (cl-control/succ Remaining)
+         Offset Before After Bits Tick Truth
+         <- cl-state-disabled H Escape
+         <- tab-guard-skip Guard Escape Head
+         <- cl-add-right-unsucc Offset Prev A Eq
+         <- cl-sum-equal Eq (nat-add/s A) Next
+         <- cl-step-control-forward (nat/s Base) Q Whole OldC NewC OldT Width Rest
+             Read Tail Remaining Next Before After Bits Tick More
+         <- sat-append-forward Add Head More Truth.
+
+%worlds () (cl-step-control-forward _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cl-step-control-forward _ _ _ _ _ _ _ D _ _ _ _ _ _ _ _ _).
+
+
+%% From any model and a valid old tape and control, recover the Boolean
+%% tick selected by the old control and a valid destination code.
+cl-step-control-back :
+   {Base : nat} {Q : nat} {Whole : sat-assignment Z}
+   {OldT : sat-assignment M} {NewT : sat-assignment M} {NewC : sat-assignment K}
+   cl-step-control T Base Width (V : cl-case-views K M Z) C F
+   -> cl-case-read V Whole OldC OldT NewC NewT -> tab-vars-read C Whole Suffix
+   -> cl-control Index Suffix -> nat-add Base Index Q
+   -> cl-control Q OldC -> cl-row-bits Row OldT -> sat-true F Whole
+   -> {Q' : nat} cl-control Q' NewC -> cl-boolean-tick T Q OldT Q' NewT -> type.
+%mode cl-step-control-back +Base +State +Assignment +OldTape +NextTape +NextControl +Compile
+                            +Read +ControlRead +Selected +Sum +OldCode +OldTapeCode
+                            +Truth -NextState -NextCode -Tick.
+
+-first : cl-step-control-back Base Q Whole OldT NewT NewC (cl-step-control/cons D Guard Rest Add)
+          (cl-case-read/at Co Ta Cn Tn) (tab-vars-read/cons H Tail) (cl-control/zero Z)
+          Offset Before Bits Truth Q' After Tick
+          <- cl-state-zero Base Offset Equal
+          <- cl-step-state-align Equal D Selected
+          <- sat-append-reflect Add Truth Head More
+          <- cl-state-enabled H Fire
+          <- cl-guard-force Guard Fire Head Local
+          <- cl-step-tape-back Q Whole OldT NewT NewC nat/z Selected
+              (cl-case-read/at Co Ta Cn Tn) Before Bits cl-prehead/start Ta Bits Local Q' After Tick.
+
+-next : cl-step-control-back Base Q Whole OldT NewT NewC (cl-step-control/cons D Guard Rest Add)
+         Read (tab-vars-read/cons H Tail) (cl-control/succ Remaining)
+         Offset Before Bits Truth Q' After Tick
+         <- sat-append-reflect Add Truth Head More
+         <- cl-add-right-unsucc Offset Prev A Eq
+         <- cl-sum-equal Eq (nat-add/s A) Next
+         <- cl-step-control-back (nat/s Base) Q Whole OldT NewT NewC Rest Read
+             Tail Remaining Next Before Bits More Q' After Tick.
+
+%worlds () (cl-step-control-back _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (cl-step-control-back _ _ _ _ _ _ D _ _ _ _ _ _ _ _ _ _).

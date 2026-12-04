@@ -1,0 +1,192 @@
+%% Reading ordinary and marked fringes from the same parse path
+%% Twelf development contributors
+
+
+og-bits : re-word -> re-word -> nat -> type.
+og-bits/nil : og-bits re-word/nil re-word/nil nat/z.
+og-bits/clear : og-bits W Mask K
+    -> og-bits (re-word/cons C W) (re-word/cons re-symbol/zero Mask) K.
+og-bits/mark : og-bits W Mask K
+    -> og-bits (re-word/cons C W) (re-word/cons re-symbol/one Mask) (nat/s K).
+
+
+%% Encoding a marked grammar word preserves the bit at every position and the exact count.
+og-bits-build :
+   og-marks W Mask K -> cfg-nonempty C T W -> cfg-nonempty M MT Mask
+   -> og-bits (re-word/cons C T) (re-word/cons M MT) K -> type.
+%mode og-bits-build +Marks +WordEncoding +MaskEncoding -Bits.
+
+-one-clear : og-bits-build og-marks/one-clear cfg-nonempty/one cfg-nonempty/one
+              (og-bits/clear og-bits/nil).
+-one-mark : og-bits-build og-marks/one-mark cfg-nonempty/one cfg-nonempty/one
+             (og-bits/mark og-bits/nil).
+-clear : og-bits-build (og-marks/cons-clear D) (cfg-nonempty/cons W) (cfg-nonempty/cons Mask)
+          (og-bits/clear Bits)
+          <- og-bits-build D W Mask Bits.
+-mark : og-bits-build (og-marks/cons-mark D) (cfg-nonempty/cons W) (cfg-nonempty/cons Mask)
+         (og-bits/mark Bits)
+         <- og-bits-build D W Mask Bits.
+
+%worlds () (og-bits-build _ _ _ _).
+%total D (og-bits-build D _ _ _).
+
+
+%% Concatenating paired words and masks adds their counts without moving marked positions.
+og-bits-append :
+   og-bits W WM A -> og-bits V VM B -> re-append W V U -> re-append WM VM UM
+   -> {K : nat} nat-add A B K -> og-bits U UM K -> type.
+%mode og-bits-append +Left +Right +WordAppend +MaskAppend -Count -Sum -Bits.
+
+-nil : og-bits-append og-bits/nil (D : og-bits V VM B) re-append/nil re-append/nil B nat-add/z D.
+-clear : og-bits-append (og-bits/clear L) R (re-append/cons W) (re-append/cons M) K Add (og-bits/clear D)
+          <- og-bits-append L R W M K Add D.
+-mark : og-bits-append (og-bits/mark L) R (re-append/cons W) (re-append/cons M) (nat/s K) (nat-add/s Add)
+         (og-bits/mark D)
+         <- og-bits-append L R W M K Add D.
+
+%worlds () (og-bits-append _ _ _ _ _ _ _).
+%total D (og-bits-append D _ _ _ _ _ _).
+
+
+og-fringe :
+   og-path D Mask K Hole HM HK -> re-word -> re-word -> re-word -> re-word -> nat -> nat -> type.
+og-fringe/by :
+   cb-frame Context P S -> cb-fill Context Hole D
+   -> cfg-nonempty H HT HM -> cfg-nonempty M MT Mask -> cb-shell PM (re-word/cons H HT) SM (re-word/cons M MT)
+   -> og-bits P PM PC -> og-bits S SM SC -> nat-add PC SC O -> nat-add HK O K
+   -> og-fringe (Path : og-path D Mask K Hole HM HK) P S PM SM PC SC.
+
+
+%% Reassociating the outside count places the newly appended sibling in the suffix.
+og-fringe-left-sum : nat-add A B AB -> nat-add AB C ABC -> nat-add B C BC
+   -> nat-add A BC ABC -> type.
+%mode og-fringe-left-sum +Old +Extended +Suffix -Outside.
+
+-sum : og-fringe-left-sum Old Extended Suffix Outside
+        <- nat-add-assoc Old Extended Calculated Result
+        <- nat-add-unique Calculated Suffix Equal
+        <- og-add-align-right Equal Result Outside.
+
+%worlds () (og-fringe-left-sum _ _ _ _).
+%total {} (og-fringe-left-sum _ _ _ _).
+
+
+%% Prepending a left edge extends the suffix with its exact sibling and paired mask.
+og-fringe-left :
+   {Marks : og-marks RW SiblingMask SK} {MaskSplit : cfg-split CM SiblingMask Mask}
+   {Add : nat-add CK SK K} {Look : cfg-lookup G A Row}
+   {Member : cfg-member (cfg-production/binary B C) Row}
+   {Split : cfg-split LW RW W} {R : cfg-derive G C RW}
+   {Tail : og-path (L : cfg-derive G B LW) CM CK Hole HM HK}
+   og-fringe Tail P OldS PM RM PC RC
+   -> {S : re-word} {SM : re-word} {SC : nat}
+      og-fringe (og-path/step ((og-edge/left Marks MaskSplit Add) : og-edge
+         (cfg-derive/production Look Member (cfg-produce/binary Split L R)) Mask K L CM CK SK) Tail) P S PM SM PC SC -> type.
+%mode og-fringe-left +SiblingMarks +MaskSplit +CountSum +Lookup +Member +WordSplit +Sibling +Path +Fringe -Suffix -SuffixMask -Count -Extended.
+
+-left : og-fringe-left (Marks : og-marks RW SiblingMask SK) MaskSplit Add Look Member Split (R : cfg-derive G C RW) Tail
+          (og-fringe/by Frame Fill HoleMask ChildMask ChildShell Prefix Suffix OldOutside OldCount)
+          S SM SC
+          (og-fringe/by (cb-frame/left Frame WordEnc AppendWord) (cb-fill/left Fill)
+            HoleMask ParentMask Shell Prefix NewSuffix NewOutside NewCount)
+         <- cy-word-encode RW RH RT WordEnc
+         <- cy-word-encode SiblingMask MH MT RightEnc
+         <- og-bits-build Marks WordEnc RightEnc Sibling
+         <- cb-split-encoding MaskSplit ChildMask RightEnc _ ParentMask MaskAppend
+         <- dm-append-build OldS (re-word/cons RH RT) S AppendWord
+         <- dm-append-build RM (re-word/cons MH MT) SM AppendMask
+         <- cb-shell-compose (cb-shell/by MaskAppend re-append/nil) ChildShell re-append/nil AppendMask Shell
+         <- og-bits-append Suffix Sibling AppendWord AppendMask SC SuffixSum NewSuffix
+         <- nat-add-assoc OldCount Add OutsideSum NewCount
+         <- og-fringe-left-sum OldOutside OutsideSum SuffixSum NewOutside.
+
+%worlds () (og-fringe-left _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (og-fringe-left _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% An equality transports the first operand of an exact addition.
+og-add-align-left : nat-eq A B -> nat-add A C K -> nat-add B C K -> type.
+%mode og-add-align-left +Equal +Sum -Aligned.
+
+-refl : og-add-align-left nat-eq/refl D D.
+
+%worlds () (og-add-align-left _ _ _).
+%total {} (og-add-align-left _ _ _).
+
+
+%% Reassociate the outside count with the newly prepended sibling in the prefix.
+og-fringe-right-sum : nat-add A B AB -> nat-add AB C ABC -> nat-add C A CA
+   -> nat-add CA B ABC -> type.
+%mode og-fringe-right-sum +Old +Extended +Prefix -Outside.
+
+-sum : og-fringe-right-sum Old Extended Prefix Outside
+        <- nat-add-comm Extended Reorder
+        <- vi-add-unassociate Reorder Old _ Calculated Result
+        <- nat-add-unique Calculated Prefix Equal
+        <- og-add-align-left Equal Result Outside.
+
+%worlds () (og-fringe-right-sum _ _ _ _).
+%total {} (og-fringe-right-sum _ _ _ _).
+
+
+%% Prepending a right edge extends the prefix with its exact sibling and paired mask.
+og-fringe-right :
+   {Marks : og-marks LW SiblingMask SK} {MaskSplit : cfg-split SiblingMask CM Mask}
+   {Add : nat-add SK CK K} {Look : cfg-lookup G A Row}
+   {Member : cfg-member (cfg-production/binary B C) Row}
+   {Split : cfg-split LW RW W} {L : cfg-derive G B LW}
+   {Tail : og-path (R : cfg-derive G C RW) CM CK Hole HM HK}
+   og-fringe Tail OldP S OM SM OC SC
+   -> {P : re-word} {PM : re-word} {PC : nat}
+      og-fringe (og-path/step ((og-edge/right Marks MaskSplit Add) : og-edge
+         (cfg-derive/production Look Member (cfg-produce/binary Split L R)) Mask K R CM CK SK) Tail) P S PM SM PC SC -> type.
+%mode og-fringe-right +SiblingMarks +MaskSplit +CountSum +Lookup +Member +WordSplit +Sibling +Path +Fringe -Prefix -PrefixMask -Count -Extended.
+
+-right : og-fringe-right (Marks : og-marks LW SiblingMask SK) MaskSplit Add Look Member Split (L : cfg-derive G B LW) Tail
+           (og-fringe/by Frame Fill HoleMask (ChildMask : cfg-nonempty CH CT CM) ChildShell Prefix Suffix OldOutside OldCount)
+           P PM PC
+           (og-fringe/by (cb-frame/right WordEnc Frame AppendWord) (cb-fill/right Fill)
+             HoleMask ParentMask Shell NewPrefix Suffix NewOutside NewCount)
+          <- cy-word-encode LW LH LT WordEnc
+          <- cy-word-encode SiblingMask MH MT LeftEnc
+          <- og-bits-build Marks WordEnc LeftEnc Sibling
+          <- cb-split-encoding MaskSplit LeftEnc ChildMask _ ParentMask MaskAppend
+          <- th-append-right-nil (re-word/cons CH CT) ChildNil
+          <- dm-append-build (re-word/cons LH LT) OldP P AppendWord
+          <- dm-append-build (re-word/cons MH MT) OM PM AppendMask
+          <- th-append-right-nil SM SuffixNil
+          <- cb-shell-compose (cb-shell/by ChildNil MaskAppend) ChildShell AppendMask SuffixNil Shell
+          <- og-bits-append Sibling Prefix AppendWord AppendMask PC PrefixSum NewPrefix
+          <- nat-add-comm Add Reorder
+          <- nat-add-assoc OldCount Reorder OutsideSum NewCount
+          <- og-fringe-right-sum OldOutside OutsideSum PrefixSum NewOutside.
+
+%worlds () (og-fringe-right _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (og-fringe-right _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Read exact ordinary and marked fringes from the same annotated binary descents.
+og-fringe-build :
+   {Path : og-path D Mask K Hole HM HK}
+   {P : re-word} {S : re-word} {PM : re-word} {SM : re-word} {PC : nat} {SC : nat}
+   og-fringe Path P S PM SM PC SC -> type.
+%mode og-fringe-build +Path -Prefix -Suffix -PrefixMask -SuffixMask -PrefixMarks -SuffixMarks -Fringe.
+
+-hole : og-fringe-build (og-path/hole : og-path D Mask K D Mask K)
+          re-word/nil re-word/nil re-word/nil re-word/nil nat/z nat/z
+          (og-fringe/by cb-frame/hole cb-fill/hole Encoding Encoding (cb-shell/by Nil re-append/nil)
+            og-bits/nil og-bits/nil nat-add/z Add)
+         <- cy-word-encode Mask H T Encoding
+         <- th-append-right-nil (re-word/cons H T) Nil
+         <- nat-add-right-zero K Add.
+-left : og-fringe-build (og-path/step ((og-edge/left Marks Mask Add) : og-edge
+          (cfg-derive/production Look Member (cfg-produce/binary Split L R)) _ _ _ _ _ _) Tail) P S PM SM PC SC Result
+         <- og-fringe-build Tail P _ PM _ PC _ Inner
+         <- og-fringe-left Marks Mask Add Look Member Split R Tail Inner S SM SC Result.
+-right : og-fringe-build (og-path/step ((og-edge/right Marks Mask Add) : og-edge
+          (cfg-derive/production Look Member (cfg-produce/binary Split L R)) _ _ _ _ _ _) Tail) P S PM SM PC SC Result
+          <- og-fringe-build Tail _ S _ SM _ SC Inner
+          <- og-fringe-right Marks Mask Add Look Member Split L Tail Inner P PM PC Result.
+
+%worlds () (og-fringe-build _ _ _ _ _ _ _ _).
+%total D (og-fringe-build D _ _ _ _ _ _ _).

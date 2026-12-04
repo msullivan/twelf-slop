@@ -1,0 +1,129 @@
+%% Choosing reachable, pairwise distinguishable DFA representatives
+%% Twelf development contributors
+
+dm-reps : dfa-table N N -> dfa-index N -> nat -> type.
+
+dm-apart : {T : dfa-table N N} dfa-index N -> dfa-index N -> type.
+
+dm-apart/by : {W : re-word}
+               de-disagreement (dfa-machine/define T J) (dfa-machine/define T K) W
+               -> dm-apart T J K.
+
+
+dm-apart-all : dfa-index N -> dm-reps (T : dfa-table N N) I M -> type.
+
+dm-reps/nil : dm-reps T I nat/z.
+
+dm-reps/cons : {J : dfa-index N} {Rest : dm-reps T I M}
+                 dm-reachable T I J -> dm-apart-all J (Rest : dm-reps T I M)
+                 -> dm-reps T I (nat/s M).
+
+
+dm-apart-all/nil : dm-apart-all J dm-reps/nil.
+
+dm-apart-all/cons : dm-apart T J K -> dm-apart-all J (Rest : dm-reps T I M)
+                    -> dm-apart-all J (dm-reps/cons K Rest Reach Apart).
+
+
+dm-at : dm-reps (T : dfa-table N N) I M -> dfa-index M -> dfa-index N -> type.
+
+dm-at/first : dm-at (dm-reps/cons J _ _ _) dfa-index/first J.
+
+dm-at/next : dm-at Rest L J
+              -> dm-at (dm-reps/cons K Rest _ _) (dfa-index/next L) J.
+
+
+dm-match : dfa-index N -> dm-reps (T : dfa-table N N) I M -> type.
+
+dm-match/by : {L : dfa-index M} dm-at (R : dm-reps T I M) L K
+               -> de-equivalent (dfa-machine/define T J) (dfa-machine/define T K)
+               -> dm-match J R.
+
+
+dm-match-result : dfa-index N -> dm-reps (T : dfa-table N N) I M -> type.
+
+dm-match-result/match : dm-match J R -> dm-match-result J R.
+
+dm-match-result/apart : dm-apart-all J R -> dm-match-result J R.
+
+
+%% Decide whether two states of one DFA have the same residual language using
+%% its precomputed product graph.
+dm-decide : de-product T T G -> {J : dfa-index N} {K : dfa-index N}
+              de-result (dfa-machine/define (T : dfa-table N N) J)
+                        (dfa-machine/define T K) -> type.
+%mode dm-decide +C +J +K -R.
+
+- : dm-decide (C : de-product T T G) J K R
+     <- de-vertex-build J K V D
+     <- graph-frontier-search G V nat/z _ E F
+     <- de-decide-finish C D E F R.
+
+%worlds () (dm-decide _ _ _ _).
+%total {} (dm-decide _ _ _ _).
+
+
+%% An existing match is retained at the next position when a new head
+%% representative is added.
+dm-match-extend : {Reach : dm-reachable T I K} {Apart : dm-apart-all K (R : dm-reps T I M)}
+                   dm-match J R -> dm-match J (dm-reps/cons K R Reach Apart)
+                   -> type.
+%mode dm-match-extend +Reach +Apart +Match -Extended.
+
+- : dm-match-extend Reach Apart (dm-match/by L At Eq)
+     (dm-match/by (dfa-index/next L) (dm-at/next At) Eq).
+
+%worlds () (dm-match-extend _ _ _ _).
+%total {} (dm-match-extend _ _ _ _).
+
+
+%% If the head differs, lift a tail match or extend the list of distinguishing
+%% witnesses.
+dm-match-lift : {K : dfa-index N} {Reach : dm-reachable T I K} {Apart : dm-apart-all K (R : dm-reps T I M)}
+                 dm-apart T J K -> dm-match-result J R
+                 -> dm-match-result J (dm-reps/cons K R Reach Apart) -> type.
+%mode dm-match-lift +K +Reach +Apart +Different +Tail -Extended.
+
+-match : dm-match-lift K Reach Apart _ (dm-match-result/match M)
+          (dm-match-result/match Lifted)
+          <- dm-match-extend Reach Apart M Lifted.
+
+-apart : dm-match-lift K Reach Apart Diff (dm-match-result/apart Tail)
+          (dm-match-result/apart (dm-apart-all/cons Diff Tail)).
+
+%worlds () (dm-match-lift _ _ _ _ _ _).
+%total {} (dm-match-lift _ _ _ _ _ _).
+
+
+%% Find a representative equivalent to the source state or give a
+%% distinguishing word against every representative.
+dm-find : de-product T T G -> {J : dfa-index N} {R : dm-reps (T : dfa-table N N) I M}
+            dm-match-result J R -> type.
+%mode dm-find +C +J +R -F.
+
+%% Use the comparison at the head to return a match or continue the search in
+%% the tail.
+dm-find-cons : de-product T T G -> {J : dfa-index N}
+                de-result (dfa-machine/define (T : dfa-table N N) J)
+                          (dfa-machine/define T K)
+                -> {R : dm-reps T I M}
+                {Reach : dm-reachable T I K} {Apart : dm-apart-all K R}
+                dm-match-result J (dm-reps/cons K R Reach Apart) -> type.
+%mode dm-find-cons +C +J +D +R +Reach +Apart -F.
+
+-nil : dm-find _ J dm-reps/nil (dm-match-result/apart dm-apart-all/nil).
+
+-cons : dm-find C J (dm-reps/cons K Tail Reach Apart) F
+         <- dm-decide C J K D
+         <- dm-find-cons C J D Tail Reach Apart F.
+
+-same : dm-find-cons _ J (de-result/equivalent E) R Reach Apart
+         (dm-match-result/match (dm-match/by dfa-index/first dm-at/first E)).
+
+-different : dm-find-cons C J (de-result/different W (de-shortest/at Diff _ _ _ _))
+              R Reach Apart F
+              <- dm-find C J R Tail
+              <- dm-match-lift _ Reach Apart (dm-apart/by W Diff) Tail F.
+
+%worlds () (dm-find _ _ _ _) (dm-find-cons _ _ _ _ _ _ _).
+%total (R S) (dm-find _ _ R _) (dm-find-cons _ _ _ S _ _ _).

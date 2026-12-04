@@ -1,0 +1,196 @@
+%% Count all clause and formula parser work under a polynomial cap
+%% Twelf development contributors
+
+sv-clause-work : sv-clause-run N A W R -> nat -> type.
+sv-clause-continue-work : sv-clause-continue N R S -> nat -> type.
+
+sv-clause-work/fuel : sv-clause-work sv-clause-run/fuel sv-one.
+sv-clause-work/empty : sv-clause-work sv-clause-run/empty sv-one.
+sv-clause-work/nil : sv-clause-work sv-clause-run/nil sv-one.
+
+sv-clause-work/cons :
+    sv-literal-work Lit X -> sv-clause-continue-work Rest Y -> nat-add X Y Time
+ -> sv-clause-work (sv-clause-run/cons Rest Lit) (nat/s Time).
+
+sv-clause-continue-work/bad : sv-clause-continue-work sv-clause-continue/bad sv-one.
+
+sv-clause-continue-work/ok :
+    sv-clause-work Rest Time -> sv-clause-continue-work (sv-clause-continue/ok Combine Rest) (nat/s Time).
+
+
+sv-formula-work : sv-formula-run N A W R -> nat -> type.
+sv-formula-continue-work : sv-formula-continue N R S -> nat -> type.
+
+sv-formula-work/fuel : sv-formula-work sv-formula-run/fuel sv-one.
+sv-formula-work/empty : sv-formula-work sv-formula-run/empty sv-one.
+sv-formula-work/nil : sv-formula-work sv-formula-run/nil sv-one.
+
+sv-formula-work/cons :
+    sv-clause-work Clause X -> sv-formula-continue-work Rest Y -> nat-add X Y Time
+ -> sv-formula-work (sv-formula-run/cons Rest Clause) (nat/s Time).
+
+sv-formula-continue-work/bad : sv-formula-continue-work sv-formula-continue/bad sv-one.
+
+sv-formula-continue-work/ok :
+    sv-formula-work Rest Time -> sv-formula-continue-work (sv-formula-continue/ok Combine Rest) (nat/s Time).
+
+
+%% Widen a literal attempt from its actual assignment arity to a supplied upper limit.
+sv-literal-runtime-widen :
+    {D:sv-literal-run (A:sat-assignment M) W Result} nat-le M Max
+ -> nat-mul (nat/s (nat/s Max)) sv-two Cap
+ -> {T:nat} sv-literal-work D T -> nat-le T Cap -> type.
+%mode sv-literal-runtime-widen +Execution +ArityFits +Cap -Time -Work -Fits.
+
+-widen : sv-literal-runtime-widen D Arity Cap T Work Bound
+         <- sv-literal-runtime D T Work _ Actual Fits
+         <- tab-reflexive-le sv-two Two
+         <- red-mul-monotone (nat-le/s (nat-le/s Arity)) Two Actual Cap Compare
+         <- graph-le-trans Fits Compare Bound.
+
+%worlds () (sv-literal-runtime-widen _ _ _ _ _ _).
+%total {} (sv-literal-runtime-widen _ _ _ _ _ _).
+
+
+%% One dispatch, a bounded component and a bounded continuation fit the sum
+%% of the component budget, continuation budget and two finite-control steps.
+sv-cons-budget :
+    nat-le X A -> nat-le Y (nat/s B) -> nat-add X Y Time
+ -> {Cap:nat} nat-add (nat/s (nat/s A)) B Cap -> nat-le (nat/s Time) Cap -> type.
+%mode sv-cons-budget +HeadFits +TailFits +Actual -Cap -Sum -Fits.
+
+-bound : sv-cons-budget (Left:nat-le X A) Right Actual (nat/s (nat/s C))
+          (nat-add/s (nat-add/s Plus)) (nat-le/s Fits)
+         <- nat-add-witness A _ C Plus
+         <- nat-add-right-succ Plus Wider
+         <- graph-add-monotone Left Right Actual Wider Fits.
+
+%worlds () (sv-cons-budget _ _ _ _ _ _).
+%total {} (sv-cons-budget _ _ _ _ _ _).
+
+
+%% Bound each clause attempt by its number of fuel levels times one literal
+%% attempt and two tag/return dispatches per level.
+sv-clause-runtime :
+    {N:nat} {D:sv-clause-run N (A:sat-assignment M) W Result}
+    nat-le M Max -> {LitCap:nat} nat-mul (nat/s (nat/s Max)) sv-two LitCap
+ -> {T:nat} sv-clause-work D T
+ -> {Cap:nat} nat-mul (nat/s N) (nat/s (nat/s LitCap)) Cap -> nat-le T Cap -> type.
+
+%% A clause continuation charges at most one dispatch plus a clause attempt.
+sv-clause-continue-runtime :
+    {N:nat} {D:sv-clause-continue N (R:sv-literal-result (A:sat-assignment M) W) Result}
+    nat-le M Max -> {LitCap:nat} nat-mul (nat/s (nat/s Max)) sv-two LitCap
+ -> {T:nat} sv-clause-continue-work D T
+ -> {Cap:nat} nat-mul (nat/s N) (nat/s (nat/s LitCap)) Cap -> nat-le T (nat/s Cap) -> type.
+%mode sv-clause-runtime +Fuel +Execution +ArityFits +LiteralCap +LiteralProduct
+                         -Time -Work -Cap -Product -Fits.
+%mode sv-clause-continue-runtime +Fuel +Execution +ArityFits +LiteralCap +LiteralProduct
+                                  -Time -Work -Cap -Product -Fits.
+
+-fuel : sv-clause-runtime nat/z sv-clause-run/fuel _ K _ sv-one sv-clause-work/fuel Cap Prod Fits
+         <- sv-positive-cap nat/z (nat/s K) Cap Prod Fits.
+
+-empty : sv-clause-runtime (nat/s N) sv-clause-run/empty _ K _ sv-one sv-clause-work/empty Cap Prod Fits
+          <- sv-positive-cap (nat/s N) (nat/s K) Cap Prod Fits.
+
+-nil : sv-clause-runtime (nat/s N) sv-clause-run/nil _ K _ sv-one sv-clause-work/nil Cap Prod Fits
+        <- sv-positive-cap (nat/s N) (nat/s K) Cap Prod Fits.
+
+-cons : sv-clause-runtime (nat/s N) (sv-clause-run/cons Rest Lit) Arity K LitProd
+         (nat/s T) (sv-clause-work/cons Head Tail Sum) Cap (nat-mul/s Add TailProduct) Fits
+        <- sv-literal-runtime-widen Lit Arity LitProd X Head HeadFits
+        <- sv-clause-continue-runtime N Rest Arity K LitProd Y Tail _ TailProduct TailFits
+        <- nat-add-witness X Y T Sum
+        <- sv-cons-budget HeadFits TailFits Sum Cap Add Fits.
+
+-bad : sv-clause-continue-runtime N sv-clause-continue/bad _ K _ sv-one sv-clause-continue-work/bad
+        Cap Product (nat-le/s nat-le/z)
+       <- nat-mul-witness (nat/s N) (nat/s (nat/s K)) Cap Product.
+
+-ok : sv-clause-continue-runtime N (sv-clause-continue/ok _ D) Arity K LitProd (nat/s T)
+       (sv-clause-continue-work/ok Work) Cap Product (nat-le/s Fits)
+      <- sv-clause-runtime N D Arity K LitProd T Work Cap Product Fits.
+
+%worlds () (sv-clause-runtime _ _ _ _ _ _ _ _ _ _) (sv-clause-continue-runtime _ _ _ _ _ _ _ _ _ _).
+%total (N M) (sv-clause-runtime N _ _ _ _ _ _ _ _ _) (sv-clause-continue-runtime M _ _ _ _ _ _ _ _ _).
+
+
+%% Each depth is weakly less than its successor.
+sv-depth-next : {N:nat} nat-le N (nat/s N) -> type.
+%mode sv-depth-next +Depth -Bound.
+
+-zero : sv-depth-next nat/z nat-le/z.
+
+-step : sv-depth-next (nat/s N) (nat-le/s Fits)
+         <- sv-depth-next N Fits.
+
+%worlds () (sv-depth-next _ _).
+%total N (sv-depth-next N _).
+
+
+%% A decreased depth budget stays within a previous upper limit.
+sv-depth-less :
+    {N:nat} nat-le (nat/s N) Max -> nat-le N Max -> type.
+%mode sv-depth-less +Depth +Bound -Smaller.
+
+-step : sv-depth-less N Fits Bound
+         <- sv-depth-next N Next
+         <- graph-le-trans Next Fits Bound.
+
+%worlds () (sv-depth-less _ _ _).
+%total {} (sv-depth-less _ _ _).
+
+
+%% Bound formula attempts by their fuel levels times the common clause
+%% budget and two dispatches. The common budget covers every subclause.
+sv-formula-runtime :
+    {N:nat} {D:sv-formula-run N (A:sat-assignment M) W R} nat-le N MaxFuel -> nat-le M Max
+ -> {LitCap:nat} nat-mul (nat/s (nat/s Max)) sv-two LitCap
+ -> {ClauseCap:nat} nat-mul (nat/s MaxFuel) (nat/s (nat/s LitCap)) ClauseCap
+ -> {T:nat} sv-formula-work D T
+ -> {Cap:nat} nat-mul (nat/s N) (nat/s (nat/s ClauseCap)) Cap -> nat-le T Cap -> type.
+
+%% A formula continuation charges at most one dispatch plus a formula attempt.
+sv-formula-continue-runtime :
+    {N:nat} {D:sv-formula-continue N (R:sv-clause-result (A:sat-assignment M) W) Result}
+    nat-le N MaxFuel -> nat-le M Max
+ -> {LitCap:nat} nat-mul (nat/s (nat/s Max)) sv-two LitCap
+ -> {ClauseCap:nat} nat-mul (nat/s MaxFuel) (nat/s (nat/s LitCap)) ClauseCap
+ -> {T:nat} sv-formula-continue-work D T
+ -> {Cap:nat} nat-mul (nat/s N) (nat/s (nat/s ClauseCap)) Cap -> nat-le T (nat/s Cap) -> type.
+%mode sv-formula-runtime +Fuel +Execution +FuelFits +ArityFits +LiteralCap +LiteralProduct +ClauseCap +ClauseProduct
+                          -Time -Work -Cap -Product -Fits.
+%mode sv-formula-continue-runtime +Fuel +Execution +FuelFits +ArityFits +LiteralCap +LiteralProduct
+                                   +ClauseCap +ClauseProduct -Time -Work -Cap -Product -Fits.
+
+-fuel : sv-formula-runtime nat/z sv-formula-run/fuel _ _ _ _ C _ sv-one sv-formula-work/fuel Cap Prod Fits
+         <- sv-positive-cap nat/z (nat/s C) Cap Prod Fits.
+
+-empty : sv-formula-runtime (nat/s N) sv-formula-run/empty _ _ _ _ C _ sv-one sv-formula-work/empty Cap Prod Fits
+          <- sv-positive-cap (nat/s N) (nat/s C) Cap Prod Fits.
+
+-nil : sv-formula-runtime (nat/s N) sv-formula-run/nil _ _ _ _ C _ sv-one sv-formula-work/nil Cap Prod Fits
+        <- sv-positive-cap (nat/s N) (nat/s C) Cap Prod Fits.
+
+-cons : sv-formula-runtime (nat/s N) (sv-formula-run/cons Rest Clause) Fuel Arity K LitProd C ClauseProd
+         (nat/s T) (sv-formula-work/cons Head Tail Sum) Cap (nat-mul/s Add TailProduct) Fits
+        <- sv-depth-less N Fuel NextFuel
+        <- sv-clause-runtime N Clause Arity K LitProd X Head _ HeadProd Smaller
+        <- tab-reflexive-le (nat/s (nat/s K)) Complete
+        <- red-mul-monotone (nat-le/s NextFuel) Complete HeadProd ClauseProd Wider
+        <- graph-le-trans Smaller Wider HeadFits
+        <- sv-formula-continue-runtime N Rest NextFuel Arity K LitProd C ClauseProd Y Tail _ TailProduct TailFits
+        <- nat-add-witness X Y T Sum
+        <- sv-cons-budget HeadFits TailFits Sum Cap Add Fits.
+
+-bad : sv-formula-continue-runtime N sv-formula-continue/bad _ _ _ _ C _ sv-one sv-formula-continue-work/bad
+        Cap Product (nat-le/s nat-le/z)
+       <- nat-mul-witness (nat/s N) (nat/s (nat/s C)) Cap Product.
+
+-ok : sv-formula-continue-runtime N (sv-formula-continue/ok _ D) Fuel Arity K LitProd C ClauseProd
+       (nat/s T) (sv-formula-continue-work/ok Work) Cap Product (nat-le/s Fits)
+      <- sv-formula-runtime N D Fuel Arity K LitProd C ClauseProd T Work Cap Product Fits.
+
+%worlds () (sv-formula-runtime _ _ _ _ _ _ _ _ _ _ _ _ _) (sv-formula-continue-runtime _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total (N M) (sv-formula-runtime N _ _ _ _ _ _ _ _ _ _ _ _) (sv-formula-continue-runtime M _ _ _ _ _ _ _ _ _ _ _ _).

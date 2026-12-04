@@ -1,0 +1,142 @@
+%% Exact indexed segment replacement in generic lists
+%% Twelf development contributors
+%% param el : type
+%% requires el : list-structural.gelf, list-append-laws.gelf and list-split-laws.gelf instantiated for el
+
+segment-replace-${el} : list-${el} -> nat -> nat -> list-${el} -> list-${el} -> type.
+segment-replace-${el}/at :
+   length-${el} P I -> length-${el} D W
+   -> append-${el} P Old L -> append-${el} D S Old
+   -> append-${el} Insert S New -> append-${el} P New Out
+   -> segment-replace-${el} L I W Insert Out.
+
+segment-outside-${el} : list-${el} -> nat -> nat -> type.
+segment-outside-${el}/start : length-${el} L N -> nat-lt N I -> segment-outside-${el} L I W.
+segment-outside-${el}/width :
+   length-${el} L N -> nat-add I M N -> nat-lt M W -> segment-outside-${el} L I W.
+
+segment-result-${el} : list-${el} -> nat -> nat -> list-${el} -> type.
+segment-result-${el}/done :
+   {Out : list-${el}} segment-replace-${el} L I W Insert Out -> segment-result-${el} L I W Insert.
+segment-result-${el}/outside : segment-outside-${el} L I W -> segment-result-${el} L I W Insert.
+
+segment-cut-${el} : nat -> list-${el} -> type.
+segment-cut-${el}/exact :
+   {P : list-${el}} {S : list-${el}} length-${el} P I -> append-${el} P S L -> segment-cut-${el} I L.
+segment-cut-${el}/short : length-${el} L N -> nat-lt N I -> segment-cut-${el} I L.
+
+%% If a count is above a length, it is also above that length plus zero.
+segment-add-zero-less-${el} : nat-add M nat/z N -> nat-lt M I -> nat-lt N I -> type.
+%mode segment-add-zero-less-${el} +Sum +Less -Bound.
+
+-z : segment-add-zero-less-${el} nat-add/z Less Less.
+
+-s : segment-add-zero-less-${el} (nat-add/s Sum) (nat-lt/s Less) (nat-lt/s Bound)
+     <- segment-add-zero-less-${el} Sum Less Bound.
+
+%worlds () (segment-add-zero-less-${el} _ _ _).
+%total D (segment-add-zero-less-${el} D _ _).
+
+%% Interpret the standard split certificate as an exact cut or a short source.
+segment-cut-classify-${el} :
+   {P : list-${el}} {S : list-${el}} split-cut-${el} I M K
+   -> length-${el} P M -> length-${el} L N -> nat-add M K N
+   -> append-${el} P S L -> segment-cut-${el} I L -> type.
+%mode segment-cut-classify-${el} +Prefix +Suffix +Cut +PrefixLength +Length +Sum +Append -Result.
+
+-exact : segment-cut-classify-${el} P S split-cut-${el}/exact Len _ _ App
+         (segment-cut-${el}/exact P S Len App).
+
+-short : segment-cut-classify-${el} P S (split-cut-${el}/clamped Less) _ Len Sum _
+         (segment-cut-${el}/short Len Bound)
+         <- segment-add-zero-less-${el} Sum Less Bound.
+
+%worlds () (segment-cut-classify-${el} _ _ _ _ _ _ _ _).
+%total {} (segment-cut-classify-${el} _ _ _ _ _ _ _ _).
+
+%% A requested offset gives an exact decomposition or a strict out-of-range witness.
+segment-cut-build-${el} :
+   {I : nat} {L : list-${el}} segment-cut-${el} I L -> type.
+%mode segment-cut-build-${el} +Offset +Source -Result.
+
+-at : segment-cut-build-${el} I L Result
+      <- split-witness-${el} I L P S Split
+      <- split-lengths-${el} Split _ _ _ LP _ LL Sum Cut
+      <- split-recombine-${el} Split App
+      <- segment-cut-classify-${el} P S Cut LP LL Sum App Result.
+
+%worlds () (segment-cut-build-${el} _ _ _).
+%total {} (segment-cut-build-${el} _ _ _).
+
+%% A second exact cut is replaced; a short remainder certifies excessive width.
+segment-after-width-${el} :
+   {P : list-${el}} {Insert : list-${el}} length-${el} P I -> append-${el} P Old L
+   -> segment-cut-${el} W Old -> segment-result-${el} L I W Insert -> type.
+%mode segment-after-width-${el} +Prefix +Insert +PrefixLength +SourceAppend +WidthCut -Result.
+
+-exact : segment-after-width-${el} P Insert LP Source (segment-cut-${el}/exact D S LD Cut)
+         (segment-result-${el}/done Out (segment-replace-${el}/at LP LD Source Cut Inner Outer))
+         <- append-witness-${el} Insert S New Inner
+         <- append-witness-${el} P New Out Outer.
+
+-short : segment-after-width-${el} P Insert LP Source (segment-cut-${el}/short Length TooWide)
+         (segment-result-${el}/outside (segment-outside-${el}/width Total Sum TooWide))
+         <- append-length-${el} Source LP Length N Total Sum.
+
+%worlds () (segment-after-width-${el} _ _ _ _ _ _).
+%total {} (segment-after-width-${el} _ _ _ _ _ _).
+
+%% A valid start is followed by a second cut, and an invalid start is reported directly.
+segment-after-start-${el} :
+   {W : nat} {Insert : list-${el}} segment-cut-${el} I L -> segment-result-${el} L I W Insert -> type.
+%mode segment-after-start-${el} +Width +Insert +StartCut -Result.
+
+-exact : segment-after-start-${el} W Insert (segment-cut-${el}/exact P Old LP Source) Result
+         <- segment-cut-build-${el} W Old Width
+         <- segment-after-width-${el} P Insert LP Source Width Result.
+
+-short : segment-after-start-${el} W Insert (segment-cut-${el}/short Length TooFar)
+         (segment-result-${el}/outside (segment-outside-${el}/start Length TooFar)).
+
+%worlds () (segment-after-start-${el} _ _ _ _).
+%total {} (segment-after-start-${el} _ _ _ _).
+
+%% Decide and execute exact segment replacement for any closed list and natural indices.
+segment-replace-build-${el} :
+   {L : list-${el}} {I : nat} {W : nat} {Insert : list-${el}}
+   segment-result-${el} L I W Insert -> type.
+%mode segment-replace-build-${el} +Source +Start +Width +Insert -Result.
+
+-at : segment-replace-build-${el} L I W Insert Result
+      <- segment-cut-build-${el} I L Start
+      <- segment-after-start-${el} W Insert Start Result.
+
+%worlds () (segment-replace-build-${el} _ _ _ _ _).
+%total {} (segment-replace-build-${el} _ _ _ _ _).
+
+%% The exact old and new end offsets are start plus removed or inserted width.
+%% Adding the same trailing length to these offsets gives the old and new lengths.
+segment-replace-lengths-${el} :
+   segment-replace-${el} L I W Insert Out
+   -> {Added : nat} {Trailing : nat} {OldEnd : nat} {NewEnd : nat} {OldN : nat} {NewN : nat}
+   length-${el} Insert Added -> length-${el} L OldN -> length-${el} Out NewN
+   -> nat-add I W OldEnd -> nat-add I Added NewEnd
+   -> nat-add OldEnd Trailing OldN -> nat-add NewEnd Trailing NewN -> type.
+%mode segment-replace-lengths-${el} +Replace -Added -Trailing -OldEnd -NewEnd -OldSize -NewSize
+                   -InsertLength -OldLength -NewLength -OldEndSum -NewEndSum -OldTotal -NewTotal.
+
+-at : segment-replace-lengths-${el}
+      (segment-replace-${el}/at LP LD Source (Cut : append-${el} D S Old)
+         (Inner : append-${el} Insert S New) Outer)
+      Added Trailing OldEnd NewEnd OldN NewN LI LO LN EOld ENew TOld TNew
+      <- length-witness-${el} Insert Added LI
+      <- length-witness-${el} S Trailing LS
+      <- append-assoc-back-${el} Cut Source _ OldPrefix OldAppend
+      <- append-assoc-back-${el} Inner Outer _ NewPrefix NewAppend
+      <- append-length-${el} OldPrefix LP LD OldEnd OldHead EOld
+      <- append-length-${el} NewPrefix LP LI NewEnd NewHead ENew
+      <- append-length-${el} OldAppend OldHead LS OldN LO TOld
+      <- append-length-${el} NewAppend NewHead LS NewN LN TNew.
+
+%worlds () (segment-replace-lengths-${el} _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (segment-replace-lengths-${el} _ _ _ _ _ _ _ _ _ _ _ _ _ _).

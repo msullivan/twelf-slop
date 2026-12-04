@@ -1,0 +1,348 @@
+%% Selecting an occurrence on the fixed masked finite-menu controller
+%% Twelf development contributors
+
+fnb-private-pairs : fnb-choice Menu A -> nat -> nat -> type.
+
+fnb-private-pairs/first :
+    fnb-private-pairs fnb-choice/first (nat/s Pairs) Pairs.
+
+fnb-private-pairs/next :
+    fnb-private-pairs Choice Width Pairs -> fnb-private-pairs (fnb-choice/next Choice) (nat/s Width) Pairs.
+
+
+fnb-masked-occurrence : fnb-choice (Menu:fnb-menu N) A -> fnb-choice (Routed:fnb-menu N) B -> type.
+
+fnb-masked-occurrence/first : fnb-masked-occurrence fnb-choice/first fnb-choice/first.
+
+fnb-masked-occurrence/next :
+    fnb-masked-occurrence A B -> fnb-masked-occurrence (fnb-choice/next A) (fnb-choice/next B).
+
+
+fnb-masked-route :
+    bn-machine -> tm-config -> tm-config -> fnb-choice Menu A -> nat -> nat -> type.
+
+fnb-masked-route/at :
+    fnb-private-pairs Choice Width K -> nat-mul K red-two Delay
+ -> fnb-selector-skip-chain (bn-machine/at Zero One) Begin Selected Choice
+ -> tm-tick Zero Selected (tm-outcome/next Mid)
+ -> fnb-forced-option-route (bn-machine/at Zero One) Mid End (nat/s Delay)
+ -> fnb-masked-route (bn-machine/at Zero One) Begin End Choice Width (nat/s Delay).
+
+
+%% A selected occurrence and its private route reach the translated
+%% action with exact tape padding and both actual action lookups.
+fnb-masked-option-select :
+    fnb-masked-options X Menu Routed Width PStart PEnd TL TR PL PR
+ -> nat-le red-one PStart
+ -> tm-link-append LP PL PStart Zero -> tm-link-append RP PR PStart One
+ -> fnb-forced-selector-code Routed Start EndL EndR SL SR
+ -> tm-link-append LS SL Start Zero -> tm-link-append RS SR Start One
+ -> {Choice:fnb-choice Menu A} {RC:fnb-choice Routed B}
+    {L:tm-stack} {R:tm-stack} {Q:nat} {R':tm-stack} {Clock:nat}
+    cn-tape-pad (tm-tape/at L X R) (tm-tape/at L X R')
+ -> fnb-masked-route (bn-machine/at Zero One)
+      (tm-sweep-at Start L X R) (tm-sweep-at Q L X R') RC Width Clock
+ -> fnb-masked-occurrence Choice RC
+ -> nat-le red-one Q -> tm-lookup Zero Q X A -> tm-lookup One Q X tm-action/stop -> type.
+%mode fnb-masked-option-select +Plan +Positive +PrivateZero +PrivateOne +Selector +Zero +One +Choice
+  -RoutedChoice +Left +Right -ActionRow -ExitRight -Clock -Padding -Path -Occurrence -ActionPositive -ActionZero -ActionOne.
+
+-first : fnb-masked-option-select
+          (fnb-masked-options/cons
+            (Route:fnb-forced-option K PStart ActionAddr A TL TR PL PR) Rest)
+          Positive PrivateZero PrivateOne (fnb-forced-selector-code/cons SelectorRest)
+          (Zero:tm-link-append LS (fnb-local-zero (pt-keep-action PStart tm-dir/right X) Start Tail) Start MZ)
+          One fnb-choice/first fnb-choice/first Left Right ActionAddr R' (nat/s Delay)
+          Pad (fnb-masked-route/at fnb-private-pairs/first Product fnb-selector-skip-chain/first (tm-tick/at Move Transfer) Return)
+          fnb-masked-occurrence/first AddressPositive ZAction OAction
+        <- fnb-local-action-lookup (pt-keep-action PStart tm-dir/right X) Start Tail X Local
+        <- gat-cursor-look Zero Local Transfer
+        <- fnb-forced-option-route-build Route Positive PrivateZero PrivateOne Left X Right
+             _ R' Delay Product Move Pad Return ZAction OAction
+        <- fnb-forced-option-positive Route AddressPositive.
+
+-next : fnb-masked-option-select (fnb-masked-options/cons Route Rest)
+         Positive PrivateZero PrivateOne (fnb-forced-selector-code/cons SelectorRest)
+         Zero One (fnb-choice/next Choice) (fnb-choice/next RC) Left Right Q R' (nat/s Delay)
+         Pad (fnb-masked-route/at (fnb-private-pairs/next Pairs) Product (fnb-selector-skip-chain/skip First Skips) Move Return)
+         (fnb-masked-occurrence/next Occurrence) AddressPositive ZAction OAction
+       <- fnb-forced-skip-build Zero One Left X Right Mid FirstPad First
+       <- gat-cursor-peel Zero _ ZBounce
+       <- gat-cursor-peel ZBounce _ NextZero
+       <- gat-cursor-peel One _ OBounce
+       <- gat-cursor-peel OBounce _ NextOne
+       <- fnb-forced-option-end Route PrivateZero PrivateOne NextPrivateZero NextPrivateOne
+       <- fnb-masked-option-select Rest (nat-le/s nat-le/z) NextPrivateZero NextPrivateOne SelectorRest
+            NextZero NextOne Choice RC Left Mid Q R' (nat/s Delay) RestPad (fnb-masked-route/at Pairs Product Skips Move Return) Occurrence AddressPositive ZAction OAction
+       <- pt-tape-padding-compose FirstPad RestPad Pad.
+
+%worlds () (fnb-masked-option-select _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (fnb-masked-option-select D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+fnb-masked-route-word : fnb-choice Menu A -> nat -> re-word -> re-word -> type.
+
+fnb-masked-route-word/at :
+    fnb-selector-choice-prefix Choice Word (re-word/cons re-symbol/zero Rest)
+ -> fnb-zero-prefix Clock Rest Tail
+ -> fnb-masked-route-word Choice Clock Word Tail.
+
+
+fnb-masked-block-word : fnb-choice Menu A -> nat -> re-word -> re-word -> type.
+
+fnb-masked-block-word/at :
+    fnb-private-pairs Choice Width Pairs -> nat-mul Pairs red-two Delay
+ -> fnb-zero-prefix red-two Word Routed
+ -> fnb-masked-route-word Choice (nat/s Delay) Routed (re-word/cons re-symbol/zero Tail)
+ -> fnb-masked-block-word Choice Width Word Tail.
+
+
+%% The native route emits precisely one-zero per skipped occurrence,
+%% then zero for the transfer, then the private zero prefix.
+fnb-masked-route-word-forward :
+    fnb-masked-route M Start End Choice Width Clock
+ -> {Tail:re-word} bn-replay M End Tail Result
+ -> {Word:re-word} fnb-masked-route-word Choice Clock Word Tail
+ -> bn-replay M Start Word Result -> type.
+%mode fnb-masked-route-word-forward +Route +Suffix +Replay -Word -Prefix -Extended.
+
+-at : fnb-masked-route-word-forward (fnb-masked-route/at Pairs Product Skips Transfer Private)
+       Tail Replay Word (fnb-masked-route-word/at Pick Zeros) Out
+     <- fnb-forced-option-route-forward Private Tail Replay Rest Zeros Padded
+     <- fnb-selector-chain-forward Skips (re-word/cons re-symbol/zero Rest)
+          (bn-replay/cons (bn-select/zero Transfer) (bn-resume/move Padded)) Word Pick Out.
+
+%worlds () (fnb-masked-route-word-forward _ _ _ _ _ _).
+%total {} (fnb-masked-route-word-forward _ _ _ _ _ _).
+
+
+%% Translate a chosen source occurrence while retaining its
+%% exact position in the translated menu.
+fnb-masked-choice-forward :
+    fnb-uniform-translation T Accept Source X Menu NativeMenu -> {Choice:fnb-choice Menu A}
+    {Native:tm-action} {NativeChoice:fnb-choice NativeMenu Native}
+    fnb-masked-occurrence Choice NativeChoice -> fnb-uniform-action T Accept Source X A Native -> type.
+%mode fnb-masked-choice-forward +Translation +Choice -Native -NativeChoice -Position -Action.
+
+-first : fnb-masked-choice-forward (fnb-uniform-translation/cons Act Rest) fnb-choice/first
+          _ fnb-choice/first fnb-masked-occurrence/first Act.
+
+-next : fnb-masked-choice-forward (fnb-uniform-translation/cons Act Rest) (fnb-choice/next Choice)
+         Native (fnb-choice/next Out) (fnb-masked-occurrence/next Position) Translate
+       <- fnb-masked-choice-forward Rest Choice Native Out Position Translate.
+
+%worlds () (fnb-masked-choice-forward _ _ _ _ _ _).
+%total D (fnb-masked-choice-forward _ D _ _ _ _).
+
+
+%% Move a countdown witness along a position-preserving menu map.
+fnb-masked-pairs-transport :
+    fnb-masked-occurrence Choice Routed -> fnb-private-pairs Routed Width K
+ -> fnb-private-pairs Choice Width K -> type.
+%mode fnb-masked-pairs-transport +Position +Pairs -Aligned.
+
+-first : fnb-masked-pairs-transport fnb-masked-occurrence/first
+          fnb-private-pairs/first fnb-private-pairs/first.
+
+-next : fnb-masked-pairs-transport (fnb-masked-occurrence/next Position)
+         (fnb-private-pairs/next Pairs) (fnb-private-pairs/next Aligned)
+       <- fnb-masked-pairs-transport Position Pairs Aligned.
+
+%worlds () (fnb-masked-pairs-transport _ _ _).
+%total D (fnb-masked-pairs-transport D _ _).
+
+
+%% A position-preserving menu map preserves the literal skip prefix.
+fnb-masked-prefix-transport :
+    fnb-masked-occurrence Choice Routed -> fnb-selector-choice-prefix Routed Word Tail
+ -> fnb-selector-choice-prefix Choice Word Tail -> type.
+%mode fnb-masked-prefix-transport +Position +Prefix -Aligned.
+
+-first : fnb-masked-prefix-transport fnb-masked-occurrence/first
+          fnb-selector-choice-prefix/first fnb-selector-choice-prefix/first.
+
+-next : fnb-masked-prefix-transport (fnb-masked-occurrence/next Position)
+         (fnb-selector-choice-prefix/skip Prefix) (fnb-selector-choice-prefix/skip Aligned)
+       <- fnb-masked-prefix-transport Position Prefix Aligned.
+
+%worlds () (fnb-masked-prefix-transport _ _ _).
+%total D (fnb-masked-prefix-transport D _ _).
+
+
+%% Two successive position-preserving maps preserve the original
+%% occurrence in the final routed menu.
+fnb-masked-occurrence-compose :
+    fnb-masked-occurrence A B -> fnb-masked-occurrence B C -> fnb-masked-occurrence A C -> type.
+%mode fnb-masked-occurrence-compose +First +Second -Composed.
+
+-first : fnb-masked-occurrence-compose fnb-masked-occurrence/first
+          fnb-masked-occurrence/first fnb-masked-occurrence/first.
+
+-next : fnb-masked-occurrence-compose (fnb-masked-occurrence/next AB)
+         (fnb-masked-occurrence/next BC) (fnb-masked-occurrence/next AC)
+       <- fnb-masked-occurrence-compose AB BC AC.
+
+%worlds () (fnb-masked-occurrence-compose _ _ _).
+%total D (fnb-masked-occurrence-compose D _ _).
+
+
+fnb-masked-selection :
+    fnb-table -> nat -> nat -> tm-symbol -> bn-machine -> nat -> tm-tape -> fnb-choice Menu A -> nat -> type.
+
+fnb-masked-selection/at :
+    {Choice:fnb-choice Menu A} fnb-uniform-action T Accept Source X A Native
+ -> cn-tape-pad (tm-tape/at L X R) (tm-tape/at L X R')
+ -> fnb-forced-pair (bn-machine/at Zero One) (tm-sweep-at Dispatch L X R) (tm-sweep-at Q L X Mid)
+ -> fnb-masked-route (bn-machine/at Zero One) (tm-sweep-at Q L X Mid) (tm-sweep-at Addr L X R') RC Width Clock
+ -> fnb-masked-occurrence Choice RC
+ -> nat-le red-one Addr -> tm-lookup Zero Addr X Native -> tm-lookup One Addr X tm-action/stop
+ -> fnb-masked-selection T Accept Source X (bn-machine/at Zero One) Dispatch (tm-tape/at L X R) Choice Width.
+
+
+%% On both concrete table arms, dispatch the current symbol and
+%% reach the translated row for a chosen source occurrence.
+fnb-masked-placed-select :
+    fnb-masked-placed-menu T Accept Source Dispatch X Menu Width M
+ -> nat-le red-one Dispatch -> {Choice:fnb-choice Menu A} {L:tm-stack} {R:tm-stack}
+    fnb-masked-selection T Accept Source X M Dispatch (tm-tape/at L X R) Choice Width -> type.
+%mode fnb-masked-placed-select +Place +Positive +Choice +Left +Right -Selection.
+
+-at : fnb-masked-placed-select
+       (fnb-masked-placed-menu/at (Target:fnb-dispatch-target D X B Z O Start Bounce)
+         DZ DO (fnb-masked-block/at Translate (fnb-masked-menu-code/at Span Routes Selector))
+         Zero One)
+       Positive Choice Left Right (fnb-masked-selection/at Choice Act Pad Dispatch Route Position AddressPositive ZAction OAction)
+     <- fnb-masked-choice-forward Translate Choice _ NativeChoice OriginalPosition Act
+     <- fnb-forced-dispatch Target Positive DZ DO Left Right Middle FirstPad Dispatch
+     <- fnb-masked-menu-private Selector Span Zero One PrivateZero PrivateOne
+     <- fnb-next-menu-positive Span PrivatePositive
+     <- fnb-masked-option-select Routes PrivatePositive PrivateZero PrivateOne Selector Zero One
+          NativeChoice _ Left Middle _ _ _ RestPad Route RoutedPosition AddressPositive ZAction OAction
+     <- fnb-masked-occurrence-compose OriginalPosition RoutedPosition Position
+     <- pt-tape-padding-compose FirstPad RestPad Pad.
+
+%worlds () (fnb-masked-placed-select _ _ _ _ _ _).
+%total {} (fnb-masked-placed-select _ _ _ _ _ _).
+
+
+
+%% Given a suffix replay from the selected action row, prepend the
+%% canonical dispatcher and route bits on the same actual native table.
+fnb-masked-selection-prefix :
+    fnb-forced-pair M Begin Menu
+ -> fnb-masked-route M Menu Action Choice Width Clock
+ -> {Tail:re-word} bn-replay M Action Tail Result
+ -> {Word:re-word} bn-replay M Begin Word Result -> type.
+%mode fnb-masked-selection-prefix +Dispatch +Selection +Tail +Replay -Word -Extended.
+
+-at : fnb-masked-selection-prefix Dispatch Route Tail Replay
+       (re-word/cons re-symbol/zero (re-word/cons re-symbol/zero Word)) Out
+     <- fnb-masked-route-word-forward Route Tail Replay Word _ Selected
+     <- fnb-forced-pair-forward Dispatch Selected Out.
+
+%worlds () (fnb-masked-selection-prefix _ _ _ _ _ _).
+%total {} (fnb-masked-selection-prefix _ _ _ _ _ _).
+
+
+
+%% Prefixing the same bit preserves word equality.
+fnb-word-cons-congruence :
+    {Bit:re-symbol} red-word-eq W Other
+ -> red-word-eq (re-word/cons Bit W) (re-word/cons Bit Other) -> type.
+%mode fnb-word-cons-congruence +Bit +Equality -Prefixed.
+
+-at : fnb-word-cons-congruence Bit red-word-eq/refl red-word-eq/refl.
+
+%worlds () (fnb-word-cons-congruence _ _ _).
+%total {} (fnb-word-cons-congruence _ _ _).
+
+
+%% A fixed private count and suffix admit only one zero-filled word.
+fnb-zero-prefix-word-unique :
+    fnb-zero-prefix Count Word Tail -> fnb-zero-prefix Count Other Tail
+ -> red-word-eq Word Other -> type.
+%mode fnb-zero-prefix-word-unique +First +Second -Equal.
+
+-nil : fnb-zero-prefix-word-unique fnb-zero-prefix/nil fnb-zero-prefix/nil red-word-eq/refl.
+
+-cons : fnb-zero-prefix-word-unique (fnb-zero-prefix/cons First)
+         (fnb-zero-prefix/cons Second) Equal
+       <- fnb-zero-prefix-word-unique First Second Inner
+       <- fnb-word-cons-congruence re-symbol/zero Inner Equal.
+
+%worlds () (fnb-zero-prefix-word-unique _ _ _).
+%total D (fnb-zero-prefix-word-unique D _ _).
+
+
+%% A fixed occurrence and suffix admit only one word of skip bits.
+fnb-skip-prefix-word-unique :
+    fnb-selector-choice-prefix Choice Word Tail -> fnb-selector-choice-prefix Choice Other Tail
+ -> red-word-eq Word Other -> type.
+%mode fnb-skip-prefix-word-unique +First +Second -Equal.
+
+-first : fnb-skip-prefix-word-unique fnb-selector-choice-prefix/first
+          fnb-selector-choice-prefix/first red-word-eq/refl.
+
+-skip : fnb-skip-prefix-word-unique (fnb-selector-choice-prefix/skip First)
+         (fnb-selector-choice-prefix/skip Second) Equal
+       <- fnb-skip-prefix-word-unique First Second Inner
+       <- fnb-word-cons-congruence re-symbol/zero Inner Returned
+       <- fnb-word-cons-congruence re-symbol/one Returned Equal.
+
+%worlds () (fnb-skip-prefix-word-unique _ _ _).
+%total D (fnb-skip-prefix-word-unique D _ _).
+
+
+%% A suffix equality transports a selector prefix.
+fnb-skip-prefix-transport :
+    red-word-eq Tail Other -> fnb-selector-choice-prefix Choice Word Tail
+ -> fnb-selector-choice-prefix Choice Word Other -> type.
+%mode fnb-skip-prefix-transport +Equality +Prefix -Aligned.
+
+-at : fnb-skip-prefix-transport red-word-eq/refl Prefix Prefix.
+
+%worlds () (fnb-skip-prefix-transport _ _ _).
+%total {} (fnb-skip-prefix-transport _ _ _).
+
+
+%% Fixing the occurrence, private count, and suffix determines the
+%% complete native route word.
+fnb-masked-route-word-unique :
+    fnb-masked-route-word Choice Count Word Tail -> fnb-masked-route-word Choice Count Other Tail
+ -> red-word-eq Word Other -> type.
+%mode fnb-masked-route-word-unique +First +Second -Equal.
+
+-at : fnb-masked-route-word-unique (fnb-masked-route-word/at Pick Zeros)
+       (fnb-masked-route-word/at Pick' Zeros') Equal
+     <- fnb-zero-prefix-word-unique Zeros Zeros' Private
+     <- fnb-word-cons-congruence re-symbol/zero Private Transfer
+     <- fnb-skip-prefix-transport Transfer Pick Aligned
+     <- fnb-skip-prefix-word-unique Aligned Pick' Equal.
+
+%worlds () (fnb-masked-route-word-unique _ _ _).
+%total {} (fnb-masked-route-word-unique _ _ _).
+
+
+%% Replay a placed menu block including its translated zero-arm
+%% action and retain the fixed-width grammar at the source occurrence.
+fnb-masked-block-prefix :
+    fnb-masked-occurrence Choice Routed
+ -> fnb-forced-pair M Start Menu -> fnb-masked-route M Menu Action Routed Width Clock
+ -> {Tail:re-word} bn-replay M Action (re-word/cons re-symbol/zero Tail) Result
+ -> {Word:re-word} fnb-masked-block-word Choice Width Word Tail -> bn-replay M Start Word Result -> type.
+%mode fnb-masked-block-prefix +Position +Dispatch +Route +Tail +Replay -Word -Block -Extended.
+
+-at : fnb-masked-block-prefix Position Dispatch
+       (fnb-masked-route/at Pairs Product Skips Move Private) Tail Replay
+       (re-word/cons re-symbol/zero (re-word/cons re-symbol/zero Word))
+       (fnb-masked-block-word/at SourcePairs Product
+         (fnb-zero-prefix/cons (fnb-zero-prefix/cons fnb-zero-prefix/nil))
+         (fnb-masked-route-word/at SourcePrefix Zero)) Extended
+     <- fnb-masked-route-word-forward (fnb-masked-route/at Pairs Product Skips Move Private) (re-word/cons re-symbol/zero Tail) Replay Word
+          (fnb-masked-route-word/at Prefix Zero) Inner
+     <- fnb-forced-pair-forward Dispatch Inner Extended
+     <- fnb-masked-pairs-transport Position Pairs SourcePairs
+     <- fnb-masked-prefix-transport Position Prefix SourcePrefix.
+
+%worlds () (fnb-masked-block-prefix _ _ _ _ _ _ _ _).
+%total {} (fnb-masked-block-prefix _ _ _ _ _ _ _ _).

@@ -1,0 +1,127 @@
+%% Completeness of constraints with independent scheme instantiations
+%% Twelf development contributors
+
+%%%%% Read a concrete variable assignment from a declarative typing
+
+%{ The generator consumes a slot at each lambda parameter and each
+   application result. A realization consumes actual types in the same
+   order, supplying the declaratively chosen types for those slots. }%
+
+mw-realize : mw-of (Env : mw-env (Shape : mw-shape G) N) E T -> mw-cost Shape E R S -> fu-map S N -> fu-map R N -> type.
+
+mw-realize/var   : mw-realize
+                      (mw-of/var (D : mw-at Env X Pos Entry) (U : mw-use Entry Used T))
+                      (mw-cost/var Pos' Add) In Out
+                      <- mw-split Add In Used Out
+                      <- mw-pos-eq Pos' Pos.
+
+mw-realize/lam   : mw-realize (mw-of/lam D) (mw-cost/lam Cost) (fu-map/cons A In) Out
+                      <- mw-realize (D : mw-of (mw-env/cons (mw-entry/mono A) Env) E B) Cost In Out.
+
+mw-realize/app   : mw-realize (mw-of/app (F : mw-of Env E (fu-term/arr A B)) D) (mw-cost/app Fun Arg) (fu-map/cons B In) Out
+                      <- mw-realize D Arg Middle Out
+                      <- mw-realize F Fun In Middle.
+
+mw-realize/true  : mw-realize mw-of/true mw-cost/true In In.
+
+mw-realize/false : mw-realize mw-of/false mw-cost/false In In.
+
+mw-realize/if    : mw-realize (mw-of/if D F H) (mw-cost/if Guard Then Else) In Out
+                      <- mw-realize H Else Right Out
+                      <- mw-realize F Then Left Right
+                      <- mw-realize D Guard In Left.
+
+
+%% The declarative variable instance and the generator's position
+%% have the same slot count. Prepending the instance's actual chosen
+%% types to the unused suffix realizes the variable budget.
+mw-realize-var-build : {at : mw-at Env X Pos Entry} {use : mw-use Entry Used T}
+                          {pos' : mw-position Shape X Q} {add : nat-add Q R S}
+                          mw-pos-eq pos' Pos -> {out : fu-map R N} {in : fu-map S N}
+                          mw-realize (mw-of/var at use) (mw-cost/var pos' add) in out -> type.
+%mode mw-realize-var-build +Lookup +Instance +Position +Sum +Equality +Unused -Slots -Realization.
+
+-at : mw-realize-var-build At (Use : mw-use Entry Used T) Pos Add mw-pos-eq/refl Out In
+        (mw-realize/var mw-pos-eq/refl Split)
+       <- mw-split-append Add Used Out In Split.
+
+%worlds () (mw-realize-var-build _ _ _ _ _ _ _ _).
+%total {} (mw-realize-var-build _ _ _ _ _ _ _ _).
+
+
+%% A declarative typing and an expression budget determine a
+%% realization filling the consumed slots immediately before any
+%% given tail of concrete types.
+mw-realize-build : {d : mw-of (Env : mw-env (Shape : mw-shape G) N) E T} {cost : mw-cost Shape E R S}
+                          {out : fu-map R N} {in : fu-map S N} mw-realize d cost in out -> type.
+%mode mw-realize-build +Typing +Budget +Unused -Assignment -Realization.
+
+-var : mw-realize-build (mw-of/var (D : mw-at Env X Pos Entry) U) (mw-cost/var Pos' Add) Out In R
+        <- mw-position-unique Pos' Pos Equal
+        <- mw-realize-var-build D U Pos' Add Equal Out In R.
+
+-lam : mw-realize-build (mw-of/lam (D : mw-of (mw-env/cons (mw-entry/mono A) Env) E B)) (mw-cost/lam Cost) Out
+         (fu-map/cons A In) (mw-realize/lam Real)
+        <- mw-realize-build D Cost Out In Real.
+
+-app : mw-realize-build (mw-of/app (F : mw-of Env E (fu-term/arr A B)) D) (mw-cost/app Fun Arg) Out
+         (fu-map/cons B In) (mw-realize/app Left Right)
+        <- mw-realize-build D Arg Out Middle Right
+        <- mw-realize-build F Fun Middle In Left.
+
+-true : mw-realize-build mw-of/true mw-cost/true Out Out mw-realize/true.
+
+-false : mw-realize-build mw-of/false mw-cost/false Out Out mw-realize/false.
+
+-if : mw-realize-build (mw-of/if D F H) (mw-cost/if Guard Then Else) Out In (mw-realize/if R S T)
+       <- mw-realize-build H Else Out Right T
+       <- mw-realize-build F Then Right Left S
+       <- mw-realize-build D Guard Left In R.
+
+%worlds () (mw-realize-build _ _ _ _ _).
+%total D (mw-realize-build D _ _ _ _).
+
+
+%%%%% Realizing the generator's equations
+
+%% If a substitution relates a generator's environment and slot
+%% supply to a declarative typing and realization, and solves the
+%% initial accumulator, it also solves the generated equations.
+%% It maps the result type and unused slots to their realized types.
+mw-gen-complete : mw-gen Env E Cost In Out C W T
+                     -> mw-realize (D : mw-of Actual E U) Cost StoredIn StoredOut
+                     -> mw-env-sub P Env Actual -> fu-compose P In StoredIn
+                     -> fu-solution C P -> fu-compose P Out StoredOut
+                     -> fu-sub P T U -> fu-solution W P -> type.
+%mode mw-gen-complete +Generation +Realization +Environment +Slots +OldSolution -Unused -Result -Solution.
+
+-var : mw-gen-complete (mw-gen/var OldAt OldSplit OldUse)
+         ((mw-realize/var mw-pos-eq/refl NewSplit) :
+           mw-realize (mw-of/var NewAt NewUse) (mw-cost/var Pos Add) Given Rest)
+         Env Slots Sol Remaining Sub Sol
+        <- mw-at-match Env OldAt NewAt Entry
+        <- mw-split-match OldSplit NewSplit Slots Prefix Remaining
+        <- mw-use-back Entry Prefix OldUse NewUse Sub.
+
+-lam : mw-gen-complete (mw-gen/lam G) (mw-realize/lam D) Env (fu-compose/cons Param Slots) Sol
+         Remaining (fu-sub/arr Param Body) Solution
+        <- mw-gen-complete G D (mw-env-sub/cons (mw-entry-sub/mono Param) Env) Slots Sol Remaining Body Solution.
+
+-app : mw-gen-complete (mw-gen/app G H) (mw-realize/app D F) Env
+         (fu-compose/cons Result Slots) Sol Remaining Result
+         (fu-solution/cons Function (fu-sub/arr Argument Result) Solution)
+        <- mw-gen-complete G D Env Slots Sol Middle Function WithFunction
+        <- mw-gen-complete H F Env Middle WithFunction Remaining Argument Solution.
+
+-true : mw-gen-complete mw-gen/true mw-realize/true Env Slots Sol Slots fu-sub/bool Sol.
+
+-false : mw-gen-complete mw-gen/false mw-realize/false Env Slots Sol Slots fu-sub/bool Sol.
+
+-if : mw-gen-complete (mw-gen/if G F H) (mw-realize/if D E R) Env Slots Sol Remaining Then
+        (fu-solution/cons Guard fu-sub/bool (fu-solution/cons Then Else Solution))
+       <- mw-gen-complete G D Env Slots Sol Left Guard WithGuard
+       <- mw-gen-complete F E Env Left WithGuard Right Then WithThen
+       <- mw-gen-complete H R Env Right WithThen Remaining Else Solution.
+
+%worlds () (mw-gen-complete _ _ _ _ _ _ _ _).
+%total D (mw-gen-complete D _ _ _ _ _ _ _).

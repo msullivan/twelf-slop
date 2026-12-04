@@ -1,0 +1,256 @@
+%% A selected native instruction compiles to writes, copies or failure
+%% Twelf development contributors
+
+cl-case-views : nat -> nat -> nat -> type.
+
+cl-case-views/at : tab-vars K M -> tab-vars N M -> tab-vars K M -> tab-vars N M -> cl-case-views K N M.
+
+
+cl-case-read :
+   cl-case-views K N M -> sat-assignment M -> sat-assignment K -> sat-assignment N
+   -> sat-assignment K -> sat-assignment N -> type.
+
+cl-case-read/at :
+   tab-vars-read C Whole OldControl -> tab-vars-read T Whole OldTape
+   -> tab-vars-read C' Whole NewControl -> tab-vars-read T' Whole NewTape
+   -> cl-case-read (cl-case-views/at C T C' T') Whole OldControl OldTape NewControl NewTape.
+
+
+cl-action-cnf : tm-action -> nat -> nat-mul N cl-three M -> cl-case-views K M Z -> sat-cnf Z -> type.
+
+cl-action-cnf/ready :
+   cl-action-mask Act P Width Control Tape
+   -> tab-mask-compile Control C C' FC -> tab-mask-compile Tape T T' FT
+   -> sat-append FC FT F -> cl-action-cnf Act P Width (cl-case-views/at C T C' T') F.
+
+cl-action-cnf/blocked :
+   cl-action-blocked Act P Width -> cl-action-cnf Act P Width Views (sat-cnf/cons sat-clause/nil sat-cnf/nil).
+
+
+%% Compile the classified action into CNF. A blocked movement emits an empty clause.
+cl-action-cnf-plan :
+   {V : cl-case-views K M Z} cl-action-plan Act P K (Width : nat-mul N cl-three M)
+   -> {F : sat-cnf Z} cl-action-cnf Act P Width V F -> type.
+%mode cl-action-cnf-plan +Views +Plan -Formula -Compile.
+
+-ready : cl-action-cnf-plan (cl-case-views/at C T C' T') (cl-action-plan/ready CW TW Mask)
+          F (cl-action-cnf/ready Mask Control Tape Append)
+          <- tab-mask-build CW C C' FC Control
+          <- tab-mask-build TW T T' FT Tape
+          <- sat-append-build FC FT F Append.
+
+-blocked : cl-action-cnf-plan V (cl-action-plan/blocked D)
+            (sat-cnf/cons sat-clause/nil sat-cnf/nil) (cl-action-cnf/blocked D).
+
+%worlds () (cl-action-cnf-plan _ _ _ _).
+%total {} (cl-action-cnf-plan _ _ _ _).
+
+
+%% Compile the effect of a native action at an in-bounds cell position.
+cl-action-cnf-build :
+   {K : nat} {M : nat} {Act : tm-action} {P : nat} {Width : nat-mul N cl-three M}
+   {V : cl-case-views K M Z} cl-action-fits K Act -> nat-lt P N
+   -> {F : sat-cnf Z} cl-action-cnf Act P Width V F -> type.
+%mode cl-action-cnf-build +ControlWidth +TapeWidth +Action +Position +Triples +Views +Fits +Bound
+                           -Formula -Compile.
+
+- : cl-action-cnf-build K M Act P Width V Fits Bound F D
+     <- cl-action-plan-build K M Act P Width Fits Bound Plan
+     <- cl-action-cnf-plan V Plan F D.
+
+%worlds () (cl-action-cnf-build _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-action-cnf-build _ _ _ _ _ _ _ _ _ _).
+
+
+%% An impossible window motion entails any CNF truth witness.
+cl-case-absurd :
+   {F : sat-cnf Z} {A : sat-assignment Z} cl-no-window -> sat-true F A -> type.
+%mode cl-case-absurd +Formula +Assignment +Impossible -Truth.
+
+%worlds () (cl-case-absurd _ _ _ _).
+%total {} (cl-case-absurd _ _ _ _).
+
+
+%% A native action with a known scan and valid endpoint control codes
+%% satisfies the corresponding action body on the joined assignment.
+cl-action-cnf-forward :
+   {A : sat-assignment Z} {OldC : sat-assignment K} {NewC : sat-assignment K}
+   {OldT : sat-assignment M} {Width : nat-mul N cl-three M}
+   cl-action-cnf Act P Width (V : cl-case-views K M Z) F
+   -> cl-case-read V A OldC OldT NewC NewT -> cl-control Q OldC -> cl-control Q' NewC
+   -> cl-scan-at P OldT X Y -> cl-action-run Act Q OldT Q' NewT -> sat-true F A -> type.
+%mode cl-action-cnf-forward +Assignment +OldControl +NewControl +OldTape +Triples
+                            +Compile +Read +OldCode +NewCode +Scan +Run -Truth.
+
+-ready : cl-action-cnf-forward Whole OldC NewC OldT Width (cl-action-cnf/ready Mask C T Add)
+          (cl-case-read/at OC OT NC NT) Before After Scan Run Truth
+          <- cl-action-mask-forward OldC NewC OldT Width Mask Before After Scan Run CR TR
+          <- tab-mask-forward C OC NC CR CT
+          <- tab-mask-forward T OT NT TR TT
+          <- sat-append-forward Add CT TT Truth.
+
+-blocked : cl-action-cnf-forward Whole OldC NewC OldT Width (cl-action-cnf/blocked Edge)
+            Read Before After Scan Run Truth
+            <- cl-action-blocked-no-run Width Edge Scan Run Impossible
+            <- cl-case-absurd (sat-cnf/cons sat-clause/nil sat-cnf/nil) Whole Impossible Truth.
+
+%worlds () (cl-action-cnf-forward _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-action-cnf-forward _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% A true empty clause would contradict the definition of clause truth.
+cl-empty-clause-absurd : sat-clause-true (sat-clause/nil : sat-clause N) A
+                           -> cl-no-window -> type.
+%mode cl-empty-clause-absurd +Truth -Impossible.
+
+%worlds () (cl-empty-clause-absurd _ _).
+%total {} (cl-empty-clause-absurd _ _).
+
+
+%% An impossible window yields any prescribed action-execution witness.
+cl-action-absurd :
+   {Act : tm-action} {Q : nat} {OldTape : sat-assignment M} {NewTape : sat-assignment M}
+   {NewControl : sat-assignment K} cl-no-window
+   -> {Q' : nat} cl-control Q' NewControl -> cl-action-run Act Q OldTape Q' NewTape -> type.
+%mode cl-action-absurd +Action +State +OldTape +NewTape +NewControl +Impossible
+                        -NextState -NextCode -Run.
+
+%worlds () (cl-action-absurd _ _ _ _ _ _ _ _ _).
+%total {} (cl-action-absurd _ _ _ _ _ _ _ _ _).
+
+
+%% No assignment satisfies the empty clause of a blocked action.
+cl-action-empty :
+   {Act : tm-action} {Q : nat} {OldTape : sat-assignment M} {NewTape : sat-assignment M}
+   {NewControl : sat-assignment K} sat-true (sat-cnf/cons sat-clause/nil sat-cnf/nil) A
+   -> {Q' : nat} cl-control Q' NewControl -> cl-action-run Act Q OldTape Q' NewTape -> type.
+%mode cl-action-empty +Action +State +OldTape +NewTape +NewControl +Impossible
+                       -NextState -NextCode -Run.
+
+- : cl-action-empty Act Q OldTape NewTape NewControl (sat-true/cons Head Tail) Q' Code Run
+     <- cl-empty-clause-absurd Head Impossible
+     <- cl-action-absurd Act Q OldTape NewTape NewControl Impossible Q' Code Run.
+
+%worlds () (cl-action-empty _ _ _ _ _ _ _ _ _).
+%total {} (cl-action-empty _ _ _ _ _ _ _ _ _).
+
+
+%% A model of the selected action's body reconstructs the action and
+%% its resulting control code when the input tape is valid.
+cl-action-cnf-back :
+   {Act : tm-action} {Q : nat} {Whole : sat-assignment Z}
+   {OldT : sat-assignment M} {NewT : sat-assignment M} {NewC : sat-assignment K}
+   cl-action-cnf Act P Width (V : cl-case-views K M Z) F
+   -> cl-case-read V Whole OldC OldT NewC NewT -> cl-control Q OldC
+   -> cl-scan-at P OldT X Y -> cl-row-bits Row OldT -> sat-true F Whole
+   -> {Q' : nat} cl-control Q' NewC -> cl-action-run Act Q OldT Q' NewT -> type.
+%mode cl-action-cnf-back +Action +State +Assignment +OldTape +NewTape +NewControl
+                         +Compile +Read +OldCode +Scan +ValidTape +Truth -NextState -NextCode -Run.
+
+-ready : cl-action-cnf-back Act Q Whole OldT NewT NewC (cl-action-cnf/ready Mask C T Add)
+          (cl-case-read/at OC OT NC NT) Code Scan Bits Truth Q' After Run
+          <- sat-append-reflect Add Truth CT TT
+          <- tab-mask-back Whole C OC NC CT CR
+          <- tab-mask-back Whole T OT NT TT TR
+          <- cl-action-mask-back Q Mask Code Scan Bits CR TR Q' After Run.
+
+-blocked : cl-action-cnf-back Act Q Whole OldT NewT NewC (cl-action-cnf/blocked Edge)
+            Read Code Scan Bits Truth Q' After Run
+            <- cl-action-empty Act Q OldT NewT NewC Truth Q' After Run.
+
+%worlds () (cl-action-cnf-back _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (cl-action-cnf-back _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+
+
+%% Match the selected instruction with the Boolean tick.
+
+%% Two Boolean scans of the same tape return the same pair of bits.
+cl-bit-scan-unique : cl-bit-scan A X Y -> cl-bit-scan A P Q
+                     -> sat-bit-eq X P -> sat-bit-eq Y Q -> type.
+%mode cl-bit-scan-unique +First +Second -FirstBit -SecondBit.
+
+-head : cl-bit-scan-unique cl-bit-scan/head cl-bit-scan/head sat-bit-eq/refl sat-bit-eq/refl.
+
+-under : cl-bit-scan-unique (cl-bit-scan/under D) (cl-bit-scan/under E) First Second
+          <- cl-bit-scan-unique D E First Second.
+
+%worlds () (cl-bit-scan-unique _ _ _ _).
+%total D (cl-bit-scan-unique D _ _ _).
+
+
+%% Equal signal bits decode to the same symbol.
+cl-bits-symbol-align : sat-bit-eq X P -> sat-bit-eq Y Q
+                        -> cl-symbol-code A X Y -> cl-symbol-code B P Q -> cl-symbol-eq A B -> type.
+%mode cl-bits-symbol-align +FirstBit +SecondBit +FirstCode +SecondCode -Same.
+
+- : cl-bits-symbol-align sat-bit-eq/refl sat-bit-eq/refl C D Eq
+     <- cl-symbol-read-unique C D Eq.
+
+%worlds () (cl-bits-symbol-align _ _ _ _ _).
+%total {} (cl-bits-symbol-align _ _ _ _ _).
+
+
+%% The table result for the positional scan agrees with the result for
+%% the original Boolean scan.
+cl-action-lookup-equal :
+   cl-scan-at P Tape X Y -> cl-symbol-code Symbol X Y -> tm-lookup Table Q Symbol Act
+   -> cl-bit-scan Tape U V -> cl-symbol-code Seen U V -> tm-lookup Table Q Seen Actual
+   -> tm-action-eq Actual Act -> type.
+%mode cl-action-lookup-equal +Position +Symbol +Action +Scan +Seen +Actual -Equal.
+
+- : cl-action-lookup-equal Pos P D Scan S E Eq
+     <- cl-scan-at-forget Pos Indexed
+     <- cl-bit-scan-unique Indexed Scan X Y
+     <- cl-bits-symbol-align X Y P S Same
+     <- cl-lookup-align Same E Lookup
+     <- tm-lookup-unique Lookup D Eq.
+
+%worlds () (cl-action-lookup-equal _ _ _ _ _ _ _).
+%total {} (cl-action-lookup-equal _ _ _ _ _ _ _).
+
+
+%% Equality of action descriptions preserves their executions.
+cl-action-run-align : tm-action-eq Act Other -> cl-action-run Act Q A Q' B
+                       -> cl-action-run Other Q A Q' B -> type.
+%mode cl-action-run-align +Equal +Before -After.
+
+- : cl-action-run-align tm-action-eq/refl D D.
+
+%worlds () (cl-action-run-align _ _ _).
+%total {} (cl-action-run-align _ _ _).
+
+
+%% A Boolean tick executes the action prescribed at the supplied head position.
+cl-tick-action : {Q : nat} {A : sat-assignment M}
+                   cl-scan-at P A X Y -> cl-symbol-code Symbol X Y -> tm-lookup T Q Symbol Act
+                   -> cl-boolean-tick T Q A Q' B -> cl-action-run Act Q A Q' B -> type.
+%mode cl-tick-action +State +Tape +Position +Symbol +Selected +Tick -Action.
+
+-stay : cl-tick-action Q A Pos Code Selected (cl-boolean-tick/stay Scan Seen Actual) Run
+         <- cl-action-lookup-equal Pos Code Selected Scan Seen Actual Eq
+         <- cl-action-run-align Eq cl-action-run/stay Run.
+
+-move : cl-tick-action Q A Pos Code Selected (cl-boolean-tick/move Scan Seen Actual W Move) Run
+         <- cl-action-lookup-equal Pos Code Selected Scan Seen Actual Eq
+         <- cl-action-run-align Eq (cl-action-run/move W Move) Run.
+
+%worlds () (cl-tick-action _ _ _ _ _ _ _).
+%total {} (cl-tick-action _ _ _ _ _ _ _).
+
+
+%% The selected table entry and an execution of that action produce a Boolean tick.
+cl-action-tick : cl-scan-at P A X Y -> cl-symbol-code Symbol X Y -> tm-lookup T Q Symbol Act
+                   -> cl-action-run Act Q A Q' B -> cl-boolean-tick T Q A Q' B -> type.
+%mode cl-action-tick +Position +Symbol +Selected +Run -Tick.
+
+-stay : cl-action-tick Pos Code Selected cl-action-run/stay (cl-boolean-tick/stay Scan Code Selected)
+         <- cl-scan-at-forget Pos Scan.
+
+-move : cl-action-tick Pos Code Selected (cl-action-run/move Write Move)
+         (cl-boolean-tick/move Scan Code Selected Write Move)
+         <- cl-scan-at-forget Pos Scan.
+
+%worlds () (cl-action-tick _ _ _ _ _).
+%total {} (cl-action-tick _ _ _ _ _).

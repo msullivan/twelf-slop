@@ -1,0 +1,221 @@
+%% Finite directed flows with integral capacities
+%% Twelf development contributors
+
+%{ Vertices are bounded indices. The source is the first vertex, and
+   the sink is the second. Arc positions distinguish parallel arcs. }%
+
+
+mf-network : nat -> type.
+
+mf-network/nil : mf-network N.
+mf-network/arc : pr-index N -> pr-index N -> nat -> mf-network N -> mf-network N.
+
+
+%abbrev mf-one = nat/s nat/z.
+%abbrev mf-source = pr-index/first.
+%abbrev mf-sink = pr-index/next pr-index/first.
+
+
+mf-flow : mf-network N -> type.
+
+mf-flow/nil : mf-flow mf-network/nil.
+
+mf-flow/arc : {F : nat} nat-le F C -> mf-flow G -> mf-flow (mf-network/arc U V C G).
+
+
+mf-side : nat -> type.
+
+mf-side/nil  : mf-side nat/z.
+mf-side/cons : set-bit -> mf-side N -> mf-side (nat/s N).
+
+%abbrev mf-cut = [S] mf-side/cons set-bit/yes (mf-side/cons set-bit/no S).
+
+
+%% Given a side vector and a vertex index, return its membership bit.
+mf-member : mf-side N -> pr-index N -> set-bit -> type.
+%mode mf-member +Side +Vertex -Bit.
+
+mf-member/first : mf-member (mf-side/cons B _) pr-index/first B.
+
+mf-member/next : mf-member (mf-side/cons _ S) (pr-index/next U) B
+                   <- mf-member S U B.
+
+%worlds () (mf-member _ _ _).
+%total U (mf-member _ U _).
+
+
+mf-region : type.
+
+mf-region/outside  : mf-region.
+mf-region/inside   : mf-region.
+mf-region/forward  : mf-region.
+mf-region/backward : mf-region.
+
+
+%% Given both membership bits of an arc, classify it as inside, outside,
+%% leaving, or entering the side.
+mf-region-of : set-bit -> set-bit -> mf-region -> type.
+%mode mf-region-of +From +To -Region.
+
+mf-region-of/outside  : mf-region-of set-bit/no  set-bit/no  mf-region/outside.
+mf-region-of/inside   : mf-region-of set-bit/yes set-bit/yes mf-region/inside.
+mf-region-of/forward  : mf-region-of set-bit/yes set-bit/no  mf-region/forward.
+mf-region-of/backward : mf-region-of set-bit/no  set-bit/yes mf-region/backward.
+
+%worlds () (mf-region-of _ _ _).
+%total {} (mf-region-of _ _ _).
+
+
+%% Given a side and both endpoints of an arc, classify its region from their
+%% membership bits.
+mf-classify : mf-side N -> pr-index N -> pr-index N -> mf-region -> type.
+%mode mf-classify +Side +From +To -Region.
+
+mf-classify/at : mf-classify S U V R
+                   <- mf-member S U B
+                   <- mf-member S V C
+                   <- mf-region-of B C R.
+
+%worlds () (mf-classify _ _ _ _).
+%total {} (mf-classify _ _ _ _).
+
+
+%% For each size, construct an all-zero vector of that size.
+mf-zeroes : {N : nat} vec-nat N -> type.
+%mode mf-zeroes +Size -Amounts.
+
+mf-zeroes/nil : mf-zeroes nat/z vec-nat/nil.
+
+mf-zeroes/cons : mf-zeroes (nat/s N) (vec-nat/cons nat/z A)
+                   <- mf-zeroes N A.
+
+%worlds () (mf-zeroes _ _).
+%total N (mf-zeroes N _).
+
+
+%% Given a vertex, an amount, and a vector of tallies, construct the vector
+%% with that amount added at that vertex.
+mf-credit : pr-index N -> nat -> vec-nat N -> vec-nat N -> type.
+%mode mf-credit +Vertex +Amount +Before -After.
+
+mf-credit/first : mf-credit pr-index/first F (vec-nat/cons A Rest) (vec-nat/cons B Rest)
+                     <- nat-add F A B.
+
+mf-credit/next : mf-credit (pr-index/next U) F (vec-nat/cons A Rest) (vec-nat/cons A Rest')
+                    <- mf-credit U F Rest Rest'.
+
+%worlds () (mf-credit _ _ _ _).
+%total U (mf-credit U _ _ _).
+
+
+%% Given a network and its capacity-bounded flow assignment, compute the
+%% outgoing and incoming tallies at every vertex.
+mf-tally : {N : nat} {G : mf-network N} mf-flow G -> vec-nat N -> vec-nat N -> type.
+%mode mf-tally +Size +Network +Flow -Outgoing -Incoming.
+
+mf-tally/nil : mf-tally N mf-network/nil mf-flow/nil A A
+                 <- mf-zeroes N A.
+
+mf-tally/arc : mf-tally N (mf-network/arc U V C G) (mf-flow/arc F Bound Flow) Out' In'
+                 <- mf-tally N G Flow Out In
+                 <- mf-credit U F Out Out'
+                 <- mf-credit V F In In'.
+
+%worlds () (mf-tally _ _ _ _ _).
+%total G (mf-tally _ G _ _ _).
+
+
+mf-feasible : mf-flow (G : mf-network (nat/s (nat/s N))) -> nat -> type.
+
+mf-feasible/at : mf-feasible Flow Value
+                   <- mf-tally (nat/s (nat/s N)) G Flow
+                        (vec-nat/cons OS (vec-nat/cons OT Rest))
+                        (vec-nat/cons IS (vec-nat/cons IT Rest))
+                   <- nat-add Value IS OS
+                   <- nat-add Value OT IT.
+
+
+%% Given a side and a vector of amounts, sum the amounts at vertices on that
+%% side.
+mf-cut-sum : mf-side N -> vec-nat N -> nat -> type.
+%mode mf-cut-sum +Side +Amounts -Total.
+
+mf-cut-sum/nil : mf-cut-sum mf-side/nil vec-nat/nil nat/z.
+
+mf-cut-sum/no : mf-cut-sum (mf-side/cons set-bit/no S) (vec-nat/cons _ A) Sum
+                  <- mf-cut-sum S A Sum.
+
+mf-cut-sum/yes : mf-cut-sum (mf-side/cons set-bit/yes S) (vec-nat/cons H A) Sum
+                   <- mf-cut-sum S A Tail
+                   <- nat-add H Tail Sum.
+
+%worlds () (mf-cut-sum _ _ _).
+%total S (mf-cut-sum S _ _).
+
+
+%% Given an arc region, its capacity, and the current cut capacity, add the
+%% capacity only if the arc leaves the side.
+mf-capacity-add : mf-region -> nat -> nat -> nat -> type.
+%mode mf-capacity-add +Region +Capacity +Before -After.
+
+mf-capacity-add/outside  : mf-capacity-add mf-region/outside  _ A A.
+mf-capacity-add/inside   : mf-capacity-add mf-region/inside   _ A A.
+mf-capacity-add/backward : mf-capacity-add mf-region/backward _ A A.
+
+mf-capacity-add/forward : mf-capacity-add mf-region/forward C A B
+                             <- nat-add C A B.
+
+%worlds () (mf-capacity-add _ _ _ _).
+%total {} (mf-capacity-add _ _ _ _).
+
+
+%% Compute the total capacity of the arcs that leave the given side of a
+%% network.
+mf-cut-capacity : mf-side N -> mf-network N -> nat -> type.
+%mode mf-cut-capacity +Side +Network -Capacity.
+
+mf-cut-capacity/nil : mf-cut-capacity S mf-network/nil nat/z.
+
+mf-cut-capacity/arc : mf-cut-capacity S (mf-network/arc U V C G) Cap
+                        <- mf-classify S U V R
+                        <- mf-cut-capacity S G Tail
+                        <- mf-capacity-add R C Tail Cap.
+
+%worlds () (mf-cut-capacity _ _ _).
+%total G (mf-cut-capacity _ G _).
+
+
+%% Given an arc's region and flow, update the internal, outgoing-crossing,
+%% and incoming-crossing totals in that region.
+mf-cross-add : mf-region -> nat -> nat -> nat -> nat -> nat -> nat -> nat -> type.
+%mode mf-cross-add +Region +Flow +Internal +Out +In -Internal' -Out' -In'.
+
+mf-cross-add/outside : mf-cross-add mf-region/outside _ I O B I O B.
+
+mf-cross-add/inside : mf-cross-add mf-region/inside F I O B J O B
+                        <- nat-add F I J.
+
+mf-cross-add/forward : mf-cross-add mf-region/forward F I O B I P B
+                         <- nat-add F O P.
+
+mf-cross-add/backward : mf-cross-add mf-region/backward F I O B I O D
+                          <- nat-add F B D.
+
+%worlds () (mf-cross-add _ _ _ _ _ _ _ _).
+%total {} (mf-cross-add _ _ _ _ _ _ _ _).
+
+
+%% Given a side and a flow assignment, compute the internal, outgoing-
+%% crossing, and incoming-crossing flow totals.
+mf-crossing : mf-side N -> mf-flow (G : mf-network N) -> nat -> nat -> nat -> type.
+%mode mf-crossing +Side +Flow -Internal -Outgoing -Incoming.
+
+mf-crossing/nil : mf-crossing S mf-flow/nil nat/z nat/z nat/z.
+
+mf-crossing/arc : mf-crossing S (mf-flow/arc F Bound Flow : mf-flow (mf-network/arc U V C _)) J P D
+                     <- mf-classify S U V R
+                     <- mf-crossing S Flow I O B
+                     <- mf-cross-add R F I O B J P D.
+
+%worlds () (mf-crossing _ _ _ _ _).
+%total F (mf-crossing _ F _ _ _).

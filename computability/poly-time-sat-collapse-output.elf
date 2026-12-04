@@ -1,0 +1,165 @@
+%% Relate ordinary SAT output padding to literal native words
+%% Twelf development contributors
+
+%% A counted native halt increases the number of represented tape
+%% cells by at most one per tick.
+psc-native-size :
+    tm-halt-time (Run:tm-halts T (tm-config/at Start Input) (tm-config/at Exit Output)) Ticks
+ -> mc-tape-size Input A -> {B:nat} mc-tape-size Output B
+ -> {Cap:nat} nat-add Ticks A Cap -> nat-le B Cap -> type.
+%mode psc-native-size +Halt +InputSize -OutputSize -Measured -Cap -Sum -Fits.
+
+-stop : psc-native-size tm-halt-time/stop (Size:mc-tape-size Input A) A Size
+          (nat/s A) (nat-add/s nat-add/z) Fits
+         <- mc-le-step A Fits.
+
+-next : psc-native-size
+          (tm-halt-time/next (Rest:tm-halt-time Tail Rem):
+            tm-halt-time (tm-halts/next Tail (tm-tick/at (tm-act/move (Shift:tm-shift Dir (tm-tape/at L X R) Y Next)) Lookup)) _)
+          (Input:mc-tape-size (tm-tape/at L X R) A) B Output (nat/s Limit) (nat-add/s Sum) Fits
+         <- mc-move-size (mt-move/shift Shift) Input LocalSize LocalBound
+         <- psc-native-size Rest LocalSize B Output _ RestSum RestFits
+         <- nat-add-witness Rem A Limit Sum
+         <- nat-add-right-succ Sum Raised
+         <- mc-le-refl Rem SameTime
+         <- graph-add-monotone SameTime LocalBound RestSum Raised Larger
+         <- graph-le-trans RestFits Larger Fits.
+
+%worlds () (psc-native-size _ _ _ _ _ _ _).
+%total D (psc-native-size D _ _ _ _ _ _).
+
+
+psc-bits : tab-bits -> re-word -> type.
+
+psc-bits/nil : psc-bits tab-bits/nil re-word/nil.
+
+psc-bits/zero :
+    psc-bits P W -> psc-bits (tab-bits/zero P) (re-word/cons re-symbol/zero W).
+
+psc-bits/one :
+    psc-bits P W -> psc-bits (tab-bits/one P) (re-word/cons re-symbol/one W).
+
+
+%% A side consisting only of blanks is padding of the empty stack.
+psc-blank-pad : rl-tape-padding Tape -> cn-stack-pad tm-stack/nil Tape -> type.
+%mode psc-blank-pad +Blank -Padding.
+
+-nil : psc-blank-pad rl-tape-padding/nil cn-stack-pad/nil.
+
+-cons : psc-blank-pad (rl-tape-padding/cons Rest) (cn-stack-pad/blank Pad)
+         <- psc-blank-pad Rest Pad.
+
+%worlds () (psc-blank-pad _ _).
+%total D (psc-blank-pad D _).
+
+
+%% Decode a packed ordinary stack as a literal word, retaining
+%% its exact bit correspondence and the physical trailing blanks.
+psc-read-word :
+    ro-word Packed Stack
+ -> {W:re-word} psc-bits Packed W -> {X:tm-symbol} {R:tm-stack}
+    red-word-stack W (tm-stack/cons X R) -> cn-stack-pad (tm-stack/cons X R) Stack
+ -> {N:nat} red-length W N -> type.
+%mode psc-read-word +Output -Word -Bits -Head -Right -Literal -Padding -Length -LengthProof.
+
+-empty : psc-read-word (ro-word/end Blank) re-word/nil psc-bits/nil tm-symbol/blank tm-stack/nil
+           red-word-stack/nil (cn-stack-pad/cons Pad) nat/z red-length/nil
+          <- psc-blank-pad Blank Pad.
+
+-zero : psc-read-word (ro-word/cons ro-word-bit/zero Rest) (re-word/cons re-symbol/zero W)
+          (psc-bits/zero Bits) tm-symbol/zero (tm-stack/cons X R)
+          (red-word-stack/cons Literal red-symbol/zero) (cn-stack-pad/cons Pad)
+          (nat/s N) (red-length/cons Length)
+         <- psc-read-word Rest W Bits X R Literal Pad N Length.
+
+-one : psc-read-word (ro-word/cons ro-word-bit/one Rest) (re-word/cons re-symbol/one W)
+         (psc-bits/one Bits) tm-symbol/one (tm-stack/cons X R)
+         (red-word-stack/cons Literal red-symbol/one) (cn-stack-pad/cons Pad)
+         (nat/s N) (red-length/cons Length)
+        <- psc-read-word Rest W Bits X R Literal Pad N Length.
+
+%worlds () (psc-read-word _ _ _ _ _ _ _ _ _).
+%total D (psc-read-word D _ _ _ _ _ _ _ _).
+
+
+%% Match the canonical scanned cell and both sides to the actual
+%% output, whose left side contains only blanks.
+psc-pad-tape :
+    rl-tape-padding L -> cn-stack-pad (tm-stack/cons X R) (tm-stack/cons Y Tail)
+ -> cn-tape-pad (tm-tape/at tm-stack/nil X R) (tm-tape/at L Y Tail) -> type.
+%mode psc-pad-tape +Left +Word -Padding.
+
+-pad : psc-pad-tape Left (cn-stack-pad/cons Tail) (cn-tape-pad/at Pad Tail)
+        <- psc-blank-pad Left Pad.
+
+%worlds () (psc-pad-tape _ _ _).
+%total {} (psc-pad-tape _ _ _).
+
+
+%% The ordinary SAT output and the literal binary word differ only
+%% by explicit blank padding outside that word.
+psc-ordinary-literal :
+    cl-single-ordinary-word Packed Actual -> {W:re-word} psc-bits Packed W
+ -> {Canonical:tm-tape} red-tape-word W Canonical -> cn-tape-pad Canonical Actual
+ -> {N:nat} red-length W N -> type.
+%mode psc-ordinary-literal +Output -Word -Bits -Canonical -Literal -Padding -Length -LengthProof.
+
+-decode : psc-ordinary-literal (cl-single-ordinary-word/at Left Word) W Bits
+            (tm-tape/at tm-stack/nil X R) (red-tape-word/at Literal) Pad N Length
+           <- psc-read-word Word W Bits X R Literal StackPad N Length
+           <- psc-pad-tape Left StackPad Pad.
+
+%worlds () (psc-ordinary-literal _ _ _ _ _ _ _ _).
+%total {} (psc-ordinary-literal _ _ _ _ _ _ _ _).
+
+
+%% An ordinary word occupies at least one cell per bit and one
+%% extra cell for its explicit terminator.
+psc-ro-size :
+    ro-word Packed Stack -> psc-bits Packed W -> red-length W N
+ -> mc-stack-size Stack Size -> nat-le (nat/s N) Size -> type.
+%mode psc-ro-size +Ordinary +Bits +Length +Size -Fits.
+
+-empty : psc-ro-size (ro-word/end _) psc-bits/nil red-length/nil
+           (mc-stack-size/cons _) (nat-le/s nat-le/z).
+
+-zero : psc-ro-size (ro-word/cons ro-word-bit/zero Rest) (psc-bits/zero Bits) (red-length/cons Length)
+          (mc-stack-size/cons Size) (nat-le/s Fits)
+         <- psc-ro-size Rest Bits Length Size Fits.
+
+-one : psc-ro-size (ro-word/cons ro-word-bit/one Rest) (psc-bits/one Bits) (red-length/cons Length)
+         (mc-stack-size/cons Size) (nat-le/s Fits)
+        <- psc-ro-size Rest Bits Length Size Fits.
+
+%worlds () (psc-ro-size _ _ _ _ _).
+%total D (psc-ro-size D _ _ _ _).
+
+
+%% A bound on a successor also bounds its predecessor.
+psc-le-left-step : nat-le (nat/s N) Size -> nat-le N Size -> type.
+%mode psc-le-left-step +Bound -Predecessor.
+
+-step : psc-le-left-step (nat-le/s Bound) Larger
+         <- graph-le-raise Bound Larger.
+
+%worlds () (psc-le-left-step _ _).
+%total {} (psc-le-left-step _ _).
+
+
+%% The packed word's literal length is bounded by the physical tape
+%% footprint at the actual halt.
+psc-ordinary-size :
+    cl-single-ordinary-word Packed Tape -> psc-bits Packed W -> red-length W N
+ -> mc-tape-size Tape Size -> nat-le N Size -> type.
+%mode psc-ordinary-size +Ordinary +Bits +Length +Footprint -Fits.
+
+-size : psc-ordinary-size (cl-single-ordinary-word/at _ Word) Bits Length
+          (mc-tape-size/at Sum Right Left) Fits
+         <- psc-ro-size Word Bits Length (mc-stack-size/cons Right) WordFits
+         <- nat-add-comm Sum Swapped
+         <- graph-le-add Swapped RightFits
+         <- graph-le-trans WordFits (nat-le/s RightFits) WithBlank
+         <- psc-le-left-step WithBlank Fits.
+
+%worlds () (psc-ordinary-size _ _ _ _ _).
+%total {} (psc-ordinary-size _ _ _ _ _).

@@ -1,0 +1,255 @@
+%% Instrumented local workload for numeric resolution nodes
+%% Twelf development contributors
+
+sat-res-node-work : sat-num-node (F : sat-cnf N) -> sat-cnf N -> nat -> nat -> type.
+
+sat-res-node-work/axiom :
+   sat-res-cost-lookup (D : sat-dag-index-result I F) Lookup
+   -> sat-res-node-work (sat-num-node/axiom I : sat-num-node F) Env Lookup nat/z.
+
+sat-res-node-work/structural-outside :
+   sat-res-cost-lookup (sat-dag-index-result/outside (D : sat-dag-outside I Env)) Lookup
+   -> sat-res-node-work (sat-num-node/structural I C) Env Lookup nat/z.
+
+sat-res-node-work/structural-found :
+   sat-res-cost-lookup (sat-dag-index-result/found (D : sat-dag-index I Env P)) Lookup
+   -> sat-res-cost-inclusion P C Scan
+   -> sat-res-node-work (sat-num-node/structural I C) Env Lookup Scan.
+
+sat-res-node-work/resolve-outside-left :
+   sat-res-cost-lookup (sat-dag-index-result/outside (D : sat-dag-outside I Env)) A
+   -> sat-res-cost-lookup (Q : sat-dag-index-result J Env) B -> nat-add A B Both
+   -> sat-res-node-work (sat-num-node/resolve I J L R C) Env Both nat/z.
+
+sat-res-node-work/resolve-outside-right :
+   sat-res-cost-lookup (sat-dag-index-result/found (D : sat-dag-index I Env P)) A
+   -> sat-res-cost-lookup (sat-dag-index-result/outside (E : sat-dag-outside J Env)) B -> nat-add A B Both
+   -> sat-res-node-work (sat-num-node/resolve I J L R C) Env Both nat/z.
+
+sat-res-node-work/resolve-found :
+   sat-res-cost-lookup (sat-dag-index-result/found (D : sat-dag-index I Env P)) A
+   -> sat-res-cost-lookup (sat-dag-index-result/found (E : sat-dag-index J Env Q)) B
+   -> sat-res-cost-delete (Left : sat-num-delete-result L P) X
+   -> sat-res-cost-delete (Right : sat-num-delete-result R Q) Y
+   -> tab-clause-weight P Premise -> tab-clause-weight C Claim
+   -> nat-add (nat/s Claim) sat-wire-one C1 -> nat-add (nat/s Premise) C1 C2
+   -> nat-add Y C2 C3 -> nat-add X C3 C4 -> nat-add B C4 C5 -> nat-add A C5 Total
+   -> sat-res-node-work (sat-num-node/resolve I J L R C) Env Total nat/z.
+
+
+%% Compute exact visits for an index operation and retain the bound
+%% justified by the encoded unary field.
+sat-res-meter-lookup :
+   {I : nat} {F : sat-cnf N} nat-le (nat/s I) Bound
+   -> {Result : sat-dag-index-result I F} {Visits : nat} sat-res-cost-lookup Result Visits
+   -> nat-le Visits Bound -> type.
+%mode sat-res-meter-lookup +Position +Clauses +UnaryBudget -Result -Visits -Count -Bound.
+
+- : sat-res-meter-lookup I F Field Result V Count Bound
+     <- sat-dag-index-get I F Result
+     <- sat-res-cost-lookup-build I Result V Count
+     <- sat-res-cost-lookup-position Count Position
+     <- graph-le-trans Position Field Bound.
+
+%worlds () (sat-res-meter-lookup _ _ _ _ _ _ _).
+%total {} (sat-res-meter-lookup _ _ _ _ _ _ _).
+
+
+%% Compute exact visits for a pivot deletion and its unary bound.
+sat-res-meter-delete :
+   {I : nat} {C : sat-clause N} nat-le (nat/s I) Bound
+   -> {Result : sat-num-delete-result I C} {Visits : nat} sat-res-cost-delete Result Visits
+   -> nat-le Visits Bound -> type.
+%mode sat-res-meter-delete +Position +Clause +UnaryBudget -Result -Visits -Count -Bound.
+
+- : sat-res-meter-delete I C Field Result V Count Bound
+     <- sat-num-delete-check I C Result
+     <- sat-res-cost-delete-build I Result V Count
+     <- sat-res-cost-delete-position Count Position
+     <- graph-le-trans Position Field Bound.
+
+%worlds () (sat-res-meter-delete _ _ _ _ _ _ _).
+%total {} (sat-res-meter-delete _ _ _ _ _ _ _).
+
+
+%% Add two bounded quantities using the corresponding bound sum.
+sat-res-charge-add :
+   {A : nat} {C : nat} nat-le A B -> nat-le C D -> nat-add B D Limit
+   -> {K : nat} nat-add A C K -> nat-le K Limit -> type.
+%mode sat-res-charge-add +FirstCount +SecondCount +First +Second +BoundSum -Count -CountSum -Bound.
+
+- : sat-res-charge-add A C AL CL Limit K Sum Bound
+     <- nat-add-witness A C K Sum
+     <- graph-add-monotone AL CL Sum Limit Bound.
+
+%worlds () (sat-res-charge-add _ _ _ _ _ _ _ _).
+%total {} (sat-res-charge-add _ _ _ _ _ _ _ _).
+
+
+%% Extend a count bound from k slots to k+1 slots.
+sat-res-product-raise :
+   nat-mul K B A -> nat-mul (nat/s K) B C -> nat-le D A -> nat-le D C -> type.
+%mode sat-res-product-raise +FewerSlots +MoreSlots +Bound -Raised.
+
+- : sat-res-product-raise A (nat-mul/s Add B) Below Out
+     <- nat-mul-unique A B Eq
+     <- sat-res-size-align Eq Below Aligned
+     <- nat-add-comm Add Swap
+     <- graph-le-add Swap Bigger
+     <- graph-le-trans Aligned Bigger Out.
+
+%worlds () (sat-res-product-raise _ _ _ _).
+%total {} (sat-res-product-raise _ _ _ _).
+
+
+%% Seven slots are enough for one lookup.
+sat-res-lookup-linear :
+   nat-le A B -> nat-mul sat-res-seven B Cap -> nat-le A Cap -> type.
+%mode sat-res-lookup-linear +Lookup +Slots -Bound.
+
+- : sat-res-lookup-linear L (nat-mul/s Add Prior) Bound
+     <- graph-le-add Add Bigger
+     <- graph-le-trans L Bigger Bound.
+
+%worlds () (sat-res-lookup-linear _ _ _).
+%total {} (sat-res-lookup-linear _ _ _).
+
+
+%% One slot fits within any nonempty list of slots of the same size.
+sat-res-linear-first : nat-mul (nat/s K) B C -> nat-le A B -> nat-le A C -> type.
+%mode sat-res-linear-first +Slots +Bound -Raised.
+
+- : sat-res-linear-first (nat-mul/s Add Prior) A Result
+     <- graph-le-add Add Bigger
+     <- graph-le-trans A Bigger Result.
+
+%worlds () (sat-res-linear-first _ _ _).
+%total {} (sat-res-linear-first _ _ _).
+
+
+%% Two lookups occupy at most two of the seven slots.
+sat-res-lookup-pair :
+   {B : nat} {X : nat} {Y : nat} nat-le X B -> nat-le Y B -> nat-mul sat-res-seven B Cap
+   -> {Cost : nat} nat-add X Y Cost -> nat-le Cost Cap -> type.
+%mode sat-res-lookup-pair +Limit +FirstCount +SecondCount +First +Second +Slots -Cost -Sum -Bound.
+
+- : sat-res-lookup-pair B X Y A D (nat-mul/s Add Prior) Cost Sum Bound
+     <- sat-res-linear-first Prior D Tail
+     <- nat-add-witness X Y Cost Sum
+     <- graph-add-monotone A Tail Sum Add Bound.
+
+%worlds () (sat-res-lookup-pair _ _ _ _ _ _ _ _ _).
+%total {} (sat-res-lookup-pair _ _ _ _ _ _ _ _ _).
+
+
+%% Run the structural scan if the premise was found and account for
+%% its exact membership workload. A missing premise incurs lookup only.
+sat-res-meter-structural :
+   {F : sat-cnf N} {C : sat-clause N} {Lookup : nat}
+   {D : sat-dag-index-result I Env} sat-res-cost-lookup D Lookup
+   -> sat-res-env-budget Env B -> sat-res-clause-budget C B -> nat-mul B B Square
+   -> {Visits : nat} sat-res-node-work (sat-num-node/structural I C : sat-num-node F) Env Lookup Visits
+   -> nat-le Visits Square -> type.
+%mode sat-res-meter-structural +Formula +Conclusion +LookupVisits +Result +Count +Environment +Claim +Square
+                               -StructuralVisits -Work -Bound.
+
+-outside : sat-res-meter-structural F C Lookup (sat-dag-index-result/outside E) Count Env Target Square
+             nat/z (sat-res-node-work/structural-outside Count) nat-le/z.
+-found : sat-res-meter-structural F C Lookup (sat-dag-index-result/found D) Count Env
+           (sat-res-clause-budget/by Target TargetFits) Square Work
+           (sat-res-node-work/structural-found Count Scan) Bound
+           <- sat-res-env-index Env D (sat-res-clause-budget/by Source SourceFits)
+           <- sat-res-cost-inclusion-exact Source Target Work Product Scan
+           <- sat-res-node-span-raise-one SourceFits Weak
+           <- sat-res-product-bound Weak TargetFits Product Square Bound.
+
+%worlds () (sat-res-meter-structural _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sat-res-meter-structural _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Count exact reference and deletion visits. Once both premises
+%% exist, reserve one pivot test, one premise-sized append scan,
+%% and one claim-sized comparison scan. This overcharges failures.
+sat-res-meter-resolution :
+   {B : nat} {F : sat-cnf N} {I : nat} {J : nat} {L : nat} {R : nat} {C : sat-clause N}
+   {P : nat} {Q : nat} {A : sat-dag-index-result I Env} {D : sat-dag-index-result J Env}
+   sat-res-cost-lookup A P -> sat-res-cost-lookup D Q -> nat-le P B -> nat-le Q B
+   -> nat-le (nat/s L) B -> nat-le (nat/s R) B -> sat-res-env-budget Env B -> sat-res-clause-budget C B
+   -> nat-mul sat-res-seven B Cap
+   -> {Cost : nat} sat-res-node-work (sat-num-node/resolve I J L R C : sat-num-node F) Env Cost nat/z
+   -> nat-le Cost Cap -> type.
+%mode sat-res-meter-resolution +Limit +Formula +LeftReference +RightReference +LeftPosition +RightPosition +Conclusion
+    +LeftVisits +RightVisits +LeftLookup +RightLookup +LeftCount +RightCount +LeftFits +RightFits
+    +LeftPositionFits +RightPositionFits +Environment +Claim +Slots -Cost -Work -Bound.
+
+-left : sat-res-meter-resolution B F I J L R C P Q (sat-dag-index-result/outside _) D A Z AP ZQ LP RP Env Claim Slots
+          Cost (sat-res-node-work/resolve-outside-left A Z Join) Bound
+          <- sat-res-lookup-pair B P Q AP ZQ Slots Cost Join Bound.
+-right : sat-res-meter-resolution B F I J L R C P Q (sat-dag-index-result/found _) (sat-dag-index-result/outside _)
+           A Z AP ZQ LP RP Env Claim Slots Cost (sat-res-node-work/resolve-outside-right A Z Join) Bound
+           <- sat-res-lookup-pair B P Q AP ZQ Slots Cost Join Bound.
+-found : sat-res-meter-resolution B F I J L R C P Q
+           (sat-dag-index-result/found (ALook : sat-dag-index I Env Left))
+           (sat-dag-index-result/found (DLook : sat-dag-index J Env Right)) A Z AP ZQ LP RP EnvBudget
+           (sat-res-clause-budget/by (Claim : tab-clause-weight C T) ClaimFits) Slots Cost
+           (sat-res-node-work/resolve-found A Z DL DR Premise Claim J1 J2 J3 J4 J5 J6) Bound
+           <- sat-res-meter-delete L Left LP _ X DL XF
+           <- sat-res-meter-delete R Right RP _ Y DR YF
+           <- sat-res-env-index EnvBudget ALook (sat-res-clause-budget/by (Premise : tab-clause-weight Left H) PremiseFits)
+           <- graph-le-trans (nat-le/s nat-le/z) ClaimFits OneFits
+           <- nat-add-witness (nat/s T) sat-wire-one C1 J1
+           <- nat-add-witness (nat/s H) C1 C2 J2
+           <- nat-add-witness Y C2 C3 J3
+           <- nat-add-witness X C3 C4 J4
+           <- nat-add-witness Q C4 C5 J5
+           <- nat-add-witness P C5 Cost J6
+           <- sat-res-linear-bound
+                (sat-res-linear-charge/cons AP
+                  (sat-res-linear-charge/cons ZQ
+                    (sat-res-linear-charge/cons XF
+                      (sat-res-linear-charge/cons YF
+                        (sat-res-linear-charge/cons PremiseFits
+                          (sat-res-linear-charge/cons ClaimFits
+                            (sat-res-linear-charge/cons OneFits sat-res-linear-charge/nil (nat-add/s nat-add/z))
+                            J1) J2) J3) J4) J5) J6)
+                Slots Bound.
+
+%worlds () (sat-res-meter-resolution _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sat-res-meter-resolution _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Budget every processed node against the common per-node polynomial.
+sat-res-meter-node :
+   {B : nat} {F : sat-cnf N} {Op : sat-num-node F} {Env : sat-cnf N}
+   sat-res-node-budget Op B -> sat-res-env-budget Env B -> sat-res-node-cap B Square Cap
+   -> {Cost : nat} {Linear : nat} {Structural : nat} nat-add Structural Linear Cost
+   -> sat-res-node-work Op Env Linear Structural -> nat-le Cost Cap -> type.
+%mode sat-res-meter-node +Limit +Formula +Node +Earlier +NodeBudget +EarlierBudget +Polynomial
+    -Cost -Linear -Structural -Sum -Work -Bound.
+
+-axiom : sat-res-meter-node B F (sat-num-node/axiom I) Env
+           (sat-res-node-budget/axiom (sat-res-fields-budget/cons Field sat-res-fields-budget/nil)) Prior
+           (sat-res-node-cap/by Square Slots Add) V V nat/z nat-add/z (sat-res-node-work/axiom Lookup) Bound
+           <- sat-res-meter-lookup I F Field _ V Lookup Fits
+           <- sat-res-lookup-linear Fits Slots Within
+           <- graph-add-monotone nat-le/z Within nat-add/z Add Bound.
+-structural : sat-res-meter-node B F (sat-num-node/structural I C) Env
+                (sat-res-node-budget/structural (sat-res-fields-budget/cons Field sat-res-fields-budget/nil) Claim)
+                Prior (sat-res-node-cap/by Square Slots Limit) Cost V Scan Sum Work Bound
+                <- sat-res-meter-lookup I Env Field Looked V Lookup Fits
+                <- sat-res-meter-structural F C V Looked Lookup Prior Claim Square Scan Work ScanFits
+                <- sat-res-lookup-linear Fits Slots Within
+                <- sat-res-charge-add Scan V ScanFits Within Limit Cost Sum Bound.
+-resolve : sat-res-meter-node B F (sat-num-node/resolve I J L R C) Env
+             (sat-res-node-budget/resolve
+               (sat-res-fields-budget/cons FI
+                 (sat-res-fields-budget/cons FJ
+                   (sat-res-fields-budget/cons FL (sat-res-fields-budget/cons FR sat-res-fields-budget/nil)))) Claim)
+             Prior (sat-res-node-cap/by Square Slots Add) V V nat/z nat-add/z Work Bound
+             <- sat-res-meter-lookup I Env FI Left P A AF
+             <- sat-res-meter-lookup J Env FJ Right Q D DF
+             <- sat-res-meter-resolution B F I J L R C P Q Left Right A D AF DF FL FR Prior Claim Slots V Work Fits
+             <- graph-add-monotone nat-le/z Fits nat-add/z Add Bound.
+
+%worlds () (sat-res-meter-node _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sat-res-meter-node _ _ _ _ _ _ _ _ _ _ _ _ _).

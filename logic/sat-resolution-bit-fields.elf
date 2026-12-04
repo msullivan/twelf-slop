@@ -1,0 +1,188 @@
+%% Unary prefixes and fixed tuples of numeric certificate fields
+%% Twelf development contributors
+
+sat-wire-no-number : tab-bits -> type.
+sat-wire-no-number/nil : sat-wire-no-number tab-bits/nil.
+sat-wire-no-number/one : sat-wire-no-number W -> sat-wire-no-number (tab-bits/one W).
+
+sat-wire-number-result : tab-bits -> type.
+sat-wire-number-result/yes : tab-header N Rest W -> sat-wire-number-result W.
+sat-wire-number-result/no : sat-wire-no-number W -> sat-wire-number-result W.
+
+
+%% Advance one unary bit in a number or an unterminated prefix.
+sat-wire-number-next :
+   sat-wire-number-result W -> sat-wire-number-result (tab-bits/one W) -> type.
+%mode sat-wire-number-next +Tail -Result.
+
+-yes : sat-wire-number-next (sat-wire-number-result/yes D) (sat-wire-number-result/yes (tab-header/succ D)).
+-no : sat-wire-number-next (sat-wire-number-result/no D) (sat-wire-number-result/no (sat-wire-no-number/one D)).
+
+%worlds () (sat-wire-number-next _ _).
+%total {} (sat-wire-number-next _ _).
+
+
+%% Read a unary number with the existing header format or report
+%% that the required zero delimiter is missing.
+sat-wire-number-read : {W : tab-bits} sat-wire-number-result W -> type.
+%mode sat-wire-number-read +Bits -Result.
+
+-empty : sat-wire-number-read tab-bits/nil (sat-wire-number-result/no sat-wire-no-number/nil).
+-zero : sat-wire-number-read (tab-bits/zero W) (sat-wire-number-result/yes tab-header/zero).
+-one : sat-wire-number-read (tab-bits/one W) Out
+         <- sat-wire-number-read W Tail
+         <- sat-wire-number-next Tail Out.
+
+%worlds () (sat-wire-number-read _ _).
+%total W (sat-wire-number-read W _).
+
+
+%% A valid unary number has a zero delimiter.
+sat-wire-number-conflict : tab-header N Rest W -> sat-wire-no-number W -> sat-contradiction -> type.
+%mode sat-wire-number-conflict +Header +Unterminated -Impossible.
+
+-next : sat-wire-number-conflict (tab-header/succ D) (sat-wire-no-number/one E) Bad
+          <- sat-wire-number-conflict D E Bad.
+
+%worlds () (sat-wire-number-conflict _ _ _).
+%total D (sat-wire-number-conflict D _ _).
+
+
+sat-wire-fields : nat -> type.
+sat-wire-fields/nil : sat-wire-fields nat/z.
+sat-wire-fields/cons : nat -> sat-wire-fields N -> sat-wire-fields (nat/s N).
+
+sat-wire-fields-code : sat-wire-fields N -> tab-bits -> tab-bits -> type.
+sat-wire-fields-code/nil : sat-wire-fields-code sat-wire-fields/nil Rest Rest.
+sat-wire-fields-code/cons :
+   tab-header H Mid W -> sat-wire-fields-code T Rest Mid -> sat-wire-fields-code (sat-wire-fields/cons H T) Rest W.
+
+
+%% Emit a fixed sequence of numeric fields before a supplied suffix.
+sat-wire-fields-build :
+   {Fields : sat-wire-fields N} {Rest : tab-bits} {W : tab-bits} sat-wire-fields-code Fields Rest W -> type.
+%mode sat-wire-fields-build +Fields +Suffix -Bits -Code.
+
+-nil : sat-wire-fields-build sat-wire-fields/nil Rest Rest sat-wire-fields-code/nil.
+-cons : sat-wire-fields-build (sat-wire-fields/cons N Tail) Rest W (sat-wire-fields-code/cons H T)
+          <- sat-wire-fields-build Tail Rest Mid T
+          <- tab-header-build N Mid W H.
+
+%worlds () (sat-wire-fields-build _ _ _ _).
+%total D (sat-wire-fields-build D _ _ _).
+
+
+sat-wire-bad-fields : nat -> tab-bits -> type.
+sat-wire-bad-fields/head : sat-wire-no-number W -> sat-wire-bad-fields (nat/s Count) W.
+sat-wire-bad-fields/tail : tab-header N Mid W -> sat-wire-bad-fields Count Mid -> sat-wire-bad-fields (nat/s Count) W.
+
+sat-wire-fields-result : nat -> tab-bits -> type.
+sat-wire-fields-result/yes : sat-wire-fields-code (F : sat-wire-fields N) Rest W -> sat-wire-fields-result N W.
+sat-wire-fields-result/no : sat-wire-bad-fields N W -> sat-wire-fields-result N W.
+
+
+%% Combine the first decoded field and the results from the suffix.
+sat-wire-fields-cons :
+   tab-header N Mid W -> sat-wire-fields-result K Mid -> sat-wire-fields-result (nat/s K) W -> type.
+%mode sat-wire-fields-cons +First +Tail -Result.
+
+-yes : sat-wire-fields-cons H (sat-wire-fields-result/yes T) (sat-wire-fields-result/yes (sat-wire-fields-code/cons H T)).
+-no : sat-wire-fields-cons H (sat-wire-fields-result/no T) (sat-wire-fields-result/no (sat-wire-bad-fields/tail H T)).
+
+%worlds () (sat-wire-fields-cons _ _ _).
+%total {} (sat-wire-fields-cons _ _ _).
+
+
+%% Read exactly the prescribed number of unary fields.
+sat-wire-fields-read : {Count : nat} {W : tab-bits} sat-wire-fields-result Count W -> type.
+%mode sat-wire-fields-read +Count +Bits -Result.
+
+
+%% Read the remaining fields after the first decoded number.
+sat-wire-fields-continue :
+   {Count : nat} sat-wire-number-result W -> sat-wire-fields-result (nat/s Count) W -> type.
+%mode sat-wire-fields-continue +Remaining +First -Result.
+
+-nil : sat-wire-fields-read nat/z W (sat-wire-fields-result/yes sat-wire-fields-code/nil).
+-cons : sat-wire-fields-read (nat/s N) W Result
+          <- sat-wire-number-read W First
+          <- sat-wire-fields-continue N First Result.
+
+-bad : sat-wire-fields-continue N (sat-wire-number-result/no First)
+         (sat-wire-fields-result/no (sat-wire-bad-fields/head First)).
+-good : sat-wire-fields-continue N (sat-wire-number-result/yes (H : tab-header V Mid W)) Result
+          <- sat-wire-fields-read N Mid Tail
+          <- sat-wire-fields-cons H Tail Result.
+
+%worlds () (sat-wire-fields-read _ _ _) (sat-wire-fields-continue _ _ _).
+%total (D E) (sat-wire-fields-read D _ _) (sat-wire-fields-continue E _ _).
+
+
+sat-wire-fields-eq : sat-wire-fields N -> sat-wire-fields N -> tab-bits -> tab-bits -> type.
+sat-wire-fields-eq/refl : sat-wire-fields-eq V V Rest Rest.
+
+
+%% Prepending equivalent fields preserves tuple and suffix equality.
+sat-wire-fields-cons-eq :
+   tab-header-decoded H I X Y -> sat-wire-fields-eq A B S T
+   -> sat-wire-fields-eq (sat-wire-fields/cons H A) (sat-wire-fields/cons I B) S T -> type.
+%mode sat-wire-fields-cons-eq +Head +Tail -Equal.
+
+- : sat-wire-fields-cons-eq tab-header-decoded/refl sat-wire-fields-eq/refl sat-wire-fields-eq/refl.
+
+%worlds () (sat-wire-fields-cons-eq _ _ _).
+%total {} (sat-wire-fields-cons-eq _ _ _).
+
+
+%% Transport a field sequence over equal suffixes of the first field.
+sat-wire-fields-code-align :
+   tab-header-decoded A B X Y -> sat-wire-fields-code F Rest Y -> sat-wire-fields-code F Rest X -> type.
+%mode sat-wire-fields-code-align +Agreement +Before -After.
+
+- : sat-wire-fields-code-align tab-header-decoded/refl D D.
+
+%worlds () (sat-wire-fields-code-align _ _ _).
+%total {} (sat-wire-fields-code-align _ _ _).
+
+
+%% Decoding a fixed number of fields determines their values and suffix.
+sat-wire-fields-unique :
+   sat-wire-fields-code A Rest W -> sat-wire-fields-code B Tail W -> sat-wire-fields-eq A B Rest Tail -> type.
+%mode sat-wire-fields-unique +First +Second -Equal.
+
+-nil : sat-wire-fields-unique sat-wire-fields-code/nil sat-wire-fields-code/nil sat-wire-fields-eq/refl.
+-cons : sat-wire-fields-unique (sat-wire-fields-code/cons H T) (sat-wire-fields-code/cons I U) Eq
+          <- tab-header-unique H I Head
+          <- sat-wire-fields-code-align Head U Aligned
+          <- sat-wire-fields-unique T Aligned Tail
+          <- sat-wire-fields-cons-eq Head Tail Eq.
+
+%worlds () (sat-wire-fields-unique _ _ _).
+%total D (sat-wire-fields-unique D _ _).
+
+
+%% Transport a malformed field suffix across agreement on the previous one.
+sat-wire-bad-fields-align :
+   tab-header-decoded A B X Y -> sat-wire-bad-fields N Y -> sat-wire-bad-fields N X -> type.
+%mode sat-wire-bad-fields-align +Agreement +Before -After.
+
+- : sat-wire-bad-fields-align tab-header-decoded/refl D D.
+
+%worlds () (sat-wire-bad-fields-align _ _ _).
+%total {} (sat-wire-bad-fields-align _ _ _).
+
+
+%% A valid field sequence excludes a reported missing number.
+sat-wire-fields-conflict :
+   sat-wire-fields-code (Fields : sat-wire-fields N) Rest W -> sat-wire-bad-fields N W -> sat-contradiction -> type.
+%mode sat-wire-fields-conflict +Code +Failure -Impossible.
+
+-head : sat-wire-fields-conflict (sat-wire-fields-code/cons H _) (sat-wire-bad-fields/head Bad) Impossible
+          <- sat-wire-number-conflict H Bad Impossible.
+-tail : sat-wire-fields-conflict (sat-wire-fields-code/cons H T) (sat-wire-bad-fields/tail I Bad) Impossible
+          <- tab-header-unique H I Eq
+          <- sat-wire-bad-fields-align Eq Bad Aligned
+          <- sat-wire-fields-conflict T Aligned Impossible.
+
+%worlds () (sat-wire-fields-conflict _ _ _).
+%total D (sat-wire-fields-conflict D _ _).

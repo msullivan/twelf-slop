@@ -1,0 +1,393 @@
+%% Link finite-alphabet Turing tables and compose their execution prefixes
+%% Authors: Twelf development contributors
+
+
+ga-append : gat-table K -> gat-table K -> nat -> gat-table K -> type.
+
+ga-append/nil : ga-append gat-table/nil R nat/z R.
+
+ga-append/row : ga-append (gat-table/row Row L) R (nat/s N) (gat-table/row Row T)
+                 <- ga-append L R N T.
+
+
+%% Append two tables over the same alphabet and derive the result
+%% and the length of the left table.
+ga-append-build : {L : gat-table K} {R : gat-table K} ga-append L R N T -> type.
+%mode ga-append-build +Left +Right -Append.
+
+ga-append-build/nil : ga-append-build gat-table/nil _ ga-append/nil.
+
+ga-append-build/row : ga-append-build (gat-table/row _ L) R (ga-append/row D)
+        <- ga-append-build L R D.
+
+%worlds () (ga-append-build _ _ _).
+%total D (ga-append-build D _ _).
+
+
+%% Compute the sum of two natural numbers.
+ga-add : {A : nat} {B : nat} nat-add A B C -> type.
+%mode ga-add +A +B -Sum.
+
+ga-add/z : ga-add nat/z _ nat-add/z.
+
+ga-add/s : ga-add (nat/s A) B (nat-add/s D)
+      <- ga-add A B D.
+
+%worlds () (ga-add _ _ _).
+%total A (ga-add A _ _).
+
+
+ga-action : nat -> gat-action K -> gat-action K -> type.
+
+ga-action/stop : ga-action N gat-action/stop gat-action/stop.
+
+ga-action/move : ga-action N (gat-action/move Q W D) (gat-action/move Q' W D)
+                  <- nat-add N Q Q'.
+
+
+%% Relocate a transition action by the supplied state offset.
+ga-action-build : {N : nat} {A : gat-action K} ga-action N A B -> type.
+%mode ga-action-build +Offset +Action -Relocated.
+
+ga-action-build/stop : ga-action-build _ gat-action/stop ga-action/stop.
+
+ga-action-build/move : ga-action-build N (gat-action/move Q _ _) (ga-action/move D)
+         <- ga-add N Q D.
+
+%worlds () (ga-action-build _ _ _).
+%total {} (ga-action-build _ _ _).
+
+
+ga-row : nat -> gat-row K L -> gat-row K L -> type.
+
+ga-row/nil : ga-row N gat-row/nil gat-row/nil.
+
+ga-row/cons : ga-row N (gat-row/cons A R) (gat-row/cons B U)
+                <- ga-action N A B
+                <- ga-row N R U.
+
+
+%% Relocate every action in a row by the supplied state offset.
+ga-row-build : {N : nat} {R : gat-row K L} ga-row N R U -> type.
+%mode ga-row-build +Offset +Row -Relocated.
+
+ga-row-build/nil : ga-row-build _ gat-row/nil ga-row/nil.
+
+ga-row-build/cons : ga-row-build N (gat-row/cons A R) (ga-row/cons Tail Head)
+         <- ga-action-build N A Head
+         <- ga-row-build N R Tail.
+
+%worlds () (ga-row-build _ _ _).
+%total R (ga-row-build _ R _).
+
+
+ga-relocate : nat -> gat-table K -> gat-table K -> type.
+
+ga-relocate/nil : ga-relocate N gat-table/nil gat-table/nil.
+
+ga-relocate/row : ga-relocate N (gat-table/row R T) (gat-table/row R' T')
+                   <- ga-row N R R'
+                   <- ga-relocate N T T'.
+
+
+%% Relocate all action targets in the table by the supplied offset.
+ga-relocate-build : {N : nat} {T : gat-table K} ga-relocate N T U -> type.
+%mode ga-relocate-build +Offset +Table -Relocated.
+
+ga-relocate-build/nil : ga-relocate-build _ gat-table/nil ga-relocate/nil.
+
+ga-relocate-build/row : ga-relocate-build N (gat-table/row R T) (ga-relocate/row Tail Head)
+        <- ga-row-build N R Head
+        <- ga-relocate-build N T Tail.
+
+%worlds () (ga-relocate-build _ _ _).
+%total D (ga-relocate-build _ D _).
+
+
+%% A lookup in a relocated row yields the relocated original action.
+ga-select : ga-row N R U -> gat-row-get R S A -> ga-action N A B -> gat-row-get U S B -> type.
+%mode ga-select +Relocate +Lookup -Action -RelocatedLookup.
+
+-first : ga-select (ga-row/cons _ Head) gat-row-get/first Head gat-row-get/first.
+
+-next : ga-select (ga-row/cons Rest _) (gat-row-get/next D) A (gat-row-get/next E)
+         <- ga-select Rest D A E.
+
+%worlds () (ga-select _ _ _ _).
+%total D (ga-select D _ _ _).
+
+
+%% In a relocated table, looking up the same state and symbol
+%% yields the relocated action.
+ga-lookup-relocate : ga-relocate N T U -> gat-lookup T Q S A
+                       -> ga-action N A B -> gat-lookup U Q S B -> type.
+%mode ga-lookup-relocate +Relocate +Lookup -Action -RelocatedLookup.
+
+-nil : ga-lookup-relocate ga-relocate/nil gat-lookup/nil ga-action/stop gat-lookup/nil.
+
+-z : ga-lookup-relocate (ga-relocate/row _ Head) (gat-lookup/z Old) A (gat-lookup/z New)
+      <- ga-select Head Old A New.
+
+-s : ga-lookup-relocate (ga-relocate/row Rest _) (gat-lookup/s Old) A (gat-lookup/s New)
+      <- ga-lookup-relocate Rest Old A New.
+
+%worlds () (ga-lookup-relocate _ _ _ _).
+%total D (ga-lookup-relocate D _ _ _).
+
+
+%% Appending a table preserves each moving lookup of the left table.
+ga-append-move : ga-append L R N T -> gat-lookup L Q S (gat-action/move Q' W D)
+                  -> gat-lookup T Q S (gat-action/move Q' W D) -> type.
+%mode ga-append-move +Append +Move -Lifted.
+
+-z : ga-append-move (ga-append/row _) (gat-lookup/z Read) (gat-lookup/z Read).
+
+-s : ga-append-move (ga-append/row D) (gat-lookup/s Old) (gat-lookup/s New)
+      <- ga-append-move D Old New.
+
+%worlds () (ga-append-move _ _ _).
+%total D (ga-append-move D _ _).
+
+
+%% A lookup in the right table lifts to the concatenation at the
+%% state shifted by the left table length.
+ga-append-right : ga-append L R N T -> nat-add N Q Q' -> gat-lookup R Q S A
+                    -> gat-lookup T Q' S A -> type.
+%mode ga-append-right +Append +Addition +Lookup -Lifted.
+
+-nil : ga-append-right ga-append/nil nat-add/z D D.
+
+-row : ga-append-right (ga-append/row D) (nat-add/s Add) L (gat-lookup/s L')
+        <- ga-append-right D Add L L'.
+
+%worlds () (ga-append-right _ _ _ _).
+%total D (ga-append-right D _ _ _).
+
+
+ga-segment : gat-table K -> gat-table K -> nat -> type.
+
+ga-segment/at : ga-segment Local Whole Start
+                 <- ga-relocate Start Local Relocated
+                 <- ga-append Relocated Suffix _ Tail
+                 <- ga-append Prefix Tail Start Whole.
+
+
+%% Replace the right table in an append using the same left
+%% table and left length.
+ga-append-replace : ga-append P A N U -> {B : gat-table K} ga-append P B N V -> type.
+%mode ga-append-replace +Size +Suffix -Append.
+
+-nil : ga-append-replace ga-append/nil _ ga-append/nil.
+
+-row : ga-append-replace (ga-append/row D) R (ga-append/row E)
+        <- ga-append-replace D R E.
+
+%worlds () (ga-append-replace _ _ _).
+%total D (ga-append-replace D _ _).
+
+
+%% Place the relocated local table between a prefix and suffix,
+%% using the prefix length as the starting offset.
+ga-segment-build : {Prefix : gat-table K} {Local : gat-table K} {Suffix : gat-table K}
+                    ga-segment Local Whole Start -> type.
+%mode ga-segment-build +Prefix +Local +Suffix -Segment.
+
+-link : ga-segment-build Prefix Local Suffix (ga-segment/at Append Keep Relocate)
+          <- ga-append-build Prefix gat-table/nil
+               (Size : ga-append Prefix gat-table/nil Start _)
+          <- ga-relocate-build Start Local (Relocate : ga-relocate Start Local Relocated)
+          <- ga-append-build Relocated Suffix (Keep : ga-append Relocated Suffix _ Tail)
+          <- ga-append-replace Size Tail Append.
+
+%% Appending different suffixes to the same prefix gives equal
+%% prefix lengths.
+ga-append-size-match : ga-append T A N U -> ga-append T B N' V -> nat-eq N N' -> type.
+%mode ga-append-size-match +First +Second -Equality.
+
+-nil : ga-append-size-match ga-append/nil ga-append/nil nat-eq/refl.
+
+-row : ga-append-size-match (ga-append/row D) (ga-append/row E) Eq
+        <- ga-append-size-match D E Eq'
+        <- nat-eq-succ Eq' Eq.
+
+%worlds () (ga-append-size-match _ _ _).
+%total D (ga-append-size-match D _ _).
+
+
+%worlds () (ga-segment-build _ _ _ _).
+%total {} (ga-segment-build _ _ _ _).
+
+
+%% A lookup of a relocated moving action gives the original write
+%% and motion and a destination shifted by the given offset.
+ga-relocated-move : ga-action Offset (gat-action/move Q W D) A -> gat-lookup T Start S A
+                     -> nat-add Offset Q Q' -> gat-lookup T Start S (gat-action/move Q' W D)
+                     -> type.
+%mode ga-relocated-move +Action +Lookup -Offset -Located.
+
+-move : ga-relocated-move (ga-action/move Add) L Add L.
+
+%worlds () (ga-relocated-move _ _ _ _).
+%total {} (ga-relocated-move _ _ _ _).
+
+
+%% A moving local tick lifts to the combined table with both
+%% states offset and the same tape update.
+ga-lift-tick : ga-segment Local Table Offset -> nat-add Offset Q Q'
+                 -> gat-tick Local (gat-config/at Q Tape) (gat-outcome/next (gat-config/at P Next))
+                 -> nat-add Offset P P'
+                 -> gat-tick Table (gat-config/at Q' Tape) (gat-outcome/next (gat-config/at P' Next))
+                 -> type.
+%mode ga-lift-tick +Segment +Entry +LocalTick -Next -CombinedTick.
+
+-tick : ga-lift-tick (ga-segment/at Prefix Suffix Relocate) Entry
+         (gat-tick/at (gat-act/move Move) Lookup) Next (gat-tick/at (gat-act/move Move) Full)
+         <- ga-lookup-relocate Relocate Lookup Action Relocated
+         <- ga-relocated-move Action Relocated Next Moved
+         <- ga-append-move Suffix Moved Mid
+         <- ga-append-right Prefix Entry Mid Full.
+
+%worlds () (ga-lift-tick _ _ _ _ _).
+%total {} (ga-lift-tick _ _ _ _ _).
+
+
+ga-path : gat-table K -> gat-config K -> gat-config K -> type.
+
+ga-path/refl : ga-path T C C.
+
+ga-path/next : ga-path T C End
+                 <- gat-tick T C (gat-outcome/next D)
+                 <- ga-path T D End.
+
+
+%% Concatenate two finite paths at a common configuration.
+ga-path-append : ga-path T A B -> ga-path T B C -> ga-path T A C -> type.
+%mode ga-path-append +Prefix +Suffix -Joined.
+
+-refl : ga-path-append ga-path/refl D D.
+
+-next : ga-path-append (ga-path/next D Tick) E (ga-path/next F Tick)
+         <- ga-path-append D E F.
+
+%worlds () (ga-path-append _ _ _).
+%total D (ga-path-append D _ _).
+
+
+%% A halting run decomposes into a finite moving path and a stop
+%% tick at its final configuration.
+ga-halts-path : gat-halts T A B -> ga-path T A B -> gat-tick T B gat-outcome/stop -> type.
+%mode ga-halts-path +Run -Path -Stop.
+
+-stop : ga-halts-path (gat-halts/stop D) ga-path/refl D.
+
+-next : ga-halts-path (gat-halts/next D Tick) (ga-path/next P Tick) Stop
+         <- ga-halts-path D P Stop.
+
+%worlds () (ga-halts-path _ _ _).
+%total D (ga-halts-path D _ _).
+
+
+%% A finite path followed by a halting run gives a halting run
+%% from the start of the path.
+ga-path-halts : ga-path T A B -> gat-halts T B End -> gat-halts T A End -> type.
+%mode ga-path-halts +Path +Final -Run.
+
+-refl : ga-path-halts ga-path/refl D D.
+
+-next : ga-path-halts (ga-path/next D Tick) E (gat-halts/next F Tick)
+         <- ga-path-halts D E F.
+
+%worlds () (ga-path-halts _ _ _).
+%total D (ga-path-halts D _ _).
+
+
+%% A local path lifts to the combined table with both endpoint
+%% states offset and the same endpoint tapes.
+ga-lift-path : ga-segment Local Table Offset -> nat-add Offset Q Q'
+                 -> ga-path Local (gat-config/at Q Tape) (gat-config/at P Next)
+                 -> nat-add Offset P P'
+                 -> ga-path Table (gat-config/at Q' Tape) (gat-config/at P' Next)
+                 -> type.
+%mode ga-lift-path +Segment +Entry +LocalPath -Next -CombinedPath.
+
+-refl : ga-lift-path _ Entry ga-path/refl Entry ga-path/refl.
+
+-next : ga-lift-path Segment Entry (ga-path/next D Tick) Exit (ga-path/next P T)
+         <- ga-lift-tick Segment Entry Tick Next T
+         <- ga-lift-path Segment Next D Exit P.
+
+%worlds () (ga-lift-path _ _ _ _ _).
+%total D (ga-lift-path _ _ D _ _).
+
+
+%% Equality of a stop and move gives a halting suffix from the
+%% supplied move target to the supplied final configuration.
+ga-stop-conflict : gat-outcome-eq gat-outcome/stop (gat-outcome/next D)
+                    -> {Step : gat-tick T A (gat-outcome/next D)}
+                    {Halt : gat-halts T A End} gat-halts T D End -> type.
+%mode ga-stop-conflict +Impossible +Step +Halt -Suffix.
+%worlds () (ga-stop-conflict _ _ _ _).
+%total {} (ga-stop-conflict _ _ _ _).
+%reduces Tail < D (ga-stop-conflict _ _ D Tail).
+
+
+%% A halting run transports between equal move outcomes.
+ga-path-align : gat-outcome-eq (gat-outcome/next A) (gat-outcome/next B)
+                  -> gat-halts T A End -> gat-halts T B End -> type.
+%mode ga-path-align +Equality +Run -Aligned.
+
+-refl : ga-path-align gat-outcome-eq/refl D D.
+
+%worlds () (ga-path-align _ _ _).
+%total {} (ga-path-align _ _ _).
+%reduces Tail = D (ga-path-align _ D Tail).
+
+
+%% A known first move can be removed from a halting run to obtain
+%% a halting suffix with the same final configuration.
+ga-cancel-step : gat-tick T A (gat-outcome/next B) -> gat-halts T A End -> gat-halts T B End
+                 -> type.
+%mode ga-cancel-step +Step +Run -Suffix.
+
+-stop : ga-cancel-step Step (gat-halts/stop D) Tail
+         <- gat-tick-unique D Step Impossible
+         <- ga-stop-conflict Impossible Step (gat-halts/stop D) Tail.
+
+-next : ga-cancel-step Step (gat-halts/next D E) Tail
+         <- gat-tick-unique E Step Eq
+         <- ga-path-align Eq D Tail.
+
+%worlds () (ga-cancel-step _ _ _).
+%total {} (ga-cancel-step _ _ _).
+%reduces Tail < D (ga-cancel-step _ D Tail).
+
+
+%% A known path from the start of a halting run can be removed,
+%% yielding a halting run from its endpoint.
+ga-cancel-path : ga-path T A B -> gat-halts T A End -> gat-halts T B End -> type.
+%mode ga-cancel-path +Path +Run -Suffix.
+
+-refl : ga-cancel-path ga-path/refl D D.
+
+-next : ga-cancel-path (ga-path/next P Step) D F
+         <- ga-cancel-step Step D E
+         <- ga-cancel-path P E F.
+
+%worlds () (ga-cancel-path _ _ _).
+%reduces F <= D (ga-cancel-path _ D F).
+%total P (ga-cancel-path P _ _).
+
+
+%% A first move and a subsequent path can be removed from a
+%% halting run, yielding a halting run from the path endpoint.
+ga-cancel-nonempty : gat-tick T A (gat-outcome/next B) -> ga-path T B C
+                      -> gat-halts T A End -> gat-halts T C End -> type.
+%mode ga-cancel-nonempty +First +Path +Run -Suffix.
+
+-next : ga-cancel-nonempty Step Path D F
+         <- ga-cancel-step Step D E
+         <- ga-cancel-path Path E F.
+
+%worlds () (ga-cancel-nonempty _ _ _ _).
+%total {} (ga-cancel-nonempty _ _ _ _).
+%reduces F < D (ga-cancel-nonempty _ _ D F).

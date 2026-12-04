@@ -1,0 +1,345 @@
+%% Simulate a full multitape tick in the assembled finite single-tape table
+%% Authors: Twelf development contributors
+
+
+mp-encoded : mp-entry-map -> mt-conf N -> gat-config mg-size -> type.
+
+mp-encoded/at : mp-encoded Map (mt-conf/at Q Tapes)
+                  (gat-config/at Address (gat-tape/at mg-guard-left mg-root Cells))
+                 <- mp-address Map (mp-target/source Q) Address
+                 <- mw-segments Tapes mg-terminal Word
+                 <- mg-word Word Cells.
+
+
+mp-output : mt-conf N -> gat-config mg-size -> type.
+
+mp-output/at : mp-output (mt-conf/at Q Tapes)
+                 (gat-config/at nat/z (gat-tape/at mg-guard-left mg-root Cells))
+                <- mw-segments Tapes mg-terminal Word
+                <- mg-word Word Cells.
+
+
+%% Look up the entry unit for a source state, returning unit
+%% zero when the state row is absent.
+mp-source-entry-proof : {Map : mp-entry-map} {Q : nat} mp-source-entry Map Q Entry -> type.
+%mode mp-source-entry-proof +Map +State -Proof.
+
+-nil : mp-source-entry-proof mp-entry-map/nil _ mp-source-entry/nil.
+
+-z : mp-source-entry-proof (mp-entry-map/cons _ _) nat/z mp-source-entry/z.
+
+-s : mp-source-entry-proof (mp-entry-map/cons _ Map) (nat/s Q) (mp-source-entry/s D)
+      <- mp-source-entry-proof Map Q D.
+
+%worlds () (mp-source-entry-proof _ _ _).
+%total M (mp-source-entry-proof M _ _).
+
+
+%% Resolve a target label to a unit using the source entry map
+%% when the label denotes a source state.
+mp-resolve-proof : {M : mp-entry-map} {Target : mp-target} mp-resolve M Target Q -> type.
+%mode mp-resolve-proof +Map +Target -Resolved.
+
+-unit : mp-resolve-proof _ (mp-target/unit _) mp-resolve/unit.
+
+-source : mp-resolve-proof M (mp-target/source Q) (mp-resolve/source Entry)
+           <- mp-source-entry-proof M Q Entry.
+
+%worlds () (mp-resolve-proof _ _ _).
+%total {} (mp-resolve-proof _ _ _).
+
+
+%% Compute the base address of a numbered unit.
+mp-base-proof : {Q : nat} mp-base Q Address -> type.
+%mode mp-base-proof +Unit -Base.
+
+-z : mp-base-proof nat/z mp-base/z.
+
+-s : mp-base-proof (nat/s Q) (mp-base/s P)
+      <- mp-base-proof Q P.
+
+%worlds () (mp-base-proof _ _).
+%total Q (mp-base-proof Q _).
+
+
+%% Resolve an assembler target and compute the address of its unit.
+mp-address-proof : {M : mp-entry-map} {Target : mp-target} mp-address M Target Addr -> type.
+%mode mp-address-proof +Map +Target -Proof.
+
+-at : mp-address-proof Map Target (mp-address/at Base Resolved)
+       <- mp-resolve-proof Map Target (Resolved : mp-resolve Map Target Unit)
+       <- mp-base-proof Unit Base.
+
+%worlds () (mp-address-proof _ _ _).
+%total {} (mp-address-proof _ _ _).
+
+
+%% Encode any source configuration as a guarded native tape with
+%% the head at the root and control at the mapped state address.
+mp-encoded-build : {Map : mp-entry-map} {C : mt-conf N} mp-encoded Map C Native -> type.
+%mode mp-encoded-build +StateMap +Source -Encoded.
+
+-at : mp-encoded-build M (mt-conf/at Q Tapes) (mp-encoded/at Word T Address)
+       <- mp-address-proof M (mp-target/source Q) Address
+       <- mw-segments-build Tapes mg-terminal W T
+       <- mg-word-build W Word.
+
+%worlds () (mp-encoded-build _ _ _).
+%total {} (mp-encoded-build _ _ _).
+
+
+%% Two entry lookups for the same source state and map give
+%% equal unit numbers.
+mp-source-entry-unique : mp-source-entry Map Q U -> mp-source-entry Map Q V -> nat-eq U V -> type.
+%mode mp-source-entry-unique +First +Second -Equality.
+
+-nil : mp-source-entry-unique mp-source-entry/nil mp-source-entry/nil nat-eq/refl.
+
+-z : mp-source-entry-unique mp-source-entry/z mp-source-entry/z nat-eq/refl.
+
+-s : mp-source-entry-unique (mp-source-entry/s D) (mp-source-entry/s E) Eq
+      <- mp-source-entry-unique D E Eq.
+
+%worlds () (mp-source-entry-unique _ _ _).
+%total D (mp-source-entry-unique D _ _).
+
+
+%% A base address derivation transports across equal unit numbers.
+mp-base-align : nat-eq U V -> mp-base U A -> mp-base V A -> type.
+%mode mp-base-align +Equality +Base -Aligned.
+
+-refl : mp-base-align nat-eq/refl D D.
+
+%worlds () (mp-base-align _ _ _).
+%total {} (mp-base-align _ _ _).
+
+
+%% The mapped address of a source state is the base address of
+%% its entry unit.
+mp-source-base : mp-address Map (mp-target/source Q) Address -> mp-source-entry Map Q Unit
+                  -> mp-base Unit Address -> type.
+%mode mp-source-base +Address +Entry -Base.
+
+-source : mp-source-base (mp-address/at Base (mp-resolve/source Lookup)) Entry Aligned
+           <- mp-source-entry-unique Lookup Entry Eq
+           <- mp-base-align Eq Base Aligned.
+
+%worlds () (mp-source-base _ _ _).
+%total {} (mp-source-base _ _ _).
+
+
+mp-source-case : mp-units Count -> mp-entry-map -> nat -> mt-symbols N -> mt-action N -> type.
+
+mp-source-case/missing : mp-source-case Units Map Q Symbols mt-action/stop
+                          <- mp-source-entry Map Q nat/z.
+
+mp-source-case/found : mp-source-case Units Map Q Symbols Action
+                        <- mp-source-entry Map Q At
+                        <- mp-lookup Units At (mp-unit/enter (mp-target/unit Entry))
+                        <- mp-row-layout Units Row Entry
+                        <- mt-select Row Symbols Action.
+
+
+%% Prepending an entry to the map preserves a lookup case when
+%% the source state index is increased by one.
+mp-source-case-shift : {At : nat} mp-source-case Units Map Q Symbols Action
+                        -> mp-source-case Units (mp-entry-map/cons At Map) (nat/s Q) Symbols Action
+                        -> type.
+%mode mp-source-case-shift +Head +Case -Lifted.
+
+-missing : mp-source-case-shift _ (mp-source-case/missing D)
+            (mp-source-case/missing (mp-source-entry/s D)).
+
+-found : mp-source-case-shift _ (mp-source-case/found Select Layout Enter Entry)
+          (mp-source-case/found Select Layout Enter (mp-source-entry/s Entry)).
+
+%worlds () (mp-source-case-shift _ _ _).
+%total {} (mp-source-case-shift _ _ _).
+
+
+%% A source action lookup gives its corresponding compiled row
+%% case under the source layout, including the missing-row stop.
+mp-source-find : mp-source-layout Units Table Map -> mt-lookup Table Q Symbols Act
+                   -> mp-source-case Units Map Q Symbols Act -> type.
+%mode mp-source-find +Layout +Lookup -Case.
+
+-missing : mp-source-find mp-source-layout/nil mt-lookup/nil
+            (mp-source-case/missing mp-source-entry/nil).
+
+-present : mp-source-find (mp-source-layout/row Enter Row _) (mt-lookup/z Select)
+            (mp-source-case/found Select Row Enter mp-source-entry/z).
+
+-more : mp-source-find
+         (mp-source-layout/row _ _ Layout : mp-source-layout _ _ (mp-entry-map/cons Head _))
+         (mt-lookup/s Look) Case
+         <- mp-source-find Layout Look Tail
+         <- mp-source-case-shift Head Tail Case.
+
+%worlds () (mp-source-find _ _ _).
+%total D (mp-source-find D _ _).
+
+
+%% A path ending at the resolved address of unit zero ends at
+%% state zero with the same tape.
+mp-zero-path : mp-address Map (mp-target/unit nat/z) End
+                 -> ga-path T Before (gat-config/at End Tape)
+                 -> ga-path T Before (gat-config/at nat/z Tape) -> type.
+%mode mp-zero-path +Address +Path -Aligned.
+
+-zero : mp-zero-path (mp-address/at mp-base/z mp-resolve/unit) D D.
+
+%worlds () (mp-zero-path _ _ _).
+%total {} (mp-zero-path _ _ _).
+
+
+%% A halting run from state zero also starts at any supplied
+%% base address of unit zero.
+mp-zero-halt : mp-base nat/z Address
+                 -> gat-halts T (gat-config/at nat/z Tape) End
+                 -> gat-halts T (gat-config/at Address Tape) End -> type.
+%mode mp-zero-halt +Base +Run -Aligned.
+
+-zero : mp-zero-halt mp-base/z D D.
+
+%worlds () (mp-zero-halt _ _ _).
+%total {} (mp-zero-halt _ _ _).
+
+
+mp-continue : mp-entry-map -> gat-table mg-size -> mt-outcome N -> gat-config mg-size
+                 -> gat-stack mg-size -> type.
+
+mp-continue/stop : mp-continue Map Table mt-outcome/stop Start Cells
+                    <- gat-halts Table Start
+                         (gat-config/at nat/z (gat-tape/at mg-guard-left mg-root Cells)).
+
+mp-continue/next : mp-continue Map Table (mt-outcome/next Next) Start Cells
+                    <- mp-encoded Map Next End
+                    <- ga-path Table Start End.
+
+
+%% After reading the encoded word, execute the selected leaf
+%% and obtain the native continuation for the source outcome.
+mp-leaf-run : mp-assemble Map Units Table -> mp-lookup Units nat/z mp-unit/halt
+                -> mp-row-layout Units (mt-row/leaf Action) Leaf -> mp-base Leaf Address
+                -> mt-act Action Tapes Outcome
+                -> mw-segments Tapes mg-terminal Word -> mg-word Word Cells
+                -> mg-past Word mg-terminal (gat-stack/cons mg-root mg-guard-left) L
+                -> mp-continue Map Table Outcome
+                     (gat-config/at Address (gat-tape/at L mg-g1 gat-stack/nil)) Cells -> type.
+%mode mp-leaf-run +Program +Halt +Leaf +Address +Action +Tapes +Word +Read -Run.
+
+-stop : mp-leaf-run Assembly Halt (mp-row-layout/stop Rewind) Base
+         mt-act/stop _ (Word : mg-word _ Cells) Past (mp-continue/stop Run)
+         <- mp-unit-place Assembly Rewind Base Block Place
+         <- mp-rewind-unit Block Place Past Word _ Dest RawPath
+         <- mp-zero-path Dest RawPath Path
+         <- mp-unit-place Assembly Halt mp-base/z Stop Where
+         <- mp-halt-native Stop Where mg-guard-left Cells Done
+         <- ga-path-halts Path Done Run.
+
+-go : mp-leaf-run Assembly _ (mp-row-layout/go Rewind Enter Edits) Base
+       (mt-act/go Move : mt-act (mt-action/go Target _) _ _) Encoding (Word : mg-word _ Cells) Past
+       (mp-continue/next Path (mp-encoded/at Enc Result Final))
+       <- mp-unit-place Assembly Rewind Base Block Place
+       <- mp-rewind-unit Block Place Past Word _ Dest Back
+       <- mp-unit-address Dest EnterBase
+       <- mp-unit-place Assembly Enter EnterBase Start At
+       <- mg-pop-build Cells Head
+       <- mp-enter-tick Start At mg-guard-left Head EditAddress Begin
+       <- mp-unit-address EditAddress EditBase
+       <- mp-edit-sweep Assembly Edits EditBase Move Encoding Word mp-left-present/at Head
+            (Result : mw-segments _ _ NewWord) NewPast End EndBase EditPath
+       <- mg-word-build NewWord Enc
+       <- mp-unit-place Assembly End EndBase EndBlock EndPlace
+       <- mp-rewind-unit EndBlock EndPlace NewPast Enc _ Final Return
+       <- ga-path-append EditPath Return Tail
+       <- ga-path-append Back (ga-path/next Tail Begin) Path.
+
+%worlds () (mp-leaf-run _ _ _ _ _ _ _ _ _).
+%total {} (mp-leaf-run _ _ _ _ _ _ _ _ _).
+
+
+mp-linked-tick : mp-entry-map -> gat-table mg-size -> mt-outcome N -> gat-config mg-size
+                    -> gat-stack mg-size -> type.
+
+mp-linked-tick/stop : mp-linked-tick Map Table mt-outcome/stop Start Cells
+                       <- gat-halts Table Start
+                            (gat-config/at nat/z (gat-tape/at mg-guard-left mg-root Cells)).
+
+mp-linked-tick/next : mp-linked-tick Map Table (mt-outcome/next Next) Start Cells
+                       <- mp-encoded Map Next End
+                       <- gat-tick Table Start (gat-outcome/next Mid)
+                       <- ga-path Table Mid End.
+
+
+%% Prepending the entry tick and word-reading path to a native
+%% continuation implements a full linked source tick.
+mp-prepend-read : gat-tick Table Start (gat-outcome/next First)
+                    -> ga-path Table First End -> mp-continue Map Table Out End Cells
+                    -> mp-linked-tick Map Table Out Start Cells -> type.
+%mode mp-prepend-read +Entry +Read +Continuation -Tick.
+
+-stop : mp-prepend-read T Path (mp-continue/stop E) (mp-linked-tick/stop (gat-halts/next Run T))
+         <- ga-path-halts Path E Run.
+
+-next : mp-prepend-read T Path (mp-continue/next E Enc) (mp-linked-tick/next Run T Enc)
+         <- ga-path-append Path E Run.
+
+%worlds () (mp-prepend-read _ _ _ _).
+%total {} (mp-prepend-read _ _ _ _).
+
+
+%% A source lookup case and action produce a linked transition
+%% from the corresponding guarded encoding.
+mp-run-source-case : mp-assemble Map Units Table -> mp-lookup Units nat/z mp-unit/halt
+                       -> mp-source-case Units Map Q Symbols Action
+                       -> mt-scan Tapes Symbols -> mt-act Action Tapes Result
+                       -> mp-address Map (mp-target/source Q) Address
+                       -> mw-segments Tapes mg-terminal Word -> mg-word Word Cells
+                       -> mp-linked-tick Map Table Result
+                            (gat-config/at Address (gat-tape/at mg-guard-left mg-root Cells)) Cells
+                       -> type.
+%mode mp-run-source-case +Program +Halt +SourceState +Scan +Action +Address +Tapes +Word -Execution.
+
+-missing : mp-run-source-case Assembly Halt (mp-source-case/missing Missing)
+            _ mt-act/stop Address _ (Word : mg-word _ Cells) (mp-linked-tick/stop Run)
+            <- mp-source-base Address Missing Base
+            <- mp-unit-place Assembly Halt mp-base/z Stop Where
+            <- mp-halt-native Stop Where mg-guard-left Cells Done
+            <- mp-zero-halt Base Done Run.
+
+-found : mp-run-source-case Assembly Halt (mp-source-case/found Select Row Enter Entry)
+          Scan Action Address Enc (Word : mg-word _ Cells) Run
+          <- mp-source-base Address Entry Base
+          <- mp-unit-place Assembly Enter Base Start Location
+          <- mg-pop-build Cells Head
+          <- mp-enter-tick Start Location mg-guard-left Head Initial Jump
+          <- mp-unit-address Initial ScanBase
+          <- mp-read-sweep Assembly Row ScanBase Select Scan Enc Word mp-left-present/at Head
+               Leaf LeafBase Past Read
+          <- mp-leaf-run Assembly Halt Leaf LeafBase Action Enc Word Past End
+          <- mp-prepend-read Jump Read End Run.
+
+%worlds () (mp-run-source-case _ _ _ _ _ _ _ _ _).
+%total {} (mp-run-source-case _ _ _ _ _ _ _ _ _).
+
+
+%% Every source multitape tick from an encoded configuration is
+%% simulated by a linked run in the assembled finite-alphabet table.
+mp-tick-forward : mp-assemble Map Units Table -> mp-source-layout Units Source Map
+                    -> mp-lookup Units nat/z mp-unit/halt
+                    -> mp-encoded Map Config
+                         (gat-config/at Address (gat-tape/at mg-guard-left mg-root Cells))
+                    -> mt-tick Source Config Out
+                    -> mp-linked-tick Map Table Out
+                         (gat-config/at Address (gat-tape/at mg-guard-left mg-root Cells)) Cells
+                    -> type.
+%mode mp-tick-forward +Assembly +Layout +Halt +Encoding +Tick -Physical.
+
+-tick : mp-tick-forward Assembly Layout Halt (mp-encoded/at Word Enc Addr)
+         (mt-tick/at Action Lookup Scan) Path
+         <- mp-source-find Layout Lookup Case
+         <- mp-run-source-case Assembly Halt Case Scan Action Addr Enc Word Path.
+
+%worlds () (mp-tick-forward _ _ _ _ _ _).
+%total {} (mp-tick-forward _ _ _ _ _ _).

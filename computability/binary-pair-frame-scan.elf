@@ -1,0 +1,152 @@
+%% A direct two-symbol scanner for the 01/10 pair framing
+%% Twelf development contributors
+
+bfs-status : type.
+bfs-status/accept : bfs-status.
+bfs-status/reject : bfs-status.
+
+
+bfs-table : b2-table =
+  b2-table/row (b2-action/move b2-n1 b2-symbol/zero tm-dir/right)
+               (b2-action/move b2-n2 b2-symbol/one tm-dir/right)
+  (b2-table/row (b2-action/move b2-n3 b2-symbol/zero tm-dir/left)
+                (b2-action/move nat/z b2-symbol/one tm-dir/right)
+  (b2-table/row (b2-action/move nat/z b2-symbol/zero tm-dir/right)
+                (b2-action/move b2-n4 b2-symbol/one tm-dir/left)
+  (b2-table/row b2-action/stop b2-action/stop
+  (b2-table/row b2-action/stop b2-action/stop b2-table/nil)))).
+
+
+%% A parse records the maximal prefix of valid pairs. The first
+%% non-data pair is either the delimiter 00 or the rejected pair 11.
+%% Its left stack and the exact unconsumed right tail are retained.
+bfs-prefix : b2-tape -> tab-bits -> bfs-status -> b2-stack -> b2-stack -> type.
+bfs-prefix/accept :
+  b2-pop Right b2-symbol/zero Tail
+  -> bfs-prefix (b2-tape/at Left b2-symbol/zero Right) tab-bits/nil bfs-status/accept Left Tail.
+bfs-prefix/reject :
+  b2-pop Right b2-symbol/one Tail
+  -> bfs-prefix (b2-tape/at Left b2-symbol/one Right) tab-bits/nil bfs-status/reject Left Tail.
+bfs-prefix/zero :
+  b2-pop Right b2-symbol/one Rest -> b2-pop Rest Next Tail
+  -> bfs-prefix (b2-tape/at (b2-stack/cons b2-symbol/one (b2-stack/cons b2-symbol/zero Left)) Next Tail)
+       Bits Status EndLeft EndRight
+  -> bfs-prefix (b2-tape/at Left b2-symbol/zero Right) (tab-bits/zero Bits) Status EndLeft EndRight.
+bfs-prefix/one :
+  b2-pop Right b2-symbol/zero Rest -> b2-pop Rest Next Tail
+  -> bfs-prefix (b2-tape/at (b2-stack/cons b2-symbol/zero (b2-stack/cons b2-symbol/one Left)) Next Tail)
+       Bits Status EndLeft EndRight
+  -> bfs-prefix (b2-tape/at Left b2-symbol/one Right) (tab-bits/one Bits) Status EndLeft EndRight.
+
+
+%% Read an actual neighboring cell or its implicit zero without increasing the stack.
+bfs-pop :
+  {S : b2-stack} {X : b2-symbol} {R : b2-stack} b2-pop S X R -> type.
+%mode bfs-pop +Stack -Read -Rest -Pop.
+
+-nil : bfs-pop b2-stack/nil b2-symbol/zero b2-stack/nil b2-pop/nil.
+
+-cons : bfs-pop (b2-stack/cons X R) X R b2-pop/cons.
+
+%worlds () (bfs-pop _ _ _ _).
+%reduces R <= S (bfs-pop S _ R _).
+%total {} (bfs-pop _ _ _ _).
+
+
+%% Every finite binary tape has a maximal paired data prefix and
+%% reaches either delimiter 00 or rejection 11, using implicit zeros as needed.
+bfs-prefix-build :
+  {Left : b2-stack} {Read : b2-symbol} {Right : b2-stack}
+  {Bits : tab-bits} {Status : bfs-status} {EndLeft : b2-stack} {EndRight : b2-stack}
+  bfs-prefix (b2-tape/at Left Read Right) Bits Status EndLeft EndRight -> type.
+%mode bfs-prefix-build +Left +Head +Right -Bits -Status -EndLeft -EndRight -Parse.
+
+-zero-implicit : bfs-prefix-build Left b2-symbol/zero b2-stack/nil tab-bits/nil bfs-status/accept
+                   Left b2-stack/nil (bfs-prefix/accept b2-pop/nil).
+
+-one-implicit : bfs-prefix-build Left b2-symbol/one b2-stack/nil (tab-bits/one tab-bits/nil) bfs-status/accept
+                  (b2-stack/cons b2-symbol/zero (b2-stack/cons b2-symbol/one Left)) b2-stack/nil
+                  (bfs-prefix/one b2-pop/nil b2-pop/nil (bfs-prefix/accept b2-pop/nil)).
+
+-accept : bfs-prefix-build Left b2-symbol/zero (b2-stack/cons b2-symbol/zero Tail) tab-bits/nil bfs-status/accept
+            Left Tail (bfs-prefix/accept b2-pop/cons).
+
+-reject : bfs-prefix-build Left b2-symbol/one (b2-stack/cons b2-symbol/one Tail) tab-bits/nil bfs-status/reject
+            Left Tail (bfs-prefix/reject b2-pop/cons).
+
+-zero : bfs-prefix-build Left b2-symbol/zero (b2-stack/cons b2-symbol/one Rest) (tab-bits/zero Bits) Status
+          EndLeft EndRight (bfs-prefix/zero b2-pop/cons NextPop Parse)
+        <- bfs-pop Rest Next Tail NextPop
+        <- bfs-prefix-build (b2-stack/cons b2-symbol/one (b2-stack/cons b2-symbol/zero Left)) Next Tail
+             Bits Status EndLeft EndRight Parse.
+
+-one : bfs-prefix-build Left b2-symbol/one (b2-stack/cons b2-symbol/zero Rest) (tab-bits/one Bits) Status
+         EndLeft EndRight (bfs-prefix/one b2-pop/cons NextPop Parse)
+       <- bfs-pop Rest Next Tail NextPop
+       <- bfs-prefix-build (b2-stack/cons b2-symbol/zero (b2-stack/cons b2-symbol/one Left)) Next Tail
+            Bits Status EndLeft EndRight Parse.
+
+%worlds () (bfs-prefix-build _ _ _ _ _ _ _ _).
+%total Right (bfs-prefix-build _ _ Right _ _ _ _ _).
+
+
+%% The output head is at the first cell of the terminating pair. The
+%% second cell is explicit, even when it was initially a virtual zero.
+bfs-end : bfs-status -> b2-stack -> b2-stack -> b2-config -> type.
+bfs-end/accept : bfs-end bfs-status/accept Left Right
+  (b2-config/at b2-n3 (b2-tape/at Left b2-symbol/zero (b2-stack/cons b2-symbol/zero Right))).
+bfs-end/reject : bfs-end bfs-status/reject Left Right
+  (b2-config/at b2-n4 (b2-tape/at Left b2-symbol/one (b2-stack/cons b2-symbol/one Right))).
+
+
+%% The native scanner realizes a prefix parse. It takes two moving
+%% ticks per data pair, two delimiter or rejection moves, and one stopping tick.
+bfs-prefix-run :
+  bfs-prefix Start Bits Status Left Tail -> {N : nat} tab-length Bits N
+  -> {D : nat} nat-mul N b2-n2 D
+  -> {End : b2-config} bfs-end Status Left Tail End
+  -> {Run : b2-halts bfs-table (b2-config/at nat/z Start) End}
+  b2-halt-time Run (b2-plus3 D) -> type.
+%mode bfs-prefix-run +Parse -Length -LogicalLength -DataTicks -DataClock
+  -FinalConfig -FinalRepresentation -Halt -Clock.
+
+-accept : bfs-prefix-run (bfs-prefix/accept (Pop : b2-pop Right b2-symbol/zero Tail))
+            nat/z tab-length/nil nat/z nat-mul/z
+            (b2-config/at b2-n3 (b2-tape/at Left b2-symbol/zero (b2-stack/cons b2-symbol/zero Tail)))
+            bfs-end/accept
+            (b2-halts/next
+              (b2-halts/next (b2-halts/stop (b2-tick/at b2-act/stop
+                (b2-lookup/s (b2-lookup/s (b2-lookup/s b2-lookup/zero)))))
+                (b2-tick/at (b2-act/move (b2-shift/left b2-pop/cons)) (b2-lookup/s b2-lookup/zero)))
+              (b2-tick/at (b2-act/move (b2-shift/right Pop)) b2-lookup/zero))
+            (b2-halt-time/next (b2-halt-time/next b2-halt-time/stop)).
+
+-reject : bfs-prefix-run (bfs-prefix/reject (Pop : b2-pop Right b2-symbol/one Tail))
+            nat/z tab-length/nil nat/z nat-mul/z
+            (b2-config/at b2-n4 (b2-tape/at Left b2-symbol/one (b2-stack/cons b2-symbol/one Tail)))
+            bfs-end/reject
+            (b2-halts/next
+              (b2-halts/next (b2-halts/stop (b2-tick/at b2-act/stop
+                (b2-lookup/s (b2-lookup/s (b2-lookup/s (b2-lookup/s b2-lookup/one))))))
+                (b2-tick/at (b2-act/move (b2-shift/left b2-pop/cons)) (b2-lookup/s (b2-lookup/s b2-lookup/one))))
+              (b2-tick/at (b2-act/move (b2-shift/right Pop)) b2-lookup/one))
+            (b2-halt-time/next (b2-halt-time/next b2-halt-time/stop)).
+
+-zero : bfs-prefix-run (bfs-prefix/zero First Second Rest) (nat/s N) (tab-length/zero Length)
+          (b2-plus2 D) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) End Ending
+          (b2-halts/next (b2-halts/next Run
+            (b2-tick/at (b2-act/move (b2-shift/right Second)) (b2-lookup/s b2-lookup/one)))
+            (b2-tick/at (b2-act/move (b2-shift/right First)) b2-lookup/zero))
+          (b2-halt-time/next (b2-halt-time/next Clock))
+        <- bfs-prefix-run Rest N Length D Product End Ending Run Clock.
+
+-one : bfs-prefix-run (bfs-prefix/one First Second Rest) (nat/s N) (tab-length/one Length)
+         (b2-plus2 D) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) End Ending
+         (b2-halts/next (b2-halts/next Run
+           (b2-tick/at (b2-act/move (b2-shift/right Second)) (b2-lookup/s (b2-lookup/s b2-lookup/zero))))
+           (b2-tick/at (b2-act/move (b2-shift/right First)) b2-lookup/one))
+         (b2-halt-time/next (b2-halt-time/next Clock))
+       <- bfs-prefix-run Rest N Length D Product End Ending Run Clock.
+
+%worlds () (bfs-prefix-run _ _ _ _ _ _ _ _ _).
+%total P (bfs-prefix-run P _ _ _ _ _ _ _ _).

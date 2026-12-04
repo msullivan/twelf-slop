@@ -1,0 +1,161 @@
+%% Production-count bounds for derivations with a finite branch cutoff
+%% Twelf development contributors
+
+gc-size-budget : nat -> nat -> nat -> type.
+gc-size-budget/zero : gc-size-budget A nat/z nat/z.
+gc-size-budget/more : gc-size-budget A B C -> nat-mul A C P ->
+    gc-size-budget A (nat/s B) (nat/s P).
+
+
+%% Compute the cutoff size budget. Every level allows one root and a bounded
+%% number of children, each with the previous level's budget.
+gc-size-budget-build : {A : nat} {B : nat} {C : nat} gc-size-budget A B C -> type.
+%mode gc-size-budget-build +Arity +Cutoff -Budget -Evidence.
+
+-zero : gc-size-budget-build A nat/z nat/z gc-size-budget/zero.
+-more : gc-size-budget-build A (nat/s B) (nat/s P) (gc-size-budget/more D Mul)
+         <- gc-size-budget-build A B C D
+         <- nat-mul-witness A C P Mul.
+
+%worlds () (gc-size-budget-build _ _ _ _).
+%total B (gc-size-budget-build _ B _ _).
+
+
+%% Multiplication by a fixed second factor preserves the first-factor bound.
+gc-mul-bound : nat-le A B -> nat-mul A C X -> nat-mul B C Y -> nat-le X Y -> type.
+%mode gc-mul-bound +WidthBound +SmallProduct +LargeProduct -ProductBound.
+
+-zero : gc-mul-bound nat-le/z nat-mul/z D nat-le/z.
+-more : gc-mul-bound (nat-le/s Bound) (nat-mul/s SmallAdd Small) (nat-mul/s LargeAdd Large) Result
+         <- gc-mul-bound Bound Small Large Inner
+         <- gc-branch-le-refl _ Refl
+         <- assoc-budget-add Refl Inner SmallAdd LargeAdd Result.
+
+%worlds () (gc-mul-bound _ _ _ _).
+%total D (gc-mul-bound D _ _ _).
+
+
+gc-size-budget-result : cfg-full-derive G Seeds I Y -> nat -> nat -> nat -> type.
+gc-size-budget-result/short : nat-le S Cap -> gc-size-budget-result D S B Cap.
+gc-size-budget-result/long : gc-branch-exit D B -> gc-size-budget-result D S B Cap.
+
+gc-atom-budget-result : cfg-full-atom-derive G Seeds A Y -> nat -> nat -> nat -> type.
+gc-atom-budget-result/short : nat-le S Cap -> gc-atom-budget-result D S B Cap.
+gc-atom-budget-result/long : gc-branch-exit D B ->
+    gc-atom-budget-result (cfg-full-atom-derive/nonterminal D) S B Cap.
+
+gc-rhs-budget-result : cfg-full-rhs-derive G Seeds R Y -> nat -> nat -> nat -> type.
+gc-rhs-budget-result/short : nat-le S Cap -> gc-rhs-budget-result D S B Cap.
+gc-rhs-budget-result/long : gc-rhs-fill Hole D Body -> gc-branch-exit D B ->
+    gc-rhs-budget-result Body S B Cap.
+
+
+%% For a one-atom body, a short child fits the product budget and a long
+%% child gives a branch through the only RHS position.
+gc-budget-one : gc-atom-budget-result D S B K -> nat-add K nat/z Cap ->
+    gc-rhs-budget-result (cfg-full-rhs-derive/one D) S B Cap -> type.
+%mode gc-budget-one +Atom +Budget -Result.
+
+-short : gc-budget-one (gc-atom-budget-result/short Bound) Sum (gc-rhs-budget-result/short Result)
+          <- graph-le-add Sum K
+          <- graph-le-trans Bound K Result.
+-long : gc-budget-one (gc-atom-budget-result/long Exit) Sum (gc-rhs-budget-result/long gc-rhs-fill/one Exit).
+
+%worlds () (gc-budget-one _ _ _).
+%total {} (gc-budget-one _ _ _).
+
+
+%% The cons case either adds two short components or selects the long component.
+gc-budget-cons : {Join : cfg-eps-join Head Tail Y} gc-atom-budget-result (D : cfg-full-atom-derive G Seeds A Head) S B K ->
+    gc-rhs-budget-result (E : cfg-full-rhs-derive G Seeds R Tail) T B Limit ->
+    nat-add S T Total -> nat-add K Limit Cap ->
+    gc-rhs-budget-result (cfg-full-rhs-derive/cons Join D E) Total B Cap -> type.
+%mode gc-budget-cons +Join +Head +Tail +SizeSum +BudgetSum -Result.
+
+-short : gc-budget-cons Join (gc-atom-budget-result/short Head) (gc-rhs-budget-result/short Tail)
+           SizeSum CapSum (gc-rhs-budget-result/short Bound)
+          <- assoc-budget-add Head Tail SizeSum CapSum Bound.
+-first : gc-budget-cons Join (gc-atom-budget-result/long Exit) Tail SizeSum CapSum
+           (gc-rhs-budget-result/long gc-rhs-fill/first Exit).
+-later : gc-budget-cons Join (gc-atom-budget-result/short Head) (gc-rhs-budget-result/long Fill Exit) SizeSum CapSum
+           (gc-rhs-budget-result/long (gc-rhs-fill/later Fill) Exit).
+
+%worlds () (gc-budget-cons _ _ _ _ _ _).
+%total {} (gc-budget-cons _ _ _ _ _ _).
+
+
+%% For an original production, add the root application to the bounded body,
+%% or prepend a filled edge to its long branch.
+gc-budget-rule : {Look : cfg-full-lookup G I Row} {M : cfg-full-member R Row}
+    gc-rhs-budget-result (Body : cfg-full-rhs-derive G Seeds R Y) S B Local -> nat-le Local Cap ->
+    gc-size-budget-result (cfg-full-derive/rule Look M Body) (nat/s S) (nat/s B) (nat/s Cap) -> type.
+%mode gc-budget-rule +Lookup +RuleOccurrence +Body +SubBudget -Result.
+
+-short : gc-budget-rule Look M (gc-rhs-budget-result/short Bound) Local (gc-size-budget-result/short (nat-le/s Total))
+          <- graph-le-trans Bound Local Total.
+-long : gc-budget-rule Look M (gc-rhs-budget-result/long Fill Exit) Local (gc-size-budget-result/long Branch)
+         <- gc-branch-prefix-up (gc-item-fill/rule Fill) Exit Branch.
+
+%worlds () (gc-budget-rule _ _ _ _ _).
+%total {} (gc-budget-rule _ _ _ _ _).
+
+
+%% A successful long nonterminal branch remains a long branch of its enclosing atom.
+gc-budget-atom-from-item : gc-size-budget-result D S B Cap ->
+    gc-atom-budget-result (cfg-full-atom-derive/nonterminal D) S B Cap -> type.
+%mode gc-budget-atom-from-item +Item -Atom.
+
+-short : gc-budget-atom-from-item (gc-size-budget-result/short D) (gc-atom-budget-result/short D).
+-long : gc-budget-atom-from-item (gc-size-budget-result/long D) (gc-atom-budget-result/long D).
+
+%worlds () (gc-budget-atom-from-item _ _).
+%total {} (gc-budget-atom-from-item _ _).
+
+
+%% A derivation either fits the production-count budget or has a branch
+%% reaching the corresponding cutoff.
+gc-derive-budget-check : gc-size (D : cfg-full-derive G Seeds I Y) S ->
+    gc-grammar-width G A -> gc-size-budget A B Cap -> gc-size-budget-result D S B Cap -> type.
+%mode gc-derive-budget-check +Size +GrammarWidth +Budget -Result.
+
+%% Inspect a terminal or classify the complete derivation at a nonterminal atom.
+gc-atom-budget-check : gc-atom-size (D : cfg-full-atom-derive G Seeds Atom Y) S ->
+    gc-grammar-width G A -> gc-size-budget A B Cap -> gc-atom-budget-result D S B Cap -> type.
+%mode gc-atom-budget-check +Size +GrammarWidth +Budget -Result.
+
+%% Inspect all RHS positions, bounding their total size or finding a long child branch.
+gc-rhs-budget-check : gc-rhs-size (D : cfg-full-rhs-derive G Seeds R Y) S -> gc-rhs-width R W ->
+    gc-grammar-width G A -> gc-size-budget A B Cap -> nat-mul W Cap Limit ->
+    gc-rhs-budget-result D S B Limit -> type.
+%mode gc-rhs-budget-check +Size +RHSWidth +GrammarWidth +Budget +Product -Result.
+
+-zero : gc-derive-budget-check D Wide gc-size-budget/zero
+          (gc-size-budget-result/long (gc-branch-exit/at _ gc-branch/here)).
+-epsilon : gc-derive-budget-check gc-size/epsilon Wide (gc-size-budget/more Budget Mul)
+             (gc-size-budget-result/short (nat-le/s nat-le/z)).
+-rule : gc-derive-budget-check
+          (gc-size/rule BodySize : gc-size (cfg-full-derive/rule Look Member Body) (nat/s S)) Wide
+          (gc-size-budget/more Budget (Mul : nat-mul A Cap Prod)) Result
+         <- gc-lookup-width Look Wide _ RowWide RowBound
+         <- gc-member-width Member RowWide W RuleWide RuleBound
+         <- graph-le-trans RuleBound RowBound Bound
+         <- nat-mul-witness W Cap _ LocalMul
+         <- gc-rhs-budget-check BodySize RuleWide Wide Budget LocalMul Local
+         <- gc-mul-bound Bound LocalMul Mul ProductBound
+         <- gc-budget-rule Look Member Local ProductBound Result.
+
+-terminal : gc-atom-budget-check gc-atom-size/terminal Wide Budget (gc-atom-budget-result/short nat-le/z).
+-child : gc-atom-budget-check (gc-atom-size/nonterminal Size) Wide Budget Result
+          <- gc-derive-budget-check Size Wide Budget Child
+          <- gc-budget-atom-from-item Child Result.
+
+-one : gc-rhs-budget-check (gc-rhs-size/one Size) gc-rhs-width/one Wide Budget (nat-mul/s Sum nat-mul/z) Result
+        <- gc-atom-budget-check Size Wide Budget Atom
+        <- gc-budget-one Atom Sum Result.
+-cons : gc-rhs-budget-check (gc-rhs-size/cons D E S) (gc-rhs-width/cons Width) Wide Budget (nat-mul/s Sum Mul) Result
+         <- gc-atom-budget-check D Wide Budget Head
+         <- gc-rhs-budget-check E Width Wide Budget Mul Tail
+         <- gc-budget-cons _ Head Tail S Sum Result.
+
+%worlds () (gc-derive-budget-check _ _ _ _) (gc-atom-budget-check _ _ _ _) (gc-rhs-budget-check _ _ _ _ _ _).
+%total (D E F) (gc-derive-budget-check D _ _ _) (gc-atom-budget-check E _ _ _) (gc-rhs-budget-check F _ _ _ _ _).

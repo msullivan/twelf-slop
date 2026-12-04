@@ -1,0 +1,133 @@
+%% Compile a DFA directly to a right-linear general CFG
+%% Twelf development contributors
+
+%abbrev dg-row = [Z : dfa-index N] [O : dfa-index N]
+    cfg-full-row/cons (ib-read-rule re-symbol/zero Z)
+      (cfg-full-row/cons (ib-read-rule re-symbol/one O) cfg-full-row/nil).
+
+dg-rows : dfa-table K N -> cfg-full-grammar K N -> type.
+dg-rows/nil : dg-rows dfa-table/nil cfg-full-grammar/nil.
+dg-rows/cons : dg-rows T G ->
+    dg-rows (dfa-table/cons (dfa-row/define Flag Z O) T) (cfg-full-grammar/cons (dg-row Z O) G).
+
+
+%% Each state has the two labeled outgoing transition rules in the generated row.
+dg-rows-build : {T : dfa-table K N} {G : cfg-full-grammar K N} dg-rows T G -> type.
+%mode dg-rows-build +DFA -Rows -Evidence.
+
+-nil : dg-rows-build dfa-table/nil cfg-full-grammar/nil dg-rows/nil.
+-cons : dg-rows-build (dfa-table/cons (dfa-row/define Flag Z O) T)
+          (cfg-full-grammar/cons (dg-row Z O) G) (dg-rows/cons D)
+         <- dg-rows-build T G D.
+
+%worlds () (dg-rows-build _ _ _).
+%total D (dg-rows-build D _ _).
+
+
+%% Transport a DFA state lookup to the generated grammar's two-rule row.
+dg-lookup-forward : dg-rows T G -> dfa-lookup T I (dfa-row/define Flag Z O) ->
+    cfg-full-lookup G I (dg-row Z O) -> type.
+%mode dg-lookup-forward +Rows +DFALookup -CFGLookup.
+
+-first : dg-lookup-forward (dg-rows/cons D) dfa-lookup/first cfg-full-lookup/first.
+-next : dg-lookup-forward (dg-rows/cons D) (dfa-lookup/next L) (cfg-full-lookup/next R)
+         <- dg-lookup-forward D L R.
+
+%worlds () (dg-lookup-forward _ _ _).
+%total D (dg-lookup-forward _ D _).
+
+
+dg-row-origin : dfa-table K N -> dfa-index K -> cfg-full-row N -> type.
+dg-row-origin/at : dfa-lookup T I (dfa-row/define Flag Z O) -> dg-row-origin T I (dg-row Z O).
+
+
+%% Lift a tail row origin through a preceding DFA row.
+dg-row-origin-next : {Head : dfa-row N} dg-row-origin T I Row ->
+    dg-row-origin (dfa-table/cons Head T) (dfa-index/next I) Row -> type.
+%mode dg-row-origin-next +Head +Origin -Next.
+
+-next : dg-row-origin-next Head (dg-row-origin/at D) (dg-row-origin/at (dfa-lookup/next D)).
+
+%worlds () (dg-row-origin-next _ _ _).
+%total {} (dg-row-origin-next _ _ _).
+
+
+%% Reflect a generated CFG row lookup to its DFA state and outgoing transitions.
+dg-lookup-back : dg-rows T G -> cfg-full-lookup G I Row -> dg-row-origin T I Row -> type.
+%mode dg-lookup-back +Rows +CFGLookup -Origin.
+
+-first : dg-lookup-back (dg-rows/cons D) cfg-full-lookup/first (dg-row-origin/at dfa-lookup/first).
+-next : dg-lookup-back
+          (dg-rows/cons D : dg-rows (dfa-table/cons (dfa-row/define Flag Z O) T) _)
+          (cfg-full-lookup/next L) Out
+         <- dg-lookup-back D L Inner
+         <- dg-row-origin-next (dfa-row/define Flag Z O) Inner Out.
+
+%worlds () (dg-lookup-back _ _ _).
+%total D (dg-lookup-back _ D _).
+
+
+dg-seeds : dfa-table N N -> cfg-unit-indices A N -> cfg-unit-indices B N -> type.
+dg-seeds/nil : dg-seeds T cfg-unit-indices/nil cfg-unit-indices/nil.
+dg-seeds/accept : dfa-lookup T I (dfa-row/define re-bool/yes Z O) -> dg-seeds T Rest Tail ->
+    dg-seeds T (cfg-unit-indices/cons I Rest) (cfg-unit-indices/cons I Tail).
+dg-seeds/reject : dfa-lookup T I (dfa-row/define re-bool/no Z O) -> dg-seeds T Rest Tail ->
+    dg-seeds T (cfg-unit-indices/cons I Rest) Tail.
+
+
+%% An accepting state contributes an epsilon slot, and a rejecting one contributes none.
+dg-seeds-extend : dfa-lookup (T : dfa-table N N) I Row -> dg-seeds T All (Tail : cfg-unit-indices B N) ->
+    {K : nat} {Out : cfg-unit-indices K N} dg-seeds T (cfg-unit-indices/cons I All) Out -> type.
+%mode dg-seeds-extend +State +Tail -Count -Seeds -Evidence.
+
+-accept : dg-seeds-extend (Look : dfa-lookup T I (dfa-row/define re-bool/yes Z O)) D
+            (nat/s B) (cfg-unit-indices/cons I Tail) (dg-seeds/accept Look D).
+-reject : dg-seeds-extend (Look : dfa-lookup T I (dfa-row/define re-bool/no Z O)) D B Tail (dg-seeds/reject Look D).
+
+%worlds () (dg-seeds-extend _ _ _ _ _).
+%total {} (dg-seeds-extend _ _ _ _ _).
+
+
+%% Expose the DFA lookup as an explicit proof term.
+dg-dfa-lookup : {T : dfa-table K N} {I : dfa-index K} {R : dfa-row N} dfa-lookup T I R -> type.
+%mode dg-dfa-lookup +Table +Index -Row -Lookup.
+
+-first : dg-dfa-lookup (dfa-table/cons R T) dfa-index/first R dfa-lookup/first.
+-next : dg-dfa-lookup (dfa-table/cons Head T) (dfa-index/next I) R (dfa-lookup/next D)
+         <- dg-dfa-lookup T I R D.
+
+%worlds () (dg-dfa-lookup _ _ _ _).
+%total I (dg-dfa-lookup _ I _ _).
+
+%% A scan of all state indices emits exactly the accepting-state seeds.
+dg-seeds-build : {T : dfa-table N N} {All : cfg-unit-indices A N}
+    {B : nat} {Seeds : cfg-unit-indices B N} dg-seeds T All Seeds -> type.
+%mode dg-seeds-build +DFA +Indices -Count -Seeds -Evidence.
+
+-nil : dg-seeds-build T cfg-unit-indices/nil nat/z cfg-unit-indices/nil dg-seeds/nil.
+-cons : dg-seeds-build T (cfg-unit-indices/cons I Rest) B Seeds D
+         <- dg-dfa-lookup T I _ Look
+         <- dg-seeds-build T Rest _ Tail More
+         <- dg-seeds-extend Look More B Seeds D.
+
+%worlds () (dg-seeds-build _ _ _ _ _).
+%total D (dg-seeds-build _ D _ _ _).
+
+
+dg-compiler : dfa-machine -> cfg-full-machine -> type.
+dg-compiler/at : dg-rows T G -> cfg-unit-enumerated N All -> dg-seeds (T : dfa-table N N) All Seeds ->
+    dg-compiler (dfa-machine/define T I) (cfg-full-machine/define G Seeds I).
+
+
+%% Compile a DFA directly, retaining its start and accepting exactly the same words.
+dg-compile : {M : dfa-machine} {G : cfg-full-machine} dg-compiler M G -> type.
+%mode dg-compile +DFA -CFG -Evidence.
+
+-build : dg-compile (dfa-machine/define (T : dfa-table N N) I) (cfg-full-machine/define G Seeds I)
+           (dg-compiler/at Rows Complete Eps)
+          <- dg-rows-build T G Rows
+          <- cfg-unit-enumerate N All Complete
+          <- dg-seeds-build T All _ Seeds Eps.
+
+%worlds () (dg-compile _ _ _).
+%total {} (dg-compile _ _ _).

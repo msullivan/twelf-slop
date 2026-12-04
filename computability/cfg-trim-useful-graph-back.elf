@@ -1,0 +1,120 @@
+%% Recover the exact grammar dependency behind each graph edge
+%% Twelf development contributors
+
+
+ctu-row-origin : dfa-index N -> cfg-row N -> graph-edges -> nat -> nat -> type.
+ctu-row-origin/local :
+   cfg-unit-number I A -> cfg-unit-number J B -> ctu-child Row J -> ctu-row-origin I Row Tail A B.
+ctu-row-origin/later : graph-edge Tail A B -> ctu-row-origin I Row Tail A B.
+
+
+%% A binary child occurrence survives an unrelated preceding production.
+ctu-child-next :
+   {P : cfg-production N} ctu-child (Row : cfg-row N) J -> ctu-child (cfg-row/cons P Row) J -> type.
+%mode ctu-child-next +Preceding +Child -Shifted.
+
+-left : ctu-child-next P (ctu-child/left D) (ctu-child/left (cfg-member/tail D)).
+-right : ctu-child-next P (ctu-child/right D) (ctu-child/right (cfg-member/tail D)).
+
+%worlds () (ctu-child-next _ _ _).
+%total {} (ctu-child-next _ _ _).
+
+
+%% Adding an unrelated preceding production retains the edge's local or later origin.
+ctu-row-origin-next :
+   {P : cfg-production N} ctu-row-origin (I : dfa-index N) Row Tail A B
+   -> ctu-row-origin I (cfg-row/cons P Row) Tail A B -> type.
+%mode ctu-row-origin-next +Preceding +Origin -Shifted.
+
+-local : ctu-row-origin-next P (ctu-row-origin/local I J Child) (ctu-row-origin/local I J Next)
+          <- ctu-child-next P Child Next.
+-later : ctu-row-origin-next P (ctu-row-origin/later D) (ctu-row-origin/later D).
+
+%worlds () (ctu-row-origin-next _ _ _).
+%total {} (ctu-row-origin-next _ _ _).
+
+
+%% An edge in a row slice comes from one of its original binary child occurrences or from the suffix graph.
+ctu-row-edge-back :
+   ctu-row-graph I Row Tail Full -> graph-edge Full A B -> ctu-row-origin I Row Tail A B -> type.
+%mode ctu-row-edge-back +Graph +Edge -Origin.
+
+-nil : ctu-row-edge-back ctu-row-graph/nil D (ctu-row-origin/later D).
+-terminal : ctu-row-edge-back ((ctu-row-graph/terminal Graph) : ctu-row-graph I (cfg-row/cons (cfg-production/terminal C) Rest) Tail Full)
+             D Out
+            <- ctu-row-edge-back Graph D Earlier
+            <- ctu-row-origin-next (cfg-production/terminal C) Earlier Out.
+-left : ctu-row-edge-back (ctu-row-graph/binary I A B Graph) graph-edge/here
+         (ctu-row-origin/local I A (ctu-child/left cfg-member/head)).
+-right : ctu-row-edge-back (ctu-row-graph/binary I A B Graph) (graph-edge/skip graph-edge/here)
+          (ctu-row-origin/local I B (ctu-child/right cfg-member/head)).
+-later : ctu-row-edge-back
+          ((ctu-row-graph/binary I A B Graph) : ctu-row-graph Root (cfg-row/cons (cfg-production/binary L R) Rest) Tail _)
+          (graph-edge/skip (graph-edge/skip D)) Out
+         <- ctu-row-edge-back Graph D Earlier
+         <- ctu-row-origin-next (cfg-production/binary L R) Earlier Out.
+
+%worlds () (ctu-row-edge-back _ _ _).
+%total R (ctu-row-edge-back R _ _).
+
+
+ctu-decoded-edge : cfg-grammar N N -> nat -> nat -> type.
+ctu-decoded-edge/at : cfg-unit-number I A -> cfg-unit-number J B -> ctu-dependency G I J -> ctu-decoded-edge G A B.
+
+
+%% An edge in the enumerated graph decodes to its exact source row and child occurrence.
+ctu-rows-edge-back : ctu-rows-graph G List Full -> graph-edge Full A B -> ctu-decoded-edge G A B -> type.
+%mode ctu-rows-edge-back +Graph +Edge -Dependency.
+
+%% A local origin gives a dependency at the current row, and a later origin decodes in the suffix graph.
+ctu-rows-edge-back-origin :
+   cfg-lookup G I Row -> ctu-row-origin I Row Tail A B -> ctu-rows-graph G Rest Tail -> ctu-decoded-edge G A B -> type.
+%mode ctu-rows-edge-back-origin +Lookup +Origin +Tail -Dependency.
+
+-cons : ctu-rows-edge-back (ctu-rows-graph/cons Lookup Row Rest) D Out
+         <- ctu-row-edge-back Row D Origin
+         <- ctu-rows-edge-back-origin Lookup Origin Rest Out.
+-local : ctu-rows-edge-back-origin Lookup (ctu-row-origin/local I J Child) Rest
+          (ctu-decoded-edge/at I J (ctu-dependency/at Lookup Child)).
+-later : ctu-rows-edge-back-origin Lookup (ctu-row-origin/later D) Rest Out
+          <- ctu-rows-edge-back Rest D Out.
+
+%worlds () (ctu-rows-edge-back _ _ _) (ctu-rows-edge-back-origin _ _ _ _).
+%total (R S) (ctu-rows-edge-back R _ _) (ctu-rows-edge-back-origin _ _ S _).
+
+
+%% Equal decoded endpoints transport the exact dependency occurrence to the supplied controls.
+ctu-dependency-align :
+   dfa-index-eq OldI I -> dfa-index-eq OldJ J -> ctu-dependency G OldI OldJ -> ctu-dependency G I J -> type.
+%mode ctu-dependency-align +SourceEquality +TargetEquality +Dependency -Aligned.
+
+-refl : ctu-dependency-align dfa-index-eq/refl dfa-index-eq/refl D D.
+
+%worlds () (ctu-dependency-align _ _ _ _).
+%total {} (ctu-dependency-align _ _ _ _).
+
+
+%% A decoded edge's endpoint codes identify the same nonterminals as the supplied endpoint codes.
+ctu-decoded-use :
+   ctu-decoded-edge G A B -> cfg-unit-number I A -> cfg-unit-number J B -> ctu-dependency G I J -> type.
+%mode ctu-decoded-use +Dependency +SourceCode +TargetCode -Aligned.
+
+-use : ctu-decoded-use (ctu-decoded-edge/at OldI OldJ D) I J Out
+        <- cfg-unit-number-injective OldI I EqI
+        <- cfg-unit-number-injective OldJ J EqJ
+        <- ctu-dependency-align EqI EqJ D Out.
+
+%worlds () (ctu-decoded-use _ _ _ _).
+%total {} (ctu-decoded-use _ _ _ _).
+
+
+%% Every graph edge witnesses an actual binary occurrence in the grammar.
+ctu-edge-back : ctu-graph G Edges -> cfg-unit-edge Edges I J -> ctu-dependency G I J -> type.
+%mode ctu-edge-back +Graph +Edge -Dependency.
+
+-back : ctu-edge-back (ctu-graph/at Enum Net Rows) (cfg-unit-edge/at I J E) Out
+         <- ctu-rows-edge-back Rows E Decoded
+         <- ctu-decoded-use Decoded I J Out.
+
+%worlds () (ctu-edge-back _ _ _).
+%total {} (ctu-edge-back _ _ _).

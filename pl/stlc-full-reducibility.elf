@@ -1,0 +1,157 @@
+%% Saturated reducibility for full STLC reduction
+%% Authors: Twelf development contributors
+
+%{ Reducible terms carry an accessibility assertion. A reducible
+   function also takes any reducible operand to a reducible application.
+   The base type uses the accessibility assertion for both conjuncts. }%
+
+%abbrev sfsa-accessible : {Core:stlc-exp -> sfsa-form C} stlc-exp ->
+                         sfsa-form (sfsa-shape/and sfsa-shape/atom C) =
+  [c][e] sfsa-form/and (sfsa-form/acc e) (c e).
+
+sfsa-bool-shape : sfsa-shape = sfsa-shape/and sfsa-shape/atom sfsa-shape/atom.
+sfsa-bool : stlc-exp -> sfsa-form sfsa-bool-shape =
+  [e] sfsa-form/and (sfsa-form/acc e) (sfsa-form/acc e).
+
+sfsa-arr-shape : sfsa-shape -> sfsa-shape -> sfsa-shape =
+  [a][b] sfsa-shape/and sfsa-shape/atom (sfsa-shape/all (sfsa-shape/imp a b)).
+
+%abbrev sfsa-arr : {P:stlc-exp -> sfsa-form A} {Q:stlc-exp -> sfsa-form B} stlc-exp ->
+           sfsa-form (sfsa-arr-shape A B) =
+  [p][q][e] sfsa-form/and (sfsa-form/acc e)
+    (sfsa-form/all ([x] sfsa-form/imp (p x) (q (stlc-exp/app e x)))).
+
+
+sfsa-sem : stlc-tp -> {S:sfsa-shape} (stlc-exp -> sfsa-form S) -> type.
+sfsa-sem/bool : sfsa-sem stlc-tp/bool sfsa-bool-shape sfsa-bool.
+sfsa-sem/arr  : sfsa-sem A SA P -> sfsa-sem B SB Q ->
+               sfsa-sem (stlc-tp/arr A B) (sfsa-arr-shape SA SB) (sfsa-arr P Q).
+
+
+%% A reducibility proof supplies an accessibility assertion for the term.
+sfsa-sem-acc : sfsa-sem A S P -> {E:stlc-exp} sfsa-nf (P E) ->
+               sfsa-nf (sfsa-form/acc E) -> type.
+%mode sfsa-sem-acc +Semantic +Term +Related -Accessible.
+
+-bool : sfsa-sem-acc sfsa-sem/bool _ D A <- sfsa-cut-fst D A.
+-arr : sfsa-sem-acc (sfsa-sem/arr _ _) _ D A <- sfsa-cut-fst D A.
+
+%worlds (sfsa-term-block | sfsa-ne-block | sfsa-raw-block | sfr-saturation-block) (sfsa-sem-acc _ _ _ _).
+%total {} (sfsa-sem-acc _ _ _ _).
+
+
+%% A reducible function applied to a reducible argument yields a reducible term.
+sfsa-sem-app : {P:stlc-exp -> sfsa-form A} {Q:stlc-exp -> sfsa-form B}
+               {E:stlc-exp} {X:stlc-exp} sfsa-nf (sfsa-arr P Q E) ->
+               sfsa-nf (P X) -> sfsa-nf (Q (stlc-exp/app E X)) -> type.
+%mode sfsa-sem-app +Domain +Codomain +Function +Argument +FunctionRelated
+                   +ArgumentRelated -ApplicationRelated.
+
+-apply : sfsa-sem-app P Q E X DF DX R
+         <- sfsa-cut-snd DF All
+         <- sfsa-cut-inst All X Fn
+         <- sfsa-cut-app _ _ Fn DX R.
+
+%worlds (sfsa-term-block | sfsa-ne-block | sfsa-raw-block | sfr-saturation-block)
+  (sfsa-sem-app _ _ _ _ _ _ _).
+%total {} (sfsa-sem-app _ _ _ _ _ _ _).
+
+
+sfsa-head : stlc-exp -> type.
+
+sfsa-head/stuck : sfr-nonlambda H -> stlc-full-normal H -> sfsa-head H.
+
+sfsa-head/beta : sfsa-nf (sfsa-form/acc (stlc-exp/lam B)) ->
+                 sfsa-nf (sfsa-form/acc X) ->
+                 sfsa-head (stlc-exp/app (stlc-exp/lam B) X).
+
+sfsa-head/if : sfsa-nf (sfsa-form/acc E) -> sfsa-nf (sfsa-form/acc T) ->
+               sfsa-nf (sfsa-form/acc F) -> sfsa-head (stlc-exp/if E T F).
+
+
+sfsa-outcomes : sfsa-head H -> sfr-spine -> (stlc-exp -> sfsa-form C) -> type.
+
+sfsa-outcomes/stuck : sfsa-outcomes (sfsa-head/stuck Shape Normal) S P.
+
+sfsa-outcomes/beta : sfr-plug (B X) S E -> sfsa-nf (P E) ->
+                     sfsa-outcomes (sfsa-head/beta
+                       (F:sfsa-nf (sfsa-form/acc (stlc-exp/lam B)))
+                       (A:sfsa-nf (sfsa-form/acc X))) S P.
+
+sfsa-outcomes/if : sfr-plug T S U -> sfsa-nf (P U) ->
+                   sfr-plug F S V -> sfsa-nf (P V) ->
+                   sfsa-outcomes (sfsa-head/if G (AT:sfsa-nf (sfsa-form/acc T))
+                                                 (AF:sfsa-nf (sfsa-form/acc F))) S P.
+
+
+%% Reducible head outcomes give accessibility of the corresponding whole term.
+sfsa-head-acc : sfsa-sem A S P -> {H:sfsa-head X} sfr-plug X K E ->
+                sfsa-nf (sfsa-form/spine K) -> sfsa-outcomes H K P ->
+                sfsa-nf (sfsa-form/acc E) -> type.
+%mode sfsa-head-acc +Semantic +Head +Plug +Spine +Outcomes -Accessible.
+
+-stuck : sfsa-head-acc _ (sfsa-head/stuck Shape Normal) Plug Sp sfsa-outcomes/stuck
+          (sfsa-nf/neutral Shape Normal Plug Sp).
+
+-beta : sfsa-head-acc Sem (sfsa-head/beta AF AX) Plug Sp (sfsa-outcomes/beta P D)
+         (sfsa-nf/beta Plug P Sp AF AX A)
+        <- sfsa-sem-acc Sem _ D A.
+
+-if : sfsa-head-acc Sem (sfsa-head/if AG AT AF) Plug Sp (sfsa-outcomes/if P DT Q DF)
+       (sfsa-nf/if Plug P Q Sp AG AT AF T F)
+      <- sfsa-sem-acc Sem _ DT T
+      <- sfsa-sem-acc Sem _ DF F.
+
+%worlds (sfsa-term-block | sfsa-ne-block | sfsa-raw-block | sfr-saturation-block)
+  (sfsa-head-acc _ _ _ _ _ _).
+%total {} (sfsa-head-acc _ _ _ _ _ _).
+
+
+%% Adding a reducible argument to a spine takes reducible function-typed
+%% outcomes to reducible outcomes at the codomain type.
+sfsa-extend-outcomes : {P:stlc-exp -> sfsa-form A} {Q:stlc-exp -> sfsa-form B}
+                       {X:stlc-exp} sfsa-nf (P X) ->
+                       sfsa-outcomes H S (sfsa-arr P Q) ->
+                       sfsa-outcomes H (sfr-spine/snoc S X) Q -> type.
+%mode sfsa-extend-outcomes +Domain +Codomain +Argument +ArgumentRelated +Outcomes
+                           -ExtendedOutcomes.
+
+-stuck : sfsa-extend-outcomes _ _ _ _ sfsa-outcomes/stuck sfsa-outcomes/stuck.
+
+-beta : sfsa-extend-outcomes P Q X DX (sfsa-outcomes/beta (B:sfr-plug _ _ E) D)
+         (sfsa-outcomes/beta (sfr-plug/snoc B) D')
+        <- sfsa-sem-app P Q E X D DX D'.
+
+-if : sfsa-extend-outcomes P Q X DX
+       (sfsa-outcomes/if (T:sfr-plug _ _ E) DT (F:sfr-plug _ _ E') DF)
+       (sfsa-outcomes/if (sfr-plug/snoc T) DT' (sfr-plug/snoc F) DF')
+      <- sfsa-sem-app P Q E X DT DX DT'
+      <- sfsa-sem-app P Q E' X DF DX DF'.
+
+%worlds (sfsa-term-block | sfsa-ne-block | sfsa-raw-block | sfr-saturation-block)
+  (sfsa-extend-outcomes _ _ _ _ _ _).
+%total {} (sfsa-extend-outcomes _ _ _ _ _ _).
+
+
+%% A stuck head, beta head, or conditional head with an accessible spine
+%% and reducible potential outcomes is itself reducible.
+sfsa-saturate : sfsa-sem A S P -> {H:sfsa-head X} sfr-plug X K E ->
+                sfsa-nf (sfsa-form/spine K) -> sfsa-outcomes H K P ->
+                sfsa-nf (P E) -> type.
+%mode sfsa-saturate +Semantic +Head +Plug +Spine +Outcomes -Related.
+
+-bool : sfsa-saturate sfsa-sem/bool H P S Out (sfsa-nf/pair A A)
+        <- sfsa-head-acc sfsa-sem/bool H P S Out A.
+
+-arr : sfsa-saturate (sfsa-sem/arr (DA:sfsa-sem A SA P) (DB:sfsa-sem B SB Q))
+         H Plug Sp Out (sfsa-nf/pair Acc (sfsa-nf/all ([x] sfsa-nf/lam (Fn x))))
+       <- sfsa-head-acc (sfsa-sem/arr DA DB) H Plug Sp Out Acc
+       <- ({x}{h:sfsa-hyp (P x)} sfsa-sem-acc DA x (sfsa-assume h) (Arg x h))
+       <- ({x}{h:sfsa-hyp (P x)}
+            sfsa-extend-outcomes P Q x (sfsa-assume h) Out (Out' x h))
+       <- ({x}{h:sfsa-hyp (P x)}
+            sfsa-saturate DB H (sfr-plug/snoc Plug)
+              (sfsa-nf/spine-snoc Sp (Arg x h)) (Out' x h) (Fn x h)).
+
+%worlds (sfsa-term-block | sfsa-ne-block | sfsa-raw-block | sfr-saturation-block) (sfsa-saturate _ _ _ _ _ _).
+%total S (sfsa-saturate S _ _ _ _ _).
