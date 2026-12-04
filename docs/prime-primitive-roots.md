@@ -655,3 +655,27 @@ realization. It transports either the exact ranked solution
 certificate or the zero count with refutation to the arithmetic
 cardinality. The example verifies the arithmetic count of two
 square roots of one modulo four.
+
+### Kernel and image of unit exponentiation
+
+For every positive modulus m and natural exponent d,
+`math/modular-exponent-image-count.elf` computes the image size I
+and kernel size K of the map `x ↦ x^d` on bounded units.
+A cyclic component of order n contributes `gcd(d,n)` to K
+and `n/gcd(d,n)` to I. Signed and CRT components combine their
+sizes by multiplication. The calculation uses the cyclic layout and
+gcd splits. `nat-mui-count-kernel` connects it to the certified count
+of d-th roots of one, and `nat-mui-count-totient` proves
+`φ(m) = I × K`.
+
+`math/modular-exponent-image-ranks.elf` ranks attainable coordinates
+by the quotient of each cyclic target by its component gcd. In
+`math/modular-exponent-image.elf`, `nat-mui-unit-image-witness` sends
+each ordinal below I to an attained bounded target and a modular
+preimage. `nat-mui-unit-rank-build` sends a bounded unit target with
+a known preimage back to its image ordinal. Functionality and
+injectivity give an exact bijection. Both ranking and unranking
+supply the existing exact fiber plan at size K. Its solution
+ranks biject with all preimages of the selected target. The executable
+example checks that squaring modulo four has one image value, the
+residue 1, and two preimages in its fiber.
