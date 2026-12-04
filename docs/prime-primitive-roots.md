@@ -548,3 +548,24 @@ products and differences. Verification is separate and certifies
 the Carmichael exponent, the exact-order census at its computed
 count, and positivity of the count. The examples give one
 maximal-order unit modulo four and three modulo eight.
+
+`math/modular-maximal-arithmetic.elf` computes the same
+maximal-order count using only arithmetic data. The modulus
+factorization determines the Carmichael exponent and the
+component orders in one fold. An odd prime-power component
+contributes its totient order, a modulus-two component
+contributes order one, and a modulus-`2^j` component with
+`j ≥ 2` contributes orders `2` and `2^(j−2)`. Factoring the
+computed exponent gives the preceding gcd-product difference
+formula. Neither arithmetic fold constructs units, generators,
+discrete logarithms, or a unit layout.
+
+`math/modular-maximal-arithmetic-correct.elf` realizes the
+arithmetic shape as a checked unit layout and transports its
+root evaluations and exact-order count to the certified
+maximal-order evaluator. This verification is separate from
+the numeric entry point. Executable examples count three
+maximal-order units modulo eight, one modulo one, and eight
+elements of order twelve in the arithmetic shape for
+`C4 × C6`. A separate example realizes the maximal-order count
+certificate modulo four.
