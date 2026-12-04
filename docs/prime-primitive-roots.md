@@ -745,3 +745,17 @@ identity exactly when `λ(m)` divides 24.
 the first Carmichael value. It returns a divisibility certificate
 and the positive involution theorem, or a nonzero remainder and
 a concrete power automorphism whose square moves a bounded unit.
+
+`math/carmichael-divides-24.elf` gives a prime-power classification
+of the positive moduli whose Carmichael exponent divides 24. The
+grouped prime factorization must obey all of these constraints.
+
+- The exponent of 2 is at most 5.
+- An odd prime appearing to the first power must have `p − 1` dividing 24.
+- The only allowed repeated odd prime power is `3²`.
+
+The forward theorem extracts a certificate for every group in the
+factorization. The converse constructs the divisibility certificate
+by combining the local Carmichael values with least common multiples.
+The decision checks both outcomes, with 9 accepted and 25 rejected
+in the executable examples.
