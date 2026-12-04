@@ -29,3 +29,5 @@ The scanner is the word-transfer primitive. The RAM instruction dispatcher, inde
 `computability/register-table-rebase.elf` supplies the stack-table linker used to connect operational components. It relocates absolute branch targets below a chosen table-tree address and replaces explicit stop rows with a jump to a supplied continuation. Its execution theorem preserves each original moving tick and inserts the handoff jump. The source run must end at an explicit stop row.
 
 `computability/register-table-placement.elf` fits a raw stack table onto any ordered selection of lanes in a larger store. It preserves all unused stack contents and both exact clocks. The relocation module also provides the structured assembler variant whose exit is an explicit stop, so structured fragments can use the same continuation linker.
+
+`computability/bit-ram-native-mirror.elf` exchanges the two lanes of any two-stack structured program, preserving both exact clocks. This lets a placed frame transfer restore a word from a later scratch lane to its original earlier lane.
