@@ -35,3 +35,5 @@ The scanner is the word-transfer primitive. The RAM instruction dispatcher, inde
 `computability/bit-ram-native-drop.elf` checks a one-lane fixed program that discards a framed scratch word and leaves the suffix beneath its terminator intact.
 
 `computability/bit-ram-native-copy.elf` verifies a fixed four-lane copying program. It leaves the original frame in place, returns an original-order copy, and empties both scratch lanes. `computability/bit-ram-native-search-prepare.elf` places that operation beside a three-lane address reader. The combined seven-lane program preserves the query, advances memory to the current payload, and produces disposable framed copies of the query and record address.
+
+The comparator consumes both payload bits when it finds a mismatch and certifies that both remaining work frames begin at a tag. This lets the caller discard them using the ordinary frame disposal routine.
