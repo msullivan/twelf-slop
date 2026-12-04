@@ -226,3 +226,36 @@ uses $F(n)=n$ and $G(n)=n^2$ on $[0,3)$, with sums fourteen and thirteen,
 and product endpoint values zero and twenty-seven. A separate example
 checks an empty factor on a noninitial interval.
 [Summation by parts and examples](../math/newton-summation-parts.elf)
+
+## Finite sums of powers
+
+For natural exponent $d$, the Newton expansion of $n^d$ has
+coefficient $k!S(d,k)$ at degree $k$. `ps-scaled-build` constructs
+this row from the checked second-kind Stirling row.
+`ps-newton-coefficient` connects its actual stored coefficients to
+the certified counts of partitions into $k$ blocks.
+`ps-power-newton` proves that the row evaluates to the integer
+embedding of the actual natural power at every natural argument.
+
+The proof first establishes
+$n\bigl(k!\binom{n}{k}\bigr)
+ = k\bigl(k!\binom{n}{k}\bigr)+(k+1)!\binom{n}{k+1}$.
+It applies that balance to the checked Stirling recurrence and
+moves the factorials from the basis values onto the coefficients.
+
+`ps-power-sum` constructs the natural sum of the powers
+$0^d$ through $(n-1)^d$ and proves that its integer embedding equals
+evaluation of the normalized Newton antidifference. Equivalently,
+
+$$
+\sum_{j=0}^{n-1}j^d
+=\sum_{k=0}^{d}k!S(d,k)\binom{n}{k+1}.
+$$
+
+The checked examples sum the first four squares to fourteen and the
+first three zeroth powers to three. The natural exponentiation
+convention includes $0^0=1$.
+[Factorial-weighted binomial identity](../math/newton-power-weights.elf)
+[Evaluation of the falling-factorial expansion](../math/newton-power-evaluation.elf)
+[Newton coefficient and evaluation bridge](../math/newton-power-basis.elf)
+[Power sums and examples](../math/newton-power-sums.elf)
