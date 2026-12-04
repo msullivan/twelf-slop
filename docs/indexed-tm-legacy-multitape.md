@@ -6,8 +6,8 @@ blank is `fin/z`. `irm-table-build` decodes the table vector to a legacy
 `irm-table-length` certifies one legacy row per vector entry. Every
 finite state, including a transition target, becomes its natural
 ordinal. With zero states the table is empty and there is no indexed
-configuration. `irm-config-build` returns a related legacy configuration
-and preserves all explicit tape cells, including blanks.
+configuration. `irm-config-build` keeps the same tape vector, including
+all explicit blanks, and changes only the state representation.
 [Table and configuration erasure](../computability/indexed-tm-legacy-multitape.elf)
 
 | Closed-world total judgment | Inputs | Result |
@@ -23,9 +23,10 @@ and halts in two ticks in both models.
 [Execution correspondence](../computability/indexed-tm-legacy-multitape-correct.elf)
 
 Load `indexed-tm-legacy-multitape.elf` and then
-`indexed-tm-legacy-multitape-correct.elf` after
-[`indexed-tm-multitape-correct.elf`](indexed-tm-multitape.md), which supplies
-the exact tape-edit correspondence used here.
+`indexed-tm-legacy-multitape-correct.elf` after the multitape assembly
+aliases and `tm-assemble-correct.elf`. The erasure uses the shared scan
+and tape-edit proofs, the assembler's row-count relation, and its
+shared tick-count witness.
 
 ## Indexed multitape to indexed single-tape compilation
 
