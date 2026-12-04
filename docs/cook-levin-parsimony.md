@@ -376,3 +376,17 @@ has exactly the original number of bounded accepting finite-menu paths.
 `fps-b2-counted-output` exposes the actual binary halt, its decoded packed
 word and exact clock, and the time bound evaluated on the physical input
 frame length.
+
+## Independent exact-3-cover census
+
+`exact-three-cover-census.elf` independently counts and ranks the
+occurrence subfamilies of a literal triple list that cover every listed
+element exactly once. Its decisions use the literal triples' membership
+counts. The enumeration works for arbitrary finite lists, and the
+compiler supplies distinctness for each triple it emits.
+
+`exact-three-cover-monotone.elf` gives the two directions of the model
+bijection for monotone exact-one formulas with distinct variables in each
+clause. `x3-mono-count-build` in `exact-three-cover-count-equal.elf`
+constructs the independent census of the emitted triples at the source
+model count and retains the exact triple and universe sizes.
