@@ -1,0 +1,458 @@
+%% Direct lambda encodings for indexed single-tape machines
+%% Twelf development contributors
+
+%% Encode a finite ordinal as a Scott numeral, independently of its bound.
+itl-fin : fin N -> ul-term -> type.
+%mode itl-fin +Index -Value.
+
+itl-fin/z : itl-fin fin/z tl-zero.
+itl-fin/s : itl-fin (fin/s I) (tl-suc V)
+             <- itl-fin I V.
+
+%worlds () (itl-fin _ _).
+%total I (itl-fin I _).
+
+
+%% The encoded finite ordinal evaluates to itself.
+itl-fin-value : itl-fin I V -> ul-eval V V -> type.
+%mode itl-fin-value +Encoding -Value.
+
+-z : itl-fin-value itl-fin/z ul-eval/lam.
+-s : itl-fin-value (itl-fin/s _) ul-eval/lam.
+
+%worlds () (itl-fin-value _ _).
+%total {} (itl-fin-value _ _).
+
+
+%% Actions select one of the four delayed branches. All moving actions
+%% pass the next state and the symbol to write to the chosen branch.
+%abbrev itl-stop = tl-lam ([h] tl-lam ([l] tl-lam ([r] tl-lam ([s]
+  tl-app h tl-unit)))).
+%abbrev itl-left = [q] [w] tl-lam ([h] tl-lam ([l] tl-lam ([r] tl-lam ([s]
+  tl-app (tl-app l q) w)))).
+%abbrev itl-right = [q] [w] tl-lam ([h] tl-lam ([l] tl-lam ([r] tl-lam ([s]
+  tl-app (tl-app r q) w)))).
+%abbrev itl-stay = [q] [w] tl-lam ([h] tl-lam ([l] tl-lam ([r] tl-lam ([s]
+  tl-app (tl-app s q) w)))).
+
+%abbrev itl-case-action = [x] [h] [l] [r] [s]
+  tl-app (tl-case3 x h ([q] tl-lam (l q)) ([q] tl-lam (r q)))
+    (tl-lam ([q] tl-lam (s q))).
+
+%% Pop a Scott list with the given encoded blank as its default head.
+%abbrev itl-pop-body = [blank] [stack] [k]
+  tl-case2 stack ([u] k blank tl-nil) ([x] tl-lam (k x)).
+
+%abbrev itl-go-left = [blank] [self] [l] [r] [p] [w]
+  itl-pop-body blank l ([x] [rest] tl-app self (tl-config p rest x (tl-cons w r))).
+%abbrev itl-go-right = [blank] [self] [l] [r] [p] [w]
+  itl-pop-body blank r ([x] [rest] tl-app self (tl-config p (tl-cons w l) x rest)).
+%abbrev itl-go-stay = [self] [l] [r] [p] [w]
+  tl-app self (tl-config p l w r).
+
+%abbrev itl-choose = [blank] [f] [self] [p] [l] [x] [r]
+  itl-case-action (f p x) ([u] tl-config p l x r)
+    (itl-go-left blank self l r) (itl-go-right blank self l r)
+    (itl-go-stay self l r).
+
+%abbrev itl-loop-body = [blank] [f] [self] [cfg]
+  tl-app cfg (tl-lam ([p] tl-lam ([l] tl-lam ([x]
+    tl-lam (itl-choose blank f self p l x))))).
+
+%abbrev itl-unroll = [blank] [f] tl-lam ([x]
+  tl-app (tl-lam ([r] tl-lam (itl-loop-body blank f r)))
+    (tl-lam ([a] tl-app (tl-app x x) a))).
+
+%abbrev itl-fixed = [blank] [f]
+  tl-app (itl-unroll blank f) (itl-unroll blank f).
+
+%abbrev itl-self = [blank] [f] tl-lam ([a] tl-app (itl-fixed blank f) a).
+
+%% Unfolding the delayed fixed point yields the compiler's lambda loop.
+itl-fixed-eval : {blank : ul-term} {f : ul-term -> ul-term -> ul-term}
+  ul-eval (itl-fixed blank f) (tl-lam (itl-loop-body blank f (itl-self blank f))) =
+  [blank] [f]
+  tl-use ([x] tl-app (tl-lam ([r] tl-lam (itl-loop-body blank f r)))
+                     (tl-lam ([a] tl-app (tl-app x x) a)))
+    (tl-use ([r] tl-lam (itl-loop-body blank f r))
+      ul-eval/lam ul-eval/lam ul-eval/lam)
+    ul-eval/lam ul-eval/lam.
+
+
+%% Applying an encoded stop constructor selects the stop branch.
+itl-stop-prefix : {h : ul-term -> ul-term}
+                  {l : ul-term -> ul-term -> ul-term}
+                  {r : ul-term -> ul-term -> ul-term}
+                  {s : ul-term -> ul-term -> ul-term}
+  ul-eval A itl-stop -> tl-admin (itl-case-action A h l r s) (h tl-unit) =
+  [h] [l] [r] [s] [D]
+  tl-admin-use ([s] tl-app (tl-lam h) tl-unit)
+    (tl-admin-use h tl-admin/refl ul-eval/lam ul-eval/lam) ul-eval/lam
+    (tl-use ([r] tl-lam ([s] tl-app (tl-lam h) tl-unit)) ul-eval/lam ul-eval/lam
+      (tl-use ([l] tl-lam ([r] tl-lam ([s] tl-app (tl-lam h) tl-unit))) ul-eval/lam ul-eval/lam
+        (tl-use ([h] tl-lam ([l] tl-lam ([r] tl-lam ([s] tl-app h tl-unit))))
+          ul-eval/lam ul-eval/lam D))).
+
+%% Applying an encoded left move selects its continuation with state and symbol.
+itl-left-prefix : {h : ul-term -> ul-term}
+                  {l : ul-term -> ul-term -> ul-term}
+                  {r : ul-term -> ul-term -> ul-term}
+                  {s : ul-term -> ul-term -> ul-term}
+                  {p : ul-term} {w : ul-term}
+  ul-eval A (itl-left p w) -> ul-eval p p -> ul-eval w w
+  -> tl-admin (itl-case-action A h l r s) (l p w) =
+  [h] [l] [r] [s] [p] [w] [D] [P] [W]
+  tl-admin-use ([s] tl-app (tl-app (tl-lam ([q] tl-lam (l q))) p) w)
+    (tl-feed-two l p w P W) ul-eval/lam
+    (tl-use ([r] tl-lam ([s] tl-app (tl-app (tl-lam ([q] tl-lam (l q))) p) w)) ul-eval/lam ul-eval/lam
+      (tl-use ([l] tl-lam ([r] tl-lam ([s] tl-app (tl-app l p) w))) ul-eval/lam ul-eval/lam
+        (tl-use ([h] tl-lam ([l] tl-lam ([r] tl-lam ([s] tl-app (tl-app l p) w))))
+          ul-eval/lam ul-eval/lam D))).
+
+
+%% Applying an encoded right move selects its continuation with state and symbol.
+itl-right-prefix : {h : ul-term -> ul-term}
+                   {l : ul-term -> ul-term -> ul-term}
+                   {r : ul-term -> ul-term -> ul-term}
+                   {s : ul-term -> ul-term -> ul-term}
+                   {p : ul-term} {w : ul-term}
+  ul-eval A (itl-right p w) -> ul-eval p p -> ul-eval w w
+  -> tl-admin (itl-case-action A h l r s) (r p w) =
+  [h] [l] [r] [s] [p] [w] [D] [P] [W]
+  tl-admin-use ([s] tl-app (tl-app (tl-lam ([q] tl-lam (r q))) p) w)
+    (tl-feed-two r p w P W) ul-eval/lam
+    (tl-use ([r] tl-lam ([s] tl-app (tl-app r p) w)) ul-eval/lam ul-eval/lam
+      (tl-use ([l] tl-lam ([r] tl-lam ([s] tl-app (tl-app r p) w))) ul-eval/lam ul-eval/lam
+        (tl-use ([h] tl-lam ([l] tl-lam ([r] tl-lam ([s] tl-app (tl-app r p) w))))
+          ul-eval/lam ul-eval/lam D))).
+
+
+%% Applying an encoded stationary move selects its continuation with state and symbol.
+itl-stay-prefix : {h : ul-term -> ul-term}
+                  {l : ul-term -> ul-term -> ul-term}
+                  {r : ul-term -> ul-term -> ul-term}
+                  {s : ul-term -> ul-term -> ul-term}
+                  {p : ul-term} {w : ul-term}
+  ul-eval A (itl-stay p w) -> ul-eval p p -> ul-eval w w
+  -> tl-admin (itl-case-action A h l r s) (s p w) =
+  [h] [l] [r] [s] [p] [w] [D] [P] [W]
+  tl-admin-use ([s] tl-app (tl-app s p) w)
+    (tl-feed-two s p w P W) ul-eval/lam
+    (tl-use ([r] tl-lam ([s] tl-app (tl-app s p) w)) ul-eval/lam ul-eval/lam
+      (tl-use ([l] tl-lam ([r] tl-lam ([s] tl-app (tl-app s p) w))) ul-eval/lam ul-eval/lam
+        (tl-use ([h] tl-lam ([l] tl-lam ([r] tl-lam ([s] tl-app (tl-app s p) w))))
+          ul-eval/lam ul-eval/lam D))).
+
+
+%% Encode a stack of bounded symbols as a Scott list.
+itl-stack : it-stack A -> ul-term -> type.
+%mode itl-stack +Stack -Code.
+
+itl-stack/nil : itl-stack it-stack/nil tl-nil.
+itl-stack/cons : itl-stack (it-stack/cons X Rest) (tl-cons W Code)
+                  <- itl-fin X W
+                  <- itl-stack Rest Code.
+
+%worlds () (itl-stack _ _).
+%total Stack (itl-stack Stack _).
+
+
+%% The encoded stack evaluates to itself.
+itl-stack-value : itl-stack Stack Code -> ul-eval Code Code -> type.
+%mode itl-stack-value +Encoding -Value.
+
+-nil : itl-stack-value itl-stack/nil ul-eval/lam.
+-cons : itl-stack-value (itl-stack/cons _ _) ul-eval/lam.
+
+%worlds () (itl-stack-value _ _).
+%total {} (itl-stack-value _ _).
+
+
+%% Encode the shared control state and the singleton tape vector.
+itl-input : it-conf (nat/s nat/z) S A -> ul-term -> type.
+%mode itl-input +Configuration -Code.
+
+itl-input/at : itl-input
+  (it-conf/at Q (it-tapes/cons (it-tape/at L X R) it-tapes/nil))
+  (tl-config P Left Symbol Right)
+  <- itl-fin Q P
+  <- itl-stack L Left
+  <- itl-fin X Symbol
+  <- itl-stack R Right.
+
+%worlds () (itl-input _ _).
+%total {} (itl-input _ _).
+
+
+%% The encoded configuration evaluates to itself.
+itl-input-value : itl-input C Code -> ul-eval Code Code -> type.
+%mode itl-input-value +Encoding -Value.
+
+-at : itl-input-value (itl-input/at _ _ _ _) ul-eval/lam.
+
+%worlds () (itl-input-value _ _).
+%total {} (itl-input-value _ _).
+
+
+%% Each one-tape action selects halt or a move with one write.
+itl-action : it-action (nat/s nat/z) S A -> ul-term -> type.
+%mode itl-action +Action -Code.
+
+itl-action/stop : itl-action it-action/stop itl-stop.
+
+itl-action/left : itl-action
+  (it-action/go Q (it-edits/cons W it-motion/left it-edits/nil)) (itl-left P X)
+  <- itl-fin Q P
+  <- itl-fin W X.
+
+itl-action/right : itl-action
+  (it-action/go Q (it-edits/cons W it-motion/right it-edits/nil)) (itl-right P X)
+  <- itl-fin Q P
+  <- itl-fin W X.
+
+itl-action/stay : itl-action
+  (it-action/go Q (it-edits/cons W it-motion/stay it-edits/nil)) (itl-stay P X)
+  <- itl-fin Q P
+  <- itl-fin W X.
+
+%worlds () (itl-action _ _).
+%total {} (itl-action _ _).
+
+
+%% The encoded action evaluates to itself.
+itl-action-value : itl-action A Code -> ul-eval Code Code -> type.
+%mode itl-action-value +Encoding -Value.
+
+-stop : itl-action-value itl-action/stop ul-eval/lam.
+-left : itl-action-value (itl-action/left _ _) ul-eval/lam.
+-right : itl-action-value (itl-action/right _ _) ul-eval/lam.
+-stay : itl-action-value (itl-action/stay _ _) ul-eval/lam.
+
+%worlds () (itl-action-value _ _).
+%total {} (itl-action-value _ _).
+
+
+%% Construct a symbol selector by traversing a transition row's branches.
+itl-branches : it-branches (nat/s nat/z) S A nat/z N
+                -> (ul-term -> ul-term) -> type.
+%mode itl-branches +Branches -Code.
+
+itl-branches/nil : itl-branches it-branches/nil ([x] itl-stop).
+
+itl-branches/cons : itl-branches (it-branches/cons (it-row/leaf Action) Rest)
+  ([x] tl-case2 x ([u] Code) ([p] Tail p))
+  <- itl-action Action Code
+  <- itl-branches Rest Tail.
+
+%worlds () (itl-branches _ _).
+%total Branches (itl-branches Branches _).
+
+
+%% Construct a state selector by traversing the table's rows.
+itl-table : it-table (nat/s nat/z) S A N
+             -> (ul-term -> ul-term -> ul-term) -> type.
+%mode itl-table +Table -Code.
+
+itl-table/nil : itl-table it-table/nil ([q] [x] itl-stop).
+
+itl-table/cons : itl-table (it-table/cons (it-row/branch Branches) Rest)
+  ([q] [x] tl-case2 q ([u] Row x) ([p] Tail p x))
+  <- itl-branches Branches Row
+  <- itl-table Rest Tail.
+
+%worlds () (itl-table _ _).
+%total Table (itl-table Table _).
+
+
+%% Compile any indexed single-tape machine into a closed lambda term.
+itl-compile : it-sttm S A -> ul-term -> type.
+%mode itl-compile +Machine -Program.
+
+itl-compile/at : itl-compile (it-machine/make Blank Table) (itl-fixed B F)
+                  <- itl-fin Blank B
+                  <- itl-table Table F.
+
+%worlds () (itl-compile _ _).
+%total {} (itl-compile _ _).
+
+
+%% Evaluating the encoded symbol selector gives the selected action code.
+itl-branch-eval : itl-branches Bs F -> it-branch-lookup Bs I (it-row/leaf A)
+                   -> itl-fin I V -> itl-action A W -> ul-eval (F V) W -> type.
+%mode itl-branch-eval +Branches +Lookup +Symbol -Action -Eval.
+
+-z : itl-branch-eval
+       (itl-branches/cons (Tail : itl-branches _ F) (Action : itl-action A W))
+       it-branch-lookup/z itl-fin/z Action Eval
+      <- itl-action-value Action Value
+      <- tl-admin-sound (tl-case-zero ([u] W) F) Value Eval.
+
+-s : itl-branch-eval
+       (itl-branches/cons (Tail : itl-branches _ F) (Head : itl-action _ W))
+       (it-branch-lookup/s Get) (itl-fin/s (Index : itl-fin I V)) Action Eval
+      <- itl-branch-eval Tail Get Index Action Selected
+      <- itl-fin-value Index Value
+      <- tl-admin-sound (tl-case-suc ([u] W) F V Value) Selected Eval.
+
+%worlds () (itl-branch-eval _ _ _ _ _).
+%total B (itl-branch-eval B _ _ _ _).
+
+
+%% Selecting the encoded state row and symbol recovers the action code.
+itl-lookup-eval : itl-table Table F -> it-table-lookup Table Q Row
+                   -> it-row-lookup Row (it-symbols/cons X it-symbols/nil) A
+                   -> itl-fin Q P -> itl-fin X V
+                   -> itl-action A Code -> ul-eval (F P V) Code -> type.
+%mode itl-lookup-eval +Table +StateLookup +SymbolLookup +State +Symbol -Action -Eval.
+
+-z : itl-lookup-eval
+       (itl-table/cons (Tail : itl-table _ F) (Branches : itl-branches Bs R))
+       it-table-lookup/z (it-row-lookup/branch it-row-lookup/leaf Get)
+       itl-fin/z (Symbol : itl-fin X V) Action Eval
+      <- itl-branch-eval Branches Get Symbol Action Selected
+      <- tl-admin-sound (tl-case-zero ([u] R V) ([p] F p V)) Selected Eval.
+
+-s : itl-lookup-eval
+       (itl-table/cons (Tail : itl-table _ F) (Branches : itl-branches Bs R))
+       (it-table-lookup/s Get) Look (itl-fin/s (Index : itl-fin Q P))
+       (Symbol : itl-fin X V) Action Eval
+      <- itl-lookup-eval Tail Get Look Index Symbol Action Selected
+      <- itl-fin-value Index Value
+      <- tl-admin-sound (tl-case-suc ([u] R V) ([p] F p V) P Value) Selected Eval.
+
+%worlds () (itl-lookup-eval _ _ _ _ _ _ _).
+%total T (itl-lookup-eval T _ _ _ _ _ _).
+
+
+%% The encoded pop selects the exact native pop head and stack tail.
+itl-pop-prefix : itl-fin B Blank -> itl-stack S Enc -> it-pop B S X T
+                 -> {k : ul-term -> ul-term -> ul-term}
+                 itl-fin X Symbol -> itl-stack T Tail
+                 -> tl-admin (itl-pop-body Blank Enc k) (k Symbol Tail) -> type.
+%mode itl-pop-prefix +Blank +Stack +Pop +K -Head -Tail -Prefix.
+
+-nil : itl-pop-prefix (B : itl-fin _ Blank) itl-stack/nil it-pop/nil K
+        B itl-stack/nil
+        (tl-case-zero ([u] K Blank tl-nil) ([x] tl-lam (K x))).
+
+-cons : itl-pop-prefix _ (itl-stack/cons (Rest : itl-stack T Tail)
+           (Head : itl-fin X Symbol)) it-pop/cons K Head Rest
+         (tl-admin-use ([h] tl-app (tl-app h Symbol) Tail)
+           (tl-feed-two K Symbol Tail SV TV) ul-eval/lam
+           (tl-use ([h] tl-lam ([c] tl-app (tl-app c Symbol) Tail))
+             ul-eval/lam ul-eval/lam ul-eval/lam))
+         <- itl-fin-value Head SV
+         <- itl-stack-value Rest TV.
+
+%worlds () (itl-pop-prefix _ _ _ _ _ _ _).
+%total {} (itl-pop-prefix _ _ _ _ _ _ _).
+
+
+itl-next : ul-term -> it-conf (nat/s nat/z) S A -> it-outcome (nat/s nat/z) S A
+             -> ul-term -> type.
+
+itl-next/stop : itl-input C V -> itl-next Self C it-outcome/stop V.
+itl-next/go : itl-input D V -> itl-next Self C (it-outcome/next D) (tl-app Self V).
+
+
+%% One native tick corresponds to the finite administrative lambda prefix.
+itl-tick-prefix : itl-fin Blank B -> itl-table Table F -> itl-input C Enc
+                   -> it-tick (it-machine/make Blank Table) C O
+                   -> {self : ul-term} itl-next self C O Result
+                   -> tl-admin (itl-loop-body B F self Enc) Result -> type.
+%mode itl-tick-prefix +Blank +Table +Input +Tick +Self -Outcome -Prefix.
+
+-stop : itl-tick-prefix (Blank : itl-fin _ B) (Table : itl-table _ F)
+          (itl-input/at (Right : itl-stack R RV) (Symbol : itl-fin X XV)
+             (Left : itl-stack L LV) (State : itl-fin Q QV))
+          (it-tick/at it-act/stop Look (it-scan/cons it-scan/nil) Get) Self
+          (itl-next/stop (itl-input/at Right Symbol Left State)) Prefix
+         <- itl-lookup-eval Table Get Look State Symbol itl-action/stop Action
+         <- itl-fin-value State QP
+         <- itl-stack-value Left LP
+         <- itl-fin-value Symbol XP
+         <- itl-stack-value Right RP
+         <- tl-admin-append
+             (tl-config-prefix (itl-choose B F Self) QV LV XV RV QP LP XP RP)
+             (itl-stop-prefix ([u] tl-config QV LV XV RV)
+               (itl-go-left B Self LV RV) (itl-go-right B Self LV RV)
+               (itl-go-stay Self LV RV) Action)
+             Prefix.
+
+-left : itl-tick-prefix (Blank : itl-fin _ B) (Table : itl-table _ F)
+          (itl-input/at (Right : itl-stack R RV) (Symbol : itl-fin X XV)
+             (Left : itl-stack L LV) (State : itl-fin Q QV))
+          (it-tick/at (it-act/go (it-edit/cons it-edit/nil (it-write/left Pop)))
+             Look (it-scan/cons it-scan/nil) Get) Self
+          (itl-next/go (itl-input/at (itl-stack/cons Right Write) Head Rest Next))
+          Prefix
+         <- itl-lookup-eval Table Get Look State Symbol
+             (itl-action/left (Write : itl-fin W WV) (Next : itl-fin P PV)) Action
+         <- itl-fin-value State QP
+         <- itl-stack-value Left LP
+         <- itl-fin-value Symbol XP
+         <- itl-stack-value Right RP
+         <- itl-fin-value Next PP
+         <- itl-fin-value Write WP
+         <- itl-pop-prefix Blank Left Pop
+              ([x] [rest] tl-app Self (tl-config PV rest x (tl-cons WV RV)))
+              Head Rest PopPrefix
+         <- tl-admin-append
+              (itl-left-prefix ([u] tl-config QV LV XV RV)
+                (itl-go-left B Self LV RV) (itl-go-right B Self LV RV)
+                (itl-go-stay Self LV RV) PV WV Action PP WP)
+              PopPrefix Branch
+         <- tl-admin-append
+              (tl-config-prefix (itl-choose B F Self) QV LV XV RV QP LP XP RP)
+              Branch Prefix.
+
+-right : itl-tick-prefix (Blank : itl-fin _ B) (Table : itl-table _ F)
+           (itl-input/at (Right : itl-stack R RV) (Symbol : itl-fin X XV)
+              (Left : itl-stack L LV) (State : itl-fin Q QV))
+           (it-tick/at (it-act/go (it-edit/cons it-edit/nil (it-write/right Pop)))
+              Look (it-scan/cons it-scan/nil) Get) Self
+           (itl-next/go (itl-input/at Rest Head (itl-stack/cons Left Write) Next))
+           Prefix
+          <- itl-lookup-eval Table Get Look State Symbol
+              (itl-action/right (Write : itl-fin W WV) (Next : itl-fin P PV)) Action
+          <- itl-fin-value State QP
+          <- itl-stack-value Left LP
+          <- itl-fin-value Symbol XP
+          <- itl-stack-value Right RP
+          <- itl-fin-value Next PP
+          <- itl-fin-value Write WP
+          <- itl-pop-prefix Blank Right Pop
+               ([x] [rest] tl-app Self (tl-config PV (tl-cons WV LV) x rest))
+               Head Rest PopPrefix
+          <- tl-admin-append
+               (itl-right-prefix ([u] tl-config QV LV XV RV)
+                 (itl-go-left B Self LV RV) (itl-go-right B Self LV RV)
+                 (itl-go-stay Self LV RV) PV WV Action PP WP)
+               PopPrefix Branch
+          <- tl-admin-append
+               (tl-config-prefix (itl-choose B F Self) QV LV XV RV QP LP XP RP)
+               Branch Prefix.
+
+-stay : itl-tick-prefix (Blank : itl-fin _ B) (Table : itl-table _ F)
+          (itl-input/at (Right : itl-stack R RV) (Symbol : itl-fin X XV)
+             (Left : itl-stack L LV) (State : itl-fin Q QV))
+          (it-tick/at (it-act/go (it-edit/cons it-edit/nil it-write/stay))
+             Look (it-scan/cons it-scan/nil) Get) Self
+          (itl-next/go (itl-input/at Right Write Left Next)) Prefix
+         <- itl-lookup-eval Table Get Look State Symbol
+             (itl-action/stay (Write : itl-fin W WV) (Next : itl-fin P PV)) Action
+         <- itl-fin-value State QP
+         <- itl-stack-value Left LP
+         <- itl-fin-value Symbol XP
+         <- itl-stack-value Right RP
+         <- itl-fin-value Next PP
+         <- itl-fin-value Write WP
+         <- tl-admin-append
+              (tl-config-prefix (itl-choose B F Self) QV LV XV RV QP LP XP RP)
+              (itl-stay-prefix ([u] tl-config QV LV XV RV)
+                (itl-go-left B Self LV RV) (itl-go-right B Self LV RV)
+                (itl-go-stay Self LV RV) PV WV Action PP WP)
+              Prefix.
+
+%worlds () (itl-tick-prefix _ _ _ _ _ _ _).
+%total {} (itl-tick-prefix _ _ _ _ _ _ _).
