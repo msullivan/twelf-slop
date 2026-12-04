@@ -1001,3 +1001,10 @@ that rotation bound, and the reconstruction theorem returns both the launch
 and spine budgets. The original adaptive comparison bound is still supplied
 by the sort derivation. The bounds signature loads after the exact
 reconstruction accounting.
+
+The logarithmic spine theorem uses the fact that each prepend join's tail
+has at most (n-1) bindings. Its AVL height is therefore at most
+(2lceillog_2 nceil+1), with the library's zero-depth convention for
+(n=0) or (n=1). This yields a second checked spine allowance of
+(J(2lceillog_2 nceil+1)) for the same exact reconstruction counts
+and the same run-dependent launch budget.
