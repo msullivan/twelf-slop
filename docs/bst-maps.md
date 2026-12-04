@@ -923,3 +923,19 @@ ledger records the sum of probe and merge comparisons. Both branches preserve
 cardinality and provide sorted inorder. The examples check two probes on
 already sorted keys 0, 1, 1 and one probe followed by three merge comparisons
 on keys 1, 0, 1. The signature loads after cached sequence mergesort.
+
+## Strictly descending cached AVL fast path
+
+The descending probe tries every adjacent pair in order until it encounters a
+nondecreasing pair. Successful nonempty inputs use exactly (n-1) comparisons.
+The checked strict-order witness puts each binding above every later binding.
+This excludes ties on the mirror path. Mirroring yields exact reversed sorted
+inorder at the original size and AVL height.
+
+An equal or increasing adjacent pair dispatches to the existing adaptive
+stable sort. The returned comparison ledger adds the descending probes to
+the fallback's comparisons, and the fallback retains its exact list
+semantics. The checks include keys 2, 1, 0, which take two probes and the mirror
+path, and keys 1, 1, 0, which preserve the two equal-key payloads in input
+order. The signature loads after adaptive sort and uses the natural-key
+strict transitivity lemma from descending natural mergesort.
