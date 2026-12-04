@@ -723,3 +723,12 @@ checks associativity and both identity laws for the canonical
 products, so the correspondence is an isomorphism of groups.
 The modulus-one example includes the zero representative of its
 unique class and its inverse.
+
+`math/modular-power-involutions.elf` decides whether every power
+automorphism squares to the identity, including the identity itself.
+This holds exactly when `λ(λ(m))` divides two. In the positive case,
+every exponent class has the identity square and its automorphism
+acts as its own inverse. In the negative case, the procedure uses a
+unit of order `λ(λ(m))` as the exponent class and a unit of order
+`λ(m)` as the input. It produces two checked applications of the
+automorphism whose final residue is distinct from the input.
