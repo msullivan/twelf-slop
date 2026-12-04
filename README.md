@@ -81,11 +81,12 @@ theorem names. [Development practices](docs/AGENTS.md)
   The multitape compiler produces a ternary single-tape machine with
   only left and right moves. The ternary-to-binary compiler uses two-cell
   blocks and allocates ten binary rows per ternary row. It preserves and
-  reflects halting with exact tick counts. The generic single-tape-to-lambda
-  compiler preserves and reflects halting for either motion policy.
+  reflects halting with exact tick counts. A separate compiler eliminates
+  stays for any nonempty one-tape alphabet and composes with binary
+  compilation. The single-tape-to-lambda compiler handles either motion policy.
   [Indexed machines](docs/indexed-tm.md) · [Binary compilation](docs/binary-single-tape.md) ·
   [Multitape compilation](docs/indexed-tm-legacy-multitape.md#indexed-multitape-to-indexed-single-tape-compilation) ·
-  [Lambda compilation](docs/indexed-tm-lambda.md)
+  [Stay elimination](docs/indexed-tm-stay-elimination.md) · [Lambda compilation](docs/indexed-tm-lambda.md)
 - **Undecidability and recursion theory.** The numeric program system has a
   universal evaluator and specialization, Kleene's recursion theorem at
   arbitrary arity, and a normal form using one unbounded search. It proves

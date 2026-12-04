@@ -27,7 +27,12 @@ and `it-tick-unique` proves that outcome is unique.
 The [direct binary compiler](binary-single-tape.md) converts a ternary
 one-tape machine to a binary one. The [lambda compiler](indexed-tm-lambda.md)
 accepts any sized one-tape machine. Both preserve and reflect halting
-with a final-configuration encoding. [Indexed multitape-to-single-tape compilation](indexed-tm-legacy-multitape.md)
+with a final-configuration encoding.
+[Indexed multitape-to-single-tape compilation](indexed-tm-legacy-multitape.md)
 compiles ternary multitape machines with stays to a one-tape machine
 whose motion index permits only left and right. It encodes the complete
 final source tape vector.
+
+[Single-tape stay elimination](indexed-tm-stay-elimination.md) compiles
+any nonempty alphabet to the left/right-only policy over the same
+alphabet and preserves and reflects halting.
