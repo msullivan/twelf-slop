@@ -142,3 +142,19 @@ zero exterior can be implicit.
 Checked whole-machine examples halt with equality for two empty frames in
 17 ticks and with inequality for a one-bit frame and an empty frame in
 25 ticks.
+
+## Fixed-table frame length extraction
+
+[The length machine](../computability/binary-frame-length-machine.elf)
+uses the same ten rows for every input. It reads each data pair and
+overwrites it with `11`. The two `00` delimiters separate the
+physical unary lengths. The head stops on the second cell of the final
+delimiter, which can start out implicit in the zero exterior.
+
+[The run and reflection proofs](../computability/binary-frame-length-run.elf)
+recover the exact original bit lengths from the two unary runs and
+prove an exact clock of $2|A|+2|B|+8$ ticks. Checked examples include
+two empty words in eight ticks and words of lengths two and one in
+fourteen ticks. This length operation overwrites the payload bits.
+The equality compiler above still takes the lengths when generating its
+table.
