@@ -519,3 +519,23 @@ tallies. `list-matrix-leibniz-column-swap` proves the
 column law by transposing both matrices. A checked
 two-element-field example exchanges the first and third
 rows of the three-by-three identity.
+
+## Triangular and identity determinants
+
+`list-matrix-leibniz-upper` proves that the general determinant
+of an upper triangular square matrix is the product of its
+diagonal entries. Its triangular witness records each
+diagonal entry and the zeros to its left. The permutation
+lemma in `math/vector-permutation-diagonal.elf` shows that a
+nonidentity permutation selects a column strictly below the
+diagonal. Such a selection makes the whole term zero. The
+same file certifies that the identity permutation has
+factorial rank zero, so its even term supplies the entire
+determinant.
+
+`list-matrix-leibniz-lower` transfers this formula via transpose,
+with a certificate that the transpose is upper triangular.
+`list-matrix-leibniz-identity` gives exact equality to one for
+an identity matrix of any size, including size zero. The
+two-element field checks include upper and lower triangular
+matrices with off-diagonal entries, and a square identity.
