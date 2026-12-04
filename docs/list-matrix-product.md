@@ -473,3 +473,16 @@ the odd sum gives exactly the even sum. The proof uses
 addition and cancellation and applies in characteristic two.
 A checked example uses a three-by-three matrix with equal
 first and third rows over the two-element field.
+
+## Row linearity of the Leibniz determinant
+
+`list-matrix-leibniz-row-add` in
+`templates/list-matrix-leibniz-row-add.gelf` proves
+additivity in any one row. Its input row relation certifies
+that all other rows agree and that the selected row of the
+third matrix is the pointwise sum of the selected rows of the
+first two. Given independent determinant witnesses for the
+three matrices, the theorem returns the exact scalar addition
+witness. The proof aligns the three factorial enumerations,
+uses distributivity on each corresponding entry product, and
+combines the even and odd tallies separately.
