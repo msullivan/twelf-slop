@@ -276,3 +276,23 @@ The checked square-sum example has degree three and last coefficient
 two, and the uniqueness example uses the first three squared
 natural arguments.
 [Exact degree and uniqueness](../math/newton-power-sum-degree.elf)
+
+### Rational Faulhaber formulas for the first three powers
+
+For every natural endpoint $n$, the checked rational equalities are
+
+$$
+\sum_{j=0}^{n-1}j=\frac{n(n-1)}2,\qquad
+\sum_{j=0}^{n-1}j^2=\frac{n(n-1)(2n-1)}6,\qquad
+\sum_{j=0}^{n-1}j^3=\frac{(n(n-1))^2}4.
+$$
+
+`fh-first`, `fh-second`, and `fh-third` construct the actual natural
+power sums, their integer embeddings, the signed evaluations of the
+factored numerators, and the rational cross-multiplication equalities.
+The proofs compare the Newton coefficient rows of the factored
+numerators with the respective power-sum rows scaled by two, six,
+and four. This also checks the zero endpoint, where $n-1$ and $2n-1$
+are both represented as the signed integer $-1$.
+[Affine evaluation and exact division](../math/faulhaber-newton-arithmetic.elf)
+[Faulhaber formulas and examples](../math/faulhaber-small.elf)
