@@ -1,0 +1,224 @@
+%% Exact physical branch traces under exterior zero padding
+%% Twelf development contributors
+
+bna-zero-pad : b2-stack -> b2-stack -> type.
+bna-zero-pad/nil : bna-zero-pad b2-stack/nil b2-stack/nil.
+bna-zero-pad/zero :
+    bna-zero-pad b2-stack/nil R -> bna-zero-pad b2-stack/nil (b2-stack/cons b2-symbol/zero R).
+bna-zero-pad/cons :
+    bna-zero-pad A B -> bna-zero-pad (b2-stack/cons X A) (b2-stack/cons X B).
+
+bna-tape-pad : b2-tape -> b2-tape -> type.
+bna-tape-pad/at :
+    bna-zero-pad L L' -> bna-zero-pad R R'
+ -> bna-tape-pad (b2-tape/at L X R) (b2-tape/at L' X R').
+
+bna-config-pad : b2-config -> b2-config -> type.
+bna-config-pad/at :
+    bna-tape-pad A B -> bna-config-pad (b2-config/at Q A) (b2-config/at Q B).
+
+bna-outcome-pad : b2-outcome -> b2-outcome -> type.
+bna-outcome-pad/stop : bna-outcome-pad b2-outcome/stop b2-outcome/stop.
+bna-outcome-pad/next :
+    bna-config-pad A B -> bna-outcome-pad (b2-outcome/next A) (b2-outcome/next B).
+
+
+%% Read a cell from the padded stack, preserving the observed bit
+%% and the padding relation on the residual stacks.
+bna-pop-pad-forward :
+    bna-zero-pad A B -> b2-pop A X Rest
+ -> {Padded:b2-stack} b2-pop B X Padded -> bna-zero-pad Rest Padded -> type.
+%mode bna-pop-pad-forward +Padding +Pop -OtherRest -OtherPop -Residual.
+
+-nil : bna-pop-pad-forward bna-zero-pad/nil b2-pop/nil _ b2-pop/nil bna-zero-pad/nil.
+
+-zero : bna-pop-pad-forward (bna-zero-pad/zero Pad) b2-pop/nil _ b2-pop/cons Pad.
+
+-cons : bna-pop-pad-forward (bna-zero-pad/cons Pad) b2-pop/cons _ b2-pop/cons Pad.
+
+%worlds () (bna-pop-pad-forward _ _ _ _ _).
+%total {} (bna-pop-pad-forward _ _ _ _ _).
+
+
+%% Reflect a padded pop to the smaller stack, preserving the read bit.
+bna-pop-pad-back :
+    bna-zero-pad A B -> b2-pop B X Padded
+ -> {Rest:b2-stack} b2-pop A X Rest -> bna-zero-pad Rest Padded -> type.
+%mode bna-pop-pad-back +Padding +Pop -OtherRest -OtherPop -Residual.
+
+-nil : bna-pop-pad-back bna-zero-pad/nil b2-pop/nil _ b2-pop/nil bna-zero-pad/nil.
+
+-zero : bna-pop-pad-back (bna-zero-pad/zero Pad) b2-pop/cons _ b2-pop/nil Pad.
+
+-cons : bna-pop-pad-back (bna-zero-pad/cons Pad) b2-pop/cons _ b2-pop/cons Pad.
+
+%worlds () (bna-pop-pad-back _ _ _ _ _).
+%total {} (bna-pop-pad-back _ _ _ _ _).
+
+
+%% Match a physical tape shift forward with the scanned bit and write
+%% unchanged, and preserve exterior-zero padding on both stacks.
+bna-shift-pad-forward :
+    bna-tape-pad A B -> b2-shift Dir A X Small
+ -> {Padded:b2-tape} b2-shift Dir B X Padded -> bna-tape-pad Small Padded -> type.
+%mode bna-shift-pad-forward +Padding +Shift -OtherTape -OtherShift -Residual.
+
+-left : bna-shift-pad-forward (bna-tape-pad/at L R) (b2-shift/left Pop)
+         _ (b2-shift/left Other) (bna-tape-pad/at Tail (bna-zero-pad/cons R))
+         <- bna-pop-pad-forward L Pop _ Other Tail.
+
+-right : bna-shift-pad-forward (bna-tape-pad/at L R) (b2-shift/right Pop)
+          _ (b2-shift/right Other) (bna-tape-pad/at (bna-zero-pad/cons L) Tail)
+          <- bna-pop-pad-forward R Pop _ Other Tail.
+
+%worlds () (bna-shift-pad-forward _ _ _ _ _).
+%total {} (bna-shift-pad-forward _ _ _ _ _).
+
+
+%% Match a physical action forward, preserving a stop or a matching move.
+bna-act-pad-forward :
+    bna-tape-pad A B -> b2-act Action A Small
+ -> {Padded:b2-outcome} b2-act Action B Padded -> bna-outcome-pad Small Padded -> type.
+%mode bna-act-pad-forward +Padding +Action -OtherOutcome -OtherAction -Residual.
+
+-stop : bna-act-pad-forward _ b2-act/stop b2-outcome/stop b2-act/stop bna-outcome-pad/stop.
+
+-move : bna-act-pad-forward Pad (b2-act/move Shift)
+         _ (b2-act/move Other) (bna-outcome-pad/next (bna-config-pad/at Residual))
+         <- bna-shift-pad-forward Pad Shift _ Other Residual.
+
+%worlds () (bna-act-pad-forward _ _ _ _ _).
+%total {} (bna-act-pad-forward _ _ _ _ _).
+
+
+%% Match a physical nondeterministic tick forward with the same state,
+%% table occurrence bit, and outcome class on the related tape.
+bna-tick-pad-forward :
+    bna-config-pad A B -> b2-tick T A Small
+ -> {Padded:b2-outcome} b2-tick T B Padded -> bna-outcome-pad Small Padded -> type.
+%mode bna-tick-pad-forward +Padding +Tick -OtherOutcome -OtherTick -Residual.
+
+- : bna-tick-pad-forward (bna-config-pad/at (bna-tape-pad/at L R))
+     (b2-tick/at Act Lookup) Other (b2-tick/at Step Lookup) Residual
+     <- bna-act-pad-forward (bna-tape-pad/at L R) Act Other Step Residual.
+
+%worlds () (bna-tick-pad-forward _ _ _ _ _).
+%total {} (bna-tick-pad-forward _ _ _ _ _).
+
+
+%% Preserve the literal branch-choice bit through a forward padded step.
+bna-select-pad-forward :
+    bna-config-pad A B -> bna-select M A Bit Small
+ -> {Padded:b2-outcome} bna-select M B Bit Padded -> bna-outcome-pad Small Padded -> type.
+%mode bna-select-pad-forward +Padding +Selected -OtherOutcome -OtherSelection -Residual.
+
+-zero : bna-select-pad-forward Pad (bna-select/zero Step) O (bna-select/zero Other) Residual
+         <- bna-tick-pad-forward Pad Step O Other Residual.
+
+-one : bna-select-pad-forward Pad (bna-select/one Step) O (bna-select/one Other) Residual
+        <- bna-tick-pad-forward Pad Step O Other Residual.
+
+%worlds () (bna-select-pad-forward _ _ _ _ _).
+%total {} (bna-select-pad-forward _ _ _ _ _).
+
+
+%% Match a complete nondeterministic halt forward with exactly the
+%% original choice word and move count, preserving endpoint padding.
+bna-halts-pad-forward :
+    bna-config-pad A B -> bna-halts M A Small Moves Choice
+ -> {Padded:b2-config} bna-halts M B Padded Moves Choice -> bna-config-pad Small Padded -> type.
+%mode bna-halts-pad-forward +Padding +Run -OtherEnd -OtherRun -FinalPadding.
+
+-stop : bna-halts-pad-forward Pad (bna-halts/stop Tick) _ (bna-halts/stop Other) Pad
+         <- bna-select-pad-forward Pad Tick b2-outcome/stop Other bna-outcome-pad/stop.
+
+-next : bna-halts-pad-forward Pad (bna-halts/next Tick Rest) End (bna-halts/next Other Tail) Final
+         <- bna-select-pad-forward Pad Tick _ Other (bna-outcome-pad/next Residual)
+         <- bna-halts-pad-forward Residual Rest End Tail Final.
+
+%worlds () (bna-halts-pad-forward _ _ _ _ _).
+%total D (bna-halts-pad-forward _ D _ _ _).
+
+
+%% Match a physical tape shift back with the scanned bit and write
+%% unchanged, and preserve exterior-zero padding on both stacks.
+bna-shift-pad-back :
+    bna-tape-pad A B -> b2-shift Dir B X Padded
+ -> {Small:b2-tape} b2-shift Dir A X Small -> bna-tape-pad Small Padded -> type.
+%mode bna-shift-pad-back +Padding +Shift -OtherTape -OtherShift -Residual.
+
+-left : bna-shift-pad-back (bna-tape-pad/at L R) (b2-shift/left Pop)
+         _ (b2-shift/left Other) (bna-tape-pad/at Tail (bna-zero-pad/cons R))
+         <- bna-pop-pad-back L Pop _ Other Tail.
+
+-right : bna-shift-pad-back (bna-tape-pad/at L R) (b2-shift/right Pop)
+          _ (b2-shift/right Other) (bna-tape-pad/at (bna-zero-pad/cons L) Tail)
+          <- bna-pop-pad-back R Pop _ Other Tail.
+
+%worlds () (bna-shift-pad-back _ _ _ _ _).
+%total {} (bna-shift-pad-back _ _ _ _ _).
+
+
+%% Match a physical action back, preserving a stop or a matching move.
+bna-act-pad-back :
+    bna-tape-pad A B -> b2-act Action B Padded
+ -> {Small:b2-outcome} b2-act Action A Small -> bna-outcome-pad Small Padded -> type.
+%mode bna-act-pad-back +Padding +Action -OtherOutcome -OtherAction -Residual.
+
+-stop : bna-act-pad-back _ b2-act/stop b2-outcome/stop b2-act/stop bna-outcome-pad/stop.
+
+-move : bna-act-pad-back Pad (b2-act/move Shift)
+         _ (b2-act/move Other) (bna-outcome-pad/next (bna-config-pad/at Residual))
+         <- bna-shift-pad-back Pad Shift _ Other Residual.
+
+%worlds () (bna-act-pad-back _ _ _ _ _).
+%total {} (bna-act-pad-back _ _ _ _ _).
+
+
+%% Match a physical nondeterministic tick back with the same state,
+%% table occurrence bit, and outcome class on the related tape.
+bna-tick-pad-back :
+    bna-config-pad A B -> b2-tick T B Padded
+ -> {Small:b2-outcome} b2-tick T A Small -> bna-outcome-pad Small Padded -> type.
+%mode bna-tick-pad-back +Padding +Tick -OtherOutcome -OtherTick -Residual.
+
+- : bna-tick-pad-back (bna-config-pad/at (bna-tape-pad/at L R))
+     (b2-tick/at Act Lookup) Other (b2-tick/at Step Lookup) Residual
+     <- bna-act-pad-back (bna-tape-pad/at L R) Act Other Step Residual.
+
+%worlds () (bna-tick-pad-back _ _ _ _ _).
+%total {} (bna-tick-pad-back _ _ _ _ _).
+
+
+%% Preserve the literal branch-choice bit through a back padded step.
+bna-select-pad-back :
+    bna-config-pad A B -> bna-select M B Bit Padded
+ -> {Small:b2-outcome} bna-select M A Bit Small -> bna-outcome-pad Small Padded -> type.
+%mode bna-select-pad-back +Padding +Selected -OtherOutcome -OtherSelection -Residual.
+
+-zero : bna-select-pad-back Pad (bna-select/zero Step) O (bna-select/zero Other) Residual
+         <- bna-tick-pad-back Pad Step O Other Residual.
+
+-one : bna-select-pad-back Pad (bna-select/one Step) O (bna-select/one Other) Residual
+        <- bna-tick-pad-back Pad Step O Other Residual.
+
+%worlds () (bna-select-pad-back _ _ _ _ _).
+%total {} (bna-select-pad-back _ _ _ _ _).
+
+
+%% Match a complete nondeterministic halt back with exactly the
+%% original choice word and move count, preserving endpoint padding.
+bna-halts-pad-back :
+    bna-config-pad A B -> bna-halts M B Padded Moves Choice
+ -> {Small:b2-config} bna-halts M A Small Moves Choice -> bna-config-pad Small Padded -> type.
+%mode bna-halts-pad-back +Padding +Run -OtherEnd -OtherRun -FinalPadding.
+
+-stop : bna-halts-pad-back Pad (bna-halts/stop Tick) _ (bna-halts/stop Other) Pad
+         <- bna-select-pad-back Pad Tick b2-outcome/stop Other bna-outcome-pad/stop.
+
+-next : bna-halts-pad-back Pad (bna-halts/next Tick Rest) End (bna-halts/next Other Tail) Final
+         <- bna-select-pad-back Pad Tick _ Other (bna-outcome-pad/next Residual)
+         <- bna-halts-pad-back Residual Rest End Tail Final.
+
+%worlds () (bna-halts-pad-back _ _ _ _ _).
+%total D (bna-halts-pad-back _ D _ _ _).
