@@ -556,3 +556,17 @@ determinant obtained by inserting just that row into the
 shared context, its coefficient product, and the exact sum.
 The empty combination uses the checked zero-row determinant
 law.
+
+`list-matrix-leibniz-product-expansion` checks the full
+finite expansion tree for the determinant of a square
+product. Each internal node sums the contributions from all
+possible choices of the next right-hand row. Its branch
+coefficients come from the corresponding left-hand row.
+`matrix-leibniz-expansion-follow` locates any bounded
+choice vector's determinant leaf, reconstructs the gathered
+right-hand rows, and returns the product of the selected
+left-hand coefficients. If two different positions choose
+the same source row, `matrix-leibniz-expansion-repeat-zero`
+proves that leaf is zero by duplicate-row cancellation.
+A checked two-element-field example follows the repeated
+first-row branch of a two-by-two product.

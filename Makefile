@@ -90,7 +90,7 @@ build/list-matrix-leibniz-row-linearity.elf: templates/list-matrix-leibniz-row-a
 build/list-matrix-leibniz-row-replace.elf: templates/list-update.gelf templates/list-matrix-leibniz-row-replace.gelf templates/list-matrix-leibniz-row-replace-det.gelf
 build/list-matrix-leibniz-row-swap.elf: templates/list-matrix-leibniz-row-swap.gelf templates/list-matrix-leibniz-row-swap-det.gelf
 build/list-matrix-leibniz-upper.elf: templates/list-matrix-leibniz-upper-terms.gelf templates/list-matrix-leibniz-upper-det.gelf templates/list-matrix-leibniz-upper-corollaries.gelf
-build/list-matrix-leibniz-expand.elf: templates/list-matrix-row-combination.gelf templates/list-matrix-leibniz-expand-row.gelf
+build/list-matrix-leibniz-expand.elf: templates/list-matrix-row-combination.gelf templates/list-matrix-leibniz-expand-row.gelf templates/list-matrix-leibniz-expand-all.gelf templates/list-matrix-leibniz-expand-path.gelf
 
 build/list-dedup.elf: templates/list-dedup.gelf
 
