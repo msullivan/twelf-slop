@@ -326,3 +326,24 @@ constructs the coefficients of $(x^2-x)/2$ directly.
 [Monomial evaluation](../math/newton-monomial-evaluation.elf)
 [Rational coefficient conversion](../math/newton-monomial-conversion.elf)
 [General power-sum polynomials and examples](../math/faulhaber-rational-polynomial.elf)
+
+### Leading classical Faulhaber coefficients
+
+`fr-faulhaber-leading` reads the last rational coefficient actually
+stored by the generalized builder and proves it equals $1/(d+1)$
+for every natural exponent $d$. The proof uses that only the
+highest-degree monomial contributes at the highest Newton degree.
+Its contribution is scaled by $(d+1)!$, the common denominator,
+so cancelling that positive factor leaves numerator $d!$.
+
+For positive exponent $d$, `fr-faulhaber-penultimate` proves that
+the coefficient of $x^d$ in the same built polynomial is $-1/2$.
+At that degree only the last two monomials contribute. Their
+next-to-leading Stirling count is the binomial count of two selected
+elements. The proof combines the exact adjacent factorial factors and
+the pointed-binomial identity to obtain the signed half by rational
+cross multiplication. The checked first-power example verifies both
+stored coefficients.
+[Leading coefficient](../math/faulhaber-leading.elf)
+[Penultimate Stirling contributions](../math/faulhaber-penultimate-matrix.elf)
+[Penultimate rational coefficient and example](../math/faulhaber-penultimate.elf)
