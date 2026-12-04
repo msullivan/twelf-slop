@@ -1,0 +1,109 @@
+%% Adjacent-pair swap schedules for interleaving two equal-sized blocks
+%% Twelf development contributors
+
+bfi-pair : type.
+bfi-pair/at : b2-symbol -> b2-symbol -> bfi-pair.
+
+bfi-list : nat -> type.
+bfi-list/nil : bfi-list nat/z.
+bfi-list/cons : bfi-pair -> bfi-list N -> bfi-list (nat/s N).
+
+
+bfi-append : bfi-list N -> bfi-list M -> bfi-list K -> type.
+bfi-append/nil : bfi-append bfi-list/nil B B.
+bfi-append/cons :
+  bfi-append A B C -> bfi-append (bfi-list/cons H A) B (bfi-list/cons H C).
+
+
+bfi-swap-at : bfi-list N -> bfi-list N -> nat -> type.
+bfi-swap-at/first :
+  bfi-swap-at (bfi-list/cons A (bfi-list/cons B Rest))
+    (bfi-list/cons B (bfi-list/cons A Rest)) nat/z.
+bfi-swap-at/next :
+  bfi-swap-at A B I
+  -> bfi-swap-at (bfi-list/cons H A) (bfi-list/cons H B) (nat/s I).
+
+
+bfi-script : bfi-list N -> bfi-list M -> nat -> type.
+bfi-script/nil : bfi-script A A nat/z.
+bfi-script/cons : bfi-swap-at A B I -> bfi-script B C K -> bfi-script A C (nat/s K).
+
+
+%% Keep a leading pair in place throughout a swap schedule.
+bfi-lock-prefix :
+  {H : bfi-pair} bfi-script A B K -> bfi-script (bfi-list/cons H A) (bfi-list/cons H B) K -> type.
+%mode bfi-lock-prefix +Pair +Script -Lifted.
+-nil : bfi-lock-prefix H bfi-script/nil bfi-script/nil.
+-cons : bfi-lock-prefix H (bfi-script/cons Step Rest) (bfi-script/cons (bfi-swap-at/next Step) Lift)
+        <- bfi-lock-prefix H Rest Lift.
+%worlds () (bfi-lock-prefix _ _ _).
+%total D (bfi-lock-prefix _ D _).
+
+
+%% Concatenate two scripts and retain their exact total swap count.
+bfi-compose :
+  bfi-script A B X -> bfi-script B C Y -> {N : nat} nat-add X Y N -> bfi-script A C N -> type.
+%mode bfi-compose +First +Second -Swaps -Sum -Combined.
+-nil : bfi-compose bfi-script/nil (Second : bfi-script B C Y) Y nat-add/z Second.
+-cons : bfi-compose (bfi-script/cons Step First) Second (nat/s N) (nat-add/s Sum) (bfi-script/cons Step Both)
+        <- bfi-compose First Second N Sum Both.
+%worlds () (bfi-compose _ _ _ _ _).
+%total D (bfi-compose D _ _ _ _).
+
+
+%% Append one swap at the end of a script.
+bfi-snoc :
+  bfi-script A B K -> bfi-swap-at B C I -> bfi-script A C (nat/s K) -> type.
+%mode bfi-snoc +Script +FinalStep -Combined.
+-nil : bfi-snoc bfi-script/nil Step (bfi-script/cons Step bfi-script/nil).
+-cons : bfi-snoc (bfi-script/cons Step Tail) Final (bfi-script/cons Step Both)
+        <- bfi-snoc Tail Final Both.
+%worlds () (bfi-snoc _ _ _).
+%total D (bfi-snoc D _ _).
+
+
+%% Move one pair left across the entire prefix in exactly its length in swaps.
+bfi-bubble :
+  {As : bfi-list N} {H : bfi-pair} {Bs : bfi-list M}
+  bfi-append As (bfi-list/cons H Bs) Source
+  -> {K : nat} {Tail : bfi-list K} bfi-append As Bs Tail
+  -> bfi-script Source (bfi-list/cons H Tail) N -> type.
+%mode bfi-bubble +Prefix +Pair +Suffix +Source -TailSize -Tail -Append -Script.
+-nil : bfi-bubble bfi-list/nil H (Bs : bfi-list M) bfi-append/nil
+       M Bs bfi-append/nil bfi-script/nil.
+-cons : bfi-bubble (bfi-list/cons A Rest) H Bs (bfi-append/cons Source)
+        (nat/s K) (bfi-list/cons A Tail) (bfi-append/cons Append) Script
+        <- bfi-bubble Rest H Bs Source K Tail Append Inner
+        <- bfi-lock-prefix A Inner Lifted
+        <- bfi-snoc Lifted bfi-swap-at/first Script.
+%worlds () (bfi-bubble _ _ _ _ _ _ _ _).
+%total D (bfi-bubble _ _ _ D _ _ _ _).
+
+
+bfi-zip : bfi-list N -> bfi-list N -> bfi-list M -> type.
+bfi-zip/nil : bfi-zip bfi-list/nil bfi-list/nil bfi-list/nil.
+bfi-zip/cons :
+  bfi-zip A B Z -> bfi-zip (bfi-list/cons X A) (bfi-list/cons Y B)
+    (bfi-list/cons X (bfi-list/cons Y Z)).
+
+bfi-triangle : nat -> nat -> type.
+bfi-triangle/z : bfi-triangle nat/z nat/z.
+bfi-triangle/s : bfi-triangle N Old -> nat-add N Old New -> bfi-triangle (nat/s N) New.
+
+
+%% Interleave equal-sized contiguous blocks with exactly N(N-1)/2 local swaps.
+bfi-plan :
+  {A : bfi-list N} {B : bfi-list N} bfi-append A B Source
+  -> bfi-zip A B End -> {K : nat} bfi-triangle N K -> bfi-script Source End K -> type.
+%mode bfi-plan +First +Second +Append +Zip -Swaps -Triangle -Script.
+-nil : bfi-plan bfi-list/nil bfi-list/nil bfi-append/nil
+       bfi-zip/nil nat/z bfi-triangle/z bfi-script/nil.
+-cons : bfi-plan (bfi-list/cons X A) (bfi-list/cons Y B) (bfi-append/cons Source)
+        (bfi-zip/cons Zip) K (bfi-triangle/s Triangle Sum) Script
+        <- bfi-bubble A Y B Source C Tail Append Move
+        <- bfi-plan A B Append Zip Count Triangle Finish
+        <- bfi-lock-prefix Y Finish FinishY
+        <- bfi-compose Move FinishY K Sum Inner
+        <- bfi-lock-prefix X Inner Script.
+%worlds () (bfi-plan _ _ _ _ _ _ _).
+%total D (bfi-plan _ _ _ D _ _ _).

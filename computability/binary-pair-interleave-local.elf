@@ -1,0 +1,156 @@
+%% Native realization of each planned swap at its pair-aligned window
+%% Twelf development contributors
+
+bfi-at : b2-stack -> b2-stack -> nat -> b2-tape -> type.
+bfi-at/first : bfi-at L (b2-stack/cons X R) nat/z (b2-tape/at L X R).
+bfi-at/next :
+  bfi-at (b2-stack/cons Y (b2-stack/cons X L)) Rest I Tape
+  -> bfi-at L (b2-stack/cons X (b2-stack/cons Y Rest)) (nat/s I) Tape.
+
+
+%% At the indexed pair window, the native swap implements the planned list change.
+%% The head remains at that window, and every exterior cell is preserved.
+bfi-step-native :
+  bfi-swap-at A B I -> {L : b2-stack} bfi-cells A Tail Before
+  -> {After : b2-stack} bfi-cells B Tail After
+  -> {Start : b2-tape} bfi-at L Before I Start
+  -> {End : b2-tape} bfi-at L After I End
+  -> {Run : b2-halts bfi-table (b2-config/at nat/z Start) (b2-config/at bfi-n30 End)}
+  b2-halt-time Run b2-n9 -> type.
+%mode bfi-step-native +Swap +ExteriorLeft +Before
+  -AfterStack -AfterEncoding -Start -StartWindow -End -EndWindow -Run -Clock.
+
+-first : bfi-step-native bfi-swap-at/first L
+           (bfi-cells/cons (bfi-cells/cons (Cells : bfi-cells P Tail Rest))
+             : bfi-cells (bfi-list/cons (bfi-pair/at A B) (bfi-list/cons (bfi-pair/at C D) P)) Tail
+                 (b2-stack/cons A (b2-stack/cons B (b2-stack/cons C (b2-stack/cons D Rest)))))
+           (b2-stack/cons C (b2-stack/cons D (b2-stack/cons A (b2-stack/cons B Rest))))
+           (bfi-cells/cons (bfi-cells/cons Cells))
+           (b2-tape/at L A (b2-stack/cons B (b2-stack/cons C (b2-stack/cons D Rest)))) bfi-at/first
+           (b2-tape/at L C (b2-stack/cons D (b2-stack/cons A (b2-stack/cons B Rest)))) bfi-at/first Run Clock
+         <- bfi-swap L A B C D Rest Run Clock.
+-next : bfi-step-native (bfi-swap-at/next Swap) L
+          (bfi-cells/cons (Cells : bfi-cells P Tail Rest)
+            : bfi-cells (bfi-list/cons (bfi-pair/at X Y) P) Tail (b2-stack/cons X (b2-stack/cons Y Rest)))
+          (b2-stack/cons X (b2-stack/cons Y Written)) (bfi-cells/cons New)
+          Start (bfi-at/next AtStart) End (bfi-at/next AtEnd) Run Clock
+        <- bfi-step-native Swap (b2-stack/cons Y (b2-stack/cons X L)) Cells Written New
+             Start AtStart End AtEnd Run Clock.
+
+%worlds () (bfi-step-native _ _ _ _ _ _ _ _ _ _ _).
+%total D (bfi-step-native D _ _ _ _ _ _ _ _ _ _).
+
+
+%% A sequence of native swap phases records where each phase starts and ends.
+%% Consecutive phases can require different head positions.
+bfi-local-runs :
+  {Script : bfi-script A B K} {L : b2-stack} {Start : b2-stack} {End : b2-stack} nat -> type.
+bfi-local-runs/nil : bfi-local-runs bfi-script/nil L Stack Stack nat/z.
+bfi-local-runs/cons :
+  bfi-at L Start I From -> bfi-at L Mid I To
+  -> {Run : b2-halts bfi-table (b2-config/at nat/z From) (b2-config/at bfi-n30 To)} b2-halt-time Run b2-n9
+  -> bfi-local-runs Tail L Mid End T
+  -> bfi-local-runs (bfi-script/cons (Step : bfi-swap-at A B I) Tail) L Start End (b2-plus9 T).
+
+
+%% Every scheduled swap has a native tape run at its designated window.
+%% In total these phases take nine ticks per swap, before any head repositioning.
+bfi-realize-local :
+  {Script : bfi-script A B K} {Left : b2-stack} bfi-cells A Tail Start
+  -> {End : b2-stack} bfi-cells B Tail End
+  -> {T : nat} nat-mul K b2-n9 T -> bfi-local-runs Script Left Start End T -> type.
+%mode bfi-realize-local +Script +Left +Start -End -EndEncoding -Ticks -Product -LocalRuns.
+
+-nil : bfi-realize-local bfi-script/nil L (Cells : bfi-cells A Tail Start)
+         Start Cells nat/z nat-mul/z bfi-local-runs/nil.
+-cons : bfi-realize-local (bfi-script/cons Step Script) L Cells End Final (b2-plus9 T)
+          (nat-mul/s
+            (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s
+              (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z))))))))) Product)
+          (bfi-local-runs/cons AtStart AtEnd Run Clock Runs)
+        <- bfi-step-native Step L Cells Mid MidCells StartTape AtStart EndTape AtEnd Run Clock
+        <- bfi-realize-local Script L MidCells End Final T Product Runs.
+
+%worlds () (bfi-realize-local _ _ _ _ _ _ _ _).
+%total D (bfi-realize-local D _ _ _ _ _ _ _).
+
+
+bfi-stack-eq : b2-stack -> b2-stack -> type.
+bfi-stack-eq/refl : bfi-stack-eq S S.
+
+
+%% Prepending identical physical pairs preserves stack equality.
+bfi-stack-eq-pair :
+  {X : b2-symbol} {Y : b2-symbol} bfi-stack-eq A B -> bfi-stack-eq (b2-stack/cons X (b2-stack/cons Y A)) (b2-stack/cons X (b2-stack/cons Y B))
+  -> type.
+%mode bfi-stack-eq-pair +X +Y +Tail -Equal.
+- : bfi-stack-eq-pair X Y bfi-stack-eq/refl bfi-stack-eq/refl.
+%worlds () (bfi-stack-eq-pair _ _ _ _).
+%total {} (bfi-stack-eq-pair _ _ _ _).
+
+
+%% Two encodings of the same pair list with the same suffix give the same stack.
+bfi-cells-unique : bfi-cells P Tail A -> bfi-cells P Tail B -> bfi-stack-eq A B -> type.
+%mode bfi-cells-unique +First +Second -Equal.
+-nil : bfi-cells-unique bfi-cells/nil bfi-cells/nil bfi-stack-eq/refl.
+-cons : bfi-cells-unique (bfi-cells/cons (A : bfi-cells P Tail Start) : bfi-cells (bfi-list/cons (bfi-pair/at X Y) P) Tail _)
+          (bfi-cells/cons B) Eq
+        <- bfi-cells-unique A B Inner
+        <- bfi-stack-eq-pair X Y Inner Eq.
+%worlds () (bfi-cells-unique _ _ _).
+%total D (bfi-cells-unique D _ _).
+
+
+%% Equal endpoint stacks are interchangeable in a local run schedule.
+bfi-local-end-align :
+  bfi-stack-eq A B -> bfi-local-runs Script L Start A T -> bfi-local-runs Script L Start B T -> type.
+%mode bfi-local-end-align +Equal +Schedule -Aligned.
+- : bfi-local-end-align bfi-stack-eq/refl Schedule Schedule.
+%worlds () (bfi-local-end-align _ _ _).
+%total {} (bfi-local-end-align _ _ _).
+
+
+%% From a comparator wire, construct corresponding contiguous padded lanes and
+%% a sequence of nine-tick local runs with exactly that final comparator stack.
+bfi-wire-local :
+  {Wire : b2-stack} bfc-wire A B Wire -> {L : b2-stack}
+  {N : nat} {First : bfi-list N} {Second : bfi-list N} bfi-lane A First -> bfi-lane B Second
+  -> {I : nat} {Initial : bfi-list I} bfi-append First Second Initial
+  -> {F : nat} {Final : bfi-list F} bfi-zip First Second Final
+  -> {Tail : b2-stack} b2-pad Tail -> {Contiguous : b2-stack} bfi-cells Initial (bfi-delimiter Tail) Contiguous
+  -> {K : nat} bfi-triangle N K -> {Script : bfi-script Initial Final K}
+  {T : nat} nat-mul K b2-n9 T -> bfi-local-runs Script L Contiguous Wire T -> type.
+%mode bfi-wire-local +Wire +Encoding +Left -Width -First -Second -FirstLane -SecondLane -InitialSize -Initial
+  -Append -FinalSize -Final -Zip -Tail -Padding -Contiguous -Cells -Swaps -Count -Script -Ticks -Product -Runs.
+- : bfi-wire-local Wire Encoding L N First Second ALane BLane I Initial Append F Final Zip Tail Pad
+      Contiguous Cells K Triangle Script T Product Runs
+    <- bfi-wire-plan Encoding N First Second ALane BLane I Initial Append F Final Zip Tail Pad Contiguous
+         Cells FinalCells K Triangle Script
+    <- bfi-realize-local Script L Cells End EndCells T Product Schedule
+    <- bfi-cells-unique EndCells FinalCells Eq
+    <- bfi-local-end-align Eq Schedule Runs.
+%worlds () (bfi-wire-local _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bfi-wire-local _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Expose the initial and final stacks and exact local tick total for execution.
+bfi-example :
+  tab-bits -> tab-bits -> b2-stack -> b2-stack -> nat -> type.
+%mode bfi-example +First +Second -Contiguous -Interleaved -Ticks.
+
+- : bfi-example A B Contiguous Wire T
+    <- bfc-wire-build A B Wire Encoding
+    <- bfi-wire-local Wire Encoding b2-stack/nil N First Second ALane BLane I Initial Append F Final Zip
+         Tail Pad Contiguous Cells K Triangle Script T Product Runs.
+
+%worlds () (bfi-example _ _ _ _ _).
+%total {} (bfi-example _ _ _ _ _).
+
+%abbrev bfi-example-zero = [S : b2-stack] (b2-stack/cons b2-symbol/zero (b2-stack/cons b2-symbol/one S)).
+%abbrev bfi-example-one = [S : b2-stack] (b2-stack/cons b2-symbol/one (b2-stack/cons b2-symbol/zero S)).
+
+%query 1 1 bfi-example
+  (tab-bits/zero (tab-bits/zero tab-bits/nil)) (tab-bits/one (tab-bits/one tab-bits/nil))
+  (bfi-example-zero (bfi-example-zero (bfi-example-one (bfi-example-one (bfi-delimiter b2-stack/nil)))))
+  (bfi-example-zero (bfi-example-one (bfi-example-zero (bfi-example-one (bfi-delimiter b2-stack/nil)))))
+  b2-n9.

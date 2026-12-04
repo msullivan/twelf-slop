@@ -1,0 +1,85 @@
+%% Relate the contiguous padded lanes to the interleaved comparator input
+%% Twelf development contributors
+
+bfi-lane : tab-bits -> bfi-list N -> type.
+bfi-lane/nil : bfi-lane tab-bits/nil bfi-list/nil.
+bfi-lane/cons :
+  bfc-head A X Y B -> bfi-lane B Tail
+  -> bfi-lane A (bfi-list/cons (bfi-pair/at X Y) Tail).
+
+
+bfi-cells : bfi-list N -> b2-stack -> b2-stack -> type.
+bfi-cells/nil : bfi-cells bfi-list/nil Tail Tail.
+bfi-cells/cons :
+  bfi-cells P Tail Rest
+  -> bfi-cells (bfi-list/cons (bfi-pair/at X Y) P) Tail (b2-stack/cons X (b2-stack/cons Y Rest)).
+
+%abbrev bfi-delimiter = [Tail : b2-stack]
+  (b2-stack/cons b2-symbol/zero (b2-stack/cons b2-symbol/zero
+    (b2-stack/cons b2-symbol/zero (b2-stack/cons b2-symbol/zero Tail)))).
+
+
+%% Deinterleave the grammar of a comparator wire into equal-sized logical lanes.
+%% Keep the final 00/00 delimiter outside the interchangeable block.
+bfi-project :
+  bfc-wire A B Wire
+  -> {N : nat} {First : bfi-list N} {Second : bfi-list N} bfi-lane A First -> bfi-lane B Second
+  -> {M : nat} {Zipped : bfi-list M} bfi-zip First Second Zipped
+  -> {Tail : b2-stack} b2-pad Tail -> bfi-cells Zipped (bfi-delimiter Tail) Wire -> type.
+%mode bfi-project +Wire -Width -First -Second -FirstLane -SecondLane -Size -Zipped -Zip -Tail -Padding -Cells.
+-end : bfi-project (bfc-wire/end (Pad : b2-pad Tail)) nat/z
+         bfi-list/nil bfi-list/nil bfi-lane/nil bfi-lane/nil nat/z bfi-list/nil bfi-zip/nil
+         Tail Pad bfi-cells/nil.
+-block : bfi-project (bfc-wire/block (AHead : bfc-head A X Y A') (BHead : bfc-head B U V B') Wire)
+           (nat/s N) (bfi-list/cons (bfi-pair/at X Y) First) (bfi-list/cons (bfi-pair/at U V) Second)
+           (bfi-lane/cons AHead ALane) (bfi-lane/cons BHead BLane)
+           (nat/s (nat/s M)) (bfi-list/cons (bfi-pair/at X Y) (bfi-list/cons (bfi-pair/at U V) Zipped))
+           (bfi-zip/cons Zip) Tail Pad (bfi-cells/cons (bfi-cells/cons Cells))
+         <- bfi-project Wire N First Second ALane BLane M Zipped Zip Tail Pad Cells.
+%worlds () (bfi-project _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (bfi-project D _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Construct the exact contiguous concatenation of two pair lists.
+bfi-append-build :
+  {A : bfi-list N} {B : bfi-list M} {K : nat} {C : bfi-list K} bfi-append A B C -> type.
+%mode bfi-append-build +First +Second -Count -Pairs -Append.
+-nil : bfi-append-build bfi-list/nil (B : bfi-list M) M B bfi-append/nil.
+-cons : bfi-append-build (bfi-list/cons X A) B (nat/s K) (bfi-list/cons X C) (bfi-append/cons Append)
+        <- bfi-append-build A B K C Append.
+%worlds () (bfi-append-build _ _ _ _ _).
+%total A (bfi-append-build A _ _ _ _).
+
+
+%% Serialize a pair list and retain a witness for the exact untouched suffix.
+bfi-cells-build :
+  {A : bfi-list N} {Tail : b2-stack} {Stack : b2-stack} bfi-cells A Tail Stack -> type.
+%mode bfi-cells-build +Pairs +Tail -Stack -Encoding.
+-nil : bfi-cells-build bfi-list/nil Tail Tail bfi-cells/nil.
+-cons : bfi-cells-build (bfi-list/cons (bfi-pair/at X Y) A) Tail
+          (b2-stack/cons X (b2-stack/cons Y Rest)) (bfi-cells/cons Cells)
+        <- bfi-cells-build A Tail Rest Cells.
+%worlds () (bfi-cells-build _ _ _ _).
+%total A (bfi-cells-build A _ _ _).
+
+
+%% Build contiguous padded lanes and an exact swap plan for a comparator wire.
+bfi-wire-plan :
+  bfc-wire A B Wire -> {N : nat} {First : bfi-list N} {Second : bfi-list N}
+  bfi-lane A First -> bfi-lane B Second
+  -> {InitialSize : nat} {Initial : bfi-list InitialSize} bfi-append First Second Initial
+  -> {FinalSize : nat} {Final : bfi-list FinalSize} bfi-zip First Second Final
+  -> {Tail : b2-stack} b2-pad Tail
+  -> {Contiguous : b2-stack} bfi-cells Initial (bfi-delimiter Tail) Contiguous
+  -> bfi-cells Final (bfi-delimiter Tail) Wire
+  -> {Swaps : nat} bfi-triangle N Swaps -> bfi-script Initial Final Swaps -> type.
+%mode bfi-wire-plan +Wire -Width -First -Second -FirstLane -SecondLane -InitialSize -Initial -Append
+  -FinalSize -Final -Zip -Tail -Padding -Contiguous -InitialCells -FinalCells -Swaps -Count -Script.
+- : bfi-wire-plan Wire N First Second ALane BLane I Initial Append F Final Zip Tail Pad Contiguous
+      StartCells FinalCells K Triangle Script
+    <- bfi-project Wire N First Second ALane BLane F Final Zip Tail Pad FinalCells
+    <- bfi-append-build First Second I Initial Append
+    <- bfi-cells-build Initial (bfi-delimiter Tail) Contiguous StartCells
+    <- bfi-plan First Second Append Zip K Triangle Script.
+%worlds () (bfi-wire-plan _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bfi-wire-plan _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
