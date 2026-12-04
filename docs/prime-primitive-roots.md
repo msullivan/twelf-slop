@@ -522,3 +522,10 @@ formula and coprime-order multiplicativity. The checked examples
 cover two grouped factors at order six modulo three, the empty
 factorization at order one, and a certified nonzero count at
 order two modulo four.
+
+`math/modular-order-count-unique.elf` proves that any two
+certified exact-order scans at the same modulus and order give
+the same count, even when they use different unit layouts.
+Consequently the factorized evaluator agrees with any supplied
+scan. The example compares the empty layout modulo one with a
+CRT pair of two trivial layouts.
