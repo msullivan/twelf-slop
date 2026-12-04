@@ -811,3 +811,18 @@ order. Its verification connects the resulting number to the
 semantic ranks. Callers can reuse a Carmichael unit layout across
 queries for different orders. The executable modulo-five examples give one class
 of order two and zero classes of order three.
+
+`math/modular-power-orbits.elf` proves that a unit of multiplicative
+order e modulo m has orbit length equal to the multiplicative order
+of the automorphism exponent d modulo e. It constructs the first
+positive return, proves that every return time is a multiple of the
+period, and computes the pairwise distinct points at finite positions
+before that return.
+
+`math/modular-power-fixed-points.elf` counts units fixed after k
+applications by counting roots of one modulo m at exponent
+`d^k + λ(m) − 1`. The nonnegative exponent handles the
+modulus-one case, even when d is zero. Both directions of the root
+correspondence are checked, and the arithmetic root census gives
+unique ranks for the fixed units. Cubing modulo five fixes two
+units after one application and four after two applications.
