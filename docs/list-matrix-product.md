@@ -594,3 +594,10 @@ coefficient product times the gathered right-hand determinant.
 `matrix-leibniz-flat-sound` recovers the same data from any
 member of the flattened list, including the bounds on its choice
 vector.
+
+`matrix-leibniz-flat-ordered` proves the flattened list is
+strictly ordered by its choice vectors.
+`matrix-leibniz-ordered-member-unique` then proves that
+each choice occurs at one position, with the same
+membership witness for any two derivations of that
+occurrence.
