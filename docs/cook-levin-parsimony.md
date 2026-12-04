@@ -490,3 +490,12 @@ The exact clock is (N+2) ticks, including the stop, and is bounded by
 the measured packed word length plus one. The concrete example starts
 from `11010` and checks that the machine leaves the two arity ones
 and body `10` on the resulting tape in four ticks.
+
+`nsh-native-sat-project` extracts the actual ordinary Cook–Levin halt
+and its exact formula header and body. `nsh-native-sat-link-run`
+executes the producer and header splitter in a linked single-tape table.
+Its exact clock is the producer's standalone ticks plus (N+3),
+including the handoff. `nsh-binary-link-run` compiles that linked
+execution to the physical two-symbol tape and retains the block-aligned
+split layout and exact binary clock. The binary clock is at most four
+times the linked ternary clock.
