@@ -763,3 +763,20 @@ the bootstrap's relocated empty exit, adding no guards and making
 exactly four moves before its stop. A positive input incurs its
 measured bootstrap and loop clocks plus one identity handoff move.
 The selective native linker preserves all other explicit stop rows.
+
+### Linked native monotone emission
+
+`nap-body-plan-build` constructs the exact paired body and puts the
+three anchor clauses and the slot guards in front of it. The
+`em-clauses` witness identifies the paired body with the body used
+by the exact-one compiler. Each stage is given the wire suffix it
+will hand to the next stage.
+
+`nap-build` links the native arity header, slot guards, anchor clauses,
+and paired body into one fixed two-tape table. `nap-run` starts with an
+ordinary packed exact-three formula and appends the exact complete
+target word above the original output prefix. Its counted native run
+includes the three one-tick handoffs. `nap-clock` retains the exact
+phase sums. The target head remains at the
+blank append cursor, with the output in reverse order on its left
+stack.
