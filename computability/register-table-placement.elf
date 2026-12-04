@@ -1,0 +1,152 @@
+%% Place raw stack tables on ordered subsets of an ambient stack vector
+%% Twelf development contributors
+
+% An inactive lane shifts tested heads or simultaneous edit positions.
+rit-instruction : mi-slot N -> rl-instruction N -> rl-instruction (nat/s N) -> type.
+rit-instruction/stop : rit-instruction Slot rl-instruction/stop rl-instruction/stop.
+rit-instruction/jump : rit-instruction Slot (rl-instruction/jump Q) (rl-instruction/jump Q).
+rit-instruction/edit : ri-edits Slot E F
+    -> rit-instruction Slot (rl-instruction/edit E Q) (rl-instruction/edit F Q).
+rit-instruction/test : ri-head Slot H G
+    -> rit-instruction Slot (rl-instruction/test H No Yes) (rl-instruction/test G No Yes).
+
+rit-instruction-build : {slot : mi-slot N} {source : rl-instruction N} {out : rl-instruction (nat/s N)}
+    rit-instruction slot source out -> type.
+%mode rit-instruction-build +Insertion +Instruction -Output -Proof.
+-stop : rit-instruction-build Slot rl-instruction/stop rl-instruction/stop rit-instruction/stop.
+-jump : rit-instruction-build Slot (rl-instruction/jump Q) (rl-instruction/jump Q) rit-instruction/jump.
+-edit : rit-instruction-build Slot (rl-instruction/edit E Q) _ (rit-instruction/edit Shift)
+        <- ri-edits-build Slot E F Shift.
+-test : rit-instruction-build Slot (rl-instruction/test H No Yes) _ (rit-instruction/test Shift)
+        <- ri-head-build Slot H G Shift.
+%worlds () (rit-instruction-build _ _ _ _).
+%total {} (rit-instruction-build _ _ _ _).
+
+% Inserting an inactive lane leaves the table tree and all control addresses intact.
+rit-table : mi-slot N -> rl-table N -> rl-table (nat/s N) -> type.
+rit-table/empty : rit-table Slot rl-table/empty rl-table/empty.
+rit-table/row : rit-instruction Slot I J -> rit-table Slot L L' -> rit-table Slot R R'
+    -> rit-table Slot (rl-table/row I L R) (rl-table/row J L' R').
+
+rit-table-build : {slot : mi-slot N} {source : rl-table N} {out : rl-table (nat/s N)}
+    rit-table slot source out -> type.
+%mode rit-table-build +Insertion +Source -Output -Proof.
+-empty : rit-table-build Slot rl-table/empty rl-table/empty rit-table/empty.
+-row : rit-table-build Slot (rl-table/row I L R) _ (rit-table/row Row Left Right)
+       <- rit-instruction-build Slot I J Row
+       <- rit-table-build Slot L L' Left
+       <- rit-table-build Slot R R' Right.
+%worlds () (rit-table-build _ _ _ _).
+%total T (rit-table-build _ T _ _).
+
+% Lift corresponding children and their translated subtrees.
+rit-children : rit-table Slot T U -> rl-children T L R
+    -> {left : rl-table (nat/s N)} {right : rl-table (nat/s N)}
+    rit-table Slot L left -> rit-table Slot R right -> rl-children U left right -> type.
+%mode rit-children +Table +Children -Left -Right -LeftPlacement -RightPlacement -Output.
+-empty : rit-children rit-table/empty rl-children/empty _ _ rit-table/empty rit-table/empty rl-children/empty.
+-row : rit-children (rit-table/row Row L R) rl-children/row _ _ L R rl-children/row.
+%worlds () (rit-children _ _ _ _ _ _ _).
+%total {} (rit-children _ _ _ _ _ _ _).
+
+% Lift the lookup path without renumbering any control labels.
+rit-region : rit-table Slot T U -> rl-region T Q S
+    -> {out : rl-table (nat/s N)} rit-table Slot S out -> rl-region U Q out -> type.
+%mode rit-region +Placement +Region -Output -Subtable -OutputRegion.
+-root : rit-region T rl-region/root _ T rl-region/root.
+-left : rit-region T (rl-region/left Children Parent) L Left (rl-region/left Lifted Above)
+        <- rit-region T Parent U Placement Above
+        <- rit-children Placement Children L R Left Right Lifted.
+-right : rit-region T (rl-region/right Children Parent) R Right (rl-region/right Lifted Above)
+         <- rit-region T Parent U Placement Above
+         <- rit-children Placement Children L R Left Right Lifted.
+%worlds () (rit-region _ _ _ _ _).
+%total R (rit-region _ R _ _ _).
+
+% The instruction at the corresponding lifted region is shifted by the lane insertion.
+rit-row : rit-table Slot T U -> rl-row T I
+    -> {out : rl-instruction (nat/s N)} rit-instruction Slot I out -> rl-row U out -> type.
+%mode rit-row +Placement +Row -Instruction -InstructionPlacement -Output.
+-empty : rit-row rit-table/empty rl-row/empty rl-instruction/stop rit-instruction/stop rl-row/empty.
+-row : rit-row (rit-table/row I L R) rl-row/row _ I rl-row/row.
+%worlds () (rit-row _ _ _ _ _).
+%total {} (rit-row _ _ _ _ _).
+
+% Lift any instruction lookup at its original control address.
+rit-lookup : rit-table Slot T U -> rl-lookup T Q I -> {out : rl-instruction (nat/s N)}
+    rit-instruction Slot I out -> rl-lookup U Q out -> type.
+%mode rit-lookup +Placement +Lookup -Instruction -InstructionPlacement -Output.
+- : rit-lookup T (rl-lookup/at Row Region) J I (rl-lookup/at New At)
+    <- rit-region T Region Sub D At
+    <- rit-row D Row J I New.
+%worlds () (rit-lookup _ _ _ _ _).
+%total {} (rit-lookup _ _ _ _ _).
+
+% A lifted action leaves the inserted lane untouched and has the same weight.
+rit-action : rit-instruction Slot I J -> ri-store Slot Extra S P -> {act : rl-action I S (rl-conf/at Q U)}
+    rg-action-cost act Weight
+    -> {out : rl-store (nat/s N)} ri-store Slot Extra U out
+    -> {lifted : rl-action J P (rl-conf/at Q out)} rg-action-cost lifted Weight -> type.
+%mode rit-action +Instruction +Input +Action +Cost -Output -Encoding -Lifted -LiftedCost.
+-jump : rit-action rit-instruction/jump Place rl-action/jump rg-action-cost/jump _ Place rl-action/jump rg-action-cost/jump.
+-edit : rit-action (rit-instruction/edit Edit) Place (rl-action/edit D) rg-action-cost/edit Out Final
+          (rl-action/edit Lift) rg-action-cost/edit
+        <- ri-edits-run Edit Place D Out Final Lift.
+-no : rit-action (rit-instruction/test Shift) Place (rl-action/no Test) rg-action-cost/no _
+        Place (rl-action/no New) rg-action-cost/no
+      <- ri-head-run Shift Place Test New.
+-yes : rit-action (rit-instruction/test Shift) Place (rl-action/yes Test) rg-action-cost/yes _
+         Place (rl-action/yes New) rg-action-cost/yes
+       <- ri-head-run Shift Place Test New.
+%worlds () (rit-action _ _ _ _ _ _ _ _).
+%total {} (rit-action _ _ _ _ _ _ _ _).
+
+% A raw table's lifted run preserves both exact clocks and all inactive contents.
+rit-halts : rit-table Slot T U -> ri-store Slot Extra S P
+    -> {run : rl-halts T (rl-conf/at Q S) (rl-conf/at Stop Final)} rg-stack-cost run Steps Moves
+    -> {out : rl-store (nat/s N)} ri-store Slot Extra Final out
+    -> {lifted : rl-halts U (rl-conf/at Q P) (rl-conf/at Stop out)}
+    rg-stack-cost lifted Steps Moves -> type.
+%mode rit-halts +Table +Input +Run +Clock -Output -OutputEncoding -Lifted -LiftedClock.
+-stop : rit-halts Table Place (rl-halts/stop At) rg-stack-cost/stop _ Place
+          (rl-halts/stop New) rg-stack-cost/stop
+        <- rit-lookup Table At rl-instruction/stop rit-instruction/stop New.
+-next : rit-halts Table Input (rl-halts/next Tail (rl-tick/at Action At))
+          (rg-stack-cost/next Charge Later Add) Out Output
+          (rl-halts/next Rest (rl-tick/at Lift Where)) (rg-stack-cost/next New End Add)
+        <- rit-lookup Table At I Shift Where
+        <- rit-action Shift Input Action Charge Mid Middle Lift New
+        <- rit-halts Table Middle Tail Later Out Output Rest End.
+%worlds () (rit-halts _ _ _ _ _ _ _ _).
+%total R (rit-halts _ _ R _ _ _ _ _).
+
+% An ordered placement can insert any finite list of inactive stack lanes.
+rit-program : mi-plan N M -> rl-table N -> rl-table M -> type.
+rit-program/same : rit-program mi-plan/same T T.
+rit-program/insert : rit-table Slot T Mid -> rit-program Rest Mid U
+    -> rit-program (mi-plan/insert Slot Rest) T U.
+
+rit-program-build : {plan : mi-plan N M} {source : rl-table N} {out : rl-table M}
+    rit-program plan source out -> type.
+%mode rit-program-build +Plan +Table -Output -Placement.
+-same : rit-program-build mi-plan/same T T rit-program/same.
+-insert : rit-program-build (mi-plan/insert Slot Rest) T U (rit-program/insert First More)
+          <- rit-table-build Slot T Mid First
+          <- rit-program-build Rest Mid U More.
+%worlds () (rit-program-build _ _ _ _).
+%total P (rit-program-build P _ _ _).
+
+% Reuse the existing stack-placement certificate and preserve both clocks.
+rit-program-halts : rit-program Plan T U -> ri-placement Plan Extras S P
+    -> {run : rl-halts T (rl-conf/at Q S) (rl-conf/at Stop Final)} rg-stack-cost run Steps Moves
+    -> {out : rl-store M} ri-placement Plan Extras Final out
+    -> {lifted : rl-halts U (rl-conf/at Q P) (rl-conf/at Stop out)}
+    rg-stack-cost lifted Steps Moves -> type.
+%mode rit-program-halts +Program +Input +Run +Cost -Output -OutputPlacement -Lifted -LiftedCost.
+-same : rit-program-halts rit-program/same ri-placement/same Run Cost _ ri-placement/same Run Cost.
+-insert : rit-program-halts (rit-program/insert First Rest) (ri-placement/insert Place Input) Run Cost
+          Out (ri-placement/insert Mid Output) Lifted LiftedCost
+          <- rit-halts First Place Run Cost S Mid Partial PartialCost
+          <- rit-program-halts Rest Input Partial PartialCost Out Output Lifted LiftedCost.
+%worlds () (rit-program-halts _ _ _ _ _ _ _ _).
+%total P (rit-program-halts P _ _ _ _ _ _ _).
