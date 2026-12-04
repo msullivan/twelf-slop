@@ -596,3 +596,24 @@ old labels. The checked recurrence is
 `c(n+1,k+1) = c(n,k) + n c(n,k+1)`, with `c(0,0)=1` and zero
 on the other size-zero and cycle-zero boundaries. It ranks and unranks
 codes in those exact intervals and checks both uniqueness directions.
+
+`math/vector-cycle-stirling-tables.elf` proves that a permutation
+table on a distinct domain determines one insertion code and that
+every such code realizes an exhaustive permutation table.
+`math/vector-cycle-insertion-edges.elf` and
+`math/vector-cycle-insertion-chains.elf` check that inserting a point
+splits just the chosen predecessor's edge, preserving every other
+edge. `math/vector-cycle-insertion-decompositions.elf` proves that the
+insertion enlarges precisely the cycle containing that predecessor,
+whereas a new singleton adds one component. The resulting decomposition
+is realized as an ordinary checked vector cycle tally.
+
+`math/vector-cycle-stirling-rank.elf` ranks and unranks actual
+permutations with a prescribed ordinary cycle tally. Matching
+decompositions of the same permutation shows that the cycle count is
+independent of the supplied decomposition. Both uniqueness directions
+of the vector ranks are checked. The examples cover the empty
+permutation, the three permutations with two cycles on three labels,
+and the eleven permutations with two cycles on four labels. The
+three-label example reranks using an independently computed cycle
+decomposition.
