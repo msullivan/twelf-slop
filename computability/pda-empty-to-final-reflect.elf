@@ -1,0 +1,128 @@
+%% Recover the original unrestricted drain from each final-control acceptance
+%% Twelf development contributors
+
+
+pea-drained : pa-table N N P -> dfa-index P -> pa-stack N -> re-word -> type.
+pea-drained/at : pa-run Source Q In F pa-stack/nil Word -> pea-drained Source Q In Word.
+
+
+%% The marker exit leaves an empty stack and needs no remaining input.
+pea-exit-back :
+   {Source : pa-table N N P}
+   pea-exit-action Q (pa-rule/at (pm-control Q) Tok Next W)
+   -> pa-stack-edit W pa-stack/nil Enc -> pa-front Tok Rest Word
+   -> pa-run Native Next Enc (pm-drain P) Out Rest
+   -> pea-drained Source Q pa-stack/nil Word -> type.
+%mode pea-exit-back +Table +Exit +Edit +Front +NativeTail -Original.
+
+-exit : pea-exit-back Source pea-exit-action/at pa-stack-edit/pop pa-front/quiet pa-run/nil
+         (pea-drained/at pa-run/nil).
+
+%worlds () (pea-exit-back _ _ _ _ _ _).
+%total {} (pea-exit-back _ _ _ _ _ _).
+
+
+%% Put an exact decoded ordinary step before its recovered source drain.
+pea-drain-prepend :
+   pa-transition Source Q A Tok Next W -> pa-stack-edit W Stack In -> pa-front Tok Rest Word
+   -> pea-drained Source Next In Rest -> pea-drained Source Q (pa-stack/cons A Stack) Word -> type.
+%mode pea-drain-prepend +Transition +Edit +Front +Suffix -Source.
+
+-prepend : pea-drain-prepend Step Edit Front (pea-drained/at Tail)
+            (pea-drained/at (pa-run/step Step Edit Tail Front)).
+
+%worlds () (pea-drain-prepend _ _ _ _ _).
+%total {} (pea-drain-prepend _ _ _ _ _).
+
+
+%% A native run from a simulated configuration to the marked finish gives an original empty-stack drain.
+pea-run-back :
+   pea-marker Flag S A Root -> pm-symbols (Source : pa-table N N P) pa-row/nil Rows -> rb-stack In Enc
+   -> pa-run (pa-table/cons Root Rows) (pm-control Q) Enc (pm-drain P) Out W
+   -> pea-drained Source Q In W -> type.
+%mode pea-run-back +Marker +Symbols +Stack +NativeRun -Original.
+
+%% A decoded ordinary command yields the original rewrite and lets reflection continue on the remaining run.
+pea-run-back-step :
+   pea-marker Flag S A Root -> pm-symbols (Source : pa-table N N P) pa-row/nil Rows -> rb-stack Tail Enc
+   -> pea-original Source Q Symbol Tok Next W -> pa-stack-edit W Enc NextStack -> pa-front Tok Rest Word
+   -> pa-run (pa-table/cons Root Rows) Next NextStack (pm-drain P) Out Rest
+   -> pea-drained Source Q (pa-stack/cons Symbol Tail) Word -> type.
+%mode pea-run-back-step +Marker +Symbols +Stack +Command +Edit +Front +NativeTail -Original.
+
+-bottom : pea-run-back Gate (Rows : pm-symbols Source pa-row/nil Native) rb-stack/bottom
+           (pa-run/step (pa-transition/at pa-lookup/first Member) Edit Tail Front) Out
+          <- pea-marker-back Gate Member Origin
+          <- pea-source-exit Origin Exit
+          <- pea-exit-back Source Exit Edit Front Tail Out.
+-ordinary : pea-run-back Gate Rows (rb-stack/symbol Stack) (pa-run/step Step Edit Tail Front) Out
+            <- pea-step-back Rows Step Source
+            <- pea-run-back-step Gate Rows Stack Source Edit Front Tail Out.
+-source : pea-run-back-step Gate Rows Stack (pea-original/at Step Rewrite) Edit Front Tail Out
+          <- pm-edit-back Rewrite Stack Edit _ Original Encoded
+          <- pea-run-back Gate Rows Encoded Tail Drain
+          <- pea-drain-prepend Step Original Front Drain Out.
+
+%worlds () (pea-run-back _ _ _ _ _) (pea-run-back-step _ _ _ _ _ _ _ _).
+%total (D E) (pea-run-back _ _ _ D _) (pea-run-back-step _ _ _ _ _ _ E _).
+
+
+%% A legal original entry and reflected source drain give unrestricted empty-stack acceptance.
+pea-drained-language :
+   pa-entry A Flag In -> pea-drained Source S In W -> pea-language (pea-machine/at Source S A Flag) W -> type.
+%mode pea-drained-language +Entry +Drain -Acceptance.
+
+-language : pea-drained-language Entry (pea-drained/at Run) (pea-language/at Entry Run).
+
+%worlds () (pea-drained-language _ _ _).
+%total {} (pea-drained-language _ _ _).
+
+
+%% A native boot action decodes the selected original entry and recovers its accepting drain.
+pea-boot-back :
+   pea-marker Flag S A Root -> pm-symbols (Source : pa-table N N P) pa-row/nil Rows
+   -> pnc-gate-action Flag (pm-boot P) (dfa-index/next S) (rb-shift A) (pa-rule/at (pm-boot P) Tok Q W)
+   -> pa-stack-edit W pa-stack/nil Enc -> pa-front Tok Rest Word
+   -> pa-run (pa-table/cons Root Rows) Q Enc (pm-drain P) Out Rest
+   -> pea-language (pea-machine/at Source S A Flag) Word -> type.
+%mode pea-boot-back +Marker +Symbols +Entry +Edit +Front +NativeTail -Original.
+
+-full : pea-boot-back Gate Rows pnc-gate-action/full pa-stack-edit/two pa-front/quiet Tail Out
+         <- pea-run-back Gate Rows (rb-stack/symbol rb-stack/bottom) Tail Drain
+         <- pea-drained-language pa-entry/start Drain Out.
+-empty : pea-boot-back Gate Rows pnc-gate-action/empty pa-stack-edit/one pa-front/quiet Tail Out
+          <- pea-run-back Gate Rows rb-stack/bottom Tail Drain
+          <- pea-drained-language pa-entry/empty Drain Out.
+
+%worlds () (pea-boot-back _ _ _ _ _ _ _).
+%total {} (pea-boot-back _ _ _ _ _ _ _).
+
+
+%% An accepting native run at the designated finish necessarily took a boot step and yields original acceptance.
+pea-boot-run-back :
+   pea-marker Flag S A Root -> pm-symbols (Source : pa-table N N P) pa-row/nil Rows
+   -> dfa-index-eq F (pm-drain P)
+   -> pa-run (pa-table/cons Root Rows) (pm-boot P) (pa-stack/cons (rb-bottom N) pa-stack/nil) F Out W
+   -> pea-language (pea-machine/at Source S A Flag) W -> type.
+%mode pea-boot-run-back +Marker +Symbols +Finish +NativeRun -Original.
+
+-boot : pea-boot-run-back Gate Rows dfa-index-eq/refl
+         (pa-run/step (pa-transition/at pa-lookup/first Member) Edit Tail Front) Out
+        <- pea-marker-back Gate Member Origin
+        <- pea-boot-origin Origin Entry
+        <- pea-boot-back Gate Rows Entry Edit Front Tail Out.
+
+%worlds () (pea-boot-run-back _ _ _ _ _).
+%total {} (pea-boot-run-back _ _ _ _ _).
+
+
+%% Every accepting final-state run of the compiled table reflects to the original unrestricted empty-stack run.
+pea-empty-final-reflect : pea-empty-final Source Final -> pm-language Final W -> pea-language Source W -> type.
+%mode pea-empty-final-reflect +Compiler +FinalRun -Original.
+
+-reflect : pea-empty-final-reflect (pea-empty-final/at Gate Rows Bits) (pm-language/by Run Marked) Out
+            <- pea-finish-only Bits Marked Finish
+            <- pea-boot-run-back Gate Rows Finish Run Out.
+
+%worlds () (pea-empty-final-reflect _ _ _).
+%total {} (pea-empty-final-reflect _ _ _).
