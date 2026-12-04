@@ -157,6 +157,7 @@ See the [README](../README.md#what-twelf-checks) for the main results and
 - [Embedding one tape into any positive tape arity](multitape-one.md)
 - [Finite-alphabet single-tape machines](generic-alphabet-tm.md)
 - [State-, alphabet-, and tape-indexed Turing machines](indexed-tm.md)
+- [Bounded table linking and phase composition](indexed-tm-link.md)
 - [Direct indexed ternary-to-binary compilation](indexed-tm-binary.md)
 - [Indexed single-tape compilation to lambda calculus](indexed-tm-lambda.md)
 - [Indexed embedding of ternary multitape machines](indexed-tm-multitape.md)

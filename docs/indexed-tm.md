@@ -34,3 +34,17 @@ connect the indexed semantics to existing multitape developments. Through
 those bridges, Twelf also checks compilation of an indexed ternary
 multitape machine with zero as blank to an indexed ternary one-tape
 machine, with the complete source tape vector encoded at the end.
+
+## Assembly and resolved machines
+
+The legacy table names specialize a [shared assembly representation](../computability/tm-assembly.elf)
+by tape count, alphabet, and supported motions. Assembly fragments use
+numeric labels so relocation and concatenation can describe targets before
+the final state bound is known. The old tape, state-observation, lookup, and
+execution names preserve the spelling used in existing proofs. Their stop
+instructions and the resolved `it-action/stop` use the same constructor.
+
+The indexed [bounded linker](indexed-tm-link.md) handles already resolved
+components. Its state embeddings preserve each component's execution and
+clock. The one-tape handoff replaces a certified left stop row with a stay
+transition to the right entry, preserving the exact intermediate tape.
