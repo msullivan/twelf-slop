@@ -1,0 +1,348 @@
+%% Native emission of an interleaved positive variable from a packed literal
+%% Twelf development contributors
+
+%abbrev npl-extra = nat/s nat/z.
+%abbrev npl-index = nat/s npl-extra.
+%abbrev npl-second = nat/s npl-index.
+%abbrev npl-done = nat/s npl-second.
+
+%abbrev npl-blank-lane = [A:mt-action sv-two]
+    sv-native-guess-row A mt-action/stop mt-action/stop.
+
+npl-table : mt-table sv-two =
+    mt-table/row
+      (mt-row/branch (npl-blank-lane mt-action/stop)
+        (npl-blank-lane (sv-native-move npl-index tm-symbol/zero tm-symbol/zero sv-east sv-east))
+        (npl-blank-lane (sv-native-move npl-extra tm-symbol/one tm-symbol/zero sv-stay sv-east)))
+      (mt-table/row
+        (mt-row/branch (npl-blank-lane mt-action/stop) (npl-blank-lane mt-action/stop)
+          (npl-blank-lane (sv-native-move npl-index tm-symbol/one tm-symbol/one sv-east sv-east)))
+        (mt-table/row
+          (mt-row/branch (npl-blank-lane mt-action/stop)
+            (npl-blank-lane (sv-native-move npl-done tm-symbol/zero tm-symbol/zero sv-east sv-east))
+            (npl-blank-lane (sv-native-move npl-second tm-symbol/one tm-symbol/one sv-stay sv-east)))
+          (mt-table/row
+            (mt-row/branch (npl-blank-lane mt-action/stop) (npl-blank-lane mt-action/stop)
+              (npl-blank-lane (sv-native-move npl-index tm-symbol/one tm-symbol/one sv-east sv-east)))
+            (mt-table/row
+              (mt-row/branch (npl-blank-lane mt-action/stop) (npl-blank-lane mt-action/stop)
+                (npl-blank-lane mt-action/stop)) mt-table/nil)))).
+
+%abbrev npl-blank-cursor = [L:tm-stack] tm-tape/at L tm-symbol/blank tm-stack/nil.
+
+
+%% Execute an edit that advances the input and writes one output bit.
+npl-advance :
+    mt-lookup Table From (sv-pair-symbols X tm-symbol/blank)
+      (sv-native-move To X W sv-east sv-east)
+ -> {L:tm-stack} {Y:tm-symbol} {R:tm-stack} {O:tm-stack}
+    mt-tick Table
+      (sv-pair-config From (tm-tape/at L X (tm-stack/cons Y R)) (npl-blank-cursor O))
+      (mt-outcome/next (sv-pair-config To
+        (tm-tape/at (tm-stack/cons X L) Y R) (npl-blank-cursor (tm-stack/cons W O)))) -> type.
+%mode npl-advance +Row +Left +Next +Right +Output -Tick.
+
+- : npl-advance Row _ _ _ _
+      (mt-tick/at (mt-act/go
+        (mt-edit/cons (mt-edit/cons mt-edit/nil (mt-move/shift (tm-shift/right tm-pop/nil)))
+          (mt-move/shift (tm-shift/right tm-pop/cons))))
+        Row (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+%worlds () (npl-advance _ _ _ _ _ _).
+%total {} (npl-advance _ _ _ _ _ _).
+
+
+%% Write a bit while keeping the current input cell and its contents.
+npl-hold :
+    mt-lookup Table From (sv-pair-symbols X tm-symbol/blank)
+      (sv-native-move To X W sv-stay sv-east)
+ -> {A:tm-stack} {R:tm-stack} {L:tm-stack}
+    mt-tick Table (sv-pair-config From (tm-tape/at A X R) (npl-blank-cursor L))
+      (mt-outcome/next (sv-pair-config To (tm-tape/at A X R) (npl-blank-cursor (tm-stack/cons W L)))) -> type.
+%mode npl-hold +Row +InputLeft +InputRight +OutputLeft -Tick.
+
+- : npl-hold Row L R O
+      (mt-tick/at (mt-act/go
+        (mt-edit/cons (mt-edit/cons mt-edit/nil (mt-move/shift (tm-shift/right tm-pop/nil))) mt-move/stay))
+        Row (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+%worlds () (npl-hold _ _ _ _ _).
+%total {} (npl-hold _ _ _ _ _).
+
+
+npl-doubled : tab-bits -> tab-bits -> tab-bits -> tab-bits -> nat -> nat -> type.
+npl-doubled/zero : npl-doubled (tab-bits/zero Tail) Tail (tab-bits/zero NewTail) NewTail
+                    (nat/s nat/z) (nat/s nat/z).
+npl-doubled/one :
+    npl-doubled In Tail Out NewTail A B
+ -> npl-doubled (tab-bits/one In) Tail (tab-bits/one (tab-bits/one Out)) NewTail
+      (nat/s A) (nat/s (nat/s B)).
+
+
+%% An em-slot position emits two unary ones per input one. The
+%% secondary position adds exactly one leading one before that stream.
+npl-slot-code :
+    em-slot Layout I P Q -> tab-code-var I Tail Word Cost -> {NewTail:tab-bits}
+    {Out:tab-bits} {Expanded:nat} npl-doubled Word Tail Out NewTail Cost Expanded
+ -> tab-code-var P NewTail Out Expanded -> tab-code-var Q NewTail (tab-bits/one Out) (nat/s Expanded)
+ -> type.
+%mode npl-slot-code +Slot +Input +OutputSuffix -Bits -Length -Double -Primary -Secondary.
+
+-head : npl-slot-code em-slot/head tab-code-var/first Tail (tab-bits/zero Tail) (nat/s nat/z)
+          npl-doubled/zero tab-code-var/first (tab-code-var/next tab-code-var/first).
+
+-tail : npl-slot-code (em-slot/tail Slot) (tab-code-var/next Code) Tail
+          (tab-bits/one (tab-bits/one Out)) (nat/s (nat/s Expanded)) (npl-doubled/one Double)
+          (tab-code-var/next (tab-code-var/next Primary))
+          (tab-code-var/next (tab-code-var/next Secondary))
+        <- npl-slot-code Slot Code Tail Out Expanded Double Primary Secondary.
+
+%worlds () (npl-slot-code _ _ _ _ _ _ _ _).
+%total D (npl-slot-code D _ _ _ _ _ _ _).
+
+
+%% The expanded unary field excluding the optional sign-dependent
+%% one is exactly twice the original number of ones plus its zero.
+npl-expanded-size :
+    npl-doubled Word Tail Out NewTail C D -> nat-add C C (nat/s D) -> type.
+%mode npl-expanded-size +Double -Sum.
+
+-zero : npl-expanded-size npl-doubled/zero (nat-add/s nat-add/z).
+
+-one : npl-expanded-size (npl-doubled/one D) (nat-add/s Shift)
+       <- npl-expanded-size D Prior
+       <- nat-add-right-succ Prior Shift.
+
+%worlds () (npl-expanded-size _ _).
+%total D (npl-expanded-size D _).
+
+
+npl-segment : nat -> tm-tape -> tm-stack -> tab-bits -> tab-bits -> tab-bits -> tab-bits
+              -> nat -> type.
+npl-segment/at :
+    {EndLeft:tm-stack} {EndHead:tm-symbol} {EndRight:tm-stack} {NewOut:tm-stack}
+    ro-word InTail (tm-stack/cons EndHead EndRight)
+ -> naf-written In InTail Left EndLeft
+ -> naf-written Out OutTail OutputBase NewOut
+ -> sv-native-path npl-table
+      (sv-pair-config Entry (tm-tape/at Left Head Right) (npl-blank-cursor OutputBase))
+      (sv-pair-config npl-done (tm-tape/at EndLeft EndHead EndRight) (npl-blank-cursor NewOut)) T
+ -> npl-segment Entry (tm-tape/at Left Head Right) OutputBase In InTail Out OutTail T.
+
+
+%% Emit the exact doubled index on tape two while preserving tape
+%% one's bits and leaving its head at the first unread cell.
+npl-index-path :
+    npl-doubled In Tail Out NewTail C D -> {L:tm-stack} {O:tm-stack}
+    ro-word In (tm-stack/cons X R)
+ -> npl-segment npl-index (tm-tape/at L X R) O In Tail Out NewTail D -> type.
+%mode npl-index-path +Double +InputLeft +OutputLeft +Word -Path.
+
+-zero : npl-index-path npl-doubled/zero L O
+          (ro-word/cons ro-word-bit/zero (Tail:ro-word W (tm-stack/cons Y R)))
+          (npl-segment/at _ _ _ _ Tail (naf-written/zero naf-written/end) (naf-written/zero naf-written/end)
+            (sv-native-path/step Tick sv-native-path/empty))
+        <- npl-advance
+             (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf)))))
+             L Y R O Tick.
+
+-one : npl-index-path (npl-doubled/one Double) L O
+         (ro-word/cons ro-word-bit/one (Tail:ro-word W (tm-stack/cons Y R)))
+         (npl-segment/at EL EH ER EO Rest (naf-written/one Kept) (naf-written/one (naf-written/one Written))
+           (sv-native-path/step First (sv-native-path/step Second Path)))
+       <- npl-hold
+            (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf)))))
+            L (tm-stack/cons Y R) O First
+       <- npl-advance
+            (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))))))
+            L Y R (tm-stack/cons tm-symbol/one O) Second
+       <- npl-index-path Double (tm-stack/cons tm-symbol/one L)
+            (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one O)) Tail
+            (npl-segment/at EL EH ER EO Rest Kept Written Path).
+
+%worlds () (npl-index-path _ _ _ _ _).
+%total D (npl-index-path D _ _ _ _).
+
+
+npl-literal-plan : em-layout N M -> sat-literal N -> sat-var M -> tab-bits -> tab-bits
+                  -> tab-bits -> tab-bits -> nat -> nat -> type.
+npl-literal-plan/positive :
+    em-slot G I P Q -> npl-doubled In Tail Out NewTail C D
+ -> npl-literal-plan G (sat-literal/positive I) P (tab-bits/zero In) Tail
+      (tab-bits/zero Out) NewTail (nat/s C) (nat/s D).
+npl-literal-plan/negative :
+    em-slot G I P Q -> npl-doubled In Tail Out NewTail C D
+ -> npl-literal-plan G (sat-literal/negative I) Q (tab-bits/one In) Tail
+      (tab-bits/zero (tab-bits/one Out)) NewTail (nat/s C) (nat/s (nat/s D)).
+
+
+%% Build the target wire for the exact paired variable selected by
+%% the sign and return its typed positive-literal code.
+npl-literal-build :
+    em-literal (G:em-layout N M) (Lit:sat-literal N) (P:sat-var M)
+ -> tab-code-lit Lit Tail Word C -> {NewTail:tab-bits}
+    {Out:tab-bits} {D:nat} npl-literal-plan G Lit P Word Tail Out NewTail C D
+ -> tab-code-lit (sat-literal/positive P) NewTail Out D -> type.
+%mode npl-literal-build +Position +Code +OutputSuffix -Bits -Size -Plan -PositiveCode.
+
+-positive : npl-literal-build (em-literal/positive Slot) (tab-code-lit/positive Code)
+              Tail (tab-bits/zero W) (nat/s D) (npl-literal-plan/positive Slot Double)
+              (tab-code-lit/positive Primary)
+            <- npl-slot-code Slot Code Tail W D Double Primary _.
+
+-negative : npl-literal-build (em-literal/negative Slot) (tab-code-lit/negative Code)
+              Tail (tab-bits/zero (tab-bits/one W)) (nat/s (nat/s D)) (npl-literal-plan/negative Slot Double)
+              (tab-code-lit/positive Secondary)
+            <- npl-slot-code Slot Code Tail W D Double _ Secondary.
+
+%worlds () (npl-literal-build _ _ _ _ _ _ _).
+%total {} (npl-literal-build _ _ _ _ _ _ _).
+
+
+%% Execute the signed literal plan, preserving each input bit and
+%% taking exactly one moving tick for each emitted positive wire bit.
+npl-literal-path :
+    npl-literal-plan G Lit P In Tail Out NewTail C D
+ -> {L:tm-stack} {O:tm-stack} ro-word In (tm-stack/cons X R)
+ -> npl-segment nat/z (tm-tape/at L X R) O In Tail Out NewTail D -> type.
+%mode npl-literal-path +Plan +InputLeft +OutputLeft +Word -Path.
+
+-positive : npl-literal-path (npl-literal-plan/positive _ Double) L O
+              (ro-word/cons ro-word-bit/zero (Tail:ro-word W (tm-stack/cons Y R)))
+              (npl-segment/at EL EH ER EO Rest (naf-written/zero Kept) (naf-written/zero Written)
+                (sv-native-path/step Tick Path))
+            <- npl-advance (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))) L Y R O Tick
+            <- npl-index-path Double (tm-stack/cons tm-symbol/zero L) (tm-stack/cons tm-symbol/zero O) Tail
+                 (npl-segment/at EL EH ER EO Rest Kept Written Path).
+
+-negative : npl-literal-path (npl-literal-plan/negative _ Double) L O
+              (ro-word/cons ro-word-bit/one (Tail:ro-word W (tm-stack/cons Y R)))
+              (npl-segment/at EL EH ER EO Rest (naf-written/one Kept) (naf-written/zero (naf-written/one Written))
+                (sv-native-path/step First (sv-native-path/step Second Path)))
+            <- npl-hold (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf)))
+                 L (tm-stack/cons Y R) O First
+            <- npl-advance (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))))
+                 L Y R (tm-stack/cons tm-symbol/zero O) Second
+            <- npl-index-path Double (tm-stack/cons tm-symbol/one L)
+                 (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/zero O)) Tail
+                 (npl-segment/at EL EH ER EO Rest Kept Written Path).
+
+%worlds () (npl-literal-path _ _ _ _ _).
+%total {} (npl-literal-path _ _ _ _ _).
+
+
+%% The occurrence encoder stops at its return state on each possible
+%% next input cell, without advancing either tape again.
+npl-stop : {T:tm-tape} {O:tm-stack}
+           mt-tick npl-table (sv-pair-config npl-done T (npl-blank-cursor O)) mt-outcome/stop -> type.
+%mode npl-stop +Input +Output -Stop.
+
+-blank : npl-stop (tm-tape/at L tm-symbol/blank R) O
+           (mt-tick/at mt-act/stop
+             (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z
+               (mt-select/blank (mt-select/blank mt-select/leaf)))))))
+             (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+-zero : npl-stop (tm-tape/at L tm-symbol/zero R) O
+          (mt-tick/at mt-act/stop
+            (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z
+              (mt-select/zero (mt-select/blank mt-select/leaf)))))))
+            (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+-one : npl-stop (tm-tape/at L tm-symbol/one R) O
+         (mt-tick/at mt-act/stop
+           (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/z
+             (mt-select/one (mt-select/blank mt-select/leaf)))))))
+           (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+%worlds () (npl-stop _ _ _).
+%total {} (npl-stop _ _ _).
+
+
+npl-overhead : sat-literal N -> nat -> nat -> type.
+npl-overhead/positive : nat-add C C (nat/s (nat/s D)) -> npl-overhead (sat-literal/positive I) C D.
+npl-overhead/negative : nat-add C C (nat/s D) -> npl-overhead (sat-literal/negative I) C D.
+
+
+%% If the original wire uses C bits, the positive source case emits
+%% 2C-2 bits and the negative source case emits 2C-1 bits. Each
+%% emitted bit costs one move, with one additional tick to stop.
+npl-literal-overhead :
+    npl-literal-plan G Lit P In Tail Out NewTail C D -> npl-overhead Lit C D -> type.
+%mode npl-literal-overhead +Plan -ExactOverhead.
+
+-positive : npl-literal-overhead (npl-literal-plan/positive _ Double)
+              (npl-overhead/positive (nat-add/s Extra))
+            <- npl-expanded-size Double Clock
+            <- nat-add-right-succ Clock Extra.
+
+-negative : npl-literal-overhead (npl-literal-plan/negative _ Double)
+              (npl-overhead/negative (nat-add/s Extra))
+            <- npl-expanded-size Double Clock
+            <- nat-add-right-succ Clock Extra.
+
+%worlds () (npl-literal-overhead _ _).
+%total {} (npl-literal-overhead _ _).
+
+
+npl-result : em-literal G Lit P -> tm-tape -> tm-stack -> tab-bits -> tab-bits -> tab-bits -> nat -> nat -> type.
+npl-result/at :
+    npl-literal-plan G Lit P In Tail Out NewTail C D
+ -> tab-code-lit Lit Tail In C -> ro-word In (tm-stack/cons X InputRight)
+ -> tab-code-lit (sat-literal/positive P) NewTail Out D -> npl-overhead Lit C D
+ -> ro-word Tail (tm-stack/cons Y R)
+ -> naf-written In Tail L EndLeft -> naf-written Out NewTail O EndOut
+ -> {Run:mt-halts npl-table
+       (sv-pair-config nat/z (tm-tape/at L X InputRight) (npl-blank-cursor O))
+       (sv-pair-config npl-done (tm-tape/at EndLeft Y R) (npl-blank-cursor EndOut))}
+    mc-halt-moves Run D
+ -> npl-result (Position:em-literal G Lit P) (tm-tape/at L X InputRight) O In Tail NewTail C D.
+
+
+%% Launch the native occurrence encoder on a literal sign and a blank
+%% output cursor. It returns both exact tape layouts and code witnesses,
+%% with one moving tick per emitted bit and one final stopping tick.
+npl-run :
+    {Position:em-literal G Lit P}
+    tab-code-lit Lit Tail In C -> {NewTail:tab-bits}
+    {L:tm-stack} {O:tm-stack} ro-word In (tm-stack/cons X R)
+ -> {D:nat} npl-result Position (tm-tape/at L X R) O In Tail NewTail C D -> type.
+%mode npl-run +Position +OriginalCode +OutputSuffix +InputLeft +OutputLeft +Word -Clock -Result.
+
+- : npl-run Position Code NewTail L O Word D
+      (npl-result/at Plan Code Word Target Price Rest Kept Written Halt Clock)
+    <- npl-literal-build Position Code NewTail _ D Plan Target
+    <- npl-literal-overhead Plan Price
+    <- npl-literal-path Plan L O Word (npl-segment/at EL EH ER EO Rest Kept Written Path)
+    <- npl-stop (tm-tape/at EL EH ER) EO Stop
+    <- sv-native-path-halt Path Stop Halt Clock.
+
+%worlds () (npl-run _ _ _ _ _ _ _ _).
+%total {} (npl-run _ _ _ _ _ _ _ _).
+
+
+npl-example : type.
+
+%% The negative occurrence of variable one emits a positive occurrence
+%% of variable three. The exact output is 01110 in five moving ticks.
+- : npl-example
+    <- npl-run
+         (em-literal/negative (em-slot/tail em-slot/head):
+           em-literal (em-layout/next (em-layout/next em-layout/zero))
+             (sat-literal/negative (sat-var/next sat-var/first))
+             (sat-var/next (sat-var/next (sat-var/next sat-var/first))))
+         (tab-code-lit/negative (tab-code-var/next tab-code-var/first))
+         tab-bits/nil tm-stack/nil tm-stack/nil
+         (ro-word/cons ro-word-bit/one
+           (ro-word/cons ro-word-bit/one
+             (ro-word/cons ro-word-bit/zero
+               (ro-word/cons ro-word-bit/zero (ro-word/end rl-tape-padding/nil)))))
+         (nat/s (nat/s (nat/s (nat/s (nat/s nat/z)))))
+         (npl-result/at _ _ _ _
+           (npl-overhead/negative (nat-add/s (nat-add/s (nat-add/s nat-add/z))))
+           _ _
+           (naf-written/zero (naf-written/one (naf-written/one (naf-written/one
+             (naf-written/zero naf-written/end)))))
+           _ _).
+
+%query 1 1 npl-example.

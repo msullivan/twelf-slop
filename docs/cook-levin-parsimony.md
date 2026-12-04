@@ -609,3 +609,20 @@ Cook–Levin result, aligns it with the formula read by the controller,
 and builds an independent census for the complemented packed word
 at the actual two-symbol halt. This gives the original bounded
 accepting-path count for the emitted formula.
+
+### Native interleaved variable occurrence
+
+`npl-run` executes one packed occurrence on a fixed two-tape machine.
+The first tape starts at the sign bit. The second starts on a blank
+append cursor. A source variable (i) maps to the positive target
+variable (2i) or (2i+1) according to its original sign, matching the
+existing `em-slot` layout. The proof preserves the input bits and
+returns the exact positive-literal code written above the old output
+stack. The input head stops on the first unread suffix cell.
+
+The machine spends one moving tick per emitted bit and one tick to
+stop. Thus a source field of length (C) uses (2C−1) total ticks for
+a positive source sign and (2C) total ticks for a negative source
+sign. The checked variable-one example emits `01110` for a negative
+occurrence. This is the literal emitter stage of the monotone
+compiler.
