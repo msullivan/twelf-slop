@@ -1,0 +1,236 @@
+%% Exact execution correspondence for both segments of a bounded table link
+%% Twelf development contributors
+
+it-link-side : it-machine T S A -> it-machine T K A -> it-addresses S K -> type.
+
+it-link-side/left : it-link Left Right Linked LeftMap RightMap
+                    -> it-link-side Left Linked LeftMap.
+
+it-link-side/right : it-link Left Right Linked LeftMap RightMap
+                     -> it-link-side Right Linked RightMap.
+
+
+%% Embedding a configuration in the linked machine changes only its state.
+it-link-config : it-addresses S K -> it-conf T S A -> it-conf T K A -> type.
+
+it-link-config/at : it-address-at Map Q Addr
+                     -> it-link-config Map (it-conf/at Q Tapes) (it-conf/at Addr Tapes).
+
+
+%% Construct the matching linked configuration and its address witness.
+it-link-config-build :
+    {Map : it-addresses S K} {C : it-conf T S A} {D : it-conf T K A}
+    it-link-config Map C D -> type.
+%mode it-link-config-build +Addresses +Configuration -Linked -Embedding.
+
+- : it-link-config-build Map (it-conf/at Q Ts) (it-conf/at Addr Ts) (it-link-config/at Lookup)
+     <- it-address-at-build Map Q Addr Lookup.
+
+%worlds () (it-link-config-build _ _ _ _).
+%total {} (it-link-config-build _ _ _ _).
+
+
+it-link-outcome : it-addresses S K -> it-outcome T S A -> it-outcome T K A -> type.
+
+it-link-outcome/stop : it-link-outcome Map it-outcome/stop it-outcome/stop.
+
+it-link-outcome/next : it-link-config Map C D
+                       -> it-link-outcome Map (it-outcome/next C) (it-outcome/next D).
+
+
+%% A component's selected row translates to the linked row at its
+%% embedded address, for either of the two components.
+it-link-side-lookup :
+    it-link-side (it-machine/make Blank Old) (it-machine/make Blank New) Map
+    -> it-address-at Map Q Addr -> it-table-lookup Old Q Row
+    -> {LinkedRow : it-row T K A T} it-table-lookup New Addr LinkedRow
+    -> it-relocate-row Map Row LinkedRow -> type.
+%mode it-link-side-lookup +Link +Address +Lookup -Row -LinkedLookup -Relocation.
+
+- : it-link-side-lookup (it-link-side/left (it-link/at Prefix _ Left _ Append))
+                         Addr Lookup Row Linked Relocate
+     <- it-relocate-table-lookup Left Lookup Row Local Relocate
+     <- it-link-prefix-lookup Prefix Append Addr Local Linked.
+
+- : it-link-side-lookup (it-link-side/right (it-link/at _ Suffix _ Right Append))
+                         Addr Lookup Row Linked Relocate
+     <- it-relocate-table-lookup Right Lookup Row Local Relocate
+     <- it-link-suffix-lookup Suffix Append Addr Local Linked.
+
+%worlds () (it-link-side-lookup _ _ _ _ _ _).
+%total {} (it-link-side-lookup _ _ _ _ _ _).
+
+
+%% Executing a relocated action runs the same tape edits and either stops
+%% or moves to a state embedded from the same linked component.
+it-link-act :
+    it-relocate-action Map Act Act' -> it-act Blank Act Ts Out
+    -> {Out' : it-outcome T K A} it-link-outcome Map Out Out'
+    -> it-act Blank Act' Ts Out' -> type.
+%mode it-link-act +Relocation +Execution -Outcome -OutcomeMap -LinkedExecution.
+
+- : it-link-act it-relocate-action/stop it-act/stop
+                 it-outcome/stop it-link-outcome/stop it-act/stop.
+
+- : it-link-act (it-relocate-action/go Addr) (it-act/go Edit)
+                 (it-outcome/next (it-conf/at _ _)) (it-link-outcome/next (it-link-config/at Addr))
+                 (it-act/go Edit).
+
+%worlds () (it-link-act _ _ _ _ _).
+%total {} (it-link-act _ _ _ _ _).
+
+
+%% A component tick is one linked tick with exactly the corresponding
+%% outcome and unchanged tape representation.
+it-link-tick-forward :
+    it-link-side M Linked Map -> it-link-config Map C C' -> it-tick M C Out
+    -> {Out' : it-outcome T K A} it-link-outcome Map Out Out'
+    -> it-tick Linked C' Out' -> type.
+%mode it-link-tick-forward +Side +Configuration +Tick -Outcome -OutcomeMap -Tick'.
+
+- : it-link-tick-forward Side (it-link-config/at Addr) (it-tick/at Act Select Scan Lookup)
+                          Out' Outcome (it-tick/at Act' Select' Scan Lookup')
+     <- it-link-side-lookup Side Addr Lookup _ Lookup' RelatedRow
+     <- it-relocate-row-lookup RelatedRow Select _ Select' RelatedAct
+     <- it-link-act RelatedAct Act Out' Outcome Act'.
+
+%worlds () (it-link-tick-forward _ _ _ _ _ _).
+%total {} (it-link-tick-forward _ _ _ _ _ _).
+
+
+%% Transport an outcome correspondence along equality of linked outcomes.
+it-link-outcome-align :
+    it-outcome-eq Expected Actual -> it-link-outcome Map Out Expected
+    -> it-link-outcome Map Out Actual -> type.
+%mode it-link-outcome-align +Equality +Outcome -Aligned.
+
+- : it-link-outcome-align it-outcome-eq/refl Outcome Outcome.
+
+%worlds () (it-link-outcome-align _ _ _).
+%total {} (it-link-outcome-align _ _ _).
+
+
+%% Any linked tick from an embedded component configuration is the
+%% corresponding component tick, including the case of a stop.
+it-link-tick-reflect :
+    it-link-side M Linked Map -> it-link-config Map C C' -> it-tick Linked C' Out'
+    -> {Out : it-outcome T S A} it-link-outcome Map Out Out'
+    -> it-tick M C Out -> type.
+%mode it-link-tick-reflect +Side +Configuration +LinkedTick -Outcome -OutcomeMap -Tick.
+
+- : it-link-tick-reflect (Side : it-link-side M _ _) (Cfg : it-link-config _ C _)
+                          Actual Out Outcome (Source : it-tick M C Out)
+     <- it-tick-build M C Source
+     <- it-link-tick-forward Side Cfg Source _ IdealMap Ideal
+     <- it-tick-unique Ideal Actual Eq
+     <- it-link-outcome-align Eq IdealMap Outcome.
+
+%worlds () (it-link-tick-reflect _ _ _ _ _ _).
+%total {} (it-link-tick-reflect _ _ _ _ _ _).
+
+
+%% Count both halting derivations together, charging one for the final stop.
+it-link-ticks : it-halts M C E -> it-halts Linked C' E' -> nat -> type.
+
+it-link-ticks/stop : it-link-ticks (it-halts/stop _) (it-halts/stop _) (nat/s nat/z).
+
+it-link-ticks/step : it-link-ticks Rest Rest' N
+                    -> it-link-ticks (it-halts/step _ Rest) (it-halts/step _ Rest') (nat/s N).
+
+
+%% A component halt is a linked halt with its state embedded, with the
+%% same final tapes and exact number of ticks.
+it-link-halts-forward :
+    it-link-side M Linked Map -> it-link-config Map C C' -> {Run : it-halts M C E}
+    {E' : it-conf T K A} it-link-config Map E E'
+    -> {Run' : it-halts Linked C' E'} {N : nat} it-link-ticks Run Run' N -> type.
+%mode it-link-halts-forward +Side +Initial +Run -LinkedEnd -Final -LinkedRun -Ticks -SharedCount.
+
+- : it-link-halts-forward Side Cfg (it-halts/stop (it-stop/at Tick)) _ Cfg
+                           (it-halts/stop (it-stop/at Tick')) (nat/s nat/z) it-link-ticks/stop
+     <- it-link-tick-forward Side Cfg Tick it-outcome/stop it-link-outcome/stop Tick'.
+
+- : it-link-halts-forward Side Cfg (it-halts/step (it-step/at Tick) Rest) End Final
+                           (it-halts/step (it-step/at Tick') Rest') (nat/s N) (it-link-ticks/step Count)
+     <- it-link-tick-forward Side Cfg Tick (it-outcome/next _) (it-link-outcome/next Next) Tick'
+     <- it-link-halts-forward Side Next Rest End Final Rest' N Count.
+
+%worlds () (it-link-halts-forward _ _ _ _ _ _ _ _).
+%total D (it-link-halts-forward _ _ D _ _ _ _ _).
+
+
+%% Any linked halt starting in an embedded component has a matching
+%% component halt with identical final tapes and tick count.
+it-link-halts-reflect :
+    it-link-side M Linked Map -> it-link-config Map C C' -> {Run' : it-halts Linked C' E'}
+    {E : it-conf T S A} it-link-config Map E E'
+    -> {Run : it-halts M C E} {N : nat} it-link-ticks Run Run' N -> type.
+%mode it-link-halts-reflect +Side +Initial +LinkedRun -End -Final -Run -Ticks -SharedCount.
+
+- : it-link-halts-reflect Side Cfg (it-halts/stop (it-stop/at Tick')) _ Cfg
+                           (it-halts/stop (it-stop/at Tick)) (nat/s nat/z) it-link-ticks/stop
+     <- it-link-tick-reflect Side Cfg Tick' it-outcome/stop it-link-outcome/stop Tick.
+
+- : it-link-halts-reflect Side Cfg (it-halts/step (it-step/at Tick') Rest') End Final
+                           (it-halts/step (it-step/at Tick) Rest) (nat/s N) (it-link-ticks/step Count)
+     <- it-link-tick-reflect Side Cfg Tick' (it-outcome/next _) (it-link-outcome/next Next) Tick
+     <- it-link-halts-reflect Side Next Rest' End Final Rest N Count.
+
+%worlds () (it-link-halts-reflect _ _ _ _ _ _ _ _).
+%total D (it-link-halts-reflect _ _ D _ _ _ _ _).
+
+
+%% Both linked components move once and then stop. The move leaves one
+%% explicit blank to the left of the head. The right segment adds two
+%% to the numeric addresses, so its final state is three.
+%abbrev it-link-test-one = nat/s nat/z.
+%abbrev it-link-test-two = nat/s it-link-test-one.
+
+%abbrev it-link-test-row :
+    it-action it-link-test-one it-link-test-two it-link-test-one
+    -> it-row it-link-test-one it-link-test-two it-link-test-one it-link-test-one =
+    [Act] it-row/branch (it-branches/cons (it-row/leaf Act) it-branches/nil).
+
+%abbrev it-link-test-table =
+    it-table/cons
+      (it-link-test-row (it-action/go (fin/s fin/z) (it-edits/cons fin/z it-motion/right it-edits/nil)))
+      (it-table/cons (it-link-test-row it-action/stop) it-table/nil).
+
+%abbrev it-link-test-start-tapes : it-tapes it-link-test-one it-link-test-one =
+    it-tapes/cons (it-tape/at it-stack/nil fin/z it-stack/nil) it-tapes/nil.
+
+%abbrev it-link-test-end-tapes : it-tapes it-link-test-one it-link-test-one =
+    it-tapes/cons (it-tape/at (it-stack/cons fin/z it-stack/nil) fin/z it-stack/nil) it-tapes/nil.
+
+%abbrev it-link-test-start : it-conf it-link-test-one it-link-test-two it-link-test-one =
+    it-conf/at fin/z it-link-test-start-tapes.
+
+%abbrev it-link-test-end : it-conf it-link-test-one it-link-test-two it-link-test-one =
+    it-conf/at (fin/s fin/z) it-link-test-end-tapes.
+
+%abbrev it-link-test-run :
+    it-halts (it-machine/make fin/z it-link-test-table) it-link-test-start it-link-test-end =
+    it-halts/step
+      (it-step/at (it-tick/at (it-act/go (it-edit/cons it-edit/nil (it-write/right it-pop/nil)))
+                             (it-row-lookup/branch it-row-lookup/leaf it-branch-lookup/z)
+                             (it-scan/cons it-scan/nil) it-table-lookup/z))
+      (it-halts/stop (it-stop/at
+        (it-tick/at it-act/stop (it-row-lookup/branch it-row-lookup/leaf it-branch-lookup/z)
+                    (it-scan/cons it-scan/nil) (it-table-lookup/s it-table-lookup/z)))).
+
+it-link-test : type.
+
+it-link-test/run : it-link-test
+     <- it-link-build it-link-test-two it-link-test-two fin/z it-link-test-table it-link-test-table
+          _ _ Left Right Build
+     <- it-link-config-build Left it-link-test-start (it-conf/at fin/z it-link-test-start-tapes) LeftStart
+     <- it-link-config-build Right it-link-test-start
+          (it-conf/at (fin/s (fin/s fin/z)) it-link-test-start-tapes) RightStart
+     <- it-link-halts-forward (it-link-side/left Build) LeftStart it-link-test-run
+          (it-conf/at (fin/s fin/z) it-link-test-end-tapes) _ LeftRun it-link-test-two _
+     <- it-link-halts-forward (it-link-side/right Build) RightStart it-link-test-run
+          (it-conf/at (fin/s (fin/s (fin/s fin/z))) it-link-test-end-tapes) _ RightRun it-link-test-two _
+     <- it-link-halts-reflect (it-link-side/left Build) LeftStart LeftRun it-link-test-end _ _ it-link-test-two _
+     <- it-link-halts-reflect (it-link-side/right Build) RightStart RightRun it-link-test-end _ _ it-link-test-two _.
+
+%query 1 1 it-link-test.
