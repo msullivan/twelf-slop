@@ -31,3 +31,5 @@ The scanner is the word-transfer primitive. The RAM instruction dispatcher, inde
 `computability/register-table-placement.elf` fits a raw stack table onto any ordered selection of lanes in a larger store. It preserves all unused stack contents and both exact clocks. The relocation module also provides the structured assembler variant whose exit is an explicit stop, so structured fragments can use the same continuation linker.
 
 `computability/bit-ram-native-mirror.elf` exchanges the two lanes of any two-stack structured program, preserving both exact clocks. This lets a placed frame transfer restore a word from a later scratch lane to its original earlier lane.
+
+`computability/bit-ram-native-drop.elf` checks a one-lane fixed program that discards a framed scratch word and leaves the suffix beneath its terminator intact.
