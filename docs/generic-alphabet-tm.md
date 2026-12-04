@@ -7,8 +7,9 @@ are `fin (nat/s K)`, and the first is blank. The two tape stacks list
 cells nearest to the head first. Popping a missing tape cell uses
 the indexed pop judgment with the first symbol as its blank.
 
-The transition compiler's source tables retain natural-number
-addresses and explicit rows of `K + 1` transitions. Lookup, actions,
+The transition compiler uses sized source and target tables directly.
+The source index supplies the row count for native entry stubs. Each
+source row has `K + 1` transitions, and state labels are natural numbers. Lookup, actions,
 ticks, and halts specialize the shared [assembly semantics](../computability/indexed-tm.elf)
 to one tape with the first symbol as blank. A missing state halts.
 
@@ -95,30 +96,3 @@ halt.
 
 Load the correctness file after the step theorem and
 `turing-determinism.elf`.
-
-## Length-indexed source tables
-
-The [shared table conversion](tm-assembler.md) indexes any finite-alphabet
-one-head table with `S` rows and `A` symbols as an `it-table 1 A S`.
-State labels keep their original natural ordinals, including jumps
-beyond the last row. The conversion preserves exact configurations
-and tick counts in both directions.
-
-## Indexed caller interface
-
-`gac-compile-build` accepts an indexed one-tape source with its first
-symbol designated blank and with left, right, or stop actions. The
-`gie-compatible` witness records these conditions. The result is an
-indexed ternary machine with its actual table length.
-`gac-input-build` builds an encoded launch from any source configuration.
-`gac-preserve` and `gac-reflect` relate halting runs and the encoded
-final configurations.
-
-The construction converts the source's rows to one-head syntax for
-the finite-alphabet compiler. It reuses the shared table correspondence
-for the source and for indexing the target. In both conversions,
-the original labels and tape representations are retained.
-
-Load `indexed-tm-generic-erase.elf` after the generic-alphabet model and
-`tm-reindex.elf`. Load `indexed-tm-generic-ternary.elf` after the erasure,
-`tm-reindex-correct.elf`, and the finite-alphabet compiler correctness file.
