@@ -606,3 +606,11 @@ occurrence.
 tally into a list that weights each entry product by the same
 scalar and negates its odd contributions. The exact list sum
 is that scalar times the determinant.
+
+`matrix-leibniz-flat-prune-build` removes all choices with
+a repeated source index and preserves the exact finite sum.
+The decision procedure `vp-choice-view-build` either
+certifies a square choice vector as a permutation or finds
+two distinct positions selecting the same source. Pruning
+preserves all original permutation-labelled members with
+their exact weights and preserves their strict label order.
