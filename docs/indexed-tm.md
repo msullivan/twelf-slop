@@ -24,3 +24,13 @@ Load [natural numbers](../math/nat.elf) and [finite indices](../math/fin.elf),
 then [the indexed machine](../computability/indexed-tm.elf),
 [determinism](../computability/indexed-tm-determinism.elf), and
 [transition witnesses](../computability/indexed-tm-tick-build.elf).
+
+The [direct binary compiler](indexed-tm-binary.md) converts a ternary
+one-tape machine to a binary one. The [lambda compiler](indexed-tm-lambda.md)
+accepts any indexed one-tape machine. Both preserve and reflect halting
+with a final-configuration encoding. The [multitape embedding](indexed-tm-multitape.md)
+and [reverse bridge for ternary machines with zero as blank](indexed-tm-legacy-multitape.md)
+connect the indexed semantics to existing multitape developments. Through
+those bridges, Twelf also checks compilation of an indexed ternary
+multitape machine with zero as blank to an indexed ternary one-tape
+machine, with the complete source tape vector encoded at the end.

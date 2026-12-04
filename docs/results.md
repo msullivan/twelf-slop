@@ -156,6 +156,13 @@ See the [README](../README.md#what-twelf-checks) for the main results and
 - [Arity-indexed multitape machines and marked-word simulation](multitape.md)
 - [Embedding one tape into any positive tape arity](multitape-one.md)
 - [Finite-alphabet single-tape machines](generic-alphabet-tm.md)
+- [State-, alphabet-, and tape-indexed Turing machines](indexed-tm.md)
+- [Direct indexed ternary-to-binary compilation](indexed-tm-binary.md)
+- [Indexed single-tape compilation to lambda calculus](indexed-tm-lambda.md)
+- [Indexed embedding of ternary multitape machines](indexed-tm-multitape.md)
+- [Erasing bounds from indexed ternary multitape machines](indexed-tm-legacy-multitape.md)
+- [Legacy-backed indexed binary compilation](indexed-tm-legacy-binary.md)
+- [Original ternary-to-binary compiler and exact costs](binary-single-tape.md)
 - [Native binary RAM primitives](bit-ram-native.md)
 
 ## Finite automata

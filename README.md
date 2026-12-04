@@ -60,14 +60,32 @@ theorem names. [Development practices](docs/AGENTS.md)
   [NP-hardness](docs/binary-nondeterministic-tm.md#shared-physical-input) ·
   [Branch-to-assignment bijection](docs/binary-nondeterministic-tm.md#actual-binary-cooklevin-reduction) ·
   [SAT in NP](docs/sat-packed-verifier.md#native-verifier-table)
-- **Compilers between models of computation.** An arity-indexed
-  partial-recursive program compiles through register code, stack tables,
-  and multitape machines to a ternary single-tape machine. The compiler
-  preserves and reflects halting and decoded results. The development also
-  translates Turing machines into partial-recursive programs and directly
-  into call-by-value lambda terms.
-  [Staged compiler](docs/computability.md) · [Turing machines to partial recursion](docs/tm-to-pr.md) ·
-  [Turing machines to lambda calculus](docs/tm-lambda-direct.md)
+- **A compiler loop through lambda calculus and Turing machines.**
+  Lambda calculus → partial recursion → register programs → stack tables
+  → multitape Turing machines → ternary single-tape Turing machines
+  → lambda calculus. The first step evaluates encoded closed de Bruijn
+  terms with a partial-recursive interpreter that returns a numeric
+  closure code. The staged compiler preserves and reflects termination
+  and results on encoded inputs, and the final compiler represents the
+  halting tape configuration as a call-by-value lambda value. Twelf
+  also checks the composition starting at partial recursion and
+  running the final lambda term through the numeric interpreter.
+  [Lambda to partial recursion](docs/lambda-machine.md) ·
+  [Staged compiler](docs/computability.md#translation-coverage) ·
+  [Single-tape machines to lambda calculus](docs/tm-lambda-direct.md) ·
+  [Checked composition](docs/pr-staged-to-lambda.md)
+- **Indexed machine models.** The multitape model indexes tape count,
+  state count, and alphabet size. The single-tape model is its one-tape
+  instance. A direct compiler from `it-sttm S 3` to `it-sttm M 2`
+  allocates ten binary states per source state and uses two-cell symbol
+  blocks. It preserves and reflects halting and the encoded final tape,
+  including stationary moves and arbitrary choices of source blank.
+  The indexed multitape-to-single-tape theorem covers ternary machines
+  with zero as blank. The single-tape-to-lambda compiler checks both
+  directions for any state count and alphabet size.
+  [Indexed machines](docs/indexed-tm.md) · [Binary compilation](docs/indexed-tm-binary.md) ·
+  [Multitape compilation](docs/indexed-tm-legacy-multitape.md#indexed-multitape-to-indexed-single-tape-compilation) ·
+  [Generic lambda compilation](docs/indexed-tm-lambda.md)
 - **Undecidability and recursion theory.** The numeric program system has a
   universal evaluator and specialization, Kleene's recursion theorem at
   arbitrary arity, and a normal form using one unbounded search. It proves
@@ -173,6 +191,9 @@ with additional internal type checks enabled.
 `make smlnj` provides a fast compilation check with SML/NJ.
 
 ## Formalization backlog
+
+Human TODO: Explore how Gelf could instantiate a list template at an indexed
+element type such as `fin N`, so a tape could use `(fin N) list`.
 
 The [full configuration](sources.cfg) lists the checked signatures.
 
