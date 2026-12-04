@@ -735,3 +735,11 @@ branches preserve the exact target append tape and take (2J+7)
 moves plus a stop, where (J) is the number of slots to the right of
 the old mark. The zero-arity bootstrap and last-marker clear have
 concrete checked examples.
+
+`nsr-run` links one exact guard emission to one marker update on
+the emitted tapes. It preserves the appended span and retains the
+clear or continue label of the update. `mfb-build` patches one
+explicit native all-stop row with a tape-preserving jump. Its
+checked run theorems preserve all original moving steps, retain an
+earlier stopping row, or add exactly one feedback tick at the
+patched row before the continuation.

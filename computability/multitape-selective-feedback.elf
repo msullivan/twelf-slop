@@ -1,0 +1,160 @@
+%% Replace one explicit native stop with a tape-preserving back edge
+%% Twelf development contributors
+
+mfb-patch : nat -> nat -> mt-table N -> mt-table N -> type.
+mfb-patch/here :
+    mt-stop-row N N Original -> ml-row nat/z Entry ([E] E) Original Patched
+ -> mfb-patch nat/z Entry (mt-table/row Original Rest) (mt-table/row Patched Rest).
+mfb-patch/next :
+    mfb-patch Q Entry Source Target
+ -> mfb-patch (nat/s Q) Entry (mt-table/row Row Source) (mt-table/row Row Target).
+
+
+%% Install a jump at the selected all-stop row without changing
+%% the rest of the finite table or relocating any address.
+mfb-build :
+    {Entry:nat} rg-prefix Source Q (mt-table/row Row Tail) -> mt-stop-row N N Row
+ -> {Target:mt-table N} mfb-patch Q Entry Source Target -> type.
+%mode mfb-build +Entry +Address +StopRow -Table -Patch.
+
+-here : mfb-build Entry rg-prefix/z (Stop:mt-stop-row N N R) _
+          (mfb-patch/here Stop Patch)
+        <- ml-row-build nat/z Entry ([E] E) R _ Patch.
+-next : mfb-build Entry (rg-prefix/s Prefix) Stop _ (mfb-patch/next Patch)
+        <- mfb-build Entry Prefix Stop _ Patch.
+
+%worlds () (mfb-build _ _ _ _ _).
+%total D (mfb-build _ D _ _ _).
+
+
+%% An all-stop row has no moving selection.
+mfb-no-go :
+    mt-stop-row N K R -> mt-select R S (mt-action/go Q E) -> graph-impossible -> type.
+%mode mfb-no-go +Row +MovingSelection -Impossible.
+
+-blank : mfb-no-go (mt-stop-row/s Row) (mt-select/blank Choose) Impossible
+         <- mfb-no-go Row Choose Impossible.
+-zero : mfb-no-go (mt-stop-row/s Row) (mt-select/zero Choose) Impossible
+        <- mfb-no-go Row Choose Impossible.
+-one : mfb-no-go (mt-stop-row/s Row) (mt-select/one Choose) Impossible
+       <- mfb-no-go Row Choose Impossible.
+
+%worlds () (mfb-no-go _ _ _).
+%total D (mfb-no-go D _ _).
+
+
+%% An impossible moving selection can supply any lookup conclusion.
+mfb-lookup-absurd :
+    graph-impossible -> {T:mt-table N} {Q:nat} {S:mt-symbols N} {A:mt-action N}
+    mt-lookup T Q S A -> type.
+%mode mfb-lookup-absurd +Impossible +Table +State +Symbols +Action -Lookup.
+
+%worlds () (mfb-lookup-absurd _ _ _ _ _ _).
+%total {} (mfb-lookup-absurd _ _ _ _ _ _).
+
+
+%% Every formerly moving lookup remains exactly the same.
+mfb-moving-lookup :
+    mfb-patch P Entry Old New -> mt-lookup Old Q Symbols (mt-action/go Next Edits)
+ -> mt-lookup New Q Symbols (mt-action/go Next Edits) -> type.
+%mode mfb-moving-lookup +Patch +Lookup -Preserved.
+
+-hit : mfb-moving-lookup (mfb-patch/here Stop Patch)
+         (mt-lookup/z (Select:mt-select Row Symbols (mt-action/go Next Edits))) Out
+       <- mfb-no-go Stop Select Impossible
+       <- mfb-lookup-absurd Impossible _ nat/z Symbols (mt-action/go Next Edits) Out.
+-after : mfb-moving-lookup (mfb-patch/here _ _) (mt-lookup/s Select) (mt-lookup/s Select).
+-before : mfb-moving-lookup (mfb-patch/next _) (mt-lookup/z Select) (mt-lookup/z Select).
+-down : mfb-moving-lookup (mfb-patch/next Patch) (mt-lookup/s Select) (mt-lookup/s Out)
+        <- mfb-moving-lookup Patch Select Out.
+
+%worlds () (mfb-moving-lookup _ _ _).
+%total D (mfb-moving-lookup D _ _).
+
+
+%% A lookup at an address strictly before the edited row is
+%% unchanged, including a lookup at another stopping address.
+mfb-before-lookup :
+    mfb-patch P Entry Old New -> nat-lt Q P -> mt-lookup Old Q S A -> mt-lookup New Q S A -> type.
+%mode mfb-before-lookup +Patch +Earlier +Lookup -Preserved.
+
+-here : mfb-before-lookup (mfb-patch/next _) nat-lt/z (mt-lookup/z D) (mt-lookup/z D).
+-next : mfb-before-lookup (mfb-patch/next Patch) (nat-lt/s Earlier) (mt-lookup/s Old) (mt-lookup/s New)
+        <- mfb-before-lookup Patch Earlier Old New.
+
+%worlds () (mfb-before-lookup _ _ _ _).
+%total D (mfb-before-lookup D _ _ _).
+
+
+%% At the designated stop, select a jump that preserves the whole
+%% tape vector before transferring to the loop entry.
+mfb-transfer :
+    mfb-patch Q Entry Old New -> mt-lookup Old Q S mt-action/stop -> mt-scan Tapes S
+ -> {E:mt-edits N} mt-edit E Tapes Tapes -> mt-lookup New Q S (mt-action/go Entry E) -> type.
+%mode mfb-transfer +Patch +Stop +Scan -Edits -Preserved -Jump.
+
+-here : mfb-transfer (mfb-patch/here _ Change) (mt-lookup/z Select) Scan E Keep (mt-lookup/z Out)
+        <- ml-row-select-stop ([X] X) Change Select Scan E Keep Out.
+-next : mfb-transfer (mfb-patch/next Change) (mt-lookup/s Select) Scan E Keep (mt-lookup/s Out)
+        <- mfb-transfer Change Select Scan E Keep Out.
+
+%worlds () (mfb-transfer _ _ _ _ _ _).
+%total D (mfb-transfer D _ _ _ _ _).
+
+
+%% Lift an actual native moving tick through the selective patch.
+mfb-moving-tick :
+    mfb-patch Q Entry Old New -> mt-tick Old Start (mt-outcome/next Next)
+ -> mt-tick New Start (mt-outcome/next Next) -> type.
+%mode mfb-moving-tick +Patch +Tick -Preserved.
+
+- : mfb-moving-tick Patch (mt-tick/at (mt-act/go Edit) Lookup Scan)
+      (mt-tick/at (mt-act/go Edit) Updated Scan)
+    <- mfb-moving-lookup Patch Lookup Updated.
+
+%worlds () (mfb-moving-tick _ _ _).
+%total {} (mfb-moving-tick _ _ _).
+
+
+%% A run finishing before the edited row still halts at that
+%% address with the same tapes and exact moving clock.
+mfb-finish :
+    mfb-patch P Entry Old New -> nat-lt Q P
+ -> {Original:mt-halts Old Start (mt-conf/at Q End)} mc-halt-moves Original Moves
+ -> {Run:mt-halts New Start (mt-conf/at Q End)} mc-halt-moves Run Moves -> type.
+%mode mfb-finish +Patch +Earlier +Run +Moves -Patched -ExactClock.
+
+-stop : mfb-finish Patch Earlier (mt-halts/stop (mt-tick/at mt-act/stop Lookup Scan)) mc-halt-moves/stop
+          (mt-halts/stop (mt-tick/at mt-act/stop Updated Scan)) mc-halt-moves/stop
+        <- mfb-before-lookup Patch Earlier Lookup Updated.
+-next : mfb-finish Patch Earlier (mt-halts/next Tail Tick) (mc-halt-moves/next Count)
+          (mt-halts/next Later Preserved) (mc-halt-moves/next Clock)
+        <- mfb-moving-tick Patch Tick Preserved
+        <- mfb-finish Patch Earlier Tail Count Later Clock.
+
+%worlds () (mfb-finish _ _ _ _ _ _).
+%total D (mfb-finish _ _ D _ _ _).
+
+
+%% Replace the original terminal stop by an identity feedback tick.
+%% The continuation begins at the same tapes and the clock adds
+%% both moving counts plus one feedback step.
+mfb-again :
+    mfb-patch Q Entry Old New
+ -> {Original:mt-halts Old Start (mt-conf/at Q End)} mc-halt-moves Original A
+ -> {Tail:mt-halts New (mt-conf/at Entry End) Final} mc-halt-moves Tail B
+ -> nat-add (nat/s A) B Total
+ -> {Run:mt-halts New Start Final} mc-halt-moves Run Total -> type.
+%mode mfb-again +Patch +Round +Moves +Continuation +RemainingMoves +ExactSum -Patched -ExactClock.
+
+-stop : mfb-again Patch (mt-halts/stop (mt-tick/at mt-act/stop Lookup Scan)) mc-halt-moves/stop
+          Tail Cost (nat-add/s nat-add/z)
+          (mt-halts/next Tail (mt-tick/at (mt-act/go Edit) Updated Scan)) (mc-halt-moves/next Cost)
+        <- mfb-transfer Patch Lookup Scan _ Edit Updated.
+-next : mfb-again Patch (mt-halts/next Rest Tick) (mc-halt-moves/next Count)
+          Tail Cost (nat-add/s Sum) (mt-halts/next Later Preserved) (mc-halt-moves/next Clock)
+        <- mfb-moving-tick Patch Tick Preserved
+        <- mfb-again Patch Rest Count Tail Cost Sum Later Clock.
+
+%worlds () (mfb-again _ _ _ _ _ _ _ _).
+%total D (mfb-again _ D _ _ _ _ _ _).
