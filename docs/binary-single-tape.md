@@ -12,9 +12,12 @@ both binary shifts use the indexed operations with zero as blank.
 [Indexed data and semantics](indexed-tm.md)
 
 The compatibility table uses natural-number addresses for relocation
-and linking. `ilb-machine-build` embeds a complete table in the indexed
-model and resolves missing addresses to one explicit stop state. The
-embedding reuses the tape of each configuration directly.
+and linking. Its lookup, action, tick, and halting judgments specialize
+the shared assembly semantics to one tape and zero blank.
+`ilb-machine-build` embeds a complete table in the indexed model and
+resolves missing addresses to one explicit stop state. The embedding
+reuses the tape of each configuration directly.
+[Shared assembly semantics](../computability/tm-assembly.elf) ·
 [Indexed embedding](indexed-tm-legacy-binary.md)
 
 The ternary compiler uses two-cell blocks. The source symbols blank, zero,
