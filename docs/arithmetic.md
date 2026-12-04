@@ -328,3 +328,18 @@ proves that a sieve event writes a cell strictly after its generator and
 uses a prime at most that generator. Given the independent least-factor
 certificate for a cell and a proof that no earlier generator can mark it,
 the empty-cell theorem certifies that the cell index is prime.
+
+[math/least-prime-sieve-pending.elf](../math/least-prime-sieve-pending.elf)
+proves that two normalized events for the same target agree on their prime
+and generator using only the two events. Its cursor store retains each
+first write, counts replays as zero fresh writes, and certifies the cell
+before and after an update. Advancing the cursor consumes its current cell.
+
+[math/least-prime-sieve-pending-rows.elf](../math/least-prime-sieve-pending-rows.elf)
+applies a generated row to the pending cursor in prime order. Event
+causality ensures that the row can run after consuming the generator's
+own cell. The example writes four from generator two, reads an empty
+cell at three and the event at four, and checks that replay adds zero
+fresh writes. The pending operations use no least-factor certificate
+for their target cells. Completing the forward sieve requires the
+invariant that every eligible earlier event is present at the cursor.
