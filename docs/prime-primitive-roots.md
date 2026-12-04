@@ -529,3 +529,22 @@ the same count, even when they use different unit layouts.
 Consequently the factorized evaluator agrees with any supplied
 scan. The example compares the empty layout modulo one with a
 CRT pair of two trivial layouts.
+
+## Units of maximal order
+
+`math/modular-maximal-order-witness.elf` constructs a bounded
+unit of order `λ(m)` from the grouped Carmichael formula for
+each positive modulus. It uses a local witness at each prime
+power and lifts their orders through CRT. Every unit order
+divides `λ(m)`, so this attained order is the maximum.
+
+`math/modular-maximal-order-count.elf` computes `λ(m)` and the
+unit layout from a shared factorization of `m`, then factors
+`λ(m)` to count the units that attain it. If the cyclic component
+orders are `N_i` and `R(d) = ∏_i gcd(d,N_i)`, the count is
+`∏_{p^k ∥ λ(m)} (R(p^k) − R(p^(k−1)))`.
+The empty product gives one. The counting fold evaluates gcd
+products and differences. Verification is separate and certifies
+the Carmichael exponent, the exact-order census at its computed
+count, and positivity of the count. The examples give one
+maximal-order unit modulo four and three modulo eight.
