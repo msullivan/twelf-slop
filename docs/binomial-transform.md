@@ -37,3 +37,22 @@ row recurrence. The example checks the odd and even inverse coefficients
 (-3) and (7) for `[2,-1,3]`.
 [Signed dot operations](../math/binomial-inverse-dot.elf)
 [Closed formula and example](../math/binomial-inverse-formula.elf)
+
+## Newton interpolation
+
+`ni-interpolate` takes (N) consecutive integer samples starting at
+argument zero. It constructs (N) Newton coefficients and a certificate
+that the expansion evaluates to every supplied sample.
+`ni-difference-coefficient` identifies coefficient (k) with the
+initial value of the (k)-fold forward-difference row.
+
+`ni-eval-build` evaluates (sum_{k=0}^{N-1}c_kinom{n}{k}) for any
+natural (n), including arguments outside the sample range. Missing
+weights and coefficients count as zero. Given two coefficient rows of
+the specified sample width, `ni-interpolation-unique` proves that
+agreement with all supplied samples determines the coefficient row.
+`ni-extrapolation-unique` then proves equality at every natural argument.
+The checked sample row `[2,-1,3]` has coefficients `[2,-3,7]` and
+evaluates to (14) at argument (3).
+[Newton evaluation and existence](../math/newton-interpolation.elf)
+[Uniqueness, forward differences, and example](../math/newton-interpolation-unique.elf)
