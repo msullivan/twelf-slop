@@ -1,0 +1,554 @@
+%% Selectively link native guard rounds back to their entry
+%% Twelf development contributors
+
+%% The marked continuation exit remains present at the same state
+%% after both native links. Its stopping row has only stop leaves.
+nsr-continue-address :
+    nsr-compiler Table Entry -> {Tail:mt-table sv-two} rg-prefix Table nsm-s5 (mt-table/row npl-stop-row Tail)
+ -> type.
+%mode nsr-continue-address +RoundCompiler -Suffix -Address.
+
+- : nsr-continue-address
+      (nsr-compiler/at _
+         (ml-chain/next ml-chain/last (ml-link/intro _ SeekAppend) _)
+         (ml-chain/next ml-chain/last (ml-link/intro _ GuardAppend) _))
+      Tail Row
+    <- ml-append-stop-row SeekAppend
+         (rg-prefix/s (rg-prefix/s (rg-prefix/s (rg-prefix/s (rg-prefix/s rg-prefix/z))))) _ Marked
+    <- ml-append-stop-row GuardAppend Marked Tail Row.
+
+%worlds () (nsr-continue-address _ _ _).
+%total {} (nsr-continue-address _ _ _).
+
+
+nsl-compiler : mt-table sv-two -> nat -> type.
+nsl-compiler/at :
+    nsr-compiler Table Entry -> mfb-patch nsm-s5 Entry Table Loop -> nsl-compiler Loop Entry.
+
+
+%% The fixed loop repeats from the marked continuation exit while
+%% retaining the earlier clear exit as a real stop.
+nsl-build : {Loop:mt-table sv-two} {Entry:nat} nsl-compiler Loop Entry -> type.
+%mode nsl-build -Table -Entry -Compiler.
+
+- : nsl-build Loop Entry (nsl-compiler/at Round Patch)
+    <- nsr-build Table Entry Round
+    <- nsr-continue-address Round _ Address
+    <- mfb-build Entry Address (mt-stop-row/s (mt-stop-row/s mt-stop-row/z)) Loop Patch.
+
+%worlds () (nsl-build _ _ _).
+%total {} (nsl-build _ _ _).
+
+
+%% Cancel the common left summand in two witnessed sums.
+nsl-add-cancel :
+    nat-add K A C -> nat-add K B C -> nat-eq A B -> type.
+%mode nsl-add-cancel +First +Second -Equal.
+
+-zero : nsl-add-cancel nat-add/z nat-add/z nat-eq/refl.
+-next : nsl-add-cancel (nat-add/s A) (nat-add/s B) Equal
+        <- nsl-add-cancel A B Equal.
+
+%worlds () (nsl-add-cancel _ _ _).
+%total D (nsl-add-cancel D _ _).
+
+
+%% Cancel the common right summand in two witnessed sums.
+nsl-right-cancel :
+    nat-add A K C -> nat-add B K C -> nat-eq A B -> type.
+%mode nsl-right-cancel +First +Second -Equal.
+
+- : nsl-right-cancel A B Eq
+    <- nat-add-comm A Left
+    <- nat-add-comm B Right
+    <- nsl-add-cancel Left Right Eq.
+
+%worlds () (nsl-right-cancel _ _ _).
+%total {} (nsl-right-cancel _ _ _).
+
+
+%% A natural successor is never bounded by its predecessor.
+nsl-no-successor :
+    nat-le (nat/s N) N -> graph-impossible -> type.
+%mode nsl-no-successor +Bound -Impossible.
+
+-next : nsl-no-successor (nat-le/s Smaller) Impossible
+        <- nsl-no-successor Smaller Impossible.
+
+%worlds () (nsl-no-successor _ _).
+%total D (nsl-no-successor D _).
+
+
+%% A bound of at least one more yields strict inequality.
+nsl-strict : nat-le (nat/s I) N -> nat-lt I N -> type.
+%mode nsl-strict +Bound -Strict.
+
+-first : nsl-strict (nat-le/s (D:nat-le (nat/z:nat) N)) nat-lt/z.
+-next : nsl-strict (nat-le/s (nat-le/s D)) (nat-lt/s Strict)
+        <- nsl-strict (nat-le/s D) Strict.
+
+%worlds () (nsl-strict _ _).
+%total D (nsl-strict D _).
+
+
+%% Build the exact slot of the given ordinal in the interleaved layout.
+nsl-find-slot :
+    {G:em-layout N M} nat-lt I N -> {Var:sat-var N} {P:sat-var M} {Q:sat-var M}
+    em-slot G Var P Q -> nsg-index Var I -> type.
+%mode nsl-find-slot +Layout +Bound -Variable -Primary -Complement -Slot -Index.
+
+-first : nsl-find-slot (em-layout/next _) nat-lt/z sat-var/first em-first em-second em-slot/head nsg-index/first.
+-next : nsl-find-slot (em-layout/next G) (nat-lt/s Less)
+          (sat-var/next Var) (sat-var/next (sat-var/next P)) (sat-var/next (sat-var/next Q))
+          (em-slot/tail Slot) (nsg-index/next Index)
+        <- nsl-find-slot G Less Var P Q Slot Index.
+
+%worlds () (nsl-find-slot _ _ _ _ _ _ _).
+%total D (nsl-find-slot _ D _ _ _ _ _).
+
+
+nsl-plan : em-layout N M -> sat-var M -> nat -> nat -> tab-bits -> tab-bits -> type.
+nsl-plan/last :
+    em-slot G Var P Q -> nsg-index Var I -> nsg-guard-wire P Q F Tail Wire
+ -> nsl-plan G F I nat/z Tail Wire.
+nsl-plan/next :
+    em-slot G Var P Q -> nsg-index Var I -> nsg-guard-wire P Q F Mid Wire
+ -> nsl-plan G F (nat/s I) J Tail Mid -> nsl-plan G F I (nat/s J) Tail Wire.
+
+
+%% Serialize each remaining guard in increasing slot order, leaving
+%% the supplied anchor or body suffix open after the final clause.
+nsl-plan-build :
+    {J:nat} {G:em-layout N M} {F:sat-var M} nat-add J (nat/s I) N
+ -> {Tail:tab-bits} {Wire:tab-bits} nsl-plan G F I J Tail Wire -> type.
+%mode nsl-plan-build +SlotsRight +Layout +FalseAnchor +Arity +Suffix -Wire -Plan.
+
+-last : nsl-plan-build nat/z G F (Sum:nat-add nat/z (nat/s I) N) Tail Wire
+          (nsl-plan/last Slot Index Guard)
+        <- nat-add-comm Sum Ordered
+        <- graph-le-add Ordered Inside
+        <- nsl-strict Inside Less
+        <- nsl-find-slot G Less _ P Q Slot Index
+        <- nsg-guard-wire-build P Q F Tail Wire Guard.
+-next : nsl-plan-build (nat/s J) G F (nat-add/s Sum) Tail Wire
+          (nsl-plan/next Slot Index Guard Rest)
+        <- nat-add-comm (nat-add/s Sum) Ordered
+        <- graph-le-add Ordered Inside
+        <- nsl-strict Inside Less
+        <- nsl-find-slot G Less _ P Q Slot Index
+        <- nat-add-right-succ Sum Next
+        <- nsl-plan-build J G F Next Tail Mid Rest
+        <- nsg-guard-wire-build P Q F Mid Wire Guard.
+
+%worlds () (nsl-plan-build _ _ _ _ _ _ _).
+%total D (nsl-plan-build D _ _ _ _ _ _).
+
+
+nsl-var-eq : sat-var N -> sat-var N -> type.
+nsl-var-eq/refl : nsl-var-eq V V.
+
+%% Equal variable indices remain equal under one shift.
+nsl-var-next-eq : nsl-var-eq A B -> nsl-var-eq (sat-var/next A) (sat-var/next B) -> type.
+%mode nsl-var-next-eq +Equal -Shifted.
+
+- : nsl-var-next-eq nsl-var-eq/refl nsl-var-eq/refl.
+
+%worlds () (nsl-var-next-eq _ _).
+%total {} (nsl-var-next-eq _ _).
+
+
+%% The false anchor has a unique variable in a fixed layout.
+nsl-false-eq :
+    npa-anchor G nat/z A -> npa-anchor G nat/z B -> nsl-var-eq A B -> type.
+%mode nsl-false-eq +First +Second -Equal.
+
+-zero : nsl-false-eq npa-anchor/false npa-anchor/false nsl-var-eq/refl.
+-next : nsl-false-eq (npa-anchor/next A) (npa-anchor/next B) Equal
+        <- nsl-false-eq A B Prior
+        <- nsl-var-next-eq Prior Shift
+        <- nsl-var-next-eq Shift Equal.
+
+%worlds () (nsl-false-eq _ _ _).
+%total D (nsl-false-eq D _ _).
+
+
+%% Changing the name of an equal false-anchor variable preserves the
+%% exact guard wire and all of its literal codes.
+nsl-guard-false-align :
+    nsl-var-eq A B -> nsg-guard-wire P Q A Tail Wire -> nsg-guard-wire P Q B Tail Wire -> type.
+%mode nsl-guard-false-align +Equality +Wire -Aligned.
+
+- : nsl-guard-false-align nsl-var-eq/refl Wire Wire.
+
+%worlds () (nsl-guard-false-align _ _ _).
+%total {} (nsl-guard-false-align _ _ _).
+
+
+%% Align a literal code's suffix to an equal bit word.
+nsl-literal-tail-align :
+    naa-word-eq A B -> tab-code-lit L A Out C -> tab-code-lit L B Out C -> type.
+%mode nsl-literal-tail-align +Equality +Literal -Aligned.
+
+- : nsl-literal-tail-align naa-word-eq/refl Code Code.
+
+%worlds () (nsl-literal-tail-align _ _ _).
+%total {} (nsl-literal-tail-align _ _ _).
+
+
+%% Two encodings of the same literal and suffix give equal bit words.
+nsl-literal-code-eq :
+    tab-code-lit L Tail A C -> tab-code-lit L Tail B D -> naa-word-eq A B -> type.
+%mode nsl-literal-code-eq +First +Second -Equal.
+
+-positive : nsl-literal-code-eq (tab-code-lit/positive A) (tab-code-lit/positive B) Equal
+            <- naa-variable-code-eq A B Prior
+            <- naa-bit-zero-eq Prior Equal.
+-negative : nsl-literal-code-eq (tab-code-lit/negative A) (tab-code-lit/negative B) Equal
+            <- naa-variable-code-eq A B Prior
+            <- naa-bit-one-eq Prior Equal.
+
+%worlds () (nsl-literal-code-eq _ _ _).
+%total {} (nsl-literal-code-eq _ _ _).
+
+
+%% Equality of bit words can be used in either direction.
+nsl-word-sym : naa-word-eq A B -> naa-word-eq B A -> type.
+%mode nsl-word-sym +Equal -Symmetric.
+
+- : nsl-word-sym naa-word-eq/refl naa-word-eq/refl.
+
+%worlds () (nsl-word-sym _ _).
+%total {} (nsl-word-sym _ _).
+
+
+%% Two encodings of the same ordered clause and suffix agree on
+%% every flag, sign and unary variable field.
+nsl-clause-code-eq :
+    tab-code-clause C Tail A U -> tab-code-clause C Tail B V -> naa-word-eq A B -> type.
+%mode nsl-clause-code-eq +First +Second -Equal.
+
+-nil : nsl-clause-code-eq tab-code-clause/nil tab-code-clause/nil naa-word-eq/refl.
+-cons : nsl-clause-code-eq (tab-code-clause/cons _ Lit D) (tab-code-clause/cons _ Other E) Equal
+        <- nsl-clause-code-eq D E TailSame
+        <- nsl-word-sym TailSame Back
+        <- nsl-literal-tail-align Back Other Aligned
+        <- nsl-literal-code-eq Lit Aligned Head
+        <- naa-bit-one-eq Head Equal.
+
+%worlds () (nsl-clause-code-eq _ _ _).
+%total D (nsl-clause-code-eq D _ _).
+
+
+%% The actual and planned encodings of a guard describe the same
+%% appended output span, including the leading outer flag.
+nsl-guard-align :
+    nsg-guard-wire P Q F Tail Expected -> nsg-guard-wire P Q F Tail Actual
+ -> naf-written Actual Tail O End -> naf-written Expected Tail O End -> type.
+%mode nsl-guard-align +Planned +Actual +Written -Aligned.
+
+- : nsl-guard-align (nsg-guard-wire/at _ _ _ _ _ _ First) (nsg-guard-wire/at _ _ _ _ _ _ Second)
+      Written Aligned
+    <- nsl-clause-code-eq First Second Clause
+    <- naa-bit-one-eq Clause Together
+    <- naa-write-align Together Written Aligned.
+
+%worlds () (nsl-guard-align _ _ _ _).
+%total {} (nsl-guard-align _ _ _ _).
+
+
+nsl-next-case : nsm-state N (nat/s I) Body E Final -> nat -> nat -> type.
+nsl-next-case/at :
+    nat-add J (nat/s (nat/s I)) N -> nsl-next-case (nsm-state/more (Mark:nsg-mark N (nat/s I) Body E Final)) nsm-s5 J.
+
+nsl-last-case : nsm-state N (nat/s I) Body E Final -> nat -> type.
+nsl-last-case/at : nsl-last-case (nsm-state/end Cursor) nsm-s4.
+
+
+%% A positive left summand cannot be equal to zero.
+nsl-positive-zero : nat-eq (nat/s N) nat/z -> graph-impossible -> type.
+%mode nsl-positive-zero +Equality -Impossible.
+
+%worlds () (nsl-positive-zero _ _).
+%total {} (nsl-positive-zero _ _).
+
+
+%% Contradictory arithmetic permits the impossible next-slot case.
+nsl-next-absurd :
+    graph-impossible -> {State:nsm-state N (nat/s I) Body E Final} {Stop:nat} {J:nat}
+    nsl-next-case State Stop J -> type.
+%mode nsl-next-absurd +Impossible +State +Stop +Count -Case.
+
+%worlds () (nsl-next-absurd _ _ _ _ _).
+%total {} (nsl-next-absurd _ _ _ _ _).
+
+
+%% A remaining slot forces the continuing verdict, with one fewer
+%% remaining slot in the next state's exact arity equation.
+nsl-next-state :
+    nat-add (nat/s J) (nat/s I) N -> {State:nsm-state N (nat/s I) Body E Final}
+    nsa-label State Stop -> nsl-next-case State Stop J -> type.
+%mode nsl-next-state +Arity +State +Verdict -Next.
+
+-more : nsl-next-state (nat-add/s Sum) (nsm-state/more _) nsa-label/more (nsl-next-case/at Next)
+        <- nat-add-right-succ Sum Next.
+-end : nsl-next-state (Sum:nat-add (nat/s J) (nat/s I) (nat/s I))
+         (nsm-state/end Cursor) nsa-label/clear Case
+       <- nsl-right-cancel Sum nat-add/z Eq
+       <- nsl-positive-zero Eq Impossible
+       <- nsl-next-absurd Impossible (nsm-state/end Cursor) nsm-s4 J Case.
+
+%worlds () (nsl-next-state _ _ _ _).
+%total {} (nsl-next-state _ _ _ _).
+
+
+%% Contradictory arithmetic permits the impossible final-slot case.
+nsl-last-absurd :
+    graph-impossible -> {State:nsm-state N (nat/s I) Body E Final} {Stop:nat}
+    nsl-last-case State Stop -> type.
+%mode nsl-last-absurd +Impossible +State +Stop -Case.
+
+%worlds () (nsl-last-absurd _ _ _ _).
+%total {} (nsl-last-absurd _ _ _ _).
+
+
+%% When no slot remains to the right, the result must be the
+%% unmarked state with its verified clear label.
+nsl-last-state :
+    nat-add nat/z (nat/s I) N -> {State:nsm-state N (nat/s I) Body E Final}
+    nsa-label State Stop -> nsl-last-case State Stop -> type.
+%mode nsl-last-state +Arity +State +Verdict -Done.
+
+-done : nsl-last-state nat-add/z (nsm-state/end _) nsa-label/clear nsl-last-case/at.
+-more : nsl-last-state nat-add/z (nsm-state/more (nsg-mark/at L P R Sum W)) nsa-label/more Case
+        <- nat-add-comm Sum Ordered
+        <- graph-le-add Ordered Bound
+        <- nsl-no-successor Bound Impossible
+        <- nsl-last-absurd Impossible (nsm-state/more (nsg-mark/at L P R Sum W)) nsm-s5 Case.
+
+%worlds () (nsl-last-state _ _ _ _).
+%total {} (nsl-last-state _ _ _ _).
+
+
+nsl-round-witness :
+    nsr-compiler Base Entry -> nsg-guard-wire P Q F Tail W -> nsg-mark N I Body E Start -> tm-stack -> type.
+nsl-round-witness/at :
+    {NewO:tm-stack} naf-written W Tail O NewO -> npa-exterior E E2
+ -> {Final:tm-tape} {State:nsm-state N (nat/s I) Body E2 Final} nsa-label State Stop
+ -> nsg-guard-clock N I GuardMoves -> nat-add J (nat/s I) N -> nat-add J J Twice
+ -> nat-add (nat/s GuardMoves) (nsa-seven Twice) Moves
+ -> {Run:mt-halts Base (sv-pair-config Entry Start (npl-blank-cursor O))
+      (sv-pair-config Stop Final (npl-blank-cursor NewO))}
+    mc-halt-moves Run Moves
+ -> nsl-round-witness (Compiler:nsr-compiler Base Entry) (Guard:nsg-guard-wire P Q F Tail W)
+      (Mark:nsg-mark N I Body E Start) O.
+
+
+%% Execute one round against its planned guard wire and retain the
+%% exactly aligned writes, source status, and moving clock.
+nsl-one-round :
+    {C:nsr-compiler Base Entry} {Slot:em-slot (G:em-layout N M) V P Q}
+    nsg-index V I -> npa-anchor G nat/z F
+ -> {Guard:nsg-guard-wire P Q F Tail W} {Mark:nsg-mark N I Body E Start} {O:tm-stack}
+    nsl-round-witness C Guard Mark O -> type.
+%mode nsl-one-round +Compiler +Slot +Index +False +Wire +Mark +Output -ActualRound.
+
+- : nsl-one-round C Slot I (False:npa-anchor G nat/z F)
+      (Wire:nsg-guard-wire P Q F Tail W) Mark O
+      (nsl-round-witness/at _ Written Exterior _ State Label GuardClock Arity Twice Sum Run Clock)
+    <- nsr-run C Slot I False Mark O Tail
+         (nsr-result/at Anchor Actual Raw Exterior State Label GuardClock Arity Twice Sum Run Clock _)
+    <- nsl-false-eq Anchor False Same
+    <- nsl-guard-false-align Same Actual Aligned
+    <- nsl-guard-align Wire Aligned Raw Written.
+
+%worlds () (nsl-one-round _ _ _ _ _ _ _ _).
+%total {} (nsl-one-round _ _ _ _ _ _ _ _).
+
+
+%% Recover the typed remaining mark and the exact feedback address
+%% from a continuing native round.
+nsl-continue-run :
+    nsl-next-case (State:nsm-state N (nat/s I) Body E Final) Stop J
+ -> {Run:mt-halts Base Start (sv-pair-config Stop Final (npl-blank-cursor O))}
+    mc-halt-moves Run Clock
+ -> {Mark:nsg-mark N (nat/s I) Body E Final} nat-add J (nat/s (nat/s I)) N
+ -> {Round:mt-halts Base Start (sv-pair-config nsm-s5 Final (npl-blank-cursor O))}
+    mc-halt-moves Round Clock -> type.
+%mode nsl-continue-run +Next +Round +Clock -Mark -RemainingArity -RetypedRun -RetypedClock.
+
+- : nsl-continue-run
+      (nsl-next-case/at Sum:nsl-next-case (nsm-state/more Mark) nsm-s5 J)
+      Run Clock Mark Sum Run Clock.
+
+%worlds () (nsl-continue-run _ _ _ _ _ _ _).
+%total {} (nsl-continue-run _ _ _ _ _ _ _).
+
+
+%% Recover the unmarked cursor and the exact clear address from a
+%% terminal native round.
+nsl-clear-run :
+    nsl-last-case (State:nsm-state N (nat/s I) Body E Final) Stop
+ -> {Run:mt-halts Base Start (sv-pair-config Stop Final (npl-blank-cursor O))}
+    mc-halt-moves Run Clock
+ -> npa-cursor N Body E Final
+ -> {Round:mt-halts Base Start (sv-pair-config nsm-s4 Final (npl-blank-cursor O))}
+    mc-halt-moves Round Clock -> type.
+%mode nsl-clear-run +Last +Round +Clock -Unmarked -RetypedRun -RetypedClock.
+
+- : nsl-clear-run (nsl-last-case/at:nsl-last-case (nsm-state/end Cursor) nsm-s4)
+      Run Clock Cursor Run Clock.
+
+%worlds () (nsl-clear-run _ _ _ _ _ _).
+%total {} (nsl-clear-run _ _ _ _ _ _).
+
+
+nsl-clock : nat -> nat -> nat -> nat -> type.
+nsl-clock/last :
+    nsg-guard-clock N I Guard -> nat-add (nat/s Guard) (nsa-seven nat/z) Moves
+ -> nsl-clock N I nat/z Moves.
+nsl-clock/next :
+    nsg-guard-clock N I Guard -> nat-add (nat/s J) (nat/s J) Twice
+ -> nat-add (nat/s Guard) (nsa-seven Twice) Round
+ -> nsl-clock N (nat/s I) J Later -> nat-add (nat/s Round) Later Moves
+ -> nsl-clock N I (nat/s J) Moves.
+
+
+nsl-result : nsl-compiler Loop Entry -> nsl-plan (G:em-layout N M) F I J Tail W
+             -> nsg-mark N I Body E Start -> tm-stack -> type.
+nsl-result/at :
+    npa-cursor N Body NewE Final -> npa-exterior E NewE -> {NewO:tm-stack} naf-written W Tail O NewO
+ -> nsl-clock N I J Ticks
+ -> {Run:mt-halts Loop (sv-pair-config Entry Start (npl-blank-cursor O))
+      (sv-pair-config nsm-s4 Final (npl-blank-cursor NewO))}
+    mc-halt-moves Run Ticks
+ -> nsl-result (C:nsl-compiler Loop Entry) (Plan:nsl-plan (G:em-layout N M) F I J Tail W)
+      (Mark:nsg-mark N I Body E Start) O.
+
+
+%% If the measured rank was zero, the round's advance costs seven.
+nsl-last-clock-align :
+    nat-eq J nat/z -> nat-add J J D -> nat-add A (nsa-seven D) T -> nat-add A (nsa-seven nat/z) T -> type.
+%mode nsl-last-clock-align +Rank +Double +Clock -Aligned.
+
+- : nsl-last-clock-align nat-eq/refl nat-add/z Price Price.
+
+%worlds () (nsl-last-clock-align _ _ _ _).
+%total {} (nsl-last-clock-align _ _ _ _).
+
+
+%% Transport a round's price to the equal planned rank.
+nsl-round-clock-align :
+    nat-eq J K -> nat-add J J D -> nat-add A (nsa-seven D) T
+ -> nat-add K K D -> nat-add A (nsa-seven D) T -> type.
+%mode nsl-round-clock-align +Rank +Double +Clock -AlignedDouble -AlignedPrice.
+
+- : nsl-round-clock-align nat-eq/refl Double Price Double Price.
+
+%worlds () (nsl-round-clock-align _ _ _ _ _).
+%total {} (nsl-round-clock-align _ _ _ _ _).
+
+
+%% Charge the added feedback tick and execute the actual subsequent
+%% loop invocation at the same tapes.
+nsl-feedback-run :
+    mfb-patch nsm-s5 Entry Base Loop -> {First:mt-halts Base Start (mt-conf/at nsm-s5 Tapes)}
+    mc-halt-moves First A -> {Later:mt-halts Loop (mt-conf/at Entry Tapes) End}
+    mc-halt-moves Later B
+ -> nat-add (nat/s A) B T -> {Run:mt-halts Loop Start End} mc-halt-moves Run T -> type.
+%mode nsl-feedback-run +Patch +Round +RoundClock +Next +NextClock -Sum -Run -Clock.
+
+- : nsl-feedback-run Patch First (Clock:mc-halt-moves First A) Later (Other:mc-halt-moves Later B) Sum Run Time
+    <- nat-add-witness (nat/s A) B _ Sum
+    <- mfb-again Patch First Clock Later Other Sum Run Time.
+
+%worlds () (nsl-feedback-run _ _ _ _ _ _ _ _).
+%total {} (nsl-feedback-run _ _ _ _ _ _ _ _).
+
+
+%% Iterate native guarded rounds from a marked slot until the final
+%% mark clears. The same finite loop table executes every round.
+%% Every output guard is appended exactly, and the final tape has
+%% the restored unmarked header and original body cursor.
+nsl-traverse :
+    {C:nsl-compiler Loop Entry} npa-anchor G nat/z F -> {Plan:nsl-plan (G:em-layout N M) F I J Tail W}
+    nat-add J (nat/s I) N -> {Mark:nsg-mark N I Body E Start} {O:tm-stack}
+    nsl-result C Plan Mark O -> type.
+%mode nsl-traverse +Compiler +False +Plan +Arity +Mark +Output -LoopRun.
+
+-last : nsl-traverse (nsl-compiler/at C Patch) False (nsl-plan/last Slot Index Guard) Size Mark O
+          (nsl-result/at Final Exterior NewO Written (nsl-clock/last GuardClock RoundSum) Run Clock)
+        <- nsl-one-round C Slot Index False Guard Mark O
+             (nsl-round-witness/at NewO Written Exterior _ State Label GuardClock Count Double Sum R C0)
+        <- nsl-last-state Size State Label Last
+        <- nsl-clear-run Last R C0 Final Round Time
+        <- nsl-right-cancel Count Size Equal
+        <- nsl-last-clock-align Equal Double Sum RoundSum
+        <- mfb-finish Patch
+             (nat-lt/s (nat-lt/s (nat-lt/s (nat-lt/s nat-lt/z)))) Round Time Run Clock.
+
+-next : nsl-traverse (nsl-compiler/at C Patch) False (nsl-plan/next Slot Index Guard Rest) Size Mark O
+          (nsl-result/at Final Exterior NewO Written (nsl-clock/next GuardClock Doubled RoundSum TailClock Sum) Run Clock)
+        <- nsl-one-round C Slot Index False Guard Mark O
+             (nsl-round-witness/at MiddleOut FirstWrite FirstExterior _ State Label GuardClock Count Double Price R C0)
+        <- nsl-next-state Size State Label More
+        <- nsl-continue-run More R C0 NextMark Remaining Round Time
+        <- nsl-traverse (nsl-compiler/at C Patch) False Rest Remaining NextMark MiddleOut
+             (nsl-result/at Final SecondExterior NewO RestWrite TailClock Later LaterTime)
+        <- naa-exterior-join FirstExterior SecondExterior Exterior
+        <- naf-written-join FirstWrite RestWrite Written
+        <- nsl-right-cancel Count Size Equal
+        <- nsl-round-clock-align Equal Double Price Doubled RoundSum
+        <- nsl-feedback-run Patch Round Time Later LaterTime Sum Run Clock.
+
+%worlds () (nsl-traverse _ _ _ _ _ _ _).
+%total D (nsl-traverse _ _ D _ _ _ _).
+
+
+%% On the first marked slot, build the exact open guard list and
+%% execute all slot guards with the fixed feedback machine.
+nsl-from-first :
+    {Compiler:nsl-compiler Loop Entry} {Layout:em-layout N M} {False:npa-anchor Layout nat/z F}
+    {Mark:nsg-mark N nat/z Body E Start} {O:tm-stack} {Tail:tab-bits}
+    {J:nat} {Word:tab-bits} {Plan:nsl-plan Layout F nat/z J Tail Word}
+    nsl-result Compiler Plan Mark O -> type.
+%mode nsl-from-first +Compiler +Layout +False +Mark +Output +Suffix -Remaining -Word -Plan -ActualRun.
+
+- : nsl-from-first Compiler Layout (False:npa-anchor Layout nat/z F)
+      (nsg-mark/at Left Pad Right (Sum:nat-add J (nat/s nat/z) N) Body) O Tail
+      J Word Plan Run
+    <- nsl-plan-build J Layout F Sum Tail Word Plan
+    <- nsl-traverse Compiler False Plan Sum (nsg-mark/at Left Pad Right Sum Body) O Run.
+
+%worlds () (nsl-from-first _ _ _ _ _ _ _ _ _ _).
+%total {} (nsl-from-first _ _ _ _ _ _ _ _ _ _).
+
+
+nsl-sealed : nsl-plan (G:em-layout N M) F I J Tail Wire -> sat-cnf M -> sat-cnf M -> type.
+nsl-sealed/last :
+    nsl-sealed (nsl-plan/last Slot Index (Guard:nsg-guard-wire P Q F Tail Wire))
+      Suffix (sat-cnf/cons (em-triple P Q F) Suffix).
+nsl-sealed/next :
+    nsl-sealed Rest Suffix Later
+ -> nsl-sealed (nsl-plan/next Slot Index (Guard:nsg-guard-wire P Q F Tail Wire) Rest)
+      Suffix (sat-cnf/cons (em-triple P Q F) Later).
+
+
+%% Close the emitted slot-guard prefix with the supplied formula
+%% suffix. The complete packed code keeps the exact guard order.
+nsl-close :
+    {Plan:nsl-plan (G:em-layout N M) F I J Tail Word} tab-code (Suffix:sat-cnf M) End Tail B
+ -> {Whole:sat-cnf M} {Bits:nat} nsl-sealed Plan Suffix Whole
+ -> tab-code Whole End Word Bits -> type.
+%mode nsl-close +Plan +TailCode -Formula -Length -Order -CompleteCode.
+
+-last : nsl-close (nsl-plan/last _ _ (nsg-guard-wire/at _ _ _ _ _ _ (Head:tab-code-clause (em-triple P Q F) TailBits (tab-bits/one PW) (nat/s A))))
+          (BodyCode:tab-code S End TailBits B) _ (nat/s Sum) nsl-sealed/last (tab-code/cons Add Head BodyCode)
+        <- nat-add-witness (nat/s A) B Sum Add.
+
+-next : nsl-close (nsl-plan/next _ _ (nsg-guard-wire/at _ _ _ _ _ _ (Head:tab-code-clause (em-triple P Q F) Mid (tab-bits/one PW) (nat/s A))) Rest)
+          BodyCode _ (nat/s Sum) (nsl-sealed/next Order) (tab-code/cons Add Head Later)
+        <- nsl-close Rest BodyCode _ B Order Later
+        <- nat-add-witness (nat/s A) B Sum Add.
+
+%worlds () (nsl-close _ _ _ _ _ _).
+%total D (nsl-close D _ _ _ _ _).

@@ -743,3 +743,14 @@ explicit native all-stop row with a tape-preserving jump. Its
 checked run theorems preserve all original moving steps, retain an
 earlier stopping row, or add exactly one feedback tick at the
 patched row before the continuation.
+
+`nsl-from-first` uses one fixed feedback table to emit every
+slot guard from the first marked position in increasing order.
+The controller returns to its own entry at each continuing verdict
+and halts at the clear verdict. Its exact native trace restores the
+unmarked source header and body cursor at completion. The output
+remains at its blank append cursor and `nsl-close` combines its
+exact guard prefix with a supplied packed suffix. The clock
+`nsl-clock` measures every round and each one-tick feedback edge.
+The loop starts from the positive-arity bootstrap's marked tape.
+The bootstrap's zero-arity exit emits no guards.
