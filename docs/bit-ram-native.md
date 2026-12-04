@@ -45,3 +45,5 @@ The comparator consumes both payload bits when it finds a mismatch and certifies
 `computability/register-table-rebase-clock.elf` proves that a linked stack execution has exactly the two original instruction counts plus one for the handoff jump. It also recovers the instruction count of an explicitly stopping structured table as its structured source count plus the entry jump.
 
 `computability/bit-ram-native-compare-bound.elf` links the comparator's actual stack execution to a bound of (6n+7) instructions, where (n) is the number of payload bits in the first comparand. It charges six instructions per matching bit pair, three for a length verdict, and seven for a mismatching bit verdict.
+
+`computability/bit-ram-native-pack-clock.elf` proves the exact operational packer recurrence and the bound (16B+5) structured stack instructions, where (B) counts the RAM model's charged address and payload widths and one tag per explicit record.

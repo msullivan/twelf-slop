@@ -1,0 +1,257 @@
+%% Exact stack instruction counts for sparse memory packing
+%% Twelf development contributors
+
+% Count structured stack instructions without mixing them with weighted native moves.
+rnm-steps : rl-run Code Before After -> nat -> type.
+rnm-steps/nop : rnm-steps rl-run/nop (nat/s nat/z).
+rnm-steps/atom : rnm-steps (rl-run/atom Edits) (nat/s nat/z).
+rnm-steps/exit : rnm-steps (rl-run/exit Test) (nat/s nat/z).
+rnm-steps/seq : rnm-steps P A -> rnm-steps Q B -> nat-add A B Sum
+    -> rnm-steps (rl-run/seq Q P) (nat/s Sum).
+rnm-steps/again : rnm-steps P A -> rnm-steps Q B -> nat-add A B Sum
+    -> rnm-steps (rl-run/again Q P Test) (nat/s Sum).
+
+% The pure instruction count agrees with the structured weighted clock's first index.
+rnm-steps-project : rg-structured-cost R N W -> rnm-steps R N -> type.
+%mode rnm-steps-project +Cost -Steps.
+-nop : rnm-steps-project rg-structured-cost/nop rnm-steps/nop.
+-atom : rnm-steps-project rg-structured-cost/atom rnm-steps/atom.
+-exit : rnm-steps-project rg-structured-cost/exit rnm-steps/exit.
+-seq : rnm-steps-project (rg-structured-cost/seq P Q Sum Weight) (rnm-steps/seq A B Sum)
+       <- rnm-steps-project P A
+       <- rnm-steps-project Q B.
+-again : rnm-steps-project (rg-structured-cost/again P Q Sum Weight) (rnm-steps/again A B Sum)
+         <- rnm-steps-project P A
+         <- rnm-steps-project Q B.
+%worlds () (rnm-steps-project _ _).
+%total D (rnm-steps-project D _).
+
+% Count the two possible iterations of the packer's inner payload loop.
+%abbrev rnm-add-one = nat-add/s nat-add/z.
+%abbrev rnm-add-two = nat-add/s rnm-add-one.
+%abbrev rnm-add-three = nat-add/s rnm-add-two.
+%abbrev rnm-add-five = nat-add/s (nat-add/s rnm-add-three).
+%abbrev rnm-add-eight = nat-add/s (nat-add/s (nat-add/s rnm-add-five)).
+%abbrev rnm-add-nine = nat-add/s rnm-add-eight.
+%abbrev rnm-add-thirteen = nat-add/s (nat-add/s (nat-add/s (nat-add/s rnm-add-nine))).
+%abbrev rnm-known-clock =
+    rnm-steps/seq rnm-steps/atom rnm-steps/atom rnm-add-one.
+%abbrev rnm-zero-clock =
+    rnm-steps/seq rnm-known-clock (rnm-steps/seq rnm-steps/atom
+        (rnm-steps/seq rnm-steps/exit rnm-steps/atom rnm-add-one) rnm-add-one) rnm-add-three.
+%abbrev rnm-one-clock =
+    rnm-steps/seq rnm-known-clock (rnm-steps/seq rnm-steps/atom
+       (rnm-steps/seq (rnm-steps/again (rnm-steps/seq rnm-steps/atom rnm-steps/atom rnm-add-one) rnm-steps/exit rnm-add-three)
+         rnm-steps/atom rnm-add-five) rnm-add-one) rnm-add-three.
+
+% The outer loop charges 10 or 14 instructions per source payload bit.
+rnm-word-charge : re-word -> nat -> type.
+rnm-word-charge/end : rnm-word-charge re-word/nil (nat/s nat/z).
+rnm-word-charge/zero : rnm-word-charge W N -> nat-add rnf-10 N S
+    -> rnm-word-charge (re-word/cons re-symbol/zero W) S.
+rnm-word-charge/one : rnm-word-charge W N -> nat-add (nat/s (nat/s rnf-12)) N S
+    -> rnm-word-charge (re-word/cons re-symbol/one W) S.
+
+% Preserve every physical bit of a word before its terminating zero.
+rnm-pack-word-loop : rnf-frame W Tail S -> {acc : tm-stack} {bits : re-word} {out : tm-stack}
+    rnf-raw bits (tm-stack/cons tm-symbol/zero Tail) S -> rnf-transfer bits acc out
+    -> {run : rl-run rnf-pack-word-loop (rnf-store S acc) (rnf-store (tm-stack/cons tm-symbol/zero Tail) out)}
+    {steps : nat} rnm-word-charge W steps -> rnm-steps run steps -> type.
+%mode rnm-pack-word-loop +Frame +Accumulator -Bits -Out -Raw -Transfer -Run -Steps -Charge -Clock.
+-end : rnm-pack-word-loop rnf-frame/end A re-word/nil A rnf-raw/nil rnf-transfer/nil (rl-run/exit (rnf-test rl-one/zero))
+       (nat/s nat/z) rnm-word-charge/end rnm-steps/exit.
+-zero : rnm-pack-word-loop (rnf-frame/zero F) A _ O (rnf-raw/one (rnf-raw/zero Raw))
+          (rnf-transfer/one (rnf-transfer/zero Move))
+          (rl-run/again Run (rl-run/seq rnf-pack-payload-zero rnf-pack-known-run) (rnf-test rl-one/one))
+          _ (rnm-word-charge/zero Charge (nat-add/s rnm-add-nine))
+          (rnm-steps/again rnm-zero-clock Meter rnm-add-nine)
+        <- rnm-pack-word-loop F (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/zero
+              (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one A)))) Bits O Raw Move Run Steps Charge Meter.
+-one : rnm-pack-word-loop (rnf-frame/one F) A _ O (rnf-raw/one (rnf-raw/one Raw))
+         (rnf-transfer/one (rnf-transfer/one Move))
+         (rl-run/again Run (rl-run/seq rnf-pack-payload-one rnf-pack-known-run) (rnf-test rl-one/one))
+         _ (rnm-word-charge/one Charge (nat-add/s rnm-add-thirteen))
+         (rnm-steps/again rnm-one-clock Meter rnm-add-thirteen)
+       <- rnm-pack-word-loop F (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one
+             (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one A)))) Bits O Raw Move Run Steps Charge Meter.
+%worlds () (rnm-pack-word-loop _ _ _ _ _ _ _ _ _ _).
+%total F (rnm-pack-word-loop F _ _ _ _ _ _ _ _ _).
+
+
+%abbrev rnm-plus-four = [n : nat] nat/s (nat/s (nat/s (nat/s n))).
+%abbrev rnm-plus-five = [n : nat] nat/s (rnm-plus-four n).
+%abbrev rnm-plus-six = [n : nat] nat/s (rnm-plus-five n).
+%abbrev rnm-fourteen = nat/s (nat/s rnf-12).
+
+% Adding a fixed three-step final block contributes four instructions with sequencing.
+rnm-add-three-right : {n : nat} nat-add n (nat/s (nat/s (nat/s nat/z))) (nat/s (nat/s (nat/s n))) -> type.
+%mode rnm-add-three-right +First -Sum.
+- : rnm-add-three-right N Add <- nat-add-comm (rnm-add-three : nat-add _ N _) Add.
+%worlds () (rnm-add-three-right _ _).
+%total {} (rnm-add-three-right _ _).
+
+% Count the complete pack of a tagged word, including its terminating zero.
+rnm-pack-word : rnf-frame W Tail S -> {acc : tm-stack} {bits : re-word} {out : tm-stack}
+    rnf-raw bits Tail S -> rnf-transfer bits acc out
+    -> {run : rl-run rnf-pack-word (rnf-store S acc) (rnf-store Tail out)}
+    {n : nat} rnm-word-charge W n -> rnm-steps run (rnm-plus-four n) -> type.
+%mode rnm-pack-word +Frame +Accumulator -Bits -Output -Raw -Transfer -Run -LoopSteps -Charge -Clock.
+- : rnm-pack-word (Frame : rnf-frame W Tail S) A Bits _ Raw Tr (rl-run/seq rnf-pack-known-run Loop)
+      N Charge (rnm-steps/seq Clock rnm-known-clock Sum)
+    <- rnm-pack-word-loop Frame A B Mid Prefix Move Loop N Charge Clock
+    <- rnf-raw-join Prefix (rnf-raw/zero rnf-raw/nil) Move (rnf-transfer/zero rnf-transfer/nil) Bits Raw Tr
+    <- rnm-add-three-right N Sum.
+%worlds () (rnm-pack-word _ _ _ _ _ _ _ _ _ _).
+%total {} (rnm-pack-word _ _ _ _ _ _ _ _ _ _).
+
+% Each record contributes two word charges and six instructions for its control.
+rnm-memory-charge : ram-memory -> nat -> type.
+rnm-memory-charge/end : rnm-memory-charge ram-memory/nil (nat/s nat/z).
+rnm-memory-charge/record :
+    rnc-key-bits Key K -> rnc-key-bits Value V -> rnm-word-charge K KA -> rnm-word-charge V VA
+    -> rnm-memory-charge M T -> nat-add (rnm-plus-four KA) (rnm-plus-four VA) Pair
+    -> nat-add Pair T Total
+    -> rnm-memory-charge (ram-memory/cons Key Value M) (rnm-plus-six Total).
+
+% Keep the exact source clock of a traversal to the final memory tag.
+rnm-pack-memory-loop : rnf-memory Memory Tail S -> {acc : tm-stack} {bits : re-word} {out : tm-stack}
+    rnf-raw bits (tm-stack/cons tm-symbol/zero Tail) S -> rnf-transfer bits acc out
+    -> {run : rl-run rnf-pack-memory-loop (rnf-store S acc) (rnf-store (tm-stack/cons tm-symbol/zero Tail) out)}
+    {steps : nat} rnm-memory-charge Memory steps -> rnm-steps run steps -> type.
+%mode rnm-pack-memory-loop +Memory +Accumulator -Bits -Output -Raw -Transfer -Run -Steps -Charge -Clock.
+-end : rnm-pack-memory-loop rnf-memory/nil A re-word/nil A rnf-raw/nil rnf-transfer/nil
+       (rl-run/exit (rnf-test rl-one/zero)) (nat/s nat/z) rnm-memory-charge/end rnm-steps/exit.
+-record : rnm-pack-memory-loop (rnf-memory/cons Key Value Rest) A _ Out
+           (rnf-raw/one Raw) (rnf-transfer/one Move)
+           (rl-run/again Next (rl-run/seq (rl-run/seq RunValue RunKey) rnf-pack-known-run) (rnf-test rl-one/one))
+           (rnm-plus-six N) (rnm-memory-charge/record KBits VBits KCharge VCharge TCharge Pair Work)
+           (rnm-steps/again (rnm-steps/seq rnm-known-clock (rnm-steps/seq KCost VCost Pair) rnm-add-three)
+             TCost (nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s Work))))))
+         <- rnf-word-frame Key K KeyFrame
+         <- rnf-word-frame Value V ValueFrame
+         <- rnc-key-bits-build Key KeyFrame KBits
+         <- rnc-key-bits-build Value ValueFrame VBits
+         <- rnm-pack-word KeyFrame (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one A))
+              KB AfterKey KRaw KMove RunKey Ks KCharge KCost
+         <- rnm-pack-word ValueFrame AfterKey VB AfterValue VRaw VMove RunValue Vs VCharge VCost
+         <- rnm-pack-memory-loop Rest AfterValue TB Out TRaw TMove Next Ts TCharge TCost
+         <- rnf-raw-join VRaw TRaw VMove TMove TailBits TailRaw TailMove
+         <- rnf-raw-join KRaw TailRaw KMove TailMove More Raw Move
+         <- nat-add-witness (rnm-plus-four Ks) (rnm-plus-four Vs) PairN Pair
+         <- nat-add-witness PairN Ts N Work.
+%worlds () (rnm-pack-memory-loop _ _ _ _ _ _ _ _ _ _).
+%total M (rnm-pack-memory-loop M _ _ _ _ _ _ _ _ _).
+
+% Count the entire sparse-memory pack, including the last end tag and sequencing.
+rnm-pack-memory : rnf-memory Memory Tail S -> {acc : tm-stack} {bits : re-word} {out : tm-stack}
+    rnf-raw bits Tail S -> rnf-transfer bits acc out
+    -> {run : rl-run rnf-pack-memory (rnf-store S acc) (rnf-store Tail out)}
+    {steps : nat} rnm-memory-charge Memory steps -> rnm-steps run (rnm-plus-four steps) -> type.
+%mode rnm-pack-memory +Memory +Accumulator -Bits -Output -Raw -Transfer -Run -Steps -Charge -Clock.
+- : rnm-pack-memory (Memory : rnf-memory M Tail S) A Bits _ Raw Tr
+      (rl-run/seq rnf-pack-known-run Loop) N Charge (rnm-steps/seq Clock rnm-known-clock Sum)
+    <- rnm-pack-memory-loop Memory A B Mid Prefix Move Loop N Charge Clock
+    <- rnf-raw-join Prefix (rnf-raw/zero rnf-raw/nil) Move (rnf-transfer/zero rnf-transfer/nil) Bits Raw Tr
+    <- rnm-add-three-right N Sum.
+%worlds () (rnm-pack-memory _ _ _ _ _ _ _ _ _ _).
+%total {} (rnm-pack-memory _ _ _ _ _ _ _ _ _ _).
+
+%abbrev rnm-sixteen = rnm-plus-four rnf-12.
+%abbrev rnm-add-sixteen = nat-add/s (nat-add/s (nat-add/s rnm-add-thirteen)).
+%abbrev rnm-le-four = [d : nat-le A B] nat-le/s (nat-le/s (nat-le/s (nat-le/s d))).
+%abbrev rnm-le-six = [d : nat-le A B] nat-le/s (nat-le/s (rnm-le-four d)).
+%abbrev rnm-le-ten = [d : nat-le A B] rnm-le-four (rnm-le-six d).
+%abbrev rnm-le-fourteen = [d : nat-le A B] rnm-le-four (rnm-le-ten d).
+%abbrev rnm-shift-left-five = [d : nat-add A B C] nat-add/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s d)))).
+%abbrev rnm-shift-left-ten = [d : nat-add A B C] rnm-shift-left-five (rnm-shift-left-five d).
+
+% A positive canonical RAM word has as many stored payload bits as its charged width.
+rnm-positive-width : rnf-positive P W -> ram-pos-width P N -> rnc-bit-count W N -> type.
+%mode rnm-positive-width +Encoding +Width -Count.
+-one : rnm-positive-width rnf-positive/one ram-pos-width/one (rnc-bit-count/cons rnc-bit-count/nil).
+-even : rnm-positive-width (rnf-positive/even P) (ram-pos-width/even W) (rnc-bit-count/cons B)
+        <- rnm-positive-width P W B.
+-odd : rnm-positive-width (rnf-positive/odd P) (ram-pos-width/odd W) (rnc-bit-count/cons B)
+       <- rnm-positive-width P W B.
+%worlds () (rnm-positive-width _ _ _).
+%total P (rnm-positive-width P _ _).
+
+% An inner word scan uses at most sixteen instructions per payload bit and one exit.
+rnm-word-budget : rnm-word-charge W S -> rnc-bit-count W N -> {cap : nat} nat-mul N rnm-sixteen cap
+    -> nat-le S (nat/s cap) -> type.
+%mode rnm-word-budget +Charge +Bits -Cap -Product -Bound.
+-end : rnm-word-budget rnm-word-charge/end rnc-bit-count/nil nat/z nat-mul/z (nat-le/s nat-le/z).
+-zero : rnm-word-budget (rnm-word-charge/zero Tail Sum) (rnc-bit-count/cons Len) _
+         (nat-mul/s rnm-add-sixteen Product) Bound
+        <- rnm-word-budget Tail Len P Product Earlier
+        <- nat-gcd-cost-add-monotone Sum (rnm-add-sixteen : nat-add rnm-sixteen (nat/s P) _)
+             (rnm-le-ten nat-le/z) Earlier Bound.
+-one : rnm-word-budget (rnm-word-charge/one Tail Sum) (rnc-bit-count/cons Len) _
+        (nat-mul/s rnm-add-sixteen Product) Bound
+       <- rnm-word-budget Tail Len P Product Earlier
+       <- nat-gcd-cost-add-monotone Sum (rnm-add-sixteen : nat-add rnm-sixteen (nat/s P) _)
+            (rnm-le-fourteen nat-le/z) Earlier Bound.
+%worlds () (rnm-word-budget _ _ _ _ _).
+%total D (rnm-word-budget D _ _ _ _).
+
+% Charge the RAM source width, which also counts a bit for its special zero.
+rnm-key-budget : rnc-key-bits Key W -> ram-width Key N -> rnm-word-charge W S
+    -> {cap : nat} nat-mul N rnm-sixteen cap -> nat-le S (nat/s cap) -> type.
+%mode rnm-key-budget +Word +Width +Charge -Cap -Product -Bound.
+-zero : rnm-key-budget rnc-key-bits/zero ram-width/zero rnm-word-charge/end
+         _ (nat-mul/s rnm-add-sixteen nat-mul/z) (nat-le/s nat-le/z).
+-pos : rnm-key-budget (rnc-key-bits/pos P) (ram-width/pos W) Charge Cap Product Bound
+       <- rnm-positive-width P W Count
+       <- rnm-word-budget Charge Count Cap Product Bound.
+%worlds () (rnm-key-budget _ _ _ _ _ _).
+%total K (rnm-key-budget K _ _ _ _ _).
+
+% Raise the right summand of an addition by five.
+rnm-shift-right-five : nat-add A B C -> nat-add A (rnm-plus-five B) (rnm-plus-five C) -> type.
+%mode rnm-shift-right-five +Before -After.
+- : rnm-shift-right-five D Out
+    <- nat-add-right-succ D A
+    <- nat-add-right-succ A B
+    <- nat-add-right-succ B C
+    <- nat-add-right-succ C E
+    <- nat-add-right-succ E Out.
+%worlds () (rnm-shift-right-five _ _).
+%total {} (rnm-shift-right-five _ _).
+
+% The memory loop uses at most sixteen instructions per charged record bit, plus its final test.
+rnm-memory-budget : rnm-memory-charge M S -> ram-memory-bits M B -> {cap : nat}
+    nat-mul B rnm-sixteen cap -> nat-le S (nat/s cap) -> type.
+%mode rnm-memory-budget +Charge +Bits -Cap -Product -Bound.
+-nil : rnm-memory-budget rnm-memory-charge/end ram-memory-bits/nil nat/z nat-mul/z (nat-le/s nat-le/z).
+-cons : rnm-memory-budget (rnm-memory-charge/record Key Value K V Tail Pair Sum)
+         (ram-memory-bits/cons KW VW Words TailBits (nat-add/s Total)) _ (nat-mul/s rnm-add-sixteen Product)
+         (rnm-le-six Upper)
+        <- rnm-key-budget Key KW K KP KM KB
+        <- rnm-key-budget Value VW V VP VM VB
+        <- rnm-memory-budget Tail TailBits TP TM TB
+        <- nat-add-witness KP VP PP Paired
+        <- nat-mul-add-left Words KM VM Paired PairProd
+        <- rnm-shift-right-five Paired ShiftPair
+        <- nat-gcd-cost-add-monotone Pair (rnm-shift-left-five ShiftPair)
+             (rnm-le-four KB) (rnm-le-four VB) PairUpper
+        <- nat-add-witness PP TP P AddProduct
+        <- nat-add-right-succ AddProduct ShiftTotal
+        <- nat-gcd-cost-add-monotone Sum (rnm-shift-left-ten ShiftTotal) PairUpper TB Upper
+        <- nat-mul-add-left Total PairProd TM AddProduct Product.
+%worlds () (rnm-memory-budget _ _ _ _ _).
+%total M (rnm-memory-budget M _ _ _ _).
+
+
+% The exact operational memory pack costs at most 16B+5 for source footprint B.
+rnm-pack-bounded : rnf-memory M Tail S -> ram-memory-bits M B -> {acc : tm-stack} {bits : re-word} {out : tm-stack}
+    rnf-raw bits Tail S -> rnf-transfer bits acc out
+    -> {run : rl-run rnf-pack-memory (rnf-store S acc) (rnf-store Tail out)}
+    {steps : nat} rnm-steps run steps -> {cap : nat} nat-mul B rnm-sixteen cap
+    -> nat-le steps (rnm-plus-five cap) -> type.
+%mode rnm-pack-bounded +Memory +Bits +Accumulator -RawBits -Output -Raw -Transfer -Run -Steps -Clock -Cap -Product -Bound.
+- : rnm-pack-bounded Memory Bits Acc RawBits Out Raw Transfer Run (rnm-plus-four N) Clock Cap Product
+      (rnm-le-four Bound)
+    <- rnm-pack-memory Memory Acc RawBits Out Raw Transfer Run N Charge Clock
+    <- rnm-memory-budget Charge Bits Cap Product Bound.
+%worlds () (rnm-pack-bounded _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (rnm-pack-bounded _ _ _ _ _ _ _ _ _ _ _ _ _).
