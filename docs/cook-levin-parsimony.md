@@ -658,3 +658,22 @@ The moving clock is exactly (2N+5), followed by one stopping tick.
 `nph-link-phase` passes the exact two output tapes and the explicit
 termination row to the native phase linker. The arity-one example
 checks the header `1111110` and the first unread source body bit.
+
+### Native shifted anchor occurrence
+
+`npa-run` emits the positive occurrence at index (2N+K) for any of
+the four fixed anchor offsets (K) in the existing `em-layout`.
+`npa-false-anchor` identifies offset zero with the false variable
+designated by `em-guards`. The two-tape controller scans back over
+the original unary arity, writes two ones per source one, and
+returns to the unchanged body cursor. It appends the exact index
+and delimiter at the target's blank cursor. When the source's left
+exterior was implicit, the return leaves one explicit blank there.
+
+The exact overhead is (3N+K+5) moving ticks and one stopping tick.
+`npa-after-header` recovers the actual source and output cursors from
+the native enlarged-header stage. `npa-link-phase` exports the anchor
+run with its explicit stop row to the native phase linker. The
+arity-one, offset-three example checks output `0111110` in eleven
+moves. The result is one anchor occurrence so it can be called when
+emitting any of the three fixed anchor clauses.
