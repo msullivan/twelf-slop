@@ -563,3 +563,18 @@ provides ordinary rectangular product ranks.
 tabulates the bijection between those ranks and the disjoint sum.
 It proves that the gcd fiber counts sum to A × B, with a checked
 2 by 3 example.
+
+[math/coprime-rectangle-floor-reindex.elf](../math/coprime-rectangle-floor-reindex.elf)
+reindexes each divisibility column by dividing both sides by the
+column's positive divisor. Floor division preserves the order of the
+sides, so the reduced gcd cutoff is the floor of the original cutoff.
+The rectangular partition theorem then identifies the column count
+with the product of the two floor quotients.
+
+[math/coprime-rectangle-mobius-dispatch.elf](../math/coprime-rectangle-mobius-dispatch.elf)
+uses the existing Möbius divisor-sum identity to select the gcd-one
+fiber. [math/coprime-rectangle-mobius-floor.elf](../math/coprime-rectangle-mobius-floor.elf)
+proves that the sum of μ(d) floor(A/d) floor(B/d) through the smaller
+side equals the exact number of coprime ordered pairs. The integer
+value of the weighted sum is unique. Both orientations of the 2 by 3
+rectangle give five.
