@@ -476,3 +476,17 @@ two-symbol tape. Its launch is the paired block encoding of the staged
 tape, including the separator and both component lists. Its halt tape
 decodes to the exact X3C wire. The measured clock retains the compiled
 step overhead and meets (16L+20) at logical wire length (L).
+
+### Native access to the packed SAT body
+
+`nsh-table` in `sat-packed-single-tape-header.elf` starts at the first
+bit of an ordinary packed SAT word. For arity (N), it preserves the
+(N) header ones, turns the header's terminating zero into a blank
+separator, and stops at the first body cell. The halt has the unchanged
+body under the head. Its left stack starts with the separator, followed
+by the unary arity and the producer's original exterior padding.
+
+The exact clock is (N+2) ticks, including the stop, and is bounded by
+the measured packed word length plus one. The concrete example starts
+from `11010` and checks that the machine leaves the two arity ones
+and body `10` on the resulting tape in four ticks.

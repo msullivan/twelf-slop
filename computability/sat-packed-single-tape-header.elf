@@ -1,0 +1,161 @@
+%% Single-tape split of the ordinary packed SAT header
+%% Twelf development contributors
+
+%abbrev nsh-stop = nat/s nat/z.
+
+nsh-table : tm-table =
+    tm-table/row tm-action/stop
+      (tm-action/move nsh-stop tm-symbol/blank tm-dir/right)
+      (tm-action/move nat/z tm-symbol/one tm-dir/right)
+      (tm-table/row tm-action/stop tm-action/stop tm-action/stop tm-table/nil).
+
+nsh-ones : nat -> tm-stack -> tm-stack -> type.
+nsh-ones/nil : nsh-ones nat/z Tail Tail.
+nsh-ones/cons : nsh-ones N Tail Arity -> nsh-ones (nat/s N) Tail (tm-stack/cons tm-symbol/one Arity).
+
+
+%% Attribute a scanned one to the arity while retaining the same physical stack.
+nsh-ones-rise :
+    nsh-ones N (tm-stack/cons tm-symbol/one L) Arity -> nsh-ones (nat/s N) L Arity -> type.
+%mode nsh-ones-rise +Before -After.
+
+-nil : nsh-ones-rise nsh-ones/nil (nsh-ones/cons nsh-ones/nil).
+
+-cons : nsh-ones-rise (nsh-ones/cons Before) (nsh-ones/cons After)
+         <- nsh-ones-rise Before After.
+
+%worlds () (nsh-ones-rise _ _).
+%total D (nsh-ones-rise D _).
+
+
+nsh-split : nat -> tab-bits -> tm-stack -> tm-tape -> type.
+nsh-split/at :
+    nsh-ones N Left Arity -> ro-word Body (tm-stack/cons X R)
+ -> nsh-split N Body Left (tm-tape/at (tm-stack/cons tm-symbol/blank Arity) X R).
+
+
+%% Count the just-scanned one as arity instead of caller exterior.
+nsh-split-rise :
+    nsh-split N Body (tm-stack/cons tm-symbol/one Left) End -> nsh-split (nat/s N) Body Left End -> type.
+%mode nsh-split-rise +Before -After.
+
+- : nsh-split-rise (nsh-split/at Original Body) (nsh-split/at Arity Body)
+     <- nsh-ones-rise Original Arity.
+
+%worlds () (nsh-split-rise _ _).
+%total {} (nsh-split-rise _ _).
+
+
+%% Advance over exactly N unary ones and turn the delimiter into a
+%% blank. The resulting head is on the unchanged ordinary body.
+nsh-split-path :
+    tab-header N Body Word -> {Left:tm-stack} ro-word Word (tm-stack/cons Start R)
+ -> {End:tm-tape} nsh-split N Body Left End
+ -> cn-path nsh-table (tm-config/at nat/z (tm-tape/at Left Start R))
+       (tm-config/at nsh-stop End) (nat/s N) -> type.
+%mode nsh-split-path +Header +Left +Literal -Final -Split -Path.
+
+-zero : nsh-split-path tab-header/zero Left
+         (ro-word/cons ro-word-bit/zero (Body:ro-word W (tm-stack/cons X R)))
+         (tm-tape/at (tm-stack/cons tm-symbol/blank Left) X R)
+         (nsh-split/at nsh-ones/nil Body)
+         (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) tm-lookup/zero) cn-path/done).
+
+-one : nsh-split-path (tab-header/succ Header) Left
+        (ro-word/cons ro-word-bit/one (Tail:ro-word W (tm-stack/cons X R)))
+        End Split
+        (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) tm-lookup/one) Path)
+        <- nsh-split-path Header (tm-stack/cons tm-symbol/one Left) Tail End Original Path
+        <- nsh-split-rise Original Split.
+
+%worlds () (nsh-split-path _ _ _ _ _ _).
+%total D (nsh-split-path D _ _ _ _ _).
+
+
+%% The final state stops at the body head, even for a blank empty word.
+nsh-stopping-tick :
+    {T:tm-tape} tm-tick nsh-table (tm-config/at nsh-stop T) tm-outcome/stop -> type.
+%mode nsh-stopping-tick +FinalTape -Stop.
+
+-blank : nsh-stopping-tick (tm-tape/at L tm-symbol/blank R)
+          (tm-tick/at tm-act/stop (tm-lookup/s tm-lookup/blank)).
+
+-zero : nsh-stopping-tick (tm-tape/at L tm-symbol/zero R)
+         (tm-tick/at tm-act/stop (tm-lookup/s tm-lookup/zero)).
+
+-one : nsh-stopping-tick (tm-tape/at L tm-symbol/one R)
+        (tm-tick/at tm-act/stop (tm-lookup/s tm-lookup/one)).
+
+%worlds () (nsh-stopping-tick _ _).
+%total {} (nsh-stopping-tick _ _).
+
+
+nsh-header-run : tab-bits -> nat -> tab-bits -> tm-tape -> type.
+nsh-header-run/at :
+    {End:tm-tape} nsh-split N Body Left End
+ -> {Halt:tm-halts nsh-table (tm-config/at nat/z (tm-tape/at Left X R)) (tm-config/at nsh-stop End)}
+    tm-halt-time Halt (nat/s (nat/s N))
+ -> cl-single-ordinary-word Word (tm-tape/at Left X R)
+ -> nsh-header-run Word N Body (tm-tape/at Left X R).
+
+
+%% The packed tape splits in exactly N+2 ticks. The unary arity,
+%% blank separator, body, and original exterior padding coexist
+%% on the actual halt tape.
+nsh-header-run-build :
+    tab-header N Body Word -> {Start:tm-tape} cl-single-ordinary-word Word Start
+ -> nsh-header-run Word N Body Start -> type.
+%mode nsh-header-run-build +Header +ActualTape +Ordinary -SplitRun.
+
+- : nsh-header-run-build Header (tm-tape/at Left X R) (cl-single-ordinary-word/at Pad Literal)
+     (nsh-header-run/at End Split Halt Time (cl-single-ordinary-word/at Pad Literal))
+     <- nsh-split-path Header Left Literal End Split Path
+     <- nsh-stopping-tick End Stop
+     <- sx-path-before-halt Path (tm-halts/stop Stop) tm-halt-time/stop _ Add Halt Count
+     <- sx-halt-clock-successor Add Count Time.
+
+%worlds () (nsh-header-run-build _ _ _ _).
+%total {} (nsh-header-run-build _ _ _ _).
+
+
+%% The local N+2 clock is at most the actual packed bit length plus one.
+nsh-header-clock-bound :
+    tab-header N Body Word
+ -> {Length:nat} tab-length Word Length
+ -> {Cap:nat} red-poly-eval (pt-succ red-poly/input) Length Cap -> nat-le (nat/s (nat/s N)) Cap -> type.
+%mode nsh-header-clock-bound +Header -Length -Measured -Cap -Policy -Bound.
+
+- : nsh-header-clock-bound (Header:tab-header N Body Word)
+     (nat/s Sum) Measured (nat/s (nat/s Sum)) Policy (nat-le/s (nat-le/s Arity))
+     <- sv-length-build Body Size BodyLength
+     <- nat-add-witness N Size Sum Add
+     <- tab-header-length Header BodyLength Add Measured
+     <- pt-eval-succ red-poly-eval/input Policy
+     <- graph-le-add Add Arity.
+
+%worlds () (nsh-header-clock-bound _ _ _ _ _ _).
+%total {} (nsh-header-clock-bound _ _ _ _ _ _).
+
+
+nsh-example : type.
+
+%% On the ordinary tape 11010, preserve two unary ones, replace the
+%% header delimiter with blank and stop at the body 10 in four ticks.
+- : nsh-example
+     <- nsh-header-run-build
+          (tab-header/succ (tab-header/succ tab-header/zero):
+           tab-header red-two (tab-bits/one (tab-bits/zero tab-bits/nil))
+             (tab-bits/one (tab-bits/one (tab-bits/zero (tab-bits/one (tab-bits/zero tab-bits/nil))))))
+          _
+          (cl-single-ordinary-word/at rl-tape-padding/nil
+            (ro-word/cons ro-word-bit/one
+              (ro-word/cons ro-word-bit/one
+                (ro-word/cons ro-word-bit/zero
+                  (ro-word/cons ro-word-bit/one (ro-word/cons ro-word-bit/zero (ro-word/end rl-tape-padding/nil)))))))
+          (nsh-header-run/at
+            (tm-tape/at (tm-stack/cons tm-symbol/blank
+              (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one tm-stack/nil)))
+              tm-symbol/one (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/blank tm-stack/nil)))
+            _ _ _ _).
+
+%query 1 1 nsh-example.
