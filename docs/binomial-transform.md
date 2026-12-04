@@ -173,3 +173,33 @@ coefficient uses $\binom{3}{2}\binom{2}{1}=3\cdot2=6$.
 [Agreement with the verified product](../math/newton-union-basis.elf)
 [Closed formula and example](../math/newton-union-closed.elf)
 [Constructive subset coordinates](../math/newton-union-cover-code.elf)
+
+## Finite sums and antidifferences
+
+For Newton coefficients $C=[c_0,c_1,\ldots]$, prepending a constant
+$h$ gives an expansion whose first forward difference is the original
+expansion. `na-telescope` checks that the sum over the half-open
+interval $[m,n)$ equals the difference of the new expansion's
+evaluations at $n$ and $m$. Prepending zero normalizes its value at
+zero, so `na-prefix-sum` computes the sum from zero through $n-1$
+as the evaluation of that normalized expansion at $n$.
+
+`na-normalized-unique` proves coefficient uniqueness at width $W+1$
+from the initial value zero and $W$ consecutive matching first
+differences. `na-normalized-value-unique` also compares expansions
+of arbitrary widths. Matching first differences through argument
+$n-1$ and normalization at zero suffice for equal values at $n$.
+If the original last coefficient is nonzero at degree $d$, the
+antidifference has that same nonzero coefficient at degree $d+1$.
+`na-antidifference-exact` gives the corresponding nonzero leading
+difference and all higher zero differences.
+
+For binomial basis terms, `na-hockey-stick` gives the exact natural
+count and signed Newton sum for
+$\sum_{j=0}^{n-1}\binom{j}{k}=\binom{n}{k+1}$. The checked examples
+give six for the sum of degree-one basis values up to argument four
+and four for the signed sample row `[2,-1,3]` summed up to argument
+three. Both ranges exclude their upper endpoint.
+[Interval sums and telescoping](../math/newton-antidifference.elf)
+[Normalized uniqueness and exact degree](../math/newton-antidifference-unique.elf)
+[Hockey-stick identity and examples](../math/newton-hockey-stick.elf)
