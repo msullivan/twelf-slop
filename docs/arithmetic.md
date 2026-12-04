@@ -164,3 +164,20 @@ grid entry except the pair `(a,b)` has a strictly smaller
 product and remains a coprime pair. The full divisor-sum
 identity then determines the remaining entry. The checked
 queries cover `1·2`, `2·3`, and `4·3`.
+
+[math/mobius-factorization.elf](../math/mobius-factorization.elf)
+groups any certified prime factorization into coprime prime
+powers and evaluates the Möbius function by multiplying their
+closed values. The fold agrees with the divisor recurrence,
+so its value is independent of the input factorization and
+grouping. For squarefree integers the prime count is also
+independent of the transcript, by uniqueness of prime
+factorization up to permutation.
+
+The classification returns either a prime-square divisor
+and value zero, or groups of exponent one and the sign
+`(−1)^k` for their count `k`. The squarefree certificate
+refutes any proposed prime-square divisor. Conversely, the
+zero-to-square theorem constructs an actual prime-square
+divisor from a certified zero value. The queries check
+`1`, `3`, `6`, and `12`.
