@@ -378,3 +378,32 @@ applies the Möbius divisor identity to the incidence rows,
 so the weighted matrix calculation selects precisely the
 gcd-one band. The queries verify sums of one, seven,
 and eleven at bounds one, three, and four.
+
+## Grouping the Möbius floor sum by quotient
+
+[math/coprime-floor-blocks.elf](../math/coprime-floor-blocks.elf)
+proves the exact lower boundary of each consecutive
+quotient block. Starting from a right endpoint `r`, let
+`q = ⌊B/r⌋`. Every divisor in
+`⌊B/(q+1)⌋ < d ≤ r` has quotient `q`, and every
+positive divisor at or below the lower boundary has a
+strictly larger quotient.
+
+[math/coprime-floor-group-eval.elf](../math/coprime-floor-group-eval.elf)
+uses the blocks to evaluate the floor sum, consuming
+the precomputed Möbius table from right to left. It
+sums the Möbius values in each block and multiplies that
+sum by the shared square `q²`.
+[math/coprime-floor-group-correct.elf](../math/coprime-floor-group-correct.elf)
+proves agreement with the term-by-term formula and the
+coprime-square rank count.
+
+[math/coprime-floor-group-cost.elf](../math/coprime-floor-group-cost.elf)
+certifies that an evaluation with `K` blocks at bound
+`B` visits exactly `B` Möbius values and uses exactly
+`2K` floor divisions and `K` squares after table
+construction. It constructs `⌊√B⌋` and proves
+`K ≤ 2⌊√B⌋`. These are arithmetic operation counts.
+The bound-six query checks four blocks, eight divisions,
+and four squares. The bound-four query checks the result
+of eleven coprime pairs.
