@@ -893,3 +893,18 @@ The natural-key example merges two equal-key singletons, checks the order of
 their distinct bit payloads, and verifies that exactly one comparison is made.
 The generated signature loads after the sorting arithmetic and cached AVL
 join and its inorder laws.
+
+## Stable cached AVL mergesort
+
+Cached AVL mergesort splits the input by ordinal at the rounded half,
+recursively sorts the two balanced cached pieces, and uses the stable cached
+merge to combine their results. The checked inorder witness gives the exact
+list mergesort derivation with its comparison count. Inputs need an exact
+cache and AVL balance and may include duplicate keys.
+
+The resulting cache preserves the input cardinality. The checked comparison
+budget is the input cardinality times its ceiling base-two logarithm, with
+height zero for empty lists and singletons. The budget covers key comparisons
+during merges. The example sorts keys 1, 0, 1 in three comparisons and checks
+the original order of the distinct payloads at key 1. The signature loads
+after cached sequence merge.
