@@ -296,3 +296,33 @@ and four. This also checks the zero endpoint, where $n-1$ and $2n-1$
 are both represented as the signed integer $-1$.
 [Affine evaluation and exact division](../math/faulhaber-newton-arithmetic.elf)
 [Faulhaber formulas and examples](../math/faulhaber-small.elf)
+
+### Constructing rational monomial coefficients
+
+`fc-rational-build` converts any finite integer Newton coefficient
+row into an explicit rational monomial coefficient row of the same
+width, in ascending degree order. For width $d+1$, the common
+denominator is $d!$. The empty row has denominator one. The conversion
+clears each Newton coefficient using the certified quotient $d!/k!$,
+then applies the signed first-kind Stirling matrix. Thus numerator
+$j$ is $\sum_{k=0}^{d}(d!/k!)c_k s(k,j)$, where $s(k,j)$ is the
+signed first-kind Stirling coefficient. The inverse
+second-kind matrix and its factorial column scaling identify the
+resulting monomial expansion with the original Newton expansion.
+
+`fc-rational-eval` gives exact rational equality at every natural
+argument. Monomial evaluation uses the actual natural powers,
+integer numerator coefficients, and their common positive
+denominator. For example, the Newton row `[2,-1,3]` becomes the
+monomial row `[4,-5,3]/2`.
+
+`fc-power-sum-build` builds the rational monomial polynomial for
+every natural exponent, independently of the sum endpoint.
+`fc-power-sum-eval` proves that evaluation at any natural endpoint
+equals the actual finite power sum. The checked first-power example
+constructs the coefficients of $(x^2-x)/2$ directly.
+[Factorial clearing](../math/newton-monomial-denominator.elf)
+[Matrix column scaling](../math/newton-monomial-columns.elf)
+[Monomial evaluation](../math/newton-monomial-evaluation.elf)
+[Rational coefficient conversion](../math/newton-monomial-conversion.elf)
+[General power-sum polynomials and examples](../math/faulhaber-rational-polynomial.elf)
