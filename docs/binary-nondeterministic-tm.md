@@ -210,3 +210,11 @@ accepting state, while a move consumes one unit of the moving cutoff.
 The ranking theorems enumerate exactly the bounded accepting branch words,
 once each. The concrete zero-fuel example counts two distinct stops at the
 accepting entry when both branch tables are empty.
+
+`binary-alphabet-nondeterministic-sat-count.elf` turns the exact trace
+bijection into numerical equality. `bna-sat-counted-output` returns the
+physical reduction result and both exhaustive censuses at one natural count.
+The source census starts on the canonical paired launch and uses the source
+moving cutoff. The assignment census uses the exact formula encoded in the
+halt tape's packed word. Either branch bit can count as the final stop, even
+when the two bits select identical actions.
