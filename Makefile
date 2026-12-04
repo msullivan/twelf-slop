@@ -20,7 +20,7 @@ GELF_SIGNATURES += build/bst-order-statistics.elf build/bst-interval.elf build/b
 
 .PHONY: all check test-gelf smlnj
 GELF_SIGNATURES += build/vector-gather.elf build/vector-permutations.elf
-GELF_SIGNATURES += build/list-matrix-determinant-two.elf build/list-matrix-inverse-two.elf build/list-matrix-inverse-two-laws.elf build/list-matrix-determinant-three.elf build/list-matrix-adjugate-three.elf build/list-matrix-inverse-three.elf
+GELF_SIGNATURES += build/list-matrix-determinant-two.elf build/list-matrix-inverse-two.elf build/list-matrix-inverse-two-laws.elf build/list-matrix-determinant-three.elf build/list-matrix-adjugate-three.elf build/list-matrix-inverse-three.elf build/list-matrix-leibniz.elf
 GELF_SIGNATURES += build/runtime-frattini-cosets.elf
 GELF_SIGNATURES += build/vector-enumeration.elf build/group-runtime-algebra.elf \
     build/runtime-group-center-count.elf build/runtime-group-cyclic-count.elf build/runtime-group-cyclic-algebra.elf
@@ -82,6 +82,7 @@ build/list-matrix-inverse-two-laws.elf: templates/list-matrix-identity.gelf temp
 build/list-matrix-determinant-three.elf: templates/list-matrix-determinant-three.gelf templates/list-matrix-determinant-three-laws.gelf templates/list-matrix-determinant-three-laplace.gelf
 build/list-matrix-adjugate-three.elf: templates/list-matrix-adjugate-three.gelf templates/list-matrix-adjugate-three-right.gelf templates/list-matrix-adjugate-three-left.gelf
 build/list-matrix-inverse-three.elf: templates/list-matrix-scale.gelf templates/list-matrix-scale-transpose.gelf templates/list-matrix-scale-product.gelf templates/list-matrix-inverse-three.gelf
+build/list-matrix-leibniz.elf: templates/list-split-laws.gelf templates/list-lookup-laws.gelf templates/list-matrix-leibniz.gelf
 
 build/list-dedup.elf: templates/list-dedup.gelf
 

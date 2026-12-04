@@ -397,3 +397,22 @@ evaluated independently. `templates/list-matrix-scale-product.gelf`
 proves the scalar scaling law for any compatible rectangular
 product. The right-factor law uses commutative multiplication.
 The two-element field example checks both identity products.
+
+## Arbitrary-size determinant by permutation ranks
+
+`templates/list-matrix-leibniz.gelf` computes the Leibniz
+determinant of a square matrix of any size. It visits every
+factorial rank in order, uses the checked unranking theorem
+to obtain the corresponding permutation, and multiplies the
+selected entries in row order. The checked inversion parity
+places each product in the even or odd sum. The determinant
+is the even sum minus the odd sum.
+
+The term-lookup theorem locates the contribution of any
+certified permutation at its factorial rank. The existing
+factorial rank functionality and injectivity give a unique
+rank for each permutation and a unique permutation at each
+rank. The two-element field examples check the empty
+determinant and compare the general computation with the
+six-term formula on singular and nonsingular three-by-three
+matrices.
