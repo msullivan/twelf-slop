@@ -20,7 +20,7 @@ GELF_SIGNATURES += build/bst-order-statistics.elf build/bst-interval.elf build/b
 
 .PHONY: all check test-gelf smlnj
 GELF_SIGNATURES += build/vector-gather.elf build/vector-permutations.elf
-GELF_SIGNATURES += build/list-matrix-determinant-two.elf build/list-matrix-inverse-two.elf
+GELF_SIGNATURES += build/list-matrix-determinant-two.elf build/list-matrix-inverse-two.elf build/list-matrix-inverse-two-laws.elf
 GELF_SIGNATURES += build/runtime-frattini-cosets.elf
 GELF_SIGNATURES += build/vector-enumeration.elf build/group-runtime-algebra.elf \
     build/runtime-group-center-count.elf build/runtime-group-cyclic-count.elf build/runtime-group-cyclic-algebra.elf
@@ -78,6 +78,7 @@ build/list-matrix-direct-sum.elf: templates/list-matrix-direct-sum.gelf template
 build/list-matrix-block-trace.elf: templates/list-matrix-direct-sum-trace.gelf templates/list-matrix-kronecker-trace-split.gelf templates/list-matrix-kronecker-trace.gelf templates/list-matrix-kronecker-identity.gelf templates/list-matrix-kronecker-power.gelf templates/list-matrix-kronecker-power-trace.gelf
 build/list-matrix-determinant-two.elf: templates/list.gelf templates/list-structural.gelf templates/list-append-laws.gelf templates/list-transpose.gelf templates/list-transpose-laws.gelf templates/list-matrix-append.gelf templates/list-matrix-product.gelf templates/list-matrix-product-unique.gelf templates/list-matrix-determinant-two.gelf templates/list-matrix-dot-distribution.gelf templates/scalar-mul-interchange.gelf templates/list-matrix-determinant-two-ring.gelf templates/list-matrix-determinant-two-product.gelf
 build/list-matrix-inverse-two.elf: templates/list-matrix-adjugate-two.gelf templates/list-matrix-inverse-two.gelf templates/list-matrix-inverse-two-obstruction.gelf
+build/list-matrix-inverse-two-laws.elf: templates/list-matrix-identity.gelf templates/list-matrix-identity-laws.gelf templates/list-matrix-dot-compose.gelf templates/list-matrix-assoc.gelf templates/list-matrix-product-transpose.gelf templates/list-matrix-two-inverse-laws.gelf
 
 build/list-dedup.elf: templates/list-dedup.gelf
 

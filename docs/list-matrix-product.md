@@ -343,3 +343,13 @@ inverse over a field with distinct zero and one. The
 two-element field examples check both identity products of
 an invertible matrix and both adjugate products of a singular
 matrix.
+
+`templates/list-matrix-two-inverse-laws.gelf` works with any
+two-by-two inverse certified by exact matrix products. It proves
+that a left and a right inverse must coincide, inverses reverse
+matrix multiplication order, and the transpose of an inverse is
+the inverse of the transpose. A nonzero determinant constructs a
+two-sided inverse. Either one-sided inverse forces the determinant
+to be nonzero and can therefore be certified on both sides. The
+two-element field examples compare independent inverse computations
+for a product and a transpose.
