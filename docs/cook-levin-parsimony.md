@@ -390,3 +390,9 @@ bijection for monotone exact-one formulas with distinct variables in each
 clause. `x3-mono-count-build` in `exact-three-cover-count-equal.elf`
 constructs the independent census of the emitted triples at the source
 model count and retains the exact triple and universe sizes.
+
+`x3-packed-pipeline-build` in `exact-three-cover-packed-compose.elf`
+starts with the ordinary packed SAT formula and its exact assignment
+census. It carries the count through the signed and monotone formulas
+to the independent exact-3-cover census. The returned family and
+universe are literal lists from the structural compilation.
