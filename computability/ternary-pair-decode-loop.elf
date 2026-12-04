@@ -1,0 +1,192 @@
+%% Right-to-left paired decoding and literal tape restoration
+%% Twelf development contributors
+
+sd-decoding-cost : nat -> nat -> nat -> nat -> nat -> type.
+sd-decoding-cost/nil : sd-decoding-cost K E nat/z E nat/z.
+sd-decoding-cost/cons :
+  sd-decoding-cost (nat/s (nat/s K)) E N Middle Before -> sd-round-cost K Middle Last
+  -> nat-add Before Last Moves -> sd-decoding-cost K E (nat/s N) (nat/s Middle) Moves.
+
+
+%% Opening a restored prefix of two bits exposes the second of the pair
+%% as the scanned bit and the first immediately to the left.
+sd-open-restored :
+  cl-stack-append (tm-stack/cons Second (tm-stack/cons First Raw)) Boundary Full
+  -> tm-pop Full Y Left -> {Right : tm-stack}
+  cn-path sd-table Start (tm-config/at sd-process (tm-tape/at Left Y Right)) Moves
+  -> {OtherLeft : tm-stack} cl-stack-append Raw Boundary OtherLeft
+  -> cn-path sd-table Start (tm-config/at sd-process (tm-tape/at (tm-stack/cons First OtherLeft) Second Right)) Moves
+  -> type.
+%mode sd-open-restored +Layout +Pop +Right +Path -EarlierLeft -Restored -AlignedPath.
+
+- : sd-open-restored (cl-stack-append/cons (cl-stack-append/cons (Layout : cl-stack-append Raw Boundary OtherLeft)))
+      tm-pop/cons Right Path OtherLeft Layout Path.
+
+%worlds () (sd-open-restored _ _ _ _ _ _ _).
+%total {} (sd-open-restored _ _ _ _ _ _ _).
+
+
+sd-paired-stack : re-word -> tm-stack -> type.
+sd-paired-stack/nil : sd-paired-stack re-word/nil tm-stack/nil.
+sd-paired-stack/zero :
+  sd-paired-stack W Bits -> sd-paired-stack (re-word/cons re-symbol/zero W)
+    (tm-stack/cons tm-symbol/zero (tm-stack/cons tm-symbol/one Bits)).
+sd-paired-stack/one :
+  sd-paired-stack W Bits -> sd-paired-stack (re-word/cons re-symbol/one W)
+    (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/zero Bits)).
+
+
+%% Combine literal tape encoding and paired-word evidence into the decoder stack invariant.
+sd-paired-stack-build :
+  bna-paired-payload W E -> sx-literal E Bits N -> sd-paired-stack W Bits -> type.
+%mode sd-paired-stack-build +PairedWord +Literal -Stack.
+
+-nil : sd-paired-stack-build bna-paired-payload/nil sx-literal/nil sd-paired-stack/nil.
+
+-zero : sd-paired-stack-build (bna-paired-payload/zero Pairing) (sx-literal/zero (sx-literal/one Literal))
+          (sd-paired-stack/zero Stack)
+        <- sd-paired-stack-build Pairing Literal Stack.
+
+-one : sd-paired-stack-build (bna-paired-payload/one Pairing) (sx-literal/one (sx-literal/zero Literal))
+         (sd-paired-stack/one Stack)
+       <- sd-paired-stack-build Pairing Literal Stack.
+
+%worlds () (sd-paired-stack-build _ _ _).
+%total D (sd-paired-stack-build D _ _).
+
+
+%% A reversed pair followed by a suffix places both bits immediately above the earlier prefix.
+sd-reversal-peel :
+  cn-reversed (tm-stack/cons A (tm-stack/cons B Source)) Base Full
+  -> cn-reversed Source (tm-stack/cons B (tm-stack/cons A Base)) Full -> type.
+%mode sd-reversal-peel +PairedReversal -SuffixReversal.
+
+- : sd-reversal-peel (cn-reversed/cons (cn-reversed/cons Reversed)) Reversed.
+
+%worlds () (sd-reversal-peel _ _).
+%total {} (sd-reversal-peel _ _).
+
+
+%% Decode a valid paired suffix right-to-left, while preserving the earlier
+%% input prefix and prepending the decoded word in front of the prior output.
+sd-process-suffix :
+  sd-paired-stack W Source -> cn-reversed Source Separator Full
+  -> cl-certificate K Raw -> cl-stack-append Raw (tm-stack/cons tm-symbol/blank OldLeft) Separator
+  -> sx-literal Earlier OldBits E -> cn-reversed OldBits tm-stack/nil OldLeft
+  -> tm-pop Full StartRead StartLeft -> cn-stack-pad tm-stack/nil Blanks
+  -> {Decoded : re-word} re-append W Earlier Decoded
+  -> {NewBits : tm-stack} {DecodedLength : nat} sx-literal Decoded NewBits DecodedLength
+  -> {NewLeft : tm-stack} cn-reversed NewBits tm-stack/nil NewLeft
+  -> {EndLeft : tm-stack} cl-stack-append Raw (tm-stack/cons tm-symbol/blank NewLeft) EndLeft
+  -> {Y : tm-symbol} {L : tm-stack} tm-pop EndLeft Y L
+  -> {NewBlanks : tm-stack} cn-stack-pad tm-stack/nil NewBlanks
+  -> {N : nat} red-length W N -> {Moves : nat} sd-decoding-cost K E N DecodedLength Moves
+  -> cn-path sd-table (tm-config/at sd-process (tm-tape/at StartLeft StartRead Blanks))
+       (tm-config/at sd-process (tm-tape/at L Y NewBlanks)) Moves -> type.
+%mode sd-process-suffix +ValidPairs +SourceReversal +PrefixBits +PrefixLayout +PriorOutput +PriorOutputReversal
+  +InitialPop +BlankTail -Decoded -Concatenation -DecodedBits -DecodedLength -DecodedLiteral -DecodedLeft -DecodedReversal
+  -RestoredLeft -RestoredLayout -Read -Left -FinalPop -NewBlankTail -BlankPadding -SourceLength -LengthProof -Moves -Cost -Path.
+
+-nil : sd-process-suffix sd-paired-stack/nil cn-reversed/nil Raw Layout
+         (Old : sx-literal Earlier Bits E) (OldRev : cn-reversed Bits tm-stack/nil OldLeft)
+         (Pop : tm-pop End Y L) (Pad : cn-stack-pad tm-stack/nil Blanks)
+         Earlier re-append/nil Bits E Old OldLeft OldRev End Layout Y L Pop Blanks Pad
+         nat/z red-length/nil nat/z sd-decoding-cost/nil cn-path/done.
+
+-zero : sd-process-suffix (sd-paired-stack/zero Pairing)
+          WholeRev Raw Layout Old OldRev Start PopPad
+          (re-word/cons re-symbol/zero Recovered) (re-append/cons Decoded) (tm-stack/cons tm-symbol/zero Bits) (nat/s E)
+          (sx-literal/zero Earlier) NewLeft NewRev EndLeft EndLayout Y L EndPop
+          (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank MidBlanks))
+          (cn-stack-pad/blank (cn-stack-pad/blank MiddlePad)) (nat/s N) (red-length/cons SourceLength)
+          Moves (sd-decoding-cost/cons SuffixCost OneCost Sum) Path
+        <- sd-reversal-peel WholeRev Rev
+        <- sd-process-suffix Pairing Rev (cl-certificate/one (cl-certificate/zero Raw))
+             (cl-stack-append/cons (cl-stack-append/cons Layout)) Old OldRev Start PopPad
+             Recovered Decoded Bits E Earlier MidLeft MidRev MidFull MidLayout Read Left MidPop MidBlanks MiddlePad
+             N SourceLength SuffixMoves SuffixCost Prefix
+        <- sd-open-restored MidLayout MidPop MidBlanks Prefix Rest Restored Aligned
+        <- sx-literal-fields Earlier Binary Length
+        <- sd-round sd-bit-route/zero Raw Restored Binary MidRev MidBlanks
+             NewLeft NewRev EndLeft EndLayout Y L EndPop OneMoves OneCost Last
+        <- cn-path-append Aligned Last Moves Sum Path.
+
+-one : sd-process-suffix (sd-paired-stack/one Pairing)
+          WholeRev Raw Layout Old OldRev Start PopPad
+          (re-word/cons re-symbol/one Recovered) (re-append/cons Decoded) (tm-stack/cons tm-symbol/one Bits) (nat/s E)
+          (sx-literal/one Earlier) NewLeft NewRev EndLeft EndLayout Y L EndPop
+          (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank MidBlanks))
+          (cn-stack-pad/blank (cn-stack-pad/blank MiddlePad)) (nat/s N) (red-length/cons SourceLength)
+          Moves (sd-decoding-cost/cons SuffixCost OneCost Sum) Path
+        <- sd-reversal-peel WholeRev Rev
+        <- sd-process-suffix Pairing Rev (cl-certificate/zero (cl-certificate/one Raw))
+             (cl-stack-append/cons (cl-stack-append/cons Layout)) Old OldRev Start PopPad
+             Recovered Decoded Bits E Earlier MidLeft MidRev MidFull MidLayout Read Left MidPop MidBlanks MiddlePad
+             N SourceLength SuffixMoves SuffixCost Prefix
+        <- sd-open-restored MidLayout MidPop MidBlanks Prefix Rest Restored Aligned
+        <- sx-literal-fields Earlier Binary Length
+        <- sd-round sd-bit-route/one Raw Restored Binary MidRev MidBlanks
+             NewLeft NewRev EndLeft EndLayout Y L EndPop OneMoves OneCost Last
+        <- cn-path-append Aligned Last Moves Sum Path.
+
+%worlds () (sd-process-suffix _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (sd-process-suffix D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% The initial bounce makes the left separator explicit. A scan across the input
+%% then turns at its terminal blank and starts at the last bit or the separator.
+sd-launch :
+  sx-literal W Bits N -> cl-stack-append Bits (tm-stack/cons tm-symbol/blank tm-stack/nil) Stack
+  -> tm-pop Stack X Right -> {Full : tm-stack} cn-reversed Bits (tm-stack/cons tm-symbol/blank tm-stack/nil) Full
+  -> {Last : tm-symbol} {Left : tm-stack} tm-pop Full Last Left
+  -> cn-path sd-table (tm-config/at nat/z (tm-tape/at tm-stack/nil X Right))
+       (tm-config/at sd-process (tm-tape/at Left Last (tm-stack/cons tm-symbol/blank tm-stack/nil)))
+       (nat/s (nat/s (nat/s N))) -> type.
+%mode sd-launch +Literal +TerminalLayout +StartPop -ReversedInput -Reversal -Last -Left -LastPop -Path.
+
+- : sd-launch Literal Layout (Pop : tm-pop Stack X Right) Full Reversed Last Left LastPop
+      (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left tm-pop/nil)) West)
+        (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right tm-pop/cons)) sd-home-right) Path))
+    <- sd-launch-left X West
+    <- sx-literal-fields Literal Binary Length
+    <- cn-scan-right sd-initial-sweep Binary Layout Pop tm-pop/cons (tm-stack/cons tm-symbol/blank tm-stack/nil)
+         Full Reversed Scan
+    <- cn-pop-build Full Last Left LastPop
+    <- cn-path-append Scan
+         (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left LastPop)) sd-initial-turn) cn-path/done)
+         _ Sum Clocked
+    <- cn-scan-left-count Sum Clocked Path.
+
+%worlds () (sd-launch _ _ _ _ _ _ _ _ _).
+%total {} (sd-launch _ _ _ _ _ _ _ _ _).
+
+
+
+
+%% Sweep back over the completed output, positioning the head on its first bit
+%% or the terminal blank. The final tape differs from the canonical literal only by exterior blanks.
+sd-finish :
+  sx-literal W Bits M -> cn-reversed Bits tm-stack/nil EncodedLeft -> cn-stack-pad tm-stack/nil Blanks
+  -> {End : tm-tape} {Canonical : tm-tape} red-tape-word W Canonical -> cn-tape-pad Canonical End
+  -> cn-path sd-table (tm-config/at sd-process (tm-tape/at EncodedLeft tm-symbol/blank Blanks))
+       (tm-config/at sd-stop End) (nat/s (nat/s M)) -> type.
+%mode sd-finish +Literal +Reversal +BlankTail -FinalTape -CanonicalTape -CanonicalWord -Padding -Path.
+
+- : sd-finish Literal Reversed (Pad : cn-stack-pad tm-stack/nil Blanks)
+      (tm-tape/at (tm-stack/cons tm-symbol/blank tm-stack/nil) X Right) Canonical Word Padding
+      (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left Begin)) sd-finish-enter) Path)
+    <- sx-literal-fields Literal Binary Length
+    <- sx-finish-reversed-head Reversed Read Tail Begin
+    <- cn-scan-left-fixed sd-finish-sweep Binary Reversed Begin tm-pop/nil (tm-stack/cons tm-symbol/blank Blanks)
+         Physical Layout Scan
+    <- cn-pop-build Physical X Right PhysicalPop
+    <- sx-literal-close Literal CanonicalStack StackWord CanonicalLayout
+    <- cn-append-padding CanonicalLayout Layout (cn-stack-pad/cons Pad) FullPad
+    <- sx-finish-word StackWord FullPad PhysicalPop Canonical Word Padding
+    <- cn-path-append Scan
+         (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right PhysicalPop)) sd-finish-turn) cn-path/done)
+         _ Sum Joined
+    <- cn-scan-left-count Sum Joined Path.
+
+%worlds () (sd-finish _ _ _ _ _ _ _ _).
+%total {} (sd-finish _ _ _ _ _ _ _ _).

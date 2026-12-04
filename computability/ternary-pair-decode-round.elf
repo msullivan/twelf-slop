@@ -1,0 +1,124 @@
+%% Exact two-erasures-to-one-write native decoder round
+%% Twelf development contributors
+
+sd-round-cost : nat -> nat -> nat -> type.
+sd-round-cost/at :
+  nat-add E (nat/s (nat/s K)) East -> nat-add E (nat/s East) Output
+  -> nat-add K (nat/s Output) West -> sd-round-cost K E (nat/s (nat/s West)).
+
+
+%% Read and erase a valid pair, then cross the remaining encoded input and previous decoded output.
+sd-round-west :
+  sd-bit-route C First Second Check Input Output
+  -> cl-certificate K Raw -> cl-stack-append Raw (tm-stack/cons tm-symbol/blank OldRev) Left
+  -> cl-certificate E Bits -> cn-reversed Bits tm-stack/nil OldRev -> {Blanks : tm-stack}
+  {InputRight : tm-stack} cn-reversed Raw (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Blanks)) InputRight
+  -> {OutputRight : tm-stack} cl-stack-append Bits (tm-stack/cons tm-symbol/blank InputRight) OutputRight
+  -> {West : nat} nat-add K (nat/s E) West
+  -> cn-path sd-table (tm-config/at sd-process (tm-tape/at (tm-stack/cons First Left) Second Blanks))
+       (tm-config/at Output (tm-tape/at tm-stack/nil tm-symbol/blank OutputRight)) (nat/s (nat/s West)) -> type.
+%mode sd-round-west +Route +InputBits +InputLayout +OutputBits +OutputReversal +BlankTail
+  -InputRight -InputReversal -OutputRight -OutputLayout -West -WestSum -Path.
+
+- : sd-round-west (Route : sd-bit-route C First Second Check Input Output) (Raw : cl-certificate K Near)
+      (Layout : cl-stack-append Near (tm-stack/cons tm-symbol/blank OldRev) Left)
+      Bits Old Blanks InputRight InputRev OutputRight OutputLayout West Sum
+      (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left tm-pop/cons)) EraseSecond)
+        (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left RawPop)) EraseFirst) Path))
+    <- sd-route-read Route EraseSecond EraseFirst InputScan Cross OutputScan Put
+    <- cn-pop-build Left _ _ RawPop
+    <- sx-near-left InputScan Raw Layout RawPop tm-pop/cons (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Blanks))
+         InputRight InputRev RawPath
+    <- cn-pop-build OldRev _ _ OutPop
+    <- cn-scan-left-fixed OutputScan Bits Old OutPop tm-pop/nil (tm-stack/cons tm-symbol/blank InputRight)
+         OutputRight OutputLayout OutPath
+    <- cn-path-append RawPath (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left OutPop)) Cross) OutPath)
+         West Sum Path.
+
+%worlds () (sd-round-west _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sd-round-west _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Prepend the decoded bit, then restore the remaining encoded input above the enlarged output.
+sd-round-east :
+  sd-bit-route C First Second Check Input Output -> cl-certificate K Raw -> cl-certificate E Bits
+  -> {Blanks : tm-stack} cn-reversed Raw (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Blanks)) InputRight
+  -> cl-stack-append Bits (tm-stack/cons tm-symbol/blank InputRight) OutputRight
+  -> {NewRev : tm-stack} cn-reversed (tm-stack/cons First Bits) tm-stack/nil NewRev
+  -> {NewLeft : tm-stack} cl-stack-append Raw (tm-stack/cons tm-symbol/blank NewRev) NewLeft
+  -> {Next : tm-symbol} {Rest : tm-stack} tm-pop NewLeft Next Rest
+  -> {East : nat} nat-add E (nat/s (nat/s K)) East
+  -> cn-path sd-table (tm-config/at Output (tm-tape/at tm-stack/nil tm-symbol/blank OutputRight))
+       (tm-config/at sd-process (tm-tape/at Rest Next (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Blanks))))
+       (nat/s East) -> type.
+%mode sd-round-east +Route +InputBits +OutputBits +BlankTail +InputReversal +OutputLayout
+  -OutputLeft -DecodedReversal -NewLeft -NewLayout -Next -Rest -NextPop -East -EastSum -Path.
+
+- : sd-round-east (Route : sd-bit-route C First Second Check Input Output)
+      (Raw : cl-certificate K Near) (Bits : cl-certificate E Forward) Blanks
+      (InputRev : cn-reversed Near (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Blanks)) InputRight)
+      (OutputLayout : cl-stack-append Forward (tm-stack/cons tm-symbol/blank InputRight) OutputRight)
+      NewRev (cn-reversed/cons Rev) NewLeft NewLayout Next Rest NextPop East Sum
+      (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right BeginPop)) Put) Return)
+    <- sd-route-read Route EraseSecond EraseFirst InScan Cross OutScan Put
+    <- cn-pop-build OutputRight _ _ BeginPop
+    <- cn-scan-right sd-output-sweep Bits OutputLayout BeginPop tm-pop/cons
+         (tm-stack/cons First tm-stack/nil) NewRev Rev OutPath
+    <- cn-pop-build InputRight _ _ InputPop
+    <- sx-near-right sd-input-sweep Raw InputRev InputPop tm-pop/cons
+         (tm-stack/cons tm-symbol/blank NewRev) NewLeft NewLayout Restored
+    <- cn-pop-build NewLeft Next Rest NextPop
+    <- cn-path-append Restored
+         (cn-path/step (tm-tick/at (tm-act/move (tm-shift/left NextPop)) sd-input-turn) cn-path/done)
+         _ RestoreSum RestoredTurn
+    <- cn-scan-left-count RestoreSum RestoredTurn RawEnd
+    <- cn-path-append OutPath
+         (cn-path/step (tm-tick/at (tm-act/move (tm-shift/right InputPop)) sd-output-cross) RawEnd)
+         East Sum Return.
+
+%worlds () (sd-round-east _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sd-round-east _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Measure a decoding round in terms of the earlier input and existing output lengths.
+sd-round-sum :
+  nat-add K (nat/s E) West -> nat-add West (nat/s East) Moves
+  -> {Output : nat} nat-add E (nat/s East) Output -> nat-add K (nat/s Output) Moves -> type.
+%mode sd-round-sum +WestClock +Combined -OutputLength -OutputClock -FinalClock.
+
+- : sd-round-sum West Combined Output OutputClock Last
+    <- nat-add-assoc West Combined Partial Total
+    <- sx-round-peel Partial Total Output OutputClock Last.
+
+%worlds () (sd-round-sum _ _ _ _ _).
+%total {} (sd-round-sum _ _ _ _ _).
+
+
+%% Process one valid pair in exactly 2k+2e+6 moving ticks,
+%% preserving the k earlier input cells and prepending one decoded bit to the e-cell output.
+sd-round :
+  sd-bit-route C First Second Check Input Output
+  -> cl-certificate K Raw -> cl-stack-append Raw (tm-stack/cons tm-symbol/blank OldRev) Left
+  -> cl-certificate E Bits -> cn-reversed Bits tm-stack/nil OldRev -> {Blanks : tm-stack}
+  {NewRev : tm-stack} cn-reversed (tm-stack/cons First Bits) tm-stack/nil NewRev
+  -> {NewLeft : tm-stack} cl-stack-append Raw (tm-stack/cons tm-symbol/blank NewRev) NewLeft
+  -> {Next : tm-symbol} {Rest : tm-stack} tm-pop NewLeft Next Rest
+  -> {Moving : nat} sd-round-cost K E Moving
+  -> cn-path sd-table (tm-config/at sd-process (tm-tape/at (tm-stack/cons First Left) Second Blanks))
+       (tm-config/at sd-process (tm-tape/at Rest Next (tm-stack/cons tm-symbol/blank (tm-stack/cons tm-symbol/blank Blanks))))
+       Moving -> type.
+%mode sd-round +Route +InputBits +InputLayout +OutputBits +OutputReversal +BlankTail
+  -OutputLeft -DecodedReversal -NewLeft -InputLayout -Next -Rest -NextPop -Moving -Cost -Path.
+
+- : sd-round Route Raw Layout Bits Old Blanks NewRev Rev NewLeft NewLayout Next Rest NextPop
+      (nat/s (nat/s Steps)) (sd-round-cost/at EastSum OutputSum Total)
+      (cn-path/step EraseSecond (cn-path/step EraseFirst Path))
+    <- sd-round-west Route Raw Layout Bits Old Blanks InputRight InRev OutputRight OutLayout _ WestSum West
+    <- sd-round-east Route Raw Bits Blanks InRev OutLayout NewRev Rev NewLeft NewLayout Next Rest NextPop _ EastSum East
+    <- sx-round-west-open West Mid EraseSecond More
+    <- sx-round-west-open More NextMid EraseFirst WestTail
+    <- cn-path-append WestTail East Steps Combined Path
+    <- sd-round-sum WestSum Combined _ OutputSum Total.
+
+%worlds () (sd-round _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (sd-round _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
