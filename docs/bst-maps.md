@@ -860,3 +860,20 @@ orders on keys 0, 2, 4 with the half-open interval [1,2).
 
 The generated signature loads after the cached ordinal slice and splice
 signatures, which provide inorder reconstruction and balanced concatenation.
+
+## Cached AVL sequence prefix annotation
+
+The prefix annotation traverses the cached tree in inorder, applies a scalar
+step to each binding and current accumulator, and uses the resulting
+accumulator and old value to compute the new value. Supply total builders for
+both scalar operations. The checked layout witness preserves shape, key and
+cached subtree count at every path. The output also has the original AVL
+height, and its final accumulator has a cached left-fold derivation using the
+same steps. The inorder correspondence reproduces the full annotated
+sequence as a stateful list scan. It has one output binding per input binding,
+with the value computed after visiting that binding.
+
+The example replaces the accumulator with each visited key and stores a
+bit indicating whether that accumulator is nonzero. It checks output bits
+0, 1, 1 and final accumulator 4 for the input keys 0, 2, 4. The generated
+signature loads after the cached AVL sequence fold.
