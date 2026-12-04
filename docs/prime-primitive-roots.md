@@ -477,3 +477,16 @@ An existing layout can be passed directly, or the routine can
 compute the consecutive powers from the prime and exponent.
 Checked examples give one unit of order two modulo four and
 zero units of order four modulo four.
+
+`math/modular-order-selectors.elf` proves that a power depends
+only on the exponent modulo the base's exact order. For coprime
+orders `a` and `b`, CRT gives two exponents with residues
+`(1,0)` and `(0,1)` modulo `(a,b)`. Applied to an element of
+order `ab`, these selectors give elements of orders `a` and
+`b` respectively.
+
+`math/modular-order-unit-product.elf` proves that normalized
+multiplication is a bijection from pairs of bounded units of
+the coprime orders to bounded units of their product order.
+The selector powers give a factorization of every product-order
+unit and determine both factors uniquely.
