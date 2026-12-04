@@ -759,3 +759,12 @@ factorization. The converse constructs the divisibility certificate
 by combining the local Carmichael values with least common multiples.
 The decision checks both outcomes, with 9 accepted and 25 rejected
 in the executable examples.
+
+`math/carmichael-finite-primes.elf` makes the prime support explicit.
+The positive moduli with `λ(m) | 24` are exactly those whose grouped
+factorization uses only 2, 3, 5, 7, and 13, with maximum exponents 5,
+2, 1, 1, and 1, respectively. The proof halves the predecessor of an
+odd prime, checks the six possible divisors of 12, and eliminates
+the composite candidates 9 and 25. The finite-list certificate and
+the Carmichael divisibility certificate can each be constructed
+from the other. The executable classifier accepts 13 and rejects 11.
