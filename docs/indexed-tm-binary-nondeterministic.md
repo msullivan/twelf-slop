@@ -11,11 +11,9 @@ shared state. [Indexed branches](../computability/indexed-tm-binary-nondetermini
 of either branch with stops, and introduces one shared stop state.
 Both compiled tables have `N + 1` rows.
 
-Within the common length, raw address `q` maps to finite address
-`q + 1`. The address theorems read back the exact ordinal and
-its strict bound, and construct the indexed address given that
-bound. Addresses at or beyond `N` map to the shared stop at finite
-address zero, with proofs of both directions of that condition.
+The [shared assembler](tm-assembler.md) leaves raw addresses below
+`N` at their original ordinals and maps missing addresses to the
+appended stop row at address `N`.
 A move to a row present only in the other branch keeps that row's
 address. On the next tick, the choice bit determines whether that
 row is available or stops.
@@ -35,5 +33,5 @@ again to halt. Reflection recovers its exact raw final tape and state.
 
 Load `computability/indexed-tm-binary-nondeterministic.elf` immediately
 after `computability/binary-alphabet-nondeterministic.elf` with the
-earlier `nat-max`, ternary determinism, and legacy indexed binary-run
-signatures available.
+earlier `nat-max`, ternary determinism, and shared assembler
+correctness signatures available.

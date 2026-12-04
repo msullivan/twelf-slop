@@ -45,8 +45,3 @@ execution names preserve the spelling used in existing proofs. Their stop
 instructions and the resolved `it-action/stop` use the same constructor.
 The [shared assembler](tm-assembler.md) resolves labels to finite states
 and preserves ticks, halting, and exact recorded tape cells.
-
-The indexed [bounded linker](indexed-tm-link.md) handles already resolved
-components. Its state embeddings preserve each component's execution and
-clock. The one-tape handoff replaces a certified left stop row with a stay
-transition to the right entry, preserving the exact intermediate tape.
