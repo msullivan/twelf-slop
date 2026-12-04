@@ -344,3 +344,11 @@ For `g ≤ B` the count is `2|F_⌊B/g⌋|−3`. A gcd
 greater than `B` has an empty fiber. The examples
 check the gcd-two and gcd-four counts at bound six
 and rank and unrank the pair `(2,6)`.
+
+[math/coprime-square-gcd-sum.elf](../math/coprime-square-gcd-sum.elf)
+concatenates the gcd-fiber ranks and verifies a bijection
+with the ordinary product rank of the full square. Thus
+`Σ_{g=1}^B C(⌊B/g⌋) = B²`, where `C(k)` counts the coprime
+ordered pairs of the positive square of side `k`.
+The query checks that the three fibers at bound three
+sum to nine.
