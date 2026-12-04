@@ -366,3 +366,19 @@ event's prime in the prefix and rules out both candidate rejection cases.
 proves that applying a row marks every target covered by its emission trace.
 A later candidate preserves all previously marked cells, including on a
 replay at an already occupied target.
+
+[math/least-prime-sieve-history.elf](../math/least-prime-sieve-history.elf)
+proves completeness across a forward history of rows starting at two.
+Every in-range normalized event from a processed generator has a marked
+target if that target is still at or after the cursor. In particular, an
+empty current cell within the sieve bound excludes every normalized event
+for it. Histories contain rows constructed from their generator prefixes.
+
+[math/least-prime-sieve-selection.elf](../math/least-prime-sieve-selection.elf)
+extracts the prime and quotient directly from the pending cursor. It
+returns the current index and one for an empty cell, or the prime and
+generator of a stored event. The checked correctness theorem compares
+this result with any independently certified least factorization of the
+cursor index. The initial example selects two and one from the empty
+cursor. Constructing the proof-bearing catalog prefix from these selections
+remains separate from this extraction and its correctness theorem.
