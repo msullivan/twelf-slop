@@ -158,3 +158,29 @@ two empty words in eight ticks and words of lengths two and one in
 fourteen ticks. This length operation overwrites the payload bits.
 The equality compiler above still takes the lengths when generating its
 table.
+
+## Fixed controller for native equality
+
+[The mark-and-sweep table](../computability/binary-fixed-equality-machine.elf)
+compares the same contiguous layout with a single table for all widths.
+It remembers the next first-frame bit in finite control and marks each
+matched pair `11`. After a match it moves left through the second
+frame's previous marks, crosses the middle delimiter, and stops that
+sweep at the latest first-frame mark. Moving one pair right then starts
+the next comparison. The middle `00` is explicit and the final
+`00` may be implicit. The run overwrites the pairs it marks.
+
+[The physical routes](../computability/binary-fixed-equality-physical.elf)
+give four ticks per moving pair instruction and three ticks for a decision
+instruction, including the stop. [The exact run](../computability/binary-fixed-equality-complete.elf)
+takes the framed tape and uses neither a supplied width nor a generated
+table. Let $a$ be the first word's length and $k$ the common-prefix
+length. Each successful pass takes $2a+3$ pair moves. The decisive pass
+takes $a+1$ pair moves. Consequently the native clock is
+$4(k(2a+3)+a+1)+3$. Its equal exit carries an equality proof and its
+different exit carries the first mismatch or proper-prefix witness.
+[Reflection](../computability/binary-fixed-equality-reflect.elf) ties
+these verdicts and the exact final tape and clock to any observed halt.
+
+Checked examples take seven ticks on two empty frames, eleven ticks
+on a first-bit mismatch, and thirty-one ticks on two equal one-bit frames.
