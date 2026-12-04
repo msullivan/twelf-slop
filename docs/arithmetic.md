@@ -399,3 +399,9 @@ from the cursor. The certificate builder still computes nonzero remainders
 for smaller candidates because the existing `nat-trial` type stores those
 remainder witnesses. The resulting certificate can be appended to the
 catalog used to build subsequent rows.
+
+The checked next-entry relation returns both the newly certified catalog
+entry and its row. It takes the currently reachable pending state and the
+preceding prefix. The examples generate the rows at two and three from the
+empty initial cursor and an extended prefix, including the remainder
+certificate for excluding divisor two at three.
