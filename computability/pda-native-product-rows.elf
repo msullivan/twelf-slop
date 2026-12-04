@@ -1,0 +1,138 @@
+%% Finite rule-list products and exact transition provenance.
+
+np-block : nat-mul P D C -> dfa-table D D -> pa-rule N P -> de-indices D
+           -> pa-row (nat/s N) (nat/s (nat/s C)) -> pa-row (nat/s N) (nat/s (nat/s C)) -> type.
+np-block/nil : np-block M T R de-indices/nil Tail Tail.
+np-block/cons :
+   np-rule M T R J Q -> np-block M T R Js Tail Out
+   -> np-block M T R (de-indices/cons J Js) Tail (pa-row/cons Q Out).
+
+%% Prepend one copy of a source rule at each enumerated DFA index.
+np-block-build :
+   {M : nat-mul P D C} {T : dfa-table D D} {R : pa-rule N P} {Js : de-indices D}
+   {Tail : pa-row (nat/s N) (nat/s (nat/s C))} {Out : pa-row (nat/s N) (nat/s (nat/s C))}
+   np-block M T R Js Tail Out -> type.
+%mode np-block-build +Size +Dfa +Rule +Indices +Tail -Row -Block.
+
+-nil : np-block-build M T R de-indices/nil Tail Tail np-block/nil.
+-cons : np-block-build M T R (de-indices/cons J Js) Tail (pa-row/cons Q Rest) (np-block/cons Rule Block)
+         <- np-rule-build M T R J Q Rule
+         <- np-block-build M T R Js Tail Rest Block.
+
+%worlds () (np-block-build _ _ _ _ _ _ _).
+%total Js (np-block-build _ _ _ Js _ _ _).
+
+np-row : nat-mul P D C -> dfa-table D D -> de-indices D -> pa-row N P -> pa-row (nat/s N) (nat/s (nat/s C)) -> type.
+np-row/nil : np-row M T Js pa-row/nil pa-row/nil.
+np-row/cons : np-row M T Js Rs Tail -> np-block M T R Js Tail Out -> np-row M T Js (pa-row/cons R Rs) Out.
+
+%% Compile every transition in a source row, preserving the order of source occurrences.
+np-row-build :
+   {M : nat-mul P D C} {T : dfa-table D D} {Js : de-indices D} {R : pa-row N P}
+   {Out : pa-row (nat/s N) (nat/s (nat/s C))} np-row M T Js R Out -> type.
+%mode np-row-build +Size +Dfa +Indices +Source -Result -Certificate.
+
+-nil : np-row-build M T Js pa-row/nil pa-row/nil np-row/nil.
+-cons : np-row-build M T Js (pa-row/cons R Rs) Out (np-row/cons Rest Block)
+         <- np-row-build M T Js Rs Tail Rest
+         <- np-block-build M T R Js Tail Out Block.
+
+%worlds () (np-row-build _ _ _ _ _ _).
+%total R (np-row-build _ _ _ R _ _).
+
+np-table : nat-mul P D C -> dfa-table D D -> de-indices D -> pa-table K N P
+           -> pa-table K (nat/s N) (nat/s (nat/s C)) -> type.
+np-table/nil : np-table M T Js pa-table/nil pa-table/nil.
+np-table/cons : np-row M T Js R Q -> np-table M T Js Rs Qs
+                -> np-table M T Js (pa-table/cons R Rs) (pa-table/cons Q Qs).
+
+%% Compile all original stack rows for use below the new reserved marker row.
+np-table-build :
+   {M : nat-mul P D C} {T : dfa-table D D} {Js : de-indices D} {S : pa-table K N P}
+   {U : pa-table K (nat/s N) (nat/s (nat/s C))} np-table M T Js S U -> type.
+%mode np-table-build +Size +Dfa +Indices +Source -Lifted -Certificate.
+
+-nil : np-table-build M T Js pa-table/nil pa-table/nil np-table/nil.
+-cons : np-table-build M T Js (pa-table/cons R Rs) (pa-table/cons Q Qs) (np-table/cons Row Rest)
+         <- np-row-build M T Js R Q Row
+         <- np-table-build M T Js Rs Qs Rest.
+
+%worlds () (np-table-build _ _ _ _ _ _).
+%total S (np-table-build _ _ _ S _ _).
+
+np-row-entry : nat-mul P D C -> dfa-table D D -> pa-row N P -> pa-rule (nat/s N) (nat/s (nat/s C)) -> type.
+np-row-entry/by : pa-member R Rule -> np-rule M T Rule J Q -> np-row-entry M T R Q.
+
+%% Each chosen DFA index in a block gives its exact compiled rule and its row position.
+np-block-hit :
+   np-block M T R Js Tail (Out : pa-row (nat/s N) (nat/s (nat/s C)))
+   -> de-member Js J -> {Q : pa-rule (nat/s N) (nat/s (nat/s C))}
+   np-rule M T R J Q -> pa-member Out Q -> type.
+%mode np-block-hit +Block +Index -Rule -Certificate -Member.
+
+-head : np-block-hit (np-block/cons (Rule : np-rule M T R J Q) _) de-member/here Q Rule pa-member/head.
+-tail : np-block-hit (np-block/cons _ Rest) (de-member/skip In) Q Rule (pa-member/tail At)
+         <- np-block-hit Rest In Q Rule At.
+
+%worlds () (np-block-hit _ _ _ _ _).
+%total D (np-block-hit D _ _ _ _).
+
+%% Existing tail membership survives prepending a block of compiled rules.
+np-block-past : np-block M T R Js Tail Out -> pa-member Tail Q -> pa-member Out Q -> type.
+%mode np-block-past +Block +TailMember -Lifted.
+
+-nil : np-block-past np-block/nil At At.
+-cons : np-block-past (np-block/cons _ Tail) At (pa-member/tail Lift)
+         <- np-block-past Tail At Lift.
+
+%worlds () (np-block-past _ _ _).
+%total D (np-block-past D _ _).
+
+%% Any source occurrence and DFA index give an actual indexed occurrence in the compiled row.
+np-row-hit :
+   np-row M T Js R Out -> pa-member R Rule -> de-member Js J
+   -> {Q : pa-rule (nat/s N) (nat/s (nat/s C))} np-rule (M : nat-mul P D C) T Rule J Q -> pa-member Out Q -> type.
+%mode np-row-hit +Row +SourceMember +Index -Rule -Certificate -Member.
+
+-head : np-row-hit (np-row/cons _ Block) pa-member/head J Q Rule At
+         <- np-block-hit Block J Q Rule At.
+-tail : np-row-hit (np-row/cons Rest Block) (pa-member/tail M) J Q Rule At
+         <- np-row-hit Rest M J Q Rule Mid
+         <- np-block-past Block Mid At.
+
+%worlds () (np-row-hit _ _ _ _ _ _).
+%total D (np-row-hit D _ _ _ _ _).
+
+np-block-entry : nat-mul P D C -> dfa-table D D -> pa-rule N P -> pa-row (nat/s N) (nat/s (nat/s C))
+                 -> pa-rule (nat/s N) (nat/s (nat/s C)) -> type.
+np-block-entry/here : np-rule M T R J Q -> np-block-entry M T R Tail Q.
+np-block-entry/tail : pa-member Tail Q -> np-block-entry M T R Tail Q.
+
+%% Invert a compiled block occurrence to its source rule copy or a member of the unchanged tail.
+np-block-origin : np-block M T R Js Tail Out -> pa-member Out Q -> np-block-entry M T R Tail Q -> type.
+%mode np-block-origin +Block +Member -Origin.
+
+-nil : np-block-origin np-block/nil At (np-block-entry/tail At).
+-head : np-block-origin (np-block/cons Rule _) pa-member/head (np-block-entry/here Rule).
+-tail : np-block-origin (np-block/cons _ Rest) (pa-member/tail At) Origin
+         <- np-block-origin Rest At Origin.
+
+%worlds () (np-block-origin _ _ _).
+%total D (np-block-origin D _ _).
+
+%% Recover the original transition occurrence behind a compiled row occurrence.
+np-row-origin : np-row M T Js R Out -> pa-member Out Q -> np-row-entry M T R Q -> type.
+np-row-origin-use :
+   np-row M T Js R Tail -> np-block-entry M T Rule Tail Q -> np-row-entry M T (pa-row/cons Rule R) Q -> type.
+%mode np-row-origin +Row +Member -Origin.
+%mode np-row-origin-use +TailRow +Entry -Origin.
+
+-cons : np-row-origin (np-row/cons Rest Block) At Origin
+         <- np-block-origin Block At Entry
+         <- np-row-origin-use Rest Entry Origin.
+-head : np-row-origin-use Rest (np-block-entry/here Rule) (np-row-entry/by pa-member/head Rule).
+-tail : np-row-origin-use Rest (np-block-entry/tail At) (np-row-entry/by (pa-member/tail Source) Rule)
+         <- np-row-origin Rest At (np-row-entry/by Source Rule).
+
+%worlds () (np-row-origin _ _ _) (np-row-origin-use _ _ _).
+%total (D E) (np-row-origin D _ _) (np-row-origin-use E _ _).
