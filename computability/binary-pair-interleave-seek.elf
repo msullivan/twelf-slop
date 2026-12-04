@@ -1,0 +1,101 @@
+%% Width-generated read-only binary head movement
+%% Twelf development contributors
+
+%abbrev bfi-seek-stop = (b2-table/row b2-action/stop b2-action/stop b2-table/nil).
+%abbrev bfi-seek-row = [D : tm-dir] [Tail : b2-table]
+  (b2-table/row (b2-action/move b2-n1 b2-symbol/zero D) (b2-action/move b2-n1 b2-symbol/one D) Tail).
+
+bfi-seek-table : tm-dir -> nat -> b2-table -> type.
+bfi-seek-table/z : bfi-seek-table D nat/z bfi-seek-stop.
+bfi-seek-table/s :
+  bfi-seek-table D N Rest -> b2-relocated-table b2-n1 Rest Shifted
+  -> bfi-seek-table D (nat/s N) (bfi-seek-row D Shifted).
+
+
+%% Generate the fixed-distance walker from a direction and natural distance.
+bfi-seek-build :
+  {D : tm-dir} {N : nat} {Table : b2-table} bfi-seek-table D N Table -> type.
+%mode bfi-seek-build +Direction +Distance -Table -Plan.
+-z : bfi-seek-build D nat/z bfi-seek-stop bfi-seek-table/z.
+-s : bfi-seek-build D (nat/s N) (bfi-seek-row D Shifted) (bfi-seek-table/s Plan Relocate)
+     <- bfi-seek-build D N Rest Plan
+     <- b2-relocated-table-build b2-n1 Rest Shifted Relocate.
+%worlds () (bfi-seek-build _ _ _ _).
+%total N (bfi-seek-build _ N _ _).
+
+
+bfi-displacement : tm-dir -> nat -> b2-tape -> b2-tape -> type.
+bfi-displacement/z : bfi-displacement D nat/z Tape Tape.
+bfi-displacement/s :
+  b2-shift D (b2-tape/at L X R) X Mid -> bfi-displacement D N Mid End
+  -> bfi-displacement D (nat/s N) (b2-tape/at L X R) End.
+
+
+%% The first row of a nonempty walker takes one read-only step.
+bfi-seek-enter :
+  {Rest : b2-table} b2-shift D (b2-tape/at L X R) X Mid
+  -> b2-tick (bfi-seek-row D Rest) (b2-config/at nat/z (b2-tape/at L X R))
+       (b2-outcome/next (b2-config/at b2-n1 Mid)) -> type.
+%mode bfi-seek-enter +Suffix +Move -Tick.
+-zero : bfi-seek-enter Rest (Move : b2-shift D (b2-tape/at L b2-symbol/zero R) b2-symbol/zero Mid)
+          (b2-tick/at (b2-act/move Move) b2-lookup/zero).
+-one : bfi-seek-enter Rest (Move : b2-shift D (b2-tape/at L b2-symbol/one R) b2-symbol/one Mid)
+         (b2-tick/at (b2-act/move Move) b2-lookup/one).
+%worlds () (bfi-seek-enter _ _ _).
+%total {} (bfi-seek-enter _ _ _).
+
+
+%% The seek's terminal table stops on either current bit.
+bfi-seek-done :
+  {Tape : b2-tape} {Run : b2-halts bfi-seek-stop (b2-config/at nat/z Tape) (b2-config/at nat/z Tape)}
+  b2-halt-time Run b2-n1 -> type.
+%mode bfi-seek-done +Tape -Run -Clock.
+-zero : bfi-seek-done (b2-tape/at L b2-symbol/zero R)
+          (b2-halts/stop (b2-tick/at b2-act/stop b2-lookup/zero)) b2-halt-time/stop.
+-one : bfi-seek-done (b2-tape/at L b2-symbol/one R)
+         (b2-halts/stop (b2-tick/at b2-act/stop b2-lookup/one)) b2-halt-time/stop.
+%worlds () (bfi-seek-done _ _ _).
+%total {} (bfi-seek-done _ _ _).
+
+
+%% Relocating an old seek by a single row shifts its observed exit by one.
+bfi-seek-shift-clock :
+  nat-add b2-n1 N Position
+  -> {Run : b2-halts T Start (b2-config/at Position End)} b2-halt-time Run K
+  -> {New : b2-halts T Start (b2-config/at (nat/s N) End)} b2-halt-time New K -> type.
+%mode bfi-seek-shift-clock +Offset +Run +Clock -Aligned -AlignedClock.
+- : bfi-seek-shift-clock (nat-add/s nat-add/z) Run Clock Run Clock.
+%worlds () (bfi-seek-shift-clock _ _ _ _ _).
+%total {} (bfi-seek-shift-clock _ _ _ _ _).
+
+
+%% The generated walker realizes the given displacement in N+1 ticks.
+bfi-seek-run :
+  bfi-seek-table D N Table -> {Start : b2-tape} bfi-displacement D N Start End
+  -> {Run : b2-halts Table (b2-config/at nat/z Start) (b2-config/at N End)}
+  b2-halt-time Run (nat/s N) -> type.
+%mode bfi-seek-run +Plan +Start +Displacement -Run -Clock.
+-z : bfi-seek-run bfi-seek-table/z Start bfi-displacement/z Run Clock
+     <- bfi-seek-done Start Run Clock.
+-s : bfi-seek-run (bfi-seek-table/s Plan (Relocate : b2-relocated-table b2-n1 Rest Shifted))
+       (b2-tape/at L X R) (bfi-displacement/s (Move : b2-shift D (b2-tape/at L X R) X Mid) More)
+       (b2-halts/next Run First) (b2-halt-time/next Clock)
+     <- bfi-seek-enter Shifted Move First
+     <- bfi-seek-run Plan Mid More Old OldClock
+     <- b2-link-right-halt (b2-link/at (b2-append/row b2-append/nil) Relocate
+          : b2-link (bfi-seek-row D b2-table/nil) Rest b2-n1 (bfi-seek-row D Shifted))
+          (nat-add/s nat-add/z) Old OldClock Exit Offset Lifted LiftedClock
+     <- bfi-seek-shift-clock Offset Lifted LiftedClock Run Clock.
+%worlds () (bfi-seek-run _ _ _ _ _).
+%total D (bfi-seek-run D _ _ _ _).
+
+
+%% The generated walk's final row can be linked to another phase.
+bfi-seek-stop-row : bfi-seek-table D N T -> b2-stop-row T N -> type.
+%mode bfi-seek-stop-row +Plan -Stop.
+-z : bfi-seek-stop-row bfi-seek-table/z b2-stop-row/first.
+-s : bfi-seek-stop-row (bfi-seek-table/s Plan Lift) (b2-stop-row/next Stop)
+     <- bfi-seek-stop-row Plan Previous
+     <- bfr-relocated-stop Lift Previous Stop.
+%worlds () (bfi-seek-stop-row _ _).
+%total D (bfi-seek-stop-row D _).
