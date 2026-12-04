@@ -1,0 +1,124 @@
+%% Persistence of covered sieve events in pending cells
+%% Twelf development contributors
+
+nat-lpf-pending-marked : nat-lpf-pending K -> nat -> type.
+nat-lpf-pending-marked/at :
+  nat-lpf-pending-read (Index : nat-lpf-pending-index K N) Store
+    (nat-lpf-pending-cell/write Event)
+  -> nat-lpf-pending-marked Store N.
+
+
+%% A pending update preserves a previously written event at any key,
+%% including at the very cell being updated.
+nat-lpf-pending-put-persistent :
+  nat-lpf-pending-put I Store Event Result W Old New
+  -> nat-lpf-pending-read J Store (nat-lpf-pending-cell/write Earlier)
+  -> nat-lpf-pending-read J Result (nat-lpf-pending-cell/write Earlier) -> type.
+%mode nat-lpf-pending-put-persistent +Put +Before -After.
+
+-same : nat-lpf-pending-put-persistent (-here-cons (-pending-change-repeat Agreement)) -read-here -read-here.
+
+-later : nat-lpf-pending-put-persistent (-here-cons Build) (-read-tail Before) (-read-tail Before).
+
+-earlier : nat-lpf-pending-put-persistent (-tail-cons Put) -read-here -read-here.
+
+-tail : nat-lpf-pending-put-persistent (-tail-cons Put) (-read-tail Before) (-read-tail After)
+         <- nat-lpf-pending-put-persistent Put Before After.
+
+%worlds () (nat-lpf-pending-put-persistent _ _ _).
+%total P (nat-lpf-pending-put-persistent P _ _).
+
+
+%% Once marked, a key remains marked after applying any candidate.
+nat-lpf-pending-emit-persistent :
+  nat-lpf-pending-emit Cursor Emission Store Result Fresh -> nat-lpf-pending-marked Store N
+  -> nat-lpf-pending-marked Result N -> type.
+%mode nat-lpf-pending-emit-persistent +Applied +Before -After.
+
+-skip : nat-lpf-pending-emit-persistent -pending-emit-skip Before Before.
+
+-past : nat-lpf-pending-emit-persistent -pending-emit-past Before Before.
+
+-hit : nat-lpf-pending-emit-persistent (-pending-emit-hit Put Index Target Causal Align Large)
+        (nat-lpf-pending-marked/at Before) (nat-lpf-pending-marked/at After)
+        <- nat-lpf-pending-put-persistent Put Before After.
+
+%worlds () (nat-lpf-pending-emit-persistent _ _ _).
+%total {} (nat-lpf-pending-emit-persistent _ _ _).
+
+
+%% The completed write returns an occupied cell at the written key.
+nat-lpf-pending-change-marked :
+  nat-lpf-pending-change Old (Event : nat-lpf-sieve-event N P Q) New W
+  -> nat-lpf-pending-read I Result New -> nat-lpf-pending-marked Result N -> type.
+%mode nat-lpf-pending-change-marked +Change +Read -Marked.
+
+-fresh : nat-lpf-pending-change-marked nat-lpf-pending-change/fresh Read (nat-lpf-pending-marked/at Read).
+
+-repeat : nat-lpf-pending-change-marked (nat-lpf-pending-change/repeat Prime Generator) Read
+           (nat-lpf-pending-marked/at Read).
+
+%worlds () (nat-lpf-pending-change-marked _ _ _).
+%total {} (nat-lpf-pending-change-marked _ _ _).
+
+
+%% Transport the marked status along equality of its key.
+nat-lpf-pending-marked-align :
+  nat-eq X Y -> nat-lpf-pending-marked Store X -> nat-lpf-pending-marked Store Y -> type.
+%mode nat-lpf-pending-marked-align +Equal +Marked -Aligned.
+
+-refl : nat-lpf-pending-marked-align nat-eq/refl Marked Marked.
+
+%worlds () (nat-lpf-pending-marked-align _ _ _).
+%total {} (nat-lpf-pending-marked-align _ _ _).
+
+
+%% The event reindexing used to build a cursor preserves its target.
+nat-lpf-pending-event-align-key :
+  nat-lpf-pending-event-align Eq (Event : nat-lpf-sieve-event N P Q)
+    (Aligned : nat-lpf-sieve-event M P Q) -> nat-eq M N -> type.
+%mode nat-lpf-pending-event-align-key +Alignment -SameKey.
+
+-key : nat-lpf-pending-event-align-key -aligned nat-eq/refl.
+
+%worlds () (nat-lpf-pending-event-align-key _ _).
+%total {} (nat-lpf-pending-event-align-key _ _).
+
+
+%% Applying a hit leaves its target marked in the resulting cursor.
+nat-lpf-pending-emit-covers :
+  nat-lpf-pending-emit Cursor Emission Store Result Fresh -> nat-lpf-emission-matches Emission N
+  -> nat-lpf-pending-marked Result N -> type.
+%mode nat-lpf-pending-emit-covers +Applied +Hit -Marked.
+
+-covered : nat-lpf-pending-emit-covers (-pending-emit-hit Put Index Target Causal Align Large)
+            nat-lpf-emission-matches/hit Marked
+            <- nat-lpf-pending-put-reads Put Before After Change
+            <- nat-lpf-pending-change-marked Change After Written
+            <- nat-lpf-pending-event-align-key Align SameKey
+            <- nat-lpf-pending-marked-align SameKey Written Marked.
+
+%worlds () (nat-lpf-pending-emit-covers _ _ _).
+%total {} (nat-lpf-pending-emit-covers _ _ _).
+
+
+%% Every row hit leaves its target marked after the whole row.
+nat-lpf-pending-row-covers :
+  nat-lpf-pending-row Cursor Row Store Result Fresh -> nat-lpf-row-hit Row N
+  -> nat-lpf-pending-marked Result N -> type.
+%mode nat-lpf-pending-row-covers +Applied +Hit -Marked.
+
+-head : nat-lpf-pending-row-covers (-pending-row-prime Add Emit Earlier) (nat-lpf-row-hit/head Hit) Marked
+         <- nat-lpf-pending-emit-covers Emit Hit Marked.
+
+-prime-tail : nat-lpf-pending-row-covers (-pending-row-prime Add Emit Earlier)
+               (nat-lpf-row-hit/prime-tail Hit) Marked
+               <- nat-lpf-pending-row-covers Earlier Hit Prior
+               <- nat-lpf-pending-emit-persistent Emit Prior Marked.
+
+-composite-tail : nat-lpf-pending-row-covers (-pending-row-composite Earlier)
+                   (nat-lpf-row-hit/composite-tail Hit) Marked
+                   <- nat-lpf-pending-row-covers Earlier Hit Marked.
+
+%worlds () (nat-lpf-pending-row-covers _ _ _).
+%total R (nat-lpf-pending-row-covers R _ _).

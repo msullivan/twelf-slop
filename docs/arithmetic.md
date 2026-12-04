@@ -356,3 +356,13 @@ through `k`, the consumed cell has that same bound. After applying row
 This preservation theorem concerns stored events. Using an empty cell to
 certify primality still requires proving that all eligible earlier events
 have been written.
+
+[math/least-prime-sieve-row-coverage.elf](../math/least-prime-sieve-row-coverage.elf)
+proves each normalized in-range event appears in its generator's row
+when that row uses the generator's entire prime prefix. It locates the
+event's prime in the prefix and rules out both candidate rejection cases.
+
+[math/least-prime-sieve-pending-completeness.elf](../math/least-prime-sieve-pending-completeness.elf)
+proves that applying a row marks every target covered by its emission trace.
+A later candidate preserves all previously marked cells, including on a
+replay at an already occupied target.
