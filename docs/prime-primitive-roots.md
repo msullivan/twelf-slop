@@ -826,3 +826,16 @@ modulus-one case, even when d is zero. Both directions of the root
 correspondence are checked, and the arithmetic root census gives
 unique ranks for the fixed units. Cubing modulo five fixes two
 units after one application and four after two applications.
+
+The cycle modules give the disjoint cycle count at each exact unit
+order. For a positive divisor e of `λ(m)` and a power automorphism
+with canonical exponent d, all units of order e form an invariant
+finite census. `math/modular-power-cycle-actions.elf` checks order
+preservation, and `math/modular-power-cycle-table.elf` builds the
+forward and inverse permutations on the census ranks.
+
+`math/modular-power-cycle-decomposition.elf` constructs the disjoint
+cycles and proves that each has length `ord_e(d)`. In particular,
+the number of units of exact order e is the number of those cycles
+times `ord_e(d)`. The theorem also applies when the census is empty.
+The executable example checks the singleton cycle at modulus one.
