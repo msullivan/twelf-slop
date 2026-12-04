@@ -33,3 +33,5 @@ The scanner is the word-transfer primitive. The RAM instruction dispatcher, inde
 `computability/bit-ram-native-mirror.elf` exchanges the two lanes of any two-stack structured program, preserving both exact clocks. This lets a placed frame transfer restore a word from a later scratch lane to its original earlier lane.
 
 `computability/bit-ram-native-drop.elf` checks a one-lane fixed program that discards a framed scratch word and leaves the suffix beneath its terminator intact.
+
+`computability/bit-ram-native-copy.elf` verifies a fixed four-lane copying program. It leaves the original frame in place, returns an original-order copy, and empties both scratch lanes. `computability/bit-ram-native-search-prepare.elf` places that operation beside a three-lane address reader. The combined seven-lane program preserves the query, advances memory to the current payload, and produces disposable framed copies of the query and record address.

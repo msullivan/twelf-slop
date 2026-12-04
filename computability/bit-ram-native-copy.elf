@@ -1,0 +1,182 @@
+%% Preserve a framed word while producing one original-order working copy
+%% Twelf development contributors
+
+% A framed bit sequence has a unique stack representation over a fixed suffix.
+rnf-frame-stack-unique : rnf-frame W Tail A -> rnf-frame W Tail B -> rl-stack-eq A B -> type.
+%mode rnf-frame-stack-unique +First +Second -Same.
+
+% Extend equal stacks by an identical cell.
+rnf-stack-cong : {bit : tm-symbol} rl-stack-eq A B
+    -> rl-stack-eq (tm-stack/cons bit A) (tm-stack/cons bit B) -> type.
+%mode rnf-stack-cong +Cell +Equal -Extended.
+- : rnf-stack-cong Bit rl-stack-eq/refl rl-stack-eq/refl.
+%worlds () (rnf-stack-cong _ _ _).
+%total {} (rnf-stack-cong _ _ _).
+
+-end : rnf-frame-stack-unique rnf-frame/end rnf-frame/end rl-stack-eq/refl.
+-zero : rnf-frame-stack-unique (rnf-frame/zero A) (rnf-frame/zero B) Same
+        <- rnf-frame-stack-unique A B Rest
+        <- rnf-stack-cong tm-symbol/zero Rest Payload
+        <- rnf-stack-cong tm-symbol/one Payload Same.
+-one : rnf-frame-stack-unique (rnf-frame/one A) (rnf-frame/one B) Same
+       <- rnf-frame-stack-unique A B Rest
+       <- rnf-stack-cong tm-symbol/one Rest Payload
+       <- rnf-stack-cong tm-symbol/one Payload Same.
+%worlds () (rnf-frame-stack-unique _ _ _).
+%total F (rnf-frame-stack-unique F _ _).
+
+% Equal active stacks yield equal extended stores under the same insertion.
+rnf-place-one-unique : ri-store Slot Extra S In -> ri-store Slot Extra S Out -> rl-store-eq In Out -> type.
+%mode rnf-place-one-unique +First +Second -Same.
+
+% Extend equal stores by an identical top bank.
+rnf-store-cong : {head : tm-stack} rl-store-eq A B
+    -> rl-store-eq (rl-store/cons head A) (rl-store/cons head B) -> type.
+%mode rnf-store-cong +Bank +Equal -Extended.
+- : rnf-store-cong Head rl-store-eq/refl rl-store-eq/refl.
+%worlds () (rnf-store-cong _ _ _).
+%total {} (rnf-store-cong _ _ _).
+
+-front : rnf-place-one-unique ri-store/here ri-store/here rl-store-eq/refl.
+-next : rnf-place-one-unique (ri-store/next A) (ri-store/next B) Equal
+        <- rnf-place-one-unique A B Tail
+        <- rnf-store-cong _ Tail Equal.
+%worlds () (rnf-place-one-unique _ _ _).
+%total P (rnf-place-one-unique P _ _).
+
+% Reuse the same original store index when proving uniqueness of a lane placement.
+rnf-place-tail-align : rl-store-eq A B -> ri-placement Plan Extra B Store -> ri-placement Plan Extra A Store -> type.
+%mode rnf-place-tail-align +Same +Before -After.
+- : rnf-place-tail-align rl-store-eq/refl Place Place.
+%worlds () (rnf-place-tail-align _ _ _).
+%total {} (rnf-place-tail-align _ _ _).
+
+% Ordered placement and inert stacks determine the ambient store.
+rnf-place-unique : ri-placement Plan Extra Original A -> ri-placement Plan Extra Original B
+    -> rl-store-eq A B -> type.
+%mode rnf-place-unique +First +Second -Same.
+-same : rnf-place-unique ri-placement/same ri-placement/same rl-store-eq/refl.
+-insert : rnf-place-unique (ri-placement/insert A RestA) (ri-placement/insert B RestB) Same
+          <- rnf-place-one-unique A B Middle
+          <- rnf-place-tail-align Middle RestB Aligned
+          <- rnf-place-unique RestA Aligned Same.
+%worlds () (rnf-place-unique _ _ _).
+%total D (rnf-place-unique D _ _).
+
+% Transport a structured execution to an equal final store.
+rnf-result-align : rl-store-eq A B -> rl-run P S A -> rl-run P S B -> type.
+%mode rnf-result-align +Same +Before -After.
+- : rnf-result-align rl-store-eq/refl Run Run.
+%worlds () (rnf-result-align _ _ _).
+%total {} (rnf-result-align _ _ _).
+
+% Execute on a known ambient initial and final placement.
+rnf-placed-run : ri-program Plan P Q -> ri-placement Plan Extra A S -> ri-placement Plan Extra B T
+    -> rl-run P A B -> rl-run Q S T -> type.
+%mode rnf-placed-run +Program +Initial +Final +Local -Global.
+- : rnf-placed-run Program Initial Final Local Global
+    <- ri-cost-build Local Steps Weight Cost
+    <- ri-program-run Program Initial Local Cost Store Out Lifted LiftedCost
+    <- rnf-place-unique Out Final Same
+    <- rnf-result-align Same Lifted Global.
+%worlds () (rnf-placed-run _ _ _ _ _).
+%total {} (rnf-placed-run _ _ _ _ _).
+
+% Restore equality of the saved word after two reversals.
+rnf-copy-mirror-run : rnf-mirror-code rnf-transfer-code P -> rnf-frame W Tail F
+    -> rnf-reverse W re-word/nil Rev -> rnf-frame Rev Scratch R
+    -> rl-run P (rnf-store (tm-stack/cons tm-symbol/zero Tail) R) (rnf-store F Scratch) -> type.
+%mode rnf-copy-mirror-run +Mirror +Original +Reverse +ReversedFrame -Run.
+
+% Alignment for the first lane of a two-lane store.
+rnf-first-align : rl-stack-eq A B -> rl-run P S (rnf-store A B2) -> rl-run P S (rnf-store B B2) -> type.
+%mode rnf-first-align +Same +Before -After.
+- : rnf-first-align rl-stack-eq/refl Run Run.
+%worlds () (rnf-first-align _ _ _).
+%total {} (rnf-first-align _ _ _).
+
+- : rnf-copy-mirror-run Mirror (F : rnf-frame W Tail Stack) Reverse Reversed Run
+    <- rnf-original-copy Reverse Reversed Tail Candidate Encoding Original
+    <- ri-cost-build Original S M Cost
+    <- rnf-mirror-run Mirror Original Cost Flipped FlippedCost
+    <- rnf-frame-stack-unique Encoding F Equal
+    <- rnf-first-align Equal Flipped Run.
+%worlds () (rnf-copy-mirror-run _ _ _ _ _).
+%total {} (rnf-copy-mirror-run _ _ _ _ _).
+
+% The four active lanes are saved word, two scratch words, and final copy.
+%abbrev rnf-four = nat/s rnf-three.
+%abbrev rnf-store4 = [a : tm-stack] [b : tm-stack] [c : tm-stack] [d : tm-stack]
+    rl-store/cons a (rnf-store3 b c d).
+%abbrev rnf-empty-frame = tm-stack/cons tm-symbol/zero tm-stack/nil.
+%abbrev rnf-copy-four-fan = mi-plan/insert (mi-slot/next (mi-slot/next (mi-slot/next mi-slot/here))) mi-plan/same.
+%abbrev rnf-copy-four-restore = mi-plan/insert (mi-slot/next (mi-slot/next mi-slot/here))
+    (mi-plan/insert (mi-slot/next (mi-slot/next (mi-slot/next mi-slot/here))) mi-plan/same).
+%abbrev rnf-copy-four-copy = mi-plan/insert mi-slot/here (mi-plan/insert (mi-slot/next mi-slot/here) mi-plan/same).
+%abbrev rnf-copy-seed = rl-code/atom (rl-edits/cons rl-edit/keep
+    (rl-edits/cons (rl-edit/push tm-symbol/zero) (rl-edits/cons (rl-edit/push tm-symbol/zero)
+    (rl-edits/cons rl-edit/keep rl-edits/nil)))).
+%abbrev rnf-copy-reopen = rl-code/atom (rl-edits/cons (rl-edit/push tm-symbol/zero)
+    (rl-edits/cons rl-edit/keep (rl-edits/cons rl-edit/keep
+    (rl-edits/cons (rl-edit/push tm-symbol/zero) rl-edits/nil)))).
+%abbrev rnf-copy-seed-run =
+    rl-run/atom (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons
+      rl-edits-run/nil rl-edit-run/keep) rl-edit-run/push) rl-edit-run/push) rl-edit-run/keep)
+    : rl-run rnf-copy-seed (rnf-store4 Original tm-stack/nil tm-stack/nil Suffix)
+      (rnf-store4 Original rnf-empty-frame rnf-empty-frame Suffix).
+%abbrev rnf-copy-reopen-run =
+    rl-run/atom (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons (rl-edits-run/cons
+      rl-edits-run/nil rl-edit-run/push) rl-edit-run/keep) rl-edit-run/keep) rl-edit-run/push)
+    : rl-run rnf-copy-reopen (rnf-store4 Tail Left Right Suffix)
+      (rnf-store4 (tm-stack/cons tm-symbol/zero Tail) Left Right (tm-stack/cons tm-symbol/zero Suffix)).
+%abbrev rnf-copy-four-code = [fan : rl-code rnf-four] [restore : rl-code rnf-four] [copy : rl-code rnf-four]
+    rl-code/seq rnf-copy-seed
+      (rl-code/seq fan (rl-code/seq rnf-copy-reopen (rl-code/seq restore copy))).
+
+% Compile the fixed workspace schedule, retaining the three placement witnesses.
+rnf-copy-program : rl-code rnf-four -> type.
+rnf-copy-program/at : rnf-mirror-code rnf-transfer-code Mirrored
+    -> ri-program rnf-copy-four-fan rnf-fan-code Fan
+    -> ri-program rnf-copy-four-restore Mirrored Restore
+    -> ri-program rnf-copy-four-copy rnf-transfer-code Copy
+    -> rnf-copy-program (rnf-copy-four-code Fan Restore Copy).
+
+rnf-copy-program-build : {code : rl-code rnf-four} rnf-copy-program code -> type.
+%mode rnf-copy-program-build -Code -Program.
+- : rnf-copy-program-build _ (rnf-copy-program/at Mirror PlaceFan PlaceRestore PlaceCopy)
+    <- rnf-mirror-build rnf-transfer-code M Mirror
+    <- ri-program-build rnf-copy-four-fan rnf-fan-code F PlaceFan
+    <- ri-program-build rnf-copy-four-restore M R PlaceRestore
+    <- ri-program-build rnf-copy-four-copy rnf-transfer-code C PlaceCopy.
+%worlds () (rnf-copy-program-build _ _).
+%total {} (rnf-copy-program-build _ _).
+
+% Concrete placement shapes encode otherwise inactive lanes without changing them.
+%abbrev rnf-fan-place = ri-placement/insert (ri-store/next (ri-store/next (ri-store/next ri-store/here))) ri-placement/same
+    : ri-placement rnf-copy-four-fan (ri-extra/insert D ri-extra/same) (rnf-store3 A B C) (rnf-store4 A B C D).
+%abbrev rnf-restore-place = ri-placement/insert (ri-store/next (ri-store/next ri-store/here))
+      (ri-placement/insert (ri-store/next (ri-store/next (ri-store/next ri-store/here))) ri-placement/same)
+    : ri-placement rnf-copy-four-restore (ri-extra/insert C (ri-extra/insert D ri-extra/same))
+      (rnf-store A B) (rnf-store4 A B C D).
+%abbrev rnf-copy-place = ri-placement/insert ri-store/here (ri-placement/insert (ri-store/next ri-store/here) ri-placement/same)
+    : ri-placement rnf-copy-four-copy (ri-extra/insert A (ri-extra/insert B ri-extra/same))
+      (rnf-store C D) (rnf-store4 A B C D).
+
+% A single fixed four-lane program preserves the source and restores both scratches to nil.
+rnf-copy-run : rnf-copy-program Code -> rnf-frame W Tail Source -> {suffix : tm-stack} {result : tm-stack}
+    rnf-frame W suffix result
+    -> rl-run Code (rnf-store4 Source tm-stack/nil tm-stack/nil suffix)
+       (rnf-store4 Source tm-stack/nil tm-stack/nil result) -> type.
+%mode rnf-copy-run +Program +Input +Suffix -Copy -Frame -Run.
+- : rnf-copy-run (rnf-copy-program/at Mirror PF PR PC) F Tail Copy Enc
+      (rl-run/seq (rl-run/seq (rl-run/seq (rl-run/seq CopyRun RestoreRun) rnf-copy-reopen-run) FanRun) rnf-copy-seed-run)
+    <- rnf-fan-run F rnf-empty-frame rnf-empty-frame L R LX RX LocalFan
+    <- rnf-transfer-word LX rnf-frame/end LB LF LeftReverse
+    <- rnf-transfer-word RX rnf-frame/end RB RF RightReverse
+    <- rnf-copy-mirror-run Mirror F LeftReverse LF LocalRestore
+    <- rnf-original-copy RightReverse RF Tail Copy Enc LocalCopy
+    <- rnf-placed-run PF rnf-fan-place rnf-fan-place LocalFan FanRun
+    <- rnf-placed-run PR rnf-restore-place rnf-restore-place LocalRestore RestoreRun
+    <- rnf-placed-run PC rnf-copy-place rnf-copy-place LocalCopy CopyRun.
+%worlds () (rnf-copy-run _ _ _ _ _ _).
+%total {} (rnf-copy-run _ _ _ _ _ _).
