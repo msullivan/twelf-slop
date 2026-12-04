@@ -601,3 +601,14 @@ proves agreement with the mixed weighted-floor formula.
 runs the sieve, prefix accumulation, and grouped rectangle evaluation.
 The checked 2 by 3 example gives five pairs in two blocks and eight
 floor divisions.
+
+[math/coprime-rectangle-quotient-budget.elf](../math/coprime-rectangle-quotient-budget.elf)
+bounds the number of joint blocks using any pivot T. At or below T,
+each block uses at least one of the T available divisor indices.
+Above T, the pair's quotient sum increases strictly at each joint
+cut. Its ceiling is floor(A/(T+1)) + floor(B/(T+1)). This gives a
+total block bound of T plus that ceiling. Choosing T as floor(sqrt(A+B))
+gives at most 2T blocks and 8T floor divisions in the main grouped
+calculation. These arithmetic bounds concern the quotient-block stage.
+The 6 by 8 example verifies 32 pairs in five blocks and twenty floor
+divisions, below the square-root budgets of six and twenty-four.
