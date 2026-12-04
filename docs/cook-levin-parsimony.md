@@ -441,3 +441,12 @@ bounds the same wire length in the original ordinary packed SAT bit
 length (L). It certifies the cubic above at (144L+56), using the
 exact packed header and body lengths and the measured signed and
 monotone compilation sizes.
+
+`bna-x3-wire-word` retains the actual shared-frame binary SAT halt and
+constructs the exact counted X3C wire word from its packed result.
+`bna-x3-wire-input-bound` additionally bounds the wire length in the
+physical launch size. A binary move can materialize at most one cell,
+so the ordinary SAT bit length fits the sum of the checked input
+footprint and the reducer's time envelope. The bound then applies the
+affine scale and cubic above. The runtime theorem covers the binary
+SAT reduction. The X3C serializer is a separate structural computation.
