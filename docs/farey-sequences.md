@@ -328,3 +328,19 @@ rank set to the actual Farey sequence length. The queries
 check counts of one and eleven at bounds one and four,
 and exercise both orders of the pair with entries two and
 three.
+
+## Exact gcd fibers of a square
+
+[math/coprime-square-gcd-scaling.elf](../math/coprime-square-gcd-scaling.elf)
+proves that for a fixed positive gcd `g`, division by `g`
+and scaling by `g` give inverse maps between the pairs
+of gcd `g` in `[1,B]^2` and the coprime pairs in the square
+of side `⌊B/g⌋`. The Euclidean remainder certifies the
+quotient boundary in both directions.
+
+[math/coprime-square-gcd-rank.elf](../math/coprime-square-gcd-rank.elf)
+transfers the coprime-square ranking to each such fiber.
+For `g ≤ B` the count is `2|F_⌊B/g⌋|−3`. A gcd
+greater than `B` has an empty fiber. The examples
+check the gcd-two and gcd-four counts at bound six
+and rank and unrank the pair `(2,6)`.
