@@ -282,3 +282,18 @@ that the direct sum of square identities is an identity and
 `(A ⊕ B)^p = A^p ⊕ B^p` for every natural exponent.
 The Boolean queries compare independent products and powers
 and check a zero cell across the block boundary.
+
+## Traces of block and Kronecker products
+
+`templates/list-matrix-direct-sum-trace.gelf` proves that
+only the square diagonal blocks contribute to the trace of a
+matrix split into four blocks. For square direct sums, this
+gives `tr(A ⊕ B) = tr(A) + tr(B)` and
+`tr((A ⊕ B)^p) = tr(A^p) + tr(B^p)` at every natural exponent.
+
+`templates/list-matrix-kronecker-trace.gelf` proves
+`tr(A ⊗ B) = tr(A)tr(B)` for square factors. Its recurrence
+splits off the first diagonal block, whose trace is the first
+entry of `A` times `tr(B)`. The proof preserves the scalar
+factor order. Both developments compare independent trace
+derivations and include Boolean examples.
