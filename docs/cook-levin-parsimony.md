@@ -435,3 +435,9 @@ word and certifies the same cubic evaluated at eight times the sum of
 monotone variables and clauses. `xw-wire-census-unique` shows that the
 word determines one exact cover count. This is a structural
 serialization and size bound.
+
+`xw-packed-original-bound` in `exact-three-cover-ordinary-size.elf`
+bounds the same wire length in the original ordinary packed SAT bit
+length (L). It certifies the cubic above at (144L+56), using the
+exact packed header and body lengths and the measured signed and
+monotone compilation sizes.
