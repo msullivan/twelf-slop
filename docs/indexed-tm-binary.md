@@ -1,7 +1,7 @@
 # Direct indexed ternary-to-binary compilation
 
 The compiler takes `it-sttm S 3` and constructs `it-sttm M 2` with
-`M = 10*S`. It maps the source machine's designated blank to `00`
+`M = 10*S`. It maps zero to `00`
 and the remaining symbols in increasing order to `01` and `10`.
 The binary blank is zero. Every source state has one ten-row block
 whose entry reads the first bit and dispatches on the second bit.
@@ -33,7 +33,7 @@ Load `computability/indexed-tm-binary-layout.elf`,
 `computability/indexed-tm-binary-simulation.elf`, and
 `computability/indexed-tm-binary-run.elf` in that order after the
 indexed model, tick construction, determinism, and finite-path lemmas.
-The checked run example uses a nonzero source blank and executes
+The checked run example executes
 right, left, stationary write, and stop before reflecting the result
 back to its exact final ternary configuration. A second checked
 example starts at source label 2 in a two-row machine. It verifies

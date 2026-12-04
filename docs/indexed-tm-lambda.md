@@ -6,7 +6,7 @@ The compiler encodes natural-number state labels and finite symbol
 indices as Scott numerals. The table selector reads the row at the
 current state, then the action at the scanned symbol. A state label
 past the table selects stop and is retained in the final encoding.
-The machine chooses one of its symbols as blank. The tape stores its
+Symbol zero is blank. The tape stores its
 two stacks as Scott lists, with the
 nearest neighbor first. Popping an empty stack supplies the machine's
 encoded blank. A stationary write replaces the scanned symbol and
@@ -35,6 +35,6 @@ administrative lemmas in `computability/lambda-scott-encoding.elf`.
 Load `computability/indexed-tm-lambda-run.elf` after that compiler
 and `computability/indexed-tm-tick-build.elf`. The run signature
 includes a query for both proof directions on a machine with two rows,
-four symbols, and a nonzero blank ordinal. It moves left off the
+and four symbols. It moves left off the
 stored tape, writes in place, and jumps past the table. The exact final
 state label and tape are recovered.
