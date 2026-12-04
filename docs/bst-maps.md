@@ -971,3 +971,18 @@ zero or one run. The count covers run detection and merge comparisons.
 The example sorts keys 2, 1, 1, 0 in six comparisons with a budget of seven,
 preserving the two distinct payloads at key 1. The signature loads after
 cached AVL natural runs.
+
+## Cached AVL natural mergesort reconstruction work
+
+The merge-phase work theorem consumes the actual cached sort derivation.
+It counts join launches, spine descents, and individual rotations during
+reconstruction, separately from the sort's key comparisons. Each rebuild
+launches exactly one join per merged binding. A pass adds the work of its
+paired runs and charges zero to a carried singleton. The collapse sums
+these counts over the executed passes.
+
+This measure covers rebuilds of merged runs. Run detection, prior ordinal
+splits and mirrors, traversal, and arithmetic are outside the metric. On the
+fixture with keys 1, 0, 1 the single merge rebuild launches three joins,
+descends one spine edge, and performs zero rotations. The signature loads
+after cached natural mergesort.
