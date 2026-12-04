@@ -1,0 +1,284 @@
+%% Native marker setup at the first unary slot
+%% Twelf development contributors
+
+%abbrev nsm-s2 = nat/s (nat/s nat/z).
+%abbrev nsm-s3 = nat/s nsm-s2.
+%abbrev nsm-s4 = nat/s nsm-s3.
+%abbrev nsm-s5 = nat/s nsm-s4.
+%abbrev nsm-s6 = nat/s nsm-s5.
+
+%abbrev nsm-edit-row = [q:nat] [write:tm-symbol] [motion:mt-motion]
+    npl-blank-lane (sv-native-move q write tm-symbol/blank motion sv-stay).
+
+%abbrev nsm-scan-row = [q:nat] [exit:nat]
+    mt-row/branch (npl-blank-lane mt-action/stop)
+      (nsm-edit-row exit tm-symbol/zero sv-east) (nsm-edit-row q tm-symbol/one sv-east).
+
+nsm-init-table : mt-table sv-two =
+    mt-table/row
+      (mt-row/branch (nsm-edit-row (nat/s nat/z) tm-symbol/blank sv-west)
+        (nsm-edit-row (nat/s nat/z) tm-symbol/zero sv-west)
+        (nsm-edit-row (nat/s nat/z) tm-symbol/one sv-west))
+      (mt-table/row
+        (mt-row/branch (npl-blank-lane mt-action/stop)
+          (nsm-edit-row nsm-s2 tm-symbol/zero sv-west) (npl-blank-lane mt-action/stop))
+        (mt-table/row
+          (mt-row/branch (nsm-edit-row nsm-s3 tm-symbol/blank sv-east)
+            (npl-blank-lane mt-action/stop) (nsm-edit-row nsm-s2 tm-symbol/one sv-west))
+          (mt-table/row
+            (mt-row/branch (npl-blank-lane mt-action/stop)
+              (nsm-edit-row nsm-s5 tm-symbol/zero sv-east) (nsm-edit-row nsm-s4 tm-symbol/zero sv-east))
+            (mt-table/row (nsm-scan-row nsm-s4 nsm-s6)
+              (mt-table/row npl-stop-row npl-stop-tail))))).
+
+
+%% Change the source cell using the selected edit, leaving the
+%% complete output append tape undisturbed.
+nsm-edit :
+    mt-lookup T Q (sv-pair-symbols X tm-symbol/blank)
+      (sv-native-move Next Write tm-symbol/blank Motion sv-stay)
+ -> mt-move Motion Write (tm-tape/at L X R) Final -> {O:tm-stack}
+    mt-tick T (sv-pair-config Q (tm-tape/at L X R) (npl-blank-cursor O))
+      (mt-outcome/next (sv-pair-config Next Final (npl-blank-cursor O))) -> type.
+%mode nsm-edit +Row +Motion +OutputLeft -Tick.
+
+- : nsm-edit Row Move _
+      (mt-tick/at (mt-act/go (mt-edit/cons (mt-edit/cons mt-edit/nil mt-move/stay) Move))
+        Row (mt-scan/cons (mt-scan/cons mt-scan/nil))).
+
+%worlds () (nsm-edit _ _ _ _).
+%total {} (nsm-edit _ _ _ _).
+
+
+nsm-scan : mt-table sv-two -> nat -> nat -> type.
+nsm-scan/at :
+    mt-lookup Table Q (sv-pair-symbols tm-symbol/one tm-symbol/blank)
+      (sv-native-move Q tm-symbol/one tm-symbol/blank sv-east sv-stay)
+ -> mt-lookup Table Q (sv-pair-symbols tm-symbol/zero tm-symbol/blank)
+      (sv-native-move End tm-symbol/zero tm-symbol/blank sv-east sv-stay)
+ -> nsm-scan Table Q End.
+
+nsm-scan-result : mt-table sv-two -> nat -> nat -> nat -> tm-stack -> tm-tape -> tm-stack -> tab-bits -> type.
+nsm-scan-result/at :
+    {L:tm-stack} {X:tm-symbol} {R:tm-stack} nsh-ones Count Base L
+ -> ro-word Body (tm-stack/cons X R)
+ -> sv-native-path Table (sv-pair-config Q Start (npl-blank-cursor O))
+      (sv-pair-config End (tm-tape/at (tm-stack/cons tm-symbol/zero L) X R)
+        (npl-blank-cursor O)) (nat/s Count)
+ -> nsm-scan-result Table Q End Count Base Start O Body.
+
+
+%% Read the remaining unary ones and zero in place and land on the
+%% body. The output tape is unchanged and the clock is count plus one.
+nsm-scan-run :
+    nsm-scan Table Q End -> nsc-route Count (tab-bits/zero Body) W
+ -> {L:tm-stack} {O:tm-stack} ro-word W (tm-stack/cons X R)
+ -> nsm-scan-result Table Q End Count L (tm-tape/at L X R) O Body -> type.
+%mode nsm-scan-run +Rows +WireRoute +SourceLeft +OutputLeft +Wire -Traversal.
+
+-zero : nsm-scan-run (nsm-scan/at _ Zero) nsc-route/zero L O
+          (ro-word/cons ro-word-bit/zero (Body:ro-word W (tm-stack/cons X R)))
+          (nsm-scan-result/at L X R nsh-ones/nil Body (sv-native-path/step Tick sv-native-path/empty))
+        <- nsm-edit Zero (mt-move/shift (tm-shift/right tm-pop/cons)) O Tick.
+
+-one : nsm-scan-run (nsm-scan/at One Zero) (nsc-route/one Route) L O
+         (ro-word/cons ro-word-bit/one (Word:ro-word W (tm-stack/cons X R)))
+         (nsm-scan-result/at EndLeft H Rest Arity Body (sv-native-path/step Tick Path))
+       <- nsm-edit One (mt-move/shift (tm-shift/right tm-pop/cons)) O Tick
+       <- nsm-scan-run (nsm-scan/at One Zero) Route (tm-stack/cons tm-symbol/one L) O Word
+            (nsm-scan-result/at EndLeft H Rest Prior Body Path)
+       <- nsh-ones-rise Prior Arity.
+
+%worlds () (nsm-scan-run _ _ _ _ _ _).
+%total D (nsm-scan-run _ D _ _ _ _).
+
+
+%% Adjoin the verified explicit stop to a measured cursor path and
+%% make the result available to the native phase linker.
+nsm-finish :
+    npl-stop-at Table End -> {Final:tm-tape}
+    sv-native-path Table (sv-pair-config Q Start (npl-blank-cursor O))
+      (sv-pair-config End Final (npl-blank-cursor O)) Moves
+ -> ml-chain-runs (ml-phases/last Table Q) (sv-pair-tapes Start (npl-blank-cursor O)) End
+      (sv-pair-tapes Final (npl-blank-cursor O)) Moves -> type.
+%mode nsm-finish +Row +FinalTape +MovingPath -Phase.
+
+- : nsm-finish Row (tm-tape/at L X R)
+      (Path:sv-native-path Table _ (sv-pair-config End (tm-tape/at L X R) (npl-blank-cursor O)) Moves)
+      (ml-chain-runs/last Run Clock Address)
+    <- npl-list-stop-lookup Row X Lookup
+    <- npa-stop-address Row _ Address
+    <- sv-native-path-halt Path
+         (mt-tick/at mt-act/stop Lookup (mt-scan/cons (mt-scan/cons mt-scan/nil))) Run Clock.
+
+%worlds () (nsm-finish _ _ _ _).
+%total {} (nsm-finish _ _ _ _).
+
+
+%% The bootstrap's entry crosses the body head without changing it.
+nsm-init-entry :
+    {X:tm-symbol} mt-lookup nsm-init-table nat/z (sv-pair-symbols X tm-symbol/blank)
+      (sv-native-move (nat/s nat/z) X tm-symbol/blank sv-west sv-stay) -> type.
+%mode nsm-init-entry +Head -Row.
+
+-blank : nsm-init-entry tm-symbol/blank (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf))).
+-zero : nsm-init-entry tm-symbol/zero (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))).
+-one : nsm-init-entry tm-symbol/one (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))).
+
+%worlds () (nsm-init-entry _ _).
+%total {} (nsm-init-entry _ _).
+
+
+nsm-left-result : nat -> tm-stack -> tm-tape -> tm-stack -> tab-bits -> type.
+nsm-left-result/at :
+    {E2:tm-stack} {X:tm-symbol} {R:tm-stack} {W:tab-bits}
+    npa-exterior E E2 -> rl-tape-padding E2 -> nsc-route N Tail W -> ro-word W (tm-stack/cons X R)
+ -> sv-native-path nsm-init-table (sv-pair-config nsm-s2 Start (npl-blank-cursor O))
+      (sv-pair-config nsm-s3 (tm-tape/at E2 X R) (npl-blank-cursor O)) (nat/s N)
+ -> nsm-left-result N E Start O Tail.
+
+
+%% Cross the whole unary arity to the exterior, then bounce onto
+%% its first cell. This takes N+1 moves and preserves every cell.
+nsm-left-sweep :
+    nsh-ones N E A -> rl-tape-padding E -> tm-pop A X L
+ -> {O:tm-stack} ro-word Tail (tm-stack/cons Y R)
+ -> nsm-left-result N E (tm-tape/at L X (tm-stack/cons Y R)) O Tail -> type.
+%mode nsm-left-sweep +Arity +Outside +Pop +Output +SourceSuffix -Traversal.
+
+-empty-nil : nsm-left-sweep nsh-ones/nil rl-tape-padding/nil tm-pop/nil O W
+               (nsm-left-result/at _ _ _ _ npa-exterior/implicit (rl-tape-padding/cons rl-tape-padding/nil)
+                 nsc-route/zero W (sv-native-path/step Tick sv-native-path/empty))
+             <- nsm-edit (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf)))))
+                  (mt-move/shift (tm-shift/right tm-pop/cons)) O Tick.
+
+-empty-cons : nsm-left-sweep nsh-ones/nil (rl-tape-padding/cons Pad) tm-pop/cons O W
+                (nsm-left-result/at _ _ _ _ npa-exterior/same (rl-tape-padding/cons Pad)
+                  nsc-route/zero W (sv-native-path/step Tick sv-native-path/empty))
+              <- nsm-edit (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/blank (mt-select/blank mt-select/leaf)))))
+                   (mt-move/shift (tm-shift/right tm-pop/cons)) O Tick.
+
+-one : nsm-left-sweep (nsh-ones/cons (Prior:nsh-ones N E L)) Pad tm-pop/cons O
+         (Word:ro-word W (tm-stack/cons X R))
+         (nsm-left-result/at Exterior H Rest Whole Same NewPad Route Literal (sv-native-path/step Tick Path))
+       <- nar-header-pop Prior Pad _ _ P
+       <- nsm-edit (mt-lookup/s (mt-lookup/s (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf)))))
+            (mt-move/shift (tm-shift/left P)) O Tick
+       <- nsm-left-sweep Prior Pad P O (ro-word/cons ro-word-bit/one Word)
+            (nsm-left-result/at Exterior H Rest Whole Same NewPad Smaller Literal Path)
+       <- nsc-route-add-one Smaller Route.
+
+%worlds () (nsm-left-sweep _ _ _ _ _ _).
+%total D (nsm-left-sweep D _ _ _ _ _).
+
+
+nsm-state : nat -> nat -> tab-bits -> tm-stack -> tm-tape -> type.
+nsm-state/more : nsg-mark N I Body E Tape -> nsm-state N I Body E Tape.
+nsm-state/end : npa-cursor N Body E Tape -> nsm-state N N Body E Tape.
+
+nsm-init-label : nsm-state N nat/z Body E Tape -> nat -> type.
+nsm-init-label/empty : nsm-init-label (nsm-state/end Cursor) nsm-s5.
+nsm-init-label/marked : nsm-init-label (nsm-state/more Mark) nsm-s6.
+
+
+nsm-init-back : nat -> tab-bits -> tm-stack -> tm-tape -> tm-stack -> type.
+nsm-init-back/at :
+    {Final:tm-tape} {State:nsm-state N nat/z Body E Final}
+    nsm-init-label State End -> npl-stop-at nsm-init-table End
+ -> sv-native-path nsm-init-table (sv-pair-config nsm-s3 Start (npl-blank-cursor O))
+      (sv-pair-config End Final (npl-blank-cursor O)) (nat/s N)
+ -> nsm-init-back N Body E Start O.
+
+
+%% Mark the first arity one, then return to the body. With arity
+%% zero the delimiter is the first cell, so no mark is set.
+nsm-init-back-run :
+    nsc-route N (tab-bits/zero Body) W -> rl-tape-padding E
+ -> {O:tm-stack} ro-word W (tm-stack/cons X R)
+ -> nsm-init-back N Body E (tm-tape/at E X R) O -> type.
+%mode nsm-init-back-run +Route +Exterior +Output +Word -Return.
+
+-empty : nsm-init-back-run nsc-route/zero Pad O
+           (ro-word/cons ro-word-bit/zero (Body:ro-word W (tm-stack/cons X R)))
+           (nsm-init-back/at _ (nsm-state/end (npa-cursor/at nsh-ones/nil Pad Body)) nsm-init-label/empty
+             (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next
+               (npl-stop-at/next npl-stop-at/here)))))
+             (sv-native-path/step Tick sv-native-path/empty))
+         <- nsm-edit (mt-lookup/s (mt-lookup/s (mt-lookup/s
+              (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))))))
+              (mt-move/shift (tm-shift/right tm-pop/cons)) O Tick.
+
+-mark : nsm-init-back-run (nsc-route/one Route) (Pad:rl-tape-padding E) O
+          (ro-word/cons ro-word-bit/one (Word:ro-word W (tm-stack/cons X R)))
+          (nsm-init-back/at _ (nsm-state/more (nsg-mark/at nsh-ones/nil Pad Right Arity Body)) nsm-init-label/marked
+            (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next (npl-stop-at/next
+              (npl-stop-at/next (npl-stop-at/next npl-stop-at/here))))))
+            (sv-native-path/step Tick Path))
+        <- nsm-edit (mt-lookup/s (mt-lookup/s (mt-lookup/s
+             (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf))))))
+             (mt-move/shift (tm-shift/right tm-pop/cons)) O Tick
+        <- nsm-scan-run
+             (nsm-scan/at
+               (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s
+                 (mt-lookup/z (mt-select/one (mt-select/blank mt-select/leaf)))))))
+               (mt-lookup/s (mt-lookup/s (mt-lookup/s (mt-lookup/s
+                 (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))))))))
+             Route (tm-stack/cons tm-symbol/zero E) O Word
+             (nsm-scan-result/at _ _ _ (Right:nsh-ones J (tm-stack/cons tm-symbol/zero E) L) Body Path)
+        <- nat-add-right-zero J Zero
+        <- nat-add-right-succ Zero Arity.
+
+%worlds () (nsm-init-back-run _ _ _ _ _).
+%total {} (nsm-init-back-run _ _ _ _ _).
+
+
+nsm-init-result : npa-cursor N Body E Start -> tm-stack -> type.
+nsm-init-result/at :
+    npa-exterior E Outside -> {State:nsm-state N nat/z Body Outside Final}
+    nsm-init-label State End -> nat-add N N D
+ -> ml-chain-runs (ml-phases/last nsm-init-table nat/z) (sv-pair-tapes Start (npl-blank-cursor O))
+      End (sv-pair-tapes Final (npl-blank-cursor O)) (nsg-quad-succ D)
+ -> nsm-init-result (Cursor:npa-cursor N Body E Start) O.
+
+
+%% Bootstrap the native slot marker from the actual unmarked body
+%% cursor. The target is untouched and the source head returns to
+%% the body after exactly 2N+4 moving ticks plus one stop.
+nsm-init :
+    {Cursor:npa-cursor N Body E Start} {O:tm-stack} nsm-init-result Cursor O -> type.
+%mode nsm-init +Source +Output -ActualSetup.
+
+- : nsm-init (npa-cursor/at (Arity:nsh-ones N E Bank) Pad (Body:ro-word W (tm-stack/cons X R))) O
+      (nsm-init-result/at Same State Label Double Halt)
+    <- nsm-init-entry X Entry
+    <- nsm-edit Entry (mt-move/shift (tm-shift/left tm-pop/cons)) O First
+    <- nar-header-pop Arity Pad _ _ Pop
+    <- nsm-edit (mt-lookup/s (mt-lookup/z (mt-select/zero (mt-select/blank mt-select/leaf))))
+         (mt-move/shift (tm-shift/left Pop)) O Second
+    <- nsm-left-sweep Arity Pad Pop O (ro-word/cons ro-word-bit/zero Body)
+         (nsm-left-result/at _ _ _ _ Same NewPad Route Wire Left)
+    <- nsm-init-back-run Route NewPad O Wire (nsm-init-back/at Final State Label Stop Right)
+    <- nat-add-witness N N _ Double
+    <- nat-add-right-succ Double Plus
+    <- npl-path-append (nat-add/s Plus) Left Right Both
+    <- nsm-finish Stop Final (sv-native-path/step First (sv-native-path/step Second Both)) Halt.
+
+%worlds () (nsm-init _ _ _).
+%total {} (nsm-init _ _ _).
+
+
+nsm-empty-example : type.
+
+%% Bootstrap an arity-zero source at its true body cursor. It exits
+%% at the empty marker branch after four moving ticks, keeping the
+%% body and the existing one-bit output prefix exactly.
+- : nsm-empty-example
+    <- nsm-init (npa-cursor/at (nsh-ones/nil:nsh-ones nat/z tm-stack/nil tm-stack/nil)
+         rl-tape-padding/nil (ro-word/cons ro-word-bit/zero (ro-word/end rl-tape-padding/nil)))
+         (tm-stack/cons tm-symbol/one tm-stack/nil)
+         (nsm-init-result/at npa-exterior/implicit
+           (nsm-state/end (npa-cursor/at nsh-ones/nil (rl-tape-padding/cons rl-tape-padding/nil)
+             (ro-word/cons ro-word-bit/zero (ro-word/end rl-tape-padding/nil))))
+           nsm-init-label/empty nat-add/z _).
+
+%query 1 1 nsm-empty-example.

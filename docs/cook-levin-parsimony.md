@@ -717,3 +717,21 @@ The clock witness `nsg-guard-clock` adds each measured phase and
 all nine handoffs. Its component sums give (6I+2J+3N+34) moves
 and one stopping tick. The stage consumes an already marked source
 header.
+
+### Native slot-marker control
+
+`nsm-init` starts from the unmarked source body cursor. It returns
+to that body, with the first slot marked for a nonzero arity and
+with no mark for arity zero. It preserves the target append tape and
+takes exactly (2N+4) moves plus a stop. Crossing an implicit exterior
+can expose one blank. The empty and marked exits have distinct
+native labels.
+
+`nsa-run` links a seek to one marker update. It restores the old
+marked cell to one, marks the next position if present, and returns
+the source head to its original body. At the final slot it restores
+the full unary arity bank and exits at a separate clear state. Both
+branches preserve the exact target append tape and take (2J+7)
+moves plus a stop, where (J) is the number of slots to the right of
+the old mark. The zero-arity bootstrap and last-marker clear have
+concrete checked examples.
