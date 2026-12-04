@@ -746,3 +746,20 @@ rotations from an explicit decomposition into three blocks.
 Examples check a cached round trip and both composition formulas.
 Load `build/bst-avl-rotate.elf` after `build/bst-avl-splice.elf`
 and `build/bst-avl-ordinal-slice.elf`.
+
+## Cached indexed sequence update
+
+[Indexed update](../templates/bst-avl-index-update.gelf) replaces
+the binding at an in-range ordinal. It selects the old binding and
+replays that same path while sharing the untouched children. It
+retains the shape, AVL height, and exact stored sizes. Selection
+visits at most `h` nodes for height `h`. The replay uses that path
+again, so the search and replay together visit at most `2h` nodes.
+
+The [update laws](../templates/bst-avl-index-update-laws.gelf)
+identify the exact indexed list update in inorder. Selecting the
+updated index gives the replacement, and selecting any distinct
+index gives the same binding in either direction. This is an
+ordinal sequence operation. A replacement key may change key order.
+Load `build/bst-avl-index-update.elf` after the cached AVL and
+order-statistics signatures.
