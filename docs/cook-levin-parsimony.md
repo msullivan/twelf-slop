@@ -409,3 +409,29 @@ pipeline for the native ternary and physical binary finite-menu
 interfaces. In either case the run still emits its ordinary packed SAT
 instance, and the triple-list result carries the exact number of
 bounded accepting menu-occurrence paths.
+
+### Exact-3-cover wire word
+
+`exact-three-cover-wire.elf` serializes the universe list followed by the
+triple list. Each list uses one for an entry and zero for its end. The
+three literal elements of a triple appear in order. Every element has
+four unary fields, each terminated by zero. The fields are namespace,
+set, row, and slot. A real element has namespace zero and a zero set
+field. Private vertices have namespace one and fillers namespace two.
+Copy slots range from zero through two. Private vertex slots range from
+zero through five. `xw-instance-read-unique` proves that two valid
+decodings of the same word agree on the literal instance.
+
+For an incidence instance with (N) sets and (R) rows, the serializer
+has a checked cubic bound in (X=N+R). It uses at most (N(4+7R))
+triples and (N(6+9R)+3R) vertices. All natural labels are at most (X).
+If (E=2X+11), the bound is
+`2 + X(4+7X)(1+3E) + (X(6+9X)+3X)(1+E)`, including both list
+terminators. `xw-compiled-word-build` returns the exact measured
+bit length with a certificate for that bound.
+
+`xw-packed-result-build` retains the independent count in the wire
+word and certifies the same cubic evaluated at eight times the sum of
+monotone variables and clauses. `xw-wire-census-unique` shows that the
+word determines one exact cover count. This is a structural
+serialization and size bound.
