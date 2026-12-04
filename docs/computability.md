@@ -45,7 +45,8 @@ reads a blank. The whole configuration is available at halt.
 zero, successor, projection, composition, primitive recursion and
 unbounded minimization. Function codes, tuples and projection indices
 carry arities, so an out-of-bounds projection or a composition with
-incompatible arities cannot be formed. Evaluation is partial. In
+incompatible arities cannot be formed. Projection indices use the
+shared [finite index type](../math/fin.elf). Evaluation is partial. In
 particular a minimization proof must show that every earlier candidate
 has a positive result before it can accept a candidate with result zero.
 

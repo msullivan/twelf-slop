@@ -1,13 +1,18 @@
 # Single-tape machines over arbitrary finite alphabets
 
 [generic-alphabet-tm.elf](../computability/generic-alphabet-tm.elf)
-defines a two-way infinite single tape with an alphabet of size
-`K + 1` indexed by `pr-index (nat/s K)`. The first symbol is blank.
-Each explicit state has a vector of `K + 1` transitions. A missing
-state halts. The two tape stacks list cells nearest to the head first
-and a missing tape cell reads as blank.
+uses the [indexed model's tape representation](indexed-tm.md) for a
+two-way infinite tape with an alphabet of size `K + 1`. The symbols
+are `fin (nat/s K)`, and the first is blank. The two tape stacks list
+cells nearest to the head first. Popping a missing tape cell uses
+the indexed pop judgment with the first symbol as its blank.
 
-Load this file after `turing.elf` and `partial-recursive.elf`.
+The transition compiler's source tables retain natural-number
+addresses and explicit rows of `K + 1` transitions. A missing state
+halts.
+
+Load this file after `turing.elf`, `indexed-tm.elf`, and
+`partial-recursive.elf`.
 
 [generic-alphabet-tm-determinism.elf](../computability/generic-alphabet-tm-determinism.elf)
 checks `gat-halts-unique` with two runs from the same configuration
