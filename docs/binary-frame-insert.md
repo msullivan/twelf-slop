@@ -70,3 +70,19 @@ The clock witness adds the exact native clock of each iteration to the
 rest of the run. Each iteration has eight setup moves, the measured
 moving prefix of its shift-and-return round, and eight cleanup moves.
 The final delimiter takes two moves and the stop tick.
+
+## Comparing ordinary frames
+
+`bfcq-build` builds one width-independent binary table. It links the
+converter, the backward rewind of the two clear regions, and the restored
+comparator. The verified rewind puts the head on the first flag in
+exactly three ticks per payload bit plus ten. Each handoff adds one tick
+to the sum of its two standalone clocks.
+
+`bfcq-native` takes the two contiguous ordinary frames and returns an
+equal or different halt, with a logical equality or difference witness.
+Both words are present in the output as clear separate-mark triples, and
+the head is on the first flag. The exact clock includes conversion,
+rewind, comparison and its restoration, and the two handoffs.
+`bfcq-reflect` certifies the same verdict, output tape, and clock for
+every observed halt of the compiled machine on those inputs.
