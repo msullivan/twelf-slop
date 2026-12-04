@@ -323,3 +323,23 @@ common terms, and reconstructs the product of the two
 determinants from the remaining terms. The checked two-element
 ring instance uses XOR for addition. Its examples include
 products with determinant one and with determinant zero.
+
+## Two-by-two adjugates and inverses
+
+`templates/list-matrix-adjugate-two.gelf` constructs the
+adjugate by exchanging the two diagonal entries and negating
+the off-diagonal entries. Over a commutative ring, either
+product of a matrix and its adjugate equals its determinant
+times the identity.
+
+`templates/list-matrix-inverse-two.gelf` uses a supplied
+reciprocal witness for a nonzero determinant to scale the
+adjugate. Multiplying by the resulting inverse on either side
+gives exactly the two-by-two identity, including when the
+products are evaluated independently.
+`templates/list-matrix-inverse-two-obstruction.gelf` proves
+that a matrix with determinant zero admits neither one-sided
+inverse over a field with distinct zero and one. The
+two-element field examples check both identity products of
+an invertible matrix and both adjugate products of a singular
+matrix.
