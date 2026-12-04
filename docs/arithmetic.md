@@ -200,3 +200,19 @@ divisors. `nat-euler-totient-divisor-sum` constructs the
 exact sum for every positive `n`, and the exactness theorem
 covers any certified full divisor sum. The queries verify the
 lists and sum values at `n = 1` and `n = 6`.
+
+## The Euler totient Möbius formula
+
+[math/totient-mobius-census.elf](../math/totient-mobius-census.elf)
+uses the totient divisor identity to verify that the divisor
+incidence matrix sends the vector of totients to the vector
+of positive integers through the supplied bound.
+
+[math/totient-mobius-formula.elf](../math/totient-mobius-formula.elf)
+applies the checked weighted cancellation to prove
+`φ(n) = Σ_{d|n} μ(d)(n/d)` for every positive `n`. The
+arithmetic certificate records each divisor, its exact
+complementary quotient, its signed Möbius weight, and the sum.
+The terms form a duplicate-free enumeration of all positive
+divisors, independently of the matrix calculation. The queries
+check the formula at `1`, `6`, and `12`.
