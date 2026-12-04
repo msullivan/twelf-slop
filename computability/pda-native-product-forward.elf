@@ -1,0 +1,83 @@
+%% Preserve original accepting runs in the native pushdown product.
+
+%% A source token divides the DFA path into its corresponding control action and the remaining path.
+np-read-split :
+   pa-front Tok Rest W -> dfa-path T J W F
+   -> {K : dfa-index D} np-read (T : dfa-table D D) Tok J K -> dfa-path T K Rest F -> type.
+%mode np-read-split +Token +Path -Middle -Action -Remainder.
+
+-quiet : np-read-split pa-front/quiet (Path : dfa-path T J W F) J np-read/quiet Path.
+-read : np-read-split pa-front/read (dfa-path/cons Tail (Step : dfa-step T J C K)) K (np-read/read Step) Tail.
+
+%worlds () (np-read-split _ _ _ _ _).
+%total {} (np-read-split _ _ _ _ _).
+
+%% Compile an original stack edit and its corresponding pair transition.
+np-step-edit :
+   np-step M T Native S U I A Tok Q V L W -> rb-stack Tail Enc -> pa-stack-edit W Tail After
+   -> {Next : pa-stack (nat/s N)} rb-stack (After : pa-stack N) Next
+   -> pa-transition Native (pm-control I) (rb-shift A) Tok (pm-control L) Rewrite
+   -> pa-stack-edit Rewrite Enc Next -> type.
+%mode np-step-edit +Step +Stack +Edit -NativeStack -StackRelation -NativeStep -NativeEdit.
+
+-edit : np-step-edit (np-step/by Rewrite Step) Tail Edit Next Enc Step NativeEdit
+         <- pm-edit-forward Rewrite Tail Edit Next NativeEdit Enc.
+
+%worlds () (np-step-edit _ _ _ _ _ _ _).
+%total {} (np-step-edit _ _ _ _ _ _ _).
+
+%% A PDA run and a DFA path over the same word give the native simulation ending in an accepting marker exit.
+np-run-forward :
+   np-body M T Source F Native -> ap-index M S J K -> rb-stack Stack Enc
+   -> pa-run Source S Stack F pa-stack/nil W -> dfa-path T J W Final -> np-accepting T Final
+   -> pa-run Native (pm-control K) Enc (pm-drain C) pa-stack/nil W -> type.
+%mode np-run-forward +Body +Pair +Encoded +SourceRun +DfaPath +Accepting -ProductRun.
+
+-finish : np-run-forward Body Pair rb-stack/bottom pa-run/nil dfa-path/nil Yes Run
+           <- np-finish Body Pair Yes Run.
+-step : np-run-forward Body (Pair : ap-index M S J K) (rb-stack/symbol Tail)
+         (pa-run/step (Step : pa-transition Source S A Tok Q Write) Edit Rest Front) Path Yes
+         (pa-run/step NativeStep NativeEdit RestNative Front)
+        <- np-read-split Front Path Mid DfaAction DfaRest
+        <- ap-index-encode M Q Mid _ Next
+        <- np-transition-forward Body Step Pair Next DfaAction Product
+        <- np-step-edit Product Tail Edit _ Enc NativeStep NativeEdit
+        <- np-run-forward Body Next Enc Rest DfaRest Yes RestNative.
+
+%worlds () (np-run-forward _ _ _ _ _ _ _).
+%total D (np-run-forward _ _ _ D _ _ _).
+
+%% Choose the boot transition corresponding to the source's original entry policy.
+np-boot-step :
+   np-boot A K Flag Ends Row -> pa-entry A Flag Stack
+   -> {Enc : pa-stack (nat/s N)} rb-stack (Stack : pa-stack N) Enc
+   -> pa-member Row (pa-rule/at (pm-boot C) pa-token/quiet (pm-control K) Rewrite)
+   -> pa-stack-edit Rewrite pa-stack/nil Enc -> type.
+%mode np-boot-step +Boot +OriginalEntry -Encoded -StackRelation -Occurrence -Edit.
+
+-no : np-boot-step (np-boot/no : np-boot A K re-bool/no End (pa-row/cons (pm-boot-rule A K) End)) pa-entry/start
+        (pa-stack/cons (rb-shift A) (pa-stack/cons dfa-index/first pa-stack/nil))
+        (rb-stack/symbol rb-stack/bottom) pa-member/head pa-stack-edit/two.
+-yes : np-boot-step (np-boot/yes : np-boot A K re-bool/yes End (pa-row/cons (pm-boot-rule A K) (pa-row/cons (np-boot-empty N K) End))) pa-entry/start
+         (pa-stack/cons (rb-shift A) (pa-stack/cons dfa-index/first pa-stack/nil))
+         (rb-stack/symbol rb-stack/bottom) pa-member/head pa-stack-edit/two.
+-empty : np-boot-step np-boot/yes pa-entry/empty
+           (pa-stack/cons dfa-index/first pa-stack/nil)
+           rb-stack/bottom (pa-member/tail pa-member/head) pa-stack-edit/one.
+
+%worlds () (np-boot-step _ _ _ _ _ _).
+%total {} (np-boot-step _ _ _ _ _ _).
+
+%% Source PDA acceptance and DFA acceptance construct an exact accepting run in the native product.
+np-language-forward :
+   np-compiler P D Native -> pa-language P W -> dfa-accept D W re-bool/yes -> pa-language Native W -> type.
+%mode np-language-forward +Compiler +PdaRun +DfaRun -NativeRun.
+
+-forward : np-language-forward (np-compiler/by Enum Start Table Ends Boot) (pa-language/at Enter Source)
+             (dfa-accept/eval Yes Path) (pa-language/at pa-entry/start
+               (pa-run/step (pa-transition/at pa-lookup/first At) Edit Run pa-front/quiet))
+            <- np-boot-step Boot Enter _ Enc At Edit
+            <- np-run-forward (np-body/by Enum Table Ends Boot) Start Enc Source Path (np-accepting/by Yes) Run.
+
+%worlds () (np-language-forward _ _ _ _).
+%total {} (np-language-forward _ _ _ _).
