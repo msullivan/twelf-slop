@@ -703,3 +703,14 @@ the first zero pivot to one and the trailing coordinates to zero,
 then solves the earlier rows by back substitution. Its result
 contains an exact zero dot product for every row and a reciprocal
 witness for one of the vector's coordinates.
+
+`matrix-null-transcript-back` transports those exact zero
+dot products backward through row swaps, row additions, and
+row scalings in an elimination transcript whose total factor
+has a reciprocal. `list-matrix-leibniz-zero-kernel` applies
+triangularization and back substitution to any checked zero
+Leibniz determinant. It returns the same nontrivial vector
+for the original matrix, with its full width and exact row
+dot products. The two-element-field instance checks a singular
+three-by-three example that needs both a row swap and row
+addition and returns the vector `(1, 1, 1)`.
