@@ -626,3 +626,21 @@ a positive source sign and (2C) total ticks for a negative source
 sign. The checked variable-one example emits `01110` for a negative
 occurrence. This is the literal emitter stage of the monotone
 compiler.
+
+### Native interleaved clause and body emission
+
+`npl-clause-run` starts at a packed clause's first literal-list flag.
+It emits the entire rewritten clause, including its final zero, and
+leaves the input head on the next outer-list flag. The target tape
+remains at its blank append cursor. Existing output cells and the
+unread source suffix are preserved.
+
+`npl-formula-run` applies the same transition logic to every clause,
+copying both levels of list flags and stopping on the first unread
+cell after the outer zero. It covers empty clauses and empty bodies.
+Both controllers return the exact code and appended span, and use
+one moving tick per output bit plus one stopping tick.
+`npl-exact-three-body` identifies the resulting body with the body
+graph of the existing signed-to-monotone exact-one compiler. This
+two-tape phase handles the body. The standalone wire header and
+complement guards are subsequent emission work.
