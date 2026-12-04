@@ -352,3 +352,29 @@ with the ordinary product rank of the full square. Thus
 ordered pairs of the positive square of side `k`.
 The query checks that the three fibers at bound three
 sum to nine.
+
+## The Möbius floor sum for coprime pairs
+
+[math/coprime-square-mobius-floor.elf](../math/coprime-square-mobius-floor.elf)
+proves, for every positive bound `B`, that
+
+```text
+Σ_{d=1}^B μ(d) ⌊B/d⌋² = C(B) = 2|F_B| − 3.
+```
+
+The first equality has an arithmetic certificate that
+records the quotient, its square, and its signed Möbius
+weight at every positive divisor candidate through `B`.
+Any two certificates for the same bound have the same
+value.
+
+[math/coprime-square-floor-reindex.elf](../math/coprime-square-floor-reindex.elf)
+proves that the gcd bands whose gcd is a multiple of `d`
+reindex to all the gcd bands of the square of side
+`⌊B/d⌋`. The underlying quotient theorem verifies
+`⌊⌊B/d⌋/h⌋ = ⌊B/(dh)⌋`.
+[math/coprime-square-mobius-dispatch.elf](../math/coprime-square-mobius-dispatch.elf)
+applies the Möbius divisor identity to the incidence rows,
+so the weighted matrix calculation selects precisely the
+gcd-one band. The queries verify sums of one, seven,
+and eleven at bounds one, three, and four.
