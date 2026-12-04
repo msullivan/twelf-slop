@@ -1,0 +1,181 @@
+%% Fixed return to a two-one insertion marker
+%% Twelf development contributors
+
+bmr-table : b2-table =
+  (b2-table/row (b2-action/move b2-n1 b2-symbol/zero tm-dir/left)
+                (b2-action/move b2-n1 b2-symbol/one tm-dir/left)
+  (b2-table/row (b2-action/move b2-n2 b2-symbol/zero tm-dir/left)
+                (b2-action/move b2-n3 b2-symbol/one tm-dir/left)
+  (b2-table/row (b2-action/move b2-n1 b2-symbol/zero tm-dir/left)
+                (b2-action/move b2-n1 b2-symbol/one tm-dir/left)
+  (b2-table/row (b2-action/move b2-n1 b2-symbol/zero tm-dir/left)
+                b2-action/stop b2-table/nil)))).
+
+bmr-pass : nat -> b2-symbol -> type.
+bmr-pass/start : bmr-pass nat/z b2-symbol/zero.
+bmr-pass/zero : bmr-pass b2-n3 b2-symbol/zero.
+bmr-pass/one : bmr-pass b2-n2 b2-symbol/one.
+bmr-pass/delimiter : bmr-pass b2-n2 b2-symbol/zero.
+
+%% A cleared boundary permits a left move that preserves its current bit.
+bmr-pass-lookup :
+  bmr-pass Q X -> b2-lookup bmr-table Q X (b2-action/move b2-n1 X tm-dir/left) -> type.
+%mode bmr-pass-lookup +Pass -Lookup.
+-start : bmr-pass-lookup bmr-pass/start b2-lookup/zero.
+-zero : bmr-pass-lookup bmr-pass/zero (b2-lookup/s (b2-lookup/s (b2-lookup/s b2-lookup/zero))).
+-one : bmr-pass-lookup bmr-pass/one (b2-lookup/s (b2-lookup/s b2-lookup/one)).
+-delimiter : bmr-pass-lookup bmr-pass/delimiter (b2-lookup/s (b2-lookup/s b2-lookup/zero)).
+%worlds () (bmr-pass-lookup _ _).
+%total {} (bmr-pass-lookup _ _).
+
+bmr-bit : b2-symbol -> nat -> type.
+bmr-bit/zero : bmr-bit b2-symbol/zero b2-n2.
+bmr-bit/one : bmr-bit b2-symbol/one b2-n3.
+
+%% Return across a physical pair, preserving both the pair and boundary cell.
+bmr-pair :
+  bmr-pass Q X -> bmr-bit B S -> {A : b2-symbol} {L : b2-stack} {R : b2-stack}
+  b2-path bmr-table
+       (b2-config/at Q (b2-tape/at (b2-stack/cons B (b2-stack/cons A L)) X R))
+       (b2-config/at S (b2-tape/at L A (b2-stack/cons B (b2-stack/cons X R)))) b2-n2 -> type.
+%mode bmr-pair +Pass +Bit +First +Left +Right -Path.
+-zero : bmr-pair Pass bmr-bit/zero A L R
+          (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/left b2-pop/cons)) Lookup)
+            (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/left b2-pop/cons))
+              (b2-lookup/s b2-lookup/zero)) b2-path/nil))
+        <- bmr-pass-lookup Pass Lookup.
+-one : bmr-pair Pass bmr-bit/one A L R
+         (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/left b2-pop/cons)) Lookup)
+           (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/left b2-pop/cons))
+             (b2-lookup/s b2-lookup/one)) b2-path/nil))
+       <- bmr-pass-lookup Pass Lookup.
+%worlds () (bmr-pair _ _ _ _ _ _).
+%total {} (bmr-pair _ _ _ _ _ _).
+
+%% Append one pair return to a timed path, increasing the cost by two.
+bmr-append-pair :
+  b2-path bmr-table A B N -> b2-path bmr-table B C b2-n2
+  -> b2-path bmr-table A C (b2-plus2 N) -> type.
+%mode bmr-append-pair +Prefix +Pair -Path.
+-nil : bmr-append-pair b2-path/nil Pair Pair.
+-cons : bmr-append-pair (b2-path/cons Step Tail) Pair (b2-path/cons Step Path)
+        <- bmr-append-pair Tail Pair Path.
+%worlds () (bmr-append-pair _ _ _).
+%total D (bmr-append-pair D _ _).
+
+%% Return across a reversed data lane and recover the forward encoding on
+%% the right. The restored boundary includes its pass evidence.
+bmr-lane :
+  bmi-reverse W L Stack -> bmr-pass Q X -> {R : b2-stack}
+  {S : nat} {Y : b2-symbol} {Right : b2-stack} bmr-pass S Y
+  -> {N : nat} {Pairs : bfi-list N} bfp-data W Pairs
+  -> bfi-cells Pairs (b2-stack/cons X R) (b2-stack/cons Y Right)
+  -> {D : nat} nat-mul N b2-n2 D
+  -> b2-path bmr-table (b2-config/at Q (b2-tape/at Stack X R))
+       (b2-config/at S (b2-tape/at L Y Right)) D -> type.
+%mode bmr-lane +Reverse +Pass +Right -State -Read -RightAfter -NewPass
+  -Length -Pairs -Data -Encoding -Moves -Product -Path.
+-nil : bmr-lane bmi-reverse/nil Pass R _ _ R Pass nat/z bfi-list/nil bfp-data/nil bfi-cells/nil
+         nat/z nat-mul/z b2-path/nil.
+-zero : bmr-lane (bmi-reverse/zero Reverse) Pass R b2-n3 b2-symbol/zero
+          (b2-stack/cons b2-symbol/one (b2-stack/cons X Tail)) bmr-pass/zero
+          (nat/s N) (bfi-list/cons (bfi-pair/at b2-symbol/zero b2-symbol/one) Pairs)
+          (bfp-data/zero Data) (bfi-cells/cons Cells)
+          (b2-plus2 D) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Path
+        <- bmr-lane Reverse Pass R S X Tail PassAfter N Pairs Data Cells D Product Prefix
+        <- bmr-pair PassAfter bmr-bit/one b2-symbol/zero _ Tail Pair
+        <- bmr-append-pair Prefix Pair Path.
+-one : bmr-lane (bmi-reverse/one Reverse) Pass R b2-n2 b2-symbol/one
+         (b2-stack/cons b2-symbol/zero (b2-stack/cons X Tail)) bmr-pass/one
+         (nat/s N) (bfi-list/cons (bfi-pair/at b2-symbol/one b2-symbol/zero) Pairs)
+         (bfp-data/one Data) (bfi-cells/cons Cells)
+         (b2-plus2 D) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Path
+       <- bmr-lane Reverse Pass R S X Tail PassAfter N Pairs Data Cells D Product Prefix
+       <- bmr-pair PassAfter bmr-bit/zero b2-symbol/one _ Tail Pair
+       <- bmr-append-pair Prefix Pair Path.
+%worlds () (bmr-lane _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (bmr-lane D _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+%% The reserved 11 pair stops the backward scan at its first cell.
+bmr-marker :
+  bmr-pass Q X -> {L : b2-stack} {R : b2-stack}
+  {Run : b2-halts bmr-table
+       (b2-config/at Q (b2-tape/at (b2-stack/cons b2-symbol/one (b2-stack/cons b2-symbol/one L)) X R))
+       (b2-config/at b2-n3 (b2-tape/at L b2-symbol/one (b2-stack/cons b2-symbol/one (b2-stack/cons X R))))}
+  b2-halt-time Run b2-n3 -> type.
+%mode bmr-marker +Pass +Left +Right -Run -Clock.
+- : bmr-marker Pass L R
+      (b2-halts/next
+        (b2-halts/next (b2-halts/stop (b2-tick/at b2-act/stop
+          (b2-lookup/s (b2-lookup/s (b2-lookup/s b2-lookup/one))))) Second) First)
+      (b2-halt-time/next (b2-halt-time/next b2-halt-time/stop))
+    <- bmr-pair Pass bmr-bit/one b2-symbol/one L R
+         (b2-path/cons First (b2-path/cons Second b2-path/nil)).
+%worlds () (bmr-marker _ _ _ _ _).
+%total {} (bmr-marker _ _ _ _ _).
+
+
+%% Prepend a timed moving scan to a halt in the return table.
+bmr-prepend-halt :
+  b2-path bmr-table A B N -> {Tail : b2-halts bmr-table B C} b2-halt-time Tail D
+  -> {Ticks : nat} nat-add N D Ticks -> {Run : b2-halts bmr-table A C} b2-halt-time Run Ticks -> type.
+%mode bmr-prepend-halt +Path +Tail +Clock -Ticks -Sum -Run -Exact.
+-nil : bmr-prepend-halt b2-path/nil Tail (Clock : b2-halt-time Tail D) D nat-add/z Tail Clock.
+-cons : bmr-prepend-halt (b2-path/cons Step Rest) Tail Clock (nat/s K) (nat-add/s Sum)
+          (b2-halts/next Run Step) (b2-halt-time/next Exact)
+        <- bmr-prepend-halt Rest Tail Clock K Sum Run Exact.
+%worlds () (bmr-prepend-halt _ _ _ _ _ _ _).
+%total D (bmr-prepend-halt D _ _ _ _ _ _).
+
+
+%% From the terminal head of a two-frame insertion with marker 11, move
+%% left to that marker. Return the exact restored suffix to its right,
+%% preserve the exterior prefix, and take 2|A|+2|B|+5 ticks.
+bmr-return :
+  bmi-output A B b2-symbol/one (b2-stack/cons b2-symbol/one L) Start
+  -> {Stack : b2-stack} bml-raw A B Stack
+  -> {NA : nat} {DA : nat} nat-mul NA b2-n2 DA
+  -> {NB : nat} {DB : nat} nat-mul NB b2-n2 DB
+  -> {FirstTicks : nat} nat-add DA b2-n3 FirstTicks
+  -> {MiddleTicks : nat} nat-add b2-n2 FirstTicks MiddleTicks
+  -> {Ticks : nat} nat-add DB MiddleTicks Ticks
+  -> {Run : b2-halts bmr-table (b2-config/at nat/z Start)
+       (b2-config/at b2-n3 (b2-tape/at L b2-symbol/one (b2-stack/cons b2-symbol/one Stack)))}
+  b2-halt-time Run Ticks -> type.
+%mode bmr-return +Inserted -Stack -Raw -FirstWidth -FirstMoves -FirstProduct
+  -SecondWidth -SecondMoves -SecondProduct -FirstTicks -FirstSum -MiddleTicks -MiddleSum
+  -Ticks -Sum -Run -Clock.
+- : bmr-return (bmi-output/at First Second Pad) (b2-stack/cons AX AR)
+      (bml-raw/at A B ACells BCells (b2-pad/zero (b2-pad/zero Pad)))
+      NA DA AProduct NB DB BProduct FA FSum Mid MSum Ticks Sum Run Clock
+    <- bmr-lane Second bmr-pass/start _ BQ BX BR BPass NB BP B BCells DB BProduct BPath
+    <- bmr-pair BPass bmr-bit/zero b2-symbol/zero _ BR Middle
+    <- bmr-lane First bmr-pass/delimiter (b2-stack/cons b2-symbol/zero (b2-stack/cons BX BR))
+         AQ AX AR APass NA AP A ACells DA AProduct APath
+    <- bmr-marker APass _ AR Done DoneClock
+    <- bmr-prepend-halt APath Done DoneClock FA FSum AfterFirst FirstClock
+    <- bmr-prepend-halt Middle AfterFirst FirstClock Mid MSum AfterMiddle MiddleClock
+    <- bmr-prepend-halt BPath AfterMiddle MiddleClock Ticks Sum Run Clock.
+%worlds () (bmr-return _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bmr-return _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+%% Return from a single shifted frame to its 11 marker in 2|W|+3 ticks.
+bmr-return-single :
+  bmi-single-output W b2-symbol/one (b2-stack/cons b2-symbol/one L) Start
+  -> {N : nat} {Pairs : bfi-list N} bfp-data W Pairs
+  -> {Tail : b2-stack} b2-pad Tail -> {Stack : b2-stack} bfi-cells Pairs Tail Stack
+  -> {D : nat} nat-mul N b2-n2 D -> {Ticks : nat} nat-add D b2-n3 Ticks
+  -> {Run : b2-halts bmr-table (b2-config/at nat/z Start)
+       (b2-config/at b2-n3 (b2-tape/at L b2-symbol/one (b2-stack/cons b2-symbol/one Stack)))}
+  b2-halt-time Run Ticks -> type.
+%mode bmr-return-single +Start -Width -Pairs -Data -Tail -Padding -Stack -Cells
+  -Moves -Product -Ticks -Sum -Run -Clock.
+- : bmr-return-single (bmi-single-output/at Reverse (Pad : b2-pad Tail)) N P Data
+      (bfp-delimiter Tail) (b2-pad/zero (b2-pad/zero Pad)) (b2-stack/cons Read Right) Cells
+      D Product Ticks Sum Run Clock
+    <- bmr-lane Reverse bmr-pass/start (b2-stack/cons b2-symbol/zero Tail)
+         Q Read Right Pass N P Data Cells D Product Path
+    <- bmr-marker Pass _ Right Done DoneClock
+    <- bmr-prepend-halt Path Done DoneClock Ticks Sum Run Clock.
+%worlds () (bmr-return-single _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bmr-return-single _ _ _ _ _ _ _ _ _ _ _ _ _ _).

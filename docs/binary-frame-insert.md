@@ -16,3 +16,10 @@ exercise exact output tapes and clocks for empty and nonempty pairs of frames.
 The insertion pass is a local primitive for separate-mark encoding. A
 complete converter also needs a native return to the unconverted suffix and
 a loop that inserts one mark before each payload pair.
+
+The fixed four-state return pass in `binary-frame-insert-return.elf` starts
+on the first shifted terminal zero. It moves left across aligned pairs until
+it reads the reserved `11` marker, preserving every bit and halting on the
+marker's first cell. `bmr-return` reconstructs the ordinary two-frame
+suffix immediately to the right of the marker in `2|A|+2|B|+5` ticks.
+`bmr-return-single` handles a single ordinary frame in `2|W|+3` ticks.
