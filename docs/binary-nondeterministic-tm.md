@@ -202,3 +202,11 @@ word with a literal satisfying-model word. The correspondence is total in
 both directions, and both words determine each other uniquely. The final
 stop bit belongs to the branch word, so identical actions from the two
 branch tables still count as separate choices.
+
+`binary-alphabet-nondeterministic-count.elf` builds the source count
+independently of SAT. At a configuration it counts each branch bit's
+accepting suffixes and sums the two counts. A stop contributes one at the
+accepting state, while a move consumes one unit of the moving cutoff.
+The ranking theorems enumerate exactly the bounded accepting branch words,
+once each. The concrete zero-fuel example counts two distinct stops at the
+accepting entry when both branch tables are empty.
