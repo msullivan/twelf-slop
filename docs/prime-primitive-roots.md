@@ -593,3 +593,18 @@ root count is one exactly when the exponent is coprime to
 Carmichael. The examples cover the singleton modulo four at
 exponent one, a nonidentity square root modulo four, the full root
 set modulo eight at exponent two, and exponent zero modulo one.
+
+## General unit power equations
+
+`math/modular-linear-congruence.elf` decides
+`d e ≡ a (mod N)` for a positive cyclic order `N). The gcd
+`g = gcd(d,N)` must divide the target. A nonzero remainder
+certifies impossibility. Otherwise the solver reduces by `g`,
+takes a modular inverse, and computes the first solution below
+the stride `N/g`.
+
+`math/modular-linear-congruence-ranks.elf` proves the exact
+cyclic solution count. The ranks `j < g` correspond bijectively
+to the exponents `base + j(N/g)` below `N`. Checked examples
+cover two solutions modulo six, a rejected target with the same
+stride, and the zero-multiplier case.
