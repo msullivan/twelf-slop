@@ -42,5 +42,28 @@ front of the exact comparator wire. Its clock is
 one tick plus $4i+14$ per swap at pair index $i$. With $k = n(n-1)/2$ swaps, [the checked bound](../computability/binary-pair-interleave-budget.elf)
 is $1 + k(8n+14)$ ticks. The conversion assumes that the two
 contiguous lanes already carry their `00` padding and the shared
-`00 00` terminator. Bootstrapping from two ordinary, separately
-delimited frames remains a separate phase.
+`00 00` terminator. The next phase prepares equal-width separately delimited frames
+for this layout.
+
+## Separately delimited lanes of equal width
+
+For two equal-width frames, the physical input starts with data pairs for
+the first word, an explicit `00`, data pairs for the second word, and an
+explicit `00`. The left stack and the zero-only exterior to the right
+remain fixed. The head starts on the first cell, which is the separator's
+first zero when both words are empty.
+
+[The separator compiler](../computability/binary-frame-padding-plan.elf)
+uses only the common width. It moves the middle `00` across the second
+lane, preserving the data order. [Its native run](../computability/binary-frame-padding-run.elf)
+returns to the original head. The result contains the contiguous lanes
+followed by the two original delimiters, now adjacent. At width $n$ the
+machine uses exactly $n$ exchanges, with a checked clock bound of
+$1+n(8n+18)$.
+
+[The linked pipeline](../computability/binary-frame-padding-bridge.elf)
+combines this preparation with the width-only interleaver. It halts at
+the first cell of the exact comparator wire, and its clock is the sum of
+the two phase clocks plus one linking tick. The linked empty-frame example
+runs in three ticks. Padding separately delimited words of unequal width
+is a further phase.
