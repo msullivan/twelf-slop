@@ -1,0 +1,82 @@
+%% Native exposure of physically implicit zeros by a linked round trip
+%% Twelf development contributors
+
+bmr-expose : nat -> b2-stack -> b2-stack -> type.
+bmr-expose/z : bmr-expose nat/z S S.
+bmr-expose/s :
+  b2-pop S X R -> bmr-expose N R V -> bmr-expose (nat/s N) S (b2-stack/cons X V).
+
+
+%% Expose exactly N cells, treating the unrepresented exterior as zeros.
+bmr-expose-build :
+  {N : nat} {Stack : b2-stack} {Exposed : b2-stack} bmr-expose N Stack Exposed -> type.
+%mode bmr-expose-build +Cells +Stack -Exposed -Evidence.
+-z : bmr-expose-build nat/z Stack Stack bmr-expose/z.
+-s : bmr-expose-build (nat/s N) Stack (b2-stack/cons X Tail) (bmr-expose/s Pop More)
+     <- bfs-pop Stack X Right Pop
+     <- bmr-expose-build N Right Tail More.
+%worlds () (bmr-expose-build _ _ _ _).
+%total N (bmr-expose-build N _ _ _).
+
+
+%% A read-only walk of N cells followed by a linking bounce and N moves
+%% back makes N+1 right cells explicit and restores the initial head.
+bmr-round-trace :
+  {N : nat} {L : b2-stack} {X : b2-symbol} bmr-expose (nat/s N) R New
+  -> {PivotLeft : b2-stack} {Read : b2-symbol} {PivotRight : b2-stack}
+  {Next : b2-symbol} {Tail : b2-stack} b2-pop PivotRight Next Tail
+  -> bfi-displacement tm-dir/right N (b2-tape/at L X R) (b2-tape/at PivotLeft Read PivotRight)
+  -> bfi-displacement tm-dir/left N (b2-tape/at PivotLeft Read (b2-stack/cons Next Tail)) (b2-tape/at L X New)
+  -> type.
+%mode bmr-round-trace +Distance +Left +Head +Exposure -PivotLeft -Pivot -PivotRight
+  -Neighbor -Tail -Pop -Outbound -Inbound.
+-z : bmr-round-trace nat/z L X
+       (bmr-expose/s (Pop : b2-pop R Y Tail) bmr-expose/z)
+       L X R Y Tail Pop bfi-displacement/z bfi-displacement/z.
+-s : bmr-round-trace (nat/s N) L X (bmr-expose/s (Pop : b2-pop R Y Tail) Exposure)
+       PivotLeft Read PivotRight Next Rest Neighbor (bfi-displacement/s (b2-shift/right Pop) Out) Back
+     <- bmr-round-trace N (b2-stack/cons X L) Y Exposure PivotLeft Read PivotRight Next Rest Neighbor Out Turn
+     <- bfi-displacement-last Turn (b2-shift/left b2-pop/cons) Back.
+%worlds () (bmr-round-trace _ _ _ _ _ _ _ _ _ _ _ _).
+%total N (bmr-round-trace N _ _ _ _ _ _ _ _ _ _ _).
+
+
+bmr-round-table : nat -> b2-table -> nat -> type.
+bmr-round-table/at :
+  bfi-seek-table tm-dir/right N Go -> bfi-seek-table tm-dir/left N Back
+  -> b2-sequence Go Back N nat/z Bounce Entry T -> nat-add (nat/s Bounce) N Exit
+  -> bmr-round-table N T Exit.
+
+
+%% Compile the read-only round trip from its distance alone.
+bmr-round-build :
+  {N : nat} {T : b2-table} {Exit : nat} bmr-round-table N T Exit -> b2-stop-row T Exit -> type.
+%mode bmr-round-build +Distance -Table -Exit -Program -Stop.
+- : bmr-round-build N T Exit (bmr-round-table/at Go Back Link Offset) Stop
+    <- bfi-seek-build tm-dir/right N GoTable Go
+    <- bfi-seek-build tm-dir/left N BackTable Back
+    <- bfi-seek-stop-row Go GoStop
+    <- bfi-seek-stop-row Back BackStop
+    <- b2-sequence-build GoTable BackTable N nat/z GoStop Bounce Entry T Link
+    <- bfi-sequence-stop Link BackStop Exit Offset Stop.
+%worlds () (bmr-round-build _ _ _ _ _).
+%total {} (bmr-round-build _ _ _ _ _).
+
+
+%% Execute the exposure in 2N+3 ticks, including the linking bounce and stop.
+bmr-round-run :
+  bmr-round-table N T Exit -> {L : b2-stack} {X : b2-symbol} bmr-expose (nat/s N) R New
+  -> {Ticks : nat} nat-add (nat/s N) (nat/s (nat/s N)) Ticks
+  -> {Run : b2-halts T (b2-config/at nat/z (b2-tape/at L X R)) (b2-config/at Exit (b2-tape/at L X New))}
+  b2-halt-time Run Ticks -> type.
+%mode bmr-round-run +Table +Left +Read +Exposure -Ticks -Exact -Run -Clock.
+- : bmr-round-run (bmr-round-table/at (Go : bfi-seek-table tm-dir/right N GoTable) Back Link Offset)
+      L X (Exposure : bmr-expose (nat/s N) R New) Ticks Sum Run Clock
+    <- bmr-round-trace N L X Exposure PivotLeft Read PivotRight Next Tail Neighbor Out In
+    <- bfi-seek-run Go (b2-tape/at L X R) Out First FirstClock
+    <- bfi-seek-run Back (b2-tape/at PivotLeft Read (b2-stack/cons Next Tail)) In Last LastClock
+    <- b2-sequence-run-padded Link First N FirstClock Neighbor Last (nat/s N) LastClock
+         RawExit RawOffset Ticks Sum RawRun RawClock
+    <- bfi-stop-clock-align RawOffset Offset RawRun RawClock Run Clock.
+%worlds () (bmr-round-run _ _ _ _ _ _ _ _).
+%total {} (bmr-round-run _ _ _ _ _ _ _ _).
