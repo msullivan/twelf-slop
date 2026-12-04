@@ -1,0 +1,119 @@
+%% Execute the equal-width physical separator removal
+%% Twelf development contributors
+
+bfp-input : nat -> tab-bits -> tab-bits -> b2-stack -> type.
+bfp-input/at :
+  bfp-data A (First : bfi-list N) -> bfp-data B (Second : bfi-list N)
+  -> bfi-append First (bfi-list/cons bfp-separator Second) Initial
+  -> b2-pad Tail -> bfi-cells Initial (bfp-delimiter Tail) Stack
+  -> bfp-input N A B Stack.
+
+bfp-ready : nat -> tab-bits -> tab-bits -> b2-stack -> type.
+bfp-ready/at :
+  bfp-data A (First : bfi-list N) -> bfp-data B (Second : bfi-list N)
+  -> bfi-append First Second Contiguous
+  -> b2-pad Tail -> bfi-cells Contiguous (bfi-delimiter Tail) Stack
+  -> bfp-ready N A B Stack.
+
+
+%% Reclassify one final separator pair as part of the untouched suffix.
+bfp-collapse-last :
+  bfi-append A bfp-separator-pair P -> bfi-cells P Tail Stack
+  -> bfi-cells A (bfp-delimiter Tail) Stack -> type.
+%mode bfp-collapse-last +Append +Cells -Collapsed.
+-nil : bfp-collapse-last bfi-append/nil (bfi-cells/cons bfi-cells/nil) bfi-cells/nil.
+-cons : bfp-collapse-last (bfi-append/cons Append) (bfi-cells/cons Cells) (bfi-cells/cons Collapsed)
+        <- bfp-collapse-last Append Cells Collapsed.
+%worlds () (bfp-collapse-last _ _ _).
+%total D (bfp-collapse-last D _ _).
+
+
+%% The two consecutive separators become the shared comparator delimiter.
+bfp-merge-delimiters :
+  {B : bfi-list N} bfi-append A Moved Final -> bfi-append B bfp-separator-pair Moved
+  -> bfi-cells Final (bfp-delimiter Tail) Stack
+  -> {K : nat} {Contiguous : bfi-list K} bfi-append A B Contiguous
+  -> bfi-cells Contiguous (bfi-delimiter Tail) Stack -> type.
+%mode bfp-merge-delimiters +Second +FirstAppend +SecondAppend +Before -Size -Pairs -Append -After.
+-nil : bfp-merge-delimiters (B : bfi-list N) bfi-append/nil Second Cells
+         N B bfi-append/nil Collapsed
+       <- bfp-collapse-last Second Cells Collapsed.
+-cons : bfp-merge-delimiters B (bfi-append/cons Append) Second
+          (bfi-cells/cons (Cells : bfi-cells Final (bfp-delimiter Tail) Rest))
+          (nat/s K) (bfi-list/cons (bfi-pair/at X Y) Contiguous) (bfi-append/cons Whole)
+          (bfi-cells/cons Collapsed)
+        <- bfp-merge-delimiters B Append Second Cells K Contiguous Whole Collapsed.
+%worlds () (bfp-merge-delimiters _ _ _ _ _ _ _ _).
+%total D (bfp-merge-delimiters _ D _ _ _ _ _ _).
+
+
+%% On equal-width, separately delimited frames, slide the middle 00 through
+%% the second lane. The table compiled for N depends on neither payload.
+%% Return to the original head with exact ready layout and a quadratic cap.
+bfp-run :
+  bfp-slide-pattern N P -> bfp-prefix-pattern N P Q -> bfi-position-table Q T Exit
+  -> {InitialStack : b2-stack} bfp-input N A B InitialStack -> {L : b2-stack} b2-pop InitialStack X Right
+  -> {FinalStack : b2-stack} bfp-ready N A B FinalStack -> {Y : b2-symbol} {R : b2-stack} b2-pop FinalStack Y R
+  -> {I : nat} nat-add N (nat/s N) I -> {Initial : bfi-list I} {F : nat} {Final : bfi-list F}
+  {Script : bfi-script Initial Final N} {Ticks : nat} bfi-script-clock Script Ticks
+  -> {Cap : nat} bfi-width-cap I Cap -> {Budget : nat} nat-mul N (nat/s Cap) Budget
+  -> nat-le Ticks (nat/s Budget)
+  -> {Run : b2-halts T (b2-config/at nat/z (b2-tape/at L X Right)) (b2-config/at Exit (b2-tape/at L Y R))}
+  b2-halt-time Run Ticks -> type.
+%mode bfp-run +Slide +Prefix +Program +Stack +Input +Left +InitialHead
+  -FinalStack -Layout -Read -Right -FinalHead -InitialWidth -WidthSum -InitialPairs -FinalWidth -FinalPairs
+  -Script -Ticks -Price -Cap -CapProof -Budget -BudgetProduct -Bound -Run -Clock.
+- : bfp-run Slide Prefix Program InitialStack
+      (bfp-input/at (AData : bfp-data A (First : bfi-list N)) (BData : bfp-data B Second)
+        (Append : bfi-append First (bfi-list/cons bfp-separator Second) (Initial : bfi-list I)) Pad Cells)
+      L Pop FinalStack (bfp-ready/at AData BData Combined Pad Ready) Y R FinalPop
+      I Size Initial F Final Script Ticks Price Cap CapProof Budget Product Bound Run Clock
+    <- bfp-slide-script Slide Second M Moved MovedAppend Local LocalPositions
+    <- bfp-prefix-script Prefix First Append LocalPositions F Final WholeAppend Script Positions
+    <- bfi-position-instantiate Program Positions Typed
+    <- bfi-program-run Typed L Cells Pop FinalStack FinalCells Y R FinalPop Ticks Price Run Clock
+    <- bfp-merge-delimiters Second WholeAppend MovedAppend FinalCells C Contiguous Combined Ready
+    <- bfi-append-size Append Size
+    <- bfi-cap-build I Cap CapProof
+    <- bfi-product N (nat/s Cap) Budget Product
+    <- bfi-program-clock-bound Price CapProof Product Bound.
+%worlds () (bfp-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bfp-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Build the physical input with a delimiter after each equal-width lane.
+bfp-prepare :
+  bfp-data A (First : bfi-list N) -> bfp-data B (Second : bfi-list N) -> b2-pad Tail
+  -> {Stack : b2-stack} bfp-input N A B Stack -> type.
+%mode bfp-prepare +First +Second +Exterior -Stack -Layout.
+- : bfp-prepare (AData : bfp-data A First) (BData : bfp-data B Second) (Pad : b2-pad Tail)
+      Stack (bfp-input/at AData BData Append Pad Cells)
+    <- bfi-append-build First (bfi-list/cons bfp-separator Second) I Initial Append
+    <- bfi-cells-build Initial (bfp-delimiter Tail) Stack Cells.
+%worlds () (bfp-prepare _ _ _ _ _).
+%total {} (bfp-prepare _ _ _ _ _).
+
+
+%% Show the exact physical result and clock on concrete delimited frames.
+bfp-example :
+  bfp-data A (First : bfi-list N) -> bfp-data B (Second : bfi-list N) -> b2-stack -> b2-stack -> nat -> type.
+%mode bfp-example +First +Second -Input -Output -Ticks.
+- : bfp-example (AData : bfp-data A (First : bfi-list N)) BData Start End Ticks
+    <- bfp-build N P Slide Q Prefix Table Exit Program Stop
+    <- bfp-prepare AData BData b2-pad/nil Start Input
+    <- bfs-pop Start X Right Pop
+    <- bfp-run Slide Prefix Program Start Input b2-stack/nil Pop End Ready Y R FinalPop
+         I Size Initial F Final Script Ticks Price Cap CapProof Budget Product Bound Run Clock.
+%worlds () (bfp-example _ _ _ _ _).
+%total {} (bfp-example _ _ _ _ _).
+
+
+%query 1 1 bfp-example bfp-data/nil bfp-data/nil
+  (bfi-delimiter b2-stack/nil) (bfi-delimiter b2-stack/nil) b2-n1.
+
+%query 1 1 bfp-example (bfp-data/zero bfp-data/nil) (bfp-data/one bfp-data/nil)
+  (b2-stack/cons b2-symbol/zero (b2-stack/cons b2-symbol/one
+    (bfp-delimiter (b2-stack/cons b2-symbol/one (b2-stack/cons b2-symbol/zero (bfp-delimiter b2-stack/nil))))))
+  (b2-stack/cons b2-symbol/zero (b2-stack/cons b2-symbol/one
+    (b2-stack/cons b2-symbol/one (b2-stack/cons b2-symbol/zero (bfi-delimiter b2-stack/nil)))))
+  (b2-plus9 b2-n10).
