@@ -1,0 +1,67 @@
+%% Exact ordered batches of sparse RAM writes.
+
+ram-memory-writes : ram-memory -> ram-read-list -> ram-memory -> type.
+ram-memory-writes/nil : ram-memory-writes M ram-read-list/nil M.
+ram-memory-writes/cons :
+   ram-mem-put M Key Value Next -> ram-memory-writes Next Tail Final
+   -> ram-memory-writes M (ram-read-list/cons Key Value Tail) Final.
+
+ram-writes-apart : ram-word -> ram-read-list -> type.
+ram-writes-apart/nil : ram-writes-apart Key ram-read-list/nil.
+ram-writes-apart/cons :
+   ram-word-apart Key Written -> ram-writes-apart Key Tail
+   -> ram-writes-apart Key (ram-read-list/cons Written Value Tail).
+
+ram-writes-distinct : ram-read-list -> type.
+ram-writes-distinct/nil : ram-writes-distinct ram-read-list/nil.
+ram-writes-distinct/cons :
+   ram-writes-apart Key Tail -> ram-writes-distinct Tail
+   -> ram-writes-distinct (ram-read-list/cons Key Value Tail).
+
+ram-batch-disjoint : ram-read-list -> ram-read-list -> type.
+ram-batch-disjoint/nil : ram-batch-disjoint ram-read-list/nil Read.
+ram-batch-disjoint/cons :
+   ram-read-list-apart Read Key -> ram-batch-disjoint Writes Read
+   -> ram-batch-disjoint (ram-read-list/cons Key Value Writes) Read.
+
+%% Remove the first read address from a disjointness certificate for an entire write batch.
+ram-batch-drop-read :
+   ram-batch-disjoint Writes (ram-read-list/cons Address Value Read) -> ram-batch-disjoint Writes Read -> type.
+%mode ram-batch-drop-read +Before -After.
+
+-nil : ram-batch-drop-read ram-batch-disjoint/nil ram-batch-disjoint/nil.
+-cons : ram-batch-drop-read
+          (ram-batch-disjoint/cons (ram-read-list-apart/cons _ Rest) Tail)
+          (ram-batch-disjoint/cons Rest Out)
+         <- ram-batch-drop-read Tail Out.
+
+%worlds () (ram-batch-drop-read _ _).
+%total D (ram-batch-drop-read D _).
+
+%% A read persists across an ordered batch of writes to other addresses.
+ram-batch-preserve-read :
+   ram-memory-writes M Writes N -> ram-writes-apart Key Writes -> ram-mem-get M Key V -> ram-mem-get N Key V -> type.
+%mode ram-batch-preserve-read +Writes +Apart +Before -After.
+
+-nil : ram-batch-preserve-read ram-memory-writes/nil ram-writes-apart/nil Read Read.
+-cons : ram-batch-preserve-read (ram-memory-writes/cons Put Rest) (ram-writes-apart/cons Apart Others) Read Out
+         <- ram-mem-put-preserve-read Put Apart Read Next
+         <- ram-batch-preserve-read Rest Others Next Out.
+
+%worlds () (ram-batch-preserve-read _ _ _ _).
+%total D (ram-batch-preserve-read D _ _ _).
+
+%% A batch of distinct writes can be read back exactly at every written address.
+ram-batch-readback :
+   ram-memory-writes M Writes N -> ram-writes-distinct Writes -> ram-memory-snapshot N Writes -> type.
+%mode ram-batch-readback +Writes +Distinct -Readback.
+
+-nil : ram-batch-readback ram-memory-writes/nil ram-writes-distinct/nil ram-memory-snapshot/nil.
+-cons : ram-batch-readback (ram-memory-writes/cons Put Rest) (ram-writes-distinct/cons Apart Others)
+          (ram-memory-snapshot/cons Read Tail)
+         <- ram-mem-put-read Put First
+         <- ram-batch-preserve-read Rest Apart First Read
+         <- ram-batch-readback Rest Others Tail.
+
+%worlds () (ram-batch-readback _ _ _).
+%total D (ram-batch-readback D _ _).
