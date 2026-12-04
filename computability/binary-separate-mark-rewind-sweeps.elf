@@ -1,0 +1,152 @@
+%% Backward restoration over the two contiguous regions left of the verdict
+%% Twelf development contributors
+
+bnr-data-token : fxe-token -> type.
+bnr-data-token/zero : bnr-data-token fxe-token/zero.
+bnr-data-token/one : bnr-data-token fxe-token/one.
+bnr-data-token/mark : bnr-data-token fxe-token/mark.
+
+bnr-segment : fxe-list -> fxe-list -> nat -> type.
+bnr-segment/z : bnr-segment Tail Tail nat/z.
+bnr-segment/s :
+  bnr-data-token H -> bnr-segment L Tail N -> bnr-segment (fxe-list/cons H L) Tail (nat/s N).
+
+
+%% The first frame has no delimiter before its exterior anchor.
+bnr-first-segment : fxe-undelimited L -> {N : nat} bnr-segment L fxe-list/nil N -> type.
+%mode bnr-first-segment +First -Width -Segment.
+-nil : bnr-first-segment fxe-undelimited/nil nat/z bnr-segment/z.
+-zero : bnr-first-segment (fxe-undelimited/zero Tail) (nat/s N) (bnr-segment/s bnr-data-token/zero Segment)
+        <- bnr-first-segment Tail N Segment.
+-one : bnr-first-segment (fxe-undelimited/one Tail) (nat/s N) (bnr-segment/s bnr-data-token/one Segment)
+       <- bnr-first-segment Tail N Segment.
+-mark : bnr-first-segment (fxe-undelimited/mark Tail) (nat/s N) (bnr-segment/s bnr-data-token/mark Segment)
+        <- bnr-first-segment Tail N Segment.
+%worlds () (bnr-first-segment _ _ _).
+%total D (bnr-first-segment D _ _).
+
+
+%% The matched second-frame prefix runs up to the one middle delimiter.
+bnr-second-segment :
+  fxe-marks N (fxe-list/cons fxe-token/end ALeft) L -> bnr-segment L (fxe-list/cons fxe-token/end ALeft) N -> type.
+%mode bnr-second-segment +Marks -Segment.
+-z : bnr-second-segment fxe-marks/z bnr-segment/z.
+-s : bnr-second-segment (fxe-marks/s Tail) (bnr-segment/s bnr-data-token/mark Segment)
+     <- bnr-second-segment Tail Segment.
+%worlds () (bnr-second-segment _ _).
+%total D (bnr-second-segment D _).
+
+
+bnr-shift : fxe-list -> fxe-list -> fxe-list -> fxe-list -> type.
+bnr-shift/z : bnr-shift Left Left Right Right.
+bnr-shift/s :
+  bnr-shift Left Base (fxe-list/cons H Right) End -> bnr-shift (fxe-list/cons H Left) Base Right End.
+
+
+%% Join successive left shifts of the pure payload.
+bnr-shift-compose :
+  bnr-shift Left Mid Right Partial -> bnr-shift Mid Base Partial End -> bnr-shift Left Base Right End -> type.
+%mode bnr-shift-compose +First +Second -Combined.
+-z : bnr-shift-compose bnr-shift/z Tail Tail.
+-s : bnr-shift-compose (bnr-shift/s First) Second (bnr-shift/s Full)
+     <- bnr-shift-compose First Second Full.
+%worlds () (bnr-shift-compose _ _ _).
+%total D (bnr-shift-compose D _ _).
+
+
+%% Returning past the last left token reconstructs the entire anchored payload.
+bnr-shift-origin :
+  bnr-shift Left fxe-list/nil (fxe-list/cons Head Right) End -> bne-origin Whole Left Head Right
+  -> bne-extension Whole End -> type.
+%mode bnr-shift-origin +Shift +Origin -Payload.
+-z : bnr-shift-origin bnr-shift/z (bne-origin/front Same) Same.
+-s : bnr-shift-origin (bnr-shift/s Rest) (bne-origin/next Origin) Encoded
+     <- bnr-shift-origin Rest Origin Encoded.
+%worlds () (bnr-shift-origin _ _ _).
+%total D (bnr-shift-origin D _ _).
+
+
+%% Select the clearing instruction on the old flag without changing either payload bit.
+bnr-flag-lookup :
+  {F : b2-symbol} b2-lookup brr-table Q b2-symbol/zero (b2-action/move Next b2-symbol/zero tm-dir/left)
+  -> b2-lookup brr-table Q b2-symbol/one (b2-action/move Next b2-symbol/zero tm-dir/left)
+  -> b2-lookup brr-table Q F (b2-action/move Next b2-symbol/zero tm-dir/left) -> type.
+%mode bnr-flag-lookup +Flag +Zero +One -Instruction.
+-zero : bnr-flag-lookup b2-symbol/zero Zero One Zero.
+-one : bnr-flag-lookup b2-symbol/one Zero One One.
+%worlds () (bnr-flag-lookup _ _ _ _).
+%total {} (bnr-flag-lookup _ _ _ _).
+
+
+%% Sweep across the two payload bits and clear the encountered flag.
+bnr-back-triple :
+  brr-back-route Q X Y -> {Flag : b2-symbol} {Right : b2-stack}
+  {Read : b2-symbol} {Left : b2-stack} b2-pop Before Read Left
+  -> b2-path brr-table
+       (b2-config/at Q (b2-tape/at (b2-stack/cons X (b2-stack/cons Flag Before)) Y Right))
+       (b2-config/at Q (b2-tape/at Left Read
+         (b2-stack/cons b2-symbol/zero (b2-stack/cons X (b2-stack/cons Y Right))))) b2-n3 -> type.
+%mode bnr-back-triple +Route +Flag +Right +Read +Left +Previous -Path.
+- : bnr-back-triple (brr-back-route/at Second First Unmarked Marked) Flag Right Read Left Pop
+      (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/left b2-pop/cons)) Second)
+      (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/left b2-pop/cons)) First)
+      (b2-path/cons (b2-tick/at (b2-act/move (b2-shift/left Pop)) Clear) b2-path/nil)))
+    <- bnr-flag-lookup Flag Unmarked Marked Clear.
+%worlds () (bnr-back-triple _ _ _ _ _ _ _).
+%total {} (bnr-back-triple _ _ _ _ _ _ _).
+
+
+%% Restore one data triple while extending the already clean right suffix.
+bnr-back-data :
+  brr-back-phase Q -> bnr-data-token H -> bne-color H P F X Y
+  -> {Tail : b2-stack} {Read : b2-symbol} {Left : b2-stack} b2-pop Before Read Left
+  -> bne-color P P b2-symbol/zero X Y
+  -> b2-path brr-table
+       (b2-config/at Q (b2-tape/at (b2-stack/cons X (b2-stack/cons F Before)) Y Tail))
+       (b2-config/at Q (b2-tape/at Left Read
+         (b2-stack/cons b2-symbol/zero (b2-stack/cons X (b2-stack/cons Y Tail))))) b2-n3 -> type.
+%mode bnr-back-data +Phase +Data +Color +Right +Read +Left +Previous -Clear -Path.
+-zero : bnr-back-data (brr-back-phase/at Zero One) bnr-data-token/zero bne-color/zero
+          Tail Read Left Pop bne-color/zero Path
+        <- bnr-back-triple Zero b2-symbol/zero Tail Read Left Pop Path.
+-one : bnr-back-data (brr-back-phase/at Zero One) bnr-data-token/one bne-color/one
+         Tail Read Left Pop bne-color/one Path
+       <- bnr-back-triple One b2-symbol/zero Tail Read Left Pop Path.
+-mark-zero : bnr-back-data (brr-back-phase/at Zero One) bnr-data-token/mark bne-color/mark-zero
+               Tail Read Left Pop bne-color/zero Path
+             <- bnr-back-triple Zero b2-symbol/one Tail Read Left Pop Path.
+-mark-one : bnr-back-data (brr-back-phase/at Zero One) bnr-data-token/mark bne-color/mark-one
+              Tail Read Left Pop bne-color/one Path
+            <- bnr-back-triple One b2-symbol/one Tail Read Left Pop Path.
+%worlds () (bnr-back-data _ _ _ _ _ _ _ _ _).
+%total {} (bnr-back-data _ _ _ _ _ _ _ _ _).
+
+
+%% Rewind one delimiter-free region, clearing marks and preserving its full payload.
+bnr-sweep :
+  {Q : nat} brr-back-phase Q -> bnr-segment L Base N -> bne-left Ext L Pure Stack
+  -> b2-pop Stack X Left -> {Right : b2-stack} bne-right Payload Payload Right
+  -> {BasePure : fxe-list} {BaseStack : b2-stack} bne-left Ext Base BasePure BaseStack
+  -> {Read : b2-symbol} {AfterLeft : b2-stack} b2-pop BaseStack Read AfterLeft
+  -> {Full : fxe-list} bnr-shift Pure BasePure Payload Full
+  -> {Restored : b2-stack} bne-right Full Full Restored -> {D : nat} brr-distance N D
+  -> b2-path brr-table (b2-config/at Q (b2-tape/at Left X Right))
+       (b2-config/at Q (b2-tape/at AfterLeft Read Restored)) D -> type.
+%mode bnr-sweep +State +Phase +Segment +LeftEncoding +Head +Right +RightEncoding
+  -BasePure -BaseStack -BaseEncoding -Read -AfterLeft -Previous -Full -Shift -Restored -Clean -Moves -Distance -Path.
+-z : bnr-sweep Q Phase bnr-segment/z (Code : bne-left Ext Base BasePure BaseStack)
+       (Pop : b2-pop BaseStack Read AfterLeft) Right (Encoded : bne-right Payload Payload Right)
+       BasePure BaseStack Code Read AfterLeft Pop Payload bnr-shift/z Right Encoded nat/z brr-distance/z b2-path/nil.
+-s : bnr-sweep Q Phase (bnr-segment/s Data Segment)
+       (bne-left/cons (Color : bne-color H P F X Y) (Left : bne-left Ext L Pure Before))
+       b2-pop/cons Right Encoded BasePure BaseStack Remaining Read AfterLeft Pop Full (bnr-shift/s Shift)
+       Restored Clean (b2-plus3 D) (brr-distance/s Distance) Path
+     <- bfs-pop Before Next NextLeft Prior
+     <- bnr-back-data Phase Data Color Right Next NextLeft Prior Cleared First
+     <- bnr-sweep Q Phase Segment Left Prior
+          (b2-stack/cons b2-symbol/zero (b2-stack/cons X (b2-stack/cons Y Right)))
+          (bne-right/cons Cleared Encoded) BasePure BaseStack Remaining Read AfterLeft Pop Full Shift
+          Restored Clean D Distance Last
+     <- brr-prepend-three First Last Path.
+%worlds () (bnr-sweep _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (bnr-sweep _ _ D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
