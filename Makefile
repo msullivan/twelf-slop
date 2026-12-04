@@ -94,7 +94,7 @@ build/list-matrix-leibniz-expand.elf: templates/list-matrix-row-combination.gelf
 build/list-matrix-leibniz-elimination.elf: templates/list-matrix-leibniz-row-operations.gelf templates/list-matrix-leibniz-elimination.gelf
 build/list-matrix-field-pivot.elf: templates/list-matrix-field-pivot.gelf templates/list-matrix-field-pivot-search.gelf templates/list-matrix-field-pivot-clear.gelf templates/list-matrix-field-pivot-tail.gelf templates/list-matrix-field-pivot-transcript.gelf templates/list-matrix-field-pivot-place.gelf templates/list-matrix-field-pivot-phase.gelf templates/list-matrix-field-triangularize.gelf templates/list-matrix-field-triangularize-det.gelf
 build/list-matrix-field-kernel.elf: templates/list-matrix-kernel.gelf templates/list-matrix-upper-kernel.gelf
-build/list-matrix-field-kernel.elf: templates/list-matrix-kernel-operations.gelf templates/list-matrix-kernel-det.gelf
+build/list-matrix-field-kernel.elf: templates/list-matrix-kernel-operations.gelf templates/list-matrix-kernel-det.gelf templates/list-matrix-field-solve.gelf templates/list-matrix-field-solve-nonsingular.gelf
 
 build/list-dedup.elf: templates/list-dedup.gelf
 

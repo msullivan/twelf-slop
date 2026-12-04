@@ -714,3 +714,14 @@ for the original matrix, with its full width and exact row
 dot products. The two-element-field instance checks a singular
 three-by-three example that needs both a row swap and row
 addition and returns the vector `(1, 1, 1)`.
+
+## Triangular systems over fields
+
+`matrix-field-upper-solve` solves a square upper triangular
+system with an invertible diagonal for any right-hand side of
+the correct length. It returns the solution vector and an exact
+dot-product certificate for each row. For a matrix whose Leibniz
+determinant has a reciprocal, `list-matrix-field-triangularize-nonsingular`
+certifies that elimination produces such an invertible diagonal,
+and returns the exact elimination transcript with its factor and
+reciprocal.
