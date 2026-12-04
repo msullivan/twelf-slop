@@ -146,3 +146,30 @@ examples square $\binom{n}{1}$ and multiply it by the constant $-2$
 in both orders.
 [Leading-coefficient formula](../math/newton-product-top.elf)
 [Exact degree and examples](../math/newton-product-degree.elf)
+
+### Positive products of two basis terms
+
+The product of basis terms $\binom{n}{a}$ and $\binom{n}{b}$ has
+coefficient $\binom{k}{a}\binom{a}{k-b}$ at degree $k$ when $k\ge b$,
+and coefficient zero when $k<b$. The binomial counts themselves
+handle other impossible weights. For a fixed union of size $k$,
+choose the $a$ elements of the left subset and then the $k-b$
+left-only elements within it. The right subset is the complement of
+those left-only elements inside the union.
+
+`nu-cover-encode` and `nu-cover-decode` certify these subset
+coordinates both ways. `nu-count-closed` proves the equality of the
+two-binomial product with the positive recurrence that classifies
+each union element as left only, right only, or in both subsets.
+`nu-basis-product` proves that this cover-count row is the exact
+coefficient row produced by Newton multiplication, by evaluating
+the counts and comparing with independently evaluated basis products.
+`nu-closed-coefficient` gives the binomial formula and the actual
+coefficient at each in-range index. The checked square of
+$\binom{n}{2}$ has coefficients `[0,0,1,6,6]`. The degree-three
+coefficient uses $\binom{3}{2}\binom{2}{1}=3\cdot2=6$.
+[Positive count recurrence](../math/newton-union-count.elf)
+[Evaluation against basis products](../math/newton-union-evaluation.elf)
+[Agreement with the verified product](../math/newton-union-basis.elf)
+[Closed formula and example](../math/newton-union-closed.elf)
+[Constructive subset coordinates](../math/newton-union-cover-code.elf)
