@@ -1,0 +1,112 @@
+%% Exact physical layout of separately delimited and padded binary lanes
+%% Twelf development contributors
+
+%abbrev bfu-two-separators = (bfi-list/cons bfp-separator bfp-separator-pair).
+
+bfu-input : nat -> nat -> nat -> nat -> nat -> tab-bits -> tab-bits -> b2-stack -> type.
+bfu-input/at :
+  bfp-data A (First : bfi-list NA) -> bfp-data B (Second : bfi-list NB)
+  -> nat-add NA G N -> nat-add NB H N
+  -> bfu-zeros H bfi-list/nil RightZeros
+  -> bfu-zeros G (bfi-list/cons bfp-separator RightZeros) Reserve
+  -> bfi-append Second Reserve Right -> bfi-append First (bfi-list/cons bfp-separator Right) Initial
+  -> b2-pad Tail -> bfi-cells Initial Tail Stack -> bfu-input NA NB G H N A B Stack.
+
+bfu-ready : nat -> tab-bits -> tab-bits -> b2-stack -> type.
+bfu-ready/at :
+  bfi-lane A (First : bfi-list N) -> bfi-lane B (Second : bfi-list N)
+  -> bfi-append First Second Whole -> b2-pad Tail -> bfi-cells Whole (bfi-delimiter Tail) Stack
+  -> bfu-ready N A B Stack.
+
+
+%% Split the physical encoding of a concatenation at its pair boundary.
+bfu-cells-split :
+  bfi-append A B C -> bfi-cells C Tail Stack
+  -> {Middle : b2-stack} bfi-cells B Tail Middle -> bfi-cells A Middle Stack -> type.
+%mode bfu-cells-split +Append +Encoding -Middle -Second -First.
+-nil : bfu-cells-split bfi-append/nil (Cells : bfi-cells B Tail Stack) Stack Cells bfi-cells/nil.
+-cons : bfu-cells-split (bfi-append/cons Append) (bfi-cells/cons Cells)
+          Middle Second (bfi-cells/cons First)
+        <- bfu-cells-split Append Cells Middle Second First.
+%worlds () (bfu-cells-split _ _ _ _ _).
+%total D (bfu-cells-split D _ _ _ _).
+
+
+%% Concatenate two physical encodings at their common stack boundary.
+bfu-cells-append :
+  bfi-append A B C -> bfi-cells A Middle Stack -> bfi-cells B Tail Middle -> bfi-cells C Tail Stack -> type.
+%mode bfu-cells-append +Append +First +Second -Encoding.
+-nil : bfu-cells-append bfi-append/nil bfi-cells/nil Cells Cells.
+-cons : bfu-cells-append (bfi-append/cons Append) (bfi-cells/cons First) Second (bfi-cells/cons All)
+        <- bfu-cells-append Append First Second All.
+%worlds () (bfu-cells-append _ _ _ _).
+%total D (bfu-cells-append D _ _ _).
+
+
+%% Read a block of explicit zero pairs as padding for an exhausted word.
+bfu-zero-lane :
+  bfu-zeros G Body Reserve -> bfi-cells Reserve Tail Stack
+  -> {Middle : b2-stack} bfi-cells Body Tail Middle
+  -> {Pads : bfi-list G} bfi-lane tab-bits/nil Pads -> bfi-cells Pads Middle Stack -> type.
+%mode bfu-zero-lane +Zeros +Cells -Middle -Body -Pads -Lane -PadCells.
+-z : bfu-zero-lane bfu-zeros/z (Cells : bfi-cells Body Tail Stack) Stack Cells
+       bfi-list/nil bfi-lane/nil bfi-cells/nil.
+-s : bfu-zero-lane (bfu-zeros/s Zeros) (bfi-cells/cons Cells) Middle Body
+       (bfi-list/cons bfp-separator Pads) (bfi-lane/cons bfc-head/end Lane) (bfi-cells/cons PadCells)
+     <- bfu-zero-lane Zeros Cells Middle Body Pads Lane PadCells.
+%worlds () (bfu-zero-lane _ _ _ _ _ _ _).
+%total D (bfu-zero-lane D _ _ _ _ _ _).
+
+
+%% Follow a data word by its checked exhausted-word padding, at the chosen width.
+bfu-pad-data :
+  bfp-data W (A : bfi-list N) -> nat-add N G Width -> bfi-cells A Middle Stack
+  -> {Pads : bfi-list G} bfi-lane tab-bits/nil Pads -> bfi-cells Pads Tail Middle
+  -> {Padded : bfi-list Width} bfi-lane W Padded -> bfi-cells Padded Tail Stack -> type.
+%mode bfu-pad-data +Payload +Width +DataCells +Pads +Lane +PadCells -Combined -Ready -Cells.
+-nil : bfu-pad-data bfp-data/nil nat-add/z bfi-cells/nil Pads Lane Cells Pads Lane Cells.
+-zero : bfu-pad-data (bfp-data/zero Data) (nat-add/s Size) (bfi-cells/cons Cells) Pads Lane PadCells
+          (bfi-list/cons (bfi-pair/at b2-symbol/zero b2-symbol/one) Padded)
+          (bfi-lane/cons bfc-head/zero Ready) (bfi-cells/cons All)
+        <- bfu-pad-data Data Size Cells Pads Lane PadCells Padded Ready All.
+-one : bfu-pad-data (bfp-data/one Data) (nat-add/s Size) (bfi-cells/cons Cells) Pads Lane PadCells
+          (bfi-list/cons (bfi-pair/at b2-symbol/one b2-symbol/zero) Padded)
+          (bfi-lane/cons bfc-head/one Ready) (bfi-cells/cons All)
+       <- bfu-pad-data Data Size Cells Pads Lane PadCells Padded Ready All.
+%worlds () (bfu-pad-data _ _ _ _ _ _ _ _ _).
+%total D (bfu-pad-data D _ _ _ _ _ _ _ _).
+
+
+%% Expose the exact common four-zero terminator on the padded mixed stack.
+bfu-delimiter-cells :
+  bfi-cells bfu-two-separators Tail Terminal -> bfi-cells P Terminal Stack
+  -> bfi-cells P (bfi-delimiter Tail) Stack -> type.
+%mode bfu-delimiter-cells +Terminal +Cells -Aligned.
+- : bfu-delimiter-cells (bfi-cells/cons (bfi-cells/cons bfi-cells/nil)) Cells Cells.
+%worlds () (bfu-delimiter-cells _ _ _).
+%total {} (bfu-delimiter-cells _ _ _).
+
+
+%% Read the output of the two slides as equal-width physical comparator lanes.
+bfu-read-ready :
+  bfp-data A (First : bfi-list NA) -> bfp-data B (Second : bfi-list NB)
+  -> nat-add NA G N -> nat-add NB H N -> bfu-zeros H bfi-list/nil RightZeros
+  -> bfi-append Second (bfi-list/cons bfp-separator (bfi-list/cons bfp-separator RightZeros)) Mid
+  -> bfu-zeros G Mid Spaced -> bfi-append First Spaced Final
+  -> bfi-cells Final Tail Stack -> b2-pad Tail -> bfu-ready N A B Stack -> type.
+%mode bfu-read-ready +First +Second +FirstWidth +SecondWidth +RightZeros +Middle +Spaced +Final +Cells +Tail -Ready.
+- : bfu-read-ready AData BData AWidth BWidth RightZeros Mid Spaced Final Cells Pad
+      (bfu-ready/at ALane BLane Join Pad Ready)
+    <- bfu-cells-split Final Cells AAfter Rest ACells
+    <- bfu-zero-lane Spaced Rest BStack BRest APads AEmpty APadCells
+    <- bfu-pad-data AData AWidth ACells APads AEmpty APadCells First ALane AReady
+    <- bfu-cells-split Mid BRest BAfter BZeros BCells
+    <- bfu-extra-zero RightZeros Once
+    <- bfu-extra-zero Once Twice
+    <- bfu-zero-lane Twice BZeros Terminal Ends BPads BEmpty BPadCells
+    <- bfu-pad-data BData BWidth BCells BPads BEmpty BPadCells Second BLane BReady
+    <- bfi-append-build First Second Width Whole Join
+    <- bfu-cells-append Join AReady BReady Both
+    <- bfu-delimiter-cells Ends Both Ready.
+%worlds () (bfu-read-ready _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bfu-read-ready _ _ _ _ _ _ _ _ _ _ _).
