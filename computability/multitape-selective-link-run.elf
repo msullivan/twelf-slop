@@ -1,0 +1,172 @@
+%% Exact native runs through one selected handoff
+%% Twelf development contributors
+
+%% Shift the state labels of a moving upstream tick, keeping its
+%% actual tape edits and its original moving destination.
+msl-moving-tick :
+    msl-link Up Site Down Entry Joined Off -> nat-add Off Q Address
+ -> mt-tick Up (mt-conf/at Q Tapes) (mt-outcome/next (mt-conf/at Next Final))
+ -> {NewNext:nat} nat-add Off Next NewNext
+ -> mt-tick Joined (mt-conf/at Address Tapes) (mt-outcome/next (mt-conf/at NewNext Final)) -> type.
+%mode msl-moving-tick +Link +Address +Tick -Next -NextAddress -LinkedTick.
+
+- : msl-moving-tick (msl-link/at Cut Append) Address (mt-tick/at (mt-act/go Edit) Old Scan)
+      Next Shift (mt-tick/at (mt-act/go Edit) InJoined Scan)
+    <- msl-cut-go Cut Old Next Shift Patched
+    <- ml-append-tail-lookup Append Patched _ Shifted Appended
+    <- ml-lookup-align Shifted Address Appended InJoined.
+
+%worlds () (msl-moving-tick _ _ _ _ _ _).
+%total {} (msl-moving-tick _ _ _ _ _ _).
+
+
+%% At the selected upstream stop, the linked table moves to the
+%% downstream entry and preserves every tape.
+msl-handoff-tick :
+    msl-link Up Site Down Entry Joined Off -> nat-add Off Site Address
+ -> mt-tick Up (mt-conf/at Site Tapes) mt-outcome/stop
+ -> mt-tick Joined (mt-conf/at Address Tapes) (mt-outcome/next (mt-conf/at Entry Tapes)) -> type.
+%mode msl-handoff-tick +Link +Address +Stop -Handoff.
+
+- : msl-handoff-tick (msl-link/at Cut Append) Address (mt-tick/at mt-act/stop Old Scan)
+      (mt-tick/at (mt-act/go Keep) Lookup Scan)
+    <- msl-cut-handoff Cut Old Scan _ Keep Patched
+    <- ml-append-tail-lookup Append Patched _ Shifted Appended
+    <- ml-lookup-align Shifted Address Appended Lookup.
+
+%worlds () (msl-handoff-tick _ _ _ _).
+%total {} (msl-handoff-tick _ _ _ _).
+
+
+%% Lift the moving upstream path and add exactly one handoff step.
+msl-upstream-path :
+    msl-link Up Site Down Entry Joined Off -> nat-add Off Q Address
+ -> {Original:mt-halts Up (mt-conf/at Q Initial) (mt-conf/at Site Mid)}
+    mc-halt-moves Original A
+ -> {Path:rg-path Joined (mt-conf/at Address Initial) (mt-conf/at Entry Mid)}
+    rg-path-moves Path (nat/s A) -> type.
+%mode msl-upstream-path +Link +Entry +UpstreamRun +Moves -Path -PathMoves.
+
+-stop : msl-upstream-path Link Address (mt-halts/stop Stop) mc-halt-moves/stop
+          (rg-path/next rg-path/nil Handoff) (rg-path-moves/next rg-path-moves/nil)
+        <- msl-handoff-tick Link Address Stop Handoff.
+-next : msl-upstream-path Link Address (mt-halts/next Rest Tick) (mc-halt-moves/next Clock)
+          (rg-path/next Path Linked) (rg-path-moves/next Moves)
+        <- msl-moving-tick Link Address Tick _ Shift Linked
+        <- msl-upstream-path Link Shift Rest Clock Path Moves.
+
+%worlds () (msl-upstream-path _ _ _ _ _ _).
+%total D (msl-upstream-path _ _ D _ _ _).
+
+
+%% An equal shifted address gives the same stopping configuration.
+msl-stop-align :
+    nat-eq A B -> mt-tick Table (mt-conf/at A Tapes) mt-outcome/stop
+ -> {Run:mt-halts Table (mt-conf/at A Tapes) (mt-conf/at B Tapes)}
+    mc-halt-moves Run nat/z -> type.
+%mode msl-stop-align +Equality +Stop -Run -Clock.
+
+- : msl-stop-align nat-eq/refl Stop (mt-halts/stop Stop) mc-halt-moves/stop.
+
+%worlds () (msl-stop-align _ _ _ _).
+%total {} (msl-stop-align _ _ _ _).
+
+
+%% An upstream halt before the handoff row stops at its shifted
+%% address without adding a handoff or changing its tapes.
+msl-upstream-before :
+    msl-link Up Site Down Entry Joined Off -> nat-add Off Q Address
+ -> nat-lt Stop Site -> nat-add Off Stop Target
+ -> {Original:mt-halts Up (mt-conf/at Q Initial) (mt-conf/at Stop End)}
+    mc-halt-moves Original Moves
+ -> {Run:mt-halts Joined (mt-conf/at Address Initial) (mt-conf/at Target End)}
+    mc-halt-moves Run Moves -> type.
+%mode msl-upstream-before +Link +Entry +Earlier +Exit +Original +Moves -Linked -Exact.
+
+-stop : msl-upstream-before (msl-link/at Cut Append) Address Earlier Target
+          (mt-halts/stop (mt-tick/at mt-act/stop Old Scan)) mc-halt-moves/stop
+          Run Time
+        <- msl-cut-before Cut Earlier Old Patched
+        <- ml-append-tail-lookup Append Patched _ Shifted Appended
+        <- ml-lookup-align Shifted Address Appended Lookup
+        <- nat-add-unique Address Target Eq
+        <- msl-stop-align Eq (mt-tick/at mt-act/stop Lookup Scan) Run Time.
+-next : msl-upstream-before Link Address Earlier Target (mt-halts/next Rest Tick)
+          (mc-halt-moves/next Count) (mt-halts/next Tail Linked) (mc-halt-moves/next Moving)
+        <- msl-moving-tick Link Address Tick _ Shift Linked
+        <- msl-upstream-before Link Shift Earlier Target Rest Count Tail Moving.
+
+%worlds () (msl-upstream-before _ _ _ _ _ _ _ _).
+%total D (msl-upstream-before _ _ _ _ D _ _ _).
+
+
+%% Recognize the relocated explicit row at an earlier stopping point.
+msl-before-row :
+    msl-cut Off Site Entry Old New -> nat-lt Q Site -> rg-prefix Old Q (mt-table/row R Tail)
+ -> {Row:mt-row N N} {Rest:mt-table N} rg-prefix New Q (mt-table/row Row Rest) -> type.
+%mode msl-before-row +Cut +Earlier +Original -Row -Tail -Relocated.
+
+-here : msl-before-row (msl-cut/next _ _) nat-lt/z rg-prefix/z _ _ rg-prefix/z.
+-next : msl-before-row (msl-cut/next _ Cut) (nat-lt/s Earlier) (rg-prefix/s Old)
+          Row Rest (rg-prefix/s New)
+        <- msl-before-row Cut Earlier Old Row Rest New.
+
+%worlds () (msl-before-row _ _ _ _ _ _).
+%total D (msl-before-row D _ _ _ _ _).
+
+
+%% A row in the appended suffix is present at its shifted address.
+msl-appended-row :
+    ml-append First Second Joined Off -> rg-prefix Second Q (mt-table/row Row Tail)
+ -> nat-add Off Q Shift -> rg-prefix Joined Shift (mt-table/row Row Tail) -> type.
+%mode msl-appended-row +Append +SuffixRow +Shift -ActualRow.
+
+-nil : msl-appended-row ml-append/nil Row nat-add/z Row.
+-cons : msl-appended-row (ml-append/cons Append) Row (nat-add/s Sum) (rg-prefix/s Later)
+        <- msl-appended-row Append Row Sum Later.
+
+%worlds () (msl-appended-row _ _ _ _).
+%total D (msl-appended-row D _ _ _).
+
+
+%% The earlier stopping point remains explicitly present in the
+%% final linked table at the shifted address.
+msl-upstream-stop-row :
+    msl-link Up Site Down Entry Joined Off -> nat-lt Stop Site
+ -> rg-prefix Up Stop (mt-table/row R Tail) -> nat-add Off Stop Target
+ -> {Row:mt-row N N} {Suffix:mt-table N} rg-prefix Joined Target (mt-table/row Row Suffix) -> type.
+%mode msl-upstream-stop-row +Link +Earlier +OldRow +Address -Row -Suffix -Actual.
+
+- : msl-upstream-stop-row (msl-link/at Cut Append) Earlier Old Shift Row Tail Present
+    <- msl-before-row Cut Earlier Old Row Tail Relocated
+    <- msl-appended-row Append Relocated Shift Present.
+
+%worlds () (msl-upstream-stop-row _ _ _ _ _ _ _).
+%total {} (msl-upstream-stop-row _ _ _ _ _ _ _).
+
+
+%% Execute the linked upstream and downstream halts with an exact
+%% one-move handoff and an explicit final downstream row.
+msl-continue :
+    msl-link Up Site Down Entry Joined Off -> nat-add Off UQ Address
+ -> {Original:mt-halts Up (mt-conf/at UQ Initial) (mt-conf/at Site Mid)}
+    mc-halt-moves Original A
+ -> {Following:mt-halts Down (mt-conf/at Entry Mid) (mt-conf/at Exit Final)}
+    mc-halt-moves Following B -> rg-prefix Down Exit (mt-table/row R Tail)
+ -> {T:nat} nat-add (nat/s A) B T
+ -> {Run:mt-halts Joined (mt-conf/at Address Initial) (mt-conf/at Exit Final)}
+    mc-halt-moves Run T -> {Suffix:mt-table N} rg-prefix Joined Exit (mt-table/row (R:mt-row N N) Suffix)
+ -> type.
+%mode msl-continue +Link +UpEntry +UpRun +UpMoves +DownRun +DownMoves +DownRow
+   -Moves -Sum -Run -Clock -Suffix -ExitRow.
+
+- : msl-continue (msl-link/at Cut Append) Address Original (A:mc-halt-moves Original AMoves)
+      Following (B:mc-halt-moves Following BMoves) Row T Sum Run Time Tail Stop
+    <- msl-upstream-path (msl-link/at Cut Append) Address Original A Path Before
+    <- ml-downstream-halt Append Following B Row Down After
+    <- nat-add-witness (nat/s AMoves) BMoves T Sum
+    <- rg-continue-counted Path Down Before After Sum Run Time
+    <- ml-append-stop-row Append Row Tail Stop.
+
+%worlds () (msl-continue _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (msl-continue _ _ _ _ _ _ _ _ _ _ _ _ _).

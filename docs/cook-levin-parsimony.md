@@ -754,3 +754,12 @@ exact guard prefix with a supplied packed suffix. The clock
 `nsl-clock` measures every round and each one-tick feedback edge.
 The loop starts from the positive-arity bootstrap's marked tape.
 The bootstrap's zero-arity exit emits no guards.
+
+`nbl-build` joins the native marker bootstrap and guard loop into one
+fixed two-tape table. `nbl-run` starts at the unmarked source body
+and appends the exact slot guards. It restores the unmarked header
+and original body cursor. The zero-arity input instead halts at
+the bootstrap's relocated empty exit, adding no guards and making
+exactly four moves before its stop. A positive input incurs its
+measured bootstrap and loop clocks plus one identity handoff move.
+The selective native linker preserves all other explicit stop rows.
