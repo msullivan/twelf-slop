@@ -644,3 +644,17 @@ one moving tick per output bit plus one stopping tick.
 graph of the existing signed-to-monotone exact-one compiler. This
 two-tape phase handles the body. The standalone wire header and
 complement guards are subsequent emission work.
+
+### Native enlarged arity header
+
+`nph-run` starts at the ordinary packed input's unary arity, appends
+the ordinary target header for the `em-layout` arity (2N+4), and leaves
+the input head at the first unchanged body bit. It copies the original
+header bits unchanged on the input tape and preserves the existing
+output prefix underneath the appended header. The output head stays
+at its blank append cursor for subsequent guard or body emission.
+
+The moving clock is exactly (2N+5), followed by one stopping tick.
+`nph-link-phase` passes the exact two output tapes and the explicit
+termination row to the native phase linker. The arity-one example
+checks the header `1111110` and the first unread source body bit.
