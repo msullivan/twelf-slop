@@ -1,0 +1,189 @@
+%% Growth of the explicit physical two-symbol tape
+%% Twelf development contributors
+
+b2-footprint : b2-tape -> nat -> type.
+b2-footprint/at :
+    cl-b2-stack-length L A -> cl-b2-stack-length R B -> nat-add A B Sum
+ -> b2-footprint (b2-tape/at L X R) (nat/s Sum).
+
+b2-config-footprint : b2-config -> nat -> type.
+b2-config-footprint/at : b2-footprint T N -> b2-config-footprint (b2-config/at Q T) N.
+
+
+%% A canonical physical input has the same footprint as its
+%% already measured framed cell count.
+b2-input-footprint :
+    {Q:nat} cl-b2-input-cells T N -> b2-config-footprint (b2-config/at Q T) N -> type.
+%mode b2-input-footprint +Entry +InputLength -Footprint.
+
+- : b2-input-footprint Q (cl-b2-input-cells/at Length)
+     (b2-config-footprint/at (b2-footprint/at cl-b2-stack-length/nil Length nat-add/z)).
+
+%worlds () (b2-input-footprint _ _ _).
+%total {} (b2-input-footprint _ _ _).
+
+
+%% A pop from either a real cell or the virtual zero exterior
+%% never increases the explicit length of its stack.
+b2-pop-footprint :
+    b2-pop Stack X Rest -> cl-b2-stack-length Stack N
+ -> {M:nat} cl-b2-stack-length Rest M -> nat-le M N -> type.
+%mode b2-pop-footprint +Pop +Original -Size -Observed -Bound.
+
+-nil : b2-pop-footprint b2-pop/nil cl-b2-stack-length/nil nat/z cl-b2-stack-length/nil nat-le/z.
+
+-cons : b2-pop-footprint b2-pop/cons (cl-b2-stack-length/cons (Length:cl-b2-stack-length R N))
+         N Length Bound
+         <- graph-le-refl N Same
+         <- graph-le-raise Same Bound.
+
+%worlds () (b2-pop-footprint _ _ _ _ _).
+%total {} (b2-pop-footprint _ _ _ _ _).
+
+
+%% Rebalance the explicit half-tape lengths without changing their sum.
+b2-footprint-rebalance :
+    nat-add Left (nat/s Right) Sum -> nat-add (nat/s Left) Right Sum -> type.
+%mode b2-footprint-rebalance +Original -Rebalanced.
+
+-zero : b2-footprint-rebalance nat-add/z (nat-add/s nat-add/z).
+
+-next : b2-footprint-rebalance (nat-add/s Original) (nat-add/s Rebalanced)
+         <- b2-footprint-rebalance Original Rebalanced.
+
+%worlds () (b2-footprint-rebalance _ _).
+%total A (b2-footprint-rebalance A _).
+
+
+%% A physical move materializes at most one more tape cell.
+b2-shift-footprint :
+    b2-shift D T X Next -> b2-footprint T N
+ -> {M:nat} b2-footprint Next M -> nat-le M (nat/s N) -> type.
+%mode b2-shift-footprint +Shift +Original -Size -Footprint -Growth.
+
+-left-empty : b2-shift-footprint (b2-shift/left b2-pop/nil)
+               (b2-footprint/at cl-b2-stack-length/nil (R:cl-b2-stack-length Right N) nat-add/z)
+               (nat/s (nat/s N))
+               (b2-footprint/at cl-b2-stack-length/nil (cl-b2-stack-length/cons R) nat-add/z) Bound
+               <- graph-le-refl (nat/s (nat/s N)) Bound.
+
+-right-empty : b2-shift-footprint (b2-shift/right b2-pop/nil)
+                (b2-footprint/at L cl-b2-stack-length/nil (Sum:nat-add N nat/z K))
+                (nat/s (nat/s K))
+                (b2-footprint/at (cl-b2-stack-length/cons L) cl-b2-stack-length/nil (nat-add/s Sum)) Bound
+                <- graph-le-refl (nat/s (nat/s K)) Bound.
+
+-left-cell : b2-shift-footprint (b2-shift/left b2-pop/cons)
+              (b2-footprint/at (cl-b2-stack-length/cons L) R (nat-add/s (Sum:nat-add A B K)))
+              (nat/s (nat/s K))
+              (b2-footprint/at L (cl-b2-stack-length/cons R) Rebalanced) Bound
+              <- nat-add-right-succ Sum Rebalanced
+              <- graph-le-refl (nat/s (nat/s K)) Same
+              <- graph-le-raise Same Bound.
+
+-right-cell : b2-shift-footprint (b2-shift/right b2-pop/cons)
+               (b2-footprint/at L (cl-b2-stack-length/cons R) (Sum:nat-add A (nat/s B) K))
+               (nat/s K)
+               (b2-footprint/at (cl-b2-stack-length/cons L) R Rebalanced) Bound
+               <- b2-footprint-rebalance Sum Rebalanced
+               <- graph-le-refl (nat/s K) Same
+               <- graph-le-raise Same Bound.
+
+%worlds () (b2-shift-footprint _ _ _ _ _).
+%total {} (b2-shift-footprint _ _ _ _ _).
+
+
+%% A moving binary tick preserves the one-cell footprint growth bound.
+b2-tick-footprint :
+    b2-tick Table Start (b2-outcome/next End) -> b2-config-footprint Start S
+ -> {N:nat} b2-config-footprint End N -> nat-le N (nat/s S) -> type.
+%mode b2-tick-footprint +Tick +Start -Size -Footprint -Growth.
+
+- : b2-tick-footprint (b2-tick/at (b2-act/move Shift) _) (b2-config-footprint/at Original)
+     N (b2-config-footprint/at Next) Growth
+     <- b2-shift-footprint Shift Original N Next Growth.
+
+%worlds () (b2-tick-footprint _ _ _ _ _).
+%total {} (b2-tick-footprint _ _ _ _ _).
+
+
+%% Along an actual counted halt, the explicit tape at the end
+%% occupies at most the initial footprint plus the tick count.
+b2-halt-footprint :
+    b2-halt-time (Run:b2-halts Table Start End) Ticks -> b2-config-footprint Start S
+ -> {N:nat} b2-config-footprint End N
+ -> {Limit:nat} nat-add S Ticks Limit -> nat-le N Limit -> type.
+%mode b2-halt-footprint +Clock +Start -Size -Footprint -Cap -Sum -Bound.
+
+-stop : b2-halt-footprint (b2-halt-time/stop:b2-halt-time (b2-halts/stop Tick) _)
+         (Start:b2-config-footprint Config S) S Start Limit Sum Bound
+         <- nat-add-witness S (nat/s nat/z) Limit Sum
+         <- graph-le-add Sum Bound.
+
+-next : b2-halt-footprint
+         (b2-halt-time/next (Tail:b2-halt-time Rest T):b2-halt-time (b2-halts/next Rest Tick) (nat/s T))
+         (Start:b2-config-footprint Config S) N End Limit Sum Bound
+         <- b2-tick-footprint Tick Start _ Next Growth
+         <- b2-halt-footprint Tail Next N End _ Before Less
+         <- nat-add-witness S (nat/s T) Limit Sum
+         <- b2-footprint-rebalance Sum Rebalanced
+         <- graph-le-refl T Same
+         <- graph-add-monotone Growth Same Before Rebalanced Larger
+         <- graph-le-trans Less Larger Bound.
+
+%worlds () (b2-halt-footprint _ _ _ _ _ _ _).
+%total D (b2-halt-footprint D _ _ _ _ _ _).
+
+
+%% The number of decoded logical bits in a framed suffix never exceeds
+%% the number of physical cells represented in that suffix.
+b2-word-tail-footprint :
+    cl-b2-word-tail W Stack -> cl-b2-stack-length Stack N
+ -> {L:nat} tab-length W L -> nat-le L N -> type.
+%mode b2-word-tail-footprint +Word +PhysicalLength -Bits -Measured -Bound.
+
+-nil : b2-word-tail-footprint (cl-b2-word-tail/nil _) _ nat/z tab-length/nil nat-le/z.
+
+-zero : b2-word-tail-footprint (cl-b2-word-tail/zero Tail) (cl-b2-stack-length/cons (cl-b2-stack-length/cons Length))
+         (nat/s L) (tab-length/zero Bits) (nat-le/s Larger)
+         <- b2-word-tail-footprint Tail Length L Bits Fit
+         <- graph-le-raise Fit Larger.
+
+-one : b2-word-tail-footprint (cl-b2-word-tail/one Tail) (cl-b2-stack-length/cons (cl-b2-stack-length/cons Length))
+        (nat/s L) (tab-length/one Bits) (nat-le/s Larger)
+        <- b2-word-tail-footprint Tail Length L Bits Fit
+        <- graph-le-raise Fit Larger.
+
+%worlds () (b2-word-tail-footprint _ _ _ _ _).
+%total D (b2-word-tail-footprint D _ _ _ _).
+
+
+%% The decoded logical payload fits within the explicit tape footprint,
+%% including cases with an implicit zero at the framing boundary.
+b2-word-footprint :
+    cl-b2-word W Tape -> b2-footprint Tape N
+ -> {L:nat} tab-length W L -> nat-le L N -> type.
+%mode b2-word-footprint +Word +PhysicalLength -Bits -Measured -Bound.
+
+-nil : b2-word-footprint (cl-b2-word/nil _ _) _ nat/z tab-length/nil nat-le/z.
+
+-zero : b2-word-footprint (cl-b2-word/zero _ Pop Word) (b2-footprint/at _ Length Sum)
+         (nat/s L) (tab-length/zero Bits) (nat-le/s Bound)
+         <- b2-pop-footprint Pop Length _ Tail PopFits
+         <- b2-word-tail-footprint Word Tail L Bits Fits
+         <- nat-add-comm Sum Reverse
+         <- graph-le-add Reverse RightFits
+         <- graph-le-trans Fits PopFits Right
+         <- graph-le-trans Right RightFits Bound.
+
+-one : b2-word-footprint (cl-b2-word/one _ Pop Word) (b2-footprint/at _ Length Sum)
+        (nat/s L) (tab-length/one Bits) (nat-le/s Bound)
+        <- b2-pop-footprint Pop Length _ Tail PopFits
+        <- b2-word-tail-footprint Word Tail L Bits Fits
+        <- nat-add-comm Sum Reverse
+        <- graph-le-add Reverse RightFits
+        <- graph-le-trans Fits PopFits Right
+        <- graph-le-trans Right RightFits Bound.
+
+%worlds () (b2-word-footprint _ _ _ _ _).
+%total {} (b2-word-footprint _ _ _ _ _).
