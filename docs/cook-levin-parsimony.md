@@ -470,3 +470,9 @@ list end flags become `00` in ten ticks.
 
 The staging witness is a structural construction. This native stage
 starts with the two component lists already on the tape.
+
+`jx-x3-binary-wire` also executes the assembled stage on an actual
+two-symbol tape. Its launch is the paired block encoding of the staged
+tape, including the separator and both component lists. Its halt tape
+decodes to the exact X3C wire. The measured clock retains the compiled
+step overhead and meets (16L+20) at logical wire length (L).
