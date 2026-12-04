@@ -311,3 +311,20 @@ covers all four endpoint conventions. Its bijection preserves
 each numerator and denominator pair while translating between
 the interval index and the index in its denominator fiber.
 Load the bridge after `farey-denominator-sum.elf`.
+
+## Coprime ordered pairs in a square
+
+[math/farey-coprime-square.elf](../math/farey-coprime-square.elf)
+proves that the number of ordered pairs `(x,y)` with
+`1 ≤ x,y ≤ B` and `gcd(x,y)=1` is `2|F_B|−3` for every
+positive `B`. The square's rank set has one slot for
+`(1,1)` and two copies of the denominator ranks with that
+slot removed. The copies distinguish `x<y` and `y<x`.
+The rank and unrank theorems prove that every slot names
+one such pair and every such pair has a unique slot.
+
+`nat-cs-farey-cardinality` relates the size of the square
+rank set to the actual Farey sequence length. The queries
+check counts of one and eleven at bounds one and four,
+and exercise both orders of the pair with entries two and
+three.
