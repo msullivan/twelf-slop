@@ -246,3 +246,30 @@ It proves that changing the transcript or grouping gives
 the same value. The arithmetic queries cover `1` and `6`,
 and the agreement query checks `φ(12)=4` with two
 prime-power blocks.
+
+## Building a Möbius table from factor transcripts
+
+[math/mobius-factor-table-eval.elf](../math/mobius-factor-table-eval.elf)
+evaluates the positive inputs through a bound from one
+prime-factorization table. An entry groups the first prime
+and its occurrences. A singleton block flips the sign of
+the recursively evaluated cofactor. A repeated block
+returns zero immediately. The evaluator uses neither
+proper-divisor sums nor signed multiplication.
+
+[math/mobius-factor-table-correct.elf](../math/mobius-factor-table-correct.elf)
+proves pointwise agreement with the divisor recurrence.
+Its separate certification function converts the table
+to the recurrence certificates used by other developments.
+
+[math/mobius-factor-table-cost.elf](../math/mobius-factor-table-cost.elf)
+certifies one table entry per positive input and exact
+counts of grouping calls, sign flips, early stops and
+prime comparisons. Each grouping call compares the head
+prime once with each remaining entry of its flat factor
+transcript. If an entry at `n` examines `k` blocks,
+the proof gives `2^k ≤ n`. These counts concern the
+evaluation after the prime-factorization table is
+available. Through six, the example verifies six
+grouping calls and two prime comparisons. At twelve,
+the first block repeats and terminates the evaluation.
