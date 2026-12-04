@@ -145,3 +145,127 @@ ram-arith-cost-fits : ram-cost-arith Op X Y Z Cost -> ram-word-fits Cost Z -> ty
 
 %worlds () (ram-arith-cost-fits _ _).
 %total {} (ram-arith-cost-fits _ _).
+
+
+%% If the local charge already fits a common width bound, executing the
+%% instruction preserves that bound.
+ram-exec-fits-within :
+  ram-exec Instruction Registers Memory Next ResultRegisters ResultMemory Cost
+  -> nat-le Cost Limit -> ram-registers-fit Limit Registers -> ram-memory-fits Limit Memory
+  -> ram-registers-fit Limit ResultRegisters -> ram-memory-fits Limit ResultMemory -> type.
+%mode ram-exec-fits-within +Execution +ChargeWithin +Registers +Memory -NewRegisters -NewMemory.
+
+-literal : ram-exec-fits-within (ram-exec/literal Put Cost) Bound Registers Memory Result Memory
+            <- ram-one-cost-fits Cost FitsCharge
+            <- ram-word-fits-widen FitsCharge Bound Fits
+            <- ram-reg-put-fits Put Fits Registers Result.
+
+-copy : ram-exec-fits-within (ram-exec/copy Get Put Cost) Bound Registers Memory Result Memory
+         <- ram-one-cost-fits Cost FitsCharge
+         <- ram-word-fits-widen FitsCharge Bound Fits
+         <- ram-reg-put-fits Put Fits Registers Result.
+
+-add : ram-exec-fits-within (ram-exec/add Left Right Arith Put Cost) Bound Registers Memory Result Memory
+        <- ram-arith-cost-fits Cost FitsCharge
+        <- ram-word-fits-widen FitsCharge Bound Fits
+        <- ram-reg-put-fits Put Fits Registers Result.
+
+-sub : ram-exec-fits-within (ram-exec/sub Left Right Arith Put Cost) Bound Registers Memory Result Memory
+        <- ram-arith-cost-fits Cost FitsCharge
+        <- ram-word-fits-widen FitsCharge Bound Fits
+        <- ram-reg-put-fits Put Fits Registers Result.
+
+-mul : ram-exec-fits-within (ram-exec/mul Left Right Arith Put Cost) Bound Registers Memory Result Memory
+        <- ram-arith-cost-fits Cost FitsCharge
+        <- ram-word-fits-widen FitsCharge Bound Fits
+        <- ram-reg-put-fits Put Fits Registers Result.
+
+-load : ram-exec-fits-within (ram-exec/load Address Get Put Cost) Bound Registers Memory Result Memory
+         <- ram-two-cost-fits Cost AddressFits FitsCharge
+         <- ram-word-fits-widen FitsCharge Bound Fits
+         <- ram-reg-put-fits Put Fits Registers Result.
+
+-store : ram-exec-fits-within (ram-exec/store Address Value Put Cost) Bound Registers Memory Registers Result
+          <- ram-two-cost-fits Cost AddressCharge ValueCharge
+          <- ram-word-fits-widen AddressCharge Bound AddressFits
+          <- ram-word-fits-widen ValueCharge Bound ValueFits
+          <- ram-mem-put-fits Put AddressFits ValueFits Memory Result.
+
+-jump : ram-exec-fits-within ram-exec/jump Bound Registers Memory Registers Memory.
+
+-jz-zero : ram-exec-fits-within (ram-exec/jz-zero Get Cost) Bound Registers Memory Registers Memory.
+
+-jz-positive : ram-exec-fits-within (ram-exec/jz-positive Get Cost) Bound Registers Memory Registers Memory.
+
+-jlt-yes : ram-exec-fits-within (ram-exec/jlt-yes Left Right X Y Compare Cost) Bound Registers Memory Registers Memory.
+
+-jlt-no : ram-exec-fits-within (ram-exec/jlt-no Left Right X Y Compare Cost) Bound Registers Memory Registers Memory.
+
+%worlds () (ram-exec-fits-within _ _ _ _ _ _).
+%total {} (ram-exec-fits-within _ _ _ _ _ _).
+
+
+%% Increasing a configuration's width allowance preserves its fit.
+ram-config-fits-widen : ram-config-fits Before Config -> nat-le Before After -> ram-config-fits After Config -> type.
+%mode ram-config-fits-widen +Before +Wider -After.
+
+-wider : ram-config-fits-widen (ram-config-fits/at Registers Memory) Wider (ram-config-fits/at R M)
+          <- ram-registers-fit-widen Registers Wider R
+          <- ram-memory-fits-widen Memory Wider M.
+
+%worlds () (ram-config-fits-widen _ _ _).
+%total {} (ram-config-fits-widen _ _ _).
+
+
+%% A machine step preserves any width bound that also covers its charge.
+ram-step-fits-within : ram-step Program Start Next Cost -> nat-le Cost Limit
+  -> ram-config-fits Limit Start -> ram-config-fits Limit Next -> type.
+%mode ram-step-fits-within +Step +ChargeWithin +Before -After.
+
+-step : ram-step-fits-within (ram-step/at Fetch Exec) Charge (ram-config-fits/at Registers Memory)
+         (ram-config-fits/at R M)
+         <- ram-exec-fits-within Exec Charge Registers Memory R M.
+
+%worlds () (ram-step-fits-within _ _ _ _).
+%total {} (ram-step-fits-within _ _ _ _).
+
+
+%% The whole running charge plus the initial width bounds every prefix
+%% of execution. Keep the enlarged bound fixed during the induction.
+ram-run-fits-within : ram-run Program Start Final Steps Cost -> nat-le Cost Limit
+  -> ram-config-fits Limit Start -> ram-config-fits Limit Final -> type.
+%mode ram-run-fits-within +Run +ChargeWithin +Before -After.
+
+-zero : ram-run-fits-within ram-run/zero Within Fits Fits.
+
+-step : ram-run-fits-within (ram-run/step Step Rest Sum) Within Fits Result
+         <- nat-gcd-le-add Sum StepUnder
+         <- nat-gcd-le-trans StepUnder Within StepWithin
+         <- ram-step-fits-within Step StepWithin Fits Middle
+         <- nat-add-comm Sum Commuted
+         <- nat-gcd-le-add Commuted RestUnder
+         <- nat-gcd-le-trans RestUnder Within RestWithin
+         <- ram-run-fits-within Rest RestWithin Middle Result.
+
+%worlds () (ram-run-fits-within _ _ _ _).
+%total R (ram-run-fits-within R _ _ _).
+
+
+%% W0 plus the total charged work is a common bound on final register
+%% words, stored addresses and stored values.
+ram-run-width-bound :
+  ram-run Program Start Final Steps Cost -> ram-config-fits W0 Start
+  -> {Limit:nat} nat-add W0 Cost Limit -> ram-config-fits Limit Final -> type.
+%mode ram-run-width-bound +Run +InitialWidth -Bound -Addition -FinalWidth.
+
+-bound : ram-run-width-bound (Run : ram-run Program Start Final Steps Cost)
+          (Initial : ram-config-fits W0 Start) Limit Addition FinalFits
+          <- nat-add-witness W0 Cost Limit Addition
+          <- nat-gcd-le-add Addition OldFits
+          <- ram-config-fits-widen Initial OldFits Enlarged
+          <- nat-add-comm Addition Rotated
+          <- nat-gcd-le-add Rotated CostFits
+          <- ram-run-fits-within Run CostFits Enlarged FinalFits.
+
+%worlds () (ram-run-width-bound _ _ _ _ _).
+%total {} (ram-run-width-bound _ _ _ _ _).

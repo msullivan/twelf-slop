@@ -1,0 +1,145 @@
+%% Bounds on sparse allocation during finite RAM runs
+%% Twelf development contributors
+
+ram-memory-length : ram-memory -> nat -> type.
+ram-memory-length/nil : ram-memory-length ram-memory/nil nat/z.
+ram-memory-length/cons : ram-memory-length Tail N
+  -> ram-memory-length (ram-memory/cons Address Value Tail) (nat/s N).
+
+ram-config-records : ram-config R C -> nat -> type.
+ram-config-records/at : ram-memory-length Memory N -> ram-config-records (ram-config/at PC Registers Memory) N.
+
+
+%% Compute the number of explicit sparse records.
+ram-memory-length-build : {Memory:ram-memory} {N:nat} ram-memory-length Memory N -> type.
+%mode ram-memory-length-build +Memory -Records -Length.
+
+-nil : ram-memory-length-build ram-memory/nil nat/z ram-memory-length/nil.
+
+-cons : ram-memory-length-build (ram-memory/cons Address Value Tail) (nat/s N) (ram-memory-length/cons Length)
+         <- ram-memory-length-build Tail N Length.
+
+%worlds () (ram-memory-length-build _ _ _).
+%total M (ram-memory-length-build M _ _).
+
+
+%% An indirect store increases the number of allocated records by at
+%% most one. This holds even for raw lists with duplicate addresses.
+ram-mem-put-growth : ram-mem-put Before Address Value After -> ram-memory-length Before N
+  -> {M:nat} ram-memory-length After M -> nat-le M (nat/s N) -> type.
+%mode ram-mem-put-growth +Store +Before -Records -After -Growth.
+
+-nil : ram-mem-put-growth ram-mem-put/nil ram-memory-length/nil (nat/s nat/z)
+        (ram-memory-length/cons ram-memory-length/nil) (nat-le/s nat-le/z).
+
+-hit : ram-mem-put-growth ram-mem-put/hit
+        (ram-memory-length/cons (Tail : ram-memory-length Rest N)) (nat/s N)
+        (ram-memory-length/cons Tail) (nat-le/s More)
+        <- nat-gcd-le-refl N Same
+        <- nat-half-le-widen Same More.
+
+-skip : ram-mem-put-growth (ram-mem-put/skip Apart Store) (ram-memory-length/cons Before) (nat/s M)
+         (ram-memory-length/cons After) (nat-le/s Growth)
+         <- ram-mem-put-growth Store Before M After Growth.
+
+%worlds () (ram-mem-put-growth _ _ _ _ _).
+%total W (ram-mem-put-growth W _ _ _ _).
+
+
+%% A nonallocating instruction is within the one-record growth limit.
+ram-length-no-growth : ram-memory-length Memory N -> nat-le N (nat/s N) -> type.
+%mode ram-length-no-growth +Length -Bound.
+
+-stable : ram-length-no-growth (Length : ram-memory-length Memory N) Bound
+           <- nat-gcd-le-refl N Same
+           <- nat-half-le-widen Same Bound.
+
+%worlds () (ram-length-no-growth _ _).
+%total {} (ram-length-no-growth _ _).
+
+
+%% Store is the only instruction that can allocate one sparse record.
+ram-exec-growth : ram-exec Instruction Registers Memory Next ResultRegisters ResultMemory Cost
+  -> ram-memory-length Memory N -> {M:nat} ram-memory-length ResultMemory M -> nat-le M (nat/s N) -> type.
+%mode ram-exec-growth +Execution +Before -Records -After -Growth.
+
+-literal : ram-exec-growth (ram-exec/literal Put Cost) (Length : ram-memory-length Memory N) N Length Bound
+            <- ram-length-no-growth Length Bound.
+
+-copy : ram-exec-growth (ram-exec/copy Get Put Cost) (Length : ram-memory-length Memory N) N Length Bound
+         <- ram-length-no-growth Length Bound.
+
+-add : ram-exec-growth (ram-exec/add Left Right Arithmetic Put Cost) (Length : ram-memory-length Memory N) N Length Bound
+        <- ram-length-no-growth Length Bound.
+
+-sub : ram-exec-growth (ram-exec/sub Left Right Arithmetic Put Cost) (Length : ram-memory-length Memory N) N Length Bound
+        <- ram-length-no-growth Length Bound.
+
+-mul : ram-exec-growth (ram-exec/mul Left Right Arithmetic Put Cost) (Length : ram-memory-length Memory N) N Length Bound
+        <- ram-length-no-growth Length Bound.
+
+-load : ram-exec-growth (ram-exec/load Address Get Put Cost) (Length : ram-memory-length Memory N) N Length Bound
+         <- ram-length-no-growth Length Bound.
+
+-store : ram-exec-growth (ram-exec/store Address Value Put Cost) Length M Result Bound
+          <- ram-mem-put-growth Put Length M Result Bound.
+
+-jump : ram-exec-growth ram-exec/jump (Length : ram-memory-length Memory N) N Length Bound
+         <- ram-length-no-growth Length Bound.
+
+-jz-zero : ram-exec-growth (ram-exec/jz-zero Get Cost) (Length : ram-memory-length Memory N) N Length Bound
+            <- ram-length-no-growth Length Bound.
+
+-jz-positive : ram-exec-growth (ram-exec/jz-positive Get Cost) (Length : ram-memory-length Memory N) N Length Bound
+                <- ram-length-no-growth Length Bound.
+
+-jlt-yes : ram-exec-growth (ram-exec/jlt-yes Left Right X Y Compare Cost)
+            (Length : ram-memory-length Memory N) N Length Bound
+            <- ram-length-no-growth Length Bound.
+
+-jlt-no : ram-exec-growth (ram-exec/jlt-no Left Right X Y Compare Cost)
+           (Length : ram-memory-length Memory N) N Length Bound
+           <- ram-length-no-growth Length Bound.
+
+%worlds () (ram-exec-growth _ _ _ _ _).
+%total {} (ram-exec-growth _ _ _ _ _).
+
+
+%% At most one more record is available after a machine step.
+ram-step-growth : ram-step Program Start Final Cost -> ram-config-records Start N
+  -> {M:nat} ram-config-records Final M -> nat-le M (nat/s N) -> type.
+%mode ram-step-growth +Step +Before -Records -After -Growth.
+
+-step : ram-step-growth (ram-step/at Fetch Exec) (ram-config-records/at Length)
+         M (ram-config-records/at Result) Bound
+         <- ram-exec-growth Exec Length M Result Bound.
+
+%worlds () (ram-step-growth _ _ _ _ _).
+%total {} (ram-step-growth _ _ _ _ _).
+
+
+%% A run of S steps has at most its initial count plus S sparse records.
+ram-run-record-bound :
+  ram-run Program Start Final Steps Cost -> ram-config-records Start Initial
+  -> {Records:nat} {Limit:nat} nat-add Initial Steps Limit
+  -> ram-config-records Final Records -> nat-le Records Limit -> type.
+%mode ram-run-record-bound +Run +Initial -Records -Limit -Addition -Final -Bound.
+
+-zero : ram-run-record-bound ram-run/zero (Initial : ram-config-records Start N)
+         N N Addition Initial Bound
+         <- nat-add-right-zero N Addition
+         <- nat-gcd-le-refl N Bound.
+
+-step : ram-run-record-bound (ram-run/step Step (Rest : ram-run Program Middle Final Steps Earlier) Sum)
+         (Initial : ram-config-records Start N)
+         R (nat/s Limit) Addition FinalRecords Bound
+         <- ram-step-growth Step Initial M MidRecords MidBound
+         <- ram-run-record-bound Rest MidRecords R MidLimit MidAddition FinalRecords RestBound
+         <- nat-add-witness N Steps Limit Prefix
+         <- nat-add-right-succ Prefix Addition
+         <- nat-gcd-le-refl Steps Same
+         <- nat-gcd-cost-add-monotone MidAddition (nat-add/s Prefix) MidBound Same Sizes
+         <- nat-gcd-le-trans RestBound Sizes Bound.
+
+%worlds () (ram-run-record-bound _ _ _ _ _ _ _).
+%total R (ram-run-record-bound R _ _ _ _ _ _).

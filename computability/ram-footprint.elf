@@ -1,0 +1,126 @@
+%% Bit footprint bounds for registers and explicit memory records
+%% Twelf development contributors
+
+ram-register-bits : ram-registers R -> nat -> type.
+ram-register-bits/nil : ram-register-bits ram-registers/nil nat/z.
+ram-register-bits/cons : ram-width Word Width -> ram-register-bits Tail Before -> nat-add Width Before Bits
+  -> ram-register-bits (ram-registers/cons Word Tail) Bits.
+
+ram-memory-bits : ram-memory -> nat -> type.
+ram-memory-bits/nil : ram-memory-bits ram-memory/nil nat/z.
+ram-memory-bits/cons : ram-width Address AddressWidth -> ram-width Value ValueWidth -> nat-add AddressWidth ValueWidth Payload
+  -> ram-memory-bits Tail Before -> nat-add (nat/s Payload) Before Bits
+  -> ram-memory-bits (ram-memory/cons Address Value Tail) Bits.
+
+
+%% R registers bounded by W use at most R*W payload bits.
+ram-register-bits-bound : {R:nat} {W:nat} {Registers:ram-registers R} ram-registers-fit W Registers
+  -> {Bits:nat} {Cap:nat} ram-register-bits Registers Bits -> nat-mul R W Cap -> nat-le Bits Cap -> type.
+%mode ram-register-bits-bound +RegistersCount +WidthBudget +Registers +Fits -Bits -Cap -Payload -Product -Bound.
+
+-empty : ram-register-bits-bound nat/z W ram-registers/nil ram-registers-fit/nil
+          nat/z nat/z ram-register-bits/nil nat-mul/z nat-le/z.
+
+-step : ram-register-bits-bound (nat/s R) W (ram-registers/cons Word Tail)
+         (ram-registers-fit/cons (ram-word-fits/at (Width : ram-width Word L) Fits) TailFits)
+         Bits Cap (ram-register-bits/cons Width Earlier Added) (nat-mul/s Budget Product) Bound
+         <- ram-register-bits-bound R W Tail TailFits Before Limit Earlier Product Smaller
+         <- nat-add-witness L Before Bits Added
+         <- nat-add-witness W Limit Cap Budget
+         <- nat-gcd-cost-add-monotone Added Budget Fits Smaller Bound.
+
+%worlds () (ram-register-bits-bound _ _ _ _ _ _ _ _ _).
+%total F (ram-register-bits-bound _ _ _ F _ _ _ _ _).
+
+
+%% C sparse records of width W use at most C*(1+2W) bits, counting
+%% address, payload and one record tag.
+ram-memory-bits-bound : {W:nat} {PairWidth:nat} nat-add W W PairWidth
+  -> ram-memory-length Memory Count -> ram-memory-fits W Memory
+  -> {Bits:nat} {Cap:nat} ram-memory-bits Memory Bits -> nat-mul Count (nat/s PairWidth) Cap
+  -> nat-le Bits Cap -> type.
+%mode ram-memory-bits-bound +WidthBudget +PairBudget +Double +Records +Fits -Bits -Cap -Payload -Product -Bound.
+
+-empty : ram-memory-bits-bound W PairWidth Twice ram-memory-length/nil ram-memory-fits/nil
+          nat/z nat/z ram-memory-bits/nil nat-mul/z nat-le/z.
+
+-step : ram-memory-bits-bound W PairWidth Twice (ram-memory-length/cons Count)
+         (ram-memory-fits/cons
+           (ram-word-fits/at (AddressWidth : ram-width Address A) AddressFits)
+           (ram-word-fits/at (ValueWidth : ram-width Value V) ValueFits) TailFits)
+         Bits Cap (ram-memory-bits/cons AddressWidth ValueWidth Payload TailBits Size)
+         (nat-mul/s Budget Product) Bound
+         <- ram-memory-bits-bound W PairWidth Twice Count TailFits Before Limit TailBits Product Smaller
+         <- nat-add-witness A V Pair Payload
+         <- nat-gcd-cost-add-monotone Payload Twice AddressFits ValueFits HeadFits
+         <- nat-add-witness (nat/s Pair) Before Bits Size
+         <- nat-add-witness (nat/s PairWidth) Limit Cap Budget
+         <- nat-gcd-cost-add-monotone Size Budget (nat-le/s HeadFits) Smaller Bound.
+
+%worlds () (ram-memory-bits-bound _ _ _ _ _ _ _ _ _ _).
+%total C (ram-memory-bits-bound _ _ _ C _ _ _ _ _ _).
+
+
+%% Compute width and record budgets from a run and the initial configuration.
+ram-run-footprint :
+  ram-run Program Start Final Steps Cost
+  -> ram-config-fits InitialWidth Start -> ram-config-records Start InitialRecords
+  -> {Width:nat} {Records:nat} {RecordCap:nat}
+     nat-add InitialWidth Cost Width -> nat-add InitialRecords Steps RecordCap
+  -> ram-config-fits Width Final -> ram-config-records Final Records -> nat-le Records RecordCap -> type.
+%mode ram-run-footprint +Run +InitialWidth +InitialRecords
+  -Width -Records -RecordCap -WidthSum -RecordSum -FinalFits -FinalRecords -RecordBound.
+
+-bound : ram-run-footprint Run InitialWidth InitialRecords Width Records RecordCap
+          WidthSum RecordSum FinalFits FinalRecords RecordBound
+          <- ram-run-width-bound Run InitialWidth Width WidthSum FinalFits
+          <- ram-run-record-bound Run InitialRecords Records RecordCap RecordSum FinalRecords RecordBound.
+
+%worlds () (ram-run-footprint _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ram-run-footprint _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% An upper bound on record count also bounds a uniformly scaled count.
+ram-record-limit-product :
+  nat-le Records Limit -> {PairWidth:nat} nat-mul Records (nat/s PairWidth) Before
+  -> {Cap:nat} nat-mul Limit (nat/s PairWidth) Cap -> nat-le Before Cap -> type.
+%mode ram-record-limit-product +RecordBound +PairWidth +Original -Cap -Product -Bound.
+
+-bound-product : ram-record-limit-product (Count : nat-le Records Limit) PairWidth Original Cap Product Bound
+                  <- nat-mul-witness Limit (nat/s PairWidth) Cap Product
+                  <- nat-gcd-le-refl (nat/s PairWidth) Same
+                  <- nat-stein-cost-mul-monotone Count Same Original Product Bound.
+
+%worlds () (ram-record-limit-product _ _ _ _ _ _).
+%total {} (ram-record-limit-product _ _ _ _ _ _).
+
+
+ram-config-bits : ram-config R C -> nat -> nat -> type.
+ram-config-bits/at : ram-register-bits Registers RegisterBits -> ram-memory-bits Memory MemoryBits
+  -> ram-config-bits (ram-config/at PC Registers Memory) RegisterBits MemoryBits.
+
+
+%% Relate the separate polynomial budgets to the exact final bit counts.
+%% Here registers have only payload bits, and each memory record has one
+%% tag in addition to its address and value.
+ram-config-bits-cap :
+  {R:nat} {C:nat} {Config:ram-config R C} {W:nat} ram-config-fits W Config
+  -> ram-config-records Config Records -> nat-le Records RecordLimit
+  -> {RegBits:nat} {MemBits:nat} {RegCap:nat} {MemCap:nat}
+     {PairWidth:nat} nat-add W W PairWidth
+  -> nat-mul R W RegCap -> nat-mul RecordLimit (nat/s PairWidth) MemCap
+  -> ram-config-bits Config RegBits MemBits -> nat-le RegBits RegCap -> nat-le MemBits MemCap -> type.
+%mode ram-config-bits-cap +RegisterCount +LabelCount +Config +WidthBudget +Fits +Records +RecordBound
+  -RegBits -MemBits -RegCap -MemCap -PairWidth -PairAddition -RegProduct -MemProduct -ExactPayload -RegBound -MemBound.
+
+-cap : ram-config-bits-cap R C (ram-config/at PC Registers Memory) W (ram-config-fits/at RegisterFits MemoryFits)
+        (ram-config-records/at Length) RecordBound RegBits MemBits RegCap MemCap
+        PairWidth Twice RegisterProduct MemoryProduct (ram-config-bits/at RegisterPayload MemoryPayload) RegisterBound MemoryBound
+        <- nat-add-witness W W PairWidth Twice
+        <- ram-register-bits-bound R W Registers RegisterFits RegBits RegCap RegisterPayload RegisterProduct RegisterBound
+        <- ram-memory-bits-bound W PairWidth Twice Length MemoryFits MemBits ExistingCap MemoryPayload ExistingProduct ExistingBound
+        <- ram-record-limit-product RecordBound PairWidth ExistingProduct MemCap MemoryProduct Scale
+        <- nat-gcd-le-trans ExistingBound Scale MemoryBound.
+
+%worlds () (ram-config-bits-cap _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (ram-config-bits-cap _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

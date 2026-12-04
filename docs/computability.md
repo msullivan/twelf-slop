@@ -159,3 +159,16 @@ four-step store/load execution with cost 22 and multiplication of
 two-bit operands 2 and 3 with cost 12.
 [ram-space.elf](../computability/ram-space.elf) checks local width
 properties of the cost rules and sparse updates.
+
+[ram-memory-operations.elf](../computability/ram-memory-operations.elf)
+constructs read and update derivations by scanning until the first matching
+binary address or the end. For a run of S steps with charge T,
+[ram-space.elf](../computability/ram-space.elf) bounds the width of every
+final register value, memory address, and stored value by the initial
+common width plus T. The same theorem applies to each finite prefix.
+[ram-allocation.elf](../computability/ram-allocation.elf) bounds the number
+of final records by the initial count plus S.
+[ram-footprint.elf](../computability/ram-footprint.elf) checks the resulting
+polynomial bit bounds. With common width W, R registers use at most R × W
+payload bits, and M explicit records use at most M × (1 + 2W) bits when
+counting one tag per record.
