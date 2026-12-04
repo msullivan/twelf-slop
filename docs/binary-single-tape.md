@@ -7,9 +7,15 @@ as the blank. The finite transition table has two actions per state,
 and its only directions are left and right.
 
 `b2-symbol`, `b2-stack`, and `b2-tape` are abbreviations for the
-two-symbol instances of the indexed machine data. The binary pop
-judgment also shares the indexed operation with zero as blank.
+two-symbol instances of the indexed machine data. The binary pop and
+both binary shifts use the indexed operations with zero as blank.
 [Indexed data and semantics](indexed-tm.md)
+
+The compatibility table uses natural-number addresses for relocation
+and linking. `ilb-machine-build` embeds a complete table in the indexed
+model and resolves missing addresses to one explicit stop state. The
+embedding reuses the tape of each configuration directly.
+[Indexed embedding](indexed-tm-legacy-binary.md)
 
 The ternary compiler uses two-cell blocks. The source symbols blank, zero,
 and one use the codes (00,01,10), respectively. At each source entry
