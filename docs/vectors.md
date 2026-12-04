@@ -664,3 +664,14 @@ the ladder is the falling factorial for its index, any two constructions
 of that polynomial agree, and its coefficients use the verified signed
 first-kind counts. Reads of the weight row recover the verified
 second-kind partition counts.
+
+`math/stirling-reverse-columns.elf` verifies the signed arithmetic
+of the second-kind column recurrence. Using that recurrence,
+`math/stirling-reverse-composition.elf` proves the opposite composition
+`Σ_j s(n,j) S(j,k) = δ(n,k)`. Multiplication by the next falling
+factor changes the current degree-`k` dot to the previous degree's
+dot plus `(k−n)` times the current one. The correction vanishes on an
+identity row. The theorem constructs the full signed dot-product
+witness, and a separate read theorem links the second-kind columns to
+the checked partition counts. Queries check a diagonal and an
+off-diagonal entry.
