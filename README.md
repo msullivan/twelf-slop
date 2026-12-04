@@ -20,7 +20,7 @@ algebraic structures, data structures, and basic computability stuff
 machines -> multi-tape turing machine -> single tape turing
 machine). I gave some pointers on how I wanted the computability
 equivalences done but mostly just let it do its thing. Then I pointed
-it at some basic complexity theory and I think it proved Cook-Levin.
+it at some basic complexity theory, including the Cook–Levin theorem.
 
 There were a few other theorems I asked for but then I set up a
 recurring loop to remind it to keep dispatching tasks to its subagents
@@ -138,7 +138,12 @@ with additional internal type checks enabled.
 - [Associative Lambek calculus and cut elimination](docs/lambek.md)
 - [Cut elimination and proof search for ordered units and additives](docs/lambek-additives.md)
 - [Verified SAT certificates](docs/sat.md)
-- [Packed SAT and its native certificate verifier](docs/sat-packed-verifier.md)
+- **Cook–Levin theorem (checked).** Packed CNF-SAT is NP-complete for the machine and input encodings used here.
+  The [NP-hardness proof](docs/binary-nondeterministic-tm.md#shared-physical-input)
+  builds a fixed single-tape reducer that runs in polynomial time and emits
+  a satisfiable formula exactly when the source has a bounded accepting branch.
+  The [SAT-in-NP proof](docs/sat-packed-verifier.md) gives a native verifier
+  with polynomial certificate length and running time.
 - [Cook–Levin tableau construction](docs/cook-levin.md)
 - [Cook–Levin on one ternary tape](docs/cook-levin-single-literal.md)
 - [Binary nondeterministic machines and literal branch certificates](docs/binary-nondeterministic-tm.md)
@@ -279,6 +284,6 @@ The [full configuration](sources.cfg) lists the checked signatures.
 | Finite counting | Fixed-weight and multinomial word ranking, binomial expansion, Vandermonde’s identity, canonical Stirling and Bell ranking, the traditional Stirling recurrence, and exact Catalan path and tree ranks | Verify additional incidence and enumeration identities |
 | Prime fields | Canonical residue fields for arbitrary primes, signed reduction as a ring homomorphism, Frobenius, Fermat’s little theorem, Wilson’s theorem, Euler’s criterion, quadratic extensions over prime fields, and isomorphisms between odd-prime nonsquare presentations, additive trace and multiplicative norm, and Frobenius as conjugation | Verify trace and norm for more general finite extensions |
 | Computability theory | Numeric universality and specialization, Kleene recursion and normal form, Rice undecidability, effective inseparability, and constructive hierarchy results for unary-domain and graph index sets | Extend constructive effective isomorphism results |
-| Complexity classes | Cook–Levin on one ternary tape for exact or polynomially bounded certificates, and for bounded binary nondeterministic acceptance, with ordinary packed SAT output and a checked polynomial native clock, plus native P⊆NP | Verify closure and alternative native verifier models |
+| Complexity classes | [Cook–Levin](#logic) proves packed CNF-SAT NP-complete. Also checked are the ternary single-tape reduction for exact or polynomially bounded certificates and native P⊆NP. | Verify closure and alternative native verifier models |
 | Context-free languages | Certified CYK, CNF normalization, DFA intersection and inclusion, emptiness and finiteness, pumping, unary regularity, and word and finite-language ambiguity decisions | Extend the grammar pipeline to arbitrary finite terminal alphabets |
 | Language metatheory | STLC, System F, System Fω, explicit-store reference safety, typing and evaluation simulation for call-by-value CPS, most-general unification, principal monomorphic inference, and rank-one Algorithm W with principal fixed-environment typings after fresh extension, plus strong normalization, confluence, and decidable conversion for full STLC and annotated elaboration for System F and Fω, including scoped-code elaboration and conversion decisions for well-kinded open and closed Fω constructors | Extend the verified front ends |
