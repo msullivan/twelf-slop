@@ -569,3 +569,27 @@ maximal-order units modulo eight, one modulo one, and eight
 elements of order twelve in the arithmetic shape for
 `C4 × C6`. A separate example realizes the maximal-order count
 certificate modulo four.
+
+## Arithmetic root counts and extreme cases
+
+`math/modular-arithmetic-root-count.elf` computes the number of
+bounded unit solutions of `x^d = 1` as `∏_i gcd(d,N_i)` from
+the arithmetic cyclic component orders `N_i`. It accepts any
+natural exponent, including zero, and constructs no unit layout
+in the numeric routine. A separate theorem realizes the arithmetic
+shape as a layout and supplies the existing certified root count.
+The arithmetic profile also reports whether `λ(m)` divides
+`d` and whether `gcd(d,λ(m))` is one.
+
+`math/modular-root-extremes.elf` proves that all units are roots
+exactly when `λ(m)` divides `d`. Any failure is witnessed by a
+bounded unit of exact Carmichael order whose nonzero Euclidean
+remainder precludes it from being a root. Only the identity is
+a root exactly when `gcd(d,λ(m)) = 1`. When the gcd is larger,
+the proof constructs a nonidentity root of that exact order.
+
+`math/modular-root-singleton-count.elf` proves that the arithmetic
+root count is one exactly when the exponent is coprime to
+Carmichael. The examples cover the singleton modulo four at
+exponent one, a nonidentity square root modulo four, the full root
+set modulo eight at exponent two, and exponent zero modulo one.
