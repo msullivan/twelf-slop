@@ -99,3 +99,30 @@ checks the degree-one convolution, and compares values at arguments
 one and three.
 [Coefficient addition and one-step translation](../math/newton-shift-step.elf)
 [Exact convolution, shifted samples, and example](../math/newton-shift.elf)
+
+## Newton multiplication
+
+`np-product-build` constructs the Newton coefficients for pointwise
+multiplication of two integer expansions. The output width is the
+predecessor of the sum of the input widths, with width zero for two
+empty inputs. For nonempty inputs of widths (a+1) and (b+1), this
+gives coefficients through degree (a+b). `np-product-eval` proves
+that the output evaluates at every natural argument to the product
+of the two input evaluations.
+
+The coefficient algorithm computes the constant coefficient as the
+product of the two constant coefficients. It computes the remaining
+coefficients from the discrete product rule
+(Delta(FG)(n)=(Delta F)(n)G(n+1)+F(n)(Delta G)(n)).
+Both recursive products have a smaller total input width.
+
+For every in-range degree (k), `np-product-coefficient` independently
+evaluates the closed sum
+(c_k=sum_{j=0}^{k}(-1)^{k-j}inom{k}{j}F(j)G(j))
+and proves equality with the constructed product coefficient. Its
+certificate includes separate evaluations of the two factors and the
+exact integer product at every sampled argument. The checked example
+squares the basis term (inom{n}{1}), obtains coefficients
+`[0,1,2]), and verifies the degree-two signed sum.
+[Product construction and evaluation](../math/newton-product.elf)
+[Closed coefficient formula and example](../math/newton-product-coefficients.elf)
