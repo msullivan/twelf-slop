@@ -306,3 +306,20 @@ identities and the successor case uses the mixed-product law.
 equates the trace of that power with `tr(A^p)tr(B^p)`.
 A Boolean example checks exponent zero and compares both the
 matrices and their traces at exponent two.
+
+## Two-by-two determinants
+
+`templates/list-matrix-determinant-two.gelf` computes
+`ad - bc` for a two-by-two matrix over a supplied commutative
+ring. The subtraction witness checks that adding `bc` to the
+result gives `ad`. The determinant is unique, and the
+transpose has the same determinant.
+
+`templates/list-matrix-determinant-two-product.gelf` proves
+`det(AB) = det(A)det(B)` for two-by-two matrix products,
+including independently evaluated determinants. The scalar
+proof expands the two terms of `det(AB)`, identifies the
+common terms, and reconstructs the product of the two
+determinants from the remaining terms. The checked two-element
+ring instance uses XOR for addition. Its examples include
+products with determinant one and with determinant zero.
