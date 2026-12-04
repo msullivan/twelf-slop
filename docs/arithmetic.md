@@ -273,3 +273,38 @@ evaluation after the prime-factorization table is
 available. Through six, the example verifies six
 grouping calls and two prime comparisons. At twelve,
 the first block repeats and terminates the evaluation.
+
+### Least-prime recurrence for Möbius tables
+
+[math/least-prime-factor.elf](../math/least-prime-factor.elf)
+constructs a table of least prime factors and their quotients for every
+input from two through the bound. The trial scan retains evidence that all
+candidates below the first successful divisor fail and records its exact
+number of division calls. The least factor and its quotient are unique.
+
+[math/mobius-least-prime-eval.elf](../math/mobius-least-prime-eval.elf)
+evaluates the Möbius table in increasing order from the least-prime table.
+The entry at one is one. For an entry with least factor `p` and quotient
+`q`, a unit quotient gives minus one. Otherwise the least factor of
+`q` is at least `p`. Equality gives zero and strict inequality gives the
+negative of the earlier entry at `q`.
+[math/mobius-least-prime-correct.elf](../math/mobius-least-prime-correct.elf)
+proves pointwise agreement with the divisor-sum recurrence and constructs
+its certificates from the evaluated table.
+
+[math/least-prime-sieve-events.elf](../math/least-prime-sieve-events.elf)
+proves that every composite has a unique representation `q*p` with
+prime `p` at most the least prime factor of `q` and `q ≥ 2`.
+This is the generation rule for a linear sieve. The theorem checks the
+event representation, while the implemented metadata constructor uses trial
+division.
+
+[math/mobius-least-prime-cost.elf](../math/mobius-least-prime-cost.elf)
+counts one entry for each positive input through the bound and one
+recurrence update for each input starting at two. There is at most one
+least-factor comparison and one prior Möbius entry read per update.
+The counts cover recurrence-level operations with metadata supplied.
+Trial-search preparation and the costs of unary comparisons and linked-table
+lookups are outside this measure. Through twelve, the example checks eleven
+updates, six least-factor comparisons, and two prior Möbius reads, with
+values one at six and zero at twelve.
