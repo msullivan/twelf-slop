@@ -1,0 +1,101 @@
+%% Binary word frames for native bit-cost RAM simulation
+%% Twelf development contributors
+
+% A word frame uses a one tag before each bit and a zero end tag.
+rnf-frame : re-word -> tm-stack -> tm-stack -> type.
+rnf-frame/end : rnf-frame re-word/nil Tail (tm-stack/cons tm-symbol/zero Tail).
+rnf-frame/zero : rnf-frame W Tail S
+    -> rnf-frame (re-word/cons re-symbol/zero W) Tail
+         (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/zero S)).
+rnf-frame/one : rnf-frame W Tail S
+    -> rnf-frame (re-word/cons re-symbol/one W) Tail
+         (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one S)).
+
+% A framed word can be placed on top of an arbitrary stack.
+rnf-frame-build : {w : re-word} {tail : tm-stack} {s : tm-stack} rnf-frame w tail s -> type.
+%mode rnf-frame-build +Word +Tail -Stack -Frame.
+-end : rnf-frame-build re-word/nil Tail (tm-stack/cons tm-symbol/zero Tail) rnf-frame/end.
+-zero : rnf-frame-build (re-word/cons re-symbol/zero W) Tail _ (rnf-frame/zero Rest)
+        <- rnf-frame-build W Tail S Rest.
+-one : rnf-frame-build (re-word/cons re-symbol/one W) Tail _ (rnf-frame/one Rest)
+       <- rnf-frame-build W Tail S Rest.
+%worlds () (rnf-frame-build _ _ _ _).
+%total W (rnf-frame-build W _ _ _).
+
+% The abstract transfer reverses tagged bits onto an arbitrary accumulator.
+rnf-transfer : re-word -> tm-stack -> tm-stack -> type.
+rnf-transfer/nil : rnf-transfer re-word/nil A A.
+rnf-transfer/zero : rnf-transfer W (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/zero A)) B
+    -> rnf-transfer (re-word/cons re-symbol/zero W) A B.
+rnf-transfer/one : rnf-transfer W (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one A)) B
+    -> rnf-transfer (re-word/cons re-symbol/one W) A B.
+
+% The transfer kernel uses just a source lane and an accumulator lane.
+%abbrev rnf-two = nat/s (nat/s nat/z).
+%abbrev rnf-store = [a : tm-stack] [b : tm-stack]
+    rl-store/cons a (rl-store/cons b rl-store/nil).
+%abbrev rnf-head = rl-head/here : rl-head rnf-two.
+%abbrev rnf-atom = [a : rl-edit] [b : rl-edit]
+    rl-code/atom (rl-edits/cons a (rl-edits/cons b rl-edits/nil)).
+%abbrev rnf-run-atom = [a : rl-edit-run EA A A'] [b : rl-edit-run EB B B']
+    rl-run/atom (rl-edits-run/cons (rl-edits-run/cons rl-edits-run/nil b) a)
+      : rl-run (rnf-atom EA EB) (rnf-store A B) (rnf-store A' B').
+%abbrev rnf-test = [p : rl-one A Bit] rl-head-one/here p
+    : rl-head-one rnf-head (rnf-store A Acc) Bit.
+
+% Push a default zero, then replace it with one only for a set payload bit.
+% The inner loop replaces the source bit with a zero latch, so it executes once.
+%abbrev rnf-bit-one =
+    rl-code/seq (rnf-atom (rl-edit/pop tm-symbol/one) (rl-edit/pop tm-symbol/zero))
+      (rnf-atom (rl-edit/push tm-symbol/zero) (rl-edit/push tm-symbol/one)).
+%abbrev rnf-copy-bit =
+    rl-code/seq (rnf-atom (rl-edit/pop tm-symbol/one) (rl-edit/push tm-symbol/zero))
+      (rl-code/seq (rl-code/while rnf-head rnf-bit-one)
+         (rnf-atom (rl-edit/pop tm-symbol/zero) (rl-edit/push tm-symbol/one))).
+%abbrev rnf-transfer-loop = rl-code/while rnf-head rnf-copy-bit.
+%abbrev rnf-transfer-code =
+    rl-code/seq rnf-transfer-loop (rnf-atom (rl-edit/pop tm-symbol/zero) rl-edit/keep).
+
+% Transfer one zero payload and its tag to the accumulator.
+%abbrev rnf-run-bit-zero =
+    rl-run/seq
+      (rl-run/seq
+        (rnf-run-atom rl-edit-run/pop rl-edit-run/push)
+        (rl-run/exit (rnf-test rl-one/zero)))
+      (rnf-run-atom rl-edit-run/pop rl-edit-run/push).
+
+% Transfer one set payload and its tag to the accumulator.
+%abbrev rnf-run-bit-one =
+    rl-run/seq
+      (rl-run/seq
+        (rnf-run-atom rl-edit-run/pop rl-edit-run/push)
+        (rl-run/again (rl-run/exit (rnf-test rl-one/zero))
+          (rl-run/seq (rnf-run-atom rl-edit-run/push rl-edit-run/push)
+            (rnf-run-atom rl-edit-run/pop rl-edit-run/pop))
+          (rnf-test rl-one/one)))
+      (rnf-run-atom rl-edit-run/pop rl-edit-run/push).
+
+% The fixed loop moves every tagged bit in the frame and stops at the end tag.
+rnf-transfer-loop-run : {d : rnf-frame W Tail S} {a : tm-stack} {b : tm-stack}
+    rnf-transfer W a b
+    -> rl-run rnf-transfer-loop (rnf-store S a) (rnf-store (tm-stack/cons tm-symbol/zero Tail) b) -> type.
+%mode rnf-transfer-loop-run +Frame +Accumulator -Reversed -Transfer -Run.
+rnf-transfer-loop-run/end : rnf-transfer-loop-run rnf-frame/end A A rnf-transfer/nil (rl-run/exit (rnf-test rl-one/zero)).
+rnf-transfer-loop-run/zero : rnf-transfer-loop-run (rnf-frame/zero R) A B (rnf-transfer/zero Move)
+          (rl-run/again Run rnf-run-bit-zero (rnf-test rl-one/one))
+        <- rnf-transfer-loop-run R (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/zero A)) B Move Run.
+rnf-transfer-loop-run/one : rnf-transfer-loop-run (rnf-frame/one R) A B (rnf-transfer/one Move)
+         (rl-run/again Run rnf-run-bit-one (rnf-test rl-one/one))
+       <- rnf-transfer-loop-run R (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one A)) B Move Run.
+%worlds () (rnf-transfer-loop-run _ _ _ _ _).
+%total R (rnf-transfer-loop-run R _ _ _ _).
+
+% The transfer consumes the whole framed word and exposes its original source tail.
+rnf-transfer-run : {d : rnf-frame W Tail S} {a : tm-stack} {b : tm-stack}
+    rnf-transfer W a b -> rl-run rnf-transfer-code (rnf-store S a) (rnf-store Tail b) -> type.
+%mode rnf-transfer-run +Frame +Accumulator -Reversed -Transfer -Run.
+- : rnf-transfer-run Frame A B Move
+      (rl-run/seq (rnf-run-atom rl-edit-run/pop rl-edit-run/keep) Loop)
+    <- rnf-transfer-loop-run Frame A B Move Loop.
+%worlds () (rnf-transfer-run _ _ _ _ _).
+%total {} (rnf-transfer-run _ _ _ _ _).
