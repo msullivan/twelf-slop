@@ -150,3 +150,17 @@ enumerated list of divisors of their product.
 fold over this Cartesian list with the ordinary divisor sum.
 The checked example builds `[6, 2, 3, 1]` in Cartesian order
 and certifies its sum of zero.
+
+[math/mobius-grid-fold.elf](../math/mobius-grid-fold.elf)
+proves distributivity of a rectangular divisor sum whenever
+each entry has the product of the two corresponding Möbius
+weights. It also proves the cancellation step for a rectangle
+with all but the largest entry supplied.
+
+[math/mobius-multiplicative.elf](../math/mobius-multiplicative.elf)
+uses that step to prove `μ(a·b) = μ(a)μ(b)` for every coprime
+pair of positive integers. The proof inducts on `a·b`. Every
+grid entry except the pair `(a,b)` has a strictly smaller
+product and remains a coprime pair. The full divisor-sum
+identity then determines the remaining entry. The checked
+queries cover `1·2`, `2·3`, and `4·3`.
