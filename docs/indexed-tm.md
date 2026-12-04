@@ -25,7 +25,7 @@ machine with a sized table. `it-tick-build` and
 [Determinism](../computability/indexed-tm-determinism.elf) ·
 [Transition witnesses](../computability/indexed-tm-tick-build.elf)
 
-The [direct binary compiler](indexed-tm-binary.md) converts a ternary
+The [direct binary compiler](binary-single-tape.md) converts a ternary
 one-tape machine to a binary one. The [lambda compiler](indexed-tm-lambda.md)
 accepts any sized one-tape machine. Both preserve and reflect halting
 with a final-configuration encoding. The [multitape table conversion](indexed-tm-multitape.md)

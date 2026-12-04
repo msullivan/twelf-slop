@@ -3,7 +3,7 @@
 The deterministic machine in
 [the binary tape model](../computability/binary-single-tape.elf)
 has a two-way infinite tape over ({0,1}). The symbol (0) doubles
-as the blank. The finite transition table has two actions per state,
+as the blank. The length-indexed transition table has two actions per state,
 and its only directions are left and right.
 
 `b2-symbol`, `b2-stack`, and `b2-tape` are abbreviations for the
@@ -52,7 +52,13 @@ a physical address below (10n) decodes to a present source state and
 an offset below ten. For (qge n), the entry address is outside the
 binary table and both symbols stop there. This covers source programs that
 deliberately jump to a missing row. See
-[the table-size and address proofs](../computability/binary-single-tape-size.elf).
+[the checked length multiplication and address proofs](../computability/binary-single-tape-size.elf).
+
+The nondeterministic binary model pairs two sized tables with shared
+natural-number state labels. Each selected branch uses its own length to
+determine a missing row. The checked cross-branch run jumps out of a
+one-row branch and continues at that label in a two-row branch.
+[Binary branch selection](../computability/binary-alphabet-nondeterministic.elf)
 
 ## Linking binary phases
 

@@ -85,7 +85,7 @@ theorem names. [Development practices](docs/AGENTS.md)
   The indexed multitape-to-single-tape theorem covers ternary machines
   with zero as blank. The single-tape-to-lambda compiler checks both
   directions for any state count and alphabet size.
-  [Indexed machines](docs/indexed-tm.md) · [Binary compilation](docs/indexed-tm-binary.md) ·
+  [Indexed machines](docs/indexed-tm.md) · [Binary compilation](docs/binary-single-tape.md) ·
   [Multitape compilation](docs/indexed-tm-legacy-multitape.md#indexed-multitape-to-indexed-single-tape-compilation) ·
   [Generic lambda compilation](docs/indexed-tm-lambda.md)
 - **Undecidability and recursion theory.** The numeric program system has a
