@@ -12,8 +12,8 @@ git -C "$scratch/twelf" checkout --detach FETCH_HEAD
 
 # The full development exceeds upstream's 20,000-constant signature limit.
 global="$scratch/twelf/src/global/global.sml"
-sed 's/^  val maxCid = 19999$/  val maxCid = 99999/' "$global" > "$global.new"
-grep -qx '  val maxCid = 99999' "$global.new"
+sed 's/^  val maxCid = 19999$/  val maxCid = 199999/' "$global" > "$global.new"
+grep -qx '  val maxCid = 199999' "$global.new"
 mv "$global.new" "$global"
 
 make -C "$scratch/twelf" mlton

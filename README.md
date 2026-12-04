@@ -13,7 +13,7 @@ make check
 ```
 
 The installer builds a pinned revision of [upstream Twelf](https://github.com/standardml/twelf)
-with room for 100,000 LF constants and installs the server into `~/.local/bin`.
+with room for 200,000 LF constants and installs the server into `~/.local/bin`.
 The full configuration exceeds upstream's default 20,000-constant capacity.
 Pass a prefix to the installer
 or set `TWELF_SERVER=/path/to/twelf-server` to select an existing binary.
