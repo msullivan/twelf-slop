@@ -1,0 +1,365 @@
+%% Indexed interface to fixed-width ternary-to-binary compilation
+%% Twelf development contributors
+
+%% Increment an in-table index while leaving the shared stop index zero.
+ilb-address-lift : fin (nat/s N) -> fin (nat/s (nat/s N)) -> type.
+%mode ilb-address-lift +Original -Lifted.
+
+ilb-address-lift/stop : ilb-address-lift fin/z fin/z.
+ilb-address-lift/row : ilb-address-lift (fin/s I) (fin/s (fin/s I)).
+
+%worlds () (ilb-address-lift _ _).
+%total {} (ilb-address-lift _ _).
+
+
+%% Expose the lifted index together with its connection to the input.
+ilb-address-lift-build :
+    {I:fin (nat/s N)} {J:fin (nat/s (nat/s N))} ilb-address-lift I J -> type.
+%mode ilb-address-lift-build +Original -Lifted -Mapping.
+
+-stop : ilb-address-lift-build fin/z fin/z ilb-address-lift/stop.
+-row : ilb-address-lift-build (fin/s I) (fin/s (fin/s I)) ilb-address-lift/row.
+
+%worlds () (ilb-address-lift-build _ _ _).
+%total {} (ilb-address-lift-build _ _ _).
+
+
+%% A physical row address below N is shifted by one in the indexed
+%% table. Address zero is the shared stop row for addresses outside N.
+ilb-address : {N:nat} nat -> fin (nat/s N) -> type.
+
+ilb-address/empty : ilb-address nat/z Q fin/z.
+ilb-address/first : ilb-address (nat/s N) nat/z (fin/s fin/z).
+ilb-address/succ :
+    ilb-address N Q I -> ilb-address-lift I J
+ -> ilb-address (nat/s N) (nat/s Q) J.
+
+%% Map every physical row address to its indexed row or the stop row.
+ilb-address-build : {N:nat} {Q:nat} {I:fin (nat/s N)}
+    ilb-address N Q I -> type.
+%mode ilb-address-build +Rows +Address -Index -Mapping.
+
+-empty : ilb-address-build nat/z Q fin/z ilb-address/empty.
+-first : ilb-address-build (nat/s N) nat/z (fin/s fin/z) ilb-address/first.
+-later : ilb-address-build (nat/s N) (nat/s Q) J (ilb-address/succ D Lift)
+          <- ilb-address-build N Q I D
+          <- ilb-address-lift-build I J Lift.
+
+%worlds () (ilb-address-build _ _ _ _).
+%total N (ilb-address-build N _ _ _).
+
+
+ilb-direction : tm-dir -> it-motion -> type.
+ilb-direction/left  : ilb-direction tm-dir/left it-motion/left.
+ilb-direction/right : ilb-direction tm-dir/right it-motion/right.
+
+%% Translate either moving direction into the indexed motion type.
+ilb-direction-build : {D:tm-dir} {M:it-motion} ilb-direction D M -> type.
+%mode ilb-direction-build +Direction -Motion -Mapping.
+
+-left : ilb-direction-build tm-dir/left it-motion/left ilb-direction/left.
+-right : ilb-direction-build tm-dir/right it-motion/right ilb-direction/right.
+
+%worlds () (ilb-direction-build _ _ _).
+%total {} (ilb-direction-build _ _ _).
+
+
+ilb-symbol : b2-symbol -> fin b2-n2 -> type.
+ilb-symbol/zero : ilb-symbol b2-symbol/zero fin/z.
+ilb-symbol/one  : ilb-symbol b2-symbol/one (fin/s fin/z).
+
+%% Translate every physical binary cell into a finite index of size two.
+ilb-symbol-build : {X:b2-symbol} {I:fin b2-n2} ilb-symbol X I -> type.
+%mode ilb-symbol-build +Physical -Indexed -Mapping.
+
+-zero : ilb-symbol-build b2-symbol/zero fin/z ilb-symbol/zero.
+-one  : ilb-symbol-build b2-symbol/one (fin/s fin/z) ilb-symbol/one.
+
+%worlds () (ilb-symbol-build _ _ _).
+%total {} (ilb-symbol-build _ _ _).
+
+
+ilb-action : {N:nat} b2-action -> it-action b2-n1 (nat/s N) b2-n2 -> type.
+ilb-action/stop : ilb-action N b2-action/stop it-action/stop.
+ilb-action/move :
+    ilb-address N Q I -> ilb-symbol X Y -> ilb-direction D M
+ -> ilb-action N (b2-action/move Q X D)
+      (it-action/go I (it-edits/cons Y M it-edits/nil)).
+
+%% Translate a binary action, sending missing addresses to the stop row.
+ilb-action-build : {N:nat} {X:b2-action} {Y:it-action b2-n1 (nat/s N) b2-n2}
+    ilb-action N X Y -> type.
+%mode ilb-action-build +Rows +Physical -Indexed -Mapping.
+
+-stop : ilb-action-build N b2-action/stop it-action/stop ilb-action/stop.
+-move : ilb-action-build N (b2-action/move Q W D)
+         (it-action/go I (it-edits/cons X M it-edits/nil)) (ilb-action/move Address Cell Motion)
+         <- ilb-address-build N Q I Address
+         <- ilb-symbol-build W X Cell
+         <- ilb-direction-build D M Motion.
+
+%worlds () (ilb-action-build _ _ _ _).
+%total {} (ilb-action-build _ _ _ _).
+
+
+%abbrev ilb-binary-row =
+    [N:nat] [Z:it-action b2-n1 N b2-n2] [O:it-action b2-n1 N b2-n2]
+    (it-row/branch
+      (it-branches/cons (it-row/leaf Z)
+        (it-branches/cons (it-row/leaf O) it-branches/nil))).
+
+ilb-table : {N:nat} b2-table -> it-table b2-n1 (nat/s N) b2-n2 K -> type.
+ilb-table/empty : ilb-table N b2-table/nil it-table/nil.
+ilb-table/row :
+    ilb-action N Z Zi -> ilb-action N O Oi -> ilb-table N Tail Rows
+ -> ilb-table N (b2-table/row Z O Tail) (it-table/cons (ilb-binary-row (nat/s N) Zi Oi) Rows).
+
+%% Translate every physical binary row into a vector with the measured length.
+ilb-table-build : {N:nat} b2-size T K
+    -> {V:it-table b2-n1 (nat/s N) b2-n2 K} ilb-table N T V -> type.
+%mode ilb-table-build +Rows +PhysicalLength -Indexed -Mapping.
+
+-empty : ilb-table-build N b2-size/nil it-table/nil ilb-table/empty.
+-row : ilb-table-build N
+        (b2-size/row L : b2-size (b2-table/row Z O Tail) (nat/s K))
+        (it-table/cons (ilb-binary-row (nat/s N) Zi Oi) V) (ilb-table/row Zd Od Td)
+        <- ilb-action-build N Z Zi Zd
+        <- ilb-action-build N O Oi Od
+        <- ilb-table-build N L V Td.
+
+%worlds () (ilb-table-build _ _ _ _).
+%total L (ilb-table-build _ L _ _).
+
+
+ilb-machine : b2-table -> it-sttm N b2-n2 -> type.
+ilb-machine/at :
+    ilb-table N T (V:it-table b2-n1 (nat/s N) b2-n2 N)
+ -> ilb-machine T (it-machine/make fin/z
+      (it-table/cons (ilb-binary-row (nat/s N) it-action/stop it-action/stop) V)).
+
+%% Embed any physical binary table into a finite indexed machine with
+%% a leading explicit stop row for the physical missing-address case.
+ilb-machine-build : {T:b2-table} {N:nat} {M:it-sttm N b2-n2} ilb-machine T M -> type.
+%mode ilb-machine-build +Physical -Length -Indexed -Mapping.
+
+-at : ilb-machine-build T (nat/s N)
+       (it-machine/make fin/z
+         (it-table/cons (ilb-binary-row (nat/s N) it-action/stop it-action/stop) V))
+       (ilb-machine/at Map)
+       <- b2-size-build T N Length
+       <- ilb-table-build N Length V Map.
+
+%worlds () (ilb-machine-build _ _ _ _).
+%total {} (ilb-machine-build _ _ _ _).
+
+
+ilb-stack : it-stack b2-n2 -> b2-stack -> type.
+ilb-stack/empty : ilb-stack it-stack/nil b2-stack/nil.
+ilb-stack/cons :
+    ilb-symbol Y X -> ilb-stack Xs Ys
+ -> ilb-stack (it-stack/cons X Xs) (b2-stack/cons Y Ys).
+
+
+ilb-tape : it-tape b2-n2 -> b2-tape -> type.
+ilb-tape/at :
+    ilb-stack L L' -> ilb-symbol Y X -> ilb-stack R R'
+ -> ilb-tape (it-tape/at L X R) (b2-tape/at L' Y R').
+
+
+%% A pair of corresponding stacks exposes corresponding cells and tails,
+%% including the implicit blank when both stacks are empty.
+ilb-pop : ilb-stack Xs Ys
+ -> {X:fin b2-n2} {Y:b2-symbol} {Xt:it-stack b2-n2} {Yt:b2-stack}
+    it-pop fin/z Xs X Xt -> b2-pop Ys Y Yt
+ -> ilb-symbol Y X -> ilb-stack Xt Yt -> type.
+%mode ilb-pop +Stacks -IndexedCell -PhysicalCell -IndexedTail
+    -PhysicalTail -IndexedPop -PhysicalPop -Cells -Tails.
+
+-empty : ilb-pop ilb-stack/empty fin/z b2-symbol/zero it-stack/nil b2-stack/nil
+          it-pop/nil b2-pop/nil ilb-symbol/zero ilb-stack/empty.
+-cons : ilb-pop (ilb-stack/cons (Cell:ilb-symbol Y X) (Tail:ilb-stack Xt Yt))
+         X Y Xt Yt it-pop/cons b2-pop/cons Cell Tail.
+
+%worlds () (ilb-pop _ _ _ _ _ _ _ _ _).
+%total {} (ilb-pop _ _ _ _ _ _ _ _ _).
+
+
+%% A write and shift on either representation produces corresponding tapes.
+ilb-write : ilb-tape Tape Physical -> ilb-symbol Y X
+ -> ilb-direction D M
+ -> {Tape':it-tape b2-n2} {Physical':b2-tape}
+    it-write fin/z X M Tape Tape' -> b2-shift D Physical Y Physical'
+ -> ilb-tape Tape' Physical' -> type.
+%mode ilb-write +Tapes +Written +Motion -IndexedTape -PhysicalTape
+    -IndexedWrite -PhysicalWrite -Mapping.
+
+-left : ilb-write (ilb-tape/at (Left:ilb-stack L L') _ (Right:ilb-stack R R'))
+          (Written:ilb-symbol Y X) ilb-direction/left
+          (it-tape/at LT Cell (it-stack/cons X R))
+          (b2-tape/at LP Old (b2-stack/cons Y R'))
+          (it-write/left Pop) (b2-shift/left OldPop)
+          (ilb-tape/at Tail Scanned (ilb-stack/cons Written Right))
+          <- ilb-pop Left Cell Old LT LP Pop OldPop Scanned Tail.
+-right : ilb-write (ilb-tape/at (Left:ilb-stack L L') _ (Right:ilb-stack R R'))
+           (Written:ilb-symbol Y X) ilb-direction/right
+           (it-tape/at (it-stack/cons X L) Cell RT)
+           (b2-tape/at (b2-stack/cons Y L') Old RP)
+           (it-write/right Pop) (b2-shift/right OldPop)
+           (ilb-tape/at (ilb-stack/cons Written Left) Scanned Tail)
+           <- ilb-pop Right Cell Old RT RP Pop OldPop Scanned Tail.
+
+%worlds () (ilb-write _ _ _ _ _ _ _ _).
+%total {} (ilb-write _ _ _ _ _ _ _ _).
+
+
+ilb-configuration : {N:nat} it-conf b2-n1 (nat/s N) b2-n2 -> b2-config -> type.
+ilb-configuration/at :
+    ilb-address N Q I -> ilb-tape Tape Physical
+ -> ilb-configuration N (it-conf/at I (it-tapes/cons Tape it-tapes/nil))
+      (b2-config/at Q Physical).
+
+
+%% Encode every explicit cell of a physical binary stack.
+ilb-stack-build : {Y:b2-stack} {X:it-stack b2-n2} ilb-stack X Y -> type.
+%mode ilb-stack-build +Physical -Indexed -Mapping.
+
+-empty : ilb-stack-build b2-stack/nil it-stack/nil ilb-stack/empty.
+-cons : ilb-stack-build (b2-stack/cons X Xs) (it-stack/cons Y Ys) (ilb-stack/cons Cell Tail)
+         <- ilb-symbol-build X Y Cell
+         <- ilb-stack-build Xs Ys Tail.
+
+%worlds () (ilb-stack-build _ _ _).
+%total S (ilb-stack-build S _ _).
+
+
+%% Encode the head and both stacks, and choose the mapped finite state.
+ilb-configuration-build :
+    {N:nat} {D:b2-config} {C:it-conf b2-n1 (nat/s N) b2-n2}
+    ilb-configuration N C D -> type.
+%mode ilb-configuration-build +Rows +Physical -Indexed -Mapping.
+
+-at : ilb-configuration-build N (b2-config/at Q (b2-tape/at L X R))
+       (it-conf/at I (it-tapes/cons (it-tape/at L' Y R') it-tapes/nil))
+       (ilb-configuration/at Address (ilb-tape/at Left Cell Right))
+       <- ilb-address-build N Q I Address
+       <- ilb-stack-build L L' Left
+       <- ilb-symbol-build X Y Cell
+       <- ilb-stack-build R R' Right.
+
+%worlds () (ilb-configuration-build _ _ _ _).
+%total {} (ilb-configuration-build _ _ _ _).
+
+
+ilb-picked :
+    it-table b2-n1 (nat/s N) b2-n2 K -> fin (nat/s K) -> fin b2-n2
+ -> b2-table -> nat -> b2-symbol -> type.
+ilb-picked/stop :
+    b2-lookup T Q Y b2-action/stop -> ilb-picked V fin/z X T Q Y.
+ilb-picked/row :
+    it-table-lookup V I Row
+ -> it-row-lookup Row (it-symbols/cons X it-symbols/nil) Act
+ -> b2-lookup T Q Y Act'
+ -> ilb-action N Act' Act
+ -> ilb-picked V (fin/s I) X T Q Y.
+
+%% Read corresponding binary actions at present rows, or exhibit the
+%% legacy missing lookup at the shared stop index.
+ilb-pick :
+    ilb-table N T (V:it-table b2-n1 (nat/s N) b2-n2 K)
+ -> ilb-address K Q I -> ilb-symbol Y X -> ilb-picked V I X T Q Y -> type.
+%mode ilb-pick +Table +Address +Symbol -Actions.
+
+-empty : ilb-pick ilb-table/empty ilb-address/empty Cell (ilb-picked/stop b2-lookup/nil).
+-zero : ilb-pick (ilb-table/row Z O T) ilb-address/first ilb-symbol/zero
+         (ilb-picked/row it-table-lookup/z
+           (it-row-lookup/branch it-row-lookup/leaf it-branch-lookup/z) b2-lookup/zero Z).
+-one : ilb-pick (ilb-table/row Z O T) ilb-address/first ilb-symbol/one
+        (ilb-picked/row it-table-lookup/z
+          (it-row-lookup/branch it-row-lookup/leaf (it-branch-lookup/s it-branch-lookup/z))
+          b2-lookup/one O).
+-missing : ilb-pick (ilb-table/row Z O T) (ilb-address/succ Addr ilb-address-lift/stop) Cell
+            (ilb-picked/stop (b2-lookup/s Old))
+            <- ilb-pick T Addr Cell (ilb-picked/stop Old).
+-next : ilb-pick (ilb-table/row Z O T) (ilb-address/succ Addr ilb-address-lift/row) Cell
+         (ilb-picked/row (it-table-lookup/s Lookup) Branch (b2-lookup/s Legacy) Action)
+         <- ilb-pick T Addr Cell (ilb-picked/row Lookup Branch Legacy Action).
+
+%worlds () (ilb-pick _ _ _ _).
+%total T (ilb-pick T _ _ _).
+
+
+ilb-outcome : it-outcome b2-n1 (nat/s N) b2-n2 -> b2-outcome -> type.
+ilb-outcome/stop : ilb-outcome it-outcome/stop b2-outcome/stop.
+ilb-outcome/next :
+    ilb-configuration N C D -> ilb-outcome (it-outcome/next C) (b2-outcome/next D).
+
+%% Corresponding binary actions produce the same stop or the same move
+%% and an encoding of its target configuration.
+ilb-act :
+    ilb-action N B A -> ilb-tape X Y
+ -> {O:it-outcome b2-n1 (nat/s N) b2-n2} {P:b2-outcome}
+    it-act fin/z A (it-tapes/cons X it-tapes/nil) O
+ -> b2-act B Y P -> ilb-outcome O P -> type.
+%mode ilb-act +Actions +Tapes -Indexed -Physical -IndexedAct -PhysicalAct -Mapping.
+
+-stop : ilb-act ilb-action/stop Tape it-outcome/stop b2-outcome/stop
+         it-act/stop b2-act/stop ilb-outcome/stop.
+-move : ilb-act (ilb-action/move (Address:ilb-address N Q I) Cell Direction) Tape
+         (it-outcome/next (it-conf/at I (it-tapes/cons Xt it-tapes/nil)))
+         (b2-outcome/next (b2-config/at Q Yt))
+         (it-act/go (it-edit/cons it-edit/nil Write)) (b2-act/move Shift)
+         (ilb-outcome/next (ilb-configuration/at Address NextTape))
+         <- ilb-write Tape Cell Direction Xt Yt Write Shift NextTape.
+
+%worlds () (ilb-act _ _ _ _ _ _ _).
+%total {} (ilb-act _ _ _ _ _ _ _).
+
+
+%% Execute an action selected in any present or missing physical row.
+ilb-dispatch :
+    ilb-picked (V:it-table b2-n1 (nat/s N) b2-n2 N) I X T Q Y
+ -> ilb-tape (it-tape/at L X R) (b2-tape/at L' Y R')
+ -> {O:it-outcome b2-n1 (nat/s N) b2-n2} {P:b2-outcome}
+    it-tick (it-machine/make fin/z
+       (it-table/cons (ilb-binary-row (nat/s N) it-action/stop it-action/stop) V))
+      (it-conf/at I (it-tapes/cons (it-tape/at L X R) it-tapes/nil)) O
+ -> b2-tick T (b2-config/at Q (b2-tape/at L' Y R')) P
+ -> ilb-outcome O P -> type.
+%mode ilb-dispatch +Selected +Tape -Indexed -Physical -IndexedTick -PhysicalTick -Mapping.
+
+-missing-zero : ilb-dispatch (ilb-picked/stop LegacyLookup)
+                 (ilb-tape/at L ilb-symbol/zero R) it-outcome/stop b2-outcome/stop
+                 (it-tick/at it-act/stop
+                   (it-row-lookup/branch it-row-lookup/leaf it-branch-lookup/z)
+                   (it-scan/cons it-scan/nil) it-table-lookup/z)
+                 (b2-tick/at b2-act/stop LegacyLookup) ilb-outcome/stop.
+-missing-one : ilb-dispatch (ilb-picked/stop LegacyLookup)
+                (ilb-tape/at L ilb-symbol/one R) it-outcome/stop b2-outcome/stop
+                (it-tick/at it-act/stop
+                  (it-row-lookup/branch it-row-lookup/leaf (it-branch-lookup/s it-branch-lookup/z))
+                  (it-scan/cons it-scan/nil) it-table-lookup/z)
+                (b2-tick/at b2-act/stop LegacyLookup) ilb-outcome/stop.
+-row : ilb-dispatch (ilb-picked/row Lookup Branch LegacyLookup Action) Tape O P
+        (it-tick/at Act Branch (it-scan/cons it-scan/nil) (it-table-lookup/s Lookup))
+        (b2-tick/at LegacyAct LegacyLookup) Map
+        <- ilb-act Action Tape O P Act LegacyAct Map.
+
+%worlds () (ilb-dispatch _ _ _ _ _ _ _).
+%total {} (ilb-dispatch _ _ _ _ _ _ _).
+
+
+%% Compute an indexed and physical binary tick from equivalent starts.
+ilb-tick :
+    ilb-machine T (M:it-sttm (nat/s N) b2-n2)
+ -> ilb-configuration N C D
+ -> {O:it-outcome b2-n1 (nat/s N) b2-n2} {P:b2-outcome}
+    it-tick M C O -> b2-tick T D P -> ilb-outcome O P -> type.
+%mode ilb-tick +Machine +Configuration -Indexed -Physical -IndexedTick -PhysicalTick -Mapping.
+
+-at : ilb-tick (ilb-machine/at Table)
+       (ilb-configuration/at Address (ilb-tape/at L Cell R)) O P Tick Old Map
+       <- ilb-pick Table Address Cell Pick
+       <- ilb-dispatch Pick (ilb-tape/at L Cell R) O P Tick Old Map.
+
+%worlds () (ilb-tick _ _ _ _ _ _ _).
+%total {} (ilb-tick _ _ _ _ _ _ _).
