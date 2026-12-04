@@ -47,3 +47,5 @@ The comparator consumes both payload bits when it finds a mismatch and certifies
 `computability/bit-ram-native-compare-bound.elf` links the comparator's actual stack execution to a bound of (6n+7) instructions, where (n) is the number of payload bits in the first comparand. It charges six instructions per matching bit pair, three for a length verdict, and seven for a mismatching bit verdict.
 
 `computability/bit-ram-native-pack-clock.elf` proves the exact operational packer recurrence and the bound (16B+5) structured stack instructions, where (B) counts the RAM model's charged address and payload widths and one tag per explicit record.
+
+`computability/bit-ram-native-store-semantics.elf` relates the source replacement-or-append semantics to a prepend-only log. Each observation transfers in both directions for any finite history of stores. `computability/bit-ram-native-store.elf` verifies a fixed stack and ternary single-tape program that copies an address and value onto that log and prefixes the new record tag while preserving both input frames. The resulting log still represents the source memory after its store.
