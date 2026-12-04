@@ -45,7 +45,7 @@ is already followed entirely by zeros and ends iteration. The two-move
 the first marker one in its cell. The fixed insertion round then uses
 `bmr-round` on the first frame and `bfsr-round` on the second frame.
 
-`bfc-head-build` identifies the exact unconverted suffix after an ordinary
+`bfc-convert-head-build` identifies the exact unconverted suffix after an ordinary
 pair. At the middle delimiter it returns the entire second payload, and at
 the final delimiter it returns the zero-padding witness. The reusable
 `b2-fill-place` theorem relocates moving paths of these local tables into
