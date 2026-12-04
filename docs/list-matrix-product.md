@@ -260,3 +260,25 @@ power, and classify every off-diagonal cell as zero. These
 results do not require commutative multiplication. Boolean
 examples check a product of disjoint diagonals, a square, a
 zeroth power and its diagonal behavior, and a trace.
+
+## Direct sums
+
+`templates/list-matrix-direct-sum.gelf` puts the two input
+matrices on the diagonal of a rectangular block matrix and
+fills the off-diagonal blocks with zeros. Its dimensions are
+the sums of the corresponding input dimensions. The lookup
+theorems give the four quadrant cases in both directions.
+Original lower and right indices are shifted by the first
+block's height and width respectively.
+
+`templates/list-matrix-direct-sum-transpose.gelf` constructs
+the transpose as the direct sum of the transposed blocks.
+`templates/list-matrix-direct-sum-product.gelf` proves
+`(A ⊕ B)(C ⊕ D) = (AC) ⊕ (BD)` with exact rectangular
+dimensions and independent product derivations. The proof
+uses the dot products in each quadrant and the scalar zero
+laws. `templates/list-matrix-direct-sum-power.gelf` proves
+that the direct sum of square identities is an identity and
+`(A ⊕ B)^p = A^p ⊕ B^p` for every natural exponent.
+The Boolean queries compare independent products and powers
+and check a zero cell across the block boundary.
