@@ -446,3 +446,11 @@ proves that the complete driver's fresh-write counter equals the
 number of composite entries through its inclusive bound. The proof
 combines the row balance, conservation on consumption, and zero
 pending occupancy at termination.
+
+[math/least-prime-sieve-fresh-key.elf](../math/least-prime-sieve-fresh-key.elf)
+proves that two fresh-write witnesses for the same key in one row name
+the same position. [math/least-prime-sieve-fresh-history.elf](../math/least-prime-sieve-fresh-history.elf)
+extracts the executed sweep trace and proves that a fresh write to a key
+rules out another fresh write to that key in any later row. A later
+occurrence would either target a cell the cursor has already passed or
+find the first write's mark still present.
