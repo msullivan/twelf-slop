@@ -51,3 +51,13 @@ the final delimiter it returns the zero-padding witness. The reusable
 `b2-fill-place` theorem relocates moving paths of these local tables into
 a controller whose stopping branches are wired to continuations. Each
 relocated path keeps its exact tapes and clock.
+
+`binary-frame-convert-machine.elf` defines a fixed 152-state table with
+native backedges. The two dispatch entries separate the first frame and
+the second frame. Three processing contexts handle first-frame payload,
+middle delimiter, and second-frame payload. Each context has two copies
+of the shift-and-return round so that its state retains the saved bit.
+The checked table certificate verifies that wiring fills only stopping
+branches of its unconnected template. The final stop is on the first
+zero of the second frame's delimiter. The general correctness and clock
+theorems for this table require the remaining loop invariant proofs.
