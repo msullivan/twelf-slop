@@ -216,3 +216,11 @@ complementary quotient, its signed Möbius weight, and the sum.
 The terms form a duplicate-free enumeration of all positive
 divisors, independently of the matrix calculation. The queries
 check the formula at `1`, `6`, and `12`.
+
+[math/totient-mobius-formula-unique.elf](../math/totient-mobius-formula-unique.elf)
+proves that the signed sum is independent of the divisor
+enumeration. The complementary quotient and Möbius weight of
+each divisor are unique. The proof matches those terms across
+any two complete, duplicate-free lists.
+`nat-euler-totient-mobius-formula-exact` identifies every
+certified arithmetic sum with the totient.
