@@ -12,6 +12,8 @@ applies the checked two-cell compiler, and embeds the resulting binary
 machine in the indexed model. The binary table has a leading explicit
 stop row. Its remaining rows are the translated physical rows in order.
 A physical address past the end of the table maps to the stop row.
+`it-binary-state-count` proves that a source with `S` states has exactly
+`10S + 1` indexed binary states.
 Both bridges preserve the exact recorded tape and each tick, including
 the stopping tick. [Source bridge](../computability/indexed-tm-ternary.elf) ·
 [Target bridge](../computability/indexed-tm-binary.elf)
@@ -37,7 +39,7 @@ and the reflected source halt recovers its exact indexed endpoint.
 
 Load the following signatures after the indexed machine and its
 determinism proofs, ternary determinism, and the legacy fixed-width
-compiler through `binary-single-tape-reflect.elf`.
+compiler and its table-size proof in `binary-single-tape-size.elf`.
 
 1. `computability/indexed-tm-ternary.elf`
 2. `computability/indexed-tm-binary.elf`
