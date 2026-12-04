@@ -429,3 +429,20 @@ and least factor five with quotient one at five. These are counts for
 the implemented full-prefix scans. Remainder witnesses used to build
 the existing certificate type are produced separately and are outside
 the row-level counters.
+
+[math/least-prime-sieve-write-balance.elf](../math/least-prime-sieve-write-balance.elf)
+proves that applying a row increases the number of occupied pending cells
+by exactly the number of fresh writes. Every occupied index is at most the
+sieve bound, so the pending count is zero at the final cursor.
+
+[math/least-prime-sieve-composite-count.elf](../math/least-prime-sieve-composite-count.elf)
+counts catalog entries whose least-prime quotient is at least two.
+Consuming a cell conserves the sum of pending occupancy and this catalog
+count. The proof transfers one unit from the pending count to the
+catalog count when the consumed cell holds an event.
+
+[math/least-prime-sieve-global-count.elf](../math/least-prime-sieve-global-count.elf)
+proves that the complete driver's fresh-write counter equals the
+number of composite entries through its inclusive bound. The proof
+combines the row balance, conservation on consumption, and zero
+pending occupancy at termination.
