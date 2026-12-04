@@ -495,3 +495,15 @@ and each of the two tallies by that scalar. The final
 certificate is the exact product of the original determinant
 and the scalar. A two-element-field example checks both laws
 on the second row, including scaling by zero.
+
+`list-matrix-leibniz-row-replace` in
+`templates/list-matrix-leibniz-row-replace-det.gelf` proves
+that adding a scalar multiple of another row preserves the
+Leibniz determinant. The theorem takes a distinct source
+index, a lookup of the source row, and a certified update of
+the target row. Its proof copies the source to the target
+to obtain a matrix with two equal rows and determinant zero.
+The scaling law keeps that term zero, and the row addition
+law identifies the original and updated determinants.
+A checked two-element-field example adds the first row of the
+identity matrix to its second row.
