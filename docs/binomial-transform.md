@@ -126,3 +126,23 @@ squares the basis term (inom{n}{1}), obtains coefficients
 `[0,1,2]), and verifies the degree-two signed sum.
 [Product construction and evaluation](../math/newton-product.elf)
 [Closed coefficient formula and example](../math/newton-product-coefficients.elf)
+
+### Leading coefficient and exact degree
+
+For rows with last coefficients $a_d$ and $b_e$ at degrees $d$
+and $e$, `nt-product-top` proves that the coefficient at degree
+$d+e$ in their fitted-width product is
+$\binom{d+e}{d}a_db_e$. The proof follows the product computation.
+Translation preserves the last coefficient, and Pascal's recurrence
+combines the two terms of the discrete product rule.
+
+`nt-exact-degree` constructs the product from nonzero input last
+coefficients and certifies that its last coefficient is nonzero. The
+positivity proof ranks an explicit fixed-weight word to witness that
+$\binom{d+e}{d}$ is positive. With the forward-difference theorems
+above, the difference of order $d+e$ is therefore nonzero at every
+natural argument, and every higher difference vanishes. The checked
+examples square $\binom{n}{1}$ and multiply it by the constant $-2$
+in both orders.
+[Leading-coefficient formula](../math/newton-product-top.elf)
+[Exact degree and examples](../math/newton-product-degree.elf)
