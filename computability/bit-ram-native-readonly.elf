@@ -1,0 +1,193 @@
+%% Fixed sparse RAM read preserving the original encoded memory
+%% Twelf development contributors
+
+% Read-only lanes are memory, key, scratch, scratch, scratch, scratch, copy or value, scratch, scratch.
+%abbrev rna-nine = nat/s (nat/s rnf-seven).
+%abbrev rna-store = [original : tm-stack] [key : tm-stack] [a : tm-stack] [b : tm-stack] [c : tm-stack]
+    [d : tm-stack] [memory : tm-stack] [e : tm-stack] [f : tm-stack]
+    rl-store/cons original (rl-store/cons key (rl-store/cons a (rl-store/cons b (rl-store/cons c
+      (rl-store/cons d (rnf-store3 memory e f)))))).
+%abbrev rna-clean-store = [mem : tm-stack] [key : tm-stack] [value : tm-stack]
+    rna-store mem key tm-stack/nil tm-stack/nil tm-stack/nil tm-stack/nil value tm-stack/nil tm-stack/nil.
+
+% The inlet copies memory into lane 6, and the search leaves lane 0 inert.
+%abbrev rna-clone-placement = mi-plan/insert (mi-slot/next mi-slot/here)
+    (mi-plan/insert (mi-slot/next (mi-slot/next (mi-slot/next (mi-slot/next (mi-slot/next (mi-slot/next (mi-slot/next mi-slot/here)))))))
+    (mi-plan/insert (mi-slot/next (mi-slot/next (mi-slot/next (mi-slot/next (mi-slot/next (mi-slot/next (mi-slot/next
+      (mi-slot/next mi-slot/here)))))))) mi-plan/same)).
+%abbrev rna-search-placement = mi-plan/insert mi-slot/here
+    (mi-plan/insert (mi-slot/next (mi-slot/next (mi-slot/next (mi-slot/next (mi-slot/next mi-slot/here))))) mi-plan/same).
+%abbrev rna-clone-place =
+    ri-placement/insert (ri-store/next ri-store/here)
+      (ri-placement/insert (ri-store/next (ri-store/next (ri-store/next (ri-store/next (ri-store/next
+          (ri-store/next (ri-store/next ri-store/here)))))))
+        (ri-placement/insert (ri-store/next (ri-store/next (ri-store/next (ri-store/next (ri-store/next
+          (ri-store/next (ri-store/next (ri-store/next ri-store/here)))))))) ri-placement/same))
+    : ri-placement rna-clone-placement (ri-extra/insert K (ri-extra/insert E (ri-extra/insert F ri-extra/same)))
+      (rnf-store6 M A B C D V) (rna-store M K A B C D V E F).
+%abbrev rna-search-place = ri-placement/insert ri-store/here
+    (ri-placement/insert (ri-store/next (ri-store/next (ri-store/next (ri-store/next (ri-store/next ri-store/here))))) ri-placement/same)
+    : ri-placement rna-search-placement (ri-extra/insert M (ri-extra/insert D ri-extra/same))
+      (rnf-search-store K A B C V E F) (rna-store M K A B C D V E F).
+
+% The source clock of a moving stack action depends only on its instruction class.
+rna-action-clock : {act : rl-action I S Next} {ticks : nat} rg-action-cost act ticks -> type.
+%mode rna-action-clock +Action -Ticks -Cost.
+-jump : rna-action-clock rl-action/jump _ rg-action-cost/jump.
+-edit : rna-action-clock (rl-action/edit E) _ rg-action-cost/edit.
+-no : rna-action-clock (rl-action/no T) _ rg-action-cost/no.
+-yes : rna-action-clock (rl-action/yes T) _ rg-action-cost/yes.
+%worlds () (rna-action-clock _ _ _).
+%total {} (rna-action-clock _ _ _).
+
+% Compute both exact stack-table clocks from a supplied halting run.
+rna-clock : {run : rl-halts T Start End} {steps : nat} {moves : nat} rg-stack-cost run steps moves -> type.
+%mode rna-clock +Halt -Steps -Moves -Cost.
+-stop : rna-clock (rl-halts/stop Row) nat/z nat/z rg-stack-cost/stop.
+-next : rna-clock (rl-halts/next Tail (rl-tick/at Action Lookup)) (nat/s S) Total
+          (rg-stack-cost/next Edge Rest Add)
+        <- rna-action-clock Action W Edge
+        <- rna-clock Tail S M Rest
+        <- nat-add-witness W M Total Add.
+%worlds () (rna-clock _ _ _ _).
+%total D (rna-clock D _ _ _).
+
+% The fixed controller enters cloning, then the placed search, then the final halt.
+%abbrev rna-clone-entry = rl-label/left rl-label/root.
+%abbrev rna-search-entry = rl-label/left (rl-label/right rl-label/root).
+%abbrev rna-stop = rl-label/right (rl-label/right rl-label/root).
+%abbrev rna-table = [clone : rl-table rna-nine] [search : rl-table rna-nine]
+    rl-table/row (rl-instruction/jump rna-clone-entry) clone
+      (rl-table/row rl-instruction/stop search (rl-table/row rl-instruction/stop rl-table/empty rl-table/empty)).
+%abbrev rna-clone-region = rl-region/left rl-children/row rl-region/root : rl-region (rna-table A B) rna-clone-entry A.
+%abbrev rna-search-region = rl-region/left rl-children/row (rl-region/right rl-children/row rl-region/root)
+    : rl-region (rna-table A B) rna-search-entry B.
+%abbrev rna-start-row = rl-lookup/at rl-row/row rl-region/root
+    : rl-lookup (rna-table A B) rl-label/root (rl-instruction/jump rna-clone-entry).
+%abbrev rna-stop-row = rl-lookup/at rl-row/row (rl-region/right rl-children/row (rl-region/right rl-children/row rl-region/root))
+    : rl-lookup (rna-table A B) rna-stop rl-instruction/stop.
+
+% Retain the two phase compilers and every continuation handoff.
+rna-program : rl-table rna-nine -> type.
+rna-program/at : rnf-memory-copy-program Clone -> ri-program rna-clone-placement Clone CCode
+    -> rl-table-build CCode rl-entry rl-exit Body
+    -> rns-program Search -> rit-program rna-search-placement Search SearchPlaced
+    -> rl-region SearchPlaced rns-stop (rl-table/row rl-instruction/stop L R)
+    -> rnl-rebase rna-clone-entry rna-search-entry (rnl-structured-table Body) A
+    -> rnl-rebase rna-search-entry rna-stop SearchPlaced B -> rna-program (rna-table A B).
+
+rna-program-build : {table : rl-table rna-nine} rna-program table -> type.
+%mode rna-program-build -Table -Program.
+- : rna-program-build _ (rna-program/at Clone PlaceClone Structure Search PlaceSearch Stop A B)
+    <- rnf-memory-copy-build Code Clone
+    <- ri-program-build rna-clone-placement Code Placed PlaceClone
+    <- rpf-structured Placed rl-entry rl-exit Body Structure
+    <- rns-program-build Local Search
+    <- rit-program-build rna-search-placement Local PlacedSearch PlaceSearch
+    <- rns-program-stop Search LocalStop
+    <- rit-program-stop PlaceSearch LocalStop L R Stop
+    <- rnl-rebase-build (rnl-structured-table Body) rna-clone-entry rna-search-entry CloneTable A
+    <- rnl-rebase-build PlacedSearch rna-search-entry rna-stop SearchTable B.
+%worlds () (rna-program-build _ _).
+%total {} (rna-program-build _ _).
+
+% Lift the search while keeping the intact original memory in an inactive lane.
+rna-place-search-run :
+    rit-program rna-search-placement Search Lifted
+    -> {local : rl-halts Search
+       (rl-conf/at rl-label/root (rnf-search-store K tm-stack/nil tm-stack/nil tm-stack/nil M tm-stack/nil tm-stack/nil))
+       (rl-conf/at rns-stop (rnf-search-store K tm-stack/nil tm-stack/nil tm-stack/nil V tm-stack/nil tm-stack/nil))}
+    {memory : tm-stack}
+    rl-halts Lifted (rl-conf/at rl-label/root (rna-clean-store memory K M))
+       (rl-conf/at rns-stop (rna-clean-store memory K V)) -> type.
+%mode rna-place-search-run +Placement +Local +Memory -Lifted.
+- : rna-place-search-run Place Run Mem Lifted
+    <- rna-clock Run Steps Moves Cost
+    <- rit-program-halts Place
+         (rna-search-place : ri-placement rna-search-placement
+           (ri-extra/insert Mem (ri-extra/insert tm-stack/nil ri-extra/same))
+           (rnf-search-store K tm-stack/nil tm-stack/nil tm-stack/nil M tm-stack/nil tm-stack/nil)
+           (rna-clean-store Mem K M)) Run Cost Out Placed Wider Clock
+    <- rnf-place-unique Placed rna-search-place Equal
+    <- rns-final-align Equal Wider Lifted.
+%worlds () (rna-place-search-run _ _ _ _).
+%total {} (rna-place-search-run _ _ _ _).
+
+% The read returns the exact first-match value while preserving both memory and query.
+rna-run : rna-program Table -> rnf-word Key KeyTail K -> rnf-memory Memory tm-stack/nil M
+    -> {value : ram-word} ram-mem-get Memory Key value
+    -> {suffix : tm-stack} {output : tm-stack} rnf-word value suffix output
+    -> rl-halts Table (rl-conf/at rl-label/root (rna-clean-store M K tm-stack/nil))
+       (rl-conf/at rna-stop (rna-clean-store M K output)) -> type.
+%mode rna-run +Program +Key +Memory -Value -Get -Suffix -Output -Frame -Run.
+- : rna-run (rna-program/at Clone PlaceClone Structure Search PlaceSearch Stop A B)
+      (Key : rnf-word X KTail K) (Memory : rnf-memory MS tm-stack/nil M)
+      Value Get Tail Output Frame (rl-halts/next Run (rl-tick/at rl-action/jump rna-start-row))
+    <- rnf-memory-copy-run Clone Memory Copy
+    <- rnf-placed-run PlaceClone rna-clone-place rna-clone-place Copy PlacedCopy
+    <- rns-run Search Key Memory Value Get Tail Output Frame Local
+    <- rna-place-search-run PlaceSearch Local M Lifted
+    <- rnl-halts-link B rna-search-region Lifted Stop (rl-halts/stop rna-stop-row) Entry Name Joined
+    <- rns-link-root Name Joined SearchRun
+    <- rns-link-structured Structure A rna-clone-region PlacedCopy SearchRun Run.
+%worlds () (rna-run _ _ _ _ _ _ _ _ _).
+%total {} (rna-run _ _ _ _ _ _ _ _ _).
+
+% Compile the preserving search to one fixed ternary single-tape table.
+rna-native-program : rl-table rna-nine -> rg-map -> mt-table rna-nine -> tm-table -> type.
+rna-native-program/at : rna-program S -> rg-compile rna-nine S M T -> mp-ternary-compile T P
+    -> rna-native-program S M T P.
+
+rna-native-program-build : {s : rl-table rna-nine} {m : rg-map} {t : mt-table rna-nine} {p : tm-table}
+    rna-native-program s m t p -> type.
+%mode rna-native-program-build -Table -Map -Multitape -Machine -Program.
+- : rna-native-program-build S M T P (rna-native-program/at Search StackCode NativeCode)
+    <- rna-program-build S Search
+    <- rpf-compile rna-nine S M T StackCode
+    <- mp-ternary-compile-build T P NativeCode.
+%worlds () (rna-native-program-build _ _ _ _ _).
+%total {} (rna-native-program-build _ _ _ _ _).
+
+% Encode and measure the actual input store.
+rna-native-input : {map : rg-map} {key : tm-stack} {memory : tm-stack}
+    {conf : mt-conf rna-nine}
+    rg-config map (rl-conf/at rl-label/root (rna-clean-store memory key tm-stack/nil)) conf
+    -> {size : nat} mc-config-size conf size -> type.
+%mode rna-native-input +Map +Key +Memory -Start -Encoding -Size -Footprint.
+- : rna-native-input M Key Mem (mt-conf/at Q Tapes) (rg-config/at Enc Name) Size (mc-config-size/at Count)
+    <- rpf-name M rl-label/root Q Name
+    <- rg-encode (rna-clean-store Mem Key tm-stack/nil) Enc
+    <- rnf-tapes-size Tapes Size Count.
+%worlds () (rna-native-input _ _ _ _ _ _ _).
+%total {} (rna-native-input _ _ _ _ _ _ _).
+
+% The actual single-tape start corresponds to this particular compiled program.
+rna-native-start : rna-native-program S M T P -> mt-conf rna-nine -> tm-config -> type.
+rna-native-start/at : mp-ternary-encoding NC Begin Start
+    -> rna-native-start (rna-native-program/at Search SC NC) Begin Start.
+
+% The fixed native machine returns the matching value and preserves the entire original memory image.
+rna-native : {program : rna-native-program S Map T P}
+    rnf-word Key KT K -> rnf-memory Memory tm-stack/nil M
+    -> {v : ram-word} ram-mem-get Memory Key v -> {suffix : tm-stack} {output : tm-stack} rnf-word v suffix output
+    -> {begin : mt-conf rna-nine} {start : tm-config} rna-native-start program begin start
+    -> rg-config Map (rl-conf/at rl-label/root (rna-clean-store M K tm-stack/nil)) begin
+    -> {end : mt-conf rna-nine} {out : tm-config} mp-ternary-output end out
+    -> rg-config Map (rl-conf/at rna-stop (rna-clean-store M K output)) end
+    -> {run : tm-halts P start out} {size : nat} {steps : nat} {time : nat} {cap : nat}
+    mc-config-size begin size -> tm-halt-time run time -> rg-native-envelope rna-nine size steps cap
+    -> nat-le time cap -> type.
+%mode rna-native +Program +Key +Memory -Value -Lookup -Suffix -OutputStack -ValueFrame
+    -MultitapeStart -Start -NativeInput -StackInput -MultitapeEnd -Output -NativeOutput -StackOutput
+    -Run -Size -Steps -Time -Cap -Footprint -Clock -Envelope -Bound.
+- : rna-native (rna-native-program/at Search SC NC) (Key : rnf-word X KT K) (Mem : rnf-memory MS tm-stack/nil M)
+      Value Get Suffix Output Frame Begin Start (rna-native-start/at Enc) Initial End Out Final FinalStack Run
+      Size Steps Time Cap Footprint Clock Envelope Bound
+    <- rna-run Search Key Mem Value Get Suffix Output Frame NativeStack
+    <- rna-native-input Map K M Begin Initial Size Footprint
+    <- mp-ternary-encode NC Begin (Enc : mp-ternary-encoding NC Begin Start)
+    <- rg-forward-ternary-counted rna-nine S (rl-conf/at rl-label/root (rna-clean-store M K tm-stack/nil))
+         (rl-conf/at rna-stop (rna-clean-store M K Output)) T Begin SC NC NativeStack Initial Enc Size Footprint
+         End FinalStack Out Final Run Steps Moves Time Cap SourceClock Clock Envelope Bound.
+%worlds () (rna-native _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (rna-native _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).

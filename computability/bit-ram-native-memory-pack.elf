@@ -1,0 +1,198 @@
+%% Frame every physical bit of a sparse RAM memory stack
+%% Twelf development contributors
+
+% A raw bit sequence is the stack's physical zeros and ones through a selected suffix.
+rnf-raw : re-word -> tm-stack -> tm-stack -> type.
+rnf-raw/nil : rnf-raw re-word/nil Tail Tail.
+rnf-raw/zero : rnf-raw W Tail S -> rnf-raw (re-word/cons re-symbol/zero W) Tail (tm-stack/cons tm-symbol/zero S).
+rnf-raw/one : rnf-raw W Tail S -> rnf-raw (re-word/cons re-symbol/one W) Tail (tm-stack/cons tm-symbol/one S).
+
+% The same raw prefix can be joined physically and as a sequence of accumulator edits.
+rnf-raw-join : rnf-raw X Mid S -> rnf-raw Y Tail Mid
+    -> rnf-transfer X Acc A -> rnf-transfer Y A B
+    -> {bits : re-word} rnf-raw bits Tail S -> rnf-transfer bits Acc B -> type.
+%mode rnf-raw-join +Left +Right +FirstTransfer +SecondTransfer -Bits -Raw -Transfer.
+-nil : rnf-raw-join rnf-raw/nil Y rnf-transfer/nil Right _ Y Right.
+-zero : rnf-raw-join (rnf-raw/zero X) Y (rnf-transfer/zero A) B (re-word/cons re-symbol/zero Rest) (rnf-raw/zero Raw) (rnf-transfer/zero Move)
+        <- rnf-raw-join X Y A B Rest Raw Move.
+-one : rnf-raw-join (rnf-raw/one X) Y (rnf-transfer/one A) B (re-word/cons re-symbol/one Rest) (rnf-raw/one Raw) (rnf-transfer/one Move)
+       <- rnf-raw-join X Y A B Rest Raw Move.
+%worlds () (rnf-raw-join _ _ _ _ _ _ _).
+%total D (rnf-raw-join D _ _ _ _ _ _).
+
+% A known raw bit is consumed and added as one bit of the outer tagged frame.
+%abbrev rnf-pack-known = [bit : tm-symbol]
+    rl-code/seq (rnf-atom (rl-edit/pop bit) (rl-edit/push bit))
+      (rnf-atom rl-edit/keep (rl-edit/push tm-symbol/one)).
+%abbrev rnf-pack-known-run =
+    rl-run/seq (rnf-run-atom rl-edit-run/keep rl-edit-run/push)
+      (rnf-run-atom rl-edit-run/pop rl-edit-run/push)
+    : rl-run (rnf-pack-known B) (rnf-store (tm-stack/cons B S) A)
+      (rnf-store S (tm-stack/cons tm-symbol/one (tm-stack/cons B A))).
+
+% An unknown payload bit is read once and given an outer tag.
+%abbrev rnf-pack-payload =
+    rl-code/seq (rnf-atom rl-edit/keep (rl-edit/push tm-symbol/zero))
+      (rl-code/seq (rl-code/while rnf-head rnf-bit-one)
+        (rnf-atom (rl-edit/pop tm-symbol/zero) (rl-edit/push tm-symbol/one))).
+%abbrev rnf-pack-payload-zero =
+    rl-run/seq (rl-run/seq (rnf-run-atom rl-edit-run/pop rl-edit-run/push)
+      (rl-run/exit (rnf-test rl-one/zero))) (rnf-run-atom rl-edit-run/keep rl-edit-run/push).
+%abbrev rnf-pack-payload-one =
+    rl-run/seq (rl-run/seq (rnf-run-atom rl-edit-run/pop rl-edit-run/push)
+      (rl-run/again (rl-run/exit (rnf-test rl-one/zero))
+        (rl-run/seq (rnf-run-atom rl-edit-run/push rl-edit-run/push)
+          (rnf-run-atom rl-edit-run/pop rl-edit-run/pop)) (rnf-test rl-one/one)))
+      (rnf-run-atom rl-edit-run/keep rl-edit-run/push).
+%abbrev rnf-pack-word-loop =
+    rl-code/while rnf-head (rl-code/seq (rnf-pack-known tm-symbol/one) rnf-pack-payload).
+%abbrev rnf-pack-word =
+    rl-code/seq rnf-pack-word-loop (rnf-pack-known tm-symbol/zero).
+
+% Preserve every physical bit of a word before its terminating zero.
+rnf-pack-word-loop-run : rnf-frame W Tail S -> {acc : tm-stack} {bits : re-word} {out : tm-stack}
+    rnf-raw bits (tm-stack/cons tm-symbol/zero Tail) S -> rnf-transfer bits acc out
+    -> rl-run rnf-pack-word-loop (rnf-store S acc) (rnf-store (tm-stack/cons tm-symbol/zero Tail) out) -> type.
+%mode rnf-pack-word-loop-run +Frame +Accumulator -Bits -Out -Raw -Transfer -Run.
+-end : rnf-pack-word-loop-run rnf-frame/end A re-word/nil A rnf-raw/nil rnf-transfer/nil (rl-run/exit (rnf-test rl-one/zero)).
+-zero : rnf-pack-word-loop-run (rnf-frame/zero F) A _ O (rnf-raw/one (rnf-raw/zero Raw))
+          (rnf-transfer/one (rnf-transfer/zero Move))
+          (rl-run/again Run (rl-run/seq rnf-pack-payload-zero rnf-pack-known-run) (rnf-test rl-one/one))
+        <- rnf-pack-word-loop-run F (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/zero
+              (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one A)))) Bits O Raw Move Run.
+-one : rnf-pack-word-loop-run (rnf-frame/one F) A _ O (rnf-raw/one (rnf-raw/one Raw))
+         (rnf-transfer/one (rnf-transfer/one Move))
+         (rl-run/again Run (rl-run/seq rnf-pack-payload-one rnf-pack-known-run) (rnf-test rl-one/one))
+       <- rnf-pack-word-loop-run F (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one
+             (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one A)))) Bits O Raw Move Run.
+%worlds () (rnf-pack-word-loop-run _ _ _ _ _ _ _).
+%total F (rnf-pack-word-loop-run F _ _ _ _ _ _).
+
+% Include the word terminator in the outer frame.
+rnf-pack-word-run : rnf-frame W Tail S -> {acc : tm-stack} {bits : re-word} {out : tm-stack}
+    rnf-raw bits Tail S -> rnf-transfer bits acc out
+    -> rl-run rnf-pack-word (rnf-store S acc) (rnf-store Tail out) -> type.
+%mode rnf-pack-word-run +Frame +Accumulator -Bits -Out -Raw -Transfer -Run.
+- : rnf-pack-word-run (Input : rnf-frame W Tail S) A Bits _ Raw Move (rl-run/seq rnf-pack-known-run Loop)
+    <- rnf-pack-word-loop-run Input A B Mid Init Early Loop
+    <- rnf-raw-join Init (rnf-raw/zero rnf-raw/nil) Early (rnf-transfer/zero rnf-transfer/nil) Bits Raw Move.
+%worlds () (rnf-pack-word-run _ _ _ _ _ _ _).
+%total {} (rnf-pack-word-run _ _ _ _ _ _ _).
+
+% Pack the record tag and both framed words into the outer accumulator.
+%abbrev rnf-pack-record = rl-code/seq (rnf-pack-known tm-symbol/one) (rl-code/seq rnf-pack-word rnf-pack-word).
+%abbrev rnf-pack-memory-loop = rl-code/while rnf-head rnf-pack-record.
+%abbrev rnf-pack-memory = rl-code/seq rnf-pack-memory-loop (rnf-pack-known tm-symbol/zero).
+
+% Iterate over record boundaries, preserving every physical bit before the final zero.
+rnf-pack-memory-loop-run : rnf-memory Memory Tail S -> {acc : tm-stack} {bits : re-word} {out : tm-stack}
+    rnf-raw bits (tm-stack/cons tm-symbol/zero Tail) S -> rnf-transfer bits acc out
+    -> rl-run rnf-pack-memory-loop (rnf-store S acc) (rnf-store (tm-stack/cons tm-symbol/zero Tail) out) -> type.
+%mode rnf-pack-memory-loop-run +Memory +Accumulator -Bits -Out -Raw -Transfer -Run.
+-end : rnf-pack-memory-loop-run rnf-memory/nil A re-word/nil A rnf-raw/nil rnf-transfer/nil
+       (rl-run/exit (rnf-test rl-one/zero)).
+-record : rnf-pack-memory-loop-run (rnf-memory/cons Key Value Rest) A _ Out
+           (rnf-raw/one Raw) (rnf-transfer/one Move)
+           (rl-run/again Next (rl-run/seq (rl-run/seq RunValue RunKey) rnf-pack-known-run) (rnf-test rl-one/one))
+         <- rnf-word-frame Key K KeyFrame
+         <- rnf-word-frame Value V ValueFrame
+         <- rnf-pack-word-run KeyFrame (tm-stack/cons tm-symbol/one (tm-stack/cons tm-symbol/one A)) KB AfterKey KRaw KMove RunKey
+         <- rnf-pack-word-run ValueFrame AfterKey VB AfterValue VRaw VMove RunValue
+         <- rnf-pack-memory-loop-run Rest AfterValue TB Out TRaw TMove Next
+         <- rnf-raw-join VRaw TRaw VMove TMove TailBits TailRaw TailMove
+         <- rnf-raw-join KRaw TailRaw KMove TailMove More Raw Move.
+%worlds () (rnf-pack-memory-loop-run _ _ _ _ _ _ _).
+%total M (rnf-pack-memory-loop-run M _ _ _ _ _ _).
+
+% The native-compatible packer emits a reversed outer frame of the entire raw memory prefix.
+rnf-pack-memory-run : rnf-memory Memory Tail S -> {acc : tm-stack} {bits : re-word} {out : tm-stack}
+    rnf-raw bits Tail S -> rnf-transfer bits acc out
+    -> rl-run rnf-pack-memory (rnf-store S acc) (rnf-store Tail out) -> type.
+%mode rnf-pack-memory-run +Memory +Accumulator -Bits -Out -Raw -Transfer -Run.
+- : rnf-pack-memory-run (Memory : rnf-memory M Tail S) A Bits _ Raw Move (rl-run/seq rnf-pack-known-run Loop)
+    <- rnf-pack-memory-loop-run Memory A B Mid Init Early Loop
+    <- rnf-raw-join Init (rnf-raw/zero rnf-raw/nil) Early (rnf-transfer/zero rnf-transfer/nil) Bits Raw Move.
+%worlds () (rnf-pack-memory-run _ _ _ _ _ _ _).
+%total {} (rnf-pack-memory-run _ _ _ _ _ _ _).
+
+% Remove the outer tags while reversing the physical bits onto a raw accumulator.
+%abbrev rnf-unpack-bit =
+    rl-code/seq (rnf-atom (rl-edit/pop tm-symbol/one) (rl-edit/push tm-symbol/zero))
+      (rl-code/seq (rl-code/while rnf-head rnf-bit-one)
+         (rnf-atom (rl-edit/pop tm-symbol/zero) rl-edit/keep)).
+%abbrev rnf-unpack-loop = rl-code/while rnf-head rnf-unpack-bit.
+%abbrev rnf-unpack = rl-code/seq rnf-unpack-loop (rnf-atom (rl-edit/pop tm-symbol/zero) rl-edit/keep).
+%abbrev rnf-unpack-zero =
+    rl-run/seq (rl-run/seq (rnf-run-atom rl-edit-run/pop rl-edit-run/keep)
+      (rl-run/exit (rnf-test rl-one/zero))) (rnf-run-atom rl-edit-run/pop rl-edit-run/push).
+%abbrev rnf-unpack-one =
+    rl-run/seq (rl-run/seq (rnf-run-atom rl-edit-run/pop rl-edit-run/keep)
+      (rl-run/again (rl-run/exit (rnf-test rl-one/zero))
+        (rl-run/seq (rnf-run-atom rl-edit-run/push rl-edit-run/push)
+          (rnf-run-atom rl-edit-run/pop rl-edit-run/pop)) (rnf-test rl-one/one)))
+      (rnf-run-atom rl-edit-run/pop rl-edit-run/push).
+
+% Reverse the outer word's bits into the raw stack.
+rnf-unpack-loop-run : rnf-frame W Tail S -> rnf-raw Acc Suffix A -> {bits : re-word} {out : tm-stack}
+    rnf-reverse W Acc bits -> rnf-raw bits Suffix out
+    -> rl-run rnf-unpack-loop (rnf-store S A) (rnf-store (tm-stack/cons tm-symbol/zero Tail) out) -> type.
+%mode rnf-unpack-loop-run +Frame +Accumulator -Bits -Output -Reverse -Raw -Run.
+-end : rnf-unpack-loop-run rnf-frame/end Raw _ _ rnf-reverse/nil Raw (rl-run/exit (rnf-test rl-one/zero)).
+-zero : rnf-unpack-loop-run (rnf-frame/zero F) A Bits Out (rnf-reverse/cons Reverse) Raw
+          (rl-run/again More rnf-unpack-zero (rnf-test rl-one/one))
+        <- rnf-unpack-loop-run F (rnf-raw/zero A) Bits Out Reverse Raw More.
+-one : rnf-unpack-loop-run (rnf-frame/one F) A Bits Out (rnf-reverse/cons Reverse) Raw
+         (rl-run/again More rnf-unpack-one (rnf-test rl-one/one))
+       <- rnf-unpack-loop-run F (rnf-raw/one A) Bits Out Reverse Raw More.
+%worlds () (rnf-unpack-loop-run _ _ _ _ _ _ _).
+%total F (rnf-unpack-loop-run F _ _ _ _ _ _).
+
+% Remove the final outer tag as well as all payload tags.
+rnf-unpack-run : rnf-frame W Tail S -> rnf-raw Acc Suffix A -> {bits : re-word} {out : tm-stack}
+    rnf-reverse W Acc bits -> rnf-raw bits Suffix out
+    -> rl-run rnf-unpack (rnf-store S A) (rnf-store Tail out) -> type.
+%mode rnf-unpack-run +Frame +Accumulator -Bits -Output -Reverse -Raw -Run.
+- : rnf-unpack-run Frame A Bits Out Reverse Raw (rl-run/seq (rnf-run-atom rl-edit-run/pop rl-edit-run/keep) Loop)
+    <- rnf-unpack-loop-run Frame A Bits Out Reverse Raw Loop.
+%worlds () (rnf-unpack-run _ _ _ _ _ _ _).
+%total {} (rnf-unpack-run _ _ _ _ _ _ _).
+
+% Raw bit sequences have a unique concrete representation over the same suffix.
+rnf-raw-unique : rnf-raw W Tail A -> rnf-raw W Tail B -> rl-stack-eq A B -> type.
+%mode rnf-raw-unique +First +Second -Same.
+-nil : rnf-raw-unique rnf-raw/nil rnf-raw/nil rl-stack-eq/refl.
+-zero : rnf-raw-unique (rnf-raw/zero A) (rnf-raw/zero B) Send
+        <- rnf-raw-unique A B Eq
+        <- rnf-stack-cong tm-symbol/zero Eq Send.
+-one : rnf-raw-unique (rnf-raw/one A) (rnf-raw/one B) Send
+       <- rnf-raw-unique A B Eq
+       <- rnf-stack-cong tm-symbol/one Eq Send.
+%worlds () (rnf-raw-unique _ _ _).
+%total A (rnf-raw-unique A _ _).
+
+% Align a raw representation with an equal bit sequence.
+rnf-raw-align : rnf-word-eq A B -> rnf-raw B Tail S -> rnf-raw A Tail S -> type.
+%mode rnf-raw-align +Same +Before -After.
+- : rnf-raw-align rnf-word-eq/refl R R.
+%worlds () (rnf-raw-align _ _ _).
+%total {} (rnf-raw-align _ _ _).
+
+% Replace the second stack at the end of a local run by an equal result.
+rnf-second-align : rl-stack-eq A B -> rl-run P S (rnf-store X A) -> rl-run P S (rnf-store X B) -> type.
+%mode rnf-second-align +Same +Before -After.
+- : rnf-second-align rl-stack-eq/refl D D.
+%worlds () (rnf-second-align _ _ _).
+%total {} (rnf-second-align _ _ _).
+
+% Packing then unpacking the reversed outer frame recovers the exact original raw stack.
+rnf-unpack-original : rnf-raw W Suffix Original -> rnf-reverse W re-word/nil Rev
+    -> rnf-frame Rev Tail Packed -> rl-run rnf-unpack (rnf-store Packed Suffix) (rnf-store Tail Original) -> type.
+%mode rnf-unpack-original +Raw +Reversal +Packed -Run.
+- : rnf-unpack-original Raw Forward Packed Run
+    <- rnf-unpack-run Packed rnf-raw/nil Bits Output Back Returned Exec
+    <- rnf-reverse-twice Forward Back Eq
+    <- rnf-raw-align Eq Returned Expected
+    <- rnf-raw-unique Expected Raw Same
+    <- rnf-second-align Same Exec Run.
+%worlds () (rnf-unpack-original _ _ _ _).
+%total {} (rnf-unpack-original _ _ _ _).
