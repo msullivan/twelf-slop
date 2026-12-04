@@ -647,4 +647,20 @@ partition counts, using the last-element recurrence. Both arrays
 have unit diagonal and rows whose degree is bounded by the row index.
 The second-kind example checks the coefficient seven for four labels
 and two blocks. These are triangular coefficient and recurrence
-theorems. A matrix composition theorem remains open.
+theorems.
+
+`math/stirling-falling-action.elf` checks the basis action
+`x b_a = b_(a+1) + a b_a` coefficient by coefficient in signed integer
+arithmetic. `math/stirling-signed-composition.elf` distributes that
+action through the signed dot products and proves the composition
+`Σ_j S(n,j) s(j,k) = δ(n,k)`, using the second-kind array on the left
+and the signed first-kind array on the right. The witnesses contain the
+entire finite weighted sum. Examples check a diagonal one and an
+off-diagonal zero.
+
+`math/stirling-composition-coefficients.elf` connects the actual rows
+in the dot product to the checked counts. Each signed polynomial in
+the ladder is the falling factorial for its index, any two constructions
+of that polynomial agree, and its coefficients use the verified signed
+first-kind counts. Reads of the weight row recover the verified
+second-kind partition counts.
