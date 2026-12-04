@@ -343,3 +343,16 @@ cell at three and the event at four, and checks that replay adds zero
 fresh writes. The pending operations use no least-factor certificate
 for their target cells. Completing the forward sieve requires the
 invariant that every eligible earlier event is present at the cursor.
+
+[math/least-prime-sieve-pending-frame.elf](../math/least-prime-sieve-pending-frame.elf)
+proves that a write preserves reads at every distinct cursor path.
+Advancing the cursor returns its old head and preserves all later reads.
+
+[math/least-prime-sieve-pending-provenance.elf](../math/least-prime-sieve-pending-provenance.elf)
+checks the invariant that every pending event originates in an already
+processed row. If the cursor is at `k+1` and its pending events originate
+through `k`, the consumed cell has that same bound. After applying row
+`k+1`, the remaining cursor's events originate through `k+1`.
+This preservation theorem concerns stored events. Using an empty cell to
+certify primality still requires proving that all eligible earlier events
+have been written.
