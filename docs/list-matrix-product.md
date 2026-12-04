@@ -370,3 +370,19 @@ exchanging the two columns of its minor to obtain the negative
 sign. The two-element field examples compare determinants under
 transpose and independent minor evaluation, and check a repeated
 row matrix.
+
+## Three-by-three adjugates
+
+`templates/list-matrix-adjugate-three.gelf` builds the
+adjugate by transposing the matrix of signed two-by-two
+cofactors. The checked right product gives the determinant
+on the diagonal and zero off the diagonal. Its proof rotates
+the rows and applies Laplace expansion. Off-diagonal entries
+are expansions of matrices with a repeated row.
+
+`templates/list-matrix-adjugate-three-left.gelf` transports
+the signed minors under transpose and uses the right identity
+to prove the left identity. Both ordinary matrix products
+equal the determinant times the identity across independently
+derived products. Two-element field queries check both orders
+for a determinant-one matrix and a singular matrix.
