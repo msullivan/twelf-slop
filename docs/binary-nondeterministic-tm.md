@@ -180,3 +180,18 @@ machine's literal launch interface and the binary reducer's logical word
 decoder. Its explicit payload has twice the logical length. The first two
 zero cells after that payload supply the terminator, including an implicit
 exterior zero where needed.
+
+## Actual binary Cook–Levin reduction
+
+`binary-alphabet-nondeterministic-sat.elf` constructs a physical two-symbol
+reduction table for a physical nondeterministic source and an arbitrary
+polynomial moving cutoff. For logical input W, the source reads the paired
+payload E. The reduction table reads a binary frame encoding E because its
+simulated reduction expects E as its literal input. The source cutoff is
+evaluated at the length of E. A separate polynomial bounds the reducer in
+the length of its own physical input frame.
+
+`bna-sat-word` produces an actual halt and its indexed packed SAT word.
+`bna-sat-forward` and `bna-sat-back` prove both directions of acceptance
+equivalence. `bna-sat-output` exposes the physical tape, packed-word decode,
+exact tick count, and bound.
