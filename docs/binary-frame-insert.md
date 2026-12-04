@@ -1,0 +1,18 @@
+# Native insertion in binary frames
+
+The fixed ten-state `bmi-table` inserts a chosen bit before either one
+ordinary frame or two contiguous ordinary frames. An ordinary frame spells
+payload bits as `01` and `10` and ends with `00`. The table shifts the
+encoded suffix one cell right by carrying the previous symbol in its state.
+It writes the inserted bit at the original head, preserves the tape to its
+left, and halts on the first zero of the shifted final delimiter.
+
+`bmi-run` checks the exact final tape and a clock of `2|A|+2|B|+6`
+ticks for two payloads. `bmi-single` checks the corresponding `2|W|+4`
+clock at the single-frame entry. Both results include the terminal halt tick.
+The final delimiter may start in implicit zero padding. Two checked queries
+exercise exact output tapes and clocks for empty and nonempty pairs of frames.
+
+The insertion pass is a local primitive for separate-mark encoding. A
+complete converter also needs a native return to the unconverted suffix and
+a loop that inserts one mark before each payload pair.

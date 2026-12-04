@@ -1,0 +1,211 @@
+%% Exact payload and clock of streaming single-cell insertion
+%% Twelf development contributors
+
+bmi-reverse : tab-bits -> b2-stack -> b2-stack -> type.
+bmi-reverse/nil : bmi-reverse tab-bits/nil L L.
+bmi-reverse/zero :
+  bmi-reverse A (b2-stack/cons b2-symbol/one (b2-stack/cons b2-symbol/zero L)) End
+  -> bmi-reverse (tab-bits/zero A) L End.
+bmi-reverse/one :
+  bmi-reverse A (b2-stack/cons b2-symbol/zero (b2-stack/cons b2-symbol/one L)) End
+  -> bmi-reverse (tab-bits/one A) L End.
+
+
+%% Prepend a two-move data-pair path to an existing moving path.
+bmi-prepend-pair :
+  b2-path T A B b2-n2 -> b2-path T B C D -> b2-path T A C (b2-plus2 D) -> type.
+%mode bmi-prepend-pair +Pair +Tail -Path.
+- : bmi-prepend-pair (b2-path/cons First (b2-path/cons Second b2-path/nil)) Rest
+      (b2-path/cons First (b2-path/cons Second Rest)).
+%worlds () (bmi-prepend-pair _ _ _).
+%total {} (bmi-prepend-pair _ _ _).
+
+
+%% Pass one data lane, shifting each cell one place right. The effective
+%% left stack includes the still-carried last bit at its top.
+bmi-lane :
+  bmi-carry Side Carry Q -> bfp-data W (Pairs : bfi-list N) -> bfi-cells Pairs Tail Stack
+  -> {L : b2-stack} b2-pop Stack X Right
+  -> {Read : b2-symbol} {After : b2-stack} b2-pop Tail Read After
+  -> {EndLeft : b2-stack} {Pending : b2-symbol} {Next : nat} bmi-carry Side Pending Next
+  -> bmi-reverse W (b2-stack/cons Carry L) (b2-stack/cons Pending EndLeft)
+  -> tab-length W N -> {D : nat} nat-mul N b2-n2 D
+  -> b2-path bmi-table (b2-config/at Q (b2-tape/at L X Right))
+       (b2-config/at Next (b2-tape/at EndLeft Read After)) D -> type.
+%mode bmi-lane +Carry +Logical +Physical +Left +Head -TailRead -TailRight -TailPop
+  -LeftAfter -Pending -State -CarryAfter -Reversed -Length -Moves -Product -Path.
+-nil : bmi-lane (Carry : bmi-carry Side Bit Q) bfp-data/nil bfi-cells/nil L (Pop : b2-pop Stack X R)
+         X R Pop L Bit Q Carry bmi-reverse/nil tab-length/nil nat/z nat-mul/z b2-path/nil.
+-zero : bmi-lane (Carry : bmi-carry Side Bit Q) (bfp-data/zero Data)
+          (bfi-cells/cons (Cells : bfi-cells Pairs Tail Rest)) L b2-pop/cons
+          Read After TailPop EndLeft Pending Next LastCarry (bmi-reverse/zero Reverse)
+          (tab-length/zero Length) (b2-plus2 D) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Path
+        <- bmi-data-route Carry bml-digit/zero Stage Carried Route
+        <- bfs-pop Rest NextRead R Enter
+        <- bmi-pair-step Route L b2-pop/cons NextRead R Enter Pair
+        <- bmi-lane Carried Data Cells (b2-stack/cons b2-symbol/zero (b2-stack/cons Bit L)) Enter
+             Read After TailPop EndLeft Pending Next LastCarry Reverse Length D Product RestPath
+        <- bmi-prepend-pair Pair RestPath Path.
+-one : bmi-lane (Carry : bmi-carry Side Bit Q) (bfp-data/one Data)
+         (bfi-cells/cons (Cells : bfi-cells Pairs Tail Rest)) L b2-pop/cons
+         Read After TailPop EndLeft Pending Next LastCarry (bmi-reverse/one Reverse)
+         (tab-length/one Length) (b2-plus2 D) (nat-mul/s (nat-add/s (nat-add/s nat-add/z)) Product) Path
+       <- bmi-data-route Carry bml-digit/one Stage Carried Route
+       <- bfs-pop Rest NextRead R Enter
+       <- bmi-pair-step Route L b2-pop/cons NextRead R Enter Pair
+       <- bmi-lane Carried Data Cells (b2-stack/cons b2-symbol/one (b2-stack/cons Bit L)) Enter
+            Read After TailPop EndLeft Pending Next LastCarry Reverse Length D Product RestPath
+       <- bmi-prepend-pair Pair RestPath Path.
+%worlds () (bmi-lane _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (bmi-lane _ D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Prepend moving ticks and retain the exact total of a native halt.
+bmi-prepend-halt :
+  b2-path bmi-table A B N -> {Tail : b2-halts bmi-table B C} b2-halt-time Tail D
+  -> {Ticks : nat} nat-add N D Ticks -> {Run : b2-halts bmi-table A C} b2-halt-time Run Ticks -> type.
+%mode bmi-prepend-halt +Path +Tail +Clock -Ticks -Sum -Run -Exact.
+-nil : bmi-prepend-halt b2-path/nil Tail (Clock : b2-halt-time Tail D) D nat-add/z Tail Clock.
+-cons : bmi-prepend-halt (b2-path/cons Step Rest) Tail Clock (nat/s K) (nat-add/s Sum)
+          (b2-halts/next Run Step) (b2-halt-time/next Exact)
+        <- bmi-prepend-halt Rest Tail Clock K Sum Run Exact.
+%worlds () (bmi-prepend-halt _ _ _ _ _ _ _).
+%total D (bmi-prepend-halt D _ _ _ _ _ _).
+
+
+%% Traverse the explicit middle delimiter. Its shifted second bit is the
+%% new carry, so the effective stack now includes both delimiter zeros.
+bmi-middle :
+  bmi-carry bmi-side/first Carry Q -> {L : b2-stack} b2-pop (bfp-delimiter B) Head Right
+  -> {X : b2-symbol} {After : b2-stack} b2-pop B X After
+  -> b2-path bmi-table (b2-config/at Q (b2-tape/at L Head Right))
+       (b2-config/at b2-n4 (b2-tape/at (b2-stack/cons b2-symbol/zero (b2-stack/cons Carry L)) X After)) b2-n2
+  -> type.
+%mode bmi-middle +Carry +Left +Delimiter +Read +Right +SecondHead -Path.
+- : bmi-middle Carry L b2-pop/cons X After Pop Path
+    <- bmi-middle-route Carry Route
+    <- bmi-pair-step Route L b2-pop/cons X After Pop Path.
+%worlds () (bmi-middle _ _ _ _ _ _ _).
+%total {} (bmi-middle _ _ _ _ _ _ _).
+
+
+%% Shift the terminal pair even when its zeros are omitted in the finite
+%% stack. Flush the carry and halt at the first copied terminal zero.
+bmi-terminal :
+  bmi-carry bmi-side/second Carry Q -> {L : b2-stack} b2-pad Tail -> b2-pop Tail Read After
+  -> {Exterior : b2-stack} b2-pad Exterior
+  -> {Run : b2-halts bmi-table (b2-config/at Q (b2-tape/at L Read After))
+       (b2-config/at b2-n9 (b2-tape/at (b2-stack/cons Carry L) b2-symbol/zero
+          (b2-stack/cons b2-symbol/zero Exterior)))}
+  b2-halt-time Run b2-n4 -> type.
+%mode bmi-terminal +Carry +Left +Padding +TailHead -Exterior -ExteriorPadding -Run -Exact.
+-nil : bmi-terminal (Carry : bmi-carry bmi-side/second Bit Q) L b2-pad/nil b2-pop/nil b2-stack/nil b2-pad/nil Run Time
+       <- bmi-last-route Carry Route
+       <- bmi-pair-step Route L b2-pop/nil b2-symbol/zero b2-stack/nil b2-pop/nil Pair
+       <- bmi-flush (b2-stack/cons Bit L) b2-stack/nil Tail Clock
+       <- bmi-prepend-halt Pair Tail Clock b2-n4 (nat-add/s (nat-add/s nat-add/z)) Run Time.
+-cons : bmi-terminal (Carry : bmi-carry bmi-side/second Bit Q) L (b2-pad/zero Pad) b2-pop/cons
+          Exterior TailPad Run Time
+        <- b2-pad-pop Pad Next Second P1
+        <- b2-pad-pop P1 Exterior Third TailPad
+        <- bmi-last-route Carry Route
+        <- bmi-pair-step Route L Second b2-symbol/zero Exterior Third Pair
+        <- bmi-flush (b2-stack/cons Bit L) Exterior Tail Clock
+        <- bmi-prepend-halt Pair Tail Clock b2-n4 (nat-add/s (nat-add/s nat-add/z)) Run Time.
+%worlds () (bmi-terminal _ _ _ _ _ _ _ _).
+%total {} (bmi-terminal _ _ _ _ _ _ _ _).
+
+
+bmi-output : tab-bits -> tab-bits -> b2-symbol -> b2-stack -> b2-tape -> type.
+bmi-output/at :
+  bmi-reverse A (b2-stack/cons Inserted L) First
+  -> bmi-reverse B (bfp-delimiter First) Second -> b2-pad Tail
+  -> bmi-output A B Inserted L
+       (b2-tape/at Second b2-symbol/zero (b2-stack/cons b2-symbol/zero Tail)).
+
+
+%% Insert the supplied bit before two contiguous frames and shift their
+%% complete pair encoding one cell right. The head stops on the first
+%% copied final zero. The exact clock is 2|A|+2|B|+6.
+bmi-run :
+  bml-raw A B Stack -> bmi-carry bmi-side/first Inserted Q -> {L : b2-stack} b2-pop Stack X Right
+  -> {NA : nat} tab-length A NA -> {NB : nat} tab-length B NB
+  -> {DA : nat} nat-mul NA b2-n2 DA -> {DB : nat} nat-mul NB b2-n2 DB
+  -> {Body : nat} nat-add DB b2-n4 Body -> {AfterA : nat} nat-add b2-n2 Body AfterA
+  -> {Ticks : nat} nat-add DA AfterA Ticks
+  -> {End : b2-tape} bmi-output A B Inserted L End
+  -> {Run : b2-halts bmi-table (b2-config/at Q (b2-tape/at L X Right)) (b2-config/at b2-n9 End)}
+  b2-halt-time Run Ticks -> type.
+%mode bmi-run +Input +Inserted +Left +Head -FirstWidth -FirstLength -SecondWidth -SecondLength
+  -FirstMoves -FirstProduct -SecondMoves -SecondProduct -BodyTicks -BodySum -MiddleTicks -MiddleSum
+  -Ticks -Exact -End -Output -Run -Clock.
+- : bmi-run (bml-raw/at A B First (Second : bfi-cells BList Tail BStack) TailPad) Fill L Head
+      NA ALength NB BLength DA AProduct DB BProduct BTicks BSum MTicks MSum Ticks Sum
+      (b2-tape/at (b2-stack/cons BLast BLeft) b2-symbol/zero (b2-stack/cons b2-symbol/zero Exterior))
+      (bmi-output/at ReverseA ReverseB Pad) Run Clock
+    <- bmi-lane Fill A First L Head MiddleRead MiddleRight MiddleHead ALeft ALast AState ACarry
+         ReverseA ALength DA AProduct FirstPath
+    <- bfs-pop BStack BRead BRight BHead
+    <- bmi-middle ACarry ALeft MiddleHead BRead BRight BHead Middle
+    <- bmi-lane bmi-carry/second-zero B Second (b2-stack/cons b2-symbol/zero (b2-stack/cons ALast ALeft)) BHead
+         FinalRead FinalRight FinalPop BLeft BLast BState BCarry ReverseB BLength DB BProduct SecondPath
+    <- bmi-terminal BCarry BLeft TailPad FinalPop Exterior Pad Finish FinishClock
+    <- bmi-prepend-halt SecondPath Finish FinishClock BTicks BSum AfterB BClock
+    <- bmi-prepend-halt Middle AfterB BClock MTicks MSum AfterFirst MClock
+    <- bmi-prepend-halt FirstPath AfterFirst MClock Ticks Sum Run Clock.
+%worlds () (bmi-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bmi-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+bmi-single-output : tab-bits -> b2-symbol -> b2-stack -> b2-tape -> type.
+bmi-single-output/at :
+  bmi-reverse W (b2-stack/cons Inserted L) Prefix -> b2-pad Tail
+  -> bmi-single-output W Inserted L
+       (b2-tape/at Prefix b2-symbol/zero (b2-stack/cons b2-symbol/zero Tail)).
+
+
+%% Start at a second-frame entry to insert a cell before just one word.
+%% The motion and final tape have the same meaning and take 2|W|+4 ticks.
+bmi-single :
+  bfp-data W Pairs -> bfi-cells Pairs Tail Stack -> b2-pad Tail
+  -> bmi-carry bmi-side/second Inserted Q -> {L : b2-stack} b2-pop Stack X Right
+  -> {N : nat} tab-length W N -> {D : nat} nat-mul N b2-n2 D
+  -> {Ticks : nat} nat-add D b2-n4 Ticks
+  -> {End : b2-tape} bmi-single-output W Inserted L End
+  -> {Run : b2-halts bmi-table (b2-config/at Q (b2-tape/at L X Right)) (b2-config/at b2-n9 End)}
+  b2-halt-time Run Ticks -> type.
+%mode bmi-single +Data +Physical +Padding +Inserted +Left +Head -Width -Length -Moves -Product
+  -Ticks -Exact -End -Output -Run -Clock.
+- : bmi-single Data Cells TailPad Fill L Head N Width D Product Ticks Sum
+      (b2-tape/at (b2-stack/cons Last LeftAfter) b2-symbol/zero (b2-stack/cons b2-symbol/zero Exterior))
+      (bmi-single-output/at Reverse Pad) Run Clock
+    <- bmi-lane Fill Data Cells L Head Read After Stop LeftAfter Last Q Carry Reverse Width D Product Path
+    <- bmi-terminal Carry LeftAfter TailPad Stop Exterior Pad Finish FinishClock
+    <- bmi-prepend-halt Path Finish FinishClock Ticks Sum Run Clock.
+%worlds () (bmi-single _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bmi-single _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Project a concrete insertion's physical halt tape and exact clock.
+bmi-example : bml-raw A B Stack -> b2-tape -> nat -> type.
+%mode bmi-example +Input -End -Clock.
+- : bmi-example (Input : bml-raw A B Stack) End Ticks
+    <- bfs-pop Stack X Right Head
+    <- bmi-run Input bmi-carry/first-one b2-stack/nil Head NA ALength NB BLength DA AProduct DB BProduct
+         BTicks BSum MTicks MSum Ticks Sum End Output Run Clock.
+%worlds () (bmi-example _ _ _).
+%total {} (bmi-example _ _ _).
+
+%query 1 1 bmi-example (bml-raw/at bfp-data/nil bfp-data/nil bfi-cells/nil bfi-cells/nil b2-pad/nil)
+  (b2-tape/at (bfp-delimiter (b2-stack/cons b2-symbol/one b2-stack/nil)) b2-symbol/zero
+    (b2-stack/cons b2-symbol/zero b2-stack/nil))
+  b2-n6.
+
+%query 1 1 bmi-example
+  (bml-raw/at (bfp-data/one bfp-data/nil) (bfp-data/zero bfp-data/nil)
+    (bfi-cells/cons bfi-cells/nil) (bfi-cells/cons bfi-cells/nil) b2-pad/nil)
+  (b2-tape/at
+    (b2-stack/cons b2-symbol/one (bfp-delimiter (bfp-delimiter
+      (b2-stack/cons b2-symbol/one (b2-stack/cons b2-symbol/one b2-stack/nil)))))
+    b2-symbol/zero (b2-stack/cons b2-symbol/zero b2-stack/nil))
+  b2-n10.
