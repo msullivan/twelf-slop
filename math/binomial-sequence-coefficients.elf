@@ -1,0 +1,156 @@
+%% Pascal coefficient specification of the finite binomial transform
+%% Twelf development contributors
+
+
+bt-dot : bc-row K -> si-poly N -> int -> type.
+bt-dot/last :
+    si-signed di-sign/plus A I -> int-mul I X Z
+    -> bt-dot (bc-row/last A) (si-poly/cons X Xs) Z.
+bt-dot/cons :
+    si-signed di-sign/plus A I -> int-mul I X Head -> bt-dot R Xs Tail -> int-add Head Tail Z
+    -> bt-dot (bc-row/cons A R) (si-poly/cons X Xs) Z.
+
+
+%% Appending a zero to a weight row leaves a bounded dot product unchanged.
+bt-dot-raise :
+    bc-row-raise R S -> bt-dot (R:bc-row K) (X:si-poly N) Z
+    -> nat-lt (nat/s K) N -> bt-dot S X Z -> type.
+%mode bt-dot-raise +Padding +Product +Bound -PaddedProduct.
+
+-last : bt-dot-raise bc-row-raise/last
+          (bt-dot/last Embed (Mul:int-mul I X Z)) (nat-lt/s nat-lt/z)
+          (bt-dot/cons Embed Mul (bt-dot/last si-signed/zero int-mul/zero-left) Sum)
+        <- int-add-zero-right Z Sum.
+-cons : bt-dot-raise (bc-row-raise/cons Pad) (bt-dot/cons Embed Mul Tail Sum)
+          (nat-lt/s Bound) (bt-dot/cons Embed Mul Rest Sum)
+        <- bt-dot-raise Pad Tail Bound Rest.
+%worlds () (bt-dot-raise _ _ _ _).
+%total P (bt-dot-raise P _ _ _).
+
+
+%% Adding two weight rows gives the sum of their dot products against
+%% the same integer input.
+bt-dot-add :
+    bc-row-add A B C -> bt-dot A X P -> bt-dot B X Q -> int-add P Q Z
+    -> bt-dot C X Z -> type.
+%mode bt-dot-add +WeightSum +FirstDot +SecondDot +Sum -Dot.
+
+-last : bt-dot-add (bc-row-add/last Add) (bt-dot/last E M) (bt-dot/last F N) Sum (bt-dot/last G Mul)
+        <- si-signed-add E F Add _ G Plus
+        <- int-add-scale Plus M N _ Product Candidate
+        <- int-add-unique Candidate Sum Eq
+        <- int-mul-transport-result Eq Product Mul.
+-cons : bt-dot-add (bc-row-add/cons Rest Add) (bt-dot/cons E M Left SumLeft) (bt-dot/cons F N Right SumRight) Sum
+          (bt-dot/cons G Product Tail Finish)
+        <- si-signed-add E F Add _ G Plus
+        <- int-add-scale Plus M N _ Product HeadSum
+        <- sr-cross SumLeft SumRight Sum _ _ First Second Cross
+        <- int-add-unique First HeadSum Eq
+        <- sc-add-align Eq int-eq/refl Cross Finish
+        <- bt-dot-add Rest Left Right Second Tail.
+%worlds () (bt-dot-add _ _ _ _ _).
+%total A (bt-dot-add A _ _ _ _).
+
+
+%% The next prefix sum adds the current prefix value and the next
+%% increment, with the initial accumulator counted as prefix value zero.
+bt-prefix-cell :
+    {K:nat} bt-prefix A (X:si-poly N) Y -> nat-lt K N
+    -> {P:int} {Z:int} {I:int} si-int-coeff (si-poly/cons A Y) K P
+    -> si-int-coeff (si-poly/cons A Y) (nat/s K) Z
+    -> si-int-coeff X K I -> int-add P I Z -> type.
+%mode bt-prefix-cell +Index +Prefix +Bound -Preceding -Next -Increment
+                    -PrecedingRead -NextRead -IncrementRead -Addition.
+
+-head : bt-prefix-cell nat/z (bt-prefix/cons Add Tail) nat-lt/z _ _ _ si-int-coeff/head
+          (si-int-coeff/tail si-int-coeff/head) si-int-coeff/head Add.
+-tail : bt-prefix-cell (nat/s K) (bt-prefix/cons Head Tail) (nat-lt/s Le) P Z I
+          (si-int-coeff/tail Prior) (si-int-coeff/tail Next) (si-int-coeff/tail Increment) Add
+        <- bt-prefix-cell K Tail Le P Z I Prior Next Increment Add.
+%worlds () (bt-prefix-cell _ _ _ _ _ _ _ _ _ _).
+%total K (bt-prefix-cell K _ _ _ _ _ _ _ _ _).
+
+
+%% Equality of integer values transports the result of a dot product.
+bt-dot-transport : int-eq A B -> bt-dot R X A -> bt-dot R X B -> type.
+%mode bt-dot-transport +Equality +Old -New.
+
+-refl : bt-dot-transport int-eq/refl P P.
+%worlds () (bt-dot-transport _ _ _).
+%total {} (bt-dot-transport _ _ _).
+
+
+%% For every in-range degree, the transform entry is the dot product
+%% with the standard Pascal row of that degree.
+bt-transform-dot :
+    {K:nat} {R:bc-row K} bt-transform (X:si-poly N) Y -> nat-lt K N -> bc-power-row K R
+    -> {Z:int} si-int-coeff Y K Z -> bt-dot R X Z -> type.
+%mode bt-transform-dot +Index +Row +Transform +Bound +PascalRow -Value -OutputRead -Dot.
+
+-first : bt-transform-dot nat/z (bc-row/last (nat/s nat/z)) (bt-transform/cons Tail Sum) nat-lt/z bc-power-row/z Z
+           si-int-coeff/head (bt-dot/last si-signed/plus Product)
+         <- int-mul-one-right Z One
+         <- int-mul-comm One Product.
+-next : bt-transform-dot (nat/s K) _ (bt-transform/cons Tail Prefix) (nat-lt/s Smaller)
+          (bc-power-row/s Add Raise Pascal) Out Read Dot
+        <- nat-lt-weaken Smaller Larger
+        <- bt-transform-dot K _ (bt-transform/cons Tail Prefix) Larger Pascal Same ReadSame First
+        <- bt-transform-dot K _ Tail Smaller Pascal Increment ReadIncrement Second
+        <- bt-prefix-cell K Prefix Smaller _ Out _ Previous Read Added Sum
+        <- sc-coefficient-unique ReadSame Previous EqualPrevious
+        <- sc-coefficient-unique ReadIncrement Added EqualIncrement
+        <- bt-dot-transport EqualPrevious First AlignedFirst
+        <- bt-dot-transport EqualIncrement Second AlignedSecond
+        <- bt-dot-raise Raise AlignedFirst (nat-lt/s Smaller) Raised
+        <- bt-dot-add Add Raised (bt-dot/cons si-signed/zero int-mul/zero-left AlignedSecond int-add/zero-left) Sum Dot.
+%worlds () (bt-transform-dot _ _ _ _ _ _ _ _).
+%total K (bt-transform-dot K _ _ _ _ _ _ _).
+
+
+%% Starting at any integer row, compute a forward image and an inverse
+%% preimage. Independent applications back to that row are equal to it.
+bt-roundtrip :
+    {N:nat} {X:si-poly N} {Forward:si-poly N} {Inverse:si-poly N} {Back:si-poly N} {Again:si-poly N}
+    bt-transform X Forward -> bt-transform Inverse X
+    -> bt-transform Back Forward -> sc-poly-eq X Back
+    -> bt-transform Inverse Again -> sc-poly-eq X Again -> type.
+%mode bt-roundtrip +Width +Input -Forward -Inverse -BackwardRow -ForwardRow -ForwardProof -InverseProof
+                   -BackwardAgain -BackwardEquality -ForwardAgain -ForwardEquality.
+
+-at : bt-roundtrip N X Forward Inverse BackRow AgainRow F I Back EqB Again EqA
+      <- bt-transform-forward X Forward F
+      <- bt-transform-backward N X Inverse I
+      <- bt-transform-backward N Forward BackRow Back
+      <- bt-transform-injective F Back EqB
+      <- bt-transform-forward Inverse AgainRow Again
+      <- bt-transform-unique I Again EqA.
+%worlds () (bt-roundtrip _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bt-roundtrip _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%abbrev bt-test-width = nat/s (nat/s (nat/s nat/z)).
+%abbrev bt-test-row =
+    si-poly/cons (int/pos (nat/s nat/z))
+      (si-poly/cons (int/neg nat/z)
+        (si-poly/cons (int/pos (nat/s (nat/s nat/z))) si-poly/nil)).
+%abbrev bt-test-forward =
+    si-poly/cons (int/pos (nat/s nat/z))
+      (si-poly/cons (int/pos nat/z)
+        (si-poly/cons (int/pos (nat/s (nat/s nat/z))) si-poly/nil)).
+%abbrev bt-test-inverse =
+    si-poly/cons (int/pos (nat/s nat/z))
+      (si-poly/cons (int/neg (nat/s (nat/s nat/z)))
+        (si-poly/cons (int/pos (nat/s (nat/s (nat/s (nat/s (nat/s (nat/s nat/z))))))) si-poly/nil)).
+
+
+%% The row (2,-1,3) has binomial forward image (2,1,3) and inverse
+%% image (2,-3,7). The degree-two output agrees with the Pascal dot.
+bt-example : type.
+
+-check : bt-example
+         <- bt-roundtrip bt-test-width bt-test-row bt-test-forward bt-test-inverse bt-test-row bt-test-row F _ _ sc-poly-eq/refl _ sc-poly-eq/refl
+         <- bc-power-row-build (nat/s (nat/s nat/z)) _ Pascal
+         <- bt-transform-dot (nat/s (nat/s nat/z)) _ F (nat-lt/s (nat-lt/s nat-lt/z)) Pascal
+              (int/pos (nat/s (nat/s nat/z))) _ _.
+
+%query 1 1 bt-example.
