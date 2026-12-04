@@ -1,0 +1,134 @@
+%% Tape-preserving branches for indexed one-tape handoffs
+%% Twelf development contributors
+
+%abbrev it-handoff-act = [Q:fin S] [X:fin A]
+    it-action/go Q (it-edits/cons X it-motion/stay it-edits/nil).
+
+
+%% Populate a suffix of symbol branches. The embedding gives each local
+%% index its stamp in the complete scanned alphabet.
+it-handoff-branches :
+    fin S -> (fin N -> fin A) -> it-branches (nat/s nat/z) S A nat/z N -> type.
+
+it-handoff-branches/nil : it-handoff-branches Q Embed it-branches/nil.
+
+it-handoff-branches/cons :
+    {Embed:fin (nat/s N) -> fin A}
+    it-handoff-branches Q ([x] Embed (fin/s x)) Tail
+    -> it-handoff-branches Q Embed
+       (it-branches/cons (it-row/leaf (it-handoff-act Q (Embed fin/z))) Tail).
+
+
+%% Construct a vector of tape-preserving goto actions for the given embedding.
+it-handoff-branches-build :
+    {N:nat} {Q:fin S} {Embed:fin N -> fin A} {Bs:it-branches (nat/s nat/z) S A nat/z N}
+    it-handoff-branches Q Embed Bs -> type.
+%mode it-handoff-branches-build +Count +Target +Embedding -Branches -Proof.
+
+- : it-handoff-branches-build nat/z _ _ it-branches/nil it-handoff-branches/nil.
+
+- : it-handoff-branches-build (nat/s N) Q Embed
+      (it-branches/cons (it-row/leaf (it-handoff-act Q (Embed fin/z))) Tail)
+      (it-handoff-branches/cons Embed D)
+     <- it-handoff-branches-build N Q ([x] Embed (fin/s x)) Tail D.
+
+%worlds () (it-handoff-branches-build _ _ _ _ _).
+%total N (it-handoff-branches-build N _ _ _ _).
+
+
+it-handoff-row :
+    fin S -> it-row (nat/s nat/z) S A (nat/s nat/z) -> type.
+
+it-handoff-row/at :
+    it-handoff-branches Q ([x] x) Bs -> it-handoff-row Q (it-row/branch Bs).
+
+
+%% Construct the row whose every branch goes to a fixed bounded target.
+it-handoff-row-build :
+    {A:nat} {Q:fin S} {Row:it-row (nat/s nat/z) S A (nat/s nat/z)}
+    it-handoff-row Q Row -> type.
+%mode it-handoff-row-build +Alphabet +Target -Row -Proof.
+
+- : it-handoff-row-build A Q (it-row/branch Bs) (it-handoff-row/at D)
+     <- it-handoff-branches-build A Q ([x] x) Bs D.
+
+%worlds () (it-handoff-row-build _ _ _ _).
+%total {} (it-handoff-row-build _ _ _ _).
+
+
+%% At any scanned symbol index, the generated branch writes exactly that symbol.
+it-handoff-branch-get :
+    {D:it-handoff-branches Q Embed Bs} {X:fin N}
+    it-branch-lookup (Bs:it-branches (nat/s nat/z) S A nat/z N) X
+                     (it-row/leaf (it-handoff-act Q (Embed X))) -> type.
+%mode it-handoff-branch-get +Branches +Symbol -Lookup.
+
+- : it-handoff-branch-get (it-handoff-branches/cons _ _) fin/z it-branch-lookup/z.
+
+- : it-handoff-branch-get (it-handoff-branches/cons _ D) (fin/s X) (it-branch-lookup/s Get)
+     <- it-handoff-branch-get D X Get.
+
+%worlds () (it-handoff-branch-get _ _ _).
+%total X (it-handoff-branch-get _ X _).
+
+
+%% The handoff tick changes the state and preserves the exact stored tape.
+it-handoff-tick :
+    it-handoff-row Q Row -> it-table-lookup Table From Row
+    -> {Blank:fin A} {Tape:it-tape A}
+    it-tick (it-machine/make Blank Table)
+      (it-conf/at From (it-tapes/cons Tape it-tapes/nil))
+      (it-outcome/next (it-conf/at Q (it-tapes/cons Tape it-tapes/nil))) -> type.
+%mode it-handoff-tick +Row +Lookup +Blank +Tape -Tick.
+
+- : it-handoff-tick (it-handoff-row/at D) Get Blank (it-tape/at L X R)
+      (it-tick/at (it-act/go (it-edit/cons it-edit/nil it-write/stay))
+        (it-row-lookup/branch it-row-lookup/leaf Branch) (it-scan/cons it-scan/nil) Get)
+     <- it-handoff-branch-get D X Branch.
+
+%worlds () (it-handoff-tick _ _ _ _ _).
+%total {} (it-handoff-tick _ _ _ _ _).
+
+
+%% Every letter in a fully stopping row chooses stop.
+it-stop-branches :
+    it-branches (nat/s nat/z) S A nat/z N -> type.
+
+it-stop-branches/nil : it-stop-branches it-branches/nil.
+
+it-stop-branches/cons :
+    it-stop-branches Bs
+    -> it-stop-branches (it-branches/cons (it-row/leaf it-action/stop) Bs).
+
+
+%% Select a stopping leaf of an all-stop branch vector.
+it-stop-branch-get :
+    {D:it-stop-branches Bs} {X:fin N}
+    it-branch-lookup (Bs:it-branches (nat/s nat/z) S A nat/z N)
+                     X (it-row/leaf it-action/stop) -> type.
+%mode it-stop-branch-get +Branches +Symbol -Lookup.
+
+- : it-stop-branch-get (it-stop-branches/cons _) fin/z it-branch-lookup/z.
+
+- : it-stop-branch-get (it-stop-branches/cons Bs) (fin/s X) (it-branch-lookup/s D)
+     <- it-stop-branch-get Bs X D.
+
+%worlds () (it-stop-branch-get _ _ _).
+%total X (it-stop-branch-get _ X _).
+
+
+%% At a certified exit row, stopping leaves any scanned tape unchanged.
+it-stop-row-tick :
+    it-stop-branches Bs -> it-table-lookup Table Q (it-row/branch Bs)
+    -> {Blank:fin A} {Tape:it-tape A}
+    it-tick (it-machine/make Blank Table)
+      (it-conf/at Q (it-tapes/cons Tape it-tapes/nil)) it-outcome/stop -> type.
+%mode it-stop-row-tick +Branches +Lookup +Blank +Tape -Tick.
+
+- : it-stop-row-tick D Lookup _ (it-tape/at L X R)
+      (it-tick/at it-act/stop (it-row-lookup/branch it-row-lookup/leaf Branch)
+                             (it-scan/cons it-scan/nil) Lookup)
+     <- it-stop-branch-get D X Branch.
+
+%worlds () (it-stop-row-tick _ _ _ _ _).
+%total {} (it-stop-row-tick _ _ _ _ _).

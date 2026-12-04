@@ -30,3 +30,17 @@ the two-tick runs from final states one and three.
 Load `indexed-tm-relocate.elf` and `indexed-tm-link.elf` after
 `indexed-tm.elf`. Load `indexed-tm-link-correct.elf` after those
 files, `indexed-tm-determinism.elf`, and `indexed-tm-tick-build.elf`.
+
+## Sequential handoff on one tape
+
+After linking, `it-chain-build` replaces a certified all-stop row in
+the left segment with a goto to a supplied right entry. The goto copies
+the scanned symbol and stays in place. For left and right halting runs
+with the same tape at their boundary, `it-chain-preserve` returns a
+combined run with the right endpoint embedded in the linked table.
+`it-chain-tick-counts` proves that the combined clock is the sum of the
+two clocks, including each phase's original stop. The handoff move
+takes the place of the left stop tick.
+
+Load `indexed-tm-handoff.elf`, `indexed-tm-table-update.elf`, and
+`indexed-tm-chain.elf` after the link correctness proof.
