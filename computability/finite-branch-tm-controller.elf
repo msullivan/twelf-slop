@@ -90,7 +90,8 @@ fnb-guarded-menu/at :
 fnb-guarded-menu-build :
     {T:fnb-table} {Accept:nat} {Source:nat} {X:tm-symbol} {Menu:fnb-menu N} {Base:nat}
     fnb-guarded-span Menu Base Exhaust Next
- -> {TailL:tm-table} {TailR:tm-table} {Left:tm-table} {Right:tm-table}
+ -> {TailL:tm-sized-table TailLRows} {TailR:tm-sized-table TailRRows}
+    {Left:tm-sized-table LeftRows} {Right:tm-sized-table RightRows}
     fnb-guarded-menu T Accept Source X Menu Base Exhaust Next TailL TailR Left Right -> type.
 %mode fnb-guarded-menu-build +Table +AcceptState +SourceState +Scan +Menu +Base +Span
   +LeftSuffix +RightSuffix -Left -Right -Layout.
@@ -104,13 +105,18 @@ fnb-guarded-menu-build :
 %total {} (fnb-guarded-menu-build _ _ _ _ _ _ _ _ _ _ _ _).
 
 
+%% A dispatcher can prefix a tail of any length.
+%abbrev fnb-dispatch-maker = [OutputLength:nat -> nat]
+    ({N:nat} tm-sized-table N -> tm-sized-table (OutputLength N)).
+
+
 fnb-controller-layout :
     fnb-table -> nat -> fnb-table -> nat -> nat -> nat
- -> (tm-table -> tm-table) -> tm-table -> tm-table -> type.
+ -> fnb-dispatch-maker Width -> tm-table -> tm-table -> type.
 
 fnb-controller-layout/nil :
     fnb-controller-layout T Accept fnb-table/nil Source Dispatch Menu
-      ([tail:tm-table] tail) tm-table/nil tm-table/nil.
+      ([n:nat] [tail:tm-sized-table n] tail) tm-table/nil tm-table/nil.
 
 fnb-controller-layout/row :
     fnb-guarded-menu T Accept Source tm-symbol/blank B Menu EndB Zero LeftZero RightZero Left Right
@@ -119,7 +125,7 @@ fnb-controller-layout/row :
  -> fnb-controller-layout T Accept Rows (nat/s Source) (fnb-next-dispatch Dispatch) Next
       DispatchRest LeftTail RightTail
  -> fnb-controller-layout T Accept (fnb-table/row (fnb-row/at B Z O) Rows) Source Dispatch Menu
-      ([tail:tm-table] fnb-dispatch-rows Dispatch Menu Zero One (DispatchRest tail)) Left Right.
+      ([n:nat] [tail:tm-sized-table n] fnb-dispatch-rows Dispatch Menu Zero One (DispatchRest n tail)) Left Right.
 
 
 %% Compile all source rows into one dispatcher prefix shared by
@@ -127,17 +133,17 @@ fnb-controller-layout/row :
 %% names the exact three allocated menu entries for its source row.
 fnb-controller-layout-build :
     {T:fnb-table} {Accept:nat} {Rows:fnb-table} {Source:nat} {Dispatch:nat} {Menu:nat} nat-le red-one Menu
- -> {MakeDispatch:tm-table -> tm-table} {Left:tm-table} {Right:tm-table}
+ -> {MakeDispatch:fnb-dispatch-maker Width} {Left:tm-sized-table LeftRows} {Right:tm-sized-table RightRows}
     fnb-controller-layout T Accept Rows Source Dispatch Menu MakeDispatch Left Right -> type.
 %mode fnb-controller-layout-build +Table +AcceptState +Rows +SourceState +DispatchBase +MenuBase +Positive
   -MakeDispatch -Left -Right -Layout.
 
 -nil : fnb-controller-layout-build T Accept fnb-table/nil Source Dispatch Menu Positive
-        ([tail:tm-table] tail) tm-table/nil tm-table/nil fnb-controller-layout/nil.
+        ([n:nat] [tail:tm-sized-table n] tail) tm-table/nil tm-table/nil fnb-controller-layout/nil.
 
 -row : fnb-controller-layout-build T Accept (fnb-table/row (fnb-row/at B Z O) Rows)
         Source Dispatch Menu Positive
-        ([tail:tm-table] fnb-dispatch-rows Dispatch Menu Zero One (DispatchRest tail)) Left Right
+        ([n:nat] [tail:tm-sized-table n] fnb-dispatch-rows Dispatch Menu Zero One (DispatchRest n tail)) Left Right
         (fnb-controller-layout/row BlankCode ZeroCode OneCode Rest)
       <- fnb-guarded-span-build B Menu Positive _ Zero BlankSpan
       <- fnb-next-menu-positive BlankSpan ZeroPositive
@@ -159,7 +165,7 @@ fnb-controller-layout-build :
 
 
 %abbrev fnb-controller-terminals =
-    [tail:tm-table]
+    [tail:tm-sized-table TailRows]
     fnb-stop-row (fnb-local-bounce fnb-accept-state
       (fnb-stop-row (fnb-local-bounce fnb-reject-state tail))).
 
@@ -170,8 +176,8 @@ fnb-controller-code/at :
     fnb-dispatch-limit T fnb-first-dispatch Menu
  -> fnb-controller-layout T Accept T nat/z fnb-first-dispatch Menu Dispatch Left Right
  -> fnb-controller-code T Accept
-      (bn-machine/at (fnb-controller-terminals (Dispatch Left))
-        (fnb-controller-terminals (Dispatch Right))).
+      (bn-machine/at (fnb-controller-terminals (Dispatch _ Left))
+        (fnb-controller-terminals (Dispatch _ Right))).
 
 
 %% Build a fixed native two-arm table for the original finite
@@ -181,7 +187,7 @@ fnb-controller-build :
 %mode fnb-controller-build +Table +AcceptState -Machine -Layout.
 
 -at : fnb-controller-build T Accept
-       (bn-machine/at (fnb-controller-terminals (Dispatch L)) (fnb-controller-terminals (Dispatch R)))
+       (bn-machine/at (fnb-controller-terminals (Dispatch _ L)) (fnb-controller-terminals (Dispatch _ R)))
        (fnb-controller-code/at Limit Layout)
      <- fnb-dispatch-limit-build T fnb-first-dispatch Menu Limit
      <- fnb-dispatch-limit-positive Limit (nat-le/s nat-le/z) Positive
@@ -196,7 +202,7 @@ fnb-controller-build :
 fnb-dispatch-end :
     fnb-controller-layout T Accept Rows Source Base Menu Dispatch L R
  -> fnb-dispatch-limit Rows Base Limit
- -> {Tail:tm-table} tm-link-append P (Dispatch Tail) Base Full
+ -> {Tail:tm-sized-table TailRows} tm-link-append P (Dispatch _ Tail) Base Full
  -> tm-link-append P' Tail Limit Full -> type.
 %mode fnb-dispatch-end +Layout +Span +Tail +Cursor -End.
 
@@ -217,7 +223,7 @@ fnb-dispatch-end :
 %% The four shared terminal/bounce rows form a native prefix, so
 %% the first dispatcher starts at the fourth successor of zero.
 fnb-terminal-prefix :
-    {Tail:tm-table} tm-link-append (fnb-controller-terminals tm-table/nil)
+    {Tail:tm-sized-table TailRows} tm-link-append (fnb-controller-terminals tm-table/nil)
       Tail fnb-first-dispatch (fnb-controller-terminals Tail) -> type.
 %mode fnb-terminal-prefix +Suffix -Cursor.
 
@@ -307,8 +313,8 @@ fnb-controller-find-row :
  -> fnb-source-slot Rows Rel Dispatch (fnb-slot/row Row At)
  -> nat-add Rel Source Absolute
  -> fnb-slot-menu (fnb-slot/row Row At) X M
- -> {DTL:tm-table} {DTR:tm-table} tm-link-append DPL (MakeDispatch DTL) Dispatch FullL
- -> tm-link-append DPR (MakeDispatch DTR) Dispatch FullR
+ -> {DTL:tm-sized-table DTLRows} {DTR:tm-sized-table DTRRows} tm-link-append DPL (MakeDispatch _ DTL) Dispatch FullL
+ -> tm-link-append DPR (MakeDispatch _ DTR) Dispatch FullR
  -> tm-link-append MPL L Menu FullL -> tm-link-append MPR R Menu FullR
  -> fnb-placed-menu T Accept Absolute At X M (bn-machine/at FullL FullR)
  -> type.
@@ -364,8 +370,8 @@ fnb-controller-menu :
        (Slot:fnb-source-slot T Q fnb-first-dispatch (fnb-slot/row Row Dispatch))
        Lookup Place
      <- fnb-slot-menu-forward Slot Lookup View
-     <- fnb-terminal-prefix (D Left) DL
-     <- fnb-terminal-prefix (D Right) DR
+     <- fnb-terminal-prefix (D _ Left) DL
+     <- fnb-terminal-prefix (D _ Right) DR
      <- fnb-dispatch-end Layout Limit Left DL ML
      <- fnb-dispatch-end Layout Limit Right DR MR
      <- nat-add-right-zero Q Offset
