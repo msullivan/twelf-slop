@@ -1,0 +1,106 @@
+%% Pair-aligned paths and their exact native binary clocks
+%% Twelf development contributors
+
+fxe-config : type.
+fxe-config/at : nat -> fxe-list -> fxe-token -> fxe-list -> fxe-config.
+
+fxe-jump : fxe-config -> fxe-config -> type.
+fxe-jump/right :
+  fxe-right-route Q H W Next -> fxe-pop R N Tail
+  -> fxe-jump (fxe-config/at Q L H R) (fxe-config/at Next (fxe-list/cons W L) N Tail).
+fxe-jump/left :
+  fxe-left-route Q H W Next
+  -> fxe-jump (fxe-config/at Q (fxe-list/cons N L) H R) (fxe-config/at Next L N (fxe-list/cons W R)).
+
+fxe-path : fxe-config -> fxe-config -> nat -> type.
+fxe-path/nil : fxe-path C C nat/z.
+fxe-path/cons : fxe-jump A B -> fxe-path B C N -> fxe-path A C (nat/s N).
+
+fxe-halt : fxe-config -> fxe-config -> nat -> type.
+fxe-halt/stop :
+  fxe-stop-route Q H Exit -> fxe-halt (fxe-config/at Q L H R) (fxe-config/at Exit L H R) nat/z.
+fxe-halt/next : fxe-jump A B -> fxe-halt B C N -> fxe-halt A C (nat/s N).
+
+
+%% Concatenate two pair paths while retaining their exact move sum.
+fxe-path-append :
+  fxe-path A B N -> fxe-path B C M -> {K : nat} nat-add N M K -> fxe-path A C K -> type.
+%mode fxe-path-append +First +Second -Moves -Sum -Combined.
+-nil : fxe-path-append fxe-path/nil (Rest : fxe-path B C M) M nat-add/z Rest.
+-cons : fxe-path-append (fxe-path/cons Step Tail) Second (nat/s K) (nat-add/s Sum) (fxe-path/cons Step Both)
+        <- fxe-path-append Tail Second K Sum Both.
+%worlds () (fxe-path-append _ _ _ _ _).
+%total D (fxe-path-append D _ _ _ _).
+
+
+%% Add exactly one final move to a pair path.
+fxe-path-last : fxe-path A B N -> fxe-jump B C -> fxe-path A C (nat/s N) -> type.
+%mode fxe-path-last +Path +Last -Combined.
+-nil : fxe-path-last fxe-path/nil Step (fxe-path/cons Step fxe-path/nil).
+-cons : fxe-path-last (fxe-path/cons Step Tail) Final (fxe-path/cons Step Full)
+        <- fxe-path-last Tail Final Full.
+%worlds () (fxe-path-last _ _ _).
+%total D (fxe-path-last D _ _).
+
+
+%% Prepend a pair path to a halt, adding exactly its number of moves.
+fxe-path-halt :
+  fxe-path A B N -> fxe-halt B C M -> {K : nat} nat-add N M K -> fxe-halt A C K -> type.
+%mode fxe-path-halt +Prefix +Halt -Moves -Sum -Full.
+-nil : fxe-path-halt fxe-path/nil (Tail : fxe-halt B C M) M nat-add/z Tail.
+-cons : fxe-path-halt (fxe-path/cons Step Rest) Tail (nat/s K) (nat-add/s Sum) (fxe-halt/next Step Run)
+        <- fxe-path-halt Rest Tail K Sum Run.
+%worlds () (fxe-path-halt _ _ _ _ _).
+%total D (fxe-path-halt D _ _ _ _).
+
+
+fxe-config-code : b2-stack -> fxe-config -> b2-config -> type.
+fxe-config-code/at :
+  fxe-tape Ext L H R Tape -> fxe-config-code Ext (fxe-config/at Q L H R) (b2-config/at Q Tape).
+
+
+%% Each pair jump is an exact four-step path of the physical machine.
+fxe-jump-native :
+  fxe-jump A B -> fxe-config-code Ext A Start
+  -> {End : b2-config} fxe-config-code Ext B End -> b2-path fxe-table Start End b2-n4 -> type.
+%mode fxe-jump-native +Jump +Input -Final -Encoding -Path.
+-right : fxe-jump-native
+           (fxe-jump/right (Route : fxe-right-route Q H W Target) Pop) (fxe-config-code/at Tape)
+           (b2-config/at Target End) (fxe-config-code/at Encoded) Path
+         <- fxe-physical-right Route Tape Pop End Encoded Path.
+-left : fxe-jump-native (fxe-jump/left (Route : fxe-left-route Q H W Target)) (fxe-config-code/at Tape)
+          (b2-config/at Target End) (fxe-config-code/at Encoded) Path
+        <- fxe-physical-left Route Tape End Encoded Path.
+%worlds () (fxe-jump-native _ _ _ _ _).
+%total {} (fxe-jump-native _ _ _ _ _).
+
+
+%% Prepend exactly four native moving ticks.
+fxe-physical-prepend :
+  b2-path fxe-table A B b2-n4 -> {Tail : b2-halts fxe-table B C} b2-halt-time Tail N
+  -> {Run : b2-halts fxe-table A C} b2-halt-time Run (b2-plus4 N) -> type.
+%mode fxe-physical-prepend +Path +Halt +Clock -Run -Combined.
+- : fxe-physical-prepend
+      (b2-path/cons First (b2-path/cons Second (b2-path/cons Third (b2-path/cons Fourth b2-path/nil))))
+      Tail Clock (b2-halts/next (b2-halts/next (b2-halts/next (b2-halts/next Tail Fourth) Third) Second) First)
+      (b2-halt-time/next (b2-halt-time/next (b2-halt-time/next (b2-halt-time/next Clock)))).
+%worlds () (fxe-physical-prepend _ _ _ _ _).
+%total {} (fxe-physical-prepend _ _ _ _ _).
+
+
+%% A halt after N pair moves realizes exactly 4N+3 actual ticks.
+fxe-halt-native :
+  fxe-halt A B N -> fxe-config-code Ext A Start
+  -> {End : b2-config} fxe-config-code Ext B End -> {D : nat} nat-mul N b2-n4 D
+  -> {Run : b2-halts fxe-table Start End} b2-halt-time Run (b2-plus3 D) -> type.
+%mode fxe-halt-native +Halt +Input -Final -Encoding -Moves -Product -Native -Clock.
+-stop : fxe-halt-native (fxe-halt/stop (Route : fxe-stop-route Q H Exit)) (fxe-config-code/at Input)
+          (b2-config/at Exit End) (fxe-config-code/at Encoded) nat/z nat-mul/z Run Clock
+        <- fxe-physical-stop Route Input End Encoded Run Clock.
+-next : fxe-halt-native (fxe-halt/next Step Rest) Input End Encoded (b2-plus4 D)
+          (nat-mul/s (nat-add/s (nat-add/s (nat-add/s (nat-add/s nat-add/z)))) Product) Run Clock
+        <- fxe-jump-native Step Input Mid Intermediate Path
+        <- fxe-halt-native Rest Intermediate End Encoded D Product Tail Time
+        <- fxe-physical-prepend Path Tail Time Run Clock.
+%worlds () (fxe-halt-native _ _ _ _ _ _ _ _).
+%total D (fxe-halt-native D _ _ _ _ _ _ _).
