@@ -768,3 +768,16 @@ odd prime, checks the six possible divisors of 12, and eliminates
 the composite candidates 9 and 25. The finite-list certificate and
 the Carmichael divisibility certificate can each be constructed
 from the other. The executable classifier accepts 13 and rejects 11.
+
+Exactly **144 positive moduli** satisfy `λ(m) | 24`.
+`math/carmichael-finite-moduli-count.elf` checks the mixed-radix
+ordinal for the five exponent bounds, with radices 6, 3, 2, 2, and 2.
+`math/carmichael-finite-moduli-split.elf` proves uniqueness of the
+complete power of a prime dividing a modulus and extracts that
+power from a grouped finite factorization.
+`math/carmichael-finite-moduli-bijection.elf` then pairs each eligible
+modulus with one ordinal below 144. Ranking removes the five primes
+and proves the remaining cofactor is one. Unranking builds an
+eligible modulus from the five digits. Uniqueness of the split
+certificates and the mixed-radix representation give both
+directions of the bijection.
