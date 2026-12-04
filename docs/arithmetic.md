@@ -578,3 +578,26 @@ proves that the sum of μ(d) floor(A/d) floor(B/d) through the smaller
 side equals the exact number of coprime ordered pairs. The integer
 value of the weighted sum is unique. Both orientations of the 2 by 3
 rectangle give five.
+
+### Grouped mixed quotient calculation
+
+[math/coprime-rectangle-quotient-blocks.elf](../math/coprime-rectangle-quotient-blocks.elf)
+combines the two per-side quotient runs. The exact mixed interval has
+an excluded lower endpoint given by the larger lower cut and an
+inclusive upper endpoint given by the smaller upper endpoint. The
+checker verifies both directions of the interval characterization.
+At cursor five in a 6 by 8 rectangle, the quotient pair (1,1) has
+interval (4,6].
+
+[math/coprime-rectangle-quotient-eval.elf](../math/coprime-rectangle-quotient-eval.elf)
+uses cached Möbius prefix differences across the joint intervals.
+It counts four floor divisions and one mixed quotient product per
+block. The block count is at most the smaller side. Upper endpoints
+are available from a separate proof so the descending evaluator can
+advance using just the lower cuts.
+[math/coprime-rectangle-quotient-correct.elf](../math/coprime-rectangle-quotient-correct.elf)
+proves agreement with the mixed weighted-floor formula.
+[math/coprime-rectangle-quotient-compose.elf](../math/coprime-rectangle-quotient-compose.elf)
+runs the sieve, prefix accumulation, and grouped rectangle evaluation.
+The checked 2 by 3 example gives five pairs in two blocks and eight
+floor divisions.
