@@ -586,3 +586,11 @@ by its original row-choice vector. The resulting list sum is
 exactly the product determinant. Its proof uses distributivity
 to move each coefficient inside a subtree sum and associativity
 to join the lists of contributions from successive choices.
+
+The labelled sum has exact path certificates in both directions.
+`matrix-leibniz-flat-follow` locates a contribution for any
+bounded choice vector and proves that its value is the left-hand
+coefficient product times the gathered right-hand determinant.
+`matrix-leibniz-flat-sound` recovers the same data from any
+member of the flattened list, including the bounds on its choice
+vector.
