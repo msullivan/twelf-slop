@@ -595,3 +595,17 @@ native clock is at most (3P+2m+8). The binary simulator multiplies that
 bound by four. The clock proof uses the fact that a native tick adds
 at most one represented tape cell, so the length of the emitted word
 is at most the represented launch size plus the producer clock.
+
+### Model count of the actual packed complement
+
+`npc-model-forward` and `npc-model-back` map satisfying assignments by
+flipping every assignment bit. `npc-assignment-inverse` checks that the
+two maps recover the original assignment exactly. `npc-census-equal`
+compares independent exhaustive censuses by swapping the zero and one
+children of each assignment branch.
+
+`npc-actual-count` recovers the original model census from the shared
+Cook–Levin result, aligns it with the formula read by the controller,
+and builds an independent census for the complemented packed word
+at the actual two-symbol halt. This gives the original bounded
+accepting-path count for the emitted formula.
