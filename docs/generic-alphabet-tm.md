@@ -96,31 +96,29 @@ halt.
 Load the correctness file after the step theorem and
 `turing-determinism.elf`.
 
-## Bounded source tables
+## Length-indexed source tables
 
-The [shared assembler](tm-assembler.md) compiles any finite-alphabet
-assembly table with `S` rows and `A` symbols to `it-sttm (S + 1) A`.
-Present state ordinals keep their addresses. Missing ordinals map
-to one appended explicit stop row. Halting correspondence holds
-in both directions with the same tick count and recorded tape.
+The [shared table conversion](tm-assembler.md) indexes any finite-alphabet
+one-head table with `S` rows and `A` symbols as an `it-table 1 A S`.
+State labels keep their original natural ordinals, including jumps
+beyond the last row. The conversion preserves exact configurations
+and tick counts in both directions.
 
 ## Indexed caller interface
 
 `gac-compile-build` accepts an indexed one-tape source with its first
 symbol designated blank and with left, right, or stop actions. The
-`gie-compatible` witness records these two conditions. The result is an
-indexed ternary one-tape machine with a constructed state bound.
-`gac-input-build` builds its encoded launch from any bounded source
-configuration. `gac-preserve` and `gac-reflect` relate its halting runs
-and exact encoded final configurations to the indexed source runs.
+`gie-compatible` witness records these conditions. The result is an
+indexed ternary machine with its actual table length.
+`gac-input-build` builds an encoded launch from any source configuration.
+`gac-preserve` and `gac-reflect` relate halting runs and the encoded
+final configurations.
 
-The construction erases the source's finite bounds internally for the
-existing finite-alphabet compiler. The erasure uses exact state ordinals
-and shares the indexed tape representation, preserving one tick in
-both directions. It resolves the target table with the shared assembler. The caller-facing compile, input, and halting
-judgments all use indexed machines and configurations.
+The construction converts the source's rows to one-head syntax for
+the finite-alphabet compiler. It reuses the shared table correspondence
+for the source and for indexing the target. In both conversions,
+the original labels and tape representations are retained.
 
-Load `indexed-tm-generic-erase.elf` and
-`indexed-tm-generic-erase-correct.elf` after the generic-alphabet model.
-Load `indexed-tm-generic-ternary.elf` after those files, the assembler
-correctness proof, and the finite-alphabet compiler correctness file.
+Load `indexed-tm-generic-erase.elf` after the generic-alphabet model and
+`tm-reindex.elf`. Load `indexed-tm-generic-ternary.elf` after the erasure,
+`tm-reindex-correct.elf`, and the finite-alphabet compiler correctness file.
