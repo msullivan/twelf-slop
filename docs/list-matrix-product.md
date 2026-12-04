@@ -539,3 +539,20 @@ with a certificate that the transpose is upper triangular.
 an identity matrix of any size, including size zero. The
 two-element field checks include upper and lower triangular
 matrices with off-diagonal entries, and a square identity.
+
+## Multilinear row expansion
+
+`list-matrix-product-row-combinations` in
+`templates/list-matrix-row-combination.gelf` turns any rectangular
+product witness into a linear combination for each product row.
+The left matrix row supplies the coefficients, and the right
+matrix supplies the rows in their original order.
+
+`matrix-leibniz-expand-one-row` in
+`templates/list-matrix-leibniz-expand-row.gelf` expands a
+determinant with one such row in a square matrix. For each
+original source row, the resulting certificate holds the
+determinant obtained by inserting just that row into the
+shared context, its coefficient product, and the exact sum.
+The empty combination uses the checked zero-row determinant
+law.
