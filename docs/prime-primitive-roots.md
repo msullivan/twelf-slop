@@ -839,3 +839,16 @@ cycles and proves that each has length `ord_e(d)`. In particular,
 the number of units of exact order e is the number of those cycles
 times `ord_e(d)`. The theorem also applies when the census is empty.
 The executable example checks the singleton cycle at modulus one.
+
+`math/modular-power-global-cycles.elf` combines the cycle
+decompositions over the divisor orders of `λ(m)`. The global point
+ranks cover every bounded unit, and the list of cycle lengths gives
+one entry for each cycle. The lengths sum to the size of the unit
+census. A multiplicity query counts the cycles of any proposed
+length.
+
+`math/modular-power-global-cycle-owners.elf` checks disjointness
+explicitly. Each bounded unit has a unique global cycle ordinal,
+and every cycle ordinal provides a bounded representative. The
+modulus-one example runs the global construction, queries the
+multiplicity of length one, and decodes its sole cycle.
