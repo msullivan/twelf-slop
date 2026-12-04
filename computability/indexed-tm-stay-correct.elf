@@ -1,0 +1,231 @@
+%% Halting equivalence for elimination of stationary writes
+%% Twelf development contributors
+
+se-config : it-conf se-one (nat/s A) -> it-conf se-one (nat/s A) -> type.
+se-config/at :
+    nat-mul Q (nat/s (nat/s A)) P -> se-tape (Source:it-tape (nat/s A)) Target
+    -> se-config (asm-single-config Q Source) (asm-single-config P Target).
+
+
+se-outcome : se-target (nat/s A) M -> it-conf se-one (nat/s A)
+              -> it-outcome se-one (nat/s A) -> type.
+se-outcome/stop : it-stop Target Start -> se-outcome Target Start it-outcome/stop.
+se-outcome/move :
+    it-step Target Start Aligned -> se-config Next Aligned
+    -> se-outcome Target Start (it-outcome/next Next).
+se-outcome/stay :
+    it-step Target Start Mid -> it-step Target Mid Aligned -> se-config Next Aligned
+    -> se-outcome Target Start (it-outcome/next Next).
+
+
+%abbrev se-tick/at :
+    it-act fin/z Act (it-tapes/cons (it-tape/at L X R) it-tapes/nil) Out
+    -> asm-lookup Table Q (it-symbols/cons X it-symbols/nil) Act
+    -> it-tick Table (asm-single-config Q (it-tape/at L X R)) Out
+    = [Action] [Lookup] asm-tick/at Action Lookup (it-scan/cons it-scan/nil).
+%abbrev se-act/write :
+    it-write fin/z W Motion Tape Updated
+    -> it-act fin/z (se-go Q W Motion) (it-tapes/cons Tape it-tapes/nil)
+        (it-outcome/next (asm-single-config Q Updated))
+    = [Write] it-act/go (it-edit/cons it-edit/nil Write).
+
+
+%% Transfer the selected instruction to a stop, a move, or two opposite moves.
+se-execute :
+    se-entry Target nat/z Entry X Act
+    -> it-act fin/z Act (it-tapes/cons (it-tape/at L X R) it-tapes/nil) Out
+    -> se-tape (it-tape/at L X R) Padded
+    -> se-outcome Target (asm-single-config Entry Padded) Out -> type.
+%mode se-execute +Entry +SourceAct +Tape -TargetAction.
+
+- : se-execute (se-entry/absent Lookup) it-act/stop (se-tape/at _ _)
+         (se-outcome/stop (se-tick/at it-act/stop Lookup)).
+
+- : se-execute (se-entry/present Lookup _ _ (se-instruction/stop _)) it-act/stop (se-tape/at _ _)
+         (se-outcome/stop (se-tick/at it-act/stop Lookup)).
+
+- : se-execute (se-entry/present Lookup _ _ (se-instruction/move Addr _))
+         (se-act/write Move) (Tape:se-tape _ (it-tape/at _ _ _))
+         (se-outcome/move (se-tick/at (se-act/write Padded) Lookup) (se-config/at Addr Align))
+     <- se-move Move Tape _ Padded Align.
+
+- : se-execute (se-entry/present Lookup HelperAddress Suffix (se-instruction/stay Addr Return))
+         (se-act/write Stay) (Tape:se-tape _ (it-tape/at _ _ _))
+         (se-outcome/stay (se-tick/at (se-act/write Right) Lookup)
+            (se-tick/at (se-act/write Left) Helper) (se-config/at Addr Align))
+     <- se-stay Stay Tape Neighbor _ Right _ Left Align
+     <- se-return-row-lookup Return Neighbor Branch
+     <- se-helper-lookup HelperAddress Suffix Branch Helper.
+
+%worlds () (se-execute _ _ _ _).
+%total {} (se-execute _ _ _ _).
+
+
+%% Simulate each source tick from a block entry, allowing trailing blank padding.
+se-simulate :
+    se-rows nat/z Source Target -> se-config C BC -> it-tick Source C Out
+    -> se-outcome Target BC Out -> type.
+%mode se-simulate +Compiler +Configuration +Tick -Outcome.
+
+- : se-simulate Rows (se-config/at Addr Tape) (se-tick/at Act Lookup) Out
+     <- se-lookup Rows Lookup Addr Entry
+     <- se-execute Entry Act Tape Out.
+
+%worlds () (se-simulate _ _ _ _).
+%total {} (se-simulate _ _ _ _).
+
+
+%% Build a source-aligned launch at the scaled state address with identical tape.
+se-launch :
+    {C:it-conf se-one (nat/s A)} {BC:it-conf se-one (nat/s A)} se-config C BC -> type.
+%mode se-launch +Source -Entry -Alignment.
+
+- : se-launch (asm-single-config Q (it-tape/at L X R))
+         (asm-single-config Addr (it-tape/at L X R))
+         (se-config/at Address (se-tape/at Left Right))
+     <- se-mul-build Q (nat/s (nat/s A)) Addr Address
+     <- se-stack-refl L Left
+     <- se-stack-refl R Right.
+
+%worlds () (se-launch _ _ _).
+%total {} (se-launch _ _ _).
+
+
+%% The simulation preserves halting and the scaled final configuration.
+se-preserve :
+    se-rows nat/z Source Target -> se-config C BC -> it-halts Source C End
+    -> {BE:it-conf se-one (nat/s A)} it-halts Target BC BE -> se-config End BE -> type.
+%mode se-preserve +Compiler +Start +SourceRun -Final -TargetRun -Alignment.
+
+%% Continue a source halt after a simulated step.
+se-preserve-next :
+    se-rows nat/z Source Target -> se-outcome Target BC (it-outcome/next C)
+    -> it-halts Source C End
+    -> {BE:it-conf se-one (nat/s A)} it-halts Target BC BE -> se-config End BE -> type.
+%mode se-preserve-next +Compiler +Step +SourceRun -Final -TargetRun -Alignment.
+
+%% A simulated stop yields a halt with the same configuration alignment.
+se-preserve-stop :
+    se-config C BC -> se-outcome Target BC it-outcome/stop
+    -> {BE:it-conf se-one (nat/s A)} it-halts Target BC BE -> se-config C BE -> type.
+%mode se-preserve-stop +Start +Stop -Final -TargetRun -Alignment.
+
+- : se-preserve-stop Align (se-outcome/stop Stop) _ (it-halts/stop Stop) Align.
+
+%worlds () (se-preserve-stop _ _ _ _ _).
+%total {} (se-preserve-stop _ _ _ _ _).
+
+- : se-preserve Rows Start (it-halts/stop Tick) Final Run Align
+     <- se-simulate Rows Start Tick Outcome
+     <- se-preserve-stop Start Outcome Final Run Align.
+
+- : se-preserve Rows Start (it-halts/step Tick SourceRest) Final Run Align
+     <- se-simulate Rows Start Tick Outcome
+     <- se-preserve-next Rows Outcome SourceRest Final Run Align.
+
+- : se-preserve-next Rows (se-outcome/move Move Next) SourceRest Final (it-halts/step Move Rest) Align
+     <- se-preserve Rows Next SourceRest Final Rest Align.
+
+- : se-preserve-next Rows (se-outcome/stay Right Left Next) SourceRest Final
+         (it-halts/step Right (it-halts/step Left Rest)) Align
+     <- se-preserve Rows Next SourceRest Final Rest Align.
+
+%worlds () (se-preserve _ _ _ _ _ _) (se-preserve-next _ _ _ _ _ _).
+%total (D E) (se-preserve _ _ D _ _ _) (se-preserve-next _ _ E _ _ _).
+
+
+%% Transport alignment along equality of the target's final configuration.
+se-final-align :
+    it-conf-eq BC BE -> se-config C BC -> se-config C BE -> type.
+%mode se-final-align +Equality +Configuration -Final.
+
+- : se-final-align it-conf-eq/refl Align Align.
+
+%worlds () (se-final-align _ _ _).
+%total {} (se-final-align _ _ _).
+
+
+%% Remove the simulated moves from a target halt, decreasing the run at each source step.
+se-reflect-run :
+    se-rows nat/z Source Target -> se-config C BC -> it-tick Source C Out
+    -> se-outcome Target BC Out -> it-halts Target BC BE
+    -> {End:it-conf se-one (nat/s A)} it-halts Source C End -> se-config End BE -> type.
+%mode se-reflect-run +Compiler +Start +SourceTick +TargetTick +TargetRun -Final -SourceRun -Alignment.
+
+- : se-reflect-run _ Start Tick (se-outcome/stop Stop) Run _ (it-halts/stop Tick) Align
+     <- it-halts-unique (it-halts/stop Stop) Run Eq
+     <- se-final-align Eq Start Align.
+
+- : se-reflect-run (Rows:se-rows nat/z Source Target) Start Tick (se-outcome/move Move (Next:se-config C' BC')) Run
+         Final (it-halts/step Tick SourceRest) Align
+     <- asm-halts-after-tick Move Run Rest
+     <- it-tick-build Source C' SourceTick
+     <- se-simulate Rows Next SourceTick Outcome
+     <- se-reflect-run Rows Next SourceTick Outcome Rest Final SourceRest Align.
+
+- : se-reflect-run (Rows:se-rows nat/z Source Target) Start Tick (se-outcome/stay Right Left (Next:se-config C' BC')) Run
+         Final (it-halts/step Tick SourceRest) Align
+     <- asm-halts-after-tick Right Run AfterRight
+     <- asm-halts-after-tick Left AfterRight Rest
+     <- it-tick-build Source C' SourceTick
+     <- se-simulate Rows Next SourceTick Outcome
+     <- se-reflect-run Rows Next SourceTick Outcome Rest Final SourceRest Align.
+
+%worlds () (se-reflect-run _ _ _ _ _ _ _ _).
+%total D (se-reflect-run _ _ _ _ D _ _ _).
+
+
+%% Every target halt from an aligned entry reflects to a source halt.
+se-reflect :
+    se-rows nat/z Source Target -> se-config C BC -> it-halts Target BC BE
+    -> {End:it-conf se-one (nat/s A)} it-halts Source C End -> se-config End BE -> type.
+%mode se-reflect +Compiler +Start +TargetRun -Final -SourceRun -Alignment.
+
+- : se-reflect (Rows:se-rows nat/z Source Target) (Start:se-config C BC) Run End SourceRun Align
+     <- it-tick-build Source C Tick
+     <- se-simulate Rows Start Tick Outcome
+     <- se-reflect-run Rows Start Tick Outcome Run End SourceRun Align.
+
+%worlds () (se-reflect _ _ _ _ _ _).
+%total {} (se-reflect _ _ _ _ _ _).
+
+
+%abbrev se-demo-source : it-sttm it-stays/allowed asm-one asm-two =
+    it-table/cons (it-row/branch
+      (it-branches/cons (it-row/leaf (se-go asm-one (fin/s fin/z) it-motion/stay))
+        (it-branches/cons (it-row/leaf (se-go asm-two fin/z it-motion/stay)) it-branches/nil)))
+      it-table/nil.
+
+%abbrev se-demo-start =
+    [X:fin asm-two] asm-single-config nat/z (it-tape/at it-stack/nil X it-stack/nil).
+
+%abbrev se-demo-end =
+    [Q:nat] [X:fin asm-two] asm-single-config Q (it-tape/at it-stack/nil X it-stack/nil).
+
+%abbrev se-demo-target-end =
+    [Q:nat] [X:fin asm-two] asm-single-config Q
+      (it-tape/at it-stack/nil X (it-stack/cons fin/z it-stack/nil)).
+
+
+%% Check both branches in a row, including exact translated missing labels,
+%% the write, and the single extra blank exposed by the right-left path.
+se-two-returns-example : type.
+
+- : se-two-returns-example
+     <- se-compile-build se-demo-source asm-three Target Rows _
+     <- se-launch (se-demo-start fin/z) StartZero AlignZero
+     <- it-tick-build se-demo-source (se-demo-start fin/z)
+          (FirstZero:it-step se-demo-source (se-demo-start fin/z) (se-demo-end asm-one (fin/s fin/z)))
+     <- it-tick-build se-demo-source (se-demo-end asm-one (fin/s fin/z)) StopZero
+     <- se-preserve Rows AlignZero (it-halts/step FirstZero (it-halts/stop StopZero))
+          (se-demo-target-end asm-three (fin/s fin/z)) RunZero _
+     <- se-reflect Rows AlignZero RunZero (se-demo-end asm-one (fin/s fin/z)) _ _
+     <- se-launch (se-demo-start (fin/s fin/z)) StartOne AlignOne
+     <- it-tick-build se-demo-source (se-demo-start (fin/s fin/z))
+          (FirstOne:it-step se-demo-source (se-demo-start (fin/s fin/z)) (se-demo-end asm-two fin/z))
+     <- it-tick-build se-demo-source (se-demo-end asm-two fin/z) StopOne
+     <- se-preserve Rows AlignOne (it-halts/step FirstOne (it-halts/stop StopOne))
+          (se-demo-target-end (nat/s (nat/s (nat/s asm-three))) fin/z) RunOne _
+     <- se-reflect Rows AlignOne RunOne (se-demo-end asm-two fin/z) _ _.
+
+%query 1 1 se-two-returns-example.

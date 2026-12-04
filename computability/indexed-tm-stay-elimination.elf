@@ -1,0 +1,241 @@
+%% Eliminating stationary writes from single-tape machines
+%% Twelf development contributors
+
+%abbrev se-one = nat/s nat/z.
+%abbrev se-source = [A:nat] [S:nat] it-table it-stays/allowed se-one A S.
+%abbrev se-target = [A:nat] [S:nat] it-table it-stays/forbidden se-one A S.
+%abbrev se-go = [Q:nat] [X:fin A] [D:it-motion H]
+    it-action/go Q (it-edits/cons X D it-edits/nil).
+
+
+%% Return the addition witness together with the sum.
+se-add-build : {X:nat} {Y:nat} {Z:nat} nat-add X Y Z -> type.
+%mode se-add-build +Left +Right -Sum -Proof.
+
+- : se-add-build nat/z Y Y nat-add/z.
+
+- : se-add-build (nat/s X) Y (nat/s Z) (nat-add/s Add)
+     <- se-add-build X Y Z Add.
+
+%worlds () (se-add-build _ _ _ _).
+%total X (se-add-build X _ _ _).
+
+
+%% Return the multiplication witness together with the product.
+se-mul-build : {X:nat} {Y:nat} {Z:nat} nat-mul X Y Z -> type.
+%mode se-mul-build +Left +Right -Product -Proof.
+
+- : se-mul-build nat/z Y nat/z nat-mul/z.
+
+- : se-mul-build (nat/s X) Y Z (nat-mul/s Add Mul)
+     <- se-mul-build X Y P Mul
+     <- se-add-build Y P Z Add.
+
+%worlds () (se-mul-build _ _ _ _).
+%total X (se-mul-build X _ _ _).
+
+
+%% A nonempty remaining alphabet gives a strict bound on the next symbol.
+se-symbol-bound : nat-add K (nat/s N) A -> nat-lt K A -> type.
+%mode se-symbol-bound +Addition -Bound.
+
+- : se-symbol-bound nat-add/z nat-lt/z.
+
+- : se-symbol-bound (nat-add/s Add) (nat-lt/s Bound)
+     <- se-symbol-bound Add Bound.
+
+%worlds () (se-symbol-bound _ _).
+%total Add (se-symbol-bound Add _).
+
+
+%% A return row preserves the neighboring symbol and moves back to the entry cell.
+se-return-branches : nat -> nat-add N K A -> it-branches it-stays/forbidden se-one A nat/z N -> type.
+
+se-return-branches/nil : se-return-branches Q nat-add/z it-branches/nil.
+
+se-return-branches/cons :
+    fin-nat X K Bound -> se-return-branches Q (Next:nat-add N (nat/s K) (nat/s M)) Tail
+    -> se-return-branches Q (nat-add/s (Add:nat-add N K M))
+         (it-branches/cons (it-row/leaf (se-go Q X it-motion/left)) Tail).
+
+%% Build a suffix of a return row from its first symbol and remaining width.
+se-return-build :
+    {Q:nat} {N:nat} {Sum:nat-add N K A}
+    {Branches:it-branches it-stays/forbidden se-one A nat/z N}
+    se-return-branches Q Sum Branches -> type.
+%mode se-return-build +Address +Width +Sum -Branches -Return.
+
+- : se-return-build Q nat/z nat-add/z it-branches/nil se-return-branches/nil.
+
+- : se-return-build Q (nat/s N) (nat-add/s (Add:nat-add N K M))
+         (it-branches/cons (it-row/leaf (se-go Q X it-motion/left)) Tail)
+         (se-return-branches/cons Index Return)
+     <- nat-add-right-succ Add Next
+     <- se-return-build Q N Next Tail Return
+     <- nat-add-comm (nat-add/s Add) Reverse
+     <- se-symbol-bound Reverse Bound
+     <- fin-nat-build K Bound X Index.
+
+%worlds () (se-return-build _ _ _ _ _).
+%total N (se-return-build _ N _ _ _).
+
+
+%% Compile a single source action and the associated return row.
+se-instruction :
+    nat -> it-action it-stays/allowed se-one A -> it-action it-stays/forbidden se-one A
+    -> it-row it-stays/forbidden se-one A se-one -> type.
+
+se-instruction/stop :
+    se-return-branches nat/z (Sum:nat-add A nat/z A) Branches
+    -> se-instruction Helper it-action/stop it-action/stop (it-row/branch Branches).
+
+se-instruction/move :
+    nat-mul Q (nat/s A) Entry
+    -> se-return-branches nat/z (Sum:nat-add A nat/z A) Branches
+    -> se-instruction Helper (se-go Q X (it-motion/shift D))
+         (se-go Entry X (it-motion/shift D)) (it-row/branch Branches).
+
+se-instruction/stay :
+    nat-mul Q (nat/s A) Entry
+    -> se-return-branches Entry (Sum:nat-add A nat/z A) Branches
+    -> se-instruction Helper (se-go Q X it-motion/stay)
+         (se-go Helper X it-motion/right) (it-row/branch Branches).
+
+%% Build the encoded source action and a row for its numbered return slot.
+se-instruction-build :
+    {A:nat} {Helper:nat} {Source:it-action it-stays/allowed se-one A}
+    {Action:it-action it-stays/forbidden se-one A} {Row:it-row it-stays/forbidden se-one A se-one}
+    se-instruction Helper Source Action Row -> type.
+%mode se-instruction-build +Alphabet +Address +Source -Action -Row -Code.
+
+- : se-instruction-build A Helper it-action/stop it-action/stop (it-row/branch Branches)
+         (se-instruction/stop Return)
+     <- nat-add-right-zero A Add
+     <- se-return-build nat/z A Add Branches Return.
+
+- : se-instruction-build A Helper (se-go Q X (it-motion/shift D))
+         (se-go Entry X (it-motion/shift D)) (it-row/branch Branches)
+         (se-instruction/move Mul Return)
+     <- se-mul-build Q (nat/s A) Entry Mul
+     <- nat-add-right-zero A Add
+     <- se-return-build nat/z A Add Branches Return.
+
+- : se-instruction-build A Helper (se-go Q X it-motion/stay)
+         (se-go Helper X it-motion/right) (it-row/branch Branches)
+         (se-instruction/stay Mul Return)
+     <- se-mul-build Q (nat/s A) Entry Mul
+     <- nat-add-right-zero A Add
+     <- se-return-build Entry A Add Branches Return.
+
+%worlds () (se-instruction-build _ _ _ _ _ _).
+%total {} (se-instruction-build _ _ _ _ _ _).
+
+
+%% Compile a row's dispatch vector and prepend one return row per symbol.
+se-body :
+    nat -> it-branches it-stays/allowed se-one A nat/z N
+    -> it-branches it-stays/forbidden se-one A nat/z N
+    -> se-target A S -> se-target A M -> type.
+
+se-body/nil : se-body Helper it-branches/nil it-branches/nil Tail Tail.
+
+se-body/cons :
+    se-instruction Helper Src Next Return
+    -> se-body (nat/s Helper) Source Actions Tail Rest
+    -> se-body Helper (it-branches/cons (it-row/leaf Src) Source)
+         (it-branches/cons (it-row/leaf Next) Actions) Tail (it-table/cons Return Rest).
+
+%% Each nested branch contributes its action and exactly one return row.
+se-body-build :
+    {A:nat} {Helper:nat} {Source:it-branches it-stays/allowed se-one A nat/z N} {Tail:se-target A S}
+    {Actions:it-branches it-stays/forbidden se-one A nat/z N} {Block:se-target A M}
+    se-body Helper Source Actions Tail Block -> type.
+%mode se-body-build +Alphabet +Address +Source +Tail -Actions -Block -Code.
+
+- : se-body-build A Helper it-branches/nil Tail it-branches/nil Tail se-body/nil.
+
+- : se-body-build A Helper (it-branches/cons (it-row/leaf Src) Source) Tail
+         (it-branches/cons (it-row/leaf Next) Actions) (it-table/cons Row Rest)
+         (se-body/cons Instruction Body)
+     <- se-instruction-build A Helper Src Next Row Instruction
+     <- se-body-build A (nat/s Helper) Source Tail Actions Rest Body.
+
+%worlds () (se-body-build _ _ _ _ _ _ _).
+%total Source (se-body-build _ _ Source _ _ _ _).
+
+
+se-rows : nat -> se-source A S -> se-target A M -> type.
+
+se-rows/nil : se-rows Base it-table/nil it-table/nil.
+
+se-rows/cons :
+    nat-add (nat/s A) Base Next
+    -> se-rows Next Source Tail
+    -> se-body (nat/s Base) (Branches:it-branches it-stays/allowed se-one A nat/z A) Actions Tail Returns
+    -> se-rows Base (it-table/cons (it-row/branch Branches) Source)
+         (it-table/cons (it-row/branch Actions) Returns).
+
+%% Compile a table starting at a given absolute target address.
+se-rows-build :
+    {A:nat} {Base:nat} {Source:se-source A S} {Target:se-target A M}
+    se-rows Base Source Target -> type.
+%mode se-rows-build +Alphabet +Address +Source -Target -Code.
+
+- : se-rows-build A Base it-table/nil it-table/nil se-rows/nil.
+
+- : se-rows-build A Base (it-table/cons (it-row/branch Source) Rest)
+         (it-table/cons (it-row/branch Actions) Returns)
+         (se-rows/cons Add Rows Body)
+     <- se-add-build (nat/s A) Base Next Add
+     <- se-rows-build A Next Rest Tail Rows
+     <- se-body-build A (nat/s Base) Source Tail Actions Returns Body.
+
+%worlds () (se-rows-build _ _ _ _ _).
+%total Source (se-rows-build _ _ Source _ _).
+
+
+%% A branch vector of width N prepends exactly N return rows.
+se-body-length :
+    se-body _ (Source:it-branches it-stays/allowed se-one A nat/z N) _
+        (Tail:se-target A S) (Block:se-target A M)
+    -> nat-add N S M -> type.
+%mode se-body-length +Body -Length.
+
+- : se-body-length se-body/nil nat-add/z.
+
+- : se-body-length (se-body/cons _ Body) (nat-add/s Add)
+     <- se-body-length Body Add.
+
+%worlds () (se-body-length _ _).
+%total Body (se-body-length Body _).
+
+
+%% Each source row contributes A+1 compiled rows.
+se-rows-length :
+    se-rows Base (Source:se-source A S) (Target:se-target A M)
+    -> nat-mul S (nat/s A) M -> type.
+%mode se-rows-length +Compiler -Length.
+
+- : se-rows-length se-rows/nil nat-mul/z.
+
+- : se-rows-length (se-rows/cons _ Rows Body) (nat-mul/s (nat-add/s Add) Mul)
+     <- se-rows-length Rows Mul
+     <- se-body-length Body Add.
+
+%worlds () (se-rows-length _ _).
+%total Rows (se-rows-length Rows _).
+
+
+%% Construct a same-alphabet machine with stays forbidden and certify its length.
+se-compile-build :
+    {Source:it-sttm it-stays/allowed S (nat/s A)} {M:nat}
+    {Target:it-sttm it-stays/forbidden M (nat/s A)}
+    se-rows nat/z Source Target -> nat-mul S (nat/s (nat/s A)) M -> type.
+%mode se-compile-build +Source -Length -Target -Compiler -Scale.
+
+- : se-compile-build Source M Target Compiler Product
+     <- se-rows-build (nat/s A) nat/z Source Target Compiler
+     <- se-rows-length Compiler Product.
+
+%worlds () (se-compile-build _ _ _ _ _).
+%total {} (se-compile-build _ _ _ _ _).
