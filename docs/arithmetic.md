@@ -181,3 +181,22 @@ refutes any proposed prime-square divisor. Conversely, the
 zero-to-square theorem constructs an actual prime-square
 divisor from a certified zero value. The queries check
 `1`, `3`, `6`, and `12`.
+
+## The Euler totient divisor sum
+
+[math/totient-divisor-scaling.elf](../math/totient-divisor-scaling.elf)
+reduces each residue `0 ≤ x < n` by its gcd with the positive
+modulus `n`. The denominator `d = n/gcd(x,n)` divides `n`,
+and the resulting numerator lies in `[0,d)` and is coprime to
+`d`. Scaling by `n/d` recovers the original residue. Both
+directions are unique, including the residue-zero fiber at
+`d = 1`.
+
+[math/totient-divisor-identity.elf](../math/totient-divisor-identity.elf)
+uses that bijection to prove `Σ_{d|n} φ(d) = n`. It ranks the
+coprime numerators inside each denominator fiber and joins
+the finite ranks over the independently enumerated positive
+divisors. `nat-euler-totient-divisor-sum` constructs the
+exact sum for every positive `n`, and the exactness theorem
+covers any certified full divisor sum. The queries verify the
+lists and sum values at `n = 1` and `n = 6`.
