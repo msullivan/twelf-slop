@@ -49,3 +49,5 @@ The comparator consumes both payload bits when it finds a mismatch and certifies
 `computability/bit-ram-native-pack-clock.elf` proves the exact operational packer recurrence and the bound (16B+5) structured stack instructions, where (B) counts the RAM model's charged address and payload widths and one tag per explicit record.
 
 `computability/bit-ram-native-store-semantics.elf` relates the source replacement-or-append semantics to a prepend-only log. Each observation transfers in both directions for any finite history of stores. `computability/bit-ram-native-store.elf` verifies a fixed stack and ternary single-tape program that copies an address and value onto that log and prefixes the new record tag while preserving both input frames. The resulting log still represents the source memory after its store.
+
+`computability/bit-ram-native-log-space.elf` evolves the certified log representation through any finite RAM execution. After (s) instructions and bit cost (b), an initial log with at most (n_0) records and width (w_0) has at most (n_0+s) records with widths at most (w_0+b). Its encoded prefix therefore uses at most (1+(n_0+s)(4(w_0+b)+3)) cells.
