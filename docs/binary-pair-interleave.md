@@ -117,3 +117,28 @@ It halts at the original head on the exact comparator wire and charges
 one additional handoff tick beyond the two phase clocks. A checked
 example materializes the missing second delimiter and reserve of a
 one-bit word paired with an empty word in 15 ticks.
+
+## Native equality from contiguous frames
+
+[The equality compiler](../computability/binary-framed-equality-plan.elf)
+generates one binary transition table for the supplied lengths and gaps.
+It links conversion of the contiguous `A 00 B` tape to the read-only
+comparator. The table has two consecutive designated halting rows.
+
+[The whole-machine run theorem](../computability/binary-framed-equality-run.elf)
+returns the length $k$ of the common prefix and identifies the actual
+halting row. The equality row carries a proof that the original logical
+words coincide. The inequality row carries a witness of a bit mismatch or
+a proper prefix. The comparison moves the head just past the decisive
+block. Its $4k+5$ ticks and the additional handoff tick are added to the
+exact clock of the frame converter.
+
+[Reflection](../computability/binary-framed-equality-reflect.elf)
+recovers the same verdict, final tape, and clock from any observed halt on
+the certified input. The input convention supplies the lengths used to
+generate the table and keeps the middle delimiter explicit. The trailing
+zero exterior can be implicit.
+
+Checked whole-machine examples halt with equality for two empty frames in
+17 ticks and with inequality for a one-bit frame and an empty frame in
+25 ticks.
