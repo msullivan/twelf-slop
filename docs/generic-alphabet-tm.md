@@ -117,3 +117,26 @@ Load `indexed-tm-generic.elf` after `generic-alphabet-tm.elf` and
 `indexed-tm-determinism.elf`. The checked example uses a four-symbol
 alphabet and jumps to a missing address. It takes two ticks in
 both models, preserving an explicitly recorded blank.
+
+## Indexed caller interface
+
+`gac-compile-build` accepts an indexed one-tape source with its first
+symbol designated blank and with left, right, or stop actions. The
+`gie-compatible` witness records these two conditions. The result is an
+indexed ternary one-tape machine with a constructed state bound.
+`gac-input-build` builds its encoded launch from any bounded source
+configuration. `gac-preserve` and `gac-reflect` relate its halting runs
+and exact encoded final configurations to the indexed source runs.
+
+The construction erases the source's finite bounds internally for the
+existing finite-alphabet compiler. The erasure uses exact state ordinals
+and shares the indexed tape representation, preserving one tick in
+both directions. It rebuilds the target's indexed bounds through the
+legacy ternary embedding. The caller-facing compile, input, and halting
+judgments all use indexed machines and configurations.
+
+Load `indexed-tm-generic-erase.elf` after `indexed-tm-generic.elf`,
+then `indexed-tm-generic-erase-correct.elf`. Load
+`indexed-tm-generic-ternary.elf` after those files, the
+finite-alphabet compiler correctness file, and the [indexed ternary
+multitape embedding](indexed-tm-multitape.md) and its witness builders.
