@@ -732,3 +732,16 @@ acts as its own inverse. In the negative case, the procedure uses a
 unit of order `λ(λ(m))` as the exponent class and a unit of order
 `λ(m)` as the input. It produces two checked applications of the
 automorphism whose final residue is distinct from the input.
+
+`math/carmichael-divides-two.elf` proves that `λ(n)` divides two
+exactly when the positive modulus n divides 24. The prime-power
+proof permits the powers 2, 4, and 8 and the odd prime power 3.
+The checked factorization combines their divisibility certificates
+using coprimality and the least common multiple law.
+
+Consequently every power automorphism modulo m squares to the
+identity exactly when `λ(m)` divides 24.
+`nat-modular-power-involutions-24` decides this by dividing 24 by
+the first Carmichael value. It returns a divisibility certificate
+and the positive involution theorem, or a nonzero remainder and
+a concrete power automorphism whose square moves a bounded unit.
