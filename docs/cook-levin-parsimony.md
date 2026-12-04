@@ -396,3 +396,10 @@ starts with the ordinary packed SAT formula and its exact assignment
 census. It carries the count through the signed and monotone formulas
 to the independent exact-3-cover census. The returned family and
 universe are literal lists from the structural compilation.
+
+`bna-x3-word` in `exact-three-cover-shared-binary.elf` retains the
+actual two-symbol halt on the shared nondeterministic source frame and
+attaches the exact-3-cover instance to that halt's packed output.
+The machine's polynomial runtime certifies the ordinary packed SAT
+emission. The later SAT normalizations and triple-list construction
+have structural compilation and size witnesses.
