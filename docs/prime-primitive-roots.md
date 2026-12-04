@@ -638,3 +638,20 @@ to a bounded unit, reuses the canonical solution ranks, and
 transports solution and rejection proofs back to the original
 target. The example solves the square equation with raw target
 nine modulo four and checks a rank round trip.
+
+`math/modular-unit-equation-arithmetic.elf` takes a component
+order shape and a bounded target coordinate. It computes a
+cyclic count by taking a gcd and testing one remainder. The
+sign count uses parity, and the product combines the counts.
+This routine constructs neither unit layouts nor modular
+inverses or solution ranks. Its examples count eight preimages
+of `(2,+,0)` under squaring in `C4 × (C2 × C2)` and reject
+the corresponding negative sign.
+
+`math/modular-unit-equation-arithmetic-correct.elf` proves that
+the arithmetic count agrees with the semantic solver whenever
+the shape and coordinate have a checked unit-layout
+realization. It transports either the exact ranked solution
+certificate or the zero count with refutation to the arithmetic
+cardinality. The example verifies the arithmetic count of two
+square roots of one modulo four.
