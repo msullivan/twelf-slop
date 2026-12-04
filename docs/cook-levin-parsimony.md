@@ -541,3 +541,20 @@ controller into one fixed table. It runs on the ordinary packed input
 and produces the same final tape as the local complement proof.
 For arity (N), the exact linked clock is (N+L+6), including the
 handoff.
+
+### Whole packed SAT sign complement
+
+`naf-formula-build` pairs a formula with its elementwise literal
+complement and exact encoding at the same arity and body length.
+`naf-body-run` carries out this transformation in place from the
+header-split cursor. It flips each sign while retaining the unary
+indices, list flags, separator, and arity bank. It handles empty
+clauses and an empty formula. The head stops on the first exterior
+blank after the transformed body, with the transformed bits in reverse
+stack order above the original arity bank. The body operation takes
+exactly one moving tick per body bit and one stopping tick.
+
+`naf-linked-from-packed` launches the fixed header splitter and
+complement controller on an ordinary packed formula. It returns the
+same exact output layout in (N+B+4) ticks for arity (N) and body
+length (B), including the header/body handoff.
