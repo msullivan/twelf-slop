@@ -74,7 +74,7 @@ build/list-matrix-power.elf: templates/list-matrix-power.gelf templates/list-mat
 build/list-matrix-trace.elf: templates/list-matrix-trace.gelf templates/list-matrix-total-sum.gelf templates/list-matrix-trace-cyclic.gelf templates/list-matrix-entrywise-product.gelf
 build/list-matrix-diagonal.elf: templates/list-matrix-diagonal.gelf templates/list-matrix-diagonal-product.gelf templates/list-matrix-diagonal-power.gelf templates/list-matrix-diagonal-lookup.gelf
 build/list-matrix-direct-sum.elf: templates/list-matrix-direct-sum.gelf templates/list-matrix-direct-sum-lookup.gelf templates/list-matrix-direct-sum-transpose.gelf templates/list-matrix-direct-sum-dots.gelf templates/list-matrix-direct-sum-product.gelf templates/list-matrix-direct-sum-power.gelf
-build/list-matrix-block-trace.elf: templates/list-matrix-direct-sum-trace.gelf templates/list-matrix-kronecker-trace-split.gelf templates/list-matrix-kronecker-trace.gelf
+build/list-matrix-block-trace.elf: templates/list-matrix-direct-sum-trace.gelf templates/list-matrix-kronecker-trace-split.gelf templates/list-matrix-kronecker-trace.gelf templates/list-matrix-kronecker-identity.gelf templates/list-matrix-kronecker-power.gelf templates/list-matrix-kronecker-power-trace.gelf
 
 build/list-dedup.elf: templates/list-dedup.gelf
 

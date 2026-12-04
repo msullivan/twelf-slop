@@ -297,3 +297,12 @@ splits off the first diagonal block, whose trace is the first
 entry of `A` times `tr(B)`. The proof preserves the scalar
 factor order. Both developments compare independent trace
 derivations and include Boolean examples.
+
+`templates/list-matrix-kronecker-power.gelf` proves
+`(A ⊗ B)^p = A^p ⊗ B^p` over a commutative scalar semiring.
+The zeroth-power case uses the exact Kronecker product of
+identities and the successor case uses the mixed-product law.
+`templates/list-matrix-kronecker-power-trace.gelf` then
+equates the trace of that power with `tr(A^p)tr(B^p)`.
+A Boolean example checks exponent zero and compares both the
+matrices and their traces at exponent two.
