@@ -617,3 +617,16 @@ permutation, the three permutations with two cycles on three labels,
 and the eleven permutations with two cycles on four labels. The
 three-label example reranks using an independently computed cycle
 decomposition.
+
+#### Cycle-count generating product
+
+`math/vector-cycle-stirling-product.elf` constructs the dense natural
+coefficients of `x(x+1)…(x+n−1)`, storing the constant term first.
+It proves that the coefficient at every degree `k`, with zero beyond
+the stored degree, is the checked unsigned Stirling count `c(n,k)`.
+
+`math/vector-cycle-stirling-total.elf` certifies the entire coefficient
+row and proves that summing it gives `n!`. The proof sums the
+coefficients after each multiplication by `x+a`, which multiplies
+the previous sum by `a+1`. Examples check the constant product
+one and the row `[0, 2, 3, 1]` on three labels, summing to six.

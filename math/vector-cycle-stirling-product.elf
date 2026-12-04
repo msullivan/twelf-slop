@@ -1,0 +1,200 @@
+%% Dense natural-coefficient product for the unsigned Stirling counts
+%% Twelf development contributors
+
+
+%% Coefficients are stored from the constant term upwards. The carry
+%% contributes only to the constant coefficient of (x+A) times the input.
+sg-linear : nat -> nat -> wilson-list N -> wilson-list (nat/s N) -> type.
+sg-linear/nil : sg-linear A Carry wilson-list/nil (wilson-list/cons Carry wilson-list/nil).
+sg-linear/cons :
+    nat-mul A H Product -> nat-add Carry Product Head -> sg-linear A H Tail Rest
+    -> sg-linear A Carry (wilson-list/cons H Tail) (wilson-list/cons Head Rest).
+
+
+sg-product : {N : nat} wilson-list (nat/s N) -> type.
+sg-product/one : sg-product nat/z (wilson-list/cons (nat/s nat/z) wilson-list/nil).
+sg-product/next :
+    sg-product N Previous -> sg-linear N nat/z Previous Coeffs -> sg-product (nat/s N) Coeffs.
+
+
+%% Multiply a dense natural polynomial by x+A, add a specified constant
+%% carry, and return every coefficient.
+sg-linear-build :
+    {A : nat} {Carry : nat} {P : wilson-list N} {Q : wilson-list (nat/s N)}
+    sg-linear A Carry P Q -> type.
+%mode sg-linear-build +FactorConstant +Carry +Polynomial -Coefficients -Product.
+
+-nil : sg-linear-build A Carry wilson-list/nil (wilson-list/cons Carry wilson-list/nil) sg-linear/nil.
+
+-cons : sg-linear-build A Carry (wilson-list/cons H Tail) (wilson-list/cons Head Rest)
+          (sg-linear/cons Mul Add Remaining)
+        <- mw-product-build A H Product Mul
+        <- bc-add-build Carry Product (Add : nat-add Carry Product Head)
+        <- sg-linear-build A H Tail Rest Remaining.
+
+%worlds () (sg-linear-build _ _ _ _ _).
+%total L (sg-linear-build _ _ L _ _).
+
+
+%% Construct the dense coefficients of the rising factorial product
+%% x(x+1)...(x+N-1), with the constant polynomial one at N=0.
+sg-product-build :
+    {N : nat} {P : wilson-list (nat/s N)} sg-product N P -> type.
+%mode sg-product-build +Factors -Coefficients -Product.
+
+-one : sg-product-build nat/z (wilson-list/cons (nat/s nat/z) wilson-list/nil) sg-product/one.
+
+-next : sg-product-build (nat/s N) Q (sg-product/next Prev Linear)
+        <- sg-product-build N P Prev
+        <- sg-linear-build N nat/z P Q Linear.
+
+%worlds () (sg-product-build _ _ _).
+%total N (sg-product-build N _ _).
+
+
+sg-coeff : wilson-list N -> nat -> nat -> type.
+sg-coeff/nil : sg-coeff wilson-list/nil K nat/z.
+sg-coeff/head : sg-coeff (wilson-list/cons A Tail) nat/z A.
+sg-coeff/tail : sg-coeff Tail K A -> sg-coeff (wilson-list/cons B Tail) (nat/s K) A.
+
+
+%% Every degree, including one beyond the stored range, has a coefficient.
+sg-coeff-build :
+    {P : wilson-list N} {K : nat} {A : nat} sg-coeff P K A -> type.
+%mode sg-coeff-build +Polynomial +Degree -Value -Coefficient.
+
+-nil : sg-coeff-build wilson-list/nil K nat/z sg-coeff/nil.
+
+-head : sg-coeff-build (wilson-list/cons A P) nat/z A sg-coeff/head.
+
+-tail : sg-coeff-build (wilson-list/cons B P) (nat/s K) A (sg-coeff/tail Read)
+        <- sg-coeff-build P K A Read.
+
+%worlds () (sg-coeff-build _ _ _ _).
+%total P (sg-coeff-build P _ _ _).
+
+
+%% Two coefficient witnesses for the same polynomial and degree agree.
+sg-coeff-unique : sg-coeff P K A -> sg-coeff P K B -> nat-eq A B -> type.
+%mode sg-coeff-unique +First +Second -Equality.
+
+-nil : sg-coeff-unique sg-coeff/nil sg-coeff/nil nat-eq/refl.
+
+-head : sg-coeff-unique sg-coeff/head sg-coeff/head nat-eq/refl.
+
+-tail : sg-coeff-unique (sg-coeff/tail A) (sg-coeff/tail B) Eq
+        <- sg-coeff-unique A B Eq.
+
+%worlds () (sg-coeff-unique _ _ _).
+%total A (sg-coeff-unique A _ _).
+
+
+%% A coefficient witness transports along equality of its value.
+sg-coeff-align :
+    nat-eq A B -> sg-coeff P K A -> sg-coeff P K B -> type.
+%mode sg-coeff-align +Equality +Previous -Aligned.
+
+-refl : sg-coeff-align nat-eq/refl C C.
+
+%worlds () (sg-coeff-align _ _ _).
+%total {} (sg-coeff-align _ _ _).
+
+
+%% The constant coefficient of (x+A)P with a carry is the carry
+%% plus A times the constant coefficient of P.
+sg-linear-constant :
+    sg-linear A Carry P Q -> sg-coeff P nat/z B
+    -> {X : nat} nat-mul A B X -> {Y : nat} nat-add Carry X Y -> sg-coeff Q nat/z Y -> type.
+%mode sg-linear-constant +Product +InputCoefficient -Scaled -Multiply -Output -Add -OutputCoefficient.
+
+-nil : sg-linear-constant (sg-linear/nil : sg-linear A Carry wilson-list/nil _)
+         sg-coeff/nil nat/z Mul Carry Add sg-coeff/head
+       <- nat-mul-right-zero A Mul
+       <- nat-add-right-zero Carry Add.
+
+-cons : sg-linear-constant (sg-linear/cons Mul Add Rest) sg-coeff/head _ Mul _ Add sg-coeff/head.
+
+%worlds () (sg-linear-constant _ _ _ _ _ _ _).
+%total {} (sg-linear-constant _ _ _ _ _ _ _).
+
+
+%% At degree K+1 the product coefficient is the old coefficient at K
+%% plus A times the old coefficient at K+1.
+sg-linear-successor :
+    {K : nat} sg-linear A Carry P Q -> sg-coeff P K B -> sg-coeff P (nat/s K) C
+    -> {X : nat} nat-mul A C X -> {Y : nat} nat-add B X Y -> sg-coeff Q (nat/s K) Y -> type.
+%mode sg-linear-successor +Degree +Product +Current +Next -Scaled -Multiply -Output -Add -OutputCoefficient.
+
+-nil : sg-linear-successor K (sg-linear/nil : sg-linear A Carry wilson-list/nil _)
+         sg-coeff/nil sg-coeff/nil nat/z Mul nat/z nat-add/z (sg-coeff/tail sg-coeff/nil)
+       <- nat-mul-right-zero A Mul.
+
+-head : sg-linear-successor nat/z (sg-linear/cons Mul Add Rest) sg-coeff/head (sg-coeff/tail Next)
+          X Scaled Y NewAdd (sg-coeff/tail New)
+        <- sg-linear-constant Rest Next X Scaled Y NewAdd New.
+
+-tail : sg-linear-successor (nat/s K) (sg-linear/cons Mul Add Rest)
+          (sg-coeff/tail At) (sg-coeff/tail Next) X Scaled Y NewAdd (sg-coeff/tail New)
+        <- sg-linear-successor K Rest At Next X Scaled Y NewAdd New.
+
+%worlds () (sg-linear-successor _ _ _ _ _ _ _ _ _).
+%total K (sg-linear-successor K _ _ _ _ _ _ _ _).
+
+
+%% With zero carry and zero factor constant, the output constant
+%% coefficient is zero.
+sg-linear-zero-factor :
+    sg-linear nat/z nat/z P Q -> sg-coeff Q nat/z nat/z -> type.
+%mode sg-linear-zero-factor +Product -Constant.
+
+-nil : sg-linear-zero-factor sg-linear/nil sg-coeff/head.
+
+-cons : sg-linear-zero-factor (sg-linear/cons nat-mul/z nat-add/z Rest) sg-coeff/head.
+
+%worlds () (sg-linear-zero-factor _ _).
+%total {} (sg-linear-zero-factor _ _).
+
+
+%% With zero carry and zero old constant coefficient, the output
+%% constant coefficient is zero.
+sg-linear-zero-constant :
+    sg-linear A nat/z P Q -> sg-coeff P nat/z nat/z -> sg-coeff Q nat/z nat/z -> type.
+%mode sg-linear-zero-constant +Product +OldConstant -NewConstant.
+
+-at : sg-linear-zero-constant (Prod : sg-linear A nat/z P Q) Zero New
+      <- sg-linear-constant Prod Zero _ Mul _ nat-add/z Actual
+      <- nat-mul-right-zero A ZeroMul
+      <- nat-mul-unique Mul ZeroMul Eq
+      <- sg-coeff-align Eq Actual New.
+
+%worlds () (sg-linear-zero-constant _ _ _).
+%total {} (sg-linear-zero-constant _ _ _).
+
+
+%% Every coefficient of the checked rising factorial product equals
+%% the independently certified unsigned Stirling count of its degree.
+sg-count-coefficient :
+    sg-product N P -> uc-count N K C -> sg-coeff P K C -> type.
+%mode sg-count-coefficient +Product +StirlingCount -Coefficient.
+
+-one : sg-count-coefficient sg-product/one uc-count/nil sg-coeff/head.
+
+-empty : sg-count-coefficient sg-product/one uc-count/empty (sg-coeff/tail sg-coeff/nil).
+
+-zero-one : sg-count-coefficient (sg-product/next sg-product/one Linear) uc-count/zero Zero
+            <- sg-linear-zero-factor Linear Zero.
+
+-zero-next : sg-count-coefficient (sg-product/next (sg-product/next Prev Linear) Final) uc-count/zero Zero
+             <- sg-count-coefficient (sg-product/next Prev Linear) uc-count/zero Before
+             <- sg-linear-zero-constant Final Before Zero.
+
+-next : sg-count-coefficient (sg-product/next Prev Linear) (uc-count/step One Same Mul Add) C
+        <- sg-count-coefficient Prev One First
+        <- sg-count-coefficient Prev Same Second
+        <- sg-linear-successor _ Linear First Second _ ActualMul _ ActualAdd Actual
+        <- nat-mul-unique ActualMul Mul ProductEq
+        <- nat-add-respects-right ProductEq ActualAdd Add Eq
+        <- sg-coeff-align Eq Actual C.
+
+%worlds () (sg-count-coefficient _ _ _).
+%total P (sg-count-coefficient P _ _).
