@@ -608,3 +608,26 @@ cyclic solution count. The ranks `j < g` correspond bijectively
 to the exponents `base + j(N/g)` below `N`. Checked examples
 cover two solutions modulo six, a rejected target with the same
 stride, and the zero-multiplier case.
+
+`math/modular-unit-equation-coordinates.elf` proves that the
+coordinate equations are equivalent to the original congruence
+`x^d ≡ a (mod m)`. On a signed component, an even power has
+two preimages of the positive sign and none of the negative
+sign. An odd power has one preimage of either sign. The cyclic
+exponent in that component follows the same gcd rule as an
+ordinary cyclic factor. CRT nodes multiply the two counts.
+
+`math/modular-unit-equation-sign.elf`,
+`math/modular-unit-equation-solver.elf`, and
+`math/modular-unit-equation-ranks.elf` construct the sign and
+product ranks and preserve a specific failing component when
+an equation has no solution.
+
+`math/modular-unit-equation.elf` exposes the counted decision
+for positive moduli, natural exponents, and bounded unit targets.
+For a solvable equation it gives a bijection between the
+returned bounded ordinal and the solution residues. For an
+unsolvable equation it returns zero and a certificate that
+refutes any proposed solution. A supplied-layout entry point
+reuses that layout. The examples count two square roots of four
+modulo five and reject three as a square modulo eight.
