@@ -1,0 +1,171 @@
+%% Quadratic native clock for the paired-literal decoder
+%% Twelf development contributors
+
+%abbrev sd-raw-width = red-poly/add red-poly/input red-poly/input.
+%abbrev sd-east-poly = red-poly/add red-poly/input (sx-increase sx-two sd-raw-width).
+%abbrev sd-output-poly = red-poly/add red-poly/input (sx-one-more sd-east-poly).
+%abbrev sd-round-clock = sx-increase sx-two (red-poly/add sd-raw-width (sx-one-more sd-output-poly)).
+%abbrev sd-clock =
+  red-poly/add (sx-increase sx-three sd-raw-width)
+    (red-poly/add (red-poly/mul red-poly/input sd-round-clock) (sx-increase sx-three red-poly/input)).
+
+
+%% Round cost is monotone in the earlier encoded input and previously decoded output widths.
+sd-round-monotone :
+  nat-le K K' -> nat-le E E' -> sd-round-cost K E A -> sd-round-cost K' E' B -> nat-le A B -> type.
+%mode sd-round-monotone +PrefixBound +OutputBound +Actual +Cap -CostBound.
+
+- : sd-round-monotone Left Right (sd-round-cost/at East Out West)
+      (sd-round-cost/at BigEast BigOut BigWest) (nat-le/s (nat-le/s Bound))
+    <- graph-add-monotone Right (nat-le/s (nat-le/s Left)) East BigEast EastBound
+    <- graph-add-monotone Right (nat-le/s EastBound) Out BigOut OutputBound
+    <- graph-add-monotone Left (nat-le/s OutputBound) West BigWest Bound.
+
+%worlds () (sd-round-monotone _ _ _ _ _).
+%total {} (sd-round-monotone _ _ _ _ _).
+
+
+%% Shift the current pair's two cells from the suffix to the earlier prefix without changing total input width.
+sd-prefix-shift-align :
+  nat-eq Full (nat/s (nat/s Smaller)) -> nat-add K Full Raw -> nat-add (nat/s (nat/s K)) Smaller Raw -> type.
+%mode sd-prefix-shift-align +PairRemoved +Original -Shifted.
+
+- : sd-prefix-shift-align nat-eq/refl Add Shifted
+    <- sx-prefix-total-shift Add Once
+    <- sx-prefix-total-shift Once Shifted.
+
+%worlds () (sd-prefix-shift-align _ _ _).
+%total {} (sd-prefix-shift-align _ _ _).
+
+
+%% Consume one logical pair from the saved suffix length and add its two physical cells to the prefix.
+sd-prefix-shift :
+  nat-add (nat/s N) (nat/s N) Before -> nat-add K Before Raw
+  -> {After : nat} nat-add N N After -> nat-add (nat/s (nat/s K)) After Raw -> type.
+%mode sd-prefix-shift +PairedWidth +CompleteWidth -SuffixWidth -SmallerWidth -Shifted.
+
+- : sd-prefix-shift (nat-add/s Add) Original After Smaller Shifted
+    <- mc-add-right-unstep Add After Smaller Equal
+    <- nat-eq-succ Equal Both
+    <- sd-prefix-shift-align Both Original Shifted.
+
+%worlds () (sd-prefix-shift _ _ _ _ _).
+%total {} (sd-prefix-shift _ _ _ _ _).
+
+
+%% Charging n rounds at the fixed per-round cap bounds the whole decoding traversal.
+sd-body-clock-bound :
+  {Raw : nat} {Decoded : nat} {Cap : nat} sd-round-cost Raw Decoded Cap
+  -> sd-decoding-cost K Prior N Finish Moves
+  -> nat-add N N Suffix -> nat-add K Suffix Raw -> nat-le Finish Decoded
+  -> {Bound : nat} nat-mul N Cap Bound -> nat-le Moves Bound -> type.
+%mode sd-body-clock-bound +RawWidth +FinalWidth +RoundCap +RoundClock +Decoding +SuffixWidth
+  +TotalInput +FinalOutputBound -BodyCap -CapProduct -BodyBound.
+
+-nil : sd-body-clock-bound Raw Decoded Cap Limit sd-decoding-cost/nil Width Size Out nat/z nat-mul/z nat-le/z.
+
+-cons : sd-body-clock-bound Raw Decoded Cap Limit (sd-decoding-cost/cons Tail Step Total)
+          Width Size Out Bound (nat-mul/s Added Product) Below
+        <- sd-prefix-shift Width Size After Short Shift
+        <- sx-smaller-lower Out Middle
+        <- sd-body-clock-bound Raw Decoded Cap Limit Tail Short Shift Middle TailBound Product Before
+        <- nat-gcd-le-add Size PrefixBound
+        <- sd-round-monotone PrefixBound Middle Step Limit StepBound
+        <- nat-add-witness Cap TailBound Bound Added
+        <- nat-add-comm Added Order
+        <- graph-add-monotone Before StepBound Total Order Below.
+
+%worlds () (sd-body-clock-bound _ _ _ _ _ _ _ _ _ _ _).
+%total D (sd-body-clock-bound _ _ _ _ D _ _ _ _ _ _).
+
+
+%% Evaluate the per-round cap 6n+6 using the full paired input and decoded output lengths.
+sd-round-cap :
+  {N : nat} {Raw : nat} nat-add N N Raw -> {Cap : nat} sd-round-cost Raw N Cap
+  -> red-poly-eval sd-round-clock N Cap -> type.
+%mode sd-round-cap +Length +InputWidth +WidthSum -Cap -RoundClock -Polynomial.
+
+- : sd-round-cap N Raw Double (nat/s (nat/s West)) (sd-round-cost/at East Output Input)
+      (red-poly-eval/add (nat-add/s (nat-add/s nat-add/z))
+        (red-poly-eval/add Input
+          (red-poly-eval/add (nat-add/s nat-add/z)
+            (red-poly-eval/add Output
+              (red-poly-eval/add (nat-add/s nat-add/z)
+                (red-poly-eval/add East
+                  (red-poly-eval/add (nat-add/s (nat-add/s nat-add/z))
+                    (red-poly-eval/add Double red-poly-eval/input red-poly-eval/input) red-poly-eval/const)
+                  red-poly-eval/input)
+                red-poly-eval/const)
+              red-poly-eval/input)
+            red-poly-eval/const)
+          (red-poly-eval/add Double red-poly-eval/input red-poly-eval/input))
+        red-poly-eval/const)
+    <- nat-add-witness N (nat/s (nat/s Raw)) R East
+    <- nat-add-witness N (nat/s R) O Output
+    <- nat-add-witness Raw (nat/s O) West Input.
+
+%worlds () (sd-round-cap _ _ _ _ _ _).
+%total {} (sd-round-cap _ _ _ _ _ _).
+
+
+%% Rewrite the startup and finish clocks to use the abstract paired and decoded widths.
+sd-clock-align :
+  nat-eq Input Raw -> nat-eq Output N -> sd-decoding-cost nat/z nat/z N Output Body
+  -> nat-add Body (nat/s (nat/s (nat/s Output))) Tail -> nat-add (nat/s (nat/s (nat/s Input))) Tail Time
+  -> sd-decoding-cost nat/z nat/z N N Body
+  -> nat-add Body (nat/s (nat/s (nat/s N))) Tail -> nat-add (nat/s (nat/s (nat/s Raw))) Tail Time -> type.
+%mode sd-clock-align +InputEquality +OutputEquality +Decoding +Finish +Whole
+  -AlignedDecoding -AlignedFinish -AlignedWhole.
+
+- : sd-clock-align nat-eq/refl nat-eq/refl Decoding Finish Whole Decoding Finish Whole.
+
+%worlds () (sd-clock-align _ _ _ _ _ _ _ _).
+%total {} (sd-clock-align _ _ _ _ _ _ _ _).
+
+
+%% The full decoding clock, including initialization and the final stopping tick,
+%% is bounded by (2n+3)+n(6n+6)+(n+3) for logical length n.
+sd-clock-bound :
+  {N : nat} sd-native-cost N Time -> {Bound : nat} red-poly-eval sd-clock N Bound -> nat-le Time Bound -> type.
+%mode sd-clock-bound +LogicalLength +ExactCost -TickCap -Polynomial -TickBound.
+
+- : sd-clock-bound N (sd-native-cost/at (Double : nat-add N N Raw) InputEq OutputEq Decoding Finish Whole) Bound
+      (red-poly-eval/add FullCap
+        (red-poly-eval/add TailCap
+          (red-poly-eval/add (nat-add/s (nat-add/s (nat-add/s nat-add/z))) red-poly-eval/input red-poly-eval/const)
+          (red-poly-eval/mul BodyCap RoundEval red-poly-eval/input))
+        (red-poly-eval/add (nat-add/s (nat-add/s (nat-add/s nat-add/z)))
+          (red-poly-eval/add Double red-poly-eval/input red-poly-eval/input) red-poly-eval/const))
+      Below
+    <- sd-clock-align InputEq OutputEq Decoding Finish Whole Decoded AlignedFinish AlignedWhole
+    <- sd-round-cap N Raw Double Step RoundCap RoundEval
+    <- graph-le-refl N LengthBound
+    <- sd-body-clock-bound Raw N Step RoundCap Decoded Double nat-add/z LengthBound Body BodyCap BodyBound
+    <- nat-add-witness Body (nat/s (nat/s (nat/s N))) Tail TailCap
+    <- graph-le-refl (nat/s (nat/s (nat/s N))) FinishBound
+    <- graph-add-monotone BodyBound FinishBound AlignedFinish TailCap TailBound
+    <- nat-add-witness (nat/s (nat/s (nat/s Raw))) Tail Bound FullCap
+    <- graph-le-refl (nat/s (nat/s (nat/s Raw))) StartBound
+    <- graph-add-monotone StartBound TailBound AlignedWhole FullCap Below.
+
+%worlds () (sd-clock-bound _ _ _ _ _).
+%total {} (sd-clock-bound _ _ _ _ _).
+
+
+%% Exercise both phases together, with the decoder consuming the actual padded intermediate tape.
+sd-roundtrip-example : re-word -> nat -> nat -> type.
+%mode sd-roundtrip-example +Input -ExpansionTicks -DecodingTicks.
+
+- : sd-roundtrip-example W ExpandTicks DecodeTicks
+    <- red-tape-word-build W Start Literal
+    <- sd-roundtrip-build W Start Literal Middle Final ExpandTicks DecodeTicks Proof.
+
+%worlds () (sd-roundtrip-example _ _ _).
+%total {} (sd-roundtrip-example _ _ _).
+
+%abbrev sd-six-more = [N : nat] nat/s (nat/s (nat/s (nat/s (nat/s (nat/s N))))).
+%abbrev sd-thirty = sx-eight-more (sx-eight-more (sx-eight-more (sd-six-more nat/z))).
+
+%query 1 1 sd-roundtrip-example re-word/nil sx-six sx-six.
+%query 1 1 sd-roundtrip-example (re-word/cons re-symbol/zero (re-word/cons re-symbol/one re-word/nil))
+  sx-thirty-two sd-thirty.
