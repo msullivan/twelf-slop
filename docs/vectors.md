@@ -587,3 +587,12 @@ either an exhaustive traversal or a nonempty closed complement.
 `oc-vector-rank-decide` uses this decision to give the cycle rank
 directly for a qualifying permutation. The three-label example checks
 both the identity and a directed three-cycle.
+
+### Unsigned Stirling numbers of the first kind
+
+`math/vector-cycle-stirling-codes.elf` records each new label as either
+a singleton or an insertion immediately after a predecessor among the
+old labels. The checked recurrence is
+`c(n+1,k+1) = c(n,k) + n c(n,k+1)`, with `c(0,0)=1` and zero
+on the other size-zero and cycle-zero boundaries. It ranks and unranks
+codes in those exact intervals and checks both uniqueness directions.
