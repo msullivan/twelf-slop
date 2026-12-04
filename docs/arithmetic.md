@@ -494,3 +494,39 @@ two recurrence comparisons, one recurrence value read, four quotient
 blocks, eight floor divisions, and thirteen projected or read values
 across the three value-reading stages. The example at four also checks
 the coprime-square certificate for eleven pairs.
+
+### Cached Möbius prefix differences
+
+[math/coprime-floor-prefix-cache.elf](../math/coprime-floor-prefix-cache.elf)
+constructs the Möbius prefix sums by one ascending accumulation through
+the sieve-derived values. Its work theorem counts one signed addition
+per stored prefix. A smaller bound can reuse the suffix of the
+descending cache by following links without recomputing sums.
+
+[math/coprime-floor-prefix-eval.elf](../math/coprime-floor-prefix-eval.elf)
+uses the difference of two prefix endpoints as each quotient block's
+weight. It retains the low endpoint for the next block. The trace
+counts one endpoint request, one negation, one addition for the
+difference, one square, and two floor divisions per block. Traversal
+of the linked prefixes still follows one link per divisor covered.
+
+[math/coprime-floor-prefix-correct.elf](../math/coprime-floor-prefix-correct.elf)
+proves that each difference equals the sum over the corresponding
+Möbius window. It lifts the cached evaluation to the earlier grouped
+calculation using the same quotient, weighting, and accumulation
+witnesses.
+
+[math/coprime-floor-prefix-compose.elf](../math/coprime-floor-prefix-compose.elf)
+runs the complete pipeline or queries an existing cache, including at
+a smaller bound. For bound B and K quotient blocks, a warm query saves
+exactly B − K additions for block weights and performs K endpoint
+negations. A cold calculation uses B + K additions to build the cache
+and form those weights. Multiplication and final block accumulation
+retain their previous costs. Linked endpoint traversal is counted
+separately from arithmetic.
+
+Through six, the example checks every cached prefix and obtains 23 pairs
+in four blocks. It saves two online weight additions, and the cold cache
+and weights use ten additions. Reusing that cache through four gives
+eleven pairs in three blocks. The direct example through four also
+checks the coprime-square certificate.
