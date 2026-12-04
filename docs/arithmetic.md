@@ -308,3 +308,17 @@ Trial-search preparation and the costs of unary comparisons and linked-table
 lookups are outside this measure. Through twelve, the example checks eleven
 updates, six least-factor comparisons, and two prior Möbius reads, with
 values one at six and zero at twelve.
+
+[math/least-prime-sieve-emission.elf](../math/least-prime-sieve-emission.elf)
+constructs bounded sieve rows from a supplied least-factor table.
+For each generator it tries the primes in that generator's prefix.
+The candidate test compares the prime with the generator's least factor
+and computes a product only when the prime passes that comparison.
+An in-range product produces a write certificate whose factor and quotient
+agree with the existing least-factor table. The row and sweep traces
+carry exact comparison, multiplication, and write counts.
+Through six, the example checks eleven comparisons, eight multiplications,
+and two writes. The current sweep uses supplied metadata and scans the whole
+prime prefix, so the counts describe this implementation. Using the emitted
+writes to populate the metadata and stopping at the first failed comparison
+remain separate steps toward a forward linear sieve.
