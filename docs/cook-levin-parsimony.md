@@ -558,3 +558,20 @@ exactly one moving tick per body bit and one stopping tick.
 complement controller on an ordinary packed formula. It returns the
 same exact output layout in (N+B+4) ticks for arity (N) and body
 length (B), including the header/body handoff.
+
+### Complement with ordinary packed output
+
+`nar-run` rewinds the actual complemented body, restores the
+separator as zero, and positions the head on the first packed bit.
+It returns the exact complemented body with the original unary
+arity and with blank exterior padding. The rewind takes (B+N+4)
+ticks for body length (B) and arity (N), including the stop. The
+arity-zero empty formula example checks restoration of its two
+zero bits in five ticks.
+
+`nar-packed-run` links the header splitter, complement, and rewind
+into one native single-tape table. It accepts ordinary packed input
+and supplies an ordinary packed output witness for the same arity
+and body length. The total clock is (2N+2B+9) ticks, including both
+handoffs. The rewind may expose an extra blank outside the word
+when an adjacent blank was implicit.
