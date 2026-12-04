@@ -841,3 +841,22 @@ bindings needed for a cached shape and returns the unused tail.
 The examples zip an asymmetric tree with its mirror and zip two
 empty trees. Load `build/bst-avl-sequence-zip.elf` after the AVL
 set operations and cached reversal signatures.
+
+## Cached AVL sequence folds
+
+The generic sequence-fold template traverses a cached tree's bindings in inorder
+for a left fold and reverse inorder for a right fold. Supply a scalar step
+with a total builder and a proof that a binding and seed determine the
+result. The accumulator equality interface uses reflexivity. The checked
+conversions connect the direct traversals in both directions to their
+corresponding generic list folds for any certified inorder view.
+
+The concatenation laws compose the two child folds in traversal order to
+obtain a fold of the balanced concatenation. The ordinal slice laws extract
+three folds from a fold of the original sequence, with exact intermediate
+accumulators. Left folds run through prefix, middle, suffix. Right folds run
+through suffix, middle, prefix. The concrete natural-key instance checks both
+orders on keys 0, 2, 4 with the half-open interval [1,2).
+
+The generated signature loads after the cached ordinal slice and splice
+signatures, which provide inorder reconstruction and balanced concatenation.
