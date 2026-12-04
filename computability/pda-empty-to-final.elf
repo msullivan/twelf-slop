@@ -1,0 +1,124 @@
+%% Compile unrestricted empty-stack acceptance into one marked finish control
+%% Twelf development contributors
+
+
+pea-marker : re-bool -> dfa-index P -> dfa-index N -> pa-row (nat/s N) (nat/s (nat/s P)) -> type.
+pea-marker/at :
+   pea-constant-bits re-bool/yes Bits
+   -> de-enumerate P Codes -> pm-ends Bits Codes Ends
+   -> pnc-gate Flag (pm-boot P) (dfa-index/next S) (rb-shift A) Ends Root
+   -> pea-marker Flag S A Root.
+
+
+pea-empty-final : pea-machine -> pm-machine -> type.
+pea-empty-final/at :
+   pea-marker Flag S A Root -> pm-symbols (Source : pa-table N N P) pa-row/nil Rows
+   -> pea-constant-bits re-bool/no Bits
+   -> pea-empty-final (pea-machine/at Source S A Flag)
+        (pm-machine/at (pa-table/cons Root Rows) (pm-boot P) (rb-bottom N) (pea-only-finish Bits)).
+
+
+%% Protect the source stack with a bottom marker and allow finish only when a source control exposes that marker.
+pea-empty-final-build : {Source : pea-machine} {Final : pm-machine} pea-empty-final Source Final -> type.
+%mode pea-empty-final-build +Source -Final -Compiler.
+
+-build : pea-empty-final-build (pea-machine/at (Source : pa-table N N P) S A Flag)
+          (pm-machine/at (pa-table/cons Root Rows) (pm-boot P) (rb-bottom N) (pea-only-finish Bits))
+          (pea-empty-final/at (pea-marker/at Uniform Enum Ends Boot) Symbols Rejecting)
+         <- pea-constant-bits-build re-bool/yes P All Uniform
+         <- de-enumerate-build P Codes Enum
+         <- pm-ends-build All Codes N Commands Ends
+         <- pnc-gate-build Flag (pm-boot P) (dfa-index/next S) (rb-shift A) Commands Root Boot
+         <- pm-symbols-build Source pa-row/nil Rows Symbols
+         <- pea-constant-bits-build re-bool/no P Bits Rejecting.
+
+%worlds () (pea-empty-final-build _ _ _).
+%total {} (pea-empty-final-build _ _ _).
+
+
+%% An original transition has the corresponding shifted rule at its native ordinary symbol.
+pea-step-forward :
+   {Root : pa-row (nat/s N) (nat/s (nat/s P))}
+   pm-symbols (Source : pa-table N N P) pa-row/nil Rows -> pa-transition Source S A Tok Q W
+   -> pm-step (pa-table/cons Root Rows) S A Tok Q W -> type.
+%mode pea-step-forward +Root +Symbols +SourceStep -NativeStep.
+
+-step : pea-step-forward Root Rows (pa-transition/at Lookup Member) Out
+         <- pm-symbol-forward Rows Lookup _ Native Row
+         <- pm-row-source-forward Row Member Shifted
+         <- pm-step-at (pa-lookup/next Native) Shifted Out.
+
+%worlds () (pea-step-forward _ _ _ _).
+%total {} (pea-step-forward _ _ _ _).
+
+
+%% Any shifted source control may pop the exposed marker and reach the single accepting finish.
+pea-marker-finish :
+   {Rows : pa-table N (nat/s N) (nat/s (nat/s P))}
+   pea-marker Flag S A Root -> {Q : dfa-index P}
+   pa-run (pa-table/cons Root Rows) (pm-control Q) (pa-stack/cons (rb-bottom N) pa-stack/nil)
+      (pm-drain P) pa-stack/nil re-word/nil -> type.
+%mode pea-marker-finish +Rows +Marker +Control -Finish.
+
+-finish : pea-marker-finish Rows (pea-marker/at Uniform Enum Ends Boot) Q
+           (pa-run/step (pa-transition/at pa-lookup/first Member) pa-stack-edit/pop pa-run/nil pa-front/quiet)
+          <- pea-constant-mark Uniform Q Marked
+          <- mn-index-position-enumerate Enum Q Position
+          <- pm-ends-forward Ends Position Marked Exit
+          <- pnc-gate-skip Boot Exit Member.
+
+%worlds () (pea-marker-finish _ _ _ _).
+%total {} (pea-marker-finish _ _ _ _).
+
+
+%% A source run to empty stack at any control simulates to the protected marker and then finishes silently.
+pea-run-forward :
+   pea-marker Flag S A Root -> pm-symbols (Source : pa-table N N P) pa-row/nil Rows
+   -> rb-stack In Enc -> pa-run Source Q In Finish pa-stack/nil W
+   -> pa-run (pa-table/cons Root Rows) (pm-control Q) Enc (pm-drain P) pa-stack/nil W -> type.
+%mode pea-run-forward +Marker +Symbols +Stack +SourceRun -NativeRun.
+
+-empty : pea-run-forward (Gate : pea-marker Flag S A Root) (Rows : pm-symbols Source pa-row/nil Native)
+          rb-stack/bottom (pa-run/nil : pa-run Source Q pa-stack/nil Q pa-stack/nil re-word/nil) Out
+         <- pea-marker-finish Native Gate Q Out.
+-step : pea-run-forward (Gate : pea-marker Flag S A Root) Rows (rb-stack/symbol Stack) (pa-run/step Step Edit Next Front)
+         (pa-run/step Native Write Tail Front)
+        <- pea-step-forward Root Rows Step Shifted
+        <- pm-step-edit Shifted Stack Edit _ Encoded Native Write
+        <- pea-run-forward Gate Rows Encoded Next Tail.
+
+%worlds () (pea-run-forward _ _ _ _ _).
+%total Run (pea-run-forward _ _ _ Run _).
+
+
+%% Each permitted source entry boots the corresponding encoded stack before simulating an original accepting run.
+pea-boot-forward :
+   pea-marker Flag S A Root -> pm-symbols (Source : pa-table N N P) pa-row/nil Rows
+   -> pa-entry A Flag Stack -> pa-run Source S Stack Q pa-stack/nil W
+   -> pa-run (pa-table/cons Root Rows) (pm-boot P) (pa-stack/cons (rb-bottom N) pa-stack/nil)
+        (pm-drain P) pa-stack/nil W -> type.
+%mode pea-boot-forward +Marker +Symbols +Entry +SourceRun -NativeRun.
+
+-full : pea-boot-forward (pea-marker/at Uniform Enum Ends Boot) Rows pa-entry/start Run
+         (pa-run/step (pa-transition/at pa-lookup/first Member) pa-stack-edit/two Tail pa-front/quiet)
+        <- pnc-gate-member Boot pnc-gate-action/full Member
+        <- pea-run-forward (pea-marker/at Uniform Enum Ends Boot) Rows (rb-stack/symbol rb-stack/bottom) Run Tail.
+-empty : pea-boot-forward (pea-marker/at Uniform Enum Ends Boot) Rows pa-entry/empty Run
+          (pa-run/step (pa-transition/at pa-lookup/first Member) pa-stack-edit/one Tail pa-front/quiet)
+         <- pnc-gate-member Boot pnc-gate-action/empty Member
+         <- pea-run-forward (pea-marker/at Uniform Enum Ends Boot) Rows rb-stack/bottom Run Tail.
+
+%worlds () (pea-boot-forward _ _ _ _ _).
+%total {} (pea-boot-forward _ _ _ _ _).
+
+
+%% Every unrestricted empty-stack acceptance becomes a run at the compiled marked finish control.
+pea-empty-final-forward : pea-empty-final Source Final -> pea-language Source W -> pm-language Final W -> type.
+%mode pea-empty-final-forward +Compiler +SourceRun -FinalRun.
+
+-forward : pea-empty-final-forward (pea-empty-final/at Marker Rows Bits) (pea-language/at Entry Run)
+            (pm-language/by Forward (rt-marked/tail rt-marked/head))
+           <- pea-boot-forward Marker Rows Entry Run Forward.
+
+%worlds () (pea-empty-final-forward _ _ _).
+%total {} (pea-empty-final-forward _ _ _).
