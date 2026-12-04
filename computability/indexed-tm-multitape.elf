@@ -1,0 +1,234 @@
+%% Embedding the existing ternary multitape machines into indexed machines
+%% Twelf development contributors
+
+%abbrev lmi-three = nat/s (nat/s (nat/s nat/z)).
+%abbrev lmi-blank : fin lmi-three = fin/z.
+%abbrev lmi-zero  : fin lmi-three = fin/s fin/z.
+%abbrev lmi-one   : fin lmi-three = fin/s (fin/s fin/z).
+
+
+%% Translate a ternary tape symbol to its finite alphabet index.
+lmi-symbol : tm-symbol -> fin lmi-three -> type.
+%mode lmi-symbol +Old -Indexed.
+
+lmi-symbol/blank : lmi-symbol tm-symbol/blank lmi-blank.
+lmi-symbol/zero  : lmi-symbol tm-symbol/zero lmi-zero.
+lmi-symbol/one   : lmi-symbol tm-symbol/one lmi-one.
+
+%worlds () (lmi-symbol _ _).
+%total {} (lmi-symbol _ _).
+
+
+%% Translate each symbol in a scanned vector, retaining its tape position.
+lmi-symbols : mt-symbols T -> it-symbols lmi-three T -> type.
+%mode lmi-symbols +Old -Indexed.
+
+lmi-symbols/nil : lmi-symbols mt-symbols/nil it-symbols/nil.
+
+lmi-symbols/cons : lmi-symbols (mt-symbols/cons X Xs) (it-symbols/cons Y Ys)
+                   <- lmi-symbol X Y
+                   <- lmi-symbols Xs Ys.
+
+%worlds () (lmi-symbols _ _).
+%total D (lmi-symbols D _).
+
+
+%% Translate a legacy head motion.
+lmi-motion : mt-motion -> it-motion -> type.
+%mode lmi-motion +Old -Indexed.
+
+lmi-motion/left  : lmi-motion (mt-motion/shift tm-dir/left) it-motion/left.
+lmi-motion/right : lmi-motion (mt-motion/shift tm-dir/right) it-motion/right.
+lmi-motion/stay  : lmi-motion mt-motion/stay it-motion/stay.
+
+%worlds () (lmi-motion _ _).
+%total {} (lmi-motion _ _).
+
+
+%% Translate each edit in a legacy tape-edit vector.
+lmi-edits : mt-edits T -> it-edits lmi-three T -> type.
+%mode lmi-edits +Old -Indexed.
+
+lmi-edits/nil : lmi-edits mt-edits/nil it-edits/nil.
+
+lmi-edits/cons : lmi-edits (mt-edits/cons X M Es) (it-edits/cons Y N Fs)
+                 <- lmi-symbol X Y
+                 <- lmi-motion M N
+                 <- lmi-edits Es Fs.
+
+%worlds () (lmi-edits _ _).
+%total E (lmi-edits E _).
+
+
+%% For an old state ordinal and table length L, keep the ordinal if present
+%% and otherwise use the last index of a table with L+1 entries.
+lmi-state : {L : nat} nat -> fin (nat/s L) -> type.
+%mode lmi-state +Length +Old -Indexed.
+
+lmi-state/missing : lmi-state nat/z _ fin/z.
+
+lmi-state/first : lmi-state (nat/s L) nat/z fin/z.
+
+lmi-state/next : lmi-state (nat/s L) (nat/s Q) (fin/s R)
+                 <- lmi-state L Q R.
+
+%worlds () (lmi-state _ _ _).
+%total L (lmi-state L _ _).
+
+
+%% Translate a transition action using the full old table length.
+lmi-action : {L : nat} mt-action T -> it-action T (nat/s L) lmi-three -> type.
+%mode lmi-action +Length +Old -Indexed.
+
+lmi-action/stop : lmi-action L mt-action/stop it-action/stop.
+
+lmi-action/go : lmi-action L (mt-action/go Q Es) (it-action/go R Fs)
+                <- lmi-state L Q R
+                <- lmi-edits Es Fs.
+
+%worlds () (lmi-action _ _ _).
+%total {} (lmi-action _ _ _).
+
+
+%% Translate a ternary decision tree to vectors indexed by finite symbols.
+lmi-row : {L : nat} mt-row T D -> it-row T (nat/s L) lmi-three D -> type.
+%mode lmi-row +Length +Old -Indexed.
+
+lmi-row/leaf : lmi-row L (mt-row/leaf A) (it-row/leaf B)
+               <- lmi-action L A B.
+
+lmi-row/branch :
+    lmi-row L (mt-row/branch B Z O)
+      (it-row/branch (it-branches/cons B' (it-branches/cons Z'
+                      (it-branches/cons O' it-branches/nil))))
+     <- lmi-row L B B'
+     <- lmi-row L Z Z'
+     <- lmi-row L O O'.
+
+%worlds () (lmi-row _ _ _).
+%total R (lmi-row _ R _).
+
+
+%% Build the row of a given depth that stops for every scanned vector.
+lmi-stop-row : {T : nat} {S : nat} {D : nat} it-row T S lmi-three D -> type.
+%mode lmi-stop-row +Arity +States +Depth -Row.
+
+lmi-stop-row/leaf : lmi-stop-row T S nat/z (it-row/leaf it-action/stop).
+
+lmi-stop-row/branch :
+    lmi-stop-row T S (nat/s D)
+      (it-row/branch (it-branches/cons R (it-branches/cons R
+                      (it-branches/cons R it-branches/nil))))
+     <- lmi-stop-row T S D R.
+
+%worlds () (lmi-stop-row _ _ _ _).
+%total D (lmi-stop-row _ _ D _).
+
+
+lmi-length : mt-table T -> nat -> type.
+
+lmi-length/nil : lmi-length mt-table/nil nat/z.
+
+lmi-length/row : lmi-length (mt-table/row _ Table) (nat/s N)
+                 <- lmi-length Table N.
+
+%% Compute the number of present rows and record the complete table layout.
+lmi-length-build : {Old : mt-table T} {N : nat} lmi-length Old N -> type.
+%mode lmi-length-build +Table -Length -Witness.
+
+lmi-length-build/nil : lmi-length-build mt-table/nil nat/z lmi-length/nil.
+
+lmi-length-build/row :
+    lmi-length-build (mt-table/row R Rest) (nat/s N) (lmi-length/row Len)
+     <- lmi-length-build Rest N Len.
+
+%worlds () (lmi-length-build _ _ _).
+%total T (lmi-length-build T _ _).
+
+
+%% Translate a table suffix at the full state bound. Append a final row
+%% whose transitions all stop.
+lmi-table : {L : nat} {T : nat} {Old : mt-table T} {N : nat}
+            lmi-length Old N -> it-table T (nat/s L) lmi-three (nat/s N) -> type.
+%mode lmi-table +FullLength +Arity +Old +SuffixLength +LengthProof -Indexed.
+
+lmi-table/nil :
+    lmi-table L T mt-table/nil nat/z lmi-length/nil
+      (it-table/cons Stop it-table/nil)
+     <- lmi-stop-row T (nat/s L) T Stop.
+
+lmi-table/row :
+    lmi-table L T (mt-table/row Row Rest) (nat/s N) (lmi-length/row Len)
+      (it-table/cons R Rs)
+     <- lmi-row L Row R
+     <- lmi-table L T Rest N Len Rs.
+
+%worlds () (lmi-table _ _ _ _ _ _).
+%total D (lmi-table _ _ _ _ D _).
+
+
+%% Embed an old table with N rows as an indexed ternary machine with N+1
+%% states, retaining the old alphabet's designated blank.
+lmi-machine : {T : nat} mt-table T -> {N : nat}
+              it-machine T (nat/s N) lmi-three -> type.
+%mode lmi-machine +Arity +Old -PresentRows -Indexed.
+
+lmi-machine/at : lmi-machine T Old N (it-machine/make lmi-blank Table)
+                 <- lmi-length-build Old N Len
+                 <- lmi-table N T Old N Len Table.
+
+%worlds () (lmi-machine _ _ _ _).
+%total {} (lmi-machine _ _ _ _).
+
+
+%% Translate a nearest-first stack without discarding explicit blanks.
+lmi-stack : tm-stack -> it-stack lmi-three -> type.
+%mode lmi-stack +Old -Indexed.
+
+lmi-stack/nil : lmi-stack tm-stack/nil it-stack/nil.
+
+lmi-stack/cons : lmi-stack (tm-stack/cons X Tail) (it-stack/cons Y Tail')
+                 <- lmi-symbol X Y
+                 <- lmi-stack Tail Tail'.
+
+%worlds () (lmi-stack _ _).
+%total D (lmi-stack D _).
+
+
+%% Translate all explicit cells on both sides of the head and at the head.
+lmi-tape : tm-tape -> it-tape lmi-three -> type.
+%mode lmi-tape +Old -Indexed.
+
+lmi-tape/at : lmi-tape (tm-tape/at L X R) (it-tape/at L' Y R')
+              <- lmi-stack L L'
+              <- lmi-symbol X Y
+              <- lmi-stack R R'.
+
+%worlds () (lmi-tape _ _).
+%total {} (lmi-tape _ _).
+
+
+%% Translate the tape vector in tape order, retaining each tape's layout.
+lmi-tapes : mt-tapes T -> it-tapes lmi-three T -> type.
+%mode lmi-tapes +Old -Indexed.
+
+lmi-tapes/nil : lmi-tapes mt-tapes/nil it-tapes/nil.
+
+lmi-tapes/cons : lmi-tapes (mt-tapes/cons Tape Rest) (it-tapes/cons Tape' Rest')
+                 <- lmi-tape Tape Tape'
+                 <- lmi-tapes Rest Rest'.
+
+%worlds () (lmi-tapes _ _).
+%total D (lmi-tapes D _).
+
+
+%% Translate a legacy configuration at the machine's full state bound.
+lmi-config : {L : nat} mt-conf T -> it-conf T (nat/s L) lmi-three -> type.
+%mode lmi-config +Length +Old -Indexed.
+
+lmi-config/at : lmi-config L (mt-conf/at Q Ts) (it-conf/at R Ts')
+                <- lmi-state L Q R
+                <- lmi-tapes Ts Ts'.
+
+%worlds () (lmi-config _ _ _).
+%total {} (lmi-config _ _ _).
