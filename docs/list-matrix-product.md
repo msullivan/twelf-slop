@@ -353,3 +353,20 @@ two-sided inverse. Either one-sided inverse forces the determinant
 to be nonzero and can therefore be certified on both sides. The
 two-element field examples compare independent inverse computations
 for a product and a transpose.
+
+## Three-by-three determinants
+
+`templates/list-matrix-determinant-three.gelf` computes the
+three-by-three determinant as the three even permutation terms
+minus the three odd permutation terms. It proves that the
+result is unique. `templates/list-matrix-determinant-three-laws.gelf`
+proves invariance under transpose and vanishing when the first
+two rows are equal.
+
+`templates/list-matrix-determinant-three-laplace.gelf` relates
+the six-term calculation to first-row Laplace expansion into the
+three two-by-two minors. The middle cofactor is represented by
+exchanging the two columns of its minor to obtain the negative
+sign. The two-element field examples compare determinants under
+transpose and independent minor evaluation, and check a repeated
+row matrix.
