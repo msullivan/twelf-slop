@@ -575,3 +575,23 @@ and supplies an ordinary packed output witness for the same arity
 and body length. The total clock is (2N+2B+9) ticks, including both
 handoffs. The rewind may expose an extra blank outside the word
 when an adjacent blank was implicit.
+
+### Ordinary complemented output on the two-symbol tape
+
+`nbc-after-native` appends the fixed packed complement controller
+to an actual ordinary SAT producer halt. It retains the original
+launch, the exact input and output formula codes, and all phase clocks.
+`nbc-binary-run` simulates that linked execution on a physical
+two-symbol tape and reads the complemented packed word at the
+block-aligned halt.
+
+`nbc-shared-build` extends the fixed shared-frame SAT reducer.
+`nbc-shared-word` starts the extended program on the same physical
+frame as the original reduction and recovers its ordinary complemented
+output and exact binary clock. It also retains the original path census
+and the exact formula pairing. If (P) is the native producer's clock
+polynomial evaluated at the physical input length (m), the extended
+native clock is at most (3P+2m+8). The binary simulator multiplies that
+bound by four. The clock proof uses the fact that a native tick adds
+at most one represented tape cell, so the length of the emitted word
+is at most the represented launch size plus the producer clock.

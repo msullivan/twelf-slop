@@ -1,0 +1,152 @@
+%% Physical binary execution of the canonical packed SAT complement
+%% Twelf development contributors
+
+nbc-after : bna-shared-halt Native Input Packed Ticks -> tm-table -> tab-bits -> type.
+nbc-after/at :
+    tab-header N Body Packed
+ -> naf-formula-code (F:sat-cnf N) NewF tab-bits/nil Body tab-bits/nil NewBody B
+ -> tab-code NewF tab-bits/nil NewBody B -> tab-header N NewBody NewPacked
+ -> tab-code F tab-bits/nil Body B
+ -> bna-shared-halt Linked Input NewPacked Whole
+ -> nat-add (nat/s (nat/s N)) (nat/s (nat/s B)) Forward
+ -> nat-add B (nat/s (nat/s (nat/s (nat/s N)))) Back
+ -> nat-add Forward (nat/s Back) Post
+ -> nat-add Ticks (nat/s Post) Whole
+ -> nbc-after (Original:bna-shared-halt Native Input Packed Ticks) Linked NewPacked.
+
+
+%% Keep the producer's original launch and append the complement on
+%% its actual padded output. Count the handoff and each exact stage.
+nbc-native-join :
+    {Link:pt-sequence K Native Complement Linked} nat-lt nat/z K
+ -> {Original:bna-shared-halt Native Input Packed Ticks}
+    {Run:tm-halts Native (tm-config/at nat/z Input) (tm-config/at Q Mid)}
+    tm-halt-time Run Ticks -> pnp-handoff-tape Mid Ready
+ -> tab-header N Body Packed -> tab-code (F:sat-cnf N) tab-bits/nil Body B
+ -> nar-complete Complement Ready F Body B
+ -> {Output:tab-bits} nbc-after Original Linked Output -> type.
+%mode nbc-native-join +Link +Entry +Original +Run +Clock +Handoff +Header +Formula +Complement -Output -Joined.
+
+- : nbc-native-join Link Entry Original Run Clock Handoff Header OriginalCode
+      (nar-complete/at Code Pair NewHeader Word _ PostClock Forward Back Post)
+      _ (nbc-after/at Header Pair Code NewHeader OriginalCode (bna-shared-halt/at Joined Time Word)
+           Forward Back Post Sum)
+    <- pt-padded-sequence-run Link Entry Clock Handoff PostClock _ _ Joined _ Time Sum.
+
+%worlds () (nbc-native-join _ _ _ _ _ _ _ _ _ _ _).
+%total {} (nbc-native-join _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Run a fixed packed complement controller on the actual packed
+%% producer halt, preserving the exact literal output framing.
+nbc-after-native :
+    bna-shared-link Native Complement Linked -> nar-controller Complement
+ -> {Original:bna-shared-halt Native Input Packed Ticks}
+    tab-header N Body Packed -> tab-code (F:sat-cnf N) tab-bits/nil Body B
+ -> {Output:tab-bits} nbc-after Original Linked Output -> type.
+%mode nbc-after-native +Link +Controller +Original +Header +Formula -Output -Joined.
+
+- : nbc-after-native (bna-shared-link/at Plan Entry) Controller
+      (bna-shared-halt/at (Run:tm-halts Native (tm-config/at nat/z Input) (tm-config/at Q Mid)) Time Ordinary)
+      Header Code Output Joined
+    <- pt-padded-reader-tape Mid Ready Handoff
+    <- pt-padded-handoff-padding Handoff Pad
+    <- bna-ordinary-pad Ordinary Pad Padded
+    <- nar-controller-run Controller Header Code Ready Padded Complemented
+    <- nbc-native-join Plan Entry (bna-shared-halt/at Run Time Ordinary)
+         Run Time Handoff Header Code Complemented Output Joined.
+
+%worlds () (nbc-after-native _ _ _ _ _ _ _).
+%total {} (nbc-after-native _ _ _ _ _ _ _).
+
+
+nbc-binary : b2-table -> b2-tape -> tab-bits -> nat -> type.
+nbc-binary/at :
+    cl-b2-final-word Output End
+ -> {Run:b2-halts Binary (b2-config/at nat/z Start) End}
+    b2-halt-time Run Ticks
+ -> b2-overhead NativeTicks Ticks
+ -> {Bound:nat} nat-mul NativeTicks b2-n4 Bound -> nat-le Ticks Bound
+ -> nbc-binary Binary Start Output NativeTicks.
+
+
+%% Compile the actual native run on the same physical two-symbol
+%% launch. Read the complemented word at its aligned binary halt and
+%% bound the binary ticks by four times the exact native clock.
+nbc-binary-run :
+    b2-compile Native Binary -> b2-tape-code Input Start
+ -> bna-shared-halt Native Input Output NativeTicks
+ -> nbc-binary Binary Start Output NativeTicks -> type.
+%mode nbc-binary-run +Compiler +Launch +NativeRun -BinaryRun.
+
+- : nbc-binary-run Compile Encoding (bna-shared-halt/at Native Time Ordinary)
+      (nbc-binary/at Physical Run Clock Macro Bound Product Within)
+    <- b2-halt-forward Compile Native (b2-config-code/at b2-address/z Encoding)
+         _ Run Final _ SourceTime _ Clock Overhead
+    <- cl-b2-read-final Ordinary Final Physical
+    <- tm-halt-time-unique Time SourceTime Same
+    <- cl-b2-overhead-align Same Overhead Macro
+    <- b2-overhead-bound Macro Bound Product Within.
+
+%worlds () (nbc-binary-run _ _ _ _).
+%total {} (nbc-binary-run _ _ _ _).
+
+
+%% Project the actual extended native halt from its exact linking
+%% derivation.
+nbc-after-halt :
+    nbc-after (Original:bna-shared-halt Native Input Packed Ticks) Linked Output
+ -> {Whole:nat} bna-shared-halt Linked Input Output Whole -> type.
+%mode nbc-after-halt +Combined -Clock -Run.
+
+- : nbc-after-halt (nbc-after/at _ _ _ _ _ Halt _ _ _ _) _ Halt.
+
+%worlds () (nbc-after-halt _ _ _).
+%total {} (nbc-after-halt _ _ _).
+
+
+nbc-controller : b2-table -> type.
+nbc-controller/at : nar-controller Native -> b2-compile Native Binary -> nbc-controller Binary.
+
+
+%% Build the standalone physical two-symbol complement controller.
+nbc-controller-build : {Binary:b2-table} nbc-controller Binary -> type.
+%mode nbc-controller-build -Table -Witness.
+
+- : nbc-controller-build Binary (nbc-controller/at Native Compile)
+    <- nar-controller-build Table Native
+    <- b2-compile-build Table Binary Compile.
+
+%worlds () (nbc-controller-build _ _).
+%total {} (nbc-controller-build _ _).
+
+
+nbc-controller-result : b2-table -> b2-tape -> sat-cnf N -> tab-bits -> tab-bits -> type.
+nbc-controller-result/at :
+    tab-header N NewBody Output -> tab-code NewF tab-bits/nil NewBody B
+ -> naf-formula-code (F:sat-cnf N) NewF tab-bits/nil Body tab-bits/nil NewBody B
+ -> nat-add (nat/s (nat/s N)) (nat/s (nat/s B)) Forward
+ -> nat-add B (nat/s (nat/s (nat/s (nat/s N)))) Back
+ -> nat-add Forward (nat/s Back) Ticks
+ -> nbc-binary Binary Start Output Ticks
+ -> nbc-controller-result Binary Start F Body Output.
+
+
+%% The standalone binary controller runs on an aligned ordinary
+%% packed input and emits the exact encoded complement at its halt.
+nbc-controller-run :
+    nbc-controller Binary -> tab-header N Body Packed
+ -> tab-code (F:sat-cnf N) tab-bits/nil Body B
+ -> {Raw:tm-tape} cl-single-ordinary-word Packed Raw
+ -> b2-tape-code Raw Start
+ -> {Output:tab-bits} nbc-controller-result Binary Start F Body Output -> type.
+%mode nbc-controller-run +Controller +Header +Code +NativeTape +PackedWord +PhysicalInput -Output -Result.
+
+- : nbc-controller-run (nbc-controller/at Controller Compile) Header Code Raw Packed Encoding _
+      (nbc-controller-result/at NewHeader NewCode Pair Forward Back Total Binary)
+    <- nar-controller-run Controller Header Code Raw Packed
+         (nar-complete/at NewCode Pair NewHeader Word Run Time Forward Back Total)
+    <- nbc-binary-run Compile Encoding (bna-shared-halt/at Run Time Word) Binary.
+
+%worlds () (nbc-controller-run _ _ _ _ _ _ _ _).
+%total {} (nbc-controller-run _ _ _ _ _ _ _ _).

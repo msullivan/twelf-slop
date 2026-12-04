@@ -1,0 +1,164 @@
+%% Bound complement time from the actual packed producer's footprint
+%% Twelf development contributors
+
+%% A represented single tape can grow by at most one cell per tick.
+%% Count the initial tape and the last stopping tick in the envelope.
+nbc-tape-growth :
+    tm-halt-time (Run:tm-halts Table (tm-config/at Q Start) (tm-config/at P End)) Ticks
+ -> mc-tape-size Start Initial -> {Last:nat} mc-tape-size End Last
+ -> {Cap:nat} nat-add Ticks Initial Cap -> nat-le Last Cap -> type.
+%mode nbc-tape-growth +Clock +StartSize -LastSize -EndSize -Cap -Sum -Bound.
+
+-stop : nbc-tape-growth tm-halt-time/stop (Size:mc-tape-size T N) N Size (nat/s N)
+          (nat-add/s nat-add/z) Bound
+        <- mc-le-step N Bound.
+
+-next : nbc-tape-growth
+          (tm-halt-time/next Time :
+            tm-halt-time (tm-halts/next Run (tm-tick/at (tm-act/move Move) Lookup)) (nat/s Ticks))
+          (Size:mc-tape-size (tm-tape/at L X R) N) Last Final (nat/s Bound) (nat-add/s Sum) Within
+        <- mc-move-size (mt-move/shift Move) Size Mid Step
+        <- nbc-tape-growth Time Mid Last Final _ Measured Actual
+        <- nat-add-witness Ticks N Bound Sum
+        <- nat-add-right-succ Sum Larger
+        <- mc-le-refl Ticks Refl
+        <- graph-add-monotone Refl Step Measured Larger Grow
+        <- graph-le-trans Actual Grow Within.
+
+%worlds () (nbc-tape-growth _ _ _ _ _ _ _).
+%total D (nbc-tape-growth D _ _ _ _ _ _).
+
+
+%% A packed word on an actual tape cannot be longer than the
+%% represented cells in its terminal stack.
+nbc-word-stack :
+    ro-word Word Stack -> tab-length Word N -> mc-stack-size Stack M -> nat-le N M -> type.
+%mode nbc-word-stack +Word +BitLength +StackSize -Bound.
+
+-end : nbc-word-stack (ro-word/end _) tab-length/nil _ nat-le/z.
+-zero : nbc-word-stack (ro-word/cons ro-word-bit/zero Rest) (tab-length/zero Len)
+          (mc-stack-size/cons Size) (nat-le/s Bound)
+        <- nbc-word-stack Rest Len Size Bound.
+-one : nbc-word-stack (ro-word/cons ro-word-bit/one Rest) (tab-length/one Len)
+          (mc-stack-size/cons Size) (nat-le/s Bound)
+        <- nbc-word-stack Rest Len Size Bound.
+
+%worlds () (nbc-word-stack _ _ _ _).
+%total D (nbc-word-stack D _ _ _).
+
+
+%% The ordinary packed output length is bounded by the represented
+%% footprint of the halt tape, including both stacks and the head.
+nbc-packed-footprint :
+    cl-single-ordinary-word Word Tape -> tab-length Word N -> mc-tape-size Tape M -> nat-le N M -> type.
+%mode nbc-packed-footprint +Readout +Length +TapeSize -Bound.
+
+- : nbc-packed-footprint (cl-single-ordinary-word/at _ Word) Length
+      (mc-tape-size/at Sum RS (LS:mc-stack-size L Left)) Bound
+    <- nbc-word-stack Word Length (mc-stack-size/cons RS) Below
+    <- nat-add-right-succ Sum Larger
+    <- mc-le-refl _ Right
+    <- graph-add-monotone (nat-le/z:nat-le nat/z Left) Right nat-add/z Larger Bigger
+    <- graph-le-trans Below Bigger Bound.
+
+%worlds () (nbc-packed-footprint _ _ _ _).
+%total {} (nbc-packed-footprint _ _ _ _).
+
+
+%% The packed producer's word length is bounded by the producer clock
+%% plus the represented size of the original launch.
+nbc-packed-growth :
+    bna-shared-halt Native Start Word Ticks -> mc-tape-size Start Initial
+ -> tab-length Word N -> {Cap:nat} nat-add Ticks Initial Cap -> nat-le N Cap -> type.
+%mode nbc-packed-growth +Run +InputSize +Length -Cap -Sum -Bound.
+
+- : nbc-packed-growth (bna-shared-halt/at Run Time Word) Initial Length Cap Sum Bound
+    <- nbc-tape-growth Time Initial _ Final Cap Sum Size
+    <- nbc-packed-footprint Word Length Final Packed
+    <- graph-le-trans Packed Size Bound.
+
+%worlds () (nbc-packed-growth _ _ _ _ _ _).
+%total {} (nbc-packed-growth _ _ _ _ _ _).
+
+
+%% Both standalone complement sweeps take packed length plus three
+%% ticks. Relate their differently associated phase sums to that value.
+nbc-stage-clock :
+    nat-add N B K
+ -> nat-add (nat/s (nat/s N)) (nat/s (nat/s B)) F
+ -> nat-add B (nat/s (nat/s (nat/s (nat/s N)))) R
+ -> nat-eq F (nat/s (nat/s (nat/s (nat/s K))))
+ -> nat-eq R (nat/s (nat/s (nat/s (nat/s K)))) -> type.
+%mode nbc-stage-clock +Length +ForwardSum +ReturnSum -ForwardEqual -ReturnEqual.
+
+- : nbc-stage-clock Sum Forward Return FE RE
+    <- nat-add-right-succ Sum F1
+    <- nat-add-right-succ F1 F2
+    <- nat-add-unique Forward (nat-add/s (nat-add/s F2)) FE
+    <- nat-add-comm Sum S
+    <- nat-add-right-succ S R1
+    <- nat-add-right-succ R1 R2
+    <- nat-add-right-succ R2 R3
+    <- nat-add-right-succ R3 R4
+    <- nat-add-unique Return R4 RE.
+
+%worlds () (nbc-stage-clock _ _ _ _ _).
+%total {} (nbc-stage-clock _ _ _ _ _).
+
+
+%% Transport the measured end of an upper-bound judgment.
+nbc-clock-left : nat-eq A B -> nat-le B C -> nat-le A C -> type.
+%mode nbc-clock-left +Equality +Larger -Aligned.
+
+- : nbc-clock-left nat-eq/refl Bound Bound.
+
+%worlds () (nbc-clock-left _ _ _).
+%total {} (nbc-clock-left _ _ _).
+
+
+%abbrev nbc-stage-policy = [p:red-poly] pt-inc3 (red-poly/add p red-poly/input).
+
+nbc-native-policy : red-poly -> red-poly =
+    [p] red-poly/add p (pt-succ (red-poly/add (nbc-stage-policy p) (pt-succ (nbc-stage-policy p)))).
+
+
+%% From the producer's clock and input footprint, bound the forward
+%% and return sweeps by packed length plus three and charge both
+%% handoffs in the fixed polynomial for the extended native table.
+nbc-native-clock :
+    {Original:bna-shared-halt Native Raw Packed Ticks}
+    nbc-after Original Linked Output
+
+ -> mc-tape-size Raw Initial -> nat-le Initial Cells
+ -> red-poly-eval Base Cells Cap -> nat-le Ticks Cap
+ -> {Whole:nat} {End:bna-shared-halt Linked Raw Output Whole}
+    {Bound:nat} red-poly-eval (nbc-native-policy Base) Cells Bound -> nat-le Whole Bound -> type.
+%mode nbc-native-clock +Native +Combined +Footprint +SizeBound +Clock +TickBound
+   -Ticks -Halt -Cap -Policy -Bound.
+
+- : nbc-native-clock Original
+      (nbc-after/at Header (Pair:naf-formula-code (F:sat-cnf N) NewF tab-bits/nil Body tab-bits/nil NewBody B)
+        Code NewHeader OriginalCode Halt Forward Return Post Whole)
+      InputSize (Init:nat-le Initial Cells) (Policy:red-poly-eval Base Cells Cap) TickBound
+      _ Halt Bound (red-poly-eval/add WholeCap PostEval Policy) Within
+    <- nat-add-right-zero B Zero
+    <- tab-exact-length OriginalCode tab-length/nil Zero OriginalLength
+    <- nat-add-witness N B _ HeaderSum
+    <- tab-header-length Header OriginalLength HeaderSum PackedLength
+    <- nbc-packed-growth Original InputSize PackedLength _ SpaceSum Space
+    <- nat-add-witness Cap Cells _ SizeSum
+    <- graph-add-monotone TickBound Init SpaceSum SizeSum SpaceBound
+    <- graph-le-trans Space SpaceBound Bits
+    <- pt-eval-inc3 (red-poly-eval/add SizeSum red-poly-eval/input Policy) Stage
+    <- nbc-stage-clock HeaderSum Forward Return FE RE
+    <- nbc-clock-left FE (nat-le/s (nat-le/s (nat-le/s Bits))) FFit
+    <- nbc-clock-left RE (nat-le/s (nat-le/s (nat-le/s Bits))) RFit
+    <- pt-eval-succ Stage RCap
+    <- nat-add-witness _ _ _ LocalCap
+    <- graph-add-monotone FFit (nat-le/s RFit) Post LocalCap PostFits
+    <- pt-eval-succ (red-poly-eval/add LocalCap RCap Stage) PostEval
+    <- nat-add-witness Cap _ Bound WholeCap
+    <- graph-add-monotone TickBound (nat-le/s PostFits) Whole WholeCap Within.
+
+%worlds () (nbc-native-clock _ _ _ _ _ _ _ _ _ _ _).
+%total {} (nbc-native-clock _ _ _ _ _ _ _ _ _ _ _).
