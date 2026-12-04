@@ -15,6 +15,25 @@ as the second write alone.
 `instances/collections.elf.in` checks lookup and update at the second
 position of a length-two natural vector.
 
+## Finite indices
+
+[The shared finite-index type](../math/fin.elf) defines `fin N`. The
+constructors `fin/z` and `fin/s` represent zero in a positive bound and
+successor of an index in the preceding bound. `fin-nat` reads an index
+as a natural with a strict bound. `fin-nat-build` constructs the index
+from a bounded natural and supplies the readback derivation.
+
+Load `math/nat.elf` and `math/fin.elf` before an instance of
+[`vec-fin.gelf`](../templates/vec-fin.gelf). Instantiate it after
+`vec.gelf` at the same element type. The closed-world total
+`vec-lookup-fin-${el}` takes an index of type `fin N` and a vector of
+length `N`, and returns the element at that position using the existing
+bounded-natural lookup. `vec-lookup-fin-unique-${el}` proves that two
+lookups return equal elements. The natural vector instance queries
+lookup at the second position using `fin/s fin/z`.
+
+## Further vector operations
+
 Splitting takes a proof that the requested left and right lengths add
 to the input length. It returns both vectors at those lengths and
 a concatenation derivation that reconstructs the original vector.
