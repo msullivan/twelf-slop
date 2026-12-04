@@ -224,3 +224,25 @@ each divisor are unique. The proof matches those terms across
 any two complete, duplicate-free lists.
 `nat-euler-totient-mobius-formula-exact` identifies every
 certified arithmetic sum with the totient.
+
+## Evaluating the totient from a prime factorization
+
+[math/totient-factor-eval.elf](../math/totient-factor-eval.elf)
+evaluates the totient from grouped prime powers. For each
+block `p^(e+1)`, it reads `p^e` from the power certificate
+and multiplies by `p−1`. It multiplies the block values,
+starting at one. The arithmetic fold visits each supplied
+block once and makes two calls to natural-number
+multiplication per block. The entry points accept grouped
+powers, a prime-factor transcript, or a positive integer
+whose transcript is computed first. None of these evaluator
+clauses enumerate residues or units. The multiplication
+count describes the fold after grouping.
+
+[math/totient-factor-correct.elf](../math/totient-factor-correct.elf)
+verifies agreement with the coprime-residue definition using
+the prime-power formula and totient multiplicativity.
+It proves that changing the transcript or grouping gives
+the same value. The arithmetic queries cover `1` and `6`,
+and the agreement query checks `φ(12)=4` with two
+prime-power blocks.
