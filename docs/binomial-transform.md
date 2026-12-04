@@ -56,3 +56,25 @@ The checked sample row `[2,-1,3]` has coefficients `[2,-3,7]` and
 evaluates to (14) at argument (3).
 [Newton evaluation and existence](../math/newton-interpolation.elf)
 [Uniqueness, forward differences, and example](../math/newton-interpolation-unique.elf)
+
+## Forward differences of Newton expansions
+
+For a coefficient row (C) with tail (T), the successor evaluation
+satisfies (F_C(n+1)=F_C(n)+F_T(n)). The empty row has itself as its
+tail. `nd-eval-step` proves this via Pascal's recurrence, including
+arguments beyond the coefficient width.
+
+`nd-difference-realize` proves that dropping one coefficient per
+difference order yields the exact expansion for the iterated forward
+difference. Its conclusion uses the ordinary recursive definition
+(Delta^{k+1}F(n)=Delta^kF(n+1)-Delta^kF(n)).
+`nd-difference-build` constructs a value at every order and natural
+argument, and `nd-difference-unique` proves that value is unique.
+
+For a width-(d+1) row, the difference of order (d) is exactly its
+last coefficient, independent of the argument. Every difference of
+larger order is zero. Thus the threshold is exact when the last
+coefficient is nonzero. The checked example uses `[2,-3,7]` and gives
+order-two value (7) and order-three value zero at argument (3).
+[One-step Pascal identity](../math/newton-difference-step.elf)
+[Iteration, vanishing, and exact top value](../math/newton-forward-differences.elf)
