@@ -986,3 +986,18 @@ splits and mirrors, traversal, and arithmetic are outside the metric. On the
 fixture with keys 1, 0, 1 the single merge rebuild launches three joins,
 descends one spine edge, and performs zero rotations. The signature loads
 after cached natural mergesort.
+
+### Bounds on reconstruction work
+
+For input size (n), detected run count (r), and actual join launches (J),
+natural mergesort launches at most (nlceillog_2 rceil) reconstruction
+joins. Every pass preserves the total run length and launches at most one
+join per binding. The depth is zero for zero or one run.
+
+The checked spine allowance is (Jn), using the input size as a uniform
+upper bound on the height of each cached rebuild tail. The rotation allowance
+is twice the actual number of spine descents. The work certificate carries
+that rotation bound, and the reconstruction theorem returns both the launch
+and spine budgets. The original adaptive comparison bound is still supplied
+by the sort derivation. The bounds signature loads after the exact
+reconstruction accounting.
