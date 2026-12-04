@@ -1083,3 +1083,21 @@ A separate height-one theorem gives q = 0, the value of the same formula
 when evaluated with signed arithmetic. The closed-form proof works
 directly with natural numbers by writing h = e + 2. The height-three
 query rebuilds seven bindings and checks q = 5 for each split helper.
+
+### Expanded work across natural merge passes
+
+The expanded ledger follows the actual cursor natural sort. If the merge
+passes read W bindings, execute M rebuilds, and make Q proper recursive
+calls per split helper in total, their reconstruction work is exactly
+8W + 2M + 2Q. The proof charges no reconstruction to a carried singleton.
+It checks M ≤ W and Q ≤ W⌈log₂ n⌉ using the original input's capacity for
+every rebuilt run. With B = n⌈log₂ r⌉, reconstruction therefore costs at
+most 8B + 2B + 2B⌈log₂ n⌉ for r detected runs.
+
+The combined ledger adds all of the sort's key comparisons to that
+reconstruction measure, using the existing adaptive comparison bound.
+The metric covers comparisons during run recognition and merging, and
+expanded cursor reconstruction during merges. It leaves the cost of
+ordinal splitting and mirroring before the merge passes outside the
+ledger. The three-binding fixture checks 28 reconstruction units and
+four key comparisons, with a combined bound of 47.
