@@ -428,3 +428,11 @@ the complete factorial rank and parity census in
 ranks at size two and six ranks at size three. The
 comparison works over the supplied scalar operations
 and laws and is instantiated over the two-element field.
+
+The generic transpose correspondence in
+`templates/list-matrix-leibniz-transpose.gelf` identifies
+matching factors in a pair of Leibniz terms. If permutation
+(P) selects column (J) at row (I), its inverse selects
+column (I) at row (J) of the transpose. The theorem
+returns both cell witnesses and exact equality of their
+entries.
