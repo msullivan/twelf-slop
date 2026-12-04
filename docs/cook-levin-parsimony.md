@@ -450,3 +450,23 @@ so the ordinary SAT bit length fits the sum of the checked input
 footprint and the reducer's time envelope. The bound then applies the
 affine scale and cubic above. The runtime theorem covers the binary
 SAT reduction. The X3C serializer is a separate structural computation.
+
+### Native assembly of staged X3C components
+
+`jx-table` in `exact-three-cover-native-join.elf` is a fixed seven-state
+single-tape machine. Its start head scans a blank separator. The universe
+wire prefix is to its left, with the nearest cell at the top of the left
+stack. The triple list is to its right in ordinary order, ending in an
+explicit blank. The machine shifts the right list left one cell, removes
+the internal separator, and stops with the head on the first cell of the
+contiguous result. Exterior blank padding may remain.
+
+`jx-x3-input-build` constructs that staging witness from the literal X3C
+encoding. `jx-x3-run` proves the actual tape effect and exact clock
+(N+4M+5), where (N) and (M) count the universe prefix bits and
+triple list bits. `jx-x3-linear-run` certifies (4L+5) as a bound at
+the actual wire length (L). The empty-instance query checks that two
+list end flags become `00` in ten ticks.
+
+The staging witness is a structural construction. This native stage
+starts with the two component lists already on the tape.
