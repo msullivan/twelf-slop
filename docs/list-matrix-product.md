@@ -570,3 +570,11 @@ the same source row, `matrix-leibniz-expansion-repeat-zero`
 proves that leaf is zero by duplicate-row cancellation.
 A checked two-element-field example follows the repeated
 first-row branch of a two-by-two product.
+
+`list-matrix-leibniz-row-permutation` relates two independent
+determinant evaluations when the rows of one matrix are a
+certified permutation of the rows of the other. An even
+permutation gives exact equality. An odd permutation gives
+an exact witness that the two determinants add to zero.
+The proof factors the permutation into adjacent swaps and
+uses the swap-negation theorem at each step.
