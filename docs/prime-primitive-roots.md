@@ -499,3 +499,26 @@ The theorem applies equally when one or both of the counts is
 zero. The examples verify the selectors for orders two and
 three and the numerical count for orders one and two modulo
 three.
+
+## Factorized exact-order count
+
+`math/modular-order-factorized.elf` computes the number of units
+of any positive requested order. It groups the order
+factorization into coprime prime powers. For each group it
+evaluates the gcd-product root count at the group power and its
+preceding power in the same supplied unit layout, subtracts,
+and multiplies the resulting counts. The empty factorization
+returns one. The arithmetic transcript certifies exactly two
+gcd-product evaluations per group. The counting fold does not
+enumerate residues, root ordinals or exact-order scans. The
+convenience entry point constructs the unit layout and
+factorization before running this fold. A supplied layout and
+factorization can be reused directly.
+
+`math/modular-order-factorized-correct.elf` certifies that every
+arithmetic result has an exact-order scan with the same count.
+This separate verification uses the prime-power difference
+formula and coprime-order multiplicativity. The checked examples
+cover two grouped factors at order six modulo three, the empty
+factorization at order one, and a certified nonzero count at
+order two modulo four.
