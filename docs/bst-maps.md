@@ -763,3 +763,20 @@ index gives the same binding in either direction. This is an
 ordinal sequence operation. A replacement key may change key order.
 Load `build/bst-avl-index-update.elf` after the cached AVL and
 order-statistics signatures.
+
+## Cached ordinal range reversal
+
+[Range reversal](../templates/bst-avl-range-reverse.gelf) slices a
+cached sequence at two ordinals, mirrors the middle tree, and
+concatenates the prefix, mirrored tree, and suffix. The result
+remains AVL-balanced with exact caches and the same total size.
+The inorder specification reverses exactly the middle bindings
+and preserves the prefix and suffix. The operation is defined
+for arbitrary sequences of bindings.
+
+The [inverse theorem](../templates/bst-avl-range-reverse-inverse.gelf)
+proves that two applications at identical bounds restore the
+original inorder sequence. The example reverses the last two
+bindings of a three-key tree and checks the restored sequence.
+Load `build/bst-avl-range-reverse.elf` after the AVL splice, reversal,
+and rotation signatures.
