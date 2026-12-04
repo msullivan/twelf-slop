@@ -382,3 +382,20 @@ this result with any independently certified least factorization of the
 cursor index. The initial example selects two and one from the empty
 cursor. Constructing the proof-bearing catalog prefix from these selections
 remains separate from this extraction and its correctness theorem.
+
+[math/least-prime-sieve-normalization.elf](../math/least-prime-sieve-normalization.elf)
+normalizes a proper prime divisor of the current index using the catalog
+through the preceding index. If the prime exceeds its quotient's least
+factor, that factor is a strictly smaller prime divisor of the same index.
+The checked descent yields a normalized event with prime at most the
+starting divisor.
+
+[math/least-prime-sieve-certificate.elf](../math/least-prime-sieve-certificate.elf)
+constructs the current cell's existing least-factor certificate type from
+its pending selection, history, and preceding catalog. A hypothetical
+smaller divisor produces a normalized event, contradicting the empty-cell
+theorem or agreement of two events. The selected factor and quotient come
+from the cursor. The certificate builder still computes nonzero remainders
+for smaller candidates because the existing `nat-trial` type stores those
+remainder witnesses. The resulting certificate can be appended to the
+catalog used to build subsequent rows.
