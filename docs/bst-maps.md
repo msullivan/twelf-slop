@@ -1029,3 +1029,19 @@ payloads.
 
 The signature loads after the existing cached natural mergesort work bounds,
 whose exact prepend accounting is used for the comparison theorem.
+
+## Cached natural mergesort with cursor reconstruction
+
+The cursor-based natural sort runs the same directional run recognition,
+normalization, and neighboring merge schedule. Each merge uses the cursor
+builder to assemble the next cached run. The resulting list derivation
+still supplies sortedness, permutation, stability at every key, and the
+comparison allowance of at most max(n − 1, 0) + n⌈log₂ r⌉ for input size n
+and detected run count r.
+
+The merge-pass reconstruction ledger counts actual cursor reads and node
+assemblies. These counts agree, and each is at most n⌈log₂ r⌉. Each pass
+preserves total run length, and carrying an unpaired run consumes none of
+this budget. The metric covers reconstruction of merged runs. The examples
+check the three-binding work ledger and the four-binding tie order and
+comparison count. The cursor-based signature loads after linear rebuild.
