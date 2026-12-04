@@ -445,3 +445,16 @@ are equal under associative, commutative multiplication. It
 gathers the transposed factors by the source permutation and
 uses the checked adjacent-swap factorization to preserve their
 product.
+
+`list-matrix-leibniz-transpose-eq` in
+`templates/list-matrix-leibniz-transpose-sum.gelf` proves
+that any two independently evaluated Leibniz determinants
+of a square matrix and its transpose are exactly equal.
+The proof pads each opposite-sign contribution by zero
+to form two vectors of summands. The self-inverse index
+table in `math/vector-permutation-inverse-table.elf`
+reindexes both vectors. Associative, commutative addition
+preserves their sums, and cancellation identifies the
+differences. A checked example independently evaluates a
+three-by-three matrix and its transpose over the
+two-element field.
