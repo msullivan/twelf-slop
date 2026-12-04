@@ -630,3 +630,21 @@ row and proves that summing it gives `n!`. The proof sums the
 coefficients after each multiplication by `x+a`, which multiplies
 the previous sum by `a+1`. Examples check the constant product
 one and the row `[0, 2, 3, 1]` on three labels, summing to six.
+
+#### Falling-factorial triangular rows
+
+`math/stirling-falling-coefficients.elf` constructs the integer
+coefficient row of the falling factorial `x(x−1)…(x−n+1)` and proves
+that its degree-`k` coefficient is the unsigned first-kind count with
+the sign `(−1)^(n−k)` for `k ≤ n`. It verifies each multiplication by
+`x−a` using the integer arithmetic signature. The example checks
+`[0, 2, −3, 1]` in ascending order on three labels.
+
+`math/stirling-falling-basis.elf` computes the expansion rows for
+powers of `x` under the falling-basis action
+`x b_k = b_(k+1) + k b_k`. The coefficients are the checked second-kind
+partition counts, using the last-element recurrence. Both arrays
+have unit diagonal and rows whose degree is bounded by the row index.
+The second-kind example checks the coefficient seven for four labels
+and two blocks. These are triangular coefficient and recurrence
+theorems. A matrix composition theorem remains open.
