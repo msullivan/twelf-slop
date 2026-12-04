@@ -908,3 +908,18 @@ height zero for empty lists and singletons. The budget covers key comparisons
 during merges. The example sorts keys 1, 0, 1 in three comparisons and checks
 the original order of the distinct payloads at key 1. The signature loads
 after cached sequence merge.
+
+## Adaptive cached AVL sort
+
+The adaptive sort checks successive inorder pairs for the first inversion.
+A successful scan proves sortedness and returns the original tree, cache,
+and balance witness. It uses zero key comparisons on an empty sequence and
+exactly (n-1) on a nonempty sorted sequence. A failed scan certifies an
+adjacent inversion and uses at most (n-1) comparisons.
+
+On failure the algorithm runs cached stable mergesort on the original
+sequence and returns its exact list mergesort derivation. The comparison
+ledger records the sum of probe and merge comparisons. Both branches preserve
+cardinality and provide sorted inorder. The examples check two probes on
+already sorted keys 0, 1, 1 and one probe followed by three merge comparisons
+on keys 1, 0, 1. The signature loads after cached sequence mergesort.
