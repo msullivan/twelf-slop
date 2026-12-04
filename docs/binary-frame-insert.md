@@ -23,3 +23,15 @@ it reads the reserved `11` marker, preserving every bit and halting on the
 marker's first cell. `bmr-return` reconstructs the ordinary two-frame
 suffix immediately to the right of the marker in `2|A|+2|B|+5` ticks.
 `bmr-return-single` handles a single ordinary frame in `2|W|+3` ticks.
+
+`bmr-round-build` links insertion and return into one fixed table.
+`bmr-round` starts immediately to the right of the temporary marker's
+first one, inserts its second one, and returns to the marker. It preserves
+both payloads and gives the exact sum of the two phase clocks plus one
+sequencer tick. The empty-frame query checks both explicit output delimiters
+and the 12-tick clock.
+
+The separate `bmr-clear` phase takes four moves. Starting at the marker,
+it restores the saved bit in the first marker cell, writes zero into the
+second marker cell, and moves past the resulting three-cell block. The
+proof gives the exact next head and contents for any original pair.
