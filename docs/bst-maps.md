@@ -939,3 +939,19 @@ semantics. The checks include keys 2, 1, 0, which take two probes and the mirror
 path, and keys 1, 1, 0, which preserve the two equal-key payloads in input
 order. The signature loads after adaptive sort and uses the natural-key
 strict transitivity lemma from descending natural mergesort.
+
+## Cached AVL natural runs
+
+The natural-run recognizer compares every adjacent inorder pair once. It
+partitions the input into greedy nonempty nondecreasing or strictly
+decreasing runs, retaining an exact concatenation witness and the boundary
+comparisons. For nonempty inputs its comparison ledger is exactly (n-1).
+The empty input has zero comparisons.
+
+The cached builder materializes each run with ordinal split. It keeps
+nondecreasing slices and mirrors strictly decreasing slices at the same
+size and AVL height. A checked forest interface exposes the exact sorted
+inorder lists for later merging. Equal keys stop descending runs, so the
+mirrors never exchange equal-key payloads. The example checks two runs
+separated by a tie on input keys 2, 1, 1, 0 and checks the normalized forest.
+The signature loads after the descending cached AVL fast path.
