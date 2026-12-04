@@ -1,20 +1,14 @@
-# Indexing ternary multitape machines
+# Indexed ternary multitape machines
 
-Legacy `mt-table T` is the ternary multitape specialization of the
-shared table syntax. `asm-reindex-build` converts an `S`-row table to
-`it-table T 3 S`. Package the result with `tm-symbol/blank` to get
-`it-machine T S 3`. The table has exactly the original rows. State
-labels are naturals, so a jump beyond the end still stops at its
-original address. [Shared table reindexing](tm-assembler.md)
+`mt-table T` abbreviates `it-table it-stays/allowed T 3 S` with an inferred row count
+`S`. The empty table has zero rows and each row constructor increases
+the index by one. State labels are naturals, so a jump beyond the end
+still stops at its original address.
 
-Both views use the same configurations. `asm-reindex-halts-forward`
-and `asm-reindex-halts-reflect` preserve the exact initial and final
-state labels, the complete tape vectors, and the count of moving and
-stopping ticks. The checked example moves to missing label two and
-halts there with the written blank stored explicitly.
-[Reindexing correctness and example](../computability/tm-reindex-correct.elf)
+The register-machine compiler builds these sized tables directly.
+The tape-extension and sequential-link constructors also build
+sized tables. Their explicit size parameters let Twelf track the
+output lengths independently of the source terms.
 
-`asm-reindex-unpack` removes the length index of a many-head table
-without changing its rows. The [indexed multitape compiler](indexed-tm-legacy-multitape.md)
-uses this interface before running the marked-word single-tape
-compiler.
+The [indexed multitape compiler](indexed-tm-legacy-multitape.md)
+passes the sized input directly to the marked-word compiler.

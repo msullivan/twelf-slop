@@ -1,24 +1,14 @@
-# Compiling indexed ternary multitape machines
+# Indexed multitape to indexed single-tape compilation
 
-`asm-reindex-unpack` erases the length index from an indexed multitape
-table to obtain an `mt-table T` with the same rows. Both views use
-the same configuration and tape data. The shared tick and halting
-correspondence preserves the exact numeric endpoint and tick count.
-[Table reindexing and proof load order](tm-assembler.md)
+`mp-ternary-compile-build` compiles a ternary indexed multitape table
+with stays to a ternary indexed one-tape table whose moves are left and
+right. Both tables carry their exact row counts. The compiler represents
+the source tapes as marked segments and compiles the marked alphabet to
+ternary.
 
-## Indexed multitape to indexed single-tape compilation
-
-`irm-sttm-build` takes the table of a ternary indexed machine whose blank
-is `fin/z` and emits a ternary `it-sttm L 3` for the output table's actual
-length `L`. It removes the input table's length index, runs the
-marked-word multitape compiler, and reindexes the resulting
-single-tape table by its length.
-
-`irm-sttm-encode` builds a target configuration for any source
-configuration. `irm-sttm-preserve` and `irm-sttm-reflect` relate the
-halts in both directions. Their output witness relates the complete
-final source tape vector to the actual final single tape.
-[Indexed compiler and correctness](../computability/indexed-tm-flatten-ternary.elf)
-
-Load `indexed-tm-flatten-ternary.elf` after
-`tm-reindex-correct.elf` and `multitape-to-turing-build.elf`.
+`mp-ternary-encode` builds a target configuration from a source
+configuration. `mp-ternary-preserve` and `mp-ternary-reflect` relate
+halting in both directions. The final encoding relates the entire
+source tape vector to the final single tape.
+[Compiler construction](../computability/multitape-to-turing-build.elf) ·
+[Encoding and correctness](../computability/multitape-to-turing.elf)
