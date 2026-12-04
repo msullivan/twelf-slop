@@ -154,7 +154,7 @@ With `turing-determinism.elf` and `turing-link.elf` available, load
 in that order.
 [The native insertion macros](../computability/register-lower-single-push.elf)
 push any of the three symbols onto any column. Their
-[finite tables](../computability/register-lower-single-push-code.elf)
+[length-indexed tables](../computability/register-lower-single-push-code.elf)
 carry each displaced payload to the next row and then rewind to the
 root. [The row step proof](../computability/register-lower-single-push-step.elf)
 preserves the other columns, and the
