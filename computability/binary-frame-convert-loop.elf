@@ -1,0 +1,242 @@
+%% Total execution of the fixed binary frame converter
+%% Twelf development contributors
+
+%% A phase has one dispatch state. This aligns an expected entry with
+%% the entry extracted from a selected native route.
+bfcl-entry-unique : bfcr-entry Side A -> bfcr-entry Side B -> nat-eq A B -> type.
+%mode bfcl-entry-unique +First +Second -Equality.
+-first : bfcl-entry-unique bfcr-entry/first bfcr-entry/first nat-eq/refl.
+-second : bfcl-entry-unique bfcr-entry/second bfcr-entry/second nat-eq/refl.
+%worlds () (bfcl-entry-unique _ _ _).
+%total {} (bfcl-entry-unique _ _ _).
+
+
+%% Equal incoming addresses give interchangeable path evidence.
+bfcl-path-start :
+  nat-eq A B -> b2-path T (b2-config/at A Tape) End N
+  -> b2-path T (b2-config/at B Tape) End N -> type.
+%mode bfcl-path-start +Equality +Path -Aligned.
+- : bfcl-path-start nat-eq/refl Path Path.
+%worlds () (bfcl-path-start _ _ _).
+%total {} (bfcl-path-start _ _ _).
+
+
+%% Extract the actual dispatch state from a route certificate.
+bfcl-route-entry : bfcr-route Side Pair Code Start Seed -> bfcr-entry Side Start -> type.
+%mode bfcl-route-entry +Route -Entry.
+- : bfcl-route-entry (bfcr-route/at Entry _ _ _ _ _) Entry.
+%worlds () (bfcl-route-entry _ _).
+%total {} (bfcl-route-entry _ _).
+
+
+%% Run one pair conversion from the phase's native dispatch entry.
+bfcl-step-decoded :
+  {Progress : bfc-progress Side A B Pair Next AR BR} bfcc-recovered Progress Stack
+  -> bfc-unconverted Side A B Stack -> b2-pop Stack X Right -> bfcr-entry Side Start -> {L : b2-stack}
+  {NextAt : nat} bfcr-entry Next NextAt -> {N : nat} bfcc-clock N
+  -> {Left : b2-stack} {Z : b2-symbol} {R : b2-stack} bfcc-result Progress L Left Z R
+  -> b2-path bfcm-table (b2-config/at Start (b2-tape/at L X Right))
+       (b2-config/at NextAt (b2-tape/at Left Z R)) N -> type.
+%mode bfcl-step-decoded +Progress +Decode +Frame +Read +Entry +Left -NextAt -Next
+  -Ticks -Clock -EndLeft -ReadAfter -Right -Result -Path.
+- : bfcl-step-decoded Progress (bfcc-recovered/at Code _ _) Frame b2-pop/cons Entry L
+      Next NEntry Ticks Cost Left Z R Result Path
+    <- bfcr-route-build Progress Code Start Seed Route
+    <- bfcl-route-entry Route Actual
+    <- bfcl-entry-unique Actual Entry Same
+    <- bfcc-step-route Progress Code Route Frame L Next NEntry Ticks Cost Left Z R Result Local
+    <- bfcl-path-start Same Local Path.
+
+%worlds () (bfcl-step-decoded _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bfcl-step-decoded _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Decode an ordinary suffix with known logical progress and perform
+%% the exact native iteration.
+bfcl-step :
+  {Progress : bfc-progress Side A B Pair Next AR BR}
+  bfc-unconverted Side A B Stack -> b2-pop Stack X Right -> bfcr-entry Side Start -> {L : b2-stack}
+  {NextAt : nat} bfcr-entry Next NextAt -> {N : nat} bfcc-clock N
+  -> {Left : b2-stack} {Z : b2-symbol} {R : b2-stack} bfcc-result Progress L Left Z R
+  -> b2-path bfcm-table (b2-config/at Start (b2-tape/at L X Right))
+       (b2-config/at NextAt (b2-tape/at Left Z R)) N -> type.
+%mode bfcl-step +Progress +Frame +Read +Entry +Left -NextAt -Next
+  -Ticks -Clock -EndLeft -ReadAfter -Right -Result -Path.
+- : bfcl-step Progress Frame Read Entry L Next NEntry Ticks Cost Left Z R Result Path
+    <- bfc-head-build Frame Read View
+    <- bfcc-recover-view Progress View Decoded
+    <- bfcl-step-decoded Progress Decoded Frame Read Entry L Next NEntry Ticks Cost Left Z R Result Path.
+%worlds () (bfcl-step _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bfcl-step _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Extend a halting run by a moving prefix and return the exact tick sum.
+bfcl-prepend :
+  b2-path bfcm-table A B N -> {Tail : b2-halts bfcm-table B End} {M : nat} b2-halt-time Tail M
+  -> {Ticks : nat} nat-add N M Ticks -> {Run : b2-halts bfcm-table A End}
+  b2-halt-time Run Ticks -> type.
+%mode bfcl-prepend +Prefix +Tail +TailTicks +TailClock -Ticks -Sum -Run -Clock.
+-nil : bfcl-prepend b2-path/nil Tail M Time M nat-add/z Tail Time.
+-cons : bfcl-prepend (b2-path/cons First Prefix) Tail M Time (nat/s N) (nat-add/s Sum)
+          (b2-halts/next Run First) (b2-halt-time/next Clock)
+        <- bfcl-prepend Prefix Tail M Time N Sum Run Clock.
+%worlds () (bfcl-prepend _ _ _ _ _ _ _ _).
+%total D (bfcl-prepend D _ _ _ _ _ _ _).
+
+
+%% A two-move path followed by a stop is an exact three-tick halt.
+bfcl-halt-after-two :
+  b2-path T Start End b2-n2 -> b2-tick T End b2-outcome/stop
+  -> {Run : b2-halts T Start End} b2-halt-time Run b2-n3 -> type.
+%mode bfcl-halt-after-two +Prefix +Stop -Run -Clock.
+- : bfcl-halt-after-two (b2-path/cons First (b2-path/cons Second b2-path/nil)) Stop
+      (b2-halts/next (b2-halts/next (b2-halts/stop Stop) Second) First)
+      (b2-halt-time/next (b2-halt-time/next b2-halt-time/stop)).
+%worlds () (bfcl-halt-after-two _ _ _ _).
+%total {} (bfcl-halt-after-two _ _ _ _).
+
+
+%% The final delimiter is the only halting branch. It takes two moving
+%% ticks and the stop tick, materializing one right zero when necessary.
+bfcl-final :
+  {L : b2-stack} b2-pad Right -> {R : b2-stack} b2-pad R
+  -> {Run : b2-halts bfcm-table (b2-config/at b2-n6 (b2-tape/at L b2-symbol/zero Right))
+       (b2-config/at b2-n9 (b2-tape/at L b2-symbol/zero R))}
+  b2-halt-time Run b2-n3 -> type.
+%mode bfcl-final +Left +Padding -Right -PaddingAfter -Run -Clock.
+- : bfcl-final L Pad (b2-stack/cons b2-symbol/zero More) (b2-pad/zero TailPad) Run Clock
+    <- b2-pad-pop Pad More Pop TailPad
+    <- bfd-dispatch bfd-code/delimiter L Pop Local
+    <- bfcr-place-at bfcp-dispatch-second (bfcp-add6 nat/z) (bfcp-add6 b2-n3) Local Prefix
+    <- bfcl-halt-after-two Prefix (b2-tick/at b2-act/stop bfce-final-zero) Run Clock.
+%worlds () (bfcl-final _ _ _ _ _ _).
+%total {} (bfcl-final _ _ _ _ _ _).
+
+
+bfcl-layout-second : tab-bits -> b2-stack -> b2-tape -> type.
+bfcl-layout-second/end :
+  b2-pad Right -> bfcl-layout-second tab-bits/nil Left (b2-tape/at Left b2-symbol/zero Right).
+bfcl-layout-second/zero :
+  bfci-exterior Left Exterior -> bfci-mark bfd-pair/zero Exterior TailLeft
+  -> bfcl-layout-second B TailLeft Final -> bfcl-layout-second (tab-bits/zero B) Left Final.
+bfcl-layout-second/one :
+  bfci-exterior Left Exterior -> bfci-mark bfd-pair/one Exterior TailLeft
+  -> bfcl-layout-second B TailLeft Final -> bfcl-layout-second (tab-bits/one B) Left Final.
+
+bfcl-layout-first : tab-bits -> tab-bits -> b2-stack -> b2-tape -> type.
+bfcl-layout-first/middle :
+  bfci-exterior Left Exterior -> bfci-mark bfd-pair/delimiter Exterior TailLeft
+  -> bfcl-layout-second B TailLeft Final -> bfcl-layout-first tab-bits/nil B Left Final.
+bfcl-layout-first/zero :
+  bfci-exterior Left Exterior -> bfci-mark bfd-pair/zero Exterior TailLeft
+  -> bfcl-layout-first A B TailLeft Final -> bfcl-layout-first (tab-bits/zero A) B Left Final.
+bfcl-layout-first/one :
+  bfci-exterior Left Exterior -> bfci-mark bfd-pair/one Exterior TailLeft
+  -> bfcl-layout-first A B TailLeft Final -> bfcl-layout-first (tab-bits/one A) B Left Final.
+
+bfcl-cost-second : tab-bits -> nat -> type.
+bfcl-cost-second/end : bfcl-cost-second tab-bits/nil b2-n3.
+bfcl-cost-second/zero :
+  bfcc-clock Now -> bfcl-cost-second B Later -> nat-add Now Later Ticks
+  -> bfcl-cost-second (tab-bits/zero B) Ticks.
+bfcl-cost-second/one :
+  bfcc-clock Now -> bfcl-cost-second B Later -> nat-add Now Later Ticks
+  -> bfcl-cost-second (tab-bits/one B) Ticks.
+
+bfcl-cost-first : tab-bits -> tab-bits -> nat -> type.
+bfcl-cost-first/middle :
+  bfcc-clock Now -> bfcl-cost-second B Later -> nat-add Now Later Ticks
+  -> bfcl-cost-first tab-bits/nil B Ticks.
+bfcl-cost-first/zero :
+  bfcc-clock Now -> bfcl-cost-first A B Later -> nat-add Now Later Ticks
+  -> bfcl-cost-first (tab-bits/zero A) B Ticks.
+bfcl-cost-first/one :
+  bfcc-clock Now -> bfcl-cost-first A B Later -> nat-add Now Later Ticks
+  -> bfcl-cost-first (tab-bits/one A) B Ticks.
+
+%% Convert every pair in the remainder of the second frame. The
+%% resulting reverse prefix contains exactly the zero-marked second
+%% word, and the halt head is on the final delimiter's first zero.
+bfcl-second :
+  {B : tab-bits} bfc-unconverted bmi-side/second tab-bits/nil B Stack
+  -> b2-pop Stack X Right -> {L : b2-stack}
+  {Final : b2-tape} bfcl-layout-second B L Final
+  -> {Ticks : nat} bfcl-cost-second B Ticks
+  -> {Run : b2-halts bfcm-table (b2-config/at b2-n6 (b2-tape/at L X Right))
+       (b2-config/at b2-n9 Final)} b2-halt-time Run Ticks -> type.
+%mode bfcl-second +Word +Frame +Head +Left -Final -Layout -Ticks -Cost -Run -Clock.
+-end-nil : bfcl-second tab-bits/nil
+  (bfc-unconverted/second (bfd-single/at bfp-data/nil bfi-cells/nil b2-pad/nil)) b2-pop/nil L
+  (b2-tape/at L b2-symbol/zero R) (bfcl-layout-second/end Pad)
+  b2-n3 bfcl-cost-second/end Run Clock
+  <- bfcl-final L b2-pad/nil R Pad Run Clock.
+-end-cons : bfcl-second tab-bits/nil
+  (bfc-unconverted/second (bfd-single/at bfp-data/nil bfi-cells/nil (b2-pad/zero Pad))) b2-pop/cons L
+  (b2-tape/at L b2-symbol/zero R) (bfcl-layout-second/end Remaining)
+  b2-n3 bfcl-cost-second/end Run Clock
+  <- bfcl-final L Pad R Remaining Run Clock.
+-zero : bfcl-second (tab-bits/zero B) Frame Read L Final
+  (bfcl-layout-second/zero Exterior Mark Layout) Ticks (bfcl-cost-second/zero Part LaterCosts Sum) Run Clock
+  <- bfcl-step bfc-progress/second-zero Frame Read bfcr-entry/second L
+       b2-n6 bfcr-entry/second Now Part Left Z R (bfcc-result/at Exterior Mark Tail) Prefix
+  <- bfcl-second B Tail b2-pop/cons Left Final Layout Later LaterCosts Rest RestClock
+  <- bfcl-prepend Prefix Rest Later RestClock Ticks Sum Run Clock.
+-one : bfcl-second (tab-bits/one B) Frame Read L Final
+  (bfcl-layout-second/one Exterior Mark Layout) Ticks (bfcl-cost-second/one Part LaterCosts Sum) Run Clock
+  <- bfcl-step bfc-progress/second-one Frame Read bfcr-entry/second L
+       b2-n6 bfcr-entry/second Now Part Left Z R (bfcc-result/at Exterior Mark Tail) Prefix
+  <- bfcl-second B Tail b2-pop/cons Left Final Layout Later LaterCosts Rest RestClock
+  <- bfcl-prepend Prefix Rest Later RestClock Ticks Sum Run Clock.
+%worlds () (bfcl-second _ _ _ _ _ _ _ _ _ _).
+%total B (bfcl-second B _ _ _ _ _ _ _ _ _).
+
+
+%% Convert the first frame, insert the marker of the unique middle
+%% delimiter, and execute the second-frame loop on the untouched
+%% second payload. The returned tape and recursive clock are exact.
+bfcl-first :
+  {A : tab-bits} {B : tab-bits} bfc-unconverted bmi-side/first A B Stack
+  -> b2-pop Stack X Right -> {L : b2-stack}
+  {Final : b2-tape} bfcl-layout-first A B L Final
+  -> {Ticks : nat} bfcl-cost-first A B Ticks
+  -> {Run : b2-halts bfcm-table (b2-config/at nat/z (b2-tape/at L X Right))
+       (b2-config/at b2-n9 Final)} b2-halt-time Run Ticks -> type.
+%mode bfcl-first +First +Second +Frame +Head +Left -Final -Layout -Ticks -Cost -Run -Clock.
+-middle : bfcl-first tab-bits/nil B Frame Read L Final
+  (bfcl-layout-first/middle Exterior Mark Layout) Ticks (bfcl-cost-first/middle Part LaterCosts Sum) Run Clock
+  <- bfcl-step bfc-progress/middle Frame Read bfcr-entry/first L
+       b2-n6 bfcr-entry/second Now Part Left Z R (bfcc-result/at Exterior Mark Tail) Prefix
+  <- bfcl-second B Tail b2-pop/cons Left Final Layout Later LaterCosts Rest RestClock
+  <- bfcl-prepend Prefix Rest Later RestClock Ticks Sum Run Clock.
+-zero : bfcl-first (tab-bits/zero A) B Frame Read L Final
+  (bfcl-layout-first/zero Exterior Mark Layout) Ticks (bfcl-cost-first/zero Part LaterCosts Sum) Run Clock
+  <- bfcl-step bfc-progress/first-zero Frame Read bfcr-entry/first L
+       nat/z bfcr-entry/first Now Part Left Z R (bfcc-result/at Exterior Mark Tail) Prefix
+  <- bfcl-first A B Tail b2-pop/cons Left Final Layout Later LaterCosts Rest RestClock
+  <- bfcl-prepend Prefix Rest Later RestClock Ticks Sum Run Clock.
+-one : bfcl-first (tab-bits/one A) B Frame Read L Final
+  (bfcl-layout-first/one Exterior Mark Layout) Ticks (bfcl-cost-first/one Part LaterCosts Sum) Run Clock
+  <- bfcl-step bfc-progress/first-one Frame Read bfcr-entry/first L
+       nat/z bfcr-entry/first Now Part Left Z R (bfcc-result/at Exterior Mark Tail) Prefix
+  <- bfcl-first A B Tail b2-pop/cons Left Final Layout Later LaterCosts Rest RestClock
+  <- bfcl-prepend Prefix Rest Later RestClock Ticks Sum Run Clock.
+%worlds () (bfcl-first _ _ _ _ _ _ _ _ _ _ _).
+%total A (bfcl-first A _ _ _ _ _ _ _ _ _ _).
+
+
+%% Starting at the ordinary first frame, halt on the final delimiter
+%% of the two-frame output with exactly the two original payloads,
+%% a zero mark per pair and middle delimiter, and the computed clock.
+bfcl-convert :
+  {A : tab-bits} {B : tab-bits} bml-raw A B Stack -> {L : b2-stack}
+  {X : b2-symbol} {Right : b2-stack} b2-pop Stack X Right
+  -> {Final : b2-tape} bfcl-layout-first A B L Final
+  -> {Ticks : nat} bfcl-cost-first A B Ticks
+  -> {Run : b2-halts bfcm-table (b2-config/at nat/z (b2-tape/at L X Right))
+       (b2-config/at b2-n9 Final)} b2-halt-time Run Ticks -> type.
+%mode bfcl-convert +First +Second +Frame +Left -Current -Right -Head -Final -Layout -Ticks -Cost -Run -Clock.
+- : bfcl-convert A B (Frame : bml-raw A B Stack) L X Right Head Final Layout Ticks Cost Run Clock
+    <- bfs-pop Stack X Right Head
+    <- bfcl-first A B (bfc-unconverted/first Frame) Head L Final Layout Ticks Cost Run Clock.
+%worlds () (bfcl-convert _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (bfcl-convert _ _ _ _ _ _ _ _ _ _ _ _ _).

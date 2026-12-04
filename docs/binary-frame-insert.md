@@ -59,5 +59,14 @@ middle delimiter, and second-frame payload. Each context has two copies
 of the shift-and-return round so that its state retains the saved bit.
 The checked table certificate verifies that wiring fills only stopping
 branches of its unconnected template. The final stop is on the first
-zero of the second frame's delimiter. The general correctness and clock
-theorems for this table require the remaining loop invariant proofs.
+zero of the second frame's delimiter. `bfcl-convert` in `binary-frame-convert-loop.elf` checks this run
+for arbitrary ordinary frames. Its layout witness specifies, in forward
+tape order, the zero-marked triples of the first word, a single middle
+`000` triple, and the zero-marked triples of the second word. The head
+halts on the first zero of the final delimiter. Starting with an empty
+left stack can materialize one exterior zero.
+
+The clock witness adds the exact native clock of each iteration to the
+rest of the run. Each iteration has eight setup moves, the measured
+moving prefix of its shift-and-return round, and eight cleanup moves.
+The final delimiter takes two moves and the stop tick.
