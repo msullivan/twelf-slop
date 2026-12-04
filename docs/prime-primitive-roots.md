@@ -711,3 +711,15 @@ to multiplication of the representatives modulo λ(m), and the
 identity corresponds to the residue of one. The executable example
 checks the count of two modulo five and the arithmetic for composing
 the cubing class with itself. Three squared reduces to one modulo four.
+
+`math/modular-power-class-group.elf` verifies the group structure of
+these classes. The correspondence sends a canonical class to its
+bounded unit modulo `λ(m)`, and the class builder sends that unit
+back to its power map. Equality of maps is detected by the test
+unit of order `λ(m)`. The group identity corresponds to the residue
+of one. The inverse builder reduces the inverse exponent and
+checks both composition orders at this identity. The module also
+checks associativity and both identity laws for the canonical
+products, so the correspondence is an isomorphism of groups.
+The modulus-one example includes the zero representative of its
+unique class and its inverse.
