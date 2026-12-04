@@ -1,0 +1,96 @@
+%% Remove wholly rejecting trie subtrees before compiling the DFA
+%% Twelf development contributors
+
+
+tda-trim : af-trie -> nat -> af-trie -> type.
+tda-trim/void : aft-cutoff T nat/z -> tda-trim T nat/z af-trie/empty.
+tda-trim/leaf :
+   aft-cutoff Z nat/z -> aft-cutoff O nat/z
+   -> tda-trim (af-trie/node re-bool/yes Z O) (nat/s nat/z) (af-trie/node re-bool/yes af-trie/empty af-trie/empty).
+tda-trim/branch :
+   tda-trim Z A P -> tda-trim O B Q -> nat-max A B (nat/s C)
+   -> tda-trim (af-trie/node Mark Z O) (nat/s (nat/s C)) (af-trie/node Mark P Q).
+
+
+%% Keep exactly the node prefixes of accepted words, retaining the trie bit at each surviving node.
+tda-trim-build : aft-cutoff T K -> {Trimmed : af-trie} tda-trim T K Trimmed -> type.
+%mode tda-trim-build +Cutoff -Trimmed -Certificate.
+
+-empty : tda-trim-build aft-cutoff/empty af-trie/empty (tda-trim/void aft-cutoff/empty).
+-reject : tda-trim-build (aft-cutoff/reject Z O) af-trie/empty (tda-trim/void (aft-cutoff/reject Z O)).
+-leaf : tda-trim-build (aft-cutoff/accept Z O) (af-trie/node re-bool/yes af-trie/empty af-trie/empty) (tda-trim/leaf Z O).
+-branch : tda-trim-build
+           ((aft-cutoff/branch Z O Maximum) : aft-cutoff (af-trie/node Mark Left Right) (nat/s (nat/s C)))
+           (af-trie/node Mark Z' O') (tda-trim/branch L R Maximum)
+          <- tda-trim-build Z Z' L
+          <- tda-trim-build O O' R.
+
+%worlds () (tda-trim-build _ _ _).
+%total D (tda-trim-build D _ _).
+
+
+%% Every member of the original trie survives removal of the wholly rejecting subtrees.
+tda-trim-forward : tda-trim T K Trimmed -> af-trie-member T W -> af-trie-member Trimmed W -> type.
+%mode tda-trim-forward +Trim +OriginalMember -TrimmedMember.
+
+-void : tda-trim-forward (tda-trim/void Empty) (D : af-trie-member T W) Out
+         <- afd-no-member Empty D Impossible
+         <- afd-member-absurd Impossible af-trie/empty W Out.
+-leaf-here : tda-trim-forward (tda-trim/leaf Z O) af-trie-member/here af-trie-member/here.
+-leaf-zero : tda-trim-forward (tda-trim/leaf Z O) (af-trie-member/zero (D : af-trie-member T W)) Out
+              <- afd-no-member Z D Impossible
+              <- afd-member-absurd Impossible (af-trie/node re-bool/yes af-trie/empty af-trie/empty)
+                   (re-word/cons re-symbol/zero W) Out.
+-leaf-one : tda-trim-forward (tda-trim/leaf Z O) (af-trie-member/one (D : af-trie-member T W)) Out
+             <- afd-no-member O D Impossible
+             <- afd-member-absurd Impossible (af-trie/node re-bool/yes af-trie/empty af-trie/empty)
+                  (re-word/cons re-symbol/one W) Out.
+-branch-here : tda-trim-forward (tda-trim/branch Z O Max) af-trie-member/here af-trie-member/here.
+-branch-zero : tda-trim-forward (tda-trim/branch Z O Max) (af-trie-member/zero D) (af-trie-member/zero Out)
+                <- tda-trim-forward Z D Out.
+-branch-one : tda-trim-forward (tda-trim/branch Z O Max) (af-trie-member/one D) (af-trie-member/one Out)
+               <- tda-trim-forward O D Out.
+
+%worlds () (tda-trim-forward _ _ _).
+%total D (tda-trim-forward D _ _).
+
+
+%% Every member of the pruned trie is a member of the original trie.
+tda-trim-back : tda-trim T K Trimmed -> af-trie-member Trimmed W -> af-trie-member T W -> type.
+%mode tda-trim-back +Trim +TrimmedMember -OriginalMember.
+
+-leaf : tda-trim-back (tda-trim/leaf Z O) af-trie-member/here af-trie-member/here.
+-branch-here : tda-trim-back (tda-trim/branch Z O Max) af-trie-member/here af-trie-member/here.
+-branch-zero : tda-trim-back (tda-trim/branch Z O Max) (af-trie-member/zero D) (af-trie-member/zero Out)
+                <- tda-trim-back Z D Out.
+-branch-one : tda-trim-back (tda-trim/branch Z O Max) (af-trie-member/one D) (af-trie-member/one Out)
+               <- tda-trim-back O D Out.
+
+%worlds () (tda-trim-back _ _ _).
+%total D (tda-trim-back D _ _).
+
+
+%% The ordinary states of a pruned trie plus its sink are at most two to the exact strict cutoff.
+tda-trim-bound :
+   tda-trim T K Pruned -> tda-size Pruned N -> {Bound : nat} cb-power2 K Bound -> nat-le (nat/s N) Bound -> type.
+%mode tda-trim-bound +Trim +NodeCount -StateBound -Power -Inequality.
+
+-void : tda-trim-bound (tda-trim/void Empty) tda-size/empty (nat/s nat/z) cb-power2/z (nat-le/s nat-le/z).
+-leaf : tda-trim-bound (tda-trim/leaf Z O) (tda-size/node tda-size/empty tda-size/empty nat-add/z)
+         (nat/s (nat/s nat/z)) (cb-power2/s cb-power2/z (nat-add/s nat-add/z)) (nat-le/s (nat-le/s nat-le/z)).
+-branch : tda-trim-bound (tda-trim/branch Left Right (Maximum : nat-max A B (nat/s C))) (tda-size/node L R Add)
+           Bound (cb-power2/s Power Sum) Out
+          <- tda-trim-bound Left L _ LP LBound
+          <- tda-trim-bound Right R _ RP RBound
+          <- cs-max-bounds Maximum LMax RMax
+          <- cb-power2-build (nat/s C) P Power
+          <- cb-power2-mono LMax LP Power ToMaxL
+          <- cb-power2-mono RMax RP Power ToMaxR
+          <- graph-le-trans LBound ToMaxL LFinal
+          <- graph-le-trans RBound ToMaxR RFinal
+          <- nat-add-right-succ Add AddRight
+          <- nat-add-witness P P Bound Sum
+          <- graph-add-monotone LFinal RFinal (nat-add/s AddRight) Sum Out.
+
+%worlds () (tda-trim-bound _ _ _ _ _).
+%total D (tda-trim-bound D _ _ _ _).
