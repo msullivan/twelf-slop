@@ -1,0 +1,144 @@
+%% Inversion of binary append and relocation
+%% Twelf development contributors
+
+%% A lookup whose state is inside the left table reflects to that table.
+b2-append-left-back :
+  b2-append L R K T -> nat-lt Q K -> b2-lookup T Q X A -> b2-lookup L Q X A -> type.
+%mode b2-append-left-back +Append +LeftBound +Lookup -LeftLookup.
+
+-zero : b2-append-left-back (b2-append/row Append) nat-lt/z b2-lookup/zero b2-lookup/zero.
+
+-one : b2-append-left-back (b2-append/row Append) nat-lt/z b2-lookup/one b2-lookup/one.
+
+-next : b2-append-left-back (b2-append/row Append) (nat-lt/s Bound)
+          (b2-lookup/s Actual) (b2-lookup/s Old)
+        <- b2-append-left-back Append Bound Actual Old.
+
+%worlds () (b2-append-left-back _ _ _ _).
+%total D (b2-append-left-back D _ _ _).
+
+
+%% A lookup at the relocated right address reflects to the unshifted suffix row.
+b2-append-right-back :
+  b2-append L R K T -> nat-add K Q At -> b2-lookup T At X A -> b2-lookup R Q X A -> type.
+%mode b2-append-right-back +Append +Address +Lookup -RightLookup.
+
+-nil : b2-append-right-back b2-append/nil nat-add/z Lookup Lookup.
+
+-row : b2-append-right-back (b2-append/row Append) (nat-add/s Add) (b2-lookup/s Lookup) Right
+       <- b2-append-right-back Append Add Lookup Right.
+
+%worlds () (b2-append-right-back _ _ _ _).
+%total D (b2-append-right-back D _ _ _).
+
+
+%% Read the original action behind a relocated lookup.
+b2-relocated-lookup-back :
+  b2-relocated-table K T New -> b2-lookup New Q X B
+  -> {A : b2-action} b2-relocated-action K A B -> b2-lookup T Q X A -> type.
+%mode b2-relocated-lookup-back +TableRelocation +Lookup -OldAction -ActionRelocation -OldLookup.
+
+-nil : b2-relocated-lookup-back b2-relocated-table/nil b2-lookup/nil
+         b2-action/stop b2-relocated-action/stop b2-lookup/nil.
+
+-zero : b2-relocated-lookup-back (b2-relocated-table/row Z O Tail) b2-lookup/zero _ Z b2-lookup/zero.
+
+-one : b2-relocated-lookup-back (b2-relocated-table/row Z O Tail) b2-lookup/one _ O b2-lookup/one.
+
+-next : b2-relocated-lookup-back (b2-relocated-table/row Z O Rest) (b2-lookup/s Lookup)
+          A Move (b2-lookup/s Old)
+        <- b2-relocated-lookup-back Rest Lookup A Move Old.
+
+%worlds () (b2-relocated-lookup-back _ _ _ _ _).
+%total D (b2-relocated-lookup-back D _ _ _ _).
+
+
+%% Reflect a lookup in the linked right segment and return its exact action displacement.
+b2-link-right-lookup-back :
+  b2-link L R K T -> nat-add K Q At -> b2-lookup T At X B
+  -> {A : b2-action} b2-relocated-action K A B -> b2-lookup R Q X A -> type.
+%mode b2-link-right-lookup-back +Link +EntryOffset +Lookup -Action -Relocation -OldLookup.
+
+- : b2-link-right-lookup-back (b2-link/at Append Reloc) Address Lookup A Move Old
+    <- b2-append-right-back Append Address Lookup Shifted
+    <- b2-relocated-lookup-back Reloc Shifted A Move Old.
+
+%worlds () (b2-link-right-lookup-back _ _ _ _ _ _).
+%total {} (b2-link-right-lookup-back _ _ _ _ _ _).
+
+
+%% Only a stop relocates to a stop action.
+b2-link-right-stop-action-back :
+  b2-relocated-action K A b2-action/stop -> b2-lookup R Q X A -> b2-lookup R Q X b2-action/stop -> type.
+%mode b2-link-right-stop-action-back +Relocation +Lookup -StopLookup.
+
+- : b2-link-right-stop-action-back b2-relocated-action/stop Lookup Lookup.
+
+%worlds () (b2-link-right-stop-action-back _ _ _).
+%total {} (b2-link-right-stop-action-back _ _ _).
+
+
+%% A relocated move exposes the original destination and preserves the written bit and direction.
+b2-link-right-move-action-back :
+  b2-relocated-action K A (b2-action/move At W D) -> b2-lookup R Q X A
+  -> {Target : nat} nat-add K Target At -> b2-lookup R Q X (b2-action/move Target W D) -> type.
+%mode b2-link-right-move-action-back +Relocation +Lookup -LocalTarget -Offset -MoveLookup.
+
+- : b2-link-right-move-action-back (b2-relocated-action/move (Add : nat-add K Target At))
+      Lookup Target Add Lookup.
+
+%worlds () (b2-link-right-move-action-back _ _ _ _ _).
+%total {} (b2-link-right-move-action-back _ _ _ _ _).
+
+
+%% A stop at a right address reflects to a local stop on the same tape.
+b2-link-right-stop-back :
+  b2-link L R K T -> nat-add K Q At -> b2-tick T (b2-config/at At Tape) b2-outcome/stop
+  -> b2-tick R (b2-config/at Q Tape) b2-outcome/stop -> type.
+%mode b2-link-right-stop-back +Link +EntryOffset +LinkedStop -OriginalStop.
+
+- : b2-link-right-stop-back Link Add (b2-tick/at b2-act/stop Lookup) (b2-tick/at b2-act/stop Stop)
+    <- b2-link-right-lookup-back Link Add Lookup A Action Old
+    <- b2-link-right-stop-action-back Action Old Stop.
+
+%worlds () (b2-link-right-stop-back _ _ _ _).
+%total {} (b2-link-right-stop-back _ _ _ _).
+
+
+%% Each moving tick from a right address is a local tick with the same tape update.
+b2-link-right-move-back :
+  b2-link L R K T -> nat-add K Q At
+  -> b2-tick T (b2-config/at At Tape) (b2-outcome/next (b2-config/at NextAt Out))
+  -> {Next : nat} nat-add K Next NextAt
+  -> b2-tick R (b2-config/at Q Tape) (b2-outcome/next (b2-config/at Next Out)) -> type.
+%mode b2-link-right-move-back +Link +EntryOffset +LinkedMove -LocalNext -NextOffset -OriginalMove.
+
+- : b2-link-right-move-back Link Add (b2-tick/at (b2-act/move Shift) Lookup) Next Offset
+      (b2-tick/at (b2-act/move Shift) Move)
+    <- b2-link-right-lookup-back Link Add Lookup A Reloc Old
+    <- b2-link-right-move-action-back Reloc Old Next Offset Move.
+
+%worlds () (b2-link-right-move-back _ _ _ _ _ _).
+%total {} (b2-link-right-move-back _ _ _ _ _ _).
+
+
+%% Every halt entered at a relocated right state reflects to the standalone right machine.
+%% Its final state is also a relocated right state, and its exact clock and tapes agree.
+b2-link-right-halt-back :
+  b2-link L R K T -> nat-add K Q At
+  -> {Run : b2-halts T (b2-config/at At Tape) (b2-config/at ExitAt Out)}
+  b2-halt-time Run Time -> {Exit : nat} nat-add K Exit ExitAt
+  -> {Old : b2-halts R (b2-config/at Q Tape) (b2-config/at Exit Out)} b2-halt-time Old Time -> type.
+%mode b2-link-right-halt-back +Link +EntryOffset +LinkedRun +Clock -LocalExit -ExitOffset -OriginalRun -OriginalClock.
+
+-stop : b2-link-right-halt-back Link (Add : nat-add K Q At) (b2-halts/stop Tick) b2-halt-time/stop
+          Q Add (b2-halts/stop Old) b2-halt-time/stop
+        <- b2-link-right-stop-back Link Add Tick Old.
+
+-next : b2-link-right-halt-back Link Add (b2-halts/next Run Tick) (b2-halt-time/next Clock)
+          Exit ExitAddr (b2-halts/next Rest Move) (b2-halt-time/next OldClock)
+        <- b2-link-right-move-back Link Add Tick Next NextAddr Move
+        <- b2-link-right-halt-back Link NextAddr Run Clock Exit ExitAddr Rest OldClock.
+
+%worlds () (b2-link-right-halt-back _ _ _ _ _ _ _ _).
+%total D (b2-link-right-halt-back _ _ D _ _ _ _ _).
