@@ -84,7 +84,7 @@ build/list-matrix-adjugate-three.elf: templates/list-matrix-adjugate-three.gelf 
 build/list-matrix-inverse-three.elf: templates/list-matrix-scale.gelf templates/list-matrix-scale-transpose.gelf templates/list-matrix-scale-product.gelf templates/list-matrix-inverse-three.gelf
 build/list-matrix-leibniz.elf: templates/list-split-laws.gelf templates/list-lookup-laws.gelf templates/list-matrix-leibniz.gelf
 build/list-matrix-leibniz-specialize.elf: templates/list-matrix-leibniz-compare.gelf templates/list-matrix-leibniz-specialize.gelf
-build/list-matrix-leibniz-transpose.elf: templates/list-transpose-lookup.gelf templates/list-matrix-leibniz-transpose.gelf
+build/list-matrix-leibniz-transpose.elf: templates/list-transpose-lookup.gelf templates/list-matrix-leibniz-transpose.gelf templates/vec.gelf templates/vec-gather.gelf templates/vec-permuted-product.gelf templates/list-matrix-leibniz-transpose-product.gelf
 
 build/list-dedup.elf: templates/list-dedup.gelf
 

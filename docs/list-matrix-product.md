@@ -436,3 +436,12 @@ matching factors in a pair of Leibniz terms. If permutation
 column (I) at row (J) of the transpose. The theorem
 returns both cell witnesses and exact equality of their
 entries.
+
+The inverse map on factorial ranks is total, functional, and
+involutive. `matrix-leibniz-inverse-rank-terms` retrieves both
+terms and gives them the same inversion parity.
+`matrix-leibniz-transpose-term-eq` proves their scalar products
+are equal under associative, commutative multiplication. It
+gathers the transposed factors by the source permutation and
+uses the checked adjacent-swap factorization to preserve their
+product.
