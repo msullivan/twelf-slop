@@ -796,3 +796,16 @@ preserves the order within both the moved segment and all other
 bindings. The examples move the middle binding of a three-key tree
 to the start, end, and its original position. Load
 `build/bst-avl-move.elf` after the range-reversal signature.
+
+## Mapping cached AVL sequences
+
+[Sequence map](../templates/bst-avl-sequence-map.gelf) applies a
+supplied total binding relation at each node. It preserves the
+exact shape, stored size at every node, and AVL height. Its
+inorder traversal agrees with the generic list map using the
+same element derivations. This is a sequence operation, so the
+mapping may change key order.
+
+The example flips the values in an asymmetric four-binding tree
+and checks the resulting list and retained cached layout. Load
+`build/bst-avl-sequence-map.elf` after the ordinal split signature.
