@@ -825,3 +825,19 @@ two cached counts sum to the original count. The example filters
 by bit value and checks the exact order and count on each side.
 Load `build/bst-avl-sequence-filter.elf` after the cached splice
 and ordinal slice signatures.
+
+## Exact cached AVL sequence zip
+
+[Sequence zip](../templates/bst-avl-sequence-zip.gelf) pairs
+equal-count cached inputs by inorder position and combines each
+pair with a supplied total binding relation. It retains the
+left input's shape, AVL height, and stored count at every node.
+The right input may have a different shape. The output inorder
+list has an exact zip witness using the supplied relation.
+
+[Inorder fill](../templates/bst-avl-sequence-fill.gelf) is also
+available separately. It consumes exactly the number of stream
+bindings needed for a cached shape and returns the unused tail.
+The examples zip an asymmetric tree with its mirror and zip two
+empty trees. Load `build/bst-avl-sequence-zip.elf` after the AVL
+set operations and cached reversal signatures.
