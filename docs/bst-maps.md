@@ -809,3 +809,19 @@ mapping may change key order.
 The example flips the values in an asymmetric four-binding tree
 and checks the resulting list and retained cached layout. Load
 `build/bst-avl-sequence-map.elf` after the ordinal split signature.
+
+## Stable cached AVL filtering and partition
+
+[Cached partition](../templates/bst-avl-sequence-filter.gelf)
+decides each binding once. It puts the binding into the accepted
+or rejected output with cached join, and combines the other two
+child outputs by balanced concatenation. Both outputs retain AVL
+balance and exact cached sizes. The accepted result is the filter.
+
+The [inorder laws](../templates/bst-avl-sequence-filter-laws.gelf)
+identify the two inorder lists with generic stable list partition.
+Each projection preserves its bindings' relative order, and the
+two cached counts sum to the original count. The example filters
+by bit value and checks the exact order and count on each side.
+Load `build/bst-avl-sequence-filter.elf` after the cached splice
+and ordinal slice signatures.
