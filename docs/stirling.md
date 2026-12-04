@@ -61,3 +61,16 @@ branches of the checked completion recurrence, and `st-stirling-zero`
 handles positive lengths and zero blocks. The checked four-element
 example gives six existing-block placements and one singleton placement.
 [Traditional recurrence](../math/stirling-last-recurrence.elf)
+
+## Finite integer matrices
+
+The matrix layer uses length-indexed integer rows. For each input weight
+and corresponding matrix row, `tl-apply` scales the row by that weight
+and sums the results. The matrix and input row share an exact height
+index, and the output row has the matrix width. `tl-compose` applies the
+right matrix to every row of the left matrix. Both operations are total
+and functional. `tl-apply-fuse` proves that applying a row to the left
+matrix and then applying the result to the right matrix gives the same
+row as applying it to their composition.
+[Matrix operations](../math/stirling-finite-linear.elf)
+[Application fusion](../math/stirling-finite-linear-laws.elf)
