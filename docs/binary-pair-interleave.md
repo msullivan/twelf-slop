@@ -92,5 +92,28 @@ clock cap is $1+K(4I+14)$.
 continues from that head to the exact comparator wire. Its native clock
 adds the padding and interleave clocks plus one linking tick. The
 explicit reserve records the tape cells available to the generated
-program. A phase that materializes an insufficient reserve from implicit
-blank cells remains open.
+program. The materialization phase below supplies that reserve.
+
+
+## Implicit zero exterior
+
+[The materializer](../computability/binary-frame-reserve-complete.elf)
+starts on the first cell of the physical prefix `A 00 B`. The middle
+delimiter is explicit. The second delimiter and the reserve can be
+entirely implicit because the exterior is all zero. Given both data
+lengths and padding gaps, it generates two read-only walks. The first walk
+and its linking bounce expose the required cells. The second walk
+restores the original head and retains the exact reserved input
+certificate. Previously represented bits are preserved.
+
+Writing $D=2(|A|+|B|+g+h+1)$, the native materialization takes exactly
+$2D+3$ ticks. Its table depends on the declared lengths and gaps. The
+actual tape still carries the words, which the proof checks against the
+declared geometry.
+
+[The full linked converter](../computability/binary-frame-reserve-pipeline.elf)
+applies the width-generated unequal-frame converter after materialization.
+It halts at the original head on the exact comparator wire and charges
+one additional handoff tick beyond the two phase clocks. A checked
+example materializes the missing second delimiter and reserve of a
+one-bit word paired with an empty word in 15 ticks.
