@@ -322,3 +322,9 @@ and two writes. The current sweep uses supplied metadata and scans the whole
 prime prefix, so the counts describe this implementation. Using the emitted
 writes to populate the metadata and stopping at the first failed comparison
 remain separate steps toward a forward linear sieve.
+
+[math/least-prime-sieve-causality.elf](../math/least-prime-sieve-causality.elf)
+proves that a sieve event writes a cell strictly after its generator and
+uses a prime at most that generator. Given the independent least-factor
+certificate for a cell and a proof that no earlier generator can mark it,
+the empty-cell theorem certifies that the cell index is prime.
