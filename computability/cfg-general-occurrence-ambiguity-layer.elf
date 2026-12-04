@@ -1,0 +1,118 @@
+%% Decide occurrence ambiguity among binary words of one exact length in a general CFG
+%% Twelf development contributors
+
+
+gqa-list-clear : cfg-full-machine -> dx-words L K -> type.
+gqa-list-clear/nil : gqa-list-clear M dx-words/nil.
+gqa-list-clear/cons :
+   gqa-root-unambiguous M W -> gqa-list-clear M Tail
+   -> gqa-list-clear M (dx-words/cons W D Tail).
+
+gqa-list-result : cfg-full-machine -> dx-words L K -> type.
+gqa-list-result/no : gqa-list-clear M Words -> gqa-list-result M Words.
+gqa-list-result/yes : dx-at Words I W -> gqa-root-ambiguous M W -> gqa-list-result M Words.
+
+
+%% Prepend a tested unambiguous word to a scan result for the remaining words.
+gqa-list-add-clear :
+   {D : de-length W L} gqa-root-unambiguous M W -> gqa-list-result M Tail
+   -> gqa-list-result M (dx-words/cons W D Tail) -> type.
+%mode gqa-list-add-clear +Length +ClearWord +TailAnalysis -Result.
+
+-later : gqa-list-add-clear D Here (gqa-list-result/yes At Witness)
+          (gqa-list-result/yes (dx-at/next At) Witness).
+-clear : gqa-list-add-clear D Here (gqa-list-result/no Tail)
+          (gqa-list-result/no (gqa-list-clear/cons Here Tail)).
+
+%worlds () (gqa-list-add-clear _ _ _ _).
+%total {} (gqa-list-add-clear _ _ _ _).
+
+
+gqa-scan-phase : nat -> type.
+gqa-scan-phase/at : gqa-scan-phase nat/z.
+gqa-head-phase : nat -> type.
+gqa-head-phase/at : gqa-head-phase (nat/s nat/z).
+
+
+%% Scan the list until a word is ambiguous, or certify unambiguity of the entire list.
+gqa-list-scan :
+   {Phase : nat} gqa-scan-phase Phase -> {M : cfg-full-machine} {Words : dx-words L K}
+   gqa-list-result M Words -> type.
+%mode gqa-list-scan +Phase +Witness +Grammar +Words -Decision.
+
+%% An ambiguous head gives an immediate witness, while an unambiguous head allows the remaining scan.
+gqa-list-scan-head :
+   {Phase : nat} gqa-head-phase Phase -> {M : cfg-full-machine} {D : de-length W L} {Tail : dx-words L K}
+   gqa-root-result M W -> gqa-list-result M (dx-words/cons W D Tail) -> type.
+%mode gqa-list-scan-head +Phase +Witness +Grammar +Length +Tail +Head -Decision.
+
+-nil : gqa-list-scan _ gqa-scan-phase/at M dx-words/nil (gqa-list-result/no gqa-list-clear/nil).
+-cons : gqa-list-scan _ gqa-scan-phase/at M (dx-words/cons W D Tail) Out
+         <- gqa-root-decide M W Here
+         <- gqa-list-scan-head _ gqa-head-phase/at M D Tail Here Out.
+-found : gqa-list-scan-head _ gqa-head-phase/at M D Tail (gqa-root-result/yes Head)
+          (gqa-list-result/yes dx-at/first Head).
+-continue : gqa-list-scan-head _ gqa-head-phase/at M D Tail (gqa-root-result/no Here) Out
+             <- gqa-list-scan _ gqa-scan-phase/at M Tail Later
+             <- gqa-list-add-clear D Here Later Out.
+
+%worlds () (gqa-list-scan _ _ _ _ _) (gqa-list-scan-head _ _ _ _ _ _ _).
+%total {(D E) (P Q)} (gqa-list-scan P _ _ D _) (gqa-list-scan-head Q _ _ _ E _ _).
+
+
+%% Every listed word of an exhaustive negative certificate is occurrence-unambiguous.
+gqa-list-clear-at : gqa-list-clear M Words -> dx-at Words I W -> gqa-root-unambiguous M W -> type.
+%mode gqa-list-clear-at +All +Position -Unambiguous.
+
+-here : gqa-list-clear-at (gqa-list-clear/cons Here Tail) dx-at/first Here.
+-later : gqa-list-clear-at (gqa-list-clear/cons Here Tail) (dx-at/next At) Out
+          <- gqa-list-clear-at Tail At Out.
+
+%worlds () (gqa-list-clear-at _ _ _).
+%total D (gqa-list-clear-at _ D _).
+
+
+gqa-layer-clear : cfg-full-machine -> nat -> type.
+gqa-layer-clear/at : dx-enum (Words : dx-words L K) -> gqa-list-clear M Words -> gqa-layer-clear M L.
+
+gqa-layer-result : cfg-full-machine -> nat -> type.
+gqa-layer-result/no : gqa-layer-clear M L -> gqa-layer-result M L.
+gqa-layer-result/yes : de-length W L -> gqa-root-ambiguous M W -> gqa-layer-result M L.
+
+
+%% Convert the list scan of an exact enumeration to a length-indexed ambiguity decision.
+gqa-layer-finish :
+   dx-enum (Words : dx-words L K) -> gqa-list-result M Words -> gqa-layer-result M L -> type.
+%mode gqa-layer-finish +Enumeration +Scan -Decision.
+
+-clear : gqa-layer-finish Enum (gqa-list-result/no All) (gqa-layer-result/no (gqa-layer-clear/at Enum All)).
+-found : gqa-layer-finish Enum (gqa-list-result/yes At D) (gqa-layer-result/yes Length D)
+          <- dx-at-length At Length.
+
+%worlds () (gqa-layer-finish _ _ _).
+%total {} (gqa-layer-finish _ _ _).
+
+
+%% Decide if any binary word of the supplied exact length has two distinct occurrence derivations.
+gqa-layer-decide : {M : cfg-full-machine} {L : nat} gqa-layer-result M L -> type.
+%mode gqa-layer-decide +Grammar +Length -Decision.
+
+-decide : gqa-layer-decide M L Out
+           <- dx-enum-build L _ Words Enum Power
+           <- gqa-list-scan _ gqa-scan-phase/at M Words Decision
+           <- gqa-layer-finish Enum Decision Out.
+
+%worlds () (gqa-layer-decide _ _ _).
+%total {} (gqa-layer-decide _ _ _).
+
+
+%% A negative layer certificate yields a local unambiguity proof for every word of that length.
+gqa-layer-clear-at : gqa-layer-clear M L -> de-length W L -> gqa-root-unambiguous M W -> type.
+%mode gqa-layer-clear-at +All +Length -Unambiguous.
+
+-lookup : gqa-layer-clear-at (gqa-layer-clear/at Enum All) Length Out
+           <- dx-enum-cover Enum Length _ At
+           <- gqa-list-clear-at All At Out.
+
+%worlds () (gqa-layer-clear-at _ _ _).
+%total {} (gqa-layer-clear-at _ _ _).
