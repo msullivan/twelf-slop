@@ -781,3 +781,18 @@ and proves the remaining cofactor is one. Unranking builds an
 eligible modulus from the five digits. Uniqueness of the split
 certificates and the mixed-radix representation give both
 directions of the bijection.
+
+`math/modular-power-involution-count.elf` counts the power
+automorphisms modulo m whose square is the identity. Their canonical
+exponents are exactly the square roots of one among units modulo
+`λ(m)`. The existing gcd-product root solver supplies the numeric
+count and the bijection with finite ordinals. Fixing the test unit of
+order `λ(m)` after two applications suffices to certify the square
+as the identity.
+
+`math/modular-power-order-two-count.elf` removes the identity ordinal
+and verifies the compressed ranks. Thus the count of power
+automorphisms of exact order two is one less than the root count.
+The arithmetic evaluator computes this predecessor from the
+factorized root count. The modulo-five examples check two classes
+squaring to identity and one class of exact order two.
