@@ -405,3 +405,27 @@ entry and its row. It takes the currently reachable pending state and the
 preceding prefix. The examples generate the rows at two and three from the
 empty initial cursor and an extended prefix, including the remainder
 certificate for excluding divisor two at three.
+
+### Complete forward least-prime sieve
+
+[math/least-prime-sieve-driver.elf](../math/least-prime-sieve-driver.elf)
+constructs the full least-factor catalog through any natural bound.
+It starts with an empty pending cursor and the catalog through one.
+Each step consumes one cell, certifies its selected factor and quotient,
+extends the catalog, generates the bounded row, and applies it to the
+remaining cursor. The input is the bound alone.
+
+[math/least-prime-sieve-apply.elf](../math/least-prime-sieve-apply.elf)
+returns row application traces as data for the next history.
+[math/least-prime-sieve-apply-correct.elf](../math/least-prime-sieve-apply-correct.elf)
+proves that these traces preserve every previous mark and mark every
+eligible target. The history completeness theorem covers the new traces.
+
+The driver accumulates exact counts of prime comparisons, product
+computations, in-range hits, and fresh writes. Through six it checks
+eleven comparisons, eight products, two hits, and two fresh writes.
+The example also checks least factor two with quotient three at six
+and least factor five with quotient one at five. These are counts for
+the implemented full-prefix scans. Remainder witnesses used to build
+the existing certificate type are produced separately and are outside
+the row-level counters.
