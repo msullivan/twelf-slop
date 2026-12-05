@@ -1,0 +1,178 @@
+%% Read a marked segment and dispatch on its finite source symbol
+%% Twelf development contributors
+
+%abbrev gm-skip-policy : nat -> nat -> gm-policy A K =
+    [Here:nat] [Next:nat]
+      gm-policy/at gm-effect/stop gm-effect/stop gm-effect/stop
+        (gm-effect/copy Next tm-dir/right) gm-effect/stop gm-effect/stop
+        (gm-effect/copy Here tm-dir/right) gm-effect/stop.
+
+%abbrev gm-read-policy : nat -> gm-exits A -> gm-policy A K =
+    [Here:nat] [Exits]
+      gm-policy/at gm-effect/stop gm-effect/stop gm-effect/stop gm-effect/stop
+        gm-effect/stop gm-effect/stop (gm-effect/copy Here tm-dir/right) (gm-effect/select Exits).
+
+%% The action prescribed by the generated row yields the corresponding linked tick.
+gm-render-tick :
+    mp-chunk Block Full Base -> mg-row-at Block Offset Row -> nat-add Base Offset Here
+    -> gm-render A P (nat/s K) ([I] I) Row -> {X:gat-symbol K} gm-glyph-code A G X
+    -> gm-case P G E -> gm-effect-action A E G X (gat-action/move Next Y Dir)
+    -> gat-shift Dir (gat-tape/at L X R) Y Out
+    -> gat-tick Full (gat-config/at Here (gat-tape/at L X R))
+                     (gat-outcome/next (gat-config/at Next Out)) -> type.
+%mode gm-render-tick +Chunk +Row +Address +Rendering +Index +Glyph +Case +Effect +Move -Tick.
+
+- : gm-render-tick Chunk Row Address Render X Glyph Case Effect Move
+      (gat-tick/at (gat-act/move Move) Lookup)
+     <- gm-render-get Render X Glyph Case Effect Cell
+     <- mp-chunk-look Chunk Row Address Cell Lookup.
+
+%worlds () (gm-render-tick _ _ _ _ _ _ _ _ _ _).
+%total {} (gm-render-tick _ _ _ _ _ _ _ _ _ _).
+
+%% Scanning ordinary cells through a segment separator leaves them unchanged.
+gm-skip-run :
+    mp-chunk Block Full Base -> mg-row-at Block Offset Row -> nat-add Base Offset Here
+    -> gm-render A (gm-skip-policy Here Next) (nat/s K) ([I] I) Row
+    -> mw-scan-end Word Tail -> gm-word-code A Word Cells
+    -> gat-pop Cells X R -> {L:gat-stack K}
+    gm-word-code A Tail TailCells -> gat-pop TailCells Y R'
+    -> gm-past A Word Tail L L'
+    -> ga-path Full (gat-config/at Here (gat-tape/at L X R))
+                    (gat-config/at Next (gat-tape/at L' Y R')) -> type.
+%mode gm-skip-run +Chunk +Row +Address +Code +Scan +Encoding +Head +Left
+                   -Rest -RestHead -Traversal -Path.
+
+-sep : gm-skip-run Chunk Row Address Render mw-scan-end/sep
+        (gm-word-code/cons (gm-cell-code/sep Glyph) Rest) gat-pop/cons L
+        Rest Pop (gm-past/cell (gm-cell-code/sep Glyph) gm-past/done)
+        (ga-path/next ga-path/refl Tick)
+        <- gm-word-code-pop Rest _ _ Pop
+        <- gm-render-tick Chunk Row Address Render _ Glyph gm-case/sep
+              gm-effect-action/copy (gat-shift/right Pop) Tick.
+
+-data : gm-skip-run Chunk Row Address Render (mw-scan-end/data Scan)
+         (gm-word-code/cons (gm-cell-code/data Glyph) Code) gat-pop/cons L
+         Tail Pop (gm-past/cell (gm-cell-code/data Glyph) Past) (ga-path/next Path Tick)
+         <- gm-word-code-pop Code _ _ Next
+         <- gm-render-tick Chunk Row Address Render _ Glyph gm-case/data
+               gm-effect-action/copy (gat-shift/right Next) Tick
+         <- gm-skip-run Chunk Row Address Render Scan Code Next _ Tail Pop Past Path.
+
+%worlds () (gm-skip-run _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (gm-skip-run _ _ _ _ D _ _ _ _ _ _ _).
+
+gm-read-tails :
+    gm-alphabet A K -> nat -> gm-exits N -> gm-exits N -> gat-sized-table K N -> type.
+gm-read-tails/nil :
+    gm-read-tails Alpha Q gm-exits/nil gm-exits/nil gat-table/nil.
+gm-read-tails/cons :
+    gm-render Alpha (gm-skip-policy Q Exit) (nat/s K) ([I] I) Row
+    -> gm-read-tails Alpha (nat/s Q) Exits Addresses Rest
+    -> gm-read-tails Alpha Q (gm-exits/cons Exit Exits) (gm-exits/cons Q Addresses)
+                       (gat-table/row Row Rest).
+
+%% Build one read-finish code row per possible marked symbol.
+gm-read-tails-build :
+    {Alpha:gm-alphabet A K} {Q:nat} {Exits:gm-exits N} {Entries:gm-exits N}
+    {Rows:gat-sized-table K N} gm-read-tails Alpha Q Exits Entries Rows -> type.
+%mode gm-read-tails-build +Alphabet +Base +Exits -Entries -Rows -Code.
+
+-nil : gm-read-tails-build Alpha Q gm-exits/nil gm-exits/nil gat-table/nil gm-read-tails/nil.
+
+-cons : gm-read-tails-build (Alpha:gm-alphabet A K) Q (gm-exits/cons Exit Exits)
+         (gm-exits/cons Q Entries) (gat-table/row R Rows) (gm-read-tails/cons Row Rest)
+         <- gm-render-build Alpha (gm-skip-policy Q Exit) (nat/s K) ([I] I) R Row
+         <- gm-read-tails-build Alpha (nat/s Q) Exits Entries Rows Rest.
+
+%worlds () (gm-read-tails-build _ _ _ _ _ _).
+%total D (gm-read-tails-build _ _ D _ _ _).
+
+gm-read-block :
+    gm-alphabet A K -> nat -> gm-exits A -> gat-sized-table K (nat/s A) -> type.
+gm-read-block/at :
+    gm-render Alpha (gm-read-policy Q Entries) (nat/s K) ([I] I) Head
+    -> gm-read-tails Alpha (nat/s Q) Exits Entries Rows
+    -> gm-read-block Alpha Q Exits (gat-table/row Head Rows).
+
+%% Build an absolute reader with one initial row and one row per source symbol.
+gm-read-block-build :
+    {Alpha:gm-alphabet A K} {Q:nat} {Exits:gm-exits A} {Block:gat-sized-table K (nat/s A)}
+    gm-read-block Alpha Q Exits Block -> type.
+%mode gm-read-block-build +Alphabet +Base +Exits -Block -Code.
+
+-at : gm-read-block-build (Alpha:gm-alphabet A K) Q Exits (gat-table/row Head Tail)
+                          (gm-read-block/at Render Rest)
+       <- gm-read-tails-build Alpha (nat/s Q) Exits Entries Tail Rest
+       <- gm-render-build Alpha (gm-read-policy Q Entries) (nat/s K) ([I] I) Head Render.
+
+%worlds () (gm-read-block-build _ _ _ _ _).
+%total {} (gm-read-block-build _ _ _ _ _).
+
+%% Moving a successor from the first addend to the second preserves the address.
+gm-add-later : nat-add (nat/s Base) N Q -> nat-add Base (nat/s N) Q -> type.
+%mode gm-add-later +Address -Offset.
+
+- : gm-add-later (nat-add/s A) D <- nat-add-right-succ A D.
+
+%worlds () (gm-add-later _ _).
+%total {} (gm-add-later _ _).
+
+%% The selected source ordinal picks the matching finish row and outgoing address.
+gm-read-tail-row :
+    gm-read-tails A Q Exits Entries Rows -> {I:fin N} gm-exit-get Exits I Next
+    -> {Offset:nat} {Here:nat} nat-add Q Offset Here
+    -> gm-exit-get Entries I Here -> {Row:gat-row K (nat/s K)} mg-row-at Rows Offset Row
+    -> gm-render A (gm-skip-policy Here Next) (nat/s K) ([X] X) Row -> type.
+%mode gm-read-tail-row +Layout +Symbol +Exit
+                      -Offset -Address -Addition -Entry -Row -Placement -Code.
+
+-z : gm-read-tail-row (gm-read-tails/cons Code _) fin/z gm-exit-get/z
+      nat/z Q Address gm-exit-get/z _ mg-row-at/z Code
+     <- nat-add-right-zero Q Address.
+
+-s : gm-read-tail-row (gm-read-tails/cons _ Rest) (fin/s I) (gm-exit-get/s Exit)
+      (nat/s N) Here Address (gm-exit-get/s Entry) Row (mg-row-at/s Place) Code
+     <- gm-read-tail-row Rest I Exit N Here Prior Entry Row Place Code
+     <- gm-add-later Prior Address.
+
+%worlds () (gm-read-tail-row _ _ _ _ _ _ _ _ _ _).
+%total I (gm-read-tail-row _ I _ _ _ _ _ _ _ _).
+
+%% Run the reader from the start of a marked segment to the next segment at its selected address.
+gm-read-run :
+    gm-read-block A Base Exits Block -> mp-chunk Block Full Base
+    -> mw-scan-one Word I Tail -> gm-exit-get Exits I Next
+    -> gm-word-code A Word Cells -> gat-pop Cells X R -> {L:gat-stack K}
+    gm-word-code A Tail TailCells -> gat-pop TailCells Y R'
+    -> gm-past A Word Tail L L'
+    -> ga-path Full (gat-config/at Base (gat-tape/at L X R))
+                    (gat-config/at Next (gat-tape/at L' Y R')) -> type.
+%mode gm-read-run +Code +Chunk +Scan +Exit +Encoding +Head +Left
+                    -Rest -RestHead -Traversal -Path.
+
+-head : gm-read-run (gm-read-block/at Render Tails) Chunk (mw-scan-one/head Scan) Exit
+         (gm-word-code/cons (gm-cell-code/head Glyph) Code) gat-pop/cons L
+         Rest Pop (gm-past/cell (gm-cell-code/head Glyph) Past) (ga-path/next Path Tick)
+        <- nat-add-right-zero _ BaseAddress
+        <- gm-read-tail-row Tails _ Exit _ _ TailAddress Branch _ Row TailRender
+        <- gm-add-later TailAddress Address
+        <- gm-word-code-pop Code _ _ Next
+        <- gm-render-tick Chunk mg-row-at/z BaseAddress Render _ Glyph gm-case/head
+              (gm-effect-action/select gm-content-get/head (gm-select-effect/some Branch))
+              (gat-shift/right Next) Tick
+        <- gm-skip-run Chunk (mg-row-at/s Row) Address TailRender Scan Code Next
+              _ Rest Pop Past Path.
+
+-data : gm-read-run (gm-read-block/at Render Tails) Chunk (mw-scan-one/data Scan) Exit
+         (gm-word-code/cons (gm-cell-code/data Glyph) Code) gat-pop/cons L
+         Rest Pop (gm-past/cell (gm-cell-code/data Glyph) Past) (ga-path/next Path Tick)
+        <- nat-add-right-zero _ Address
+        <- gm-word-code-pop Code _ _ Next
+        <- gm-render-tick Chunk mg-row-at/z Address Render _ Glyph gm-case/data
+              gm-effect-action/copy (gat-shift/right Next) Tick
+        <- gm-read-run (gm-read-block/at Render Tails) Chunk Scan Exit Code Next
+              _ Rest Pop Past Path.
+
+%worlds () (gm-read-run _ _ _ _ _ _ _ _ _ _ _).
+%total D (gm-read-run _ _ D _ _ _ _ _ _ _ _).
