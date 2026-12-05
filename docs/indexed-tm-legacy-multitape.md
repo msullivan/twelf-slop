@@ -15,6 +15,10 @@ source tape vector to the final single tape.
 
 ## Direct flattening over arbitrary finite alphabets
 
+Both compilers share the decision-tree planner and the helpers for
+placing indexed blocks. The ternary cost and readout proofs use the
+original native symbol codes and table layout.
+
 `mf-compile-build` accepts an indexed multitape machine over any
 nonempty alphabet, with either source motion policy. It constructs
 one stay-free tape over `2A+6` symbols for source alphabet size `A`.

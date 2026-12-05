@@ -60,11 +60,11 @@ The native compiler below realizes them with finite transition tables.
 realizes a scan of one segment over an indexed alphabet. It starts
 on the first cell, reads the marked symbol, and exits immediately
 after the separator. The selected exit identifies the symbol.
-`mg-segment-run` constructs the halting execution and identifies
+`mg-segment-run` uses the counted scan to construct the halting execution and identifies
 both the untouched remainder and the cells passed by the head.
 `mg-segment-reflect` identifies the exact endpoint of every
 terminating run on that encoded segment. The checked query reads
-a marked one after a plain blank.
+a marked one after a plain blank. [Scan proofs](../computability/multitape-cost-scan.elf)
 
 [An insertion macro](../computability/multitape-marked-native-insert.elf)
 opens a cell anywhere before an encoded suffix. It carries each
@@ -73,6 +73,7 @@ exterior blank, then rewinds to a temporary anchor. It restores
 the anchor and exits at the inserted cell with the suffix intact.
 `mg-insert-run` checks halting and `mg-insert-reflect` identifies the
 exact endpoint. The query inserts a marked blank before a separator.
+[Insertion proofs](../computability/multitape-cost-insert.elf)
 
 Load `partial-recursive.elf`, `generic-alphabet-tm.elf`, and
 `generic-alphabet-tm-determinism.elf` before
@@ -88,6 +89,7 @@ stops just after the segment separator. Its endpoint records the
 entire updated segment in the left tape stack. `mg-edit-reflect`
 checks that endpoint for every halting execution on the same input.
 The right-edge query writes zero and moves into an implicit blank.
+[Edit proofs](../computability/multitape-cost-edit.elf)
 
 Load `multitape-marked-native-edit-code.elf` and
 `multitape-marked-native-edit.elf` after the insertion macro.
@@ -104,14 +106,16 @@ assigns native table addresses to the blocks and resolves their jumps.
 The [rewind proof](multitape-rewind.md) returns to the root marker and
 re-enters the correct state with the complete word preserved.
 
-[`mp-tick-forward`](../computability/multitape-marked-tick.elf)
-constructs a nonempty path of native moves for each source move,
-including moves that allocate a new blank. A source stop halts with
-the final word still encoded. The
-[whole-run proof](../computability/multitape-marked-correct.elf) uses
-these paths to prove preservation. Reflection removes the determined
-path prefix from the observed native halt derivation and recurses on
-the strictly smaller remainder.
+`mc-mp-go-time` constructs and counts a nonempty path of native
+moves for each source move, including moves that allocate a new blank.
+`mc-mp-stop-time` counts the native execution of a source stop, with
+the final word still encoded. [Moving tick](../computability/multitape-cost-move.elf) ·
+[Stopping tick](../computability/multitape-cost-stop.elf)
+
+The [whole-run proof](../computability/multitape-marked-correct.elf) uses
+the counted execution to prove preservation. Reflection removes the
+determined path prefix from the observed native halt derivation and
+recurses on the strictly smaller remainder.
 
 The assembled machine uses thirteen symbols. The independent
 [finite-alphabet compiler](generic-alphabet-tm.md) encodes its symbols
