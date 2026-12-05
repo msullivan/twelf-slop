@@ -1,0 +1,196 @@
+%% Halting correspondence for direct finite-alphabet multitape compilation
+%% Twelf development contributors
+
+
+%% An encoded source halt yields a native halt with the encoded final tapes.
+mf-halts-forward :
+    mf-assemble Alpha Width Map Units Native -> mf-source-layout Units Source Map
+    -> mf-lookup Units nat/z mf-unit/halt -> mf-encoded Alpha Width Map C Start
+    -> it-halts Source C H -> mf-output Alpha H End -> gat-halts Native Start End -> type.
+%mode mf-halts-forward +Assembly +Layout +Halt +Encoding +SourceRun -Output -NativeRun.
+
+-stop : mf-halts-forward Assembly Layout Halt Encoding (it-halts/stop Tick) Output Run
+         <- mf-tick-forward Assembly Layout Halt Encoding Tick (mf-native-step/stop Output Run).
+
+-next : mf-halts-forward Assembly Layout Halt Encoding (it-halts/step Tick Rest) Output Run
+         <- mf-tick-forward Assembly Layout Halt Encoding Tick (mf-native-step/next First Path Next)
+         <- mf-halts-forward Assembly Layout Halt Next Rest Output Tail
+         <- ga-path-halts (ga-path/next Path First) Tail Run.
+
+%worlds () (mf-halts-forward _ _ _ _ _ _ _).
+%total D (mf-halts-forward _ _ _ _ D _ _).
+
+
+%% Transport the tape encoding along equality of the actual and predicted ends.
+mf-output-align :
+    gat-config-eq Actual Expected -> mf-output Alpha H Expected -> mf-output Alpha H Actual -> type.
+%mode mf-output-align +Equality +Output -Aligned.
+
+-refl : mf-output-align gat-config-eq/refl Output Output.
+
+%worlds () (mf-output-align _ _ _).
+%total {} (mf-output-align _ _ _).
+
+
+%% Cancel the predicted native prefix and reconstruct the source halting run.
+mf-halts-reflect-at :
+    mf-assemble Alpha Width Map Units Native -> mf-source-layout Units Source Map
+    -> mf-lookup Units nat/z mf-unit/halt -> mf-encoded Alpha Width Map C Start
+    -> it-tick Source C Outcome -> mf-native-step Alpha Width Map Native C Outcome Start
+    -> gat-halts Native Start End -> it-halts Source C H -> mf-output Alpha H End -> type.
+%mode mf-halts-reflect-at +Assembly +Layout +Halt +Encoding +Tick +NativeStep +NativeRun -SourceRun -Output.
+
+-stop : mf-halts-reflect-at Assembly Layout Halt Encoding Tick (mf-native-step/stop Output Expected)
+         Actual (it-halts/stop Tick) Aligned
+         <- gat-halts-unique Actual Expected Eq
+         <- mf-output-align Eq Output Aligned.
+
+-next : mf-halts-reflect-at Assembly (Layout : mf-source-layout Units Source Map) Halt Encoding Tick
+         (mf-native-step/next First Path (Next : mf-encoded Alpha Width Map C' Target))
+         Actual (it-halts/step Tick Rest) Output
+         <- ga-cancel-nonempty First Path Actual Shorter
+         <- it-tick-build Source C' Tick'
+         <- mf-tick-forward Assembly Layout Halt Next Tick' Step
+         <- mf-halts-reflect-at Assembly Layout Halt Next Tick' Step Shorter Rest Output.
+
+%worlds () (mf-halts-reflect-at _ _ _ _ _ _ _ _ _).
+%total D (mf-halts-reflect-at _ _ _ _ _ _ D _ _).
+
+
+%% Every native halt from an encoded launch has a matching source halt.
+mf-halts-reflect :
+    mf-assemble Alpha Width Map Units Native -> mf-source-layout Units Source Map
+    -> mf-lookup Units nat/z mf-unit/halt -> mf-encoded Alpha Width Map C Start
+    -> gat-halts Native Start End -> it-halts Source C H -> mf-output Alpha H End -> type.
+%mode mf-halts-reflect +Assembly +Layout +Halt +Encoding +NativeRun -SourceRun -Output.
+
+- : mf-halts-reflect Assembly (Layout : mf-source-layout _ Source _) Halt
+     (Encoding : mf-encoded _ _ _ C _) Run SourceRun Output
+    <- it-tick-build Source C Tick
+    <- mf-tick-forward Assembly Layout Halt Encoding Tick Step
+    <- mf-halts-reflect-at Assembly Layout Halt Encoding Tick Step Run SourceRun Output.
+
+%worlds () (mf-halts-reflect _ _ _ _ _ _ _).
+%total {} (mf-halts-reflect _ _ _ _ _ _ _).
+
+
+mf-compile :
+    it-machine H T S (nat/s A) -> gat-sized-table K R -> type.
+
+mf-compile/at :
+    mf-assemble Alpha Width Map Units Native -> mf-source-layout Units Source Map
+    -> mf-lookup Units nat/z mf-unit/halt -> mf-compile Source Native.
+
+
+%% Directly compile the indexed decision trees to a finite-alphabet single-tape table.
+mf-compile-build :
+    {Source:it-machine H T S (nat/s A)} {Native:gat-sized-table K R}
+    mf-compile Source Native -> type.
+%mode mf-compile-build +Source -Native -Compilation.
+
+- : mf-compile-build (Source : it-machine H T S (nat/s A)) Native
+       (mf-compile/at Assembly Layout Halt)
+    <- gm-alphabet-build (nat/s A) _ Alpha
+    <- mf-slot-width-build Alpha _ Slot
+    <- mf-plan-build Source _ Units Map Layout Halt
+    <- mf-assemble-build Slot Map Units Native Assembly.
+
+%worlds () (mf-compile-build _ _ _).
+%total {} (mf-compile-build _ _ _).
+
+
+mp-finite-compile :
+    it-machine H T S (nat/s A) -> tm-sized-table R -> type.
+
+mp-finite-compile/at :
+    mf-compile Source Marked -> gat-compiled Marked Ternary
+    -> mp-finite-compile Source Ternary.
+
+
+%% Compile to one tape first, then encode its finite alphabet in ternary.
+mp-finite-compile-build :
+    {Source:it-machine H T S (nat/s A)} {Native:tm-sized-table R}
+    mp-finite-compile Source Native -> type.
+%mode mp-finite-compile-build +Source -Native -Compilation.
+
+- : mp-finite-compile-build Source Native (mp-finite-compile/at Direct Alphabet)
+    <- mf-compile-build Source Marked Direct
+    <- gat-compile Marked Native Alphabet.
+
+%worlds () (mp-finite-compile-build _ _ _).
+%total {} (mp-finite-compile-build _ _ _).
+
+
+mp-finite-input :
+    mp-finite-compile (Source:it-machine H T S (nat/s A)) Native
+    -> it-conf T (nat/s A) -> tm-config -> type.
+
+mp-finite-input/at :
+    mf-encoded Alpha Width Map C MarkedStart -> gat-encode Lowering MarkedStart Start
+    -> mp-finite-input
+         (mp-finite-compile/at
+           (mf-compile/at (Assembly : mf-assemble Alpha Width Map Units Marked) Layout Halt)
+           Lowering)
+         C Start.
+
+
+%% Encode the source state and every tape and head in the ternary launch.
+mp-finite-encode :
+    {Code:mp-finite-compile (Source:it-machine H T S (nat/s A)) Native}
+    {C:it-conf T (nat/s A)} mp-finite-input Code C Start -> type.
+%mode mp-finite-encode +Compilation +Source -Encoding.
+
+- : mp-finite-encode
+      (mp-finite-compile/at
+        (mf-compile/at (_ : mf-assemble Alpha Width Map _ _) _ _) Lowering)
+      C (mp-finite-input/at Encoding Native)
+    <- mf-encode-build Alpha Width Map C (Encoding : mf-encoded Alpha Width Map C Marked)
+    <- gat-encode-build Lowering Marked _ Native.
+
+%worlds () (mp-finite-encode _ _ _).
+%total {} (mp-finite-encode _ _ _).
+
+
+mp-finite-output :
+    mp-finite-compile (Source:it-machine H T S (nat/s A)) Native
+    -> it-conf T (nat/s A) -> tm-config -> type.
+
+mp-finite-output/at :
+    mf-output Alpha H MarkedEnd -> gat-final MarkedEnd NativeEnd
+    -> mp-finite-output
+         (mp-finite-compile/at
+           (mf-compile/at (Assembly : mf-assemble Alpha Width Map Units Marked) Layout Halt)
+           Lowering)
+         H NativeEnd.
+
+
+%% A source halt yields a ternary simulator halt encoding every final source tape.
+mp-finite-preserve :
+    {Code:mp-finite-compile Source Native}
+    mp-finite-input Code C Start -> it-halts Source C H
+    -> mp-finite-output Code H End -> tm-halts Native Start End -> type.
+%mode mp-finite-preserve +Compilation +Input +SourceRun -Output -NativeRun.
+
+- : mp-finite-preserve (mp-finite-compile/at (mf-compile/at Assembly Layout Halt) Lowering)
+      (mp-finite-input/at MarkedInput NativeInput) SourceRun (mp-finite-output/at MarkedEnd Final) Run
+    <- mf-halts-forward Assembly Layout Halt MarkedInput SourceRun MarkedEnd Middle
+    <- gat-preserve Lowering NativeInput Middle _ Final Run.
+
+%worlds () (mp-finite-preserve _ _ _ _ _).
+%total {} (mp-finite-preserve _ _ _ _ _).
+
+
+%% A ternary simulator halt reconstructs a source halt and its final configuration.
+mp-finite-reflect :
+    {Code:mp-finite-compile Source Native}
+    mp-finite-input Code C Start -> tm-halts Native Start End
+    -> it-halts Source C H -> mp-finite-output Code H End -> type.
+%mode mp-finite-reflect +Compilation +Input +NativeRun -SourceRun -Output.
+
+- : mp-finite-reflect (mp-finite-compile/at (mf-compile/at Assembly Layout Halt) Lowering)
+      (mp-finite-input/at MarkedInput NativeInput) Run SourceRun (mp-finite-output/at MarkedEnd Final)
+    <- gat-reflect Lowering NativeInput Run _ Middle Final
+    <- mf-halts-reflect Assembly Layout Halt MarkedInput Middle SourceRun MarkedEnd.
+
+%worlds () (mp-finite-reflect _ _ _ _ _).
+%total {} (mp-finite-reflect _ _ _ _ _).
