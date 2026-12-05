@@ -1,0 +1,307 @@
+%% Insert a physical glyph before an encoded marked-word suffix
+%% Twelf development contributors
+
+%abbrev gm-insert-word-policy :
+    gm-effect A K -> gm-effect A K -> gm-effect A K -> gm-policy A K =
+    [Blank] [Temp] [Word]
+    gm-policy/at Blank gm-effect/stop gm-effect/stop Word Word Temp Word Word.
+
+%abbrev gm-insert-entry-policy :
+    gm-exits (nat/s K) -> gat-symbol K -> gm-policy A K =
+    [Exits] [Temp]
+    gm-insert-word-policy gm-effect/stop gm-effect/stop (gm-effect/carry Exits Temp).
+
+%abbrev gm-insert-carry-policy :
+    gm-exits (nat/s K) -> nat -> gat-symbol K -> gm-policy A K =
+    [Exits] [Back] [Held]
+    gm-insert-word-policy
+      (gm-effect/write Back Held tm-dir/left) gm-effect/stop (gm-effect/carry Exits Held).
+
+%abbrev gm-insert-return-policy :
+    nat -> gat-symbol K -> nat -> gm-policy A K =
+    [Back] [Write] [Next]
+    gm-insert-word-policy
+      gm-effect/stop (gm-effect/write Next Write tm-dir/right) (gm-effect/copy Back tm-dir/left).
+
+
+gm-insert-exits : {N:nat} nat -> gm-exits N -> nat -> type.
+
+gm-insert-exits/nil : gm-insert-exits nat/z Back gm-exits/nil Back.
+
+gm-insert-exits/cons :
+    gm-insert-exits N (nat/s First) Rest Back
+    -> gm-insert-exits (nat/s N) First (gm-exits/cons First Rest) Back.
+
+
+%% Enumerate the carry states and finish at the rewind address.
+gm-insert-exits-build :
+    {N:nat} {First:nat} {Exits:gm-exits N} {Back:nat}
+    gm-insert-exits N First Exits Back -> type.
+%mode gm-insert-exits-build +Width +First -Exits -Back -Layout.
+
+- : gm-insert-exits-build nat/z Back gm-exits/nil Back gm-insert-exits/nil.
+
+- : gm-insert-exits-build (nat/s N) First (gm-exits/cons First Rest) Back
+      (gm-insert-exits/cons Layout)
+    <- gm-insert-exits-build N (nat/s First) Rest Back Layout.
+
+%worlds () (gm-insert-exits-build _ _ _ _ _).
+%total N (gm-insert-exits-build N _ _ _ _).
+
+
+gm-insert-bank :
+    gm-alphabet A K -> gm-exits (nat/s K) -> nat -> nat
+    -> {N:nat} (fin N -> gat-symbol K) -> gm-exits N
+    -> gat-row K (nat/s K) -> gat-sized-table K (nat/s N) -> type.
+
+gm-insert-bank/nil :
+    gm-insert-bank Alpha Exits Back Back nat/z F gm-exits/nil Return
+      (gat-table/row Return gat-table/nil).
+
+gm-insert-bank/cons :
+    {F:fin (nat/s N) -> gat-symbol K}
+    gm-render Alpha (gm-insert-carry-policy Exits Back (F fin/z)) (nat/s K) ([X] X) Row
+    -> gm-insert-bank Alpha Exits Back (nat/s First) N ([X] F (fin/s X)) Rest Return Tail
+    -> gm-insert-bank Alpha Exits Back First (nat/s N) F (gm-exits/cons First Rest)
+         Return (gat-table/row Row Tail).
+
+
+%% Build one carry row per indexed glyph and append the rewind row.
+gm-insert-bank-build :
+    {Alpha:gm-alphabet A K} {Exits:gm-exits (nat/s K)}
+    {N:nat} {F:fin N -> gat-symbol K} {Local:gm-exits N}
+    gm-insert-exits N First Local Back -> {Return:gat-row K (nat/s K)}
+    {Bank:gat-sized-table K (nat/s N)}
+    gm-insert-bank Alpha Exits Back First N F Local Return Bank -> type.
+%mode gm-insert-bank-build +Alphabet +Exits +Width +Indexing +Local +Layout +Return -Rows -Code.
+
+- : gm-insert-bank-build Alpha Exits nat/z F gm-exits/nil gm-insert-exits/nil Return
+      (gat-table/row Return gat-table/nil) gm-insert-bank/nil.
+
+- : gm-insert-bank-build Alpha Exits (nat/s N) F (gm-exits/cons First Local) (gm-insert-exits/cons Layout) Return
+      (gat-table/row Row Rest) (gm-insert-bank/cons F Code Tail)
+    <- gm-render-build Alpha (gm-insert-carry-policy Exits _ (F fin/z)) _ ([X] X) Row Code
+    <- gm-insert-bank-build Alpha Exits N ([X] F (fin/s X)) Local Layout Return Rest Tail.
+
+%worlds () (gm-insert-bank-build _ _ _ _ _ _ _ _ _).
+%total D (gm-insert-bank-build _ _ _ _ _ D _ _ _).
+
+
+gm-insert-block :
+    gm-alphabet A K -> nat -> gat-symbol K -> nat
+    -> gat-sized-table K (nat/s (nat/s (nat/s K))) -> type.
+
+gm-insert-block/at :
+    gm-glyph-code Alpha gm-glyph/temp Temp
+    -> gm-render Alpha (gm-insert-entry-policy Exits Temp) (nat/s K) ([X] X) Entry
+    -> gm-render Alpha (gm-insert-return-policy Back Write Next) (nat/s K) ([X] X) Return
+    -> gm-insert-bank Alpha Exits Back (nat/s Base) (nat/s K) ([X] X) Exits Return Bank
+    -> gm-insert-block Alpha Base Write Next (gat-table/row Entry Bank).
+
+
+%% Compile the insertion macro into alphabet width plus two native rows.
+gm-insert-block-build :
+    {Alpha:gm-alphabet A K} {Base:nat} {Write:gat-symbol K} {Next:nat}
+    {Block:gat-sized-table K (nat/s (nat/s (nat/s K)))}
+    gm-insert-block Alpha Base Write Next Block -> type.
+%mode gm-insert-block-build +Alphabet +Base +Write +Next -Block -Code.
+
+- : gm-insert-block-build Alpha Base Write Next (gat-table/row Entry Bank)
+      (gm-insert-block/at TempCode EntryCode ReturnCode BankCode)
+    <- gm-glyph-code-build Alpha gm-glyph/temp Temp TempCode
+    <- gm-insert-exits-build _ (nat/s Base) Exits Back Layout
+    <- gm-render-build Alpha (gm-insert-entry-policy Exits Temp) _ ([X] X) Entry EntryCode
+    <- gm-render-build Alpha (gm-insert-return-policy Back Write Next) _ ([X] X) Return ReturnCode
+    <- gm-insert-bank-build Alpha Exits _ ([X] X) Exits Layout Return Bank BankCode.
+
+%worlds () (gm-insert-block-build _ _ _ _ _ _).
+%total {} (gm-insert-block-build _ _ _ _ _ _).
+
+
+%% The first row of a placed block sits at the block's base address.
+gm-insert-chunk-first :
+    mp-chunk (gat-table/row Row Tail) Table Base -> gat-row-get Row X Action
+    -> gat-lookup Table Base X Action -> type.
+%mode gm-insert-chunk-first +Chunk +Action -Lookup.
+
+- : gm-insert-chunk-first Chunk Action Lookup
+    <- nat-add-right-zero _ Offset
+    <- mp-chunk-look Chunk mg-row-at/z Offset Action Lookup.
+
+%worlds () (gm-insert-chunk-first _ _ _).
+%total {} (gm-insert-chunk-first _ _ _).
+
+
+%% Advancing one row gives the placement of the remaining block.
+gm-insert-chunk-tail :
+    mp-chunk (gat-table/row Row Tail) Table Base
+    -> mp-chunk Tail Table (nat/s Base) -> type.
+%mode gm-insert-chunk-tail +Chunk -Tail.
+
+- : gm-insert-chunk-tail (mp-chunk/at Prefix (ga-append/row Local)) (mp-chunk/at Next Local)
+    <- mp-extend-prefix Prefix Next.
+
+%worlds () (gm-insert-chunk-tail _ _).
+%total {} (gm-insert-chunk-tail _ _).
+
+
+%% Locate the carry row for a given glyph, then read its action.
+gm-insert-bank-get :
+    gm-insert-bank Alpha All Back First N F Exits Return Bank -> mp-chunk Bank Table First
+    -> {Index:fin N} gm-exit-get Exits Index Address -> {X:gat-symbol K}
+    gm-glyph-code Alpha G X -> gm-case (gm-insert-carry-policy All Back (F Index)) G Effect
+    -> gm-effect-action Alpha Effect G X Action -> gat-lookup Table Address X Action -> type.
+%mode gm-insert-bank-get +Bank +Chunk +Index +Exit +Symbol +Glyph +Case +Action -Lookup.
+
+-zero : gm-insert-bank-get (gm-insert-bank/cons _ Row _) Chunk fin/z gm-exit-get/z X
+          Glyph Case Action Lookup
+        <- gm-render-get Row X Glyph Case Action Cell
+        <- gm-insert-chunk-first Chunk Cell Lookup.
+
+-succ : gm-insert-bank-get (gm-insert-bank/cons _ _ Bank) Chunk (fin/s Index) (gm-exit-get/s Exit)
+          X Glyph Case Action Lookup
+        <- gm-insert-chunk-tail Chunk Tail
+        <- gm-insert-bank-get Bank Tail Index Exit X Glyph Case Action Lookup.
+
+%worlds () (gm-insert-bank-get _ _ _ _ _ _ _ _ _).
+%total Index (gm-insert-bank-get _ _ Index _ _ _ _ _ _).
+
+
+%% Locate the rewind row that follows the carry bank.
+gm-insert-return-get :
+    gm-insert-bank Alpha All Back First N F Exits Return Bank -> mp-chunk Bank Table First
+    -> gat-row-get Return X Action -> gat-lookup Table Back X Action -> type.
+%mode gm-insert-return-get +Bank +Chunk +Action -Lookup.
+
+-nil : gm-insert-return-get gm-insert-bank/nil Chunk Action Lookup
+       <- gm-insert-chunk-first Chunk Action Lookup.
+
+-cons : gm-insert-return-get (gm-insert-bank/cons _ _ Next) Chunk Action Lookup
+        <- gm-insert-chunk-tail Chunk Tail
+        <- gm-insert-return-get Next Tail Action Lookup.
+
+%worlds () (gm-insert-return-get _ _ _ _).
+%total D (gm-insert-return-get D _ _ _).
+
+
+gm-insert-word-glyph : gm-glyph A -> type.
+gm-insert-word-glyph/data : gm-insert-word-glyph (gm-glyph/data X).
+gm-insert-word-glyph/head : gm-insert-word-glyph (gm-glyph/head X).
+gm-insert-word-glyph/sep : gm-insert-word-glyph gm-glyph/sep.
+gm-insert-word-glyph/terminal : gm-insert-word-glyph gm-glyph/terminal.
+
+
+%% A physical suffix begins with a cell or its explicit terminal.
+gm-insert-word-head :
+    gm-word-code Alpha W Cells -> gat-pop Cells X Tail -> {G:gm-glyph A}
+    gm-glyph-code Alpha G X -> gm-insert-word-glyph G -> type.
+%mode gm-insert-word-head +Code +Pop -Glyph -Encoding -Category.
+
+- : gm-insert-word-head (gm-word-code/cons (gm-cell-code/data Glyph) _) gat-pop/cons
+      (gm-glyph/data _) Glyph gm-insert-word-glyph/data.
+
+- : gm-insert-word-head (gm-word-code/cons (gm-cell-code/head Glyph) _) gat-pop/cons
+      (gm-glyph/head _) Glyph gm-insert-word-glyph/head.
+
+- : gm-insert-word-head (gm-word-code/cons (gm-cell-code/sep Glyph) _) gat-pop/cons
+      gm-glyph/sep Glyph gm-insert-word-glyph/sep.
+
+- : gm-insert-word-head (gm-word-code/nil Glyph) gat-pop/cons
+      gm-glyph/terminal Glyph gm-insert-word-glyph/terminal.
+
+%worlds () (gm-insert-word-head _ _ _ _ _).
+%total {} (gm-insert-word-head _ _ _ _ _).
+
+
+%% Encoded word glyphs share one policy effect during insertion.
+gm-insert-word-case :
+    gm-insert-word-glyph G
+    -> {Blank:gm-effect A K} {Temp:gm-effect A K} {Effect:gm-effect A K}
+    gm-case (gm-insert-word-policy Blank Temp Effect) G Effect -> type.
+%mode gm-insert-word-case +Glyph +Blank +Temp +Effect -Case.
+
+- : gm-insert-word-case gm-insert-word-glyph/data _ _ _ gm-case/data.
+- : gm-insert-word-case gm-insert-word-glyph/head _ _ _ gm-case/head.
+- : gm-insert-word-case gm-insert-word-glyph/sep _ _ _ gm-case/sep.
+- : gm-insert-word-case gm-insert-word-glyph/terminal _ _ _ gm-case/terminal.
+
+%worlds () (gm-insert-word-case _ _ _ _ _).
+%total {} (gm-insert-word-case _ _ _ _ _).
+
+
+%% Shift the suffix one cell right, then rewind to the glyph just before it.
+gm-insert-shift :
+    gm-insert-bank Alpha Exits Back First (nat/s K) ([X] X) Exits Return Bank
+    -> mp-chunk Bank Table First
+    -> gm-render Alpha (gm-insert-return-policy Back Write Next) (nat/s K) ([X] X) Return
+    -> gm-word-code Alpha W (gat-stack/cons Held Source) -> gat-pop Source Scan R
+    -> gm-exit-get Exits Held Carry -> {Prev:gat-symbol K} {L:gat-stack K}
+    ga-path Table
+      (gat-config/at Carry (gat-tape/at (gat-stack/cons Prev L) Scan R))
+      (gat-config/at Back (gat-tape/at L Prev (gat-stack/cons Held Source))) -> type.
+%mode gm-insert-shift +Bank +Chunk +Return +Suffix +Scan +Carry +Prev +Left -Path.
+
+-terminal : gm-insert-shift Bank Place Return (gm-word-code/nil gm-glyph-code/terminal)
+              gat-pop/nil Carry Prev L
+              (ga-path/next ga-path/refl (gat-tick/at (gat-act/move (gat-shift/left gat-pop/cons)) Look))
+            <- gm-insert-bank-get Bank Place _ Carry fin/z gm-glyph-code/blank
+                 gm-case/blank gm-effect-action/write Look.
+
+-cell : gm-insert-shift
+          (Bank : gm-insert-bank Alpha Exits Back First (nat/s K) ([X] X) Exits RetRow Rows)
+          Place (Return : gm-render Alpha (gm-insert-return-policy Back Write Next) (nat/s K) ([X] X) RetRow)
+          (gm-word-code/cons (Cell : gm-cell-code Alpha _ Old) Tail)
+          (gat-pop/cons : gat-pop _ Current Rest) Carry Prev L
+          (ga-path/next Rewind (gat-tick/at (gat-act/move (gat-shift/right Pop)) Shift))
+        <- gm-insert-word-head Tail gat-pop/cons _ Scan ScanKind
+        <- gm-insert-word-case ScanKind (gm-effect/write Back Old tm-dir/left) gm-effect/stop
+             (gm-effect/carry Exits Old) CarryCase
+        <- gm-exit-build Exits Current _ Exit
+        <- gm-insert-bank-get Bank Place _ Carry _ Scan CarryCase (gm-effect-action/carry Exit) Shift
+        <- it-pop-build fin/z Rest Pop
+        <- gm-insert-shift Bank Place Return Tail Pop Exit _ (gat-stack/cons Prev L) Down
+        <- gm-insert-word-head (gm-word-code/cons Cell Tail) gat-pop/cons _ Held HeldKind
+        <- gm-insert-word-case HeldKind gm-effect/stop (gm-effect/write Next Write tm-dir/right)
+             (gm-effect/copy Back tm-dir/left) ReturnCase
+        <- gm-render-get Return _ Held ReturnCase gm-effect-action/copy ReturnCell
+        <- gm-insert-return-get Bank Place ReturnCell Left
+        <- ga-path-append Down
+             (ga-path/next ga-path/refl (gat-tick/at (gat-act/move (gat-shift/left gat-pop/cons)) Left))
+             Rewind.
+
+%worlds () (gm-insert-shift _ _ _ _ _ _ _ _ _).
+%total D (gm-insert-shift _ _ _ D _ _ _ _ _).
+
+
+%% Run the compiled insertion from any encoded suffix, retaining the old cursor.
+gm-insert-run :
+    gm-insert-block Alpha Base Write Next Block -> mp-chunk Block Table Base
+    -> gm-word-code Alpha W Cells -> gat-pop Cells X R -> {L:gat-stack K}
+    ga-path Table
+      (gat-config/at Base (gat-tape/at L X R))
+      (gat-config/at Next (gat-tape/at (gat-stack/cons Write L) X R)) -> type.
+%mode gm-insert-run +Code +Chunk +Suffix +Pop +Left -Path.
+
+- : gm-insert-run
+        (gm-insert-block/at
+          (Temp : gm-glyph-code Alpha gm-glyph/temp Marker)
+          (Entry : gm-render Alpha (gm-insert-entry-policy Exits Marker) (nat/s K) ([X] X) EntryRow)
+          Return Bank)
+        Place Code (gat-pop/cons : gat-pop (gat-stack/cons Current Rest) Current Rest) L
+      (ga-path/next Rewind (gat-tick/at (gat-act/move (gat-shift/right Right)) Begin))
+    <- gm-insert-chunk-tail Place BankPlace
+    <- gm-insert-word-head Code gat-pop/cons _ Glyph Kind
+    <- gm-insert-word-case Kind gm-effect/stop gm-effect/stop (gm-effect/carry Exits Marker) Case
+    <- gm-exit-build Exits Current _ Exit
+    <- gm-render-get Entry _ Glyph Case (gm-effect-action/carry Exit) EntryCell
+    <- gm-insert-chunk-first Place EntryCell Begin
+    <- it-pop-build fin/z Rest Right
+    <- gm-insert-shift Bank BankPlace Return Code Right Exit _ L Down
+    <- gm-render-get Return _ Temp gm-case/temp gm-effect-action/write ReturnCell
+    <- gm-insert-return-get Bank BankPlace ReturnCell Restore
+    <- ga-path-append Down
+         (ga-path/next ga-path/refl (gat-tick/at (gat-act/move (gat-shift/right gat-pop/cons)) Restore))
+         Rewind.
+
+%worlds () (gm-insert-run _ _ _ _ _ _).
+%total {} (gm-insert-run _ _ _ _ _ _).
