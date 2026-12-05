@@ -78,15 +78,14 @@ theorem names. [Development practices](docs/AGENTS.md)
   count, alphabet size, and whether stay moves are allowed. Single-tape
   machines have one tape. Symbols are finite ordinals with zero as blank.
   State labels are naturals, and a missing row halts at its label.
-  The multitape compiler accepts any nonempty alphabet and produces a
-  ternary single-tape machine with only left and right moves. The
+  The ternary multitape compiler produces a ternary single-tape machine
+  with only left and right moves. The
   ternary-to-binary compiler uses two-cell blocks and allocates ten binary
-  rows per ternary row. It preserves and
-  reflects halting with exact tick counts. A separate compiler eliminates
+  rows per ternary row. It preserves and reflects halting with exact tick counts. A separate compiler eliminates
   stays for any nonempty one-tape alphabet and composes with binary
   compilation. The single-tape-to-lambda compiler handles either motion policy.
   [Indexed machines](docs/indexed-tm.md) · [Binary compilation](docs/binary-single-tape.md) ·
-  [Multitape compilation](docs/indexed-tm-legacy-multitape.md#arbitrary-nonempty-source-alphabets) ·
+  [Multitape compilation](docs/indexed-tm-legacy-multitape.md#indexed-multitape-to-indexed-single-tape-compilation) ·
   [Stay elimination](docs/indexed-tm-stay-elimination.md) · [Lambda compilation](docs/indexed-tm-lambda.md)
 - **Undecidability and recursion theory.** The numeric program system has a
   universal evaluator and specialization, Kleene's recursion theorem at

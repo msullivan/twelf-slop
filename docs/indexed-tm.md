@@ -29,9 +29,9 @@ one-tape machine to a binary one. The [lambda compiler](indexed-tm-lambda.md)
 accepts any sized one-tape machine. Both preserve and reflect halting
 with a final-configuration encoding.
 [Indexed multitape-to-single-tape compilation](indexed-tm-legacy-multitape.md)
-compiles multitape machines over any nonempty alphabet and either
-motion policy to a ternary one-tape machine with left and right moves.
-It encodes the complete final source configuration.
+compiles ternary multitape machines with stays to a one-tape machine
+whose motion index permits only left and right. It encodes the complete
+final source tape vector.
 
 [Single-tape stay elimination](indexed-tm-stay-elimination.md) compiles
 any nonempty alphabet to the left/right-only policy over the same
