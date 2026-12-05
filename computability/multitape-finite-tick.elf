@@ -1,0 +1,269 @@
+%% A source tick runs as a finite path in the direct marked simulator
+%% Twelf development contributors
+
+%abbrev mf-guard-stack = gat-stack/cons gm-guard gat-stack/nil.
+%abbrev mf-root-left = gat-stack/cons gm-root mf-guard-stack.
+
+mf-encoded : gm-alphabet A K -> nat -> mp-entry-map -> it-conf T A -> gat-config K -> type.
+
+mf-encoded/at :
+    mw-segments Tapes mw-word/nil Word -> gm-word-code Alpha Word Cells
+    -> mf-address Width Map (mp-target/source Q) Address
+    -> mf-encoded (Alpha:gm-alphabet A (gm-plus-five K)) Width Map (it-conf/at Q Tapes)
+         (gat-config/at Address (gat-tape/at mf-guard-stack gm-root Cells)).
+
+
+%% Encode the entire source tape vector and look up its native entry state.
+mf-encode-build :
+    {Alpha:gm-alphabet A K} {Width:nat} {Map:mp-entry-map} {C:it-conf T A}
+    mf-encoded Alpha Width Map C Out -> type.
+%mode mf-encode-build +Alphabet +SlotWidth +Entries +Input -Encoding.
+
+-at : mf-encode-build (Alpha:gm-alphabet _ (gm-plus-five K)) Width Map (it-conf/at Q Tapes)
+       (mf-encoded/at Segments Code Entry)
+       <- mw-segments-build Tapes mw-word/nil Word Segments
+       <- gm-word-code-build Alpha Word _ Code
+       <- mf-address-build Width Map (mp-target/source Q) _ Entry.
+
+%worlds () (mf-encode-build _ _ _ _ _).
+%total {} (mf-encode-build _ _ _ _ _).
+
+
+mf-output : gm-alphabet A K -> it-conf T A -> gat-config K -> type.
+
+mf-output/at :
+    mw-segments Tapes mw-word/nil Word -> gm-word-code Alpha Word Cells
+    -> mf-output (Alpha:gm-alphabet A (gm-plus-five K)) (it-conf/at Q Tapes)
+         (gat-config/at nat/z (gat-tape/at mf-guard-stack gm-root Cells)).
+
+
+%% Expose the single entry row and its resolved branch.
+mf-enter-code :
+    mf-block Alpha Width Map Base (mf-unit/enter Next) Block
+    -> mf-address Width Map Next Dest
+    -> mf-copy-cells Dest tm-dir/right (nat/s K) ([I] I) Row
+    -> mp-chunk Block Table Base -> mp-chunk (gat-table/row Row gat-table/nil) Table Base -> type.
+%mode mf-enter-code +Unit -Target -Row +Placement -RowPlacement.
+
+-at : mf-enter-code (mf-block/enter Address Row) Address Row Placement Placement.
+
+%worlds () (mf-enter-code _ _ _ _ _).
+%total {} (mf-enter-code _ _ _ _ _).
+
+
+%% Expose the placed row of a stopping unit.
+mf-halt-code :
+    mf-block Alpha Width Map Base mf-unit/halt Block -> mf-stop-cells Row
+    -> mp-chunk Block Table Base -> mp-chunk (gat-table/row Row gat-table/nil) Table Base -> type.
+%mode mf-halt-code +Unit -Row +Placement -RowPlacement.
+
+-at : mf-halt-code (mf-block/halt Row) Row Placement Placement.
+
+%worlds () (mf-halt-code _ _ _ _).
+%total {} (mf-halt-code _ _ _ _).
+
+
+%% Enter a compiled unit from the root and expose its first marked cell.
+mf-enter-word :
+    mf-assemble (Alpha:gm-alphabet A (gm-plus-five K)) Width Map Units Table
+    -> mf-lookup Units Entry (mf-unit/enter Next) -> nat-mul Entry Width Base
+    -> gm-word-code Alpha Word Cells
+    -> {Dest:nat} mf-address Width Map Next Dest
+    -> {X:gat-symbol (gm-plus-five K)} {R:gat-stack (gm-plus-five K)}
+    gm-word-code Alpha Word (gat-stack/cons X R)
+    -> gat-tick Table (gat-config/at Base (gat-tape/at mf-guard-stack gm-root Cells))
+        (gat-outcome/next (gat-config/at Dest (gat-tape/at mf-root-left X R))) -> type.
+%mode mf-enter-word +Assembly +Lookup +Base +Word -Destination -Address -Head -Tail -Cursor -Tick.
+
+-at : mf-enter-word Assembly Enter Base Word _ Address X R Cursor Tick
+       <- mf-unit-place-at Assembly Enter Base Block Place
+       <- mf-enter-code Block Address Move Place Local
+       <- gm-word-code-pop Word X R Pop
+       <- mf-word-cursor Word Pop Cursor
+       <- mf-enter-run Local Move mf-guard-stack Pop Tick.
+
+%worlds () (mf-enter-word _ _ _ _ _ _ _ _ _ _).
+%total {} (mf-enter-word _ _ _ _ _ _ _ _ _ _).
+
+
+%% Unit zero stops with the root frame and the whole marked word intact.
+mf-stop-at-zero :
+    mf-assemble (Alpha:gm-alphabet A (gm-plus-five K)) Width Map Units Table
+    -> mf-lookup Units nat/z mf-unit/halt -> nat-mul nat/z Width Address
+    -> {Cells:gat-stack (gm-plus-five K)}
+    gat-halts Table (gat-config/at Address (gat-tape/at mf-guard-stack gm-root Cells))
+                    (gat-config/at nat/z (gat-tape/at mf-guard-stack gm-root Cells)) -> type.
+%mode mf-stop-at-zero +Assembly +Halt +Base +Word -Run.
+
+-at : mf-stop-at-zero Assembly Halt nat-mul/z Cells Run
+       <- mf-unit-place-at Assembly Halt nat-mul/z Block Place
+       <- mf-halt-code Block Stop Place Local
+       <- mf-halt-run Local Stop mf-guard-stack Cells Run.
+
+%worlds () (mf-stop-at-zero _ _ _ _ _).
+%total {} (mf-stop-at-zero _ _ _ _ _).
+
+
+%% Follow a rewind to the halt unit, then execute its stopping tick.
+mf-finish-stop :
+    mf-assemble (Alpha:gm-alphabet A (gm-plus-five K)) Width Map Units Table
+    -> mf-lookup Units nat/z mf-unit/halt -> mf-address Width Map (mp-target/unit nat/z) Dest
+    -> ga-path Table Start (gat-config/at Dest (gat-tape/at mf-guard-stack gm-root Cells))
+    -> gat-halts Table Start (gat-config/at nat/z (gat-tape/at mf-guard-stack gm-root Cells)) -> type.
+%mode mf-finish-stop +Assembly +Halt +Address +Path -Run.
+
+-at : mf-finish-stop Assembly Halt (mf-address/at mp-resolve/unit nat-mul/z)
+       (Path:ga-path _ _ (gat-config/at nat/z (gat-tape/at mf-guard-stack gm-root Cells))) Run
+       <- mf-stop-at-zero Assembly Halt nat-mul/z Cells Stop
+       <- ga-path-halts Path Stop Run.
+
+%worlds () (mf-finish-stop _ _ _ _ _).
+%total {} (mf-finish-stop _ _ _ _ _).
+
+
+mf-continuation :
+    gm-alphabet A K -> nat -> mp-entry-map -> gat-sized-table K Rows
+    -> it-outcome T A -> gat-config K -> gat-stack K -> type.
+
+mf-continuation/stop :
+    gat-halts Table Start (gat-config/at nat/z (gat-tape/at mf-guard-stack gm-root Cells))
+    -> mf-continuation (Alpha:gm-alphabet A (gm-plus-five K)) Width Map Table
+         it-outcome/stop Start Cells.
+
+mf-continuation/next :
+    mf-encoded Alpha Width Map C Target -> ga-path Table Start Target
+    -> mf-continuation Alpha Width Map Table (it-outcome/next C) Start Cells.
+
+
+%% Reassemble the exact source outcome encoding after finishing all edits.
+mf-next-encoded :
+    mw-segments Tapes mw-word/nil Word -> gm-word-code (Alpha:gm-alphabet A (gm-plus-five K)) Word Cells
+    -> mf-address Width Map (mp-target/source Q) Address
+    -> mf-encoded Alpha Width Map (it-conf/at Q Tapes)
+         (gat-config/at Address (gat-tape/at mf-guard-stack gm-root Cells)) -> type.
+%mode mf-next-encoded +Segments +Word +Address -Encoding.
+
+-at : mf-next-encoded Segments Code Address (mf-encoded/at Segments Code Address).
+
+%worlds () (mf-next-encoded _ _ _ _).
+%total {} (mf-next-encoded _ _ _ _).
+
+
+%% Execute the selected leaf after reading every source head symbol.
+mf-run-leaf :
+    mf-assemble (Alpha:gm-alphabet (nat/s A) (gm-plus-five K)) Width Map Units Table
+    -> mf-lookup Units nat/z mf-unit/halt
+    -> mf-row-layout Units (it-row/leaf Action) Entry -> nat-mul Entry Width Base
+    -> asm-act fin/z Action Tapes Outcome
+    -> mw-segments Tapes mw-word/nil Word -> gm-word-code Alpha Word Cells
+    -> gm-past Alpha Word mw-word/nil mf-root-left L
+    -> gm-word-code Alpha mw-word/nil (gat-stack/cons X R)
+    -> mf-continuation Alpha Width Map Table Outcome (gat-config/at Base (gat-tape/at L X R)) Cells -> type.
+%mode mf-run-leaf +Assembly +Halt +Leaf +Base +Action +Segments +Word +Past +Suffix -Execution.
+
+-stop : mf-run-leaf Assembly Halt (mf-row-layout/stop Rewind) Base asm-act/stop
+         _ Code Past End (mf-continuation/stop Run)
+         <- mf-frame-from-word Past Code End Frame
+         <- mf-run-rewind Assembly Rewind Base Frame _ Address Back
+         <- mf-finish-stop Assembly Halt Address Back Run.
+
+-next : mf-run-leaf Assembly _ (mf-row-layout/go Rewind Enter Edits) Base
+         (asm-act/many-head Edit) Segments Code Past End (mf-continuation/next Enc Run)
+         <- mf-frame-from-word Past Code End Frame
+         <- mf-run-rewind Assembly Rewind Base Frame _ ToEnter Reset
+         <- mf-unit-base ToEnter EnterBase
+         <- mf-enter-word Assembly Enter EnterBase Code _ ToEdits _ _ First EntryTick
+         <- mf-unit-base ToEdits EditBase
+         <- mf-edit-sweep Assembly Edits EditBase Edit Segments First mf-root-left gm-left-edge/root
+              _ Finish _ FinishBase _ Updated _ _ _ Terminal Traversal Changes
+         <- mf-frame-build Traversal Terminal _ NewWord FinalFrame
+         <- mf-run-rewind Assembly Finish FinishBase FinalFrame _ Return Back
+         <- mf-next-encoded Updated NewWord Return Enc
+         <- ga-path-append Changes Back Afterwards
+         <- ga-path-append Reset (ga-path/next Afterwards EntryTick) Run.
+
+%worlds () (mf-run-leaf _ _ _ _ _ _ _ _ _ _).
+%total {} (mf-run-leaf _ _ _ _ _ _ _ _ _ _).
+
+mf-native-step :
+    gm-alphabet A K -> nat -> mp-entry-map -> gat-sized-table K Rows
+    -> it-conf T A -> it-outcome T A -> gat-config K -> type.
+
+mf-native-step/stop :
+    mf-output Alpha C End -> gat-halts Table Start End
+    -> mf-native-step Alpha Width Map Table C it-outcome/stop Start.
+
+mf-native-step/next :
+    gat-tick Table Start (gat-outcome/next Mid) -> ga-path Table Mid Target
+    -> mf-encoded Alpha Width Map C' Target
+    -> mf-native-step Alpha Width Map Table C (it-outcome/next C') Start.
+
+
+%% Prefix the physical reading phase to a checked leaf continuation.
+mf-prefix-read :
+    {Q:nat} {Tapes:it-tapes A T} mw-segments Tapes mw-word/nil Word -> gm-word-code Alpha Word Cells
+    -> gat-tick Table Start (gat-outcome/next First)
+    -> ga-path Table First Mid -> mf-continuation Alpha Width Map Table Outcome Mid Cells
+    -> mf-native-step Alpha Width Map Table (it-conf/at Q Tapes) Outcome Start -> type.
+%mode mf-prefix-read +Label +Tapes +Segments +Word +Entry +Read +Continue -Step.
+
+-stop : mf-prefix-read Q Tapes (Segments:mw-segments Tapes mw-word/nil Word)
+         Code Enter Read (mf-continuation/stop Halt)
+         (mf-native-step/stop (mf-output/at Segments Code) Native)
+         <- ga-path-halts (ga-path/next Read Enter) Halt Native.
+
+-next : mf-prefix-read _ _ _ _ Enter Read (mf-continuation/next Enc Tail)
+         (mf-native-step/next Enter Path Enc)
+         <- ga-path-append Read Tail Path.
+
+%worlds () (mf-prefix-read _ _ _ _ _ _ _ _).
+%total {} (mf-prefix-read _ _ _ _ _ _ _ _).
+
+
+%% Run the generated branch and leaf of an explicit source row, or
+%% stop at the shared halt unit if the source row is missing.
+mf-run-case :
+    mf-assemble Alpha Width Map Units Table -> mf-lookup Units nat/z mf-unit/halt
+    -> mf-encoded Alpha Width Map (it-conf/at Q Tapes) Start
+    -> mf-source-case Units Map Q Symbols Action
+    -> it-scan Tapes Symbols -> asm-act fin/z Action Tapes Outcome
+    -> mf-native-step Alpha Width Map Table (it-conf/at Q Tapes) Outcome Start -> type.
+%mode mf-run-case +Assembly +Halt +Encoding +Lookup +Scan +Action -Step.
+
+-missing : mf-run-case Assembly Halt
+            (mf-encoded/at Segments (Word:gm-word-code Alpha W Cells) Address)
+            (mf-source-case/missing Entry) _ asm-act/stop
+            (mf-native-step/stop (mf-output/at Segments Word) Run)
+            <- mf-source-base Address Entry Base
+            <- mf-stop-at-zero Assembly Halt Base Cells Run.
+
+-found : mf-run-case Assembly Halt ((mf-encoded/at Segments Word Address) :
+          mf-encoded _ _ _ (it-conf/at Q Tapes) _)
+          (mf-source-case/found Select Layout Enter Entry) Scan Action Step
+          <- mf-source-base Address Entry Base
+          <- mf-enter-word Assembly Enter Base Word _ Target _ _ Cursor First
+          <- mf-unit-base Target RowBase
+          <- mw-scan-forward Segments Scan Observed
+          <- mf-read-sweep Assembly Layout RowBase Select Observed Cursor mf-root-left
+               _ Leaf _ LeafBase _ _ _ End Past Read
+          <- mf-run-leaf Assembly Halt Leaf LeafBase Action Segments Word Past End Continue
+          <- mf-prefix-read Q Tapes Segments Word First Read Continue Step.
+
+%worlds () (mf-run-case _ _ _ _ _ _ _).
+%total {} (mf-run-case _ _ _ _ _ _ _).
+
+
+%% Simulate each source tick by a nonempty native path or a native halt.
+mf-tick-forward :
+    mf-assemble Alpha Width Map Units Table -> mf-source-layout Units Source Map
+    -> mf-lookup Units nat/z mf-unit/halt
+    -> mf-encoded Alpha Width Map C Start -> it-tick Source C Out
+    -> mf-native-step Alpha Width Map Table C Out Start -> type.
+%mode mf-tick-forward +Assembly +Layout +Halt +Input +Source -Step.
+
+-at : mf-tick-forward Assembly Layout Halt Enc (asm-tick/at Action Lookup Scan) Step
+       <- mf-source-find Layout Lookup Case
+       <- mf-run-case Assembly Halt Enc Case Scan Action Step.
+
+%worlds () (mf-tick-forward _ _ _ _ _ _).
+%total {} (mf-tick-forward _ _ _ _ _ _).

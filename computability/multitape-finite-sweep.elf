@@ -1,0 +1,171 @@
+%% Execute the marked simulator's generated read and edit units
+%% Twelf development contributors
+
+%% The physical cursor of an encoded word always points at an explicit cell.
+mf-word-cursor :
+    gm-word-code Alphabet Word Cells -> gat-pop Cells X R
+    -> gm-word-code Alphabet Word (gat-stack/cons X R) -> type.
+%mode mf-word-cursor +Encoding +Pop -Cursor.
+
+-terminal : mf-word-cursor (gm-word-code/nil Term) gat-pop/cons (gm-word-code/nil Term).
+
+-cell : mf-word-cursor (gm-word-code/cons Cell Rest) gat-pop/cons (gm-word-code/cons Cell Rest).
+
+%worlds () (mf-word-cursor _ _ _).
+%total {} (mf-word-cursor _ _ _).
+
+
+%% Expose the reader and its resolved exit vector from a located unit.
+mf-read-code :
+    mf-block Alpha Width Map Base (mf-unit/read Targets) Block
+    -> mp-chunk Block Table Base -> mf-resolved-exits Width Map Targets Exits
+    -> gm-read-block Alpha Base Exits Reader -> mp-chunk Reader Table Base -> type.
+%mode mf-read-code +Unit +Placement -Exits -Block -Local.
+
+-at : mf-read-code (mf-block/read Exits Code) Place Exits Code Place.
+
+%worlds () (mf-read-code _ _ _ _ _).
+%total {} (mf-read-code _ _ _ _ _).
+
+
+%% Expose the edit module and its resolved continuation address.
+mf-edit-code :
+    mf-block Alpha Width Map Base (mf-unit/edit Motion Write Next) Block
+    -> mp-chunk Block Table Base -> mf-address Width Map Next Dest
+    -> gm-edit-block Alpha Base Motion Write Dest Editor -> mp-chunk Editor Table Base -> type.
+%mode mf-edit-code +Unit +Placement -Target -Block -Local.
+
+-at : mf-edit-code (mf-block/edit Address Code) Place Address Code Place.
+
+%worlds () (mf-edit-code _ _ _ _ _).
+%total {} (mf-edit-code _ _ _ _ _).
+
+
+%% Expose the rewind row and the address at which it leaves the root.
+mf-rewind-code :
+    mf-block Alpha Width Map Base (mf-unit/rewind Next) Table
+    -> mf-address Width Map Next Dest -> mf-rewind-row Alpha Base Dest Row
+    -> mp-chunk Table Full Base -> mp-chunk (gat-table/row Row gat-table/nil) Full Base -> type.
+%mode mf-rewind-code +Unit -Target -Row +Placement -RowPlacement.
+
+-at : mf-rewind-code (mf-block/rewind Address Code) Address Code Placement Placement.
+
+%worlds () (mf-rewind-code _ _ _ _ _).
+%total {} (mf-rewind-code _ _ _ _ _).
+
+
+%% Read the logical tape heads along the selected branch of the original
+%% source row. The native cursor ends at the action unit and the terminal.
+mf-read-sweep :
+    mf-assemble Alpha Width Map Units Table
+    -> mf-row-layout Units Row Entry -> nat-mul Entry Width Base
+    -> asm-row-get Row Symbols Action -> mw-scan Word Symbols
+    -> gm-word-code Alpha Word (gat-stack/cons X R) -> {L:gat-stack K}
+    {Selected:nat} mf-row-layout Units (it-row/leaf Action) Selected
+    -> {Dest:nat} nat-mul Selected Width Dest
+    -> {L':gat-stack K} {Y:gat-symbol K} {R':gat-stack K}
+    gm-word-code Alpha mw-word/nil (gat-stack/cons Y R')
+    -> gm-past Alpha Word mw-word/nil L L'
+    -> ga-path Table (gat-config/at Base (gat-tape/at L X R))
+                     (gat-config/at Dest (gat-tape/at L' Y R')) -> type.
+%mode mf-read-sweep +Assembly +Layout +Entry +SourceLookup +Scan +Word +Left
+                     -SelectedUnit -Leaf -Destination -Base -FinalLeft -Head -Right
+                     -Suffix -Prefix -Run.
+
+-leaf : mf-read-sweep _ Layout Base asm-row-get/leaf mw-scan/nil Word L
+         _ Layout _ Base L _ _ Word gm-past/done ga-path/refl.
+
+-branch : mf-read-sweep Assembly (mf-row-layout/branch Read Children) Base
+           (asm-row-get/branch Rest Select) (mw-scan/cons More ReadOne)
+           Word L Unit Leaf Dest DestBase Last Y R Final Past Path
+          <- mf-branch-find Children Select _ Branch Child
+          <- mf-unit-place-at Assembly Read Base Placed Placement
+          <- mf-read-code Placed Placement Resolved Block Local
+          <- mf-exit-find Resolved Branch _ Target Exit
+          <- mf-unit-base Target NextBase
+          <- gm-read-run Block Local ReadOne Exit Word gat-pop/cons L
+               Suffix Pop First Step
+          <- mf-word-cursor Suffix Pop NextWord
+          <- mf-read-sweep Assembly Child NextBase Rest More NextWord _
+               Unit Leaf Dest DestBase Last Y R Final Later Run
+          <- gm-past-append First Later Past
+          <- ga-path-append Step Run Path.
+
+%worlds () (mf-read-sweep _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (mf-read-sweep _ _ _ D _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Permit the same source tape edit in the simulator's motion policy.
+mf-motion-write :
+    mf-motion D M -> it-write fin/z W D Before After -> it-write fin/z W M Before After -> type.
+%mode mf-motion-write +Motion +Source -Edit.
+
+-left : mf-motion-write mf-motion/shift (it-write/left D) (it-write/left D).
+-right : mf-motion-write mf-motion/shift (it-write/right D) (it-write/right D).
+-stay : mf-motion-write mf-motion/stay it-write/stay it-write/stay.
+
+%worlds () (mf-motion-write _ _ _).
+%total {} (mf-motion-write _ _ _).
+
+
+%% Execute the generated edits in tape-vector order. Return the rewind
+%% unit and a traversal witness for the exact updated marked word.
+mf-edit-sweep :
+    mf-assemble Alpha Width Map Units Table
+    -> mf-edit-layout Units Edits Next Entry -> nat-mul Entry Width Base
+    -> it-edit fin/z Edits Tapes Tapes' -> mw-segments Tapes mw-word/nil Word
+    -> gm-word-code Alpha Word (gat-stack/cons X R) -> {L:gat-stack K} gm-left-edge L
+    -> {DestUnit:nat} mf-lookup Units DestUnit (mf-unit/rewind Next)
+    -> {Dest:nat} nat-mul DestUnit Width Dest
+    -> {NewWord:mw-word-at (nat/s A)} mw-segments Tapes' mw-word/nil NewWord
+    -> {L':gat-stack K} {Y:gat-symbol K} {R':gat-stack K}
+    gm-word-code Alpha mw-word/nil (gat-stack/cons Y R')
+    -> gm-past Alpha NewWord mw-word/nil L L'
+    -> ga-path Table (gat-config/at Base (gat-tape/at L X R))
+                     (gat-config/at Dest (gat-tape/at L' Y R')) -> type.
+%mode mf-edit-sweep +Assembly +Layout +Entry +SourceEdit +Segments +Word +Left +Edge
+                     -DestinationUnit -Rewind -Destination -Base -NewWord -NewSegments
+                     -FinalLeft -Head -Right -Suffix -Prefix -Run.
+
+-nil : mf-edit-sweep _ (mf-edit-layout/nil Rewind) Base it-edit/nil mw-segments/nil Word L _
+        _ Rewind _ Base mw-word/nil mw-segments/nil L _ _ Word gm-past/done ga-path/refl.
+
+-cons : mf-edit-sweep Assembly (mf-edit-layout/cons Motion Edit More) Base
+         (it-edit/cons Tail Head) (mw-segments/cons (Segment:mw-segment _ TailWord _) Segments) Word L Edge
+         Unit Rewind Dest DestBase NewWord (mw-segments/cons FreshSegment UpdatedTail)
+         Last Y R Final Past Path
+        <- mf-motion-write Motion Head Moved
+        <- mw-change-forward Segment Moved TailWord Updated Change
+        <- mf-unit-place-at Assembly Edit Base Placed Place
+        <- mf-edit-code Placed Place Target Block Local
+        <- mf-unit-base Target NextBase
+        <- gm-edit-run Block Local Change Word gat-pop/cons L Edge Suffix Pop First NextEdge Step
+        <- mf-word-cursor Suffix Pop NextWord
+        <- mf-edit-sweep Assembly More NextBase Tail Segments NextWord _ NextEdge
+             Unit Rewind Dest DestBase NewTail UpdatedTail Last Y R Final Later Run
+        <- gm-past-segment-replace-suffix Updated First NewTail NewWord FreshSegment FreshPast
+        <- gm-past-append FreshPast Later Past
+        <- ga-path-append Step Run Path.
+
+%worlds () (mf-edit-sweep _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (mf-edit-sweep _ D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+
+
+%% Execute a rewind unit and obtain the physical address of its destination.
+mf-run-rewind :
+    mf-assemble (Alpha:gm-alphabet A (gm-plus-five K)) Width Map Units Table
+    -> mf-lookup Units Unit (mf-unit/rewind Next) -> nat-mul Unit Width Base
+    -> mf-rewind-frame L X R Whole
+    -> {Dest:nat} mf-address Width Map Next Dest
+    -> ga-path Table (gat-config/at Base (gat-tape/at L X R))
+                     (gat-config/at Dest (gat-tape/at (gat-stack/cons gm-guard gat-stack/nil)
+                                                          gm-root Whole)) -> type.
+%mode mf-run-rewind +Assembly +Lookup +Entry +Frame -Destination -Address -Run.
+
+-at : mf-run-rewind Assembly Unit Base Frame _ Address Path
+       <- mf-unit-place-at Assembly Unit Base Placed Place
+       <- mf-rewind-code Placed Address Code Place Local
+       <- mf-rewind-run Local Code Frame Path.
+
+%worlds () (mf-run-rewind _ _ _ _ _ _ _).
+%total {} (mf-run-rewind _ _ _ _ _ _ _).
