@@ -1,0 +1,371 @@
+%% Direct finite-alphabet control plans for marked multitape simulation
+%% Twelf development contributors
+
+mf-branches : nat -> type.
+
+mf-branches/nil  : mf-branches nat/z.
+mf-branches/cons : mp-target -> mf-branches N -> mf-branches (nat/s N).
+
+
+mf-unit : nat -> type.
+
+mf-unit/halt   : mf-unit A.
+mf-unit/enter  : mp-target -> mf-unit A.
+mf-unit/read   : mf-branches A -> mf-unit A.
+mf-unit/edit   : it-motion it-stays/allowed -> fin A -> mp-target -> mf-unit A.
+mf-unit/rewind : mp-target -> mf-unit A.
+
+
+mf-units : nat -> nat -> type.
+
+mf-units/nil : mf-units A nat/z.
+mf-units/add : mf-units A N -> mf-unit A -> mf-units A (nat/s N).
+
+
+mf-lookup : mf-units A N -> nat -> mf-unit A -> type.
+
+mf-lookup/new : mf-lookup (mf-units/add (Us:mf-units A K) U) K U.
+
+mf-lookup/old : mf-lookup Us Q U -> mf-lookup (mf-units/add Us _) Q U.
+
+
+mf-extension : mf-units A N -> mf-units A M -> type.
+
+mf-extension/refl : mf-extension Us Us.
+
+mf-extension/add : mf-extension Us Vs -> mf-extension Us (mf-units/add Vs U).
+
+
+%% Extending a unit list preserves each earlier lookup.
+mf-lookup-extend : mf-extension Us Vs -> mf-lookup Us Q U -> mf-lookup Vs Q U -> type.
+%mode mf-lookup-extend +Extension +Lookup -Extended.
+
+-refl : mf-lookup-extend mf-extension/refl Lookup Lookup.
+
+-add : mf-lookup-extend (mf-extension/add Ext) Lookup (mf-lookup/old At)
+        <- mf-lookup-extend Ext Lookup At.
+
+%worlds () (mf-lookup-extend _ _ _).
+%total E (mf-lookup-extend E _ _).
+
+
+%% An extension followed by an extension gives a single extension.
+mf-extension-compose : mf-extension Us Vs -> mf-extension Vs Ws -> mf-extension Us Ws -> type.
+%mode mf-extension-compose +First +Second -Combined.
+
+-refl : mf-extension-compose Ext mf-extension/refl Ext.
+
+-add : mf-extension-compose E (mf-extension/add F) (mf-extension/add Both)
+        <- mf-extension-compose E F Both.
+
+%worlds () (mf-extension-compose _ _ _).
+%total F (mf-extension-compose _ F _).
+
+
+mf-motion : it-motion H -> it-motion it-stays/allowed -> type.
+
+mf-motion/shift : mf-motion (it-motion/shift D) (it-motion/shift D).
+mf-motion/stay  : mf-motion it-motion/stay it-motion/stay.
+
+
+%% Express a source head motion in the marked simulator's motion policy.
+mf-motion-build : {D:it-motion H} {E:it-motion it-stays/allowed} mf-motion D E -> type.
+%mode mf-motion-build +Source -Motion -Encoding.
+
+-shift : mf-motion-build (it-motion/shift D) (it-motion/shift D) mf-motion/shift.
+
+-stay : mf-motion-build it-motion/stay it-motion/stay mf-motion/stay.
+
+%worlds () (mf-motion-build _ _ _).
+%total {} (mf-motion-build _ _ _).
+
+
+mf-edit-layout : mf-units A K -> it-edits H A T -> mp-target -> nat -> type.
+
+mf-edit-layout/nil :
+    mf-lookup Us Entry (mf-unit/rewind Next)
+    -> mf-edit-layout Us it-edits/nil Next Entry.
+
+mf-edit-layout/cons :
+    mf-motion D Motion -> mf-lookup Us Entry (mf-unit/edit Motion W (mp-target/unit Rest))
+    -> mf-edit-layout Us Edits Next Rest
+    -> mf-edit-layout Us (it-edits/cons W D Edits) Next Entry.
+
+
+mf-row-layout : mf-units A K -> it-row H T A D -> nat -> type.
+mf-branches-layout : mf-units A K -> it-branches H T A D N -> mf-branches N -> type.
+
+mf-row-layout/stop :
+    mf-lookup Us Entry (mf-unit/rewind (mp-target/unit nat/z))
+    -> mf-row-layout Us (it-row/leaf it-action/stop) Entry.
+
+mf-row-layout/go :
+    mf-lookup Us Entry (mf-unit/rewind (mp-target/unit Enter))
+    -> mf-lookup Us Enter (mf-unit/enter (mp-target/unit Edit))
+    -> mf-edit-layout Us Edits (mp-target/source Q) Edit
+    -> mf-row-layout Us (it-row/leaf (it-action/go Q Edits)) Entry.
+
+mf-row-layout/branch :
+    mf-lookup Us Entry (mf-unit/read Targets) -> mf-branches-layout Us Branches Targets
+    -> mf-row-layout Us (it-row/branch Branches) Entry.
+
+mf-branches-layout/nil : mf-branches-layout Us it-branches/nil mf-branches/nil.
+
+mf-branches-layout/cons :
+    mf-row-layout Us Row Entry -> mf-branches-layout Us Rest Entries
+    -> mf-branches-layout Us (it-branches/cons Row Rest) (mf-branches/cons (mp-target/unit Entry) Entries).
+
+
+mf-source-layout : mf-units A Count -> it-table H T A N -> mp-entry-map -> type.
+
+mf-source-layout/nil : mf-source-layout Us it-table/nil mp-entry-map/nil.
+
+mf-source-layout/row :
+    mf-lookup Us Entry (mf-unit/enter (mp-target/unit RowEntry))
+    -> mf-row-layout Us Row RowEntry -> mf-source-layout Us Rest Map
+    -> mf-source-layout Us (it-table/cons Row Rest) (mp-entry-map/cons Entry Map).
+
+
+%% Extending the plan preserves an edit layout.
+mf-edit-layout-extend :
+    mf-extension Us Vs -> mf-edit-layout Us Edits Next Entry -> mf-edit-layout Vs Edits Next Entry -> type.
+%mode mf-edit-layout-extend +Extension +Layout -Extended.
+
+-nil : mf-edit-layout-extend E (mf-edit-layout/nil At) (mf-edit-layout/nil Later)
+        <- mf-lookup-extend E At Later.
+
+-cons : mf-edit-layout-extend E (mf-edit-layout/cons Motion At Rest)
+         (mf-edit-layout/cons Motion Later After)
+         <- mf-lookup-extend E At Later
+         <- mf-edit-layout-extend E Rest After.
+
+%worlds () (mf-edit-layout-extend _ _ _).
+%total D (mf-edit-layout-extend _ D _).
+
+
+%% Extending the plan preserves a row layout.
+mf-row-layout-extend :
+    mf-extension Us Vs -> mf-row-layout Us Row Entry -> mf-row-layout Vs Row Entry -> type.
+
+%% Extending the plan preserves all layouts in a branch vector.
+mf-branches-layout-extend :
+    mf-extension Us Vs -> mf-branches-layout Us Rows Entries -> mf-branches-layout Vs Rows Entries -> type.
+
+%mode mf-row-layout-extend +Extension +Layout -Extended.
+%mode mf-branches-layout-extend +Extension +Layout -Extended.
+
+-stop : mf-row-layout-extend E (mf-row-layout/stop At) (mf-row-layout/stop Later)
+         <- mf-lookup-extend E At Later.
+
+-go : mf-row-layout-extend E (mf-row-layout/go At Enter Edits) (mf-row-layout/go Later En More)
+       <- mf-lookup-extend E At Later
+       <- mf-lookup-extend E Enter En
+       <- mf-edit-layout-extend E Edits More.
+
+-branch : mf-row-layout-extend E (mf-row-layout/branch At Branches)
+           (mf-row-layout/branch Later After)
+           <- mf-lookup-extend E At Later
+           <- mf-branches-layout-extend E Branches After.
+
+-nil : mf-branches-layout-extend E mf-branches-layout/nil mf-branches-layout/nil.
+
+-cons : mf-branches-layout-extend E (mf-branches-layout/cons Row Rest)
+         (mf-branches-layout/cons Later After)
+         <- mf-row-layout-extend E Row Later
+         <- mf-branches-layout-extend E Rest After.
+
+%worlds () (mf-row-layout-extend _ _ _) (mf-branches-layout-extend _ _ _).
+%total (R B) (mf-row-layout-extend _ R _) (mf-branches-layout-extend _ B _).
+
+
+%% Allocate a linear sequence of marked head edits and a return to the root.
+mf-edit-build :
+    {Edits:it-edits H A T} {Next:mp-target} {K:nat} {Us:mf-units A K}
+    {L:nat} {Vs:mf-units A L} {Entry:nat}
+    mf-extension Us Vs -> mf-edit-layout Vs Edits Next Entry -> type.
+%mode mf-edit-build +Edits +Destination +StartCount +Prefix -EndCount -Units -Entry -Extension -Layout.
+
+-nil : mf-edit-build it-edits/nil Next K Us (nat/s K) (mf-units/add Us (mf-unit/rewind Next)) K
+        (mf-extension/add mf-extension/refl) (mf-edit-layout/nil mf-lookup/new).
+
+-cons : mf-edit-build (it-edits/cons W D Edits) Next K Us (nat/s L)
+         (mf-units/add Vs (mf-unit/edit M W (mp-target/unit Tail))) L
+         (mf-extension/add Ext) (mf-edit-layout/cons Motion mf-lookup/new After)
+         <- mf-motion-build D M Motion
+         <- mf-edit-build Edits Next K Us L Vs Tail Ext Rest
+         <- mf-edit-layout-extend (mf-extension/add mf-extension/refl) Rest After.
+
+%worlds () (mf-edit-build _ _ _ _ _ _ _ _ _).
+%total E (mf-edit-build E _ _ _ _ _ _ _ _).
+
+
+%% Allocate the control units for one source decision tree.
+mf-row-build :
+    {Row:it-row H T A D} {K:nat} {Us:mf-units A K}
+    {L:nat} {Vs:mf-units A L} {Entry:nat}
+    mf-extension Us Vs -> mf-row-layout Vs Row Entry -> type.
+
+%% Allocate one subtree for every source branch in its original order.
+mf-branches-build :
+    {Rows:it-branches H T A D N} {K:nat} {Us:mf-units A K}
+    {L:nat} {Vs:mf-units A L} {Targets:mf-branches N}
+    mf-extension Us Vs -> mf-branches-layout Vs Rows Targets -> type.
+
+%mode mf-row-build +Row +StartCount +Prefix -EndCount -Units -Entry -Extension -Layout.
+%mode mf-branches-build +Branches +StartCount +Prefix -EndCount -Units -Targets -Extension -Layout.
+
+-stop : mf-row-build (it-row/leaf it-action/stop) K Us (nat/s K)
+         (mf-units/add Us (mf-unit/rewind (mp-target/unit nat/z))) K
+         (mf-extension/add mf-extension/refl) (mf-row-layout/stop mf-lookup/new).
+
+-go : mf-row-build (it-row/leaf (it-action/go Q Edits)) K Us (nat/s (nat/s L))
+       (mf-units/add (mf-units/add Vs (mf-unit/enter (mp-target/unit EditEntry)))
+                     (mf-unit/rewind (mp-target/unit L))) (nat/s L)
+       (mf-extension/add (mf-extension/add Ext))
+       (mf-row-layout/go mf-lookup/new (mf-lookup/old mf-lookup/new) Later)
+       <- mf-edit-build Edits (mp-target/source Q) K Us L Vs EditEntry Ext Layout
+       <- mf-edit-layout-extend (mf-extension/add (mf-extension/add mf-extension/refl)) Layout Later.
+
+-branch : mf-row-build (it-row/branch Rows) K Us (nat/s L) (mf-units/add Vs (mf-unit/read Targets)) L
+           (mf-extension/add Ext) (mf-row-layout/branch mf-lookup/new Later)
+           <- mf-branches-build Rows K Us L Vs Targets Ext Layout
+           <- mf-branches-layout-extend (mf-extension/add mf-extension/refl) Layout Later.
+
+-nil : mf-branches-build it-branches/nil K Us K Us mf-branches/nil
+        mf-extension/refl mf-branches-layout/nil.
+
+-cons : mf-branches-build (it-branches/cons Row Rest) K Us L Vs
+         (mf-branches/cons (mp-target/unit Entry) Targets) Both
+         (mf-branches-layout/cons Later After)
+         <- mf-row-build Row K Us M Mid Entry First Before
+         <- mf-branches-build Rest M Mid L Vs Targets Second After
+         <- mf-extension-compose First Second Both
+         <- mf-row-layout-extend Second Before Later.
+
+%worlds () (mf-row-build _ _ _ _ _ _ _ _) (mf-branches-build _ _ _ _ _ _ _ _).
+%total (R B) (mf-row-build R _ _ _ _ _ _ _) (mf-branches-build B _ _ _ _ _ _ _).
+
+
+%% Allocate all source rows and extend their layouts to the final unit list.
+mf-table-build :
+    {Source:it-table H T A S} {K:nat} {Us:mf-units A K}
+    {L:nat} {Vs:mf-units A L} {Map:mp-entry-map}
+    mf-extension Us Vs -> mf-source-layout Vs Source Map -> type.
+%mode mf-table-build +Table +StartCount +Prefix -EndCount -Units -Map -Extension -Layout.
+
+-nil : mf-table-build it-table/nil K Us K Us mp-entry-map/nil mf-extension/refl mf-source-layout/nil.
+
+-row : mf-table-build (it-table/cons Row Rest) K Us L Vs (mp-entry-map/cons At Map) Both
+        (mf-source-layout/row Enter Here Later)
+        <- mf-row-build Row K Us At Mid Entry First Earlier
+        <- mf-table-build Rest (nat/s At) (mf-units/add Mid (mf-unit/enter (mp-target/unit Entry)))
+             L Vs Map Second Later
+        <- mf-lookup-extend Second mf-lookup/new Enter
+        <- mf-extension-compose (mf-extension/add mf-extension/refl) Second After
+        <- mf-row-layout-extend After Earlier Here
+        <- mf-extension-compose (mf-extension/add First) Second Both.
+
+%worlds () (mf-table-build _ _ _ _ _ _ _ _).
+%total S (mf-table-build S _ _ _ _ _ _ _).
+
+
+%% Plan a nonempty-alphabet machine with unit zero reserved for halting.
+mf-plan-build :
+    {Table:it-table H T (nat/s A) S} {Count:nat} {Units:mf-units (nat/s A) Count}
+    {Map:mp-entry-map} mf-source-layout Units Table Map -> mf-lookup Units nat/z mf-unit/halt -> type.
+%mode mf-plan-build +Table -Count -Units -Map -Layout -Halt.
+
+-plan : mf-plan-build Table Count Units Map Layout Halt
+         <- mf-table-build Table (nat/s nat/z) (mf-units/add mf-units/nil mf-unit/halt)
+              Count Units Map Ext Layout
+         <- mf-lookup-extend Ext mf-lookup/new Halt.
+
+%worlds () (mf-plan-build _ _ _ _ _ _).
+%total {} (mf-plan-build _ _ _ _ _ _).
+
+
+mf-target-get : mf-branches N -> fin N -> mp-target -> type.
+
+mf-target-get/z : mf-target-get (mf-branches/cons Target _) fin/z Target.
+
+mf-target-get/s :
+    mf-target-get Rest I Target -> mf-target-get (mf-branches/cons _ Rest) (fin/s I) Target.
+
+
+%% Look up the destination associated with a source symbol's ordinal.
+mf-target-build : {Branches:mf-branches N} {X:fin N} {Target:mp-target}
+    mf-target-get Branches X Target -> type.
+%mode mf-target-build +Branches +Symbol -Destination -Lookup.
+
+-zero : mf-target-build (mf-branches/cons Target _) fin/z Target mf-target-get/z.
+
+-succ : mf-target-build (mf-branches/cons _ Rest) (fin/s X) Target (mf-target-get/s Get)
+         <- mf-target-build Rest X Target Get.
+
+%worlds () (mf-target-build _ _ _ _).
+%total X (mf-target-build _ X _ _).
+
+
+%% Follow source dispatch to the matching unit target and subtree layout.
+mf-branch-find :
+    mf-branches-layout Us Rows Targets -> asm-branch-get Rows X Row
+    -> {Entry:nat} mf-target-get Targets X (mp-target/unit Entry)
+    -> mf-row-layout Us Row Entry -> type.
+%mode mf-branch-find +Layout +Selection -Entry -Target -Child.
+
+-zero : mf-branch-find (mf-branches-layout/cons Row _) asm-branch-get/z _ mf-target-get/z Row.
+
+-succ : mf-branch-find (mf-branches-layout/cons _ Rest) (asm-branch-get/s Find) Entry
+         (mf-target-get/s At) Row
+         <- mf-branch-find Rest Find Entry At Row.
+
+%worlds () (mf-branch-find _ _ _ _ _).
+%total D (mf-branch-find _ D _ _ _).
+
+
+mf-source-case : mf-units A Count -> mp-entry-map -> nat -> it-symbols A T -> it-action H T A -> type.
+
+mf-source-case/missing :
+    mp-source-entry Map Q nat/z -> mf-source-case Units Map Q Symbols it-action/stop.
+
+mf-source-case/found :
+    asm-row-get Row Symbols Action -> mf-row-layout Units Row Child
+    -> mf-lookup Units Entry (mf-unit/enter (mp-target/unit Child)) -> mp-source-entry Map Q Entry
+    -> mf-source-case Units Map Q Symbols Action.
+
+
+%% Prepending an entry changes the source label while retaining its unit.
+mf-source-case-shift :
+    {At:nat} mf-source-case Units Map Q Symbols Action
+    -> mf-source-case Units (mp-entry-map/cons At Map) (nat/s Q) Symbols Action -> type.
+%mode mf-source-case-shift +NewEntry +Case -Shifted.
+
+-missing : mf-source-case-shift _ (mf-source-case/missing D)
+           (mf-source-case/missing (mp-source-entry/s D)).
+
+-found : mf-source-case-shift _ (mf-source-case/found Select Layout Enter D)
+         (mf-source-case/found Select Layout Enter (mp-source-entry/s D)).
+
+%worlds () (mf-source-case-shift _ _ _).
+%total {} (mf-source-case-shift _ _ _).
+
+
+%% An action lookup selects the same decision tree, or the implicit stop.
+mf-source-find :
+    mf-source-layout Units Table Map -> asm-lookup Table Q Symbols Action
+    -> mf-source-case Units Map Q Symbols Action -> type.
+%mode mf-source-find +Layout +SourceLookup -Case.
+
+-nil : mf-source-find mf-source-layout/nil asm-lookup/nil
+       (mf-source-case/missing mp-source-entry/nil).
+
+-zero : mf-source-find (mf-source-layout/row Enter Row _) (asm-lookup/z Select)
+        (mf-source-case/found Select Row Enter mp-source-entry/z).
+
+-rest : mf-source-find (mf-source-layout/row (Enter:mf-lookup _ At _) _ Rest) (asm-lookup/s Get)
+        Shifted
+        <- mf-source-find Rest Get Case
+        <- mf-source-case-shift At Case Shifted.
+
+%worlds () (mf-source-find _ _ _).
+%total D (mf-source-find _ D _).
