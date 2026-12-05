@@ -1,21 +1,21 @@
 # Rewind and re-entry on the native marked tape
 
-[The rewind proof](../computability/multitape-marked-rewind.elf)
-checks a marked word terminated by an extra separator, with a root
-sentinel and explicit exterior blank to its left. `mw-segments-build`
-builds a segment for each tape in any tape vector with any given
-trailing word. The canonical trailing word is the single terminal
-separator.
+The generic marked tape stores a root sentinel with an explicit blank
+on its left. The word on the right has one separator after each tape
+segment and a final separator. `mf-rewind-frame` describes the marked
+cells crossed before the root. `mf-rewind-run` walks them backward
+without changing their values, crosses the root to the left blank,
+and returns right to the root at the resolved target state. The
+result contains the entire marked word, including the final separator.
+The same operation applies to the empty tape vector.
+[Rewind rows and path](../computability/multitape-finite-control.elf) ·
+[Preserved frame](../computability/multitape-finite-frame.elf)
 
-`mc-rewind-past-time` walks a traversed prefix backward at one native
-state. It reconstructs the original right stack and preserves the
-left context. `mc-rewind-unit-time` uses that proof for an assembled
-rewind block, crosses the root sentinel to its exterior blank, and
-returns to the sentinel at the resolved destination. For a prefix of
-width `W`, the path preserves the complete encoded tape and takes
-`W + 3` ticks. It also applies to an empty tape vector, where the
-terminal separator immediately follows the root.
-[Counted rewind proof](../computability/multitape-cost-rewind.elf)
+`mf-run-rewind` locates the generated rewind block in the assembled
+table and produces the exact counted path. For a traversed prefix of
+width `W`, the path takes `W + 3` moving ticks. The three additional
+moves handle the root and the transfer through the left blank.
+[Counted rewind](../computability/multitape-finite-sweep.elf)
 
-Load the rewind rows after `multitape-marked-transfer.elf` and the
-counted proof after `multitape-cost-read.elf`.
+The control and frame signatures load before assembly and the counted
+sweeps. [Checked signature order](../sources.cfg)

@@ -1,28 +1,26 @@
 # Finite-arity to single-tape Turing machine compilation
 
-[The composed compiler](../computability/multitape-to-turing-build.elf)
-is total on finite transition tables at every tape arity.
-`mp-ternary-compile-build` produces the ternary single-tape
-transition table and its `mp-ternary-compile` certificate.
-The certificate records the marked-word plan and assembly, and
-the checked layout of the compiled alphabet. For the table alone,
-use `mp-ternary-compile-table` in `multitape-to-turing-build.elf`.
-Load `multitape-to-turing-build.elf` immediately afterward.
-`mp-ternary-encode` constructs the initial native tape for every source
-configuration. `mp-ternary-preserve` and `mp-ternary-reflect` establish
-that halting agrees in both directions and that the native final tape
-encodes the complete source tape vector. Reflection reconstructs the
-source halt state. The native halt address is internal to the compilation.
-The [reverse embedding](multitape-one.md) handles every positive tape
-arity and leaves the inactive tapes exactly unchanged.
+`mf-compile-build` flattens an indexed multitape machine over any
+nonempty alphabet to a stay-free, finite-alphabet single-tape table.
+`mp-finite-compile-build` follows it with alphabet encoding to
+produce a ternary table. `mp-ternary-compile-build` provides that
+composition for ternary source machines and supplies the marked
+encoding used by existing readout proofs. The source and target
+tables retain their exact row counts.
+[Compiler and correctness](../computability/multitape-finite-alphabet.elf) ·
+[Ternary specialization](../computability/multitape-to-turing-build.elf)
+
+The reverse embedding handles every positive tape arity and leaves
+the inactive tapes exactly unchanged. [Reverse embedding](multitape-one.md)
 
 ## Model and marked-word correspondence
 
-[The multitape model](../computability/multitape.elf) indexes tape
-vectors and actions by the number of tapes, including zero. Each
-state row is a complete ternary decision tree with one level per
-scanned symbol. Its leaves stop or write and move each head. A head
-can move left, move right, or stay. A missing row stops.
+The indexed model indexes tape vectors and actions by the number
+of tapes, including zero. Each
+state row is a decision tree with one level per tape and one branch
+per symbol at each level. Its leaves stop or write and move each
+head. A head moves left or right and can stay when the motion policy
+allows it. A missing row stops. [Indexed model](../computability/indexed-tm.elf)
 
 [The marked-word encoding](../computability/multitape-marked.elf)
 places the tapes in successive segments of one finite word. Each
@@ -56,69 +54,37 @@ Load `nat.elf`, `turing.elf`, `multitape.elf`,
 that order. The word simulator's scan and edit are macro steps.
 The native compiler below realizes them with finite transition tables.
 
-[A finite single-tape reader](../computability/multitape-marked-native-scan.elf)
-realizes a scan of one segment over an indexed alphabet. It starts
-on the first cell, reads the marked symbol, and exits immediately
-after the separator. The selected exit identifies the symbol.
-`mg-segment-run` uses the counted scan to construct the halting execution and identifies
-both the untouched remainder and the cells passed by the head.
-`mg-segment-reflect` identifies the exact endpoint of every
-terminating run on that encoded segment. The checked query reads
-a marked one after a plain blank. [Scan proofs](../computability/multitape-cost-scan.elf)
-
-[An insertion macro](../computability/multitape-marked-native-insert.elf)
-opens a cell anywhere before an encoded suffix. It carries each
-overwritten symbol to the right, writes the last symbol against the
-exterior blank, then rewinds to a temporary anchor. It restores
-the anchor and exits at the inserted cell with the suffix intact.
-`mg-insert-run` checks halting and `mg-insert-reflect` identifies the
-exact endpoint. The query inserts a marked blank before a separator.
-[Insertion proofs](../computability/multitape-cost-insert.elf)
-
-Load `partial-recursive.elf`, `generic-alphabet-tm.elf`, and
-`generic-alphabet-tm-determinism.elf` before
-`multitape-marked-native-scan.elf`, and load the insertion macro
-after the reader.
-
-[The native segment edit compiler](../computability/multitape-marked-native-edit.elf)
-selects a finite table for each write and head motion. The tables
-carry out stay, left, and right within a segment. At either edge
-they use insertion to introduce a marked blank. `mg-edit-run`
-realizes each word edit with an unchanged following tail and
-stops just after the segment separator. Its endpoint records the
-entire updated segment in the left tape stack. `mg-edit-reflect`
-checks that endpoint for every halting execution on the same input.
-The right-edge query writes zero and moves into an implicit blank.
-[Edit proofs](../computability/multitape-cost-edit.elf)
-
-Load `multitape-marked-native-edit-code.elf` and
-`multitape-marked-native-edit.elf` after the insertion macro.
-
 ## Single-tape assembly and run correspondence
 
-[`mf-plan-build`](../computability/multitape-finite-plan.elf) builds a
-finite control graph that reads the scanned symbol of each segment,
-selects the source action, edits each segment, and returns the head
-to the beginning of the encoded word. The
-[control-graph proofs](multitape-plan.md) locate the referenced blocks
-inside the graph. [Assembly](../computability/multitape-marked-assemble.elf)
-assigns native table addresses to the blocks and resolves their jumps.
-The [rewind proof](multitape-rewind.md) returns to the root marker and
-re-enters the correct state with the complete word preserved.
+`mf-plan-build` plans a reader for each decision node already present
+in the source table. A reader moves through one marked segment and
+branches on the head symbol at its separator. After selecting an
+action the simulator rewinds, updates the marked segments, and
+returns to the root at the next mapped state. An edit that crosses
+an explicit boundary inserts a marked blank. The insertion macro
+shifts the remaining suffix up to the exterior blank and restores
+the insertion point.
+[Planner](../computability/multitape-finite-plan.elf) ·
+[Reader](../computability/multitape-marked-reader.elf) ·
+[Editor](../computability/multitape-marked-generic-edit.elf) ·
+[Insertion](../computability/multitape-marked-insert.elf)
 
-`mc-mp-go-time` constructs and counts a nonempty path of native
-moves for each source move, including moves that allocate a new blank.
-`mc-mp-stop-time` counts the native execution of a source stop, with
-the final word still encoded. [Moving tick](../computability/multitape-cost-move.elf) ·
-[Stopping tick](../computability/multitape-cost-stop.elf)
+`mf-assemble-build` places each planned unit at its native table
+address and resolves its jumps. `mf-tick-forward` relates a source
+move to a nonempty path on that table and a source stop to a native
+halt. `mf-halts-forward` and `mf-halts-reflect` lift the relation to
+complete executions and recover the structure of every final source
+tape. Reflection reconstructs the source halt state, which is distinct
+from the compiler's internal halt address.
+[Assembly](../computability/multitape-finite-assembly.elf) ·
+[Tick simulation](../computability/multitape-finite-tick.elf) ·
+[Halting correspondence](../computability/multitape-finite-alphabet.elf)
 
-The [whole-run proof](../computability/multitape-marked-correct.elf) uses
-the counted execution to prove preservation. Reflection removes the
-determined path prefix from the observed native halt derivation and
-recurses on the strictly smaller remainder.
-
-The assembled machine uses thirteen symbols. The independent
-[finite-alphabet compiler](generic-alphabet-tm.md) encodes its symbols
-in fixed-width blocks and converts the table to a ternary one.
-`sources.cfg` gives the complete checked load order for both stages
-and their composition.
+The marked alphabet contains `2A + 7` symbols for source alphabet
+size `A`. Its two source-sized blocks code ordinary and head-marked
+cells. The ternary specialization has 13 symbols and uses the
+literal layout expected by the existing launch and readout proofs.
+`sources.cfg` loads the encoding and local macros before the counted
+sweeps and halting proof.
+[Marked alphabet](../computability/multitape-marked-alphabet.elf) ·
+[Counted execution](complexity.md) · [Checked signature order](../sources.cfg)

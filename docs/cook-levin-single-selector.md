@@ -32,7 +32,7 @@ footprint to price this stage. It gives `Cells = footprint + arity + 1`,
 accounting for one separator per lane and the final sentinel.
 `cls-sel-input-size-unique` aligns that count with the selector run's
 count for the same projection witness. Load this size bridge after the
-selector and `multitape-cost-word.elf` and `multitape-cost-read.elf`.
+selector, `multitape-cost-footprint.elf`, and `multitape-cost-word.elf`.
 [`cook-levin-single-output-selector-size.elf`](../computability/cook-levin-single-output-selector-size.elf)
 
 `cls-sel-envelope` starts with a native multitape run on a literal word
