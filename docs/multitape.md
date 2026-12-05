@@ -6,7 +6,7 @@ is total on finite transition tables at every tape arity.
 transition table and its `mp-ternary-compile` certificate.
 The certificate records the marked-word plan and assembly, and
 the checked layout of the compiled alphabet. For the table alone,
-use `mp-ternary-compile-table` in `multitape-to-turing.elf`.
+use `mp-ternary-compile-table` in `multitape-to-turing-build.elf`.
 Load `multitape-to-turing-build.elf` immediately afterward.
 `mp-ternary-encode` constructs the initial native tape for every source
 configuration. `mp-ternary-preserve` and `mp-ternary-reflect` establish
@@ -94,7 +94,7 @@ Load `multitape-marked-native-edit-code.elf` and
 
 ## Single-tape assembly and run correspondence
 
-[`mp-plan`](../computability/multitape-marked-plan.elf) builds a
+[`mf-plan-build`](../computability/multitape-finite-plan.elf) builds a
 finite control graph that reads the scanned symbol of each segment,
 selects the source action, edits each segment, and returns the head
 to the beginning of the encoded word. The

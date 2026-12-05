@@ -1,14 +1,15 @@
 # Verified addresses for the multitape macro graph
 
-[The plan proof](../computability/multitape-marked-plan-proof.elf)
-checks that each source table row has an entry in the completed list
-of control units. A row's certificate locates every read branch,
-the stop or action leaf selected by that branch, and each edit and
-rewind in a continuing action. All lookups refer to the same completed
-list of units. A separate certificate locates the common halt unit
-at index zero.
+[`mf-plan-build`](../computability/multitape-finite-plan.elf)
+compiles each source decision tree into a finite list of control units.
+It returns a layout locating every row entry, read branch, action leaf,
+edit, and rewind in the completed list. It also locates the common halt
+unit at index zero. The source table determines the alphabet size and
+which motions each edit can carry.
 
-Twelf checks this for every planning derivation through
-`mp-plan-layout`. It takes an `mp-plan` derivation and returns its
-`mp-source-layout` and the common halt lookup. Load the plan proof
-after `multitape-marked-plan.elf`.
+Load the shared planner after
+[`multitape-marked-plan.elf`](../computability/multitape-marked-plan.elf),
+which defines jump targets and entry maps.
+[`mp-plan`](../computability/multitape-marked-plan-proof.elf) uses the shared
+planner at three symbols. `mp-plan-layout` extracts its layout and halt
+lookup for the ternary renderer and its exact-cost proofs.
