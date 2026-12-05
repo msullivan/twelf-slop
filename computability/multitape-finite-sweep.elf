@@ -1,6 +1,125 @@
 %% Execute the marked simulator's generated read and edit units
 %% Twelf development contributors
 
+%abbrev mf-guard-stack = gat-stack/cons fin/z gat-stack/nil.
+%abbrev mf-root-left = [Root:gat-symbol K] gat-stack/cons Root mf-guard-stack.
+
+
+%% Concatenate measured marked prefixes using the sum of their lengths.
+mf-past-join :
+    gm-past-width (First:gm-past Alpha A B L M) N
+    -> gm-past-width (Second:gm-past Alpha B C M R) K
+    -> nat-add N K Sum -> {Joined:gm-past Alpha A C L R}
+    gm-past-width Joined Sum -> type.
+%mode mf-past-join +First +Second +Sum -Joined -Width.
+
+-done : mf-past-join gm-past-width/done (Rest:gm-past-width P _) nat-add/z P Rest.
+
+-cell : mf-past-join
+         (gm-past-width/cell First : gm-past-width (gm-past/cell Head _) _)
+         Second (nat-add/s Sum) (gm-past/cell Head Both) (gm-past-width/cell Width)
+         <- mf-past-join First Second Sum Both Width.
+
+%worlds () (mf-past-join _ _ _ _ _).
+%total D (mf-past-join D _ _ _ _).
+
+
+%% Count an unchanged suffix together with the traversed prefix.
+mf-past-word-width :
+    gm-past-width (Past:gm-past Alpha W Tail L R) N -> mc-word-width Tail T
+    -> mc-word-width W M -> nat-add N T M -> type.
+%mode mf-past-word-width +Prefix +Tail -Width -Sum.
+
+-done : mf-past-word-width gm-past-width/done Tail Tail nat-add/z.
+
+-cell : mf-past-word-width (gm-past-width/cell Past) Tail
+         (mc-word-width/cons Whole) (nat-add/s Sum)
+         <- mf-past-word-width Past Tail Whole Sum.
+
+%worlds () (mf-past-word-width _ _ _ _).
+%total D (mf-past-word-width D _ _ _).
+
+
+%% A complete traversal counts every cell of the marked word.
+mf-past-complete-width :
+    gm-past-width (Past:gm-past Alpha Word mw-word/nil L R) Width
+    -> mc-word-width Word Width -> type.
+%mode mf-past-complete-width +Traversal -Width.
+
+-done : mf-past-complete-width gm-past-width/done mc-word-width/nil.
+
+-cell : mf-past-complete-width (gm-past-width/cell D) (mc-word-width/cons E)
+         <- mf-past-complete-width D E.
+
+%worlds () (mf-past-complete-width _ _).
+%total D (mf-past-complete-width D _).
+
+
+%% Each traversed cell extends the left stack by one.
+mf-past-stack-size :
+    gm-past-width (Past:gm-past Alpha Word Tail L R) Width -> mc-stack-size L Initial
+    -> {Final:nat} mc-stack-size R Final -> nat-add Width Initial Final -> type.
+%mode mf-past-stack-size +Traversal +Left -Final -Right -Sum.
+
+-done : mf-past-stack-size gm-past-width/done Initial _ Initial nat-add/z.
+
+-cell : mf-past-stack-size (gm-past-width/cell Past) Initial _ Final Sum
+         <- mf-past-stack-size Past (mc-stack-size/cons Initial) _ Final Inner
+         <- mc-add-move-successor Inner Sum.
+
+%worlds () (mf-past-stack-size _ _ _ _ _).
+%total D (mf-past-stack-size D _ _ _ _).
+
+
+%% Two measurements of one finite stack have the same height.
+mf-stack-size-unique : mc-stack-size L A -> mc-stack-size L B -> nat-eq A B -> type.
+%mode mf-stack-size-unique +First +Second -Equal.
+
+-nil : mf-stack-size-unique mc-stack-size/nil mc-stack-size/nil nat-eq/refl.
+
+-cons : mf-stack-size-unique (mc-stack-size/cons L) (mc-stack-size/cons R) Eq
+         <- mf-stack-size-unique L R Inner
+         <- nat-eq-succ Inner Eq.
+
+%worlds () (mf-stack-size-unique _ _ _).
+%total D (mf-stack-size-unique D _ _).
+
+
+%% Returning from the traversed prefix crosses that prefix, the root,
+%% and the guard, then moves right back to the root.
+mf-rewind-count :
+    gm-past-width (Past:gm-past Alpha Word Tail (mf-root-left Root) L) Width
+    -> mc-stack-size L N -> mc-ga-path-time Path (nat/s N)
+    -> mc-ga-path-time Path (mp-up3 Width) -> type.
+%mode mf-rewind-count +Traversal +Stack +Count -Aligned.
+
+-at : mf-rewind-count Width Height Time Aligned
+       <- mf-past-stack-size Width
+            (mc-stack-size/cons (mc-stack-size/cons mc-stack-size/nil)) _ Built Sum
+       <- mf-stack-size-unique Built Height ByStack
+       <- nat-add-comm Sum Swapped
+       <- nat-add-unique Swapped (nat-add/s (nat-add/s nat-add/z)) ByWidth
+       <- mc-eq-chain-start ByStack nat-eq/refl ByWidth Eq
+       <- nat-eq-succ Eq Total
+       <- mc-ga-time-align Total Time Aligned.
+
+%worlds () (mf-rewind-count _ _ _ _).
+%total {} (mf-rewind-count _ _ _ _).
+
+
+%% Record the measured edit sweep in terms of source segments and choices.
+mf-edit-budget : nat -> mw-word-at (nat/s A) -> nat -> type.
+
+mf-edit-budget/nil : mf-edit-budget nat/z mw-word/nil nat/z.
+
+mf-edit-budget/cons :
+    mw-segment Tape Tail Input -> it-write fin/z Write Direction Tape Next
+    -> mw-segment Next Tail Output -> gm-past-width (Past:gm-past Alpha Output Tail L R) Width
+    -> gm-edit-addon Input Extra -> nat-add Width Extra Local
+    -> mf-edit-budget T Tail Rest -> nat-add Local Rest Total
+    -> mf-edit-budget (nat/s T) Input Total.
+
+
 %% The physical cursor of an encoded word always points at an explicit cell.
 mf-word-cursor :
     gm-word-code Alphabet Word Cells -> gat-pop Cells X R
@@ -65,34 +184,35 @@ mf-read-sweep :
     -> {Dest:nat} nat-mul Selected Width Dest
     -> {L':gat-stack K} {Y:gat-symbol K} {R':gat-stack K}
     gm-word-code Alpha mw-word/nil (gat-stack/cons Y R')
-    -> gm-past Alpha Word mw-word/nil L L'
-    -> ga-path Table (gat-config/at Base (gat-tape/at L X R))
-                     (gat-config/at Dest (gat-tape/at L' Y R')) -> type.
+    -> {Past:gm-past Alpha Word mw-word/nil L L'}
+    {Path:ga-path Table (gat-config/at Base (gat-tape/at L X R))
+                      (gat-config/at Dest (gat-tape/at L' Y R'))}
+    gm-past-width Past Count -> mc-ga-path-time Path Count -> type.
 %mode mf-read-sweep +Assembly +Layout +Entry +SourceLookup +Scan +Word +Left
                      -SelectedUnit -Leaf -Destination -Base -FinalLeft -Head -Right
-                     -Suffix -Prefix -Run.
+                     -Suffix -Prefix -Run -Width -Count.
 
 -leaf : mf-read-sweep _ Layout Base asm-row-get/leaf mw-scan/nil Word L
-         _ Layout _ Base L _ _ Word gm-past/done ga-path/refl.
+         _ Layout _ Base L _ _ Word gm-past/done ga-path/refl gm-past-width/done mc-ga-path-time/refl.
 
 -branch : mf-read-sweep Assembly (mf-row-layout/branch Read Children) Base
            (asm-row-get/branch Rest Select) (mw-scan/cons More ReadOne)
-           Word L Unit Leaf Dest DestBase Last Y R Final Past Path
+           Word L Unit Leaf Dest DestBase Last Y R Final Past Path Width Count
           <- mf-branch-find Children Select _ Branch Child
           <- mf-unit-place-at Assembly Read Base Placed Placement
           <- mf-read-code Placed Placement Resolved Block Local
           <- mf-exit-find Resolved Branch _ Target Exit
           <- mf-unit-base Target NextBase
           <- gm-read-run Block Local ReadOne Exit Word gat-pop/cons L
-               Suffix Pop First Step
+               Suffix Pop First Step FirstWidth FirstTime
           <- mf-word-cursor Suffix Pop NextWord
           <- mf-read-sweep Assembly Child NextBase Rest More NextWord _
-               Unit Leaf Dest DestBase Last Y R Final Later Run
-          <- gm-past-append First Later Past
-          <- ga-path-append Step Run Path.
+               Unit Leaf Dest DestBase Last Y R Final Later Run LaterWidth RestTime
+          <- mc-ga-path-append-time FirstTime RestTime _ Sum Path Count
+          <- mf-past-join FirstWidth LaterWidth Sum Past Width.
 
-%worlds () (mf-read-sweep _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
-%total D (mf-read-sweep _ _ _ D _ _ _ _ _ _ _ _ _ _ _ _ _).
+%worlds () (mf-read-sweep _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (mf-read-sweep _ _ _ D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
 
 
 %% Execute the generated edits in tape-vector order. Return the rewind
@@ -101,58 +221,65 @@ mf-edit-sweep :
     mf-assemble Alpha Width Map Units Table
     -> mf-edit-layout Units Edits Next Entry -> nat-mul Entry Width Base
     -> it-edit fin/z Edits Tapes Tapes' -> mw-segments Tapes mw-word/nil Word
-    -> gm-word-code Alpha Word (gat-stack/cons X R) -> {L:gat-stack K} gm-left-edge L
+    -> gm-word-code Alpha Word (gat-stack/cons X R) -> {L:gat-stack K} gm-left-edge Alpha L
     -> {DestUnit:nat} mf-lookup Units DestUnit (mf-unit/rewind Next)
     -> {Dest:nat} nat-mul DestUnit Width Dest
     -> {NewWord:mw-word-at (nat/s A)} mw-segments Tapes' mw-word/nil NewWord
     -> {L':gat-stack K} {Y:gat-symbol K} {R':gat-stack K}
     gm-word-code Alpha mw-word/nil (gat-stack/cons Y R')
-    -> gm-past Alpha NewWord mw-word/nil L L'
-    -> ga-path Table (gat-config/at Base (gat-tape/at L X R))
-                     (gat-config/at Dest (gat-tape/at L' Y R')) -> type.
+    -> {Past:gm-past Alpha NewWord mw-word/nil L L'}
+    {Path:ga-path Table (gat-config/at Base (gat-tape/at L X R))
+                      (gat-config/at Dest (gat-tape/at L' Y R'))}
+    gm-past-width Past WidthOfWord -> mc-ga-path-time Path Time
+    -> mf-edit-budget T Word Time -> type.
 %mode mf-edit-sweep +Assembly +Layout +Entry +SourceEdit +Segments +Word +Left +Edge
                      -DestinationUnit -Rewind -Destination -Base -NewWord -NewSegments
-                     -FinalLeft -Head -Right -Suffix -Prefix -Run.
+                     -FinalLeft -Head -Right -Suffix -Prefix -Run -Width -Count -Budget.
 
 -nil : mf-edit-sweep _ (mf-edit-layout/nil Rewind) Base it-edit/nil mw-segments/nil Word L _
-        _ Rewind _ Base mw-word/nil mw-segments/nil L _ _ Word gm-past/done ga-path/refl.
+        _ Rewind _ Base mw-word/nil mw-segments/nil L _ _ Word gm-past/done ga-path/refl gm-past-width/done mc-ga-path-time/refl mf-edit-budget/nil.
 
 -cons : mf-edit-sweep Assembly (mf-edit-layout/cons Edit More) Base
          (it-edit/cons Tail Head) (mw-segments/cons (Segment:mw-segment _ TailWord _) Segments) Word L Edge
          Unit Rewind Dest DestBase NewWord (mw-segments/cons FreshSegment UpdatedTail)
-         Last Y R Final Past Path
+         Last Y R Final Past Path Width Time
+         (mf-edit-budget/cons Segment Head Updated FirstWidth Addon LocalSum RestBudget Sum)
         <- mw-change-forward Segment Head TailWord Updated Change
         <- mf-unit-place-at Assembly Edit Base Placed Place
         <- mf-edit-code Placed Place Target Block Local
         <- mf-unit-base Target NextBase
         <- gm-edit-run Block Local Change Word gat-pop/cons L Edge Suffix Pop First NextEdge Step
+             FirstWidth StepTime Addon LocalSum
         <- mf-word-cursor Suffix Pop NextWord
         <- mf-edit-sweep Assembly More NextBase Tail Segments NextWord _ NextEdge
              Unit Rewind Dest DestBase NewTail UpdatedTail Last Y R Final Later Run
+             (LaterWidth:gm-past-width _ TailWidth) SuffixTime RestBudget
         <- mw-splice-segment Updated NewTail (FreshSegment:mw-segment _ _ NewWord) Splice
         <- gm-past-splice Splice First FreshPast
-        <- gm-past-append FreshPast Later Past
-        <- ga-path-append Step Run Path.
+        <- gm-past-width-build FreshPast (FreshWidth:gm-past-width _ HeadWidth)
+        <- nat-add-witness HeadWidth TailWidth _ WidthSum
+        <- mf-past-join FreshWidth LaterWidth WidthSum Past Width
+        <- mc-ga-path-append-time StepTime SuffixTime _ Sum Path Time.
 
-%worlds () (mf-edit-sweep _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
-%total D (mf-edit-sweep _ D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%worlds () (mf-edit-sweep _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (mf-edit-sweep _ D _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
 
 
-%% Execute a rewind unit and obtain the physical address of its destination.
+%% Execute a rewind unit and measure its path to the restored root.
 mf-run-rewind :
-    mf-assemble (Alpha:gm-alphabet A (gm-plus-five K)) Width Map Units Table
+    mf-assemble Alpha Width Map Units Table
     -> mf-lookup Units Unit (mf-unit/rewind Next) -> nat-mul Unit Width Base
-    -> mf-rewind-frame L X R Whole
+    -> mf-rewind-frame Root L X R Whole
     -> {Dest:nat} mf-address Width Map Next Dest
-    -> ga-path Table (gat-config/at Base (gat-tape/at L X R))
-                     (gat-config/at Dest (gat-tape/at (gat-stack/cons gm-guard gat-stack/nil)
-                                                          gm-root Whole)) -> type.
-%mode mf-run-rewind +Assembly +Lookup +Entry +Frame -Destination -Address -Run.
+    -> {Path:ga-path Table (gat-config/at Base (gat-tape/at L X R))
+                           (gat-config/at Dest (gat-tape/at mf-guard-stack Root Whole))}
+    mc-stack-size L Count -> mc-ga-path-time Path (nat/s Count) -> type.
+%mode mf-run-rewind +Assembly +Lookup +Entry +Frame -Destination -Address -Run -Height -Time.
 
--at : mf-run-rewind Assembly Unit Base Frame _ Address Path
+-at : mf-run-rewind Assembly Unit Base Frame _ Address Path Height Time
        <- mf-unit-place-at Assembly Unit Base Placed Place
        <- mf-rewind-code Placed Address Code Place Local
-       <- mf-rewind-run Local Code Frame Path.
+       <- mf-rewind-run Local Code Frame Path Height Time.
 
-%worlds () (mf-run-rewind _ _ _ _ _ _ _).
-%total {} (mf-run-rewind _ _ _ _ _ _ _).
+%worlds () (mf-run-rewind _ _ _ _ _ _ _ _ _).
+%total {} (mf-run-rewind _ _ _ _ _ _ _ _ _).

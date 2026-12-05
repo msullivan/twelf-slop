@@ -28,7 +28,7 @@ The [direct binary compiler](binary-single-tape.md) converts a ternary
 one-tape machine to a binary one. The [lambda compiler](indexed-tm-lambda.md)
 accepts any sized one-tape machine. Both preserve and reflect halting
 with a final-configuration encoding.
-[Indexed multitape-to-single-tape compilation](indexed-tm-legacy-multitape.md)
+[Indexed multitape-to-single-tape compilation](indexed-tm-multitape.md)
 accepts arbitrary nonempty source alphabets. The direct simulator encodes
 all source tapes as marked segments on one tape and follows the source
 decision tree. Alphabet reduction to ternary runs afterward.

@@ -10,6 +10,5 @@ which motions each edit can carry.
 Load the shared planner after
 [`multitape-marked-plan.elf`](../computability/multitape-marked-plan.elf),
 which defines jump targets and entry maps.
-[`mp-plan`](../computability/multitape-marked-plan-proof.elf) uses the shared
-planner at three symbols. `mp-plan-layout` extracts its layout and halt
-lookup for the ternary renderer and its exact-cost proofs.
+`mp-plan` stores the shared layout and halt lookup at three symbols for
+the ternary entry point. [Ternary plan certificate](../computability/multitape-marked-plan-proof.elf)

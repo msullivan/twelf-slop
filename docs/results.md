@@ -159,9 +159,7 @@ See the [README](../README.md#what-twelf-checks) for the main results and
 - [State-, alphabet-, and tape-indexed Turing machines](indexed-tm.md)
 - [Ternary-to-binary single-tape compilation](binary-single-tape.md)
 - [Indexed single-tape compilation to lambda calculus](indexed-tm-lambda.md)
-- [Indexed embedding of ternary multitape machines](indexed-tm-multitape.md)
-- [Erasing bounds from indexed ternary multitape machines](indexed-tm-legacy-multitape.md)
-- [Original ternary-to-binary compiler and exact costs](binary-single-tape.md)
+- [Direct indexed multitape-to-single-tape compilation](indexed-tm-multitape.md)
 - [Native binary RAM primitives](bit-ram-native.md)
 
 ## Finite automata
