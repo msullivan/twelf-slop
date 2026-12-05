@@ -2,51 +2,62 @@
 %% Authors: Twelf development contributors
 
 
-mp-stop-run : mp-linked-tick Map Table mt-outcome/stop Start Cells
-                -> gat-halts Table Start (gat-config/at nat/z (gat-tape/at mg-guard-left mg-root Cells))
-                -> type.
-%mode mp-stop-run +Stop -Run.
+mp-linked-tick : mp-entry-map -> gat-table mg-size -> mt-outcome N -> gat-config mg-size
+                    -> gat-stack mg-size -> type.
 
--stop : mp-stop-run (mp-linked-tick/stop D) D.
+mp-linked-tick/stop : mp-linked-tick Map Table mt-outcome/stop Start Cells
+                       <- gat-halts Table Start
+                            (gat-config/at nat/z (gat-tape/at mg-guard-left mg-root Cells)).
 
-%worlds () (mp-stop-run _ _).
-%total {} (mp-stop-run _ _).
-
-
-mp-next-run : mp-linked-tick Map Table (mt-outcome/next C) Start Cells
-                -> mp-encoded Map C (gat-config/at Q (gat-tape/at mg-guard-left mg-root Result))
-                -> ga-path Table Start (gat-config/at Q (gat-tape/at mg-guard-left mg-root Result))
-                -> type.
-%mode mp-next-run +Next -Encoding -Path.
-
--next : mp-next-run (mp-linked-tick/next Tail First (mp-encoded/at W S A))
-         (mp-encoded/at W S A) (ga-path/next Tail First).
-
-%worlds () (mp-next-run _ _ _).
-%total {} (mp-next-run _ _ _).
+mp-linked-tick/next : mp-linked-tick Map Table (mt-outcome/next Next) Start Cells
+                       <- mp-encoded Map Next End
+                       <- gat-tick Table Start (gat-outcome/next Mid)
+                       <- ga-path Table Mid End.
 
 
-mp-halts-forward : mp-assemble Map Units Table -> mp-source-layout Units Src Map
-                     -> mp-lookup Units nat/z mp-unit/halt
-                     -> mp-encoded Map C (gat-config/at Q (gat-tape/at mg-guard-left mg-root Cells))
-                     -> mt-halts Src C H -> mp-output H End
-                     -> gat-halts Table (gat-config/at Q (gat-tape/at mg-guard-left mg-root Cells)) End
-                     -> type.
-%mode mp-halts-forward +Assembly +Layout +Halt +Encoding +Evaluation -Output -Run.
+%% A moving tick's exact timing certifies a nonempty path to the encoded successor.
+mp-move-linked : mc-move-budget N Size NewSize Time
+    -> mc-ga-path-time (P : ga-path Table
+         (gat-config/at Address (gat-tape/at mg-guard-left mg-root Cells)) End) Time
+    -> mp-encoded Map Next End
+    -> mp-linked-tick Map Table (mt-outcome/next Next)
+         (gat-config/at Address (gat-tape/at mg-guard-left mg-root Cells)) Cells -> type.
+%mode mp-move-linked +Budget +Time +Encoding -Linked.
 
--stop : mp-halts-forward Assembly Layout Halt (mp-encoded/at Word Tapes Entry)
-         (mt-halts/stop Tick) (mp-output/at Word Tapes) Run
-         <- mp-tick-forward Assembly Layout Halt (mp-encoded/at Word Tapes Entry) Tick Linked
-         <- mp-stop-run Linked Run.
+-next : mp-move-linked (mc-move-budget/at _ _ _ _ _ _ _ _ _ _ _ _)
+         (mc-ga-path-time/next _ : mc-ga-path-time (ga-path/next Tail First) _)
+         Encoding (mp-linked-tick/next Tail First Encoding).
 
--next : mp-halts-forward Assembly Layout Halt Enc (mt-halts/next Rest Tick) Out Run
-         <- mp-tick-forward Assembly Layout Halt Enc Tick Linked
-         <- mp-next-run Linked Next Prefix
-         <- mp-halts-forward Assembly Layout Halt Next Rest Out Tail
-         <- ga-path-halts Prefix Tail Run.
+%worlds () (mp-move-linked _ _ _ _).
+%total {} (mp-move-linked _ _ _ _).
 
-%worlds () (mp-halts-forward _ _ _ _ _ _ _).
-%total D (mp-halts-forward _ _ _ _ D _ _).
+
+%% Recover the stop or nonempty moving path from the counted native simulation.
+mp-tick-forward : mp-assemble Map Units Table -> mp-source-layout Units Source Map
+    -> mp-lookup Units nat/z mp-unit/halt
+    -> mp-encoded Map (C : mt-conf N)
+         (gat-config/at Address (gat-tape/at mg-guard-left mg-root Cells))
+    -> mt-tick Source C Out
+    -> mp-linked-tick Map Table Out
+         (gat-config/at Address (gat-tape/at mg-guard-left mg-root Cells)) Cells -> type.
+%mode mp-tick-forward +Assembly +Layout +Halt +Encoding +Tick -Physical.
+
+-stop : mp-tick-forward Assembly Layout Halt
+         (Enc : mp-encoded _ (mt-conf/at Q (Tapes : mt-tapes N)) _)
+         (mt-tick/at mt-act/stop Lookup Scan : mt-tick Source (mt-conf/at Q Tapes) _)
+         (mp-linked-tick/stop Run)
+         <- mc-config-size-build (mt-conf/at Q Tapes) Size
+         <- mc-mp-stop-time N Source (mt-conf/at Q Tapes) Assembly Layout Halt Enc
+              (mt-tick/at mt-act/stop Lookup Scan) Size Run _ _.
+
+-next : mp-tick-forward Assembly Layout _ (Enc : mp-encoded _ (C : mt-conf N) _)
+         (Tick : mt-tick Source C (mt-outcome/next Next)) Linked
+         <- mc-config-size-build C Size
+         <- mc-mp-go-time N Source C Next Assembly Layout Enc Tick Size Result _ _ Time Budget
+         <- mp-move-linked Budget Time Result Linked.
+
+%worlds () (mp-tick-forward _ _ _ _ _ _).
+%total {} (mp-tick-forward _ _ _ _ _ _).
 
 
 %% Construct the ternary multitape tick using the shared interpreter.
@@ -110,36 +121,15 @@ mp-halts-reflect : mp-assemble Map Units Table -> mp-source-layout Units Src Map
 %total {} (mp-halts-reflect _ _ _ _ _ _ _).
 
 
-mp-encoding : mp-compile (T : mt-table N) Native -> mt-conf N -> gat-config mg-size -> type.
-
-mp-encoding/at : mp-encoding (mp-compile/at (A : mp-assemble Map U Native)
-                   (P : mp-plan T Count U Map)) Config Result
-                  <- mp-encoded Map Config Result.
-
-
-%% Encode a multitape configuration using the compiled state map
-%% and marked tape representation.
-mp-encode-native : {Code : mp-compile (T : mt-table N) Native} {Config : mt-conf N}
-                    mp-encoding Code Config Result -> type.
-%mode mp-encode-native +Code +Input -Encoding.
-
--encode : mp-encode-native (mp-compile/at (A : mp-assemble Map _ _) P)
-           Config (mp-encoding/at Selected)
-           <- mp-encoded-build Map Config Selected.
-
-%worlds () (mp-encode-native _ _ _).
-%total {} (mp-encode-native _ _ _).
-
-
-mp-native-preserve : {Code : mp-compile T Native} mp-encoding Code C Start -> mt-halts T C H
-                      -> mp-output H End -> gat-halts Native Start End -> type.
+%% A source halt and its encoded start give a halt of the compiled native table.
+mp-native-preserve : {Code:mp-compile T Native} mp-encoding Code C Start -> mt-halts T C H
+    -> mp-output H End -> gat-halts Native Start End -> type.
 %mode mp-native-preserve +Code +Encoding +SourceRun -Output -NativeRun.
 
--preserve : mp-native-preserve (mp-compile/at Assembly Plan)
-             (mp-encoding/at (Enc : mp-encoded _ _
-               (gat-config/at _ (gat-tape/at mg-guard-left mg-root _)))) Source Out Native
-             <- mp-plan-layout Plan Layout Halt
-             <- mp-halts-forward Assembly Layout Halt Enc Source Out Native.
+-preserve : mp-native-preserve Code (Enc : mp-encoding Code (C : mt-conf N) _)
+             (Source : mt-halts T C H) Out Native
+             <- mc-config-size-build C Size
+             <- mc-mp-native-time N T C H Code Enc Source Size Out Native _ _ _.
 
 %worlds () (mp-native-preserve _ _ _ _ _).
 %total {} (mp-native-preserve _ _ _ _ _).
