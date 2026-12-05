@@ -13,7 +13,7 @@ left context. `mc-rewind-unit-time` uses that proof for an assembled
 rewind block, crosses the root sentinel to its exterior blank, and
 returns to the sentinel at the resolved destination. For a prefix of
 width `W`, the path preserves the complete encoded tape and takes
-`2W + 3` ticks. It also applies to an empty tape vector, where the
+`W + 3` ticks. It also applies to an empty tape vector, where the
 terminal separator immediately follows the root.
 [Counted rewind proof](../computability/multitape-cost-rewind.elf)
 
