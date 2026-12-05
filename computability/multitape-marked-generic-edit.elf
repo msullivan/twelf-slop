@@ -125,17 +125,29 @@ gm-edit-insertion-place :
 %% Reusing the original suffix leaves its encoding unchanged.
 gm-copy-exact :
     mw-copy Input Tail Tail Output -> gm-word-code Alpha Input Cells
-    -> gm-word-code Alpha Output Cells -> mw-scan-end Output Tail -> type.
-%mode gm-copy-exact +Copy +Encoding -Preserved -Scan.
+    -> gm-word-code Alpha Output Cells -> mw-scan-end Output Tail
+    -> mw-word-eq Input Output -> type.
+%mode gm-copy-exact +Copy +Encoding -Preserved -Scan -Equal.
 
--sep : gm-copy-exact mw-copy/sep E E mw-scan-end/sep.
+-sep : gm-copy-exact mw-copy/sep E E mw-scan-end/sep mw-word-eq/refl.
 
 -data : gm-copy-exact (mw-copy/data D) (gm-word-code/cons Cell Tail)
-         (gm-word-code/cons Cell Rest) (mw-scan-end/data Scan)
-         <- gm-copy-exact D Tail Rest Scan.
+         (gm-word-code/cons Cell Rest) (mw-scan-end/data Scan) Equal
+         <- gm-copy-exact D Tail Rest Scan Inside
+         <- mw-word-cong _ Inside Equal.
 
-%worlds () (gm-copy-exact _ _ _ _).
-%total D (gm-copy-exact D _ _ _).
+%worlds () (gm-copy-exact _ _ _ _ _).
+%total D (gm-copy-exact D _ _ _ _).
+
+%% Copying an unchanged suffix preserves its measured width.
+gm-copy-width :
+    mw-word-eq Before After -> mc-word-width After N -> mc-word-width Before N -> type.
+%mode gm-copy-width +Equal +Width -Original.
+
+-refl : gm-copy-width mw-word-eq/refl Width Width.
+
+%worlds () (gm-copy-width _ _ _).
+%total {} (gm-copy-width _ _ _).
 
 %% Name one and two rows past the start of an absolute block.
 gm-edit-addresses :
@@ -151,41 +163,60 @@ gm-edit-addresses :
 %worlds () (gm-edit-addresses _ _ _ _).
 %total {} (gm-edit-addresses _ _ _ _).
 
+%% Count the moves in an edit beyond its consumed output prefix.
+gm-edit-addon : mw-word-at A -> nat -> type.
+gm-edit-addon/plain : gm-edit-addon Word nat/z.
+gm-edit-addon/inside : gm-edit-addon Word (gm-offset-two nat/z).
+gm-edit-addon/right-edge :
+    mc-word-width Suffix N -> nat-add N N Twice
+    -> gm-edit-addon (mw-word/cons (mw-cell/head X) (mw-word/cons mw-cell/sep Suffix))
+           (gm-offset-two Twice).
+gm-edit-addon/left-edge :
+    mc-word-width (mw-word/cons (mw-cell/head X) Tail) N -> nat-add N N Twice
+    -> gm-edit-addon (mw-word/cons (mw-cell/head X) Tail) (gm-offset-two (gm-offset-two Twice)).
+gm-edit-addon/skip :
+    gm-edit-addon Rest N -> gm-edit-addon (mw-word/cons (mw-cell/data X) Rest) N.
+
 %% A stay rewrites its head marker, then scans over the remainder of the segment.
 gm-stay-run :
     gm-edit-block A Base it-motion/stay W Next Block -> mp-chunk Block Full Base
     -> mw-core it-motion/stay W Word Tail Tail NewWord
     -> gm-word-code A Word Cells -> gat-pop Cells X R -> {L:gat-stack K}
     gm-word-code A Tail TailCells -> gat-pop TailCells Y R'
-    -> gm-past A NewWord Tail L L' -> gm-left-edge L'
-    -> ga-path Full (gat-config/at Base (gat-tape/at L X R))
-                    (gat-config/at Next (gat-tape/at L' Y R')) -> type.
+    -> {Past:gm-past A NewWord Tail L L'} gm-left-edge A L'
+    -> {Path:ga-path Full (gat-config/at Base (gat-tape/at L X R))
+                          (gat-config/at Next (gat-tape/at L' Y R'))}
+       gm-past-width Past Width -> mc-ga-path-time Path Cost
+    -> gm-edit-addon Word Extra -> nat-add Width Extra Cost -> type.
 %mode gm-stay-run +Code +Chunk +Change +Encoding +Head +Left
-                   -Rest -RestHead -Traversal -Edge -Path.
+                   -Rest -RestHead -Traversal -Edge -Path -Width -Time -Addon -Addition.
 
 -head : gm-stay-run (gm-edit-block/stay Mark Write Skip) Chunk (mw-core/stay Copy)
          (gm-word-code/cons (gm-cell-code/head Old) Input) gat-pop/cons L Rest Pop
          (gm-past/cell (gm-cell-code/head Mark) Past) Edge (ga-path/next Path Tick)
+         (gm-past-width/cell Width) (mc-ga-path-time/next Time) gm-edit-addon/plain (nat-add/s Sum)
         <- gm-edit-addresses _ BaseAddress SkipAddress _
-        <- gm-copy-exact Copy Input Out Scan
+        <- gm-copy-exact Copy Input Out Scan _
         <- gm-word-code-pop Out _ _ Next
         <- gm-render-tick Chunk mg-row-at/z BaseAddress Write _ Old gm-case/head
              gm-effect-action/write (gat-shift/right Next) Tick
         <- gm-skip-run Chunk (mg-row-at/s mg-row-at/z) SkipAddress Skip Scan Out Next
-             _ Rest Pop Past Edge Path.
+             _ Rest Pop Past Edge Path (Width:gm-past-width _ N) Time
+        <- nat-add-right-zero N Sum.
 
 -data : gm-stay-run (gm-edit-block/stay Mark Write Skip) Chunk (mw-core/stay-skip Change)
          (gm-word-code/cons (gm-cell-code/data Cell) Input) gat-pop/cons L Rest Pop
          (gm-past/cell (gm-cell-code/data Cell) Past) Edge (ga-path/next Path Tick)
+         (gm-past-width/cell Width) (mc-ga-path-time/next Time) (gm-edit-addon/skip Addon) (nat-add/s Sum)
         <- nat-add-right-zero _ Address
         <- gm-word-code-pop Input _ _ Next
         <- gm-render-tick Chunk mg-row-at/z Address Write _ Cell gm-case/data
              gm-effect-action/copy (gat-shift/right Next) Tick
         <- gm-stay-run (gm-edit-block/stay Mark Write Skip) Chunk Change Input Next
-             _ Rest Pop Past Edge Path.
+             _ Rest Pop Past Edge Path Width Time Addon Sum.
 
-%worlds () (gm-stay-run _ _ _ _ _ _ _ _ _ _ _).
-%total D (gm-stay-run _ _ D _ _ _ _ _ _ _ _).
+%worlds () (gm-stay-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (gm-stay-run _ _ D _ _ _ _ _ _ _ _ _ _ _ _).
 
 %% A right shift marks the next cell or inserts a marked blank before the separator.
 gm-right-run :
@@ -194,11 +225,13 @@ gm-right-run :
     -> mw-core (it-motion/shift it-direction/right : it-motion H) W Word Tail Tail NewWord
     -> gm-word-code A Word Cells -> gat-pop Cells X R -> {L:gat-stack K}
     gm-word-code A Tail TailCells -> gat-pop TailCells Y R'
-    -> gm-past A NewWord Tail L L' -> gm-left-edge L'
-    -> ga-path Full (gat-config/at Base (gat-tape/at L X R))
-                    (gat-config/at Next (gat-tape/at L' Y R')) -> type.
+    -> {Past:gm-past A NewWord Tail L L'} gm-left-edge A L'
+    -> {Path:ga-path Full (gat-config/at Base (gat-tape/at L X R))
+                          (gat-config/at Next (gat-tape/at L' Y R'))}
+       gm-past-width Past Width -> mc-ga-path-time Path Cost
+    -> gm-edit-addon Word Extra -> nat-add Width Extra Cost -> type.
 %mode gm-right-run +Code +Chunk +Change +Encoding +Head +Left
-                    -Rest -RestHead -Traversal -Edge -Path.
+                    -Rest -RestHead -Traversal -Edge -Path -Width -Time -Addon -Addition.
 
 -neighbor : gm-right-run (gm-edit-block/right Data _ _ Write Move Skip _) Chunk (mw-core/right Copy)
             (gm-word-code/cons (gm-cell-code/head Old)
@@ -206,8 +239,11 @@ gm-right-run :
             gat-pop/cons L Rest Pop
             (gm-past/cell (gm-cell-code/data Data) (gm-past/cell (gm-cell-code/head Mark) Past)) Edge
             (ga-path/next (ga-path/next Path Step) Tick)
+            (gm-past-width/cell (gm-past-width/cell Width))
+            (mc-ga-path-time/next (mc-ga-path-time/next Time))
+            gm-edit-addon/plain (nat-add/s (nat-add/s Sum))
            <- gm-edit-addresses _ Address AtMove AtSkip
-           <- gm-copy-exact Copy Input Out Scan
+           <- gm-copy-exact Copy Input Out Scan _
            <- gm-word-code-pop Out _ _ Next
            <- gm-glyph-code-build A (gm-glyph/head I) _ Mark
            <- gm-render-tick Chunk mg-row-at/z Address Write _ Old gm-case/head
@@ -216,7 +252,8 @@ gm-right-run :
                 (gm-effect-action/mark gm-content-get/data (gm-mark-effect/some Mark))
                 (gat-shift/right Next) Step
            <- gm-skip-run Chunk (mg-row-at/s (mg-row-at/s mg-row-at/z)) AtSkip Skip Scan Out Next
-                _ Rest Pop Past Edge Path.
+                _ Rest Pop Past Edge Path (Width:gm-past-width _ Count) Time
+           <- nat-add-right-zero Count Sum.
 
 -edge : gm-right-run (gm-edit-block/right Data Zero gm-glyph-code/sep Write Move _ Insert)
         Chunk mw-core/right-edge
@@ -225,6 +262,9 @@ gm-right-run :
         (gm-past/cell (gm-cell-code/data Data) (gm-past/cell (gm-cell-code/head Zero)
           (gm-past/cell (gm-cell-code/sep gm-glyph-code/sep) gm-past/done))) gm-left-edge/sep
         (ga-path/next (ga-path/next Path Step) Tick)
+        (gm-past-width/cell (gm-past-width/cell (gm-past-width/cell gm-past-width/done)))
+        (mc-ga-path-time/next (mc-ga-path-time/next Time))
+        (gm-edit-addon/right-edge Width Twice) (nat-add/s (nat-add/s (nat-add/s nat-add/z)))
        <- gm-edit-addresses _ Address AtMove _
        <- gm-word-code-pop Rest _ _ Pop
        <- gm-render-tick Chunk mg-row-at/z Address Write _ Old gm-case/head
@@ -232,20 +272,21 @@ gm-right-run :
        <- gm-render-tick Chunk (mg-row-at/s mg-row-at/z) AtMove Move _ Sep gm-case/sep
             gm-effect-action/write (gat-shift/right Pop) Step
        <- gm-edit-insertion-place Chunk Place
-       <- gm-insert-run Insert Place Rest Pop _ Path.
+       <- gm-insert-run Insert Place Rest Pop _ Path Width Twice Time.
 
 -data : gm-right-run (gm-edit-block/right Data Zero Sep Write Move Skip Insert) Chunk (mw-core/right-skip Change)
          (gm-word-code/cons (gm-cell-code/data Cell) Input) gat-pop/cons L Rest Pop
          (gm-past/cell (gm-cell-code/data Cell) Past) Edge (ga-path/next Path Tick)
+         (gm-past-width/cell Width) (mc-ga-path-time/next Time) (gm-edit-addon/skip Addon) (nat-add/s Sum)
         <- nat-add-right-zero _ Address
         <- gm-word-code-pop Input _ _ Next
         <- gm-render-tick Chunk mg-row-at/z Address Write _ Cell gm-case/data
              gm-effect-action/copy (gat-shift/right Next) Tick
         <- gm-right-run (gm-edit-block/right Data Zero Sep Write Move Skip Insert) Chunk Change Input Next
-             _ Rest Pop Past Edge Path.
+             _ Rest Pop Past Edge Path Width Time Addon Sum.
 
-%worlds () (gm-right-run _ _ _ _ _ _ _ _ _ _ _).
-%total D (gm-right-run _ _ D _ _ _ _ _ _ _ _).
+%worlds () (gm-right-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (gm-right-run _ _ D _ _ _ _ _ _ _ _ _ _ _ _).
 
 %% A left shift within the segment marks the preceding data cell.
 gm-left-run :
@@ -254,19 +295,24 @@ gm-left-run :
     -> mw-core (it-motion/shift it-direction/left : it-motion H) W Word Tail Tail NewWord
     -> gm-word-code A Word Cells -> gat-pop Cells X R -> {L:gat-stack K}
     gm-word-code A Tail TailCells -> gat-pop TailCells Y R'
-    -> gm-past A NewWord Tail L L' -> gm-left-edge L'
-    -> ga-path Full (gat-config/at Base (gat-tape/at L X R))
-                    (gat-config/at Next (gat-tape/at L' Y R')) -> type.
+    -> {Past:gm-past A NewWord Tail L L'} gm-left-edge A L'
+    -> {Path:ga-path Full (gat-config/at Base (gat-tape/at L X R))
+                          (gat-config/at Next (gat-tape/at L' Y R'))}
+       gm-past-width Past Width -> mc-ga-path-time Path Cost
+    -> gm-edit-addon Word Extra -> nat-add Width Extra Cost -> type.
 %mode gm-left-run +Code +Chunk +Change +Encoding +Head +Left
-                   -Rest -RestHead -Traversal -Edge -Path.
+                   -Rest -RestHead -Traversal -Edge -Path -Width -Time -Addon -Addition.
 
 -neighbor : gm-left-run (gm-edit-block/left Data _ Write Move Skip _) Chunk (mw-core/left Copy)
             (gm-word-code/cons ((gm-cell-code/data Neighbor):gm-cell-code A (mw-cell/data I) N)
               (gm-word-code/cons (gm-cell-code/head Old) Input))
             gat-pop/cons L Rest Pop (gm-past/cell (gm-cell-code/head Mark) Past) Edge
             (ga-path/next (ga-path/next (ga-path/next Path Turn) Update) Seek)
+            (gm-past-width/cell Width)
+            (mc-ga-path-time/next (mc-ga-path-time/next (mc-ga-path-time/next Time)))
+            gm-edit-addon/inside (nat-add/s Sum)
            <- gm-edit-addresses _ Address AtMove AtSkip
-           <- gm-copy-exact Copy Input Out Scan
+           <- gm-copy-exact Copy Input Out Scan _
            <- gm-glyph-code-build A (gm-glyph/head I) _ Mark
            <- gm-render-tick Chunk mg-row-at/z Address Write _ Neighbor gm-case/data
                 gm-effect-action/copy (gat-shift/right gat-pop/cons) Seek
@@ -277,33 +323,37 @@ gm-left-run :
                 (gat-shift/right gat-pop/cons) Turn
            <- gm-skip-run Chunk (mg-row-at/s (mg-row-at/s mg-row-at/z)) AtSkip Skip
                 (mw-scan-end/data Scan) (gm-word-code/cons (gm-cell-code/data Data) Out) gat-pop/cons
-                _ Rest Pop Past Edge Path.
+                _ Rest Pop Past Edge Path (Width:gm-past-width _ Count) Time
+           <- nat-add-right-zero Count Zero
+           <- nat-add-right-succ Zero One
+           <- nat-add-right-succ One Sum.
 
 -data : gm-left-run (gm-edit-block/left Data Zero Write Move Skip Insert) Chunk (mw-core/left-skip Change)
          (gm-word-code/cons (gm-cell-code/data Cell) Input) gat-pop/cons L Rest Pop
          (gm-past/cell (gm-cell-code/data Cell) Past) Edge (ga-path/next Path Tick)
+         (gm-past-width/cell Width) (mc-ga-path-time/next Time) (gm-edit-addon/skip Addon) (nat-add/s Sum)
         <- nat-add-right-zero _ Address
         <- gm-word-code-pop Input _ _ Next
         <- gm-render-tick Chunk mg-row-at/z Address Write _ Cell gm-case/data
              gm-effect-action/copy (gat-shift/right Next) Tick
         <- gm-left-run (gm-edit-block/left Data Zero Write Move Skip Insert) Chunk Change Input Next
-             _ Rest Pop Past Edge Path.
+             _ Rest Pop Past Edge Path Width Time Addon Sum.
 
-%worlds () (gm-left-run _ _ _ _ _ _ _ _ _ _ _).
-%total D (gm-left-run _ _ D _ _ _ _ _ _ _ _).
+%worlds () (gm-left-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total D (gm-left-run _ _ D _ _ _ _ _ _ _ _ _ _ _ _).
 
 %% A left-edge search preserves the boundary and returns to the edited cell.
 gm-left-edge-turn :
     mp-chunk Block Full Base -> mg-row-at Block Offset Row -> nat-add Base Offset Here
     -> gm-render A (gm-left-policy Skip Insert) (nat/s K) ([I] I) Row
-    -> gm-left-edge (gat-stack/cons X L) -> {W:gat-symbol K} {R:gat-stack K}
+    -> gm-left-edge A (gat-stack/cons X L) -> {W:gat-symbol K} {R:gat-stack K}
     gat-tick Full (gat-config/at Here (gat-tape/at L X (gat-stack/cons W R)))
                      (gat-outcome/next (gat-config/at Insert (gat-tape/at (gat-stack/cons X L) W R)))
     -> type.
 %mode gm-left-edge-turn +Chunk +Row +Address +Code +Boundary +Write +Suffix -Tick.
 
--root : gm-left-edge-turn Chunk Row Address Render gm-left-edge/root W R Tick
-         <- gm-render-tick Chunk Row Address Render _ gm-glyph-code/root gm-case/root
+-root : gm-left-edge-turn Chunk Row Address Render (gm-left-edge/root Root) W R Tick
+         <- gm-render-tick Chunk Row Address Render _ Root gm-case/root
               gm-effect-action/copy (gat-shift/right gat-pop/cons) Tick.
 
 -sep : gm-left-edge-turn Chunk Row Address Render gm-left-edge/sep W R Tick
@@ -317,27 +367,30 @@ gm-left-edge-turn :
 gm-edit-run :
     gm-edit-block A Base D Write Next Block -> mp-chunk Block Full Base
     -> mw-change D Write Word Tail Tail NewWord
-    -> gm-word-code A Word Cells -> gat-pop Cells X R -> {L:gat-stack K} gm-left-edge L
+    -> gm-word-code A Word Cells -> gat-pop Cells X R -> {L:gat-stack K} gm-left-edge A L
     -> gm-word-code A Tail TailCells -> gat-pop TailCells Y R'
-    -> gm-past A NewWord Tail L L' -> gm-left-edge L'
-    -> ga-path Full (gat-config/at Base (gat-tape/at L X R))
-                    (gat-config/at Next (gat-tape/at L' Y R')) -> type.
+    -> {Past:gm-past A NewWord Tail L L'} gm-left-edge A L'
+    -> {Path:ga-path Full (gat-config/at Base (gat-tape/at L X R))
+                          (gat-config/at Next (gat-tape/at L' Y R'))}
+       gm-past-width Past Width -> mc-ga-path-time Path Cost
+    -> gm-edit-addon Word Extra -> nat-add Width Extra Cost -> type.
 %mode gm-edit-run +Code +Chunk +Change +Encoding +Head +Left +Boundary
-                   -Rest -RestHead -Traversal -ResultBoundary -Path.
+                   -Rest -RestHead -Traversal -ResultBoundary -Path -Width -Time -Addon -Addition.
 
 -stay : gm-edit-run (gm-edit-block/stay Head Write Skip) Chunk (mw-change/core Core)
-         Code Pop L _ Rest NewPop Past Edge Path
-        <- gm-stay-run (gm-edit-block/stay Head Write Skip) Chunk Core Code Pop L Rest NewPop Past Edge Path.
+         Code Pop L _ Rest NewPop Past Edge Path Width Time Addon Sum
+        <- gm-stay-run (gm-edit-block/stay Head Write Skip) Chunk Core Code Pop L
+             Rest NewPop Past Edge Path Width Time Addon Sum.
 
 -left : gm-edit-run (gm-edit-block/left Data Zero Write Move Skip Insert) Chunk (mw-change/core Core)
-         Code Pop L _ Rest NewPop Past Edge Path
+         Code Pop L _ Rest NewPop Past Edge Path Width Time Addon Sum
         <- gm-left-run (gm-edit-block/left Data Zero Write Move Skip Insert) Chunk Core Code Pop L
-             Rest NewPop Past Edge Path.
+             Rest NewPop Past Edge Path Width Time Addon Sum.
 
 -right : gm-edit-run (gm-edit-block/right Data Zero Sep Write Move Skip Insert) Chunk (mw-change/core Core)
-          Code Pop L _ Rest NewPop Past Edge Path
+          Code Pop L _ Rest NewPop Past Edge Path Width Time Addon Sum
          <- gm-right-run (gm-edit-block/right Data Zero Sep Write Move Skip Insert) Chunk Core Code Pop L
-              Rest NewPop Past Edge Path.
+              Rest NewPop Past Edge Path Width Time Addon Sum.
 
 -left-edge : gm-edit-run (gm-edit-block/left (Data:gm-glyph-code A _ W) Zero Write Move Skip Insert)
               Chunk (mw-change/left-edge Copy)
@@ -345,18 +398,23 @@ gm-edit-run :
               (gat-stack/cons Mark Before) Edge Rest Pop
               (gm-past/cell (gm-cell-code/head Zero) Past) RightEdge
               (ga-path/next (ga-path/next After Turn) Tick)
+              (gm-past-width/cell Width) (mc-ga-path-time/next (mc-ga-path-time/next Time))
+              (gm-edit-addon/left-edge (mc-word-width/cons SuffixWidth) Twice) (nat-add/s Total)
              <- gm-edit-addresses _ Address AtMove AtSkip
              <- gm-render-tick Chunk mg-row-at/z Address Write _ Old gm-case/head
                   gm-effect-action/write (gat-shift/left gat-pop/cons) Tick
              <- gm-left-edge-turn Chunk (mg-row-at/s mg-row-at/z) AtMove Move Edge W _ Turn
-             <- gm-copy-exact Copy Input Reflect Scan
+             <- gm-copy-exact Copy Input Reflect Scan Equal
              <- gm-edit-insertion-place Chunk Place
              <- gm-insert-run Insert Place (gm-word-code/cons (gm-cell-code/data Data) Reflect)
-                  gat-pop/cons (gat-stack/cons Mark Before) Splice
+                  gat-pop/cons (gat-stack/cons Mark Before) _ (mc-word-width/cons CopyWidth) Twice InsertTime
+             <- gm-copy-width Equal CopyWidth SuffixWidth
              <- gm-skip-run Chunk (mg-row-at/s (mg-row-at/s mg-row-at/z)) AtSkip Skip
                   (mw-scan-end/data Scan) (gm-word-code/cons (gm-cell-code/data Data) Reflect) gat-pop/cons
-                  _ Rest Pop Past RightEdge Path
-             <- ga-path-append Splice Path After.
+                  _ Rest Pop Past RightEdge _ Width ScanTime
+             <- mc-ga-path-append-time InsertTime ScanTime _ Sum After Time
+             <- nat-add-comm Sum Flipped
+             <- nat-add-right-succ Flipped Total.
 
-%worlds () (gm-edit-run _ _ _ _ _ _ _ _ _ _ _ _).
-%total {} (gm-edit-run _ _ _ _ _ _ _ _ _ _ _ _).
+%worlds () (gm-edit-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
+%total {} (gm-edit-run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
