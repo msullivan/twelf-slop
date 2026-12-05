@@ -1,0 +1,142 @@
+%% Exact run correspondence for synchronized ternary tracks
+%% Twelf development contributors
+
+xm-outcome : xm-width A T V -> it-outcome T A -> mt-outcome V -> type.
+
+xm-outcome/stop : xm-outcome Width it-outcome/stop mt-outcome/stop.
+xm-outcome/next :
+    xm-conf Width C Start -> xm-outcome Width (it-outcome/next C) (mt-outcome/next Start).
+
+
+%% Applying an encoded edit preserves the complete source tape vector.
+xm-execute :
+    xm-tapes Width Tapes Tracks -> xm-action Width Act Encoded
+    -> asm-act fin/z Act Tapes Result
+    -> {Output:mt-outcome V} mt-act Encoded Tracks Output -> xm-outcome Width Result Output -> type.
+%mode xm-execute +Tapes +Action +SourceTick -Output -TargetTick -Encoding.
+
+- : xm-execute _ xm-action/stop asm-act/stop mt-outcome/stop mt-act/stop xm-outcome/stop.
+
+- : xm-execute Tapes (xm-action/go Code) (asm-act/many-head Edits) _
+      (mt-act/go Target) (xm-outcome/next (xm-conf/at End))
+     <- xm-edit-correct Tapes Code Edits End Target.
+
+%worlds () (xm-execute _ _ _ _ _ _).
+%total {} (xm-execute _ _ _ _ _ _).
+
+
+%% A source tick has one corresponding tick from its encoded configuration.
+xm-tick-forward :
+    xm-compiled Width Source Target -> xm-conf Width C Track -> it-tick Source C Out
+    -> {Encoded:mt-outcome V} mt-tick Target Track Encoded -> xm-outcome Width Out Encoded -> type.
+%mode xm-tick-forward +Compilation +Input +SourceTick -Result -TargetTick -Encoding.
+
+- : xm-tick-forward Code (xm-conf/at Conf) (asm-tick/at Act Lookup Scan)
+      Encoded (mt-tick/at Target Select Tracks) Mapping
+     <- xm-scan-correct Conf Scan Scans Tracks
+     <- xm-lookup Code Scans Lookup _ Select Actions
+     <- xm-execute Conf Actions Act Encoded Target Mapping.
+
+%worlds () (xm-tick-forward _ _ _ _ _ _).
+%total {} (xm-tick-forward _ _ _ _ _ _).
+
+
+%% Equal track outcomes encode the same source outcome.
+xm-outcome-align :
+    it-outcome-eq Computed Actual -> xm-outcome Width Source Computed
+    -> xm-outcome Width Source Actual -> type.
+%mode xm-outcome-align +Equality +Encoding -Aligned.
+
+- : xm-outcome-align it-outcome-eq/refl Code Code.
+
+%worlds () (xm-outcome-align _ _ _).
+%total {} (xm-outcome-align _ _ _).
+
+
+%% A track tick from an encoded configuration recovers its actual source tick.
+xm-tick-reflect :
+    xm-compiled Width Source Target -> xm-conf Width C Track -> mt-tick Target Track Encoded
+    -> {Out:it-outcome T (nat/s A)} it-tick Source C Out -> xm-outcome Width Out Encoded -> type.
+%mode xm-tick-reflect +Compilation +Input +TargetTick -Result -SourceTick -Encoding.
+
+- : xm-tick-reflect (Code:xm-compiled Width Source _) (Input:xm-conf Width C _) Observed Out Native Aligned
+     <- it-tick-build Source C (Native:it-tick Source C Out)
+     <- xm-tick-forward Code Input Native _ Predicted Mapping
+     <- it-tick-unique Predicted Observed Eq
+     <- xm-outcome-align Eq Mapping Aligned.
+
+%worlds () (xm-tick-reflect _ _ _ _ _ _).
+%total {} (xm-tick-reflect _ _ _ _ _ _).
+
+
+%% Source halting yields track halting and the encoding of the complete final configuration.
+xm-preserve :
+    xm-compiled Width Source Target -> xm-conf Width C Start -> it-halts Source C E
+    -> xm-conf Width E End -> mt-halts Target Start End -> type.
+%mode xm-preserve +Compilation +Input +SourceRun -FinalEncoding -TrackRun.
+
+- : xm-preserve Code Input (it-halts/stop Tick) Input (mt-halts/stop Halt)
+     <- xm-tick-forward Code Input Tick _ Halt xm-outcome/stop.
+
+- : xm-preserve Code Input (it-halts/step Tick Tail) Output (mt-halts/next Rest Step)
+     <- xm-tick-forward Code Input Tick _ Step (xm-outcome/next Next)
+     <- xm-preserve Code Next Tail Output Rest.
+
+%worlds () (xm-preserve _ _ _ _ _).
+%total D (xm-preserve _ _ D _ _).
+
+
+%% Track halting from an encoded configuration recovers a corresponding source run.
+xm-reflect :
+    xm-compiled Width Source Target -> xm-conf Width C Start -> mt-halts Target Start End
+    -> it-halts Source C E -> xm-conf Width E End -> type.
+%mode xm-reflect +Compilation +Input +TrackRun -SourceRun -FinalEncoding.
+
+- : xm-reflect Code Input (mt-halts/stop Halt) (it-halts/stop Tick) Input
+     <- xm-tick-reflect Code Input Halt _ Tick xm-outcome/stop.
+
+- : xm-reflect Code Input (mt-halts/next Rest Step) (it-halts/step Tick Tail) Output
+     <- xm-tick-reflect Code Input Step _ Tick (xm-outcome/next Next)
+     <- xm-reflect Code Next Rest Tail Output.
+
+%worlds () (xm-reflect _ _ _ _ _).
+%total D (xm-reflect _ _ D _ _).
+
+
+%% The example writes blank on a track encoding of ordinal three, then
+%% halts at the missing state one with both represented side cells retained.
+%abbrev xm-four = nat/s asm-three.
+%abbrev xm-example-symbol : fin xm-four = fin/s (fin/s (fin/s fin/z)).
+%abbrev xm-example-stay =
+    it-action/go asm-one (it-edits/cons fin/z it-motion/stay it-edits/nil).
+%abbrev xm-example-stop = it-row/leaf it-action/stop.
+
+%abbrev xm-example-table : it-table it-stays/allowed asm-one xm-four asm-one =
+    it-table/cons (it-row/branch
+      (it-branches/cons xm-example-stop
+        (it-branches/cons xm-example-stop
+          (it-branches/cons xm-example-stop
+            (it-branches/cons (it-row/leaf xm-example-stay) it-branches/nil))))) it-table/nil.
+
+%abbrev xm-example-config =
+    [Q:nat] [X:fin xm-four] it-conf/at Q
+      (it-tapes/cons (it-tape/at (fin-list/cons fin/z fin-list/nil) X
+                                (fin-list/cons xm-example-symbol fin-list/nil)) it-tapes/nil).
+
+xm-example : type.
+
+- : xm-example
+     <- xm-width-build xm-four asm-one xm-four Width
+     <- xm-compile-build Width xm-example-table _ Code
+     <- xm-conf-build Width (xm-example-config nat/z xm-example-symbol) Input
+     <- it-tick-build xm-example-table (xm-example-config nat/z xm-example-symbol)
+          (Step:it-step xm-example-table (xm-example-config nat/z xm-example-symbol)
+                                         (xm-example-config asm-one fin/z))
+     <- it-tick-build xm-example-table (xm-example-config asm-one fin/z)
+          (Stop:it-stop xm-example-table (xm-example-config asm-one fin/z))
+     <- xm-preserve Code Input (it-halts/step Step (it-halts/stop Stop)) Output Run
+     <- xm-reflect Code Input Run
+          (Source:it-halts xm-example-table (xm-example-config nat/z xm-example-symbol)
+                                            (xm-example-config asm-one fin/z)) Output.
+
+%query 1 1 xm-example.
