@@ -1,0 +1,112 @@
+%% Assemble marked-tape control blocks over a finite output alphabet
+%% Twelf development contributors
+
+mf-assemble :
+    gm-alphabet A K -> nat -> mp-entry-map -> mf-units A Count -> gat-sized-table K Size -> type.
+
+mf-assemble/nil : mf-assemble Alphabet Width Map mf-units/nil gat-table/nil.
+
+mf-assemble/add :
+    mf-assemble Alphabet Width Map (Units:mf-units A Count) (Prefix:gat-sized-table K Base)
+    -> nat-mul Count Width Base
+    -> mf-block Alphabet Width Map Base Op (Block:gat-sized-table K Size)
+    -> ga-append Block Padding Size (Slot:gat-sized-table K Width)
+    -> ga-append Prefix Slot Base Table
+    -> mf-assemble Alphabet Width Map (mf-units/add Units Op) Table.
+
+
+%% The compiler allocates exactly one slot of the chosen width per control unit.
+mf-assemble-size :
+    mf-assemble Alphabet Width Map (Us:mf-units A Count) (T:gat-sized-table K Rows)
+    -> nat-mul Count Width Rows -> type.
+%mode mf-assemble-size +Assembly -Size.
+
+-nil : mf-assemble-size mf-assemble/nil nat-mul/z.
+
+-add : mf-assemble-size (mf-assemble/add _ Base _ _ Append) (nat-mul/s Sum Base)
+        <- mf-append-add Append _ InOrder
+        <- nat-add-comm InOrder Sum.
+
+%worlds () (mf-assemble-size _ _).
+%total {} (mf-assemble-size _ _).
+
+
+%% Replace an append's recorded offset with an equal index.
+mf-append-transfer : nat-eq N N' -> ga-append P Q N' Table -> ga-append P Q N Table -> type.
+%mode mf-append-transfer +Equality +Append -Transported.
+
+-refl : mf-append-transfer nat-eq/refl Join Join.
+
+%worlds () (mf-append-transfer _ _ _).
+%total {} (mf-append-transfer _ _ _).
+
+
+%% Assemble the units in order, padding each block to its allocated width.
+mf-assemble-build :
+    {Slot:mf-slot-width (Alphabet:gm-alphabet (nat/s A) K) Width}
+    {Map:mp-entry-map} {Units:mf-units (nat/s A) Count} {Table:gat-sized-table K Rows}
+    mf-assemble Alphabet Width Map Units Table -> type.
+%mode mf-assemble-build +SlotWidth +Map +Units -Table -Assembly.
+
+-nil : mf-assemble-build _ _ mf-units/nil gat-table/nil mf-assemble/nil.
+
+-add : mf-assemble-build (Slot:mf-slot-width (Alphabet:gm-alphabet _ K) Width)
+        Map (mf-units/add Units Op) Table (mf-assemble/add Prior Base Block Pad Join)
+        <- mf-assemble-build Slot Map Units Prefix Prior
+        <- mf-assemble-size Prior (Base:nat-mul _ Width Start)
+        <- mf-block-build Slot Map Start Op Program Block Fits
+        <- mf-halt-row K Stop _
+        <- mf-pad-build Stop Width Program Fits Padded Pad
+        <- ga-append-build Prefix Padded (Built:ga-append Prefix Padded _ Table)
+        <- mf-append-add Built Offset _
+        <- mf-append-transfer Offset Built Join.
+
+%worlds () (mf-assemble-build _ _ _ _ _).
+%total U (mf-assemble-build _ _ U _ _).
+
+
+%% Find a unit's unpadded executable block at its exact address in the table.
+mf-unit-place :
+    mf-assemble Alphabet Width Map Units Table -> mf-lookup Units Unit Op
+    -> {Base:nat} nat-mul Unit Width Base -> mf-block Alphabet Width Map Base Op Block
+    -> mp-chunk Block Table Base -> type.
+%mode mf-unit-place +Assembly +Unit -Base -Address -Block -Placement.
+
+-new : mf-unit-place (mf-assemble/add _ Base Block Pad Join) mf-lookup/new _ Base Block
+        (mp-chunk/at Join Pad).
+
+-old : mf-unit-place (mf-assemble/add Prior _ _ _ Join) (mf-lookup/old At) Base Address Block Placement
+        <- mf-unit-place Prior At Base Address Block Here
+        <- mp-chunk-append Here Join Placement.
+
+%worlds () (mf-unit-place _ _ _ _ _ _).
+%total D (mf-unit-place D _ _ _ _ _).
+
+
+%% Substitute an equal physical address into a block and its placement.
+mf-place-align :
+    nat-eq Actual Expected -> mf-block Alphabet Width Map Actual Op Block
+    -> mp-chunk Block Table Actual -> mf-block Alphabet Width Map Expected Op Block
+    -> mp-chunk Block Table Expected -> type.
+%mode mf-place-align +Equality +Block +Placement -AlignedBlock -AlignedPlacement.
+
+-refl : mf-place-align nat-eq/refl Block Position Block Position.
+
+%worlds () (mf-place-align _ _ _ _ _).
+%total {} (mf-place-align _ _ _ _ _).
+
+
+%% Find the executable block at the address supplied by its predecessor.
+mf-unit-place-at :
+    mf-assemble Alphabet Width Map Units Table -> mf-lookup Units Unit Op
+    -> nat-mul Unit Width Base -> mf-block Alphabet Width Map Base Op Block
+    -> mp-chunk Block Table Base -> type.
+%mode mf-unit-place-at +Assembly +Unit +Address -Block -Placement.
+
+-at : mf-unit-place-at Assembly At Expected Block Placement
+       <- mf-unit-place Assembly At _ Actual Found Here
+       <- nat-mul-unique Actual Expected Eq
+       <- mf-place-align Eq Found Here Block Placement.
+
+%worlds () (mf-unit-place-at _ _ _ _ _).
+%total {} (mf-unit-place-at _ _ _ _ _).
